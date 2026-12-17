@@ -646,6 +646,19 @@ bool NavGraph::BatHung(s32 node) const
     return false;
 }
 
+s32 NavGraph::AlongX(s32 x, bool half) const
+{
+    if (mInput.mIsAe)
+    {
+        return x;
+    }
+    const s32 first = half ? kAoFirstCellXHalf : kAoFirstCellX;
+    const s32 span = (half ? kAoLastCellXHalf : kAoLastCellX) + GridStep(half) - first;
+    // (off the cells, in the gap a screen shows past them, as at its first or last: a Slig walked over is put at 1242 by
+    // the first cell of 1264)
+    return FloorDiv(x, kAoCamW) * span + std::clamp(Mod(x, kAoCamW) - first, 0, span);
+}
+
 bool NavGraph::AtScreenEdge(s32 node) const
 {
     const NavNode& n = mNodes[node];

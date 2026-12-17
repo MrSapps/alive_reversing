@@ -3918,6 +3918,18 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
     return false;
 }
 
+s32 Domain::FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2)
+{
+    SligAt along = slig;
+    along.mX = nav.AlongX(slig.mX, slig.mHalf);
+    if (slig.mBeatMax > slig.mBeatMin)
+    {
+        along.mBeatMin = nav.AlongX(slig.mBeatMin, slig.mHalf);
+        along.mBeatMax = nav.AlongX(slig.mBeatMax, slig.mHalf);
+    }
+    return along.FramesUntilSees(nav.AlongX(x, slig.mHalf), nav.AlongX(camX1, slig.mHalf), nav.AlongX(camX2, slig.mHalf));
+}
+
 bool Domain::WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half)
 {
     const s32 scale = half ? 2 : 1;
@@ -4879,7 +4891,11 @@ struct Domain::Builder final
     void CarStopSligs();
     void FollowersBelow();
     void LiftCalls();
-    void ShrykullZaps();
+    void ShrykullZaps(bool planned = false);
+    // (AO, saving them) A Shrykull portal's group led in at one chant, and the power it gives (Key::kShrykull)
+    void ShrykullGroups();
+    // (AO, the power planned or had, with a zap for it: the chants that it would turn into the Shrykull's wait for it to be used)
+    void ShrykullChantsWait();
     void FartsFirstToHand();
     void GasHazards();
     void BreweryHealRings();
@@ -5316,6 +5332,7 @@ Domain Domain::Builder::Run()
         }
     }
     SligsDeadBeforeRescues();
+    ShrykullGroups();
     FartsFirstToHand();
     PortalScreenChants();
     // Mudokons led to work wheels together past a Slog that a ring can drop: with it dead, not fed. A bone keeps it
@@ -16272,6 +16289,24 @@ s32 Domain::SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity&
 // bell of 40: "As soon as you ring the bell ... a Slig appears ... chant to possess him then go right and kill both the
 // Sligs in this room". (From the ledge he hangs from at 365 he was shot before he was up; from behind it, chanting at
 // once, it was his at frame 123 after the pull, the Slig turned to him at 96 and waiting its 90.)
+s32 Domain::ZoneTriggerCell(const NavGraph& nav, const std::vector<s32>& regions, const NavFeature& f)
+{
+    s32 hazard = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& node = nav.Nodes()[n];
+        if ((f.mAnyScale || f.mHalf == node.mHalf) && node.mX >= f.mX1 && node.mX <= f.mX2 && node.mY - 5 >= f.mY1 && node.mY - 5 <= f.mY2 && n < regions.size() && regions[n] >= 0)
+        {
+            if (!node.mHazard)
+            {
+                return static_cast<s32>(n);
+            }
+            hazard = hazard < 0 ? static_cast<s32>(n) : hazard;
+        }
+    }
+    return hazard;
+}
+
 void Domain::Builder::SpawnedSligTakeOvers()
 {
     const NavGraph& nav = mNav;
@@ -16281,29 +16316,100 @@ void Domain::Builder::SpawnedSligTakeOvers()
     {
         return;
     }
+    // What lets them out: a lever, or (a zone that sets a switch when he is in it, an invisible switch) the first cell he
+    // stands in in the zone
+    struct Trigger final
+    {
+        const Entity* mLever = nullptr;
+        s32 mSwitch = 0;
+        bool mHalf = false;
+        s32 mNode = -1;
+    };
+    std::vector<Trigger> triggers;
     for (const Entity& lever : world.mEntities)
     {
-        if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || world.Switch(lever.mSwitch) != 0)
+        if (lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch > 1 && world.Switch(lever.mSwitch) == 0)
+        {
+            triggers.push_back({&lever, lever.mSwitch, lever.mHalf, -1});
+        }
+    }
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind != FeatureKind::eSwitchZone || f.mA != 0 || f.mSwitch <= 1 || world.Switch(f.mSwitch) != 0)
         {
             continue;
         }
+        // (a cell of it with no hazard, else one with a hazard that has a region of its own, which the crossings into it get
+        // rid of first: the Rupture Farms return's path 2, the zone of 200 at 3448..3527,233 on the four mines of 3424..3523,
+        // whose Slig#5006 "will arrive just after the blast")
+        const s32 cell = ZoneTriggerCell(nav, d.mRegions, f);
+        if (cell >= 0)
+        {
+            triggers.push_back({nullptr, f.mSwitch, nav.Nodes()[cell].mHalf, cell});
+        }
+    }
+    for (const Trigger& t : triggers)
+    {
+        const s32 sw = t.mSwitch;
         for (std::size_t i = 0; i < world.mEntities.size() && i < world.mTlvs.size(); i++)
         {
             const Entity& slig = world.mEntities[i];
             const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mTlvs[i]);
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mLive || slig.mSwitch != lever.mSwitch || slig.mHalf != lever.mHalf || slig.mInputs[0] != 1 || !pTlv ||
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mLive || slig.mSwitch != sw || slig.mHalf != t.mHalf || slig.mInputs[0] != 1 || !pTlv ||
                 pTlv->mTlvType != ReliveTypes::eSligSpawner || d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 continue;
             }
             // (it comes down onto the cell he pulls from, the side of the lever that is, and waits a while before it shoots
             // at what it sees)
+            // (use: where it comes down, and is back at after; at: where he is for it)
             s32 side = 0;
-            const s32 use = SpawnLandsOn(nav, lever, slig, &side);
-            if (use < 0 || d.mRegions[use] < 0 || static_cast<const relive::Path_Slig*>(pTlv)->mShootOnSightDelay < 60)
+            s32 use = t.mLever ? SpawnLandsOn(nav, *t.mLever, slig, &side) : -1;
+            // (a zone's: the cell of the floor it comes out onto nearest it, a spawner in the void past the screen's edge too:
+            // Slig#5008's at 6351..6375 by the first cell of 313, 6384)
+            for (std::size_t n = 0; !t.mLever && n < nav.Nodes().size(); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mHalf == slig.mHalf && std::abs(c.mY - slig.mY2) <= 30 && std::abs(c.mX - slig.CentreX()) <= 2 * NavGraph::GridStep(c.mHalf) &&
+                    (use < 0 || std::abs(c.mX - slig.CentreX()) < std::abs(nav.Nodes()[use].mX - slig.CentreX())))
+                {
+                    use = static_cast<s32>(n);
+                }
+            }
+            const s32 at = t.mLever ? use : t.mNode;
+            if (t.mLever && (use < 0 || d.mRegions[use] < 0 || static_cast<const relive::Path_Slig*>(pTlv)->mShootOnSightDelay < 60))
             {
                 continue;
             }
+            // (AO: a zone's: one that comes down on his screen onto a floor that is not his and that it can't get to his from,
+            // where he takes it over as it comes. The Rupture Farms return's path 15, the ledge of 214 over the floor of 313: the
+            // zone of 6428..6521 lets out Slig#5008 under him; "possess the Slig who arrives on the scene ... go left and shoot
+            // the Sligs in this room". Left to be, it walked the floor of 313 that was his way back for good.)
+            std::vector<s32> toHim;
+            if (!t.mLever && (use < 0 || nav.CameraOf(nav.Nodes()[use].mX, nav.Nodes()[use].mY - 5) != nav.CameraOf(nav.Nodes()[at].mX, nav.Nodes()[at].mY - 5) ||
+                              std::abs(nav.Nodes()[use].mY - nav.Nodes()[at].mY) <= 40 || nav.FindPath(use, at, SligWays(nav, world, false), toHim)))
+            {
+                continue;
+            }
+            const auto base = [&]()
+            {
+                DomainStep step;
+                if (t.mLever)
+                {
+                    step.mKind = StepKind::eUse;
+                    step.mEntity = t.mLever->mId;
+                    step.mOther = side == 1 ? 1 : 0;
+                }
+                else
+                {
+                    step.mKind = StepKind::eZone;
+                    step.mEdge = t.mNode;
+                    step.mOther = static_cast<u32>(sw);
+                }
+                return step;
+            };
+            const std::string what = t.mLever ? "Use Lever#" + std::to_string(t.mLever->mId) + " sw" + std::to_string(sw) + " on" :
+                                                "Walk into the zone of switch " + std::to_string(sw) + " at " + std::to_string(nav.Nodes()[at].mX) + "," + std::to_string(nav.Nodes()[at].mY);
             // (not one on the screen of a security claw whose alarm lets out Sligs: the shot sets it off, Sligs come down on
             // the floors there, and the one taken over is no use against them where it has to be back for him. The Rupture
             // Farms return's path 4, the Slig of 2651 by the claw of 2514: three let out onto the floor of 774 that is his
@@ -16350,14 +16456,11 @@ void Domain::Builder::SpawnedSligTakeOvers()
                     continue;
                 }
                 targets.push_back({&other, end});
-                DomainStep step;
-                step.mKind = StepKind::eUse;
-                step.mEntity = lever.mId;
-                step.mOther = side == 1 ? 1 : 0;
+                DomainStep step = base();
                 step.mTarget = other.mId + 1;
-                add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
+                add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
                         std::to_string(other.mId) + " with it",
-                    {regionFact(use), {Key::Switch(lever.mSwitch), 0}}, {{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 600, step);
+                    {regionFact(at), {Key::Switch(sw), 0}}, {{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 600, step);
             }
             // (and on from there to a second, a little cheaper: the guide's way has the one Slig kill all it can get to, "go right
             // and kill both the Sligs in this room. Take the elevator down ... Continue down and head right and kill the Slig
@@ -16371,16 +16474,13 @@ void Domain::Builder::SpawnedSligTakeOvers()
                     {
                         continue;
                     }
-                    DomainStep step;
-                    step.mKind = StepKind::eUse;
-                    step.mEntity = lever.mId;
-                    step.mOther = side == 1 ? 1 : 0;
+                    DomainStep step = base();
                     step.mTarget = first.first->mId + 1;
                     step.mTargetsAfter = {second.first->mId + 1};
-                    add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
+                    add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
                             std::to_string(first.first->mId) + ", then Slig#" + std::to_string(second.first->mId) + " with it",
-                        {regionFact(use), {Key::Switch(lever.mSwitch), 0}},
-                        {{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(first.first->mId), 2}, {Key::Mud(second.first->mId), 2}}, 590, step);
+                        {regionFact(at), {Key::Switch(sw), 0}},
+                        {{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(first.first->mId), 2}, {Key::Mud(second.first->mId), 2}}, 590, step);
                 }
             }
             // (and all it can get to, one after the other, the nearest next each time, cheaper still: the Rupture Farms return's
@@ -16412,21 +16512,18 @@ void Domain::Builder::SpawnedSligTakeOvers()
             }
             if (chain.size() >= 3)
             {
-                DomainStep step;
-                step.mKind = StepKind::eUse;
-                step.mEntity = lever.mId;
-                step.mOther = side == 1 ? 1 : 0;
+                DomainStep step = base();
                 step.mTarget = chain[0]->mId + 1;
                 std::string names = std::to_string(chain[0]->mId);
-                std::vector<Goap::Fact> gives{{Key::Switch(lever.mSwitch), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(chain[0]->mId), 2}};
+                std::vector<Goap::Fact> gives{{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(chain[0]->mId), 2}};
                 for (std::size_t k = 1; k < chain.size(); k++)
                 {
                     step.mTargetsAfter.push_back(chain[k]->mId + 1);
                     names += ", Slig#" + std::to_string(chain[k]->mId);
                     gives.push_back({Key::Mud(chain[k]->mId), 2});
                 }
-                add("Use Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" + names + " with it",
-                    {regionFact(use), {Key::Switch(lever.mSwitch), 0}}, gives, 580, step);
+                add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" + names + " with it",
+                    {regionFact(at), {Key::Switch(sw), 0}}, gives, 580, step);
             }
         }
     }
@@ -17157,16 +17254,23 @@ s32 Domain::AoFollowerStop(const NavGraph& nav, s32 mudNode, s32 abeX)
     return at;
 }
 
+s32 Domain::AoPortalFloorY(const NavGraph& nav, s32 portalCentreX, s32 portalY2, bool half)
+{
+    const s32 on = nav.NodeAt(portalCentreX, portalY2, half, 30);
+    return on >= 0 ? nav.Nodes()[static_cast<std::size_t>(on)].mY : portalY2;
+}
+
 s32 Domain::AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half, const std::function<bool(s32)>& abeWay)
 {
     const s32 cam = nav.CameraOf(portalCentreX, portalY2 - 5);
     const std::vector<s32> cells = AoChantCells(nav, portalX1, portalCentreX, portalY2, half);
     for (const s32 c : cells)
     {
-        // (the plain lead will do: a cell of the portal's own floor is clear)
+        // (the plain lead will do: a cell of the portal's own floor is clear, and he can get to it. Not one he has no way to:
+        // the Paramonian Temple's path 2, Secret A, the portal's ledge as far out of his reach as the Mudokons' own)
         const NavNode& at = nav.Nodes()[static_cast<std::size_t>(c)];
         const s32 on = nav.NodeAt(portalCentreX, portalY2, half, 30);
-        if (on >= 0 && at.mLine == nav.Nodes()[static_cast<std::size_t>(on)].mLine)
+        if (on >= 0 && at.mLine == nav.Nodes()[static_cast<std::size_t>(on)].mLine && (!abeWay || abeWay(c)))
         {
             return -1;
         }
@@ -17183,7 +17287,7 @@ s32 Domain::AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portal
             }
             const s32 stop = AoFollowerStop(nav, mudNode, at.mX);
             const NavNode& s = nav.Nodes()[static_cast<std::size_t>(stop)];
-            if (nav.CameraOf(s.mX, s.mY - 5) == cam && AoRunsToPortalAlone(s.mX, s.mY, portalCentreX, portalY2) && (!abeWay || abeWay(c)))
+            if (nav.CameraOf(s.mX, s.mY - 5) == cam && AoRunsToPortalAlone(s.mX, s.mY, portalCentreX, AoPortalFloorY(nav, portalCentreX, portalY2, half)) && (!abeWay || abeWay(c)))
             {
                 return c;
             }
@@ -21441,23 +21545,32 @@ void Domain::Builder::Zones()
 // From each region with a cell on a screen where there are UXBs or mines still on, or Sligs, fliers or orbs: its
 // cell nearest them. The final Zulag: "Roll left 2 screens, stand and chant to destroy all that stands in your way.
 // Climb up and turn the wheel marked 'Final Exit'": the hoist at 662,980 comes up on the UXB at 662,920.
-void Domain::Builder::ShrykullZaps()
+void Domain::Builder::ShrykullZaps(bool planned)
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (!world.mShrykull)
+    if (!world.mShrykull && !planned)
     {
         return;
     }
     std::map<s32, std::vector<const Entity*>> byCamera;
     // (AE, saving them, the Brewery: Slogs too, Shrykull::CanKill. Zulag 7: "go all the way down, then chant to kill the
     // Slogs. Roll through the tunnel on the bottom right and chant to save the other 5 Mudokons".)
-    const bool slogs = nav.Input().mIsAe && nav.Input().mSaves;
-    const std::vector<std::pair<s32, std::vector<u32>>> onto = slogs ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{};
+    // (AO, saving them: Slogs too, and a screen of Sligs alone is zapped as well (AO Shrykull::CanKill: Sligs, Slogs, mines,
+    // UXBs, orbs in the camera). The Rupture Farms return's path 16: "three Sligs come running in from nowhere, so quickly
+    // chant to kill them all".)
+    const bool aoSaves = !nav.Input().mIsAe && mSaves;
+    const bool slogs = (nav.Input().mIsAe && nav.Input().mSaves) || aoSaves;
+    const std::vector<std::pair<s32, std::vector<u32>>> onto = slogs && !aoSaves ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{};
     for (const Entity& e : world.mEntities)
     {
-        const bool bomb = (e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine) && !e.mGone;
-        const bool foe = ((e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eFlier || e.mKind == EntityKind::eSecurityOrb) || (slogs && e.mKind == EntityKind::eSlog)) && !e.mGone;
+        // (AO: a moving bomb too, a TimedMine to the game, MovingBomb's SetType: Shrykull::CanKill. The Rupture Farms return's
+        // path 2, #5005 by the four mines on the way to 6001 and 6002: "go right and unleash your chant")
+        const bool bomb = (e.mKind == EntityKind::eUxb || e.mKind == EntityKind::eMine || (aoSaves && e.mKind == EntityKind::eMovingBomb)) && !e.mGone;
+        // (AO: not a spawner's Slig not let out yet: it isn't there to be zapped. The Rupture Farms return's path 2, Slig#5006 of
+        // the alarm zone of 200: "A single Slig will arrive just after the blast", planned as zapped with the mines)
+        const bool unborn = aoSaves && e.mKind == EntityKind::eSlig && ShrykullSpawnerNotOut(world, e);
+        const bool foe = ((e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eFlier || e.mKind == EntityKind::eSecurityOrb) || (slogs && e.mKind == EntityKind::eSlog)) && !e.mGone && !unborn;
         if (bomb || foe)
         {
             const s32 x = e.mLive ? e.mLiveX : e.CentreX();
@@ -21468,18 +21581,25 @@ void Domain::Builder::ShrykullZaps()
     for (const auto& screen : byCamera)
     {
         bool bombs = false;
+        bool foes = false;
         s32 sumX = 0;
         s32 sumY = 0;
         std::vector<Goap::Fact> gives{{Key::kShrykull, 0}};
         std::set<u32> zapped;
         for (const Entity* e : screen.second)
         {
-            const bool bomb = e->mKind == EntityKind::eUxb || e->mKind == EntityKind::eMine;
+            const bool bomb = e->mKind == EntityKind::eUxb || e->mKind == EntityKind::eMine || e->mKind == EntityKind::eMovingBomb;
             bombs = bombs || bomb;
             sumX += e->mLive ? e->mLiveX : e->CentreX();
             sumY += e->mLive ? e->mLiveY : e->mY2;
             gives.push_back({Key::Switch(bomb ? e->mSwitch : World::HazardSwitch(e->mId)), 1});
             zapped.insert(e->mKind == EntityKind::eSlog ? e->mId : 0);
+            // (AO: a Slig zapped is dead, as the rescues that want the Sligs of their way dead first have it)
+            if (aoSaves && e->mKind == EntityKind::eSlig)
+            {
+                gives.push_back({Key::Mud(e->mId), 2});
+                foes = true;
+            }
         }
         // (and the stretches those Slogs would come onto after him, SlogsFollowOnto: all of theirs zapped)
         bool slogStretch = false;
@@ -21498,7 +21618,7 @@ void Domain::Builder::ShrykullZaps()
         }
         // (only where there is a bomb to be rid of: a Slig or a flier alone has its own ways, and the power is had once)
         // (or, the Brewery, Slogs that follow him onto the next screen, which no bone holds)
-        if (screen.first < 0 || !(bombs || slogStretch))
+        if (screen.first < 0 || !(bombs || slogStretch || foes))
         {
             continue;
         }
@@ -21532,6 +21652,238 @@ void Domain::Builder::ShrykullZaps()
             add("Zap the screen of " + std::to_string(cx) + "," + std::to_string(cy) + " as the Shrykull from " + std::to_string(nav.Nodes()[from.second].mX) + "," + std::to_string(nav.Nodes()[from.second].mY), {regionFact(from.second), {Key::kShrykull, 1}}, gives, 300, step);
         }
     }
+}
+
+// AO, saving them: a Shrykull portal (its mud_count_for_shrykull N over 1) gives the Shrykull's power once N Mudokons go into
+// it at one opening (BirdPortal::VGiveShrykull: the count is read from the TLV each time the portal is made, and goes down by one
+// for each saved through it, Mudokon's MudSaved). A chant opens it for every Mudokon on its floor within the display's width,
+// at its work, following or told to wait (Mudokon::FindBirdPortal, Domain::AoRunsToPortalAlone). So each but the last is led
+// there and told to wait (Key::LedDown, RescueTask::LeadDownOnly), then the last is led in with them: all saved, and the power
+// had (Key::kShrykull), for a zap of the screen of the Sligs or bombs in the way (ShrykullZaps). Alone, each uses up an opening:
+// its single rescue is dearer. The Rupture Farms return's path 2: "take 79-81 through the bird portal at one chant, then chant
+// as the Shrykull past the mines"; path 16: "lead 6002 down to 8005 so both go through at once ... three Sligs come running in
+// from nowhere, so quickly chant to kill them all".
+void Domain::Builder::ShrykullGroups()
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    if (!mSaves || nav.Input().mIsAe)
+    {
+        return;
+    }
+    bool planned = false;
+    std::set<u32> grouped;
+    const std::size_t before = d.mActions.size();
+    for (const Entity& portal : world.mEntities)
+    {
+        if (portal.mKind != EntityKind::eBirdPortal || portal.mGone || portal.mShrykullCount <= 1)
+        {
+            continue;
+        }
+        const s32 pnode = UseNode(nav, portal, nullptr);
+        if (pnode < 0 || d.mRegions[pnode] < 0)
+        {
+            continue;
+        }
+        ShrykullGroup group = ShrykullGroupOf(nav, world, d, portal, pnode, before);
+        std::map<u32, std::size_t>& rescueOf = group.mRescueOf;
+        const std::vector<u32>& members = group.mMembers;
+        const std::set<u32>& there = group.mThere;
+        if (static_cast<s32>(members.size()) < portal.mShrykullCount || rescueOf.empty())
+        {
+            continue;
+        }
+        for (const u32 id : there)
+        {
+            d.mStart.Set(Key::LedDown(id), 1);
+        }
+        planned = true;
+        const std::string via = " via BirdPortal#" + std::to_string(portal.mId);
+        for (const u32 id : members)
+        {
+            grouped.insert(id);
+            if (there.count(id) != 0)
+            {
+                continue;
+            }
+            const Goap::Action rescue = d.mActions[rescueOf[id]]; // (a copy: add() may move mActions)
+            std::vector<Goap::Fact> pre = rescue.mPre;
+            pre.push_back({Key::LedDown(id), 0});
+            DomainStep lead;
+            lead.mKind = StepKind::eLeadOff;
+            lead.mEntity = id;
+            lead.mOther = portal.mId;
+            // (mEdge 0: to the portal's floor only, and told to wait there)
+            lead.mEdge = 0;
+            // (cheap: its cost is the group rescue's, so that the plan leads the ones that can be had first, as the guide does: "have
+            // the Mudokon above you follow ... Tell the Mudokon to wait", then the Slig)
+            add("Lead Mudokon#" + std::to_string(id) + " to wait by BirdPortal#" + std::to_string(portal.mId) + " for the Shrykull", pre, {{Key::LedDown(id), 1}, regionFact(pnode)}, kShrykullGatherCost, lead);
+        }
+        for (const u32 last : members)
+        {
+            if (rescueOf.count(last) == 0)
+            {
+                continue;
+            }
+            const Goap::Action rescue = d.mActions[rescueOf[last]];
+            const DomainStep step = d.mSteps[rescue.mTag];
+            std::vector<Goap::Fact> pre = rescue.mPre;
+            std::vector<Goap::Fact> gives = rescue.mEffects;
+            s32 cost = rescue.mCost + 100;
+            for (const u32 id : members)
+            {
+                if (id == last)
+                {
+                    continue;
+                }
+                cost += rescueOf.count(id) != 0 ? std::max(0, d.mActions[rescueOf[id]].mCost - kShrykullGatherCost) : 0;
+                pre.push_back({Key::LedDown(id), 1});
+                gives.push_back({Key::Mud(id), 1});
+                const Entity* mud = world.Find(id);
+                if (mud && mud->mSwitch > 1)
+                {
+                    gives.push_back({Key::Switch(mud->mSwitch), 1});
+                }
+            }
+            gives.push_back({Key::kShrykull, 1});
+            gives.push_back(regionFact(pnode));
+            add("Rescue Mudokon#" + std::to_string(last) + via + " with the " + std::to_string(members.size() - 1) + " waiting there, for the Shrykull", pre, gives, cost, step);
+        }
+    }
+    if (!planned)
+    {
+        if (world.mShrykull)
+        {
+            ShrykullChantsWait();
+        }
+        return;
+    }
+    // (one of them alone through any portal: dearer, as the power is lost with it)
+    for (std::size_t i = 0; i < before; i++)
+    {
+        Goap::Action& a = d.mActions[i];
+        const DomainStep* step = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
+        if (step && step->mKind == StepKind::eRescue && grouped.count(step->mEntity) != 0)
+        {
+            a.mCost += kShrykullSingleDearer;
+        }
+    }
+    if (!world.mShrykull)
+    {
+        ShrykullZaps(true);
+    }
+    ShrykullChantsWait();
+}
+
+// (AO) With the Shrykull's power a chant from where he stands turns him into it (Abe::Motion_0_Idle: mRingPulseTimer and
+// mHaveShrykull), not a chant for a portal or a take-over, and the power goes only once it has zapped something
+// (Shrykull: mResetRingTimer is set by a zap). So with it planned, or had and a zap for it, the rescues and the take-overs
+// wait for the zap (kShrykull 0).
+void Domain::Builder::ShrykullChantsWait()
+{
+    Domain& d = mD;
+    bool zap = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        zap = zap || (a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) && d.mSteps[a.mTag].mKind == StepKind::eShrykull);
+    }
+    if (!zap)
+    {
+        return;
+    }
+    for (Goap::Action& a : d.mActions)
+    {
+        const StepKind kind = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? d.mSteps[a.mTag].mKind : StepKind::eCross;
+        if (ShrykullChantWaits(kind, a.mName))
+        {
+            bool has = false;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                has = has || f.mKey == Key::kShrykull;
+            }
+            if (!has)
+            {
+                a.mPre.push_back({Key::kShrykull, 0});
+            }
+        }
+    }
+}
+
+bool Domain::AoWayNeedsLift(const NavGraph& nav, s32 x, s32 y, bool half, s32 to)
+{
+    const s32 from = nav.NodeAt(x, y, half, 30);
+    if (from < 0 || to < 0)
+    {
+        return false;
+    }
+    std::vector<s32> way;
+    const NavGraph::EdgeCost noLift = [](const NavEdge& e)
+    {
+        return e.mKind == EdgeKind::eLift ? -1 : e.mCost;
+    };
+    if (nav.FindPath(from, to, noLift, way))
+    {
+        return false;
+    }
+    const NavGraph::EdgeCost any = [](const NavEdge& e)
+    {
+        return e.mCost;
+    };
+    return nav.FindPath(from, to, any, way);
+}
+
+Domain::ShrykullGroup Domain::ShrykullGroupOf(const NavGraph& nav, const World& world, const Domain& d, const Entity& portal, s32 pnode, std::size_t count)
+{
+    ShrykullGroup group;
+    // (each unsaved one's cheapest rescue through it, led there: not one chanted for from elsewhere)
+    for (std::size_t i = 0; i < count && i < d.mActions.size(); i++)
+    {
+        const Goap::Action& a = d.mActions[i];
+        if (a.mTag < 0 || a.mTag >= static_cast<s32>(d.mSteps.size()))
+        {
+            continue;
+        }
+        const DomainStep& st = d.mSteps[a.mTag];
+        if (st.mKind != StepKind::eRescue || st.mOther != portal.mId || st.mEdge >= 0 || d.mStart.Get(Key::Mud(st.mEntity)) != 0)
+        {
+            continue;
+        }
+        const auto it = group.mRescueOf.find(st.mEntity);
+        if (it == group.mRescueOf.end() || a.mCost < d.mActions[it->second].mCost)
+        {
+            group.mRescueOf[st.mEntity] = i;
+        }
+    }
+    // (and the ones that run to it alone at the chant, there already)
+    for (const Entity& mud : world.mEntities)
+    {
+        if (mud.mKind != EntityKind::eMudokon || mud.mGone || d.mStart.Get(Key::Mud(mud.mId)) != 0)
+        {
+            continue;
+        }
+        s32 mx = 0;
+        s32 my = 0;
+        MudAt(mud, mx, my);
+        const bool alone = mud.mHalf == portal.mHalf && pnode >= 0 && AoRunsToPortalAlone(mx, my, portal.CentreX(), nav.Nodes()[pnode].mY);
+        if (alone)
+        {
+            group.mThere.insert(mud.mId);
+        }
+        // (not one whose way to it is a lift ride: led onto a lift with others to wait for, it wanders off. The Rupture Farms
+        // return's path 7, the three for portal 10001 by the lift: "the Mudokon keeps wandering off", the lift brought and
+        // the group planned again for 50,000 frames)
+        if (!alone && group.mRescueOf.count(mud.mId) != 0 && AoWayNeedsLift(nav, mx, my, mud.mHalf, pnode))
+        {
+            group.mRescueOf.erase(mud.mId);
+            group.mLifted.insert(mud.mId);
+        }
+        if (alone || group.mRescueOf.count(mud.mId) != 0)
+        {
+            group.mMembers.push_back(mud.mId);
+        }
+    }
+    return group;
 }
 
 // Mudokons that follow under him, a floor down, press the plates of their floor for him (FollowBelow): a plate of
@@ -23739,7 +24091,10 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 const s32 inCam = x % in.mCamW;
                 const s32 sligCam = slig.CentreX() / in.mCamW;
                 const bool fromLeft = x / in.mCamW == sligCam - 1 && inCam >= 615 - cell && inCam <= 615 + cell / 2;
-                const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 240 - cell / 2;
+                // (and a cell he can stop in: the first cell of a screen, 240 into it, is past its edge, walked to along it he goes
+                // on over the gap (Bot's "past the screen's edge", 256..624). The Rupture Farms return's path 15: at Slig#4008 from
+                // 6384,214, walked to from 6434 he came out at 5735 on the Slig's own screen, to and fro until it shot him.)
+                const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 256;
                 if (offScreen && !above && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
                 {
                     continue;

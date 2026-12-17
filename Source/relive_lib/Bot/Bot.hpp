@@ -322,6 +322,9 @@ class Bot final : private BotMemory
 public:
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
+    // (AO) The plan's walks along a floor lead to a walk into a zone that lets out a Slig to take over: the index into actions of
+    // that step, which goes the walks itself, so that the zone set off on the way still has its Slig taken over; else -1
+    static s32 ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph& nav);
     Bot();
     ~Bot();
 

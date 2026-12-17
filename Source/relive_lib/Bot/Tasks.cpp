@@ -303,7 +303,7 @@ bool GoToTask::UpBehind(const NavGraph& nav, const World& world, s32 ledge, cons
     {
         // (one on a floor a step up or down sees him as he comes up: as near as the game's test of the two
         // boxes goes)
-        if (&other != guard && !other.mAsleep && !other.mPossessed && other.mHalf == at.mHalf && std::abs(other.mY - at.mY) * (at.mHalf ? 2 : 1) <= 45 && other.FramesUntilSees(at.mX, camX1 - step, camX2 + step) < kUpAndOff)
+        if (&other != guard && !other.mAsleep && !other.mPossessed && other.mHalf == at.mHalf && std::abs(other.mY - at.mY) * (at.mHalf ? 2 : 1) <= 45 && Domain::FramesUntilSees(nav, other, at.mX, camX1 - step, camX2 + step) < kUpAndOff)
         {
             if (why)
             {
@@ -4263,7 +4263,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 bot.Log("edge " + std::string(EdgeKindName(e.mKind)) + " led to " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + ", not " + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY));
                 // (a lift ride that stopped at another floor was cut short: it goes where it goes)
-                if (e.mKind != EdgeKind::eLift)
+                // (nor a hoist that left him on its own floor: not made, LearnsWhereLed)
+                if (e.mKind != EdgeKind::eLift && LearnsWhereLed(nav, e, cur))
                 {
                     // (a bird portal lets him out at its exit whichever cell it was hopped into from: the portal's
                     // other ways in learn it too. Learnt for the one cell only, the way went to a cell whose way in
@@ -9849,7 +9850,9 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         if (!bot.IsAe() && slig.mBeatMax > slig.mBeatMin)
         {
             const s32 way = first.mLeft ? -1 : 1;
-            const s32 left = slig.mFacingLeft ? slig.mX - (slig.mBeatMin + 2 * cell) : (slig.mBeatMax - 2 * cell) - slig.mX;
+            // (as far as it walks: over a screen's edge AO's floors go on 624 nearer than their x, NavGraph::AlongX)
+            const s32 alongX = nav.AlongX(slig.mX, slig.mHalf);
+            const s32 left = slig.mFacingLeft ? alongX - (nav.AlongX(slig.mBeatMin, slig.mHalf) + 2 * cell) : (nav.AlongX(slig.mBeatMax, slig.mHalf) - 2 * cell) - alongX;
             const s32 need = (static_cast<s32>(lastOpen) + 2) * cell * 10 / 25 + 12;
             // (ahead of him and going his way, or behind him and going the other)
             const bool away = slig.mFacingLeft == first.mLeft ? (slig.mX - here.mX) * way > cell / 2 : (here.mX - slig.mX) * way > cell / 2;
@@ -11737,7 +11740,7 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
             // (or as it turns its back at the end of its beat nearest him, wherever that turns out to be: a
             // door shut across its beat makes it shorter than its bounds say. Measured there: 1662 to 1762,
             // 78 frames from its turn at 1662 to its turn back at 1762.)
-            bool room = stays ? (s.FramesUntilSees(land.mX, camX, camX + nav.Input().mCamW) >= 70 || (std::abs(s.mX - land.mX) <= 60 && s.mMotion != 0)) : nav.CameraOf(s.mX, s.mY - 5) != landCam;
+            bool room = stays ? (Domain::FramesUntilSees(nav, s, land.mX, camX, camX + nav.Input().mCamW) >= 70 || (std::abs(s.mX - land.mX) <= 60 && s.mMotion != 0)) : nav.CameraOf(s.mX, s.mY - 5) != landCam;
             // (one that never leaves, with a shadow beside where he lands: only as it turns its back at the near end
             // of its beat, within a cell of him. The way down and the step into the shadow are some 40 frames, and a
             // short beat has it at the far end and back sooner than that from further on. "Lower yourself over the
@@ -24798,7 +24801,10 @@ const SligAt* ClearSligTask::Watcher(const NavGraph& nav, const World& world, s3
         // (on the background a floor is half as far from the next: 41 under a Slig's is not that Slig's)
         // (nor one with a wall between it and the thing: it sees nothing through that, Slig::IsWallBetween. Monsaic
         // Lines' path 6, the lever of 198 under the ledge of mines at 3427..3453, its Sligs the other side of it)
-        if (!slig.mAsleep && slig.mHalf == half && std::abs(slig.mY - y) <= (half ? 25 : 45) && std::abs(slig.mX - x) < 450 && slig.mSightDelay < World::kOutrunDelay &&
+        // (as far as it walks: AO's floors go on over the screens' edges, 624 nearer a screen than their x, NavGraph::AlongX.
+        // The Rupture Farms return's path 14: the Slig of 490..1414 at 603, coming, was 936 from the lever of 1539 and 312
+        // along its floor; on the lever's screen 5 frames later.)
+        if (!slig.mAsleep && slig.mHalf == half && std::abs(slig.mY - y) <= (half ? 25 : 45) && std::abs(nav.AlongX(slig.mX, half) - nav.AlongX(x, half)) < 450 && slig.mSightDelay < World::kOutrunDelay &&
             !Domain::WallBetween(nav, slig.mX, x, y, half))
         {
             return &slig;
@@ -25732,9 +25738,9 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         s32 left = 100000;
         for (const SligAt& other : world.mSligs)
         {
-            if (!other.mAsleep && !other.mPossessed && other.mHalf == entity->mHalf && std::abs(other.mY - y) <= 45 && std::abs(other.mX - x) < 450)
+            if (!other.mAsleep && !other.mPossessed && other.mHalf == entity->mHalf && std::abs(other.mY - y) <= 45 && std::abs(nav.AlongX(other.mX, other.mHalf) - nav.AlongX(x, other.mHalf)) < 450)
             {
-                left = std::min(left, other.FramesUntilSees(x, camX1 - 25, camX2 + 25));
+                left = std::min(left, Domain::FramesUntilSees(nav, other, x, camX1 - 25, camX2 + 25));
             }
         }
         s32 need = std::abs(abe.mX - x) * 10 / (entity->mHalf ? 12 : 24) + 40;
@@ -28759,7 +28765,7 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
     // (AO, saving them: brought along its floor by his x, it need not follow any more once it stands on its portal's floor on the portal's
     // screen: from there it runs to the portal by itself when that opens, at its work or not. Nor is it gone back for while it is off his screen.)
     const bool byXThere = mLeadByX && (!mud->mLive || (bot.Nav().CameraOf(mud->mLiveX, mud->mLiveY - 5) == bot.Nav().CameraOf(portal->CentreX(), portal->mY2 - 5) &&
-                                                        Domain::AoRunsToPortalAlone(mud->mLiveX, mud->mLiveY, portal->CentreX(), portal->mY2)));
+                                                        Domain::AoRunsToPortalAlone(mud->mLiveX, mud->mLiveY, portal->CentreX(), Domain::AoPortalFloorY(bot.Nav(), portal->CentreX(), portal->mY2, portal->mHalf))));
     if (!mud->mFollowing && mPhase < 4 && !mud->mBlind && !bringing && !byXThere)
     {
         // Not with Abe (yet, or any more): talk it round
@@ -29487,6 +29493,16 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                 };
                 s32 a = clearOf(node);
                 s32 b = clearOf(other);
+                // (not a clear cell he has no way to at all: the portal's floor as far out of his reach as the Mudokon's own. The
+                // Paramonian Temple's path 2, Secret A: the portal's ledge of 7642..7963,213 over his floor of 313; Domain's AoLeadByX)
+                const auto noWay = [&g, &bot](s32 n)
+                {
+                    std::vector<s32> way;
+                    return n >= 0 && bot.AbeNode() >= 0 && !g.FindPath(bot.AbeNode(), n, [](const NavEdge& e) -> s32
+                                                                        { return e.mCost; }, way);
+                };
+                a = noWay(a) ? -1 : a;
+                b = noWay(b) ? -1 : b;
                 // (and with neither side clear along four cells: the nearest cell of the portal's floor on either side that is, with one
                 // behind it for the one that follows. The Scrabanian Temple's path 6, floor 518..774, portal 576: led to 540 four times,
                 // 36 from the portal, with 690..765 on the right free.)
@@ -29628,7 +29644,7 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             if (mLeadByX)
             {
                 const bool there = mud->mLive && bot.Nav().CameraOf(mud->mLiveX, mud->mLiveY - 5) == bot.Nav().CameraOf(portal->CentreX(), portal->mY2 - 5) &&
-                                   Domain::AoRunsToPortalAlone(mud->mLiveX, mud->mLiveY, portal->CentreX(), portal->mY2);
+                                   Domain::AoRunsToPortalAlone(mud->mLiveX, mud->mLiveY, portal->CentreX(), Domain::AoPortalFloorY(bot.Nav(), portal->CentreX(), portal->mY2, portal->mHalf));
                 const bool stood = there && mud->mLiveX == mByXMudX;
                 mByXMudX = mud->mLive ? mud->mLiveX : -1;
                 if (!stood)
@@ -29910,6 +29926,27 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
 
         default: // chant
         {
+            // (AO, saving them, a Shrykull portal's group (Domain's ShrykullGroups): one led to the portal's floor only is told to
+            // wait there, not chanted for: the chant for the last one takes it in too (Mudokon::FindBirdPortal))
+            if (mDownOnly && !mud->mBlind && !bot.IsAe())
+            {
+                if (mWaitSaid > 0 && ++mWaitSince < 30)
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                if (!mud->mFollowing)
+                {
+                    bot.Log("Mudokon#" + std::to_string(mMud) + " waits by its portal at " + std::to_string(mud->mLiveX) + "," + std::to_string(mud->mLiveY));
+                    return TaskStep::Done();
+                }
+                if (++mWaitSaid > 3)
+                {
+                    return TaskStep::Failed("the Mudokon would not wait by its portal");
+                }
+                mWaitSince = 0;
+                bot.Log("wait, said to Mudokon#" + std::to_string(mMud) + " by its portal at " + std::to_string(mud->mLiveX) + "," + std::to_string(mud->mLiveY));
+                return TaskStep::Do(Prim::Press(bot.SpeakWait(), 6));
+            }
             // (AE, saving them: an open trap door on the portal's floor right by it, that a lever on its screen shuts, is
             // shut first: the Mudokon going round to the portal's side to go in falls through it. Bonewerkz' path 3, the
             // Shrykull portal of 1980..1993,380 and trap door #10005 of 2006..2030 (sw231, lever #10003): #12015 went for
@@ -37311,7 +37348,7 @@ TaskStep FartBombTask::Next(Bot& bot, const std::string& lastFailed)
                     // the window, "When the Slig leaves")
                     const bool away = s.mFacingLeft ? m.mX > s.mBeatMax : m.mX < s.mBeatMin;
                     const s32 pause = away ? (s.mFacingLeft ? s.mPauseLeft : s.mPauseRight) : 0;
-                    soon = soon || s.FramesUntilSees(m.mX, camX1, camX1 + camW) + pause < 130;
+                    soon = soon || Domain::FramesUntilSees(nav, s, m.mX, camX1, camX1 + camW) + pause < 130;
                     // (and only while it is walking there: stood at that end, how much of its stand is left is not known,
                     // and set off late in it he was caught on its floor coming back)
                     soon = soon || (away && s.mMotion != 2 && std::abs(s.mX - m.mX) < 450);
@@ -41750,6 +41787,32 @@ bool SligLockTask::MudCall(Bot& bot, const Entity& lever, const Entity& slig, co
     return true;
 }
 
+const Entity* SligLockTask::AoChantTakenByPortal(const NavGraph& nav, const World& world, s32 x, s32 y, s32 abeCam)
+{
+    const s32 cam = nav.CameraOf(x, y - 5);
+    for (const Entity& portal : world.mEntities)
+    {
+        if (portal.mKind != EntityKind::eBirdPortal || portal.mGone || !portal.mRescuePortal || nav.CameraOf(portal.CentreX(), portal.mY2 - 5) != cam)
+        {
+            continue;
+        }
+        // (off its screen the portal isn't made yet: its doves are there till he comes and scares them off)
+        bool doves = abeCam != cam;
+        for (const RockAt& at : world.mAoPortalsIdle)
+        {
+            doves = doves || (std::abs(at.mX - portal.mX1) <= 40 && std::abs(at.mY - portal.mY2) <= 60);
+        }
+        for (const Entity& mud : doves ? world.mEntities : NoneOf<Entity>())
+        {
+            if (mud.mKind == EntityKind::eMudokon && !mud.mGone && mud.mLive && mud.mHalf == portal.mHalf && Domain::AoRunsToPortalAlone(mud.mLiveX, mud.mLiveY, portal.CentreX(), portal.mY2))
+            {
+                return &portal;
+            }
+        }
+    }
+    return nullptr;
+}
+
 TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -42212,6 +42275,44 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
                 if (++mCalls > 6)
                 {
                     return TaskStep::Failed("six Sligs called and none taken over");
+                }
+                // (AO, saving them: not with a portal on the lever's screen that the chant would open for a Mudokon by it: its
+                // doves scared off first, from a cell within their reach)
+                if (!bot.IsAe() && bot.SavesMudokons() && !mScattered)
+                {
+                    if (!mScatter)
+                    {
+                        const Entity* portal = AoChantTakenByPortal(nav, world, lever->CentreX(), lever->mY2, nav.CameraOf(bot.Abe().mX, bot.Abe().mY - 5));
+                        if (!portal)
+                        {
+                            mScattered = true;
+                        }
+                        else
+                        {
+                            const NavGraph* g = &nav;
+                            const s32 x1 = portal->mX1;
+                            const s32 py = portal->mY2;
+                            const bool half = portal->mHalf;
+                            bot.Log("BirdPortal#" + std::to_string(portal->mId) + " on the lever's screen would take the chant for a Mudokon by it: its doves scared off first");
+                            mScatter = std::make_unique<GoToTask>("to scare off the portal's doves", [g, x1, py, half](s32 n)
+                                                                  { return Domain::AoDovesScared(g->Nodes()[n].mX, g->Nodes()[n].mY, x1, py, half); });
+                        }
+                    }
+                    if (mScatter)
+                    {
+                        const TaskStep step = mScatter->Next(bot, lastFailed);
+                        if (step.mKind == TaskStep::Kind::ePrim)
+                        {
+                            return step;
+                        }
+                        if (step.mKind == TaskStep::Kind::eFailed)
+                        {
+                            bot.Log("(the doves not scared off: " + step.mWhy + ")");
+                        }
+                        mScatter.reset();
+                        mScattered = true;
+                        return TaskStep::Do(Prim::Wait(4));
+                    }
                 }
                 bot.Log("calling a Slig with Lever#" + std::to_string(lever->mId));
                 mPull = std::make_unique<UseTask>(lever->mId, 1);

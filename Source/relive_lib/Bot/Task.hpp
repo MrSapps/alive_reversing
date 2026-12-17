@@ -1717,6 +1717,16 @@ public:
     // (hang: run off into the gap of the first jump of it and hung from its far edge that many frames, then up: HangGap)
     // A mine that a zone of the way sets going (BombCycle::Sleepers) is gone along with from the frame it is.
     // (AE) How long he stands at a lever's pull that the mines must stay clear for (see BombsClear dwell)
+    // Whether an edge that led to the cell cur instead of where it goes is learnt as going there (NavGraph::LearnEdge): not a
+    // hoist that left him on the floor it starts from, which is a hoist not made (he walked or turned there), not a hoist that
+    // goes elsewhere. The Rupture Farms return's path 2: the hoist of 2488,794 up to the lever's ledge, learnt as going to
+    // 2538,794 after a press that walked him on; then the Slig lock's swap found no hoist up to the ledge, and he chanted from
+    // under it as the called Slig came down onto him, shot 20 times.
+    static bool LearnsWhereLed(const NavGraph& nav, const NavEdge& e, s32 cur)
+    {
+        const bool hoist = e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown;
+        return !(hoist && cur >= 0 && nav.Nodes()[cur].mLine == nav.Nodes()[e.mFrom].mLine);
+    }
     static s32 LeverDwell(bool isAe, bool saves, s32 stand, bool downTurns)
     {
         return isAe ? (saves ? std::min(stand, 33) : 0) : std::min(stand, 22) + (downTurns ? 12 : 0);
@@ -2941,6 +2951,9 @@ private:
     s32 mTranceWaits = 0;
     u32 mOffDrill = 0;
     bool mDownOnly = false;
+    // (AO, LeadDownOnly) Frames since "wait" was said to it by the portal, and how many times
+    s32 mWaitSince = 0;
+    s32 mWaitSaid = 0;
     s32 mLeadTo = -1;
     bool mAllHear = false;
     s32 mGroup = 0;
@@ -4868,6 +4881,13 @@ public:
         return "Open SligLock#" + std::to_string(mLock) + " with Slig#" + std::to_string(mSlig);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // (AO, saving them) The bird portal on the screen of x,y whose doves are there, with an unsaved Mudokon on its floor that runs
+    // to it when it opens (Domain::AoRunsToPortalAlone), or null. A chant there opens it, the Mudokon runs for it and his chant is
+    // the portal's (Mudokon::FindBirdPortal: Abe::ChangeChantState(1)), not a take-over: "Tell the Mudokon to wait then scatter
+    // the birds and disrupt the portal (you'll see why in a minute) ... you can chant to possess him (that's why we scattered the
+    // birds)". The Rupture Farms return's path 2, portal 3005 and #3006 at its work by it. abeCam: his camera (off the portal's,
+    // its doves are taken as there).
+    static const Entity* AoChantTakenByPortal(const NavGraph& nav, const World& world, s32 x, s32 y, s32 abeCam);
     // What the Slig at the lock says next (a speak button, or 0: nothing yet). lockState: Entity::mState of the
     // lock. code: World::mLockCodes. standing: the Slig stands and can speak. hi, said: what it has said this
     // time round, kept by the caller.
@@ -4955,6 +4975,9 @@ private:
     s32 mGone = 0;
     s32 mCalls = 0;
     s32 mBurst = 0;
+    // (AO: off to scare off the doves of a portal his chant would open, before the Slig is called: AoChantTakenByPortal)
+    std::unique_ptr<GoToTask> mScatter;
+    bool mScattered = false;
     bool mHi = false;
     s32 mSaid = 0;
     // (AO: let go after each word, so that the next, the same word too, is a new press)

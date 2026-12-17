@@ -1940,7 +1940,26 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             return stepOn;
         }
         case StepKind::eZone:
+        {
+            // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
+            // Domain's SpawnedSligTakeOvers)
+            for (const Entity& spawner : !mIsAe && step.mTarget != 0 ? mWorld.mEntities : NoneOf<Entity>())
+            {
+                if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone)
+                {
+                    Log("the zone of switch " + std::to_string(step.mOther) + " makes Slig#" + std::to_string(spawner.mId) + ": chanting at it as soon as it is out");
+                    std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
+                    take->Taking(spawner.mId);
+                    take->ShootFirst(step.mTarget);
+                    for (const u32 next : step.mTargetsAfter)
+                    {
+                        take->ShootNext(next);
+                    }
+                    return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(take));
+                }
+            }
             return std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge);
+        }
         case StepKind::eParamiteClear:
             return std::make_unique<ParamiteTourTask>(step.mOther, step.mEdge, true);
         case StepKind::eMeatFeed:
@@ -4525,6 +4544,20 @@ bool Bot::Replan(BaseMap& map)
                 mTask = MakeTask(domain, *doing);
             }
             break;
+        }
+    }
+    // (AO: walks that lead to a walk into a zone that lets out a Slig to take over: straight on to that, so that it is taken
+    // over however soon on the way he sets the zone off. The Rupture Farms return's path 2: the walk to 3437,233 stopped at
+    // 3459, in the zone of 200 from 3448, which let Slig#5006 out with the step that was to take it over not begun; it came
+    // under him, and he was shot on the drop to the floor of 333 eleven times.)
+    if (mTask && doing == &first && !mIsAe)
+    {
+        const s32 zone = ZoneTakeOverAfterWalks(best, actions, domain, mKnow->mNav);
+        if (zone >= 0)
+        {
+            doing = &actions[static_cast<std::size_t>(zone)];
+            Log("the walks lead into a zone that lets out a Slig to take over: straight on to " + doing->mName);
+            mTask = MakeTask(domain, *doing);
         }
     }
     mTaskAction = doing->mName;
@@ -10204,6 +10237,26 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     return -1;
 }
 
+s32 Bot::ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph& nav)
+{
+    bool walked = false;
+    for (const s32 k : plan.mFound ? plan.mSteps : NoneOf<s32>())
+    {
+        const DomainStep& st = domain.mSteps[actions[static_cast<std::size_t>(k)].mTag];
+        if (st.mKind == StepKind::eLogic)
+        {
+            continue;
+        }
+        if (st.mKind == StepKind::eCross && st.mOther == 0 && st.mEdge >= 0 && nav.Edges()[st.mEdge].mKind == EdgeKind::eWalk)
+        {
+            walked = true;
+            continue;
+        }
+        return walked && st.mKind == StepKind::eZone && st.mTarget != 0 ? k : -1;
+    }
+    return -1;
+}
+
 bool Bot::PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world)
 {
     for (const s32 step : plan.mSteps)
@@ -10212,7 +10265,12 @@ bool Bot::PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Actio
         {
             for (const Entity& e : world.mEntities)
             {
-                if (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && fact.mKey == Key::Switch(e.mSwitch) && fact.mValue != 0 && world.Switch(e.mSwitch) == 0)
+                // (not one the same step takes over and is rid of: the Slig a lever or zone lets out, taken over as it comes,
+                // SpawnedSligTakeOvers. The Rupture Farms return's path 15: the zone of 181's Slig#5008 for the two of 317, put
+                // last, after the way down past those two that killed him 169 times on the way back up to the zone.)
+                const std::vector<Goap::Fact>& effects = actions[step].mEffects;
+                const bool rid = std::find(effects.begin(), effects.end(), Goap::Fact{Key::Mud(e.mId), 2}) != effects.end();
+                if (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && fact.mKey == Key::Switch(e.mSwitch) && fact.mValue != 0 && world.Switch(e.mSwitch) == 0 && !rid)
                 {
                     return true;
                 }

@@ -351,6 +351,10 @@ public:
     // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
     // first cell). Stopped at, the stop slides him over onto the other screen.
     bool AtScreenEdge(s32 node) const;
+    // Where world x is along a floor, for how far apart two points are as walked: AO's cameras are 1024 apart in the world
+    // but a floor's cells span only 400 of that (240..640 full size), and a walk off one screen's last cell goes on at the
+    // next one's first (StepX), so a beat over a screen's edge is 624 shorter than its ends' x apart. AE's x as it is.
+    s32 AlongX(s32 x, bool half) const;
     // AO: hung under the ledge of this cell he is where bats fly (the boxes of their track lines): a hoist up to it is
     // one they knock him off (Build's bat boxes)
     bool BatHung(s32 node) const;

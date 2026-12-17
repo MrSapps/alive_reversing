@@ -6,6 +6,7 @@
 #include "FlierFlight.hpp"
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -461,6 +462,41 @@ struct Domain final
     {
         return std::abs(portalX - mudX) < 640 && std::abs(portalFloorY - mudY) < 10;
     }
+    // (AO) The floor under a bird portal, as AoRunsToPortalAlone measures from (its mHitY): the cell under it within 30, else its
+    // TLV's bottom. The Paramonian Temple's path 2: portal 207..231 over the ledge at 213.
+    static s32 AoPortalFloorY(const NavGraph& nav, s32 portalCentreX, s32 portalY2, bool half);
+    // (AO, saving them) The Mudokons a Shrykull portal's chant can take in at once: the unsaved ones with a rescue through it led
+    // there (mRescueOf: the cheapest, by its place in mActions, of the first count), and the ones that run to it alone when it
+    // opens (mThere). The ones the planned group rescue for the Shrykull is of (Builder::ShrykullGroups).
+    struct ShrykullGroup final
+    {
+        std::vector<u32> mMembers;
+        std::set<u32> mThere;
+        std::map<u32, std::size_t> mRescueOf;
+        // (the ones left out: their way to it is a lift ride, AoWayNeedsLift)
+        std::set<u32> mLifted;
+    };
+    // (AO) Whether the way from x,y to the cell to has to take a lift (there is one with it and none without)
+    static bool AoWayNeedsLift(const NavGraph& nav, s32 x, s32 y, bool half, s32 to);
+    static ShrykullGroup ShrykullGroupOf(const NavGraph& nav, const World& world, const Domain& d, const Entity& portal, s32 portalNode, std::size_t count);
+    // (AO) Whether an action chants as a plain chant (a rescue, a take-over): with the Shrykull's power, it would be the Shrykull's
+    static bool ShrykullChantWaits(StepKind kind, const std::string& name)
+    {
+        return kind == StepKind::eRescue || kind == StepKind::eBurstSlig || kind == StepKind::eSligLock || kind == StepKind::eSligLever || kind == StepKind::eSligCall ||
+               name.find("Take over ") != std::string::npos;
+    }
+    // (AO) The cell of a switch zone (an invisible switch) he stands in to set it off: the first with no hazard, else the first
+    // with a hazard and a region of its own (its crossings want the hazard gone), or -1
+    static s32 ZoneTriggerCell(const NavGraph& nav, const std::vector<s32>& regions, const NavFeature& f);
+    // (AO) A spawner's Slig (its switch lets it out) that is not out yet: nothing for a zap to take
+    static bool ShrykullSpawnerNotOut(const World& world, const Entity& slig)
+    {
+        return slig.mSwitch > 1 && !slig.mLive && world.Switch(slig.mSwitch) == 0;
+    }
+    // How much dearer the single rescue of one of a Shrykull portal's group is (it loses the power)
+    static constexpr s32 kShrykullSingleDearer = 5000;
+    // What leading one of a Shrykull portal's group to wait by it costs (the rest of its rescue's cost is the group rescue's)
+    static constexpr s32 kShrykullGatherCost = 10;
     // What an action's failures are counted under: its name less the cell it is done from, which in AO follows Abe
     // (MudokonThing's spots), so the same chant has a name for each cell he came from
     static std::string FailKey(const std::string& name)
@@ -705,7 +741,8 @@ struct Domain final
     // (AO) The cell he chants from for a Mudokon brought along its own floor by his x, when no cell of its portal's floor on the portal's
     // screen is out of reach of the doves: a cell of that screen off the Mudokon's floor that the doves don't mind (AoChantCells), level
     // with the portal before one above or below, with him at which the Mudokon ends up (AoFollowerStop) on the portal's floor on its screen,
-    // from where it runs to the portal alone, and that abeWay says he can get to. -1: none, or the portal's floor has a clear cell.
+    // from where it runs to the portal alone, and that abeWay says he can get to. -1: none, or the portal's floor has a clear cell he can
+    // get to (by abeWay).
     static s32 AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half, const std::function<bool(s32)>& abeWay);
     // (AO) Whether one that follows him takes the edge when it is told "Follow me" again at the end of its floor: a fall or a hoist down
     // from the last cell of a floor, less than 180 down (scaled), which it lives through (AO Mudokon's Brain_10 sub-states 3 and 2)
@@ -957,6 +994,9 @@ struct Domain final
     static std::vector<LooseScrab> LooseScrabs(const World& world, bool waiting = false);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
+    // SligAt::FramesUntilSees with the ways measured along its floor (NavGraph::AlongX): in AO a beat over a screen's edge
+    // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
+    static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);
     static bool SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e);
     static std::vector<u32> AoSleepersUnder(const World& world, s32 x, s32 y, bool half, s32 camW);
     static bool BombsByTheChant(const World& world, s32 mudX, s32 mudY, bool half, s32 portalX);

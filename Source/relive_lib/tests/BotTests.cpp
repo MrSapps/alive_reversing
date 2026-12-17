@@ -18,6 +18,7 @@
 #include "Bot/SligCycle.hpp"
 #include "Bot/Task.hpp"
 #include "Bot/ThrowArc.hpp"
+#include "data_conversion/relive_tlvs.hpp"
 #include "Bot/World.hpp"
 
 using namespace Bot;
@@ -4982,6 +4983,47 @@ TEST(BotTasks, ASligCannotShootBeforeItHasWalkedItsBeat)
     slig.mBeatMin = 0;
     slig.mBeatMax = 0;
     EXPECT_EQ(slig.FramesUntilSees(1742, 1500, 1875), 0);
+}
+
+TEST(BotDomain, AnAoSligsBeatOverAScreensEdgeIsMeasuredAlongItsFloor)
+{
+    // AO's cameras are 1024 apart in the world and a floor's cells span 240..640 of each: a walk off 615 goes on at
+    // 1264. The Rupture Farms return's path 14: the Slig of 490..1414 on the floor of the lever at 1539, its screen
+    // 1024..2047. Walking left from 1380 it was back on the lever's screen some 240 frames on, where the world's x
+    // said 629: shot as he came away from the lever, at 1552 each time.
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(240, 215, 640, 215, 0));
+    in.mLines.push_back(Line(1264, 215, 1664, 215, 0));
+    NavGraph nav;
+    nav.Build(in);
+    // Along the floor: the screens' cells end to end, the gap past them counted as nothing
+    EXPECT_EQ(nav.AlongX(240, false), 0);
+    EXPECT_EQ(nav.AlongX(615, false), 375);
+    EXPECT_EQ(nav.AlongX(1264, false), 400);
+    EXPECT_EQ(nav.AlongX(1242, false), 400);
+    EXPECT_EQ(nav.AlongX(1539, false), 675);
+    EXPECT_EQ(nav.AlongX(640, false), nav.AlongX(1264, false));
+    SligAt slig;
+    slig.mX = 1380;
+    slig.mY = 215;
+    slig.mFacingLeft = true;
+    slig.mBeatMin = 490;
+    slig.mBeatMax = 1414;
+    slig.mSightDelay = 46;
+    // To its beat's end at 490 and back to the lever's screen: 266 + 150 along the floor, not 890 + 509 in x
+    EXPECT_EQ(slig.FramesUntilSees(1539, 999, 2072), (890 + 509) * 10 / 24 + 46);
+    EXPECT_EQ(Domain::FramesUntilSees(nav, slig, 1539, 999, 2072), (266 + 150) * 10 / 24 + 46);
+    // Coming from the screen before: 37 from its edge, where the world's x has it 396 off
+    slig.mX = 603;
+    slig.mFacingLeft = false;
+    EXPECT_EQ(Domain::FramesUntilSees(nav, slig, 1539, 999, 2072), 37 * 10 / 24 + 46);
+    // AE's floors are where their x is
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_EQ(ae.AlongX(1539, false), 1539);
+    EXPECT_EQ(Domain::FramesUntilSees(ae, slig, 1539, 999, 2072), slig.FramesUntilSees(1539, 999, 2072));
 }
 
 TEST(BotDomain, TheMineCarNeedsTheDoorsAcrossItsTrackOpen)
@@ -12988,6 +13030,98 @@ TEST(BotGrenadeTargets, ASligOnTheScreenUnderALedgeIsThrownAtOffTheLedgesEndAndG
     NavInput ae = in;
     ae.mIsAe = true;
     EXPECT_TRUE(Domain::GrenadeTargets(ae, world).empty());
+}
+
+// AO, the Rupture Farms return's path 15, cameras (5,0) and (6,0): Slig#4008 awake on its beat on the floor of 214, and the
+// ledge of 214 on the screen to its right, over the gap between the two
+TEST(BotGrenadeTargets, AnAoSligThrownAtFromTheNextScreenIsThrownAtFromACellHeCanStopIn)
+{
+    NavInput in = AoInput();
+    in.mLines.push_back(Line(5241, 214, 5888, 214, 0));
+    in.mLines.push_back(Line(6264, 214, 6522, 214, 0));
+    in.mLines.push_back(Line(5265, 317, 5882, 317, 0));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 17013, 5473, 663, 5498, 696));
+    world.mEntities.back().mInputs[1] = 2;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 4008, 5473, 192, 5497, 216));
+    // From the screen to the right only from 256 into it on: the first cell of a screen, 240 into it, is past its edge (walked
+    // to from 6434 he went on over the gap to 5735, onto the Slig's own screen, to and fro until it shot him). From the
+    // ledge's cells he can stop in, none goes off by the Slig: no throw at it from there at all.
+    for (const Domain::GrenadeTarget& t : Domain::GrenadeTargets(in, world))
+    {
+        for (const Domain::GrenadeShot& shot : t.mShots)
+        {
+            EXPECT_GE(shot.mX % in.mCamW, 256) << shot.mX;
+            EXPECT_LE(shot.mX % in.mCamW, 624) << shot.mX;
+        }
+    }
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+}
+
+// AO, the Rupture Farms return's path 15, camera (6,0): the zone on the ledge of 214 lets out Slig#5008 onto the floor of 313
+// under it, which has Slig#4003 along it. The Slig let out is taken over from the ledge as it comes and walked to the other.
+TEST(BotDomain, AnAoSligAZoneLetsOutUnderHimIsTakenOverAsItComesToShootTheOthersOfItsFloor)
+{
+    const auto build = [](s32 zoneY1, s32 zoneY2, s32 abeY)
+    {
+        NavInput in = AoInput();
+        in.mLines.push_back(Line(6264, 214, 6522, 214, 0));
+        in.mLines.push_back(Line(6179, 313, 6909, 313, 0));
+        NavFeature zone = Feature(FeatureKind::eSwitchZone, 6428, zoneY1, 6521, zoneY2);
+        zone.mSwitch = 181;
+        zone.mA = 0;
+        in.mFeatures.push_back(zone);
+        NavGraph g;
+        g.Build(in);
+        static relive::Path_SligSpawner tlv;
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5008, 6351, 291, 6375, 315));
+        world.mEntities.back().mSwitch = 181;
+        world.mEntities.back().mInputs[0] = 1;
+        world.mTlvs.push_back(&tlv);
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 4003, 6800, 290, 6824, 314));
+        world.mTlvs.push_back(nullptr);
+        const Domain d = Domain::Build(g, world, g.NodeAt(6309, abeY, false), nullptr, false, true);
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.find("Walk into the zone of switch 181") == 0 && a.mName.find("take over Slig#5008 it lets out and shoot Slig#4003") != std::string::npos)
+            {
+                EXPECT_EQ(d.mSteps[a.mTag].mKind, StepKind::eZone);
+                EXPECT_EQ(d.mSteps[a.mTag].mTarget, 4004u);
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(build(209, 233, 214));
+    // Not where it comes down onto his own floor and gets at him there
+    EXPECT_FALSE(build(290, 320, 313));
+}
+
+// AO, the Rupture Farms return's path 2: the zone of switch 200 lies on four mines, so each cell of it has a hazard. It is
+// still set off from a cell with a hazard once that has a region of its own; a cell without one comes first.
+TEST(BotDomain, AnAoSwitchZoneOnMinesIsSetOffFromACellWithAHazard)
+{
+    NavInput in = AoInput();
+    in.mLines.push_back(Line(0, 214, 800, 214, 0));
+    NavFeature mine = Feature(FeatureKind::eHazard, 380, 190, 460, 214);
+    mine.mSwitch = World::HazardSwitch(3004);
+    in.mFeatures.push_back(mine);
+    NavGraph g;
+    g.Build(in);
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 390, 190, 450, 214);
+    zone.mSwitch = 200;
+    std::vector<s32> regions(g.Nodes().size(), 0);
+    const s32 cell = Domain::ZoneTriggerCell(g, regions, zone);
+    ASSERT_GE(cell, 0);
+    EXPECT_TRUE(g.Nodes()[cell].mHazard);
+    // Not where he has no region
+    EXPECT_LT(Domain::ZoneTriggerCell(g, std::vector<s32>(g.Nodes().size(), -1), zone), 0);
+    // A cell of it with no hazard comes first
+    zone.mX2 = 600;
+    const s32 clear = Domain::ZoneTriggerCell(g, regions, zone);
+    ASSERT_GE(clear, 0);
+    EXPECT_FALSE(g.Nodes()[clear].mHazard);
 }
 
 // AO, Rupture Farms' path 15, Secret Area B as the map has it: two pits under a ledge of 213, the left one with two mines and
@@ -22409,6 +22543,49 @@ TEST(BotAoSaves, LedAlongItsFloorAndChantedForFromAcrossTheGapOrTheFloorBelow)
     EXPECT_LT(Domain::AoLeadByX(g, other, 576, 588, 213, false, nullptr), 0);
 }
 
+// AO: the plain lead (to a clear cell of the portal's own floor) only when he can get to that cell; else the lead by x along the
+// Mudokon's floor, chanted for from under it (the Paramonian Temple's path 2, Secret A: the portal's ledge is out of his reach)
+TEST(BotAoSaves, APortalFloorHeCantGetOntoIsLedToByX)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(7642, 213, 7963, 213, 0));
+    in.mLines.push_back(Line(7647, 58, 7647, 245, 1));
+    in.mLines.push_back(Line(7325, 313, 8025, 313, 0));
+    in.mLines.push_back(Line(8311, 210, 8604, 210, 0));
+    in.mLines.push_back(Line(8596, 62, 8596, 288, 1));
+    NavGraph g;
+    g.Build(in);
+    const s32 mud = g.NodeAt(8507, 210, false, 30);
+    ASSERT_GE(mud, 0);
+    // he can get anywhere: the portal's floor will do
+    EXPECT_LT(Domain::AoLeadByX(g, mud, 7672, 7684, 231, false, nullptr), 0);
+    // only onto his floor of 313: chanted for from there
+    const s32 by = Domain::AoLeadByX(g, mud, 7672, 7684, 231, false, [&g](s32 c) { return g.Nodes()[static_cast<std::size_t>(c)].mY > 300; });
+    ASSERT_GE(by, 0);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(by)].mY, 313);
+}
+
+// AO: a Mudokon runs to its portal alone within 10 of the floor under the portal (the game's mHitY), not of the TLV's bottom
+TEST(BotAoSaves, APortalsFloorIsTheFloorUnderIt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(7642, 213, 7963, 213, 0));
+    NavGraph g;
+    g.Build(in);
+    EXPECT_EQ(Domain::AoPortalFloorY(g, 7684, 231, false), 213);
+    EXPECT_TRUE(Domain::AoRunsToPortalAlone(7733, 213, 7684, Domain::AoPortalFloorY(g, 7684, 231, false)));
+    // no floor under it: its bottom
+    EXPECT_EQ(Domain::AoPortalFloorY(g, 7300, 231, false), 231);
+}
+
 TEST(BotAoSaves, APortalWithRoomOnItsFloorIsLedToAsBefore)
 {
     NavInput in;
@@ -23470,6 +23647,70 @@ TEST(BotSaves, APlanThatSetsOffASligSpawnerLetsItsSligOut)
     EXPECT_FALSE(::Bot::Bot::PlanLetsOutSligs(rescue, actions, world));
 }
 
+// AO: walks that lead to a walk into a zone that lets out a Slig to take over are gone as that step (the zone may be set off
+// on the way); not walks to a zone with no Slig to take, nor a plan that starts with the zone or has another step between
+TEST(BotSaves, AnAoPlansWalksIntoAZoneThatLetsOutASligToTakeOverAreThatStep)
+{
+    NavInput in = AoInput();
+    in.mLines.push_back(Line(0, 214, 800, 214, 0));
+    NavGraph g;
+    g.Build(in);
+    s32 walk = -1;
+    for (std::size_t e = 0; e < g.Edges().size() && walk < 0; e++)
+    {
+        walk = g.Edges()[e].mKind == EdgeKind::eWalk ? static_cast<s32>(e) : -1;
+    }
+    ASSERT_GE(walk, 0);
+    Domain d;
+    d.mSteps.resize(4);
+    d.mSteps[0].mKind = StepKind::eCross;
+    d.mSteps[0].mEdge = walk;
+    d.mSteps[1].mKind = StepKind::eZone;
+    d.mSteps[1].mOther = 200;
+    d.mSteps[1].mTarget = 6006;
+    d.mSteps[2].mKind = StepKind::eZone;
+    d.mSteps[2].mOther = 201;
+    d.mSteps[3].mKind = StepKind::eUse;
+    std::vector<Goap::Action> actions(4);
+    for (std::size_t i = 0; i < actions.size(); i++)
+    {
+        actions[i].mTag = static_cast<s32>(i);
+    }
+    Goap::Plan plan;
+    plan.mFound = true;
+    plan.mSteps = {0, 0, 1, 3};
+    EXPECT_EQ(::Bot::Bot::ZoneTakeOverAfterWalks(plan, actions, d, g), 1);
+    plan.mSteps = {0, 2, 3};
+    EXPECT_EQ(::Bot::Bot::ZoneTakeOverAfterWalks(plan, actions, d, g), -1);
+    plan.mSteps = {1, 3};
+    EXPECT_EQ(::Bot::Bot::ZoneTakeOverAfterWalks(plan, actions, d, g), -1);
+    plan.mSteps = {0, 3, 1};
+    EXPECT_EQ(::Bot::Bot::ZoneTakeOverAfterWalks(plan, actions, d, g), -1);
+}
+
+// One whose step takes over the Slig it lets out and is rid of it does not let it out: the Rupture Farms return's path 15, the
+// zone of 181 and Slig#5008, taken over from the ledge as it comes, put last behind a way past the two Sligs it was for
+TEST(BotSaves, APlanThatTakesOverTheSligItLetsOutDoesNotLetItOut)
+{
+    World world;
+    Entity spawner = MakeEntity(EntityKind::eSlig, 5008, 6351, 291, 6375, 315);
+    spawner.mSwitch = 181;
+    world.mEntities.push_back(spawner);
+    std::vector<Goap::Action> actions(2);
+    actions[0].mName = "Walk into the zone of switch 181 at 6434,214";
+    actions[0].mEffects = {{Key::Switch(181), 1}};
+    actions[1].mName = "Walk into the zone of switch 181 at 6434,214, take over Slig#5008 it lets out and shoot Slig#4003 with it";
+    actions[1].mEffects = {{Key::Switch(181), 1}, {Key::Mud(5008), 2}, {Key::Mud(4003), 2}};
+    Goap::Plan walk;
+    walk.mFound = true;
+    walk.mSteps = {0};
+    Goap::Plan take;
+    take.mFound = true;
+    take.mSteps = {1};
+    EXPECT_TRUE(::Bot::Bot::PlanLetsOutSligs(walk, actions, world));
+    EXPECT_FALSE(::Bot::Bot::PlanLetsOutSligs(take, actions, world));
+}
+
 // AO: a Slig sliding to a stand moves on by its speed, less 2.125 each frame, until it has none (Slig::Motion_9_SlidingToStand)
 TEST(BotAoSaves, ASligSlidingToAStandComesToRestPastWhereItIs)
 {
@@ -23664,4 +23905,259 @@ TEST(BotAoSaves, StuckWithNoPlanUnderATimedTrapDoorMakesItADeadEnd)
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(true, true, 2015, through, 694, noPlan));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, false, 2015, through, 694, noPlan));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, {-1, std::string(), 0}, 694, noPlan));
+}
+
+// AO, saving them: a Shrykull portal wanting 2 at one chant, the Rupture Farms return's path 16 (portal 8004, "lead 6002 down to
+// 8005 so that both go through at one chant"). One floor over three screens: Mudokons at 300 and 1300, the portal at 2300 and a
+// Slig at 2600 on its screen.
+static World AoShrykullWorld(s32 count)
+{
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 6002, 288, 171, 312, 195));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 8005, 1288, 171, 1312, 195));
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 8004, 2288, 171, 2312, 195);
+    portal.mRescuePortal = true;
+    portal.mShrykullCount = count;
+    world.mEntities.push_back(portal);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 6005, 2588, 171, 2612, 195));
+    return world;
+}
+
+static NavGraph AoShrykullGraph()
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 195, 3071, 195, 0));
+    NavGraph g;
+    g.Build(in);
+    return g;
+}
+
+static const Goap::Action* FindAction(const Domain& d, const std::string& prefix)
+{
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.rfind(prefix, 0) == 0)
+        {
+            return &a;
+        }
+    }
+    return nullptr;
+}
+
+static std::string ActionNames(const Domain& d)
+{
+    std::string names;
+    for (const Goap::Action& a : d.mActions)
+    {
+        names += a.mName + "\n";
+    }
+    return names;
+}
+
+TEST(BotDomain, AnAoShrykullPortalsGroupIsLedInAtOneChantForThePower)
+{
+    const NavGraph g = AoShrykullGraph();
+    const World world = AoShrykullWorld(2);
+    const s32 abe = g.NodeAt(1412, 195, false);
+    ASSERT_GE(abe, 0) << g.Text();
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    // Each led to wait by it, and the other led in with it waiting there: both saved, and the power
+    const Goap::Action* wait = FindAction(d, "Lead Mudokon#6002 to wait by BirdPortal#8004");
+    ASSERT_NE(wait, nullptr) << ActionNames(d);
+    EXPECT_NE(std::find(wait->mEffects.begin(), wait->mEffects.end(), Goap::Fact{Key::LedDown(6002), 1}), wait->mEffects.end());
+    const Goap::Action* group = FindAction(d, "Rescue Mudokon#8005 via BirdPortal#8004 with the 1 waiting there");
+    ASSERT_NE(group, nullptr) << ActionNames(d);
+    EXPECT_NE(std::find(group->mPre.begin(), group->mPre.end(), Goap::Fact{Key::LedDown(6002), 1}), group->mPre.end());
+    for (const Goap::Fact& f : {Goap::Fact{Key::Mud(6002), 1}, Goap::Fact{Key::Mud(8005), 1}, Goap::Fact{Key::kShrykull, 1}})
+    {
+        EXPECT_NE(std::find(group->mEffects.begin(), group->mEffects.end(), f), group->mEffects.end()) << f.mKey;
+    }
+    // One alone loses the power: dearer than the two together
+    const Goap::Action* single = FindAction(d, "Rescue Mudokon#6002 via BirdPortal#8004");
+    ASSERT_NE(single, nullptr);
+    EXPECT_GE(single->mCost, Domain::kShrykullSingleDearer);
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(6002), 1}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss;
+    bool viaGroup = false;
+    for (const s32 i : plan.mSteps)
+    {
+        viaGroup = viaGroup || d.mActions[i].mName.find("waiting there, for the Shrykull") != std::string::npos;
+    }
+    EXPECT_TRUE(viaGroup);
+}
+
+TEST(BotDomain, AnAoShrykullPortalWithTooFewMudokonsLeftPlansNoGroup)
+{
+    const NavGraph g = AoShrykullGraph();
+    const World world = AoShrykullWorld(3);
+    const Domain d = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, true);
+    EXPECT_EQ(FindAction(d, "Lead Mudokon#6002 to wait by"), nullptr);
+    const Goap::Action* single = FindAction(d, "Rescue Mudokon#6002 via BirdPortal#8004");
+    ASSERT_NE(single, nullptr) << ActionNames(d);
+    EXPECT_LT(single->mCost, Domain::kShrykullSingleDearer);
+    EXPECT_EQ(FindAction(d, "Zap the screen"), nullptr);
+}
+
+TEST(BotDomain, AnAoMudokonOnTheShrykullPortalsFloorRunsInWithTheOthers)
+{
+    // (Mudokon::FindBirdPortal: one on its floor within the display's width runs to it when it opens: no lead for it)
+    const NavGraph g = AoShrykullGraph();
+    World world = AoShrykullWorld(2);
+    world.mEntities[0].mX1 = 1988;
+    world.mEntities[0].mX2 = 2012;
+    const Domain d = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, true);
+    EXPECT_EQ(d.mStart.Get(Key::LedDown(6002)), 1);
+    EXPECT_EQ(FindAction(d, "Lead Mudokon#6002 to wait by"), nullptr) << ActionNames(d);
+    ASSERT_NE(FindAction(d, "Rescue Mudokon#8005 via BirdPortal#8004 with the 1 waiting there"), nullptr) << ActionNames(d);
+}
+
+TEST(BotDomain, AnAoShrykullZapKillsTheSligsOfAScreenAndChantsWaitForIt)
+{
+    const NavGraph g = AoShrykullGraph();
+    const World world = AoShrykullWorld(2);
+    const Domain d = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, true);
+    // A screen of a Slig alone is zapped (AO Shrykull::CanKill), and the Slig is dead
+    const Goap::Action* zap = FindAction(d, "Zap the screen");
+    ASSERT_NE(zap, nullptr) << ActionNames(d);
+    EXPECT_NE(std::find(zap->mEffects.begin(), zap->mEffects.end(), Goap::Fact{Key::Mud(6005), 2}), zap->mEffects.end());
+    EXPECT_NE(std::find(zap->mEffects.begin(), zap->mEffects.end(), Goap::Fact{Key::kShrykull, 0}), zap->mEffects.end());
+    // With the power a chant is the Shrykull's: the rescues wait for the zap
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.rfind("Rescue ", 0) == 0)
+        {
+            EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kShrykull, 0}), a.mPre.end()) << a.mName;
+        }
+    }
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(6005), 2}}, d.mActions);
+    EXPECT_TRUE(plan.mFound) << plan.mMiss;
+    // (AO `any`: no group, no zap)
+    const Domain any = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, false);
+    EXPECT_EQ(FindAction(any, "Zap the screen"), nullptr);
+    EXPECT_EQ(FindAction(any, "Lead Mudokon#6002 to wait by"), nullptr);
+}
+
+TEST(BotDomain, OnlyAPlainChantWaitsForTheShrykullsZap)
+{
+    EXPECT_TRUE(Domain::ShrykullChantWaits(StepKind::eRescue, "Rescue Mudokon#1 via BirdPortal#2"));
+    EXPECT_TRUE(Domain::ShrykullChantWaits(StepKind::eSligLock, "Open SligLock#2003 sw29 with Slig#3008 called by Lever#3003"));
+    EXPECT_TRUE(Domain::ShrykullChantWaits(StepKind::eUse, "Take over Slig#11006 from 2313,215 and pull Lever#7002 sw84 with it"));
+    EXPECT_FALSE(Domain::ShrykullChantWaits(StepKind::eShrykull, "Zap the screen of 1,2 as the Shrykull from 3,4"));
+    EXPECT_FALSE(Domain::ShrykullChantWaits(StepKind::eLeadOff, "Lead Mudokon#6002 to wait by BirdPortal#8004 for the Shrykull"));
+    EXPECT_FALSE(Domain::ShrykullChantWaits(StepKind::eCross, "Cross walk 1,2->3,4"));
+}
+
+TEST(BotTasks, AnAoChantByAPortalWithAMudokonAtItsWorkByItIsThePortals)
+{
+    const NavGraph g = AoShrykullGraph();
+    World world;
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 3005, 2288, 171, 2312, 195);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    Entity mud = MakeEntity(EntityKind::eMudokon, 3006, 2088, 171, 2112, 195);
+    mud.mLive = true;
+    mud.mLiveX = 2100;
+    mud.mLiveY = 195;
+    world.mEntities.push_back(mud);
+    const s32 cam = g.CameraOf(2200, 190);
+    // (off its screen it isn't made yet: taken as there)
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 2200, 195, g.CameraOf(1200, 190)), &world.mEntities[0]);
+    // (no doves: nothing to open)
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 2200, 195, cam), nullptr);
+    RockAt doves;
+    doves.mX = 2288;
+    doves.mY = 195;
+    world.mAoPortalsIdle.push_back(doves);
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 2200, 195, cam), &world.mEntities[0]);
+    // (from another screen, or with the Mudokon off its floor, or saved)
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 1200, 195, g.CameraOf(1200, 190)), nullptr);
+    world.mEntities[1].mLiveY = 100;
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 2200, 195, cam), nullptr);
+    world.mEntities[1].mLiveY = 195;
+    world.mEntities[1].mGone = true;
+    EXPECT_EQ(SligLockTask::AoChantTakenByPortal(g, world, 2200, 195, cam), nullptr);
+}
+
+// AO, saving them: one of a Shrykull portal's group whose way to it is a lift ride is no member of it (the Rupture Farms
+// return's path 7: led onto the lift for portal 10001, "the Mudokon keeps wandering off")
+TEST(BotDomain, AnAoWayToAPortalOnlyByALiftNeedsTheLift)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(0, 300, 100, 300, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 100, 176, 124));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 100, 300, 176, 324));
+    NavGraph g;
+    g.Build(in);
+    const s32 bottom = g.NodeAt(37, 300, false);
+    ASSERT_GE(bottom, 0) << g.Text();
+    EXPECT_TRUE(Domain::AoWayNeedsLift(g, 37, 100, false, bottom));
+    // (along its own floor: no lift)
+    EXPECT_FALSE(Domain::AoWayNeedsLift(g, 87, 300, false, bottom));
+    // (no way at all: not a lift's)
+    EXPECT_FALSE(Domain::AoWayNeedsLift(g, 37, 900, false, bottom));
+}
+
+// A hoist that left him on the floor it starts from was not made: not learnt as going there (the Rupture Farms return's path 2,
+// the hoist of 2488,794 up to the Slig lock's lever, learnt as going to 2538,794: no swap, and the called Slig shot him)
+TEST(BotTasks, AHoistThatLeftHimOnItsOwnFloorIsNotLearnt)
+{
+    NavInput in = AoInput();
+    in.mLines.push_back(Line(0, 195, 1000, 195, 0));
+    in.mLines.push_back(Line(240, 100, 615, 100, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 250, 100, 274, 195));
+    NavGraph g;
+    g.Build(in);
+    const NavEdge* up = nullptr;
+    const NavEdge* walk = nullptr;
+    for (const NavEdge& e : g.Edges())
+    {
+        up = !up && e.mKind == EdgeKind::eHoistUp ? &e : up;
+        walk = !walk && e.mKind == EdgeKind::eWalk && g.Nodes()[e.mFrom].mY == 195 ? &e : walk;
+    }
+    ASSERT_NE(up, nullptr) << g.Text();
+    ASSERT_NE(walk, nullptr);
+    const s32 onFloor = g.NodeAt(g.Nodes()[up->mFrom].mX + 25, 195, false);
+    const s32 onLedge = g.NodeAt(g.Nodes()[up->mTo].mX + 25, 100, false);
+    ASSERT_GE(onFloor, 0) << g.Text();
+    ASSERT_GE(onLedge, 0) << g.Text();
+    EXPECT_FALSE(GoToTask::LearnsWhereLed(g, *up, onFloor));
+    EXPECT_TRUE(GoToTask::LearnsWhereLed(g, *up, onLedge));
+    EXPECT_TRUE(GoToTask::LearnsWhereLed(g, *walk, onFloor));
+}
+
+// AO: a moving bomb is a TimedMine to the game, which the Shrykull zaps (Shrykull::CanKill; the Rupture Farms return's path 2,
+// #5005 by the mines on the way to 6001 and 6002)
+TEST(BotDomain, AnAoShrykullZapTakesTheMovingBombsOfItsScreen)
+{
+    const NavGraph g = AoShrykullGraph();
+    World world = AoShrykullWorld(2);
+    Entity bomb = MakeEntity(EntityKind::eMovingBomb, 5005, 2688, 171, 2712, 195);
+    bomb.mSwitch = 7005;
+    world.mEntities.push_back(bomb);
+    const Domain d = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, true);
+    const Goap::Action* zap = FindAction(d, "Zap the screen");
+    ASSERT_NE(zap, nullptr) << ActionNames(d);
+    EXPECT_NE(std::find(zap->mEffects.begin(), zap->mEffects.end(), Goap::Fact{Key::Switch(7005), 1}), zap->mEffects.end());
+}
+
+// AO: a spawner's Slig not let out yet is not zapped (the Rupture Farms return's path 2, Slig#5006 of the alarm zone of 200:
+// "A single Slig will arrive just after the blast")
+TEST(BotDomain, AnAoShrykullZapDoesNotTakeASpawnersSligNotOutYet)
+{
+    const NavGraph g = AoShrykullGraph();
+    World world = AoShrykullWorld(2);
+    Entity spawner = MakeEntity(EntityKind::eSlig, 5006, 2488, 171, 2512, 195);
+    spawner.mSwitch = 200;
+    world.mEntities.push_back(spawner);
+    EXPECT_TRUE(Domain::ShrykullSpawnerNotOut(world, world.mEntities.back()));
+    const Domain d = Domain::Build(g, world, g.NodeAt(1412, 195, false), nullptr, false, true);
+    const Goap::Action* zap = FindAction(d, "Zap the screen");
+    ASSERT_NE(zap, nullptr) << ActionNames(d);
+    EXPECT_EQ(std::find(zap->mEffects.begin(), zap->mEffects.end(), Goap::Fact{Key::Mud(5006), 2}), zap->mEffects.end());
+    EXPECT_NE(std::find(zap->mEffects.begin(), zap->mEffects.end(), Goap::Fact{Key::Mud(6005), 2}), zap->mEffects.end());
+    // (once out it is)
+    world.mEntities.back().mLive = true;
+    EXPECT_FALSE(Domain::ShrykullSpawnerNotOut(world, world.mEntities.back()));
 }
