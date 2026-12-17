@@ -17580,13 +17580,50 @@ TimedDoorTask::~TimedDoorTask()
 {
 }
 
+bool TimedDoorTask::ThroughDoor(const NavGraph& nav, s32 edge, s32 node)
+{
+    if (edge < 0 || node < 0)
+    {
+        return false;
+    }
+    const NavNode& top = nav.Nodes()[nav.Edges()[edge].mFrom];
+    const NavNode& land = nav.Nodes()[nav.Edges()[edge].mTo];
+    const NavNode& n = nav.Nodes()[node];
+    // (down past the door's floor, no lower than where the crossing lands, and not far off along: under the door)
+    return n.mHalf == top.mHalf && n.mY > top.mY + 40 && n.mY <= land.mY + 10 && std::abs(n.mX - land.mX) <= 4 * NavGraph::GridStep(n.mHalf) + std::abs(land.mX - top.mX);
+}
+
+s32 TimedDoorTask::LandRunWay(const NavGraph& nav, s32 useNode, s32 edge)
+{
+    if (useNode < 0 || edge < 0)
+    {
+        return 0;
+    }
+    const NavNode& at = nav.Nodes()[useNode];
+    const NavNode& start = nav.Nodes()[nav.Edges()[edge].mFrom];
+    // (at his own floor's height, a cell or more off: the ring's trap door is ahead of him along it)
+    if (start.mHalf != at.mHalf || std::abs(start.mY - at.mY) > 10 || std::abs(start.mX - at.mX) < NavGraph::GridStep(at.mHalf))
+    {
+        return 0;
+    }
+    return start.mX < at.mX ? -1 : 1;
+}
+
 TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
 {
     if (!mPulled)
     {
         if (!mUse)
         {
-            mUse = std::make_unique<UseTask>(mLever, mWant);
+            auto use = std::make_unique<UseTask>(mLever, mWant);
+            // AO: a ring with the trap door's edge along his floor: pulled facing it, landing into a run that way (LandRunWay)
+            const Entity* ring = bot.GetWorld().Find(mLever);
+            const s32 way = !bot.IsAe() && ring && ring->mKind == EntityKind::ePullRing && mEdge >= 0 ? LandRunWay(bot.Nav(), Domain::UseNode(bot.Nav(), *ring, nullptr), mEdge) : 0;
+            if (way != 0)
+            {
+                use->SetLandRun(way);
+            }
+            mUse = std::move(use);
         }
         // AE, saving them all: a ring that drops him through a trap door onto a floor a drill sweeps: pulled only when
         // his way off that floor, out of the drill's reach, is clear of it as he will go it after landing, the
@@ -17674,8 +17711,14 @@ TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
         mPulled = true;
         bot.TimedRun(true);
         const s32 to = mOut >= 0 ? mOut : bot.Nav().Edges()[mEdge].mTo;
-        mGo = std::make_unique<GoToTask>("through before it shuts", [to](s32 n)
-                                         { return n == to; });
+        // (AO: or wherever under the door he comes down, through it at a run: RuptureFarms' path 15, run off through the door of
+        // ring #6000 at 8650,316, he came down on the ledge of 694 at 8757, past the 8657,794 the walk off was drawn to, and
+        // was killed hoisting down to it by the Slig asleep there; that ledge was where the plan went next. ThroughDoor)
+        const NavGraph* nav = &bot.Nav();
+        const s32 edge = mEdge;
+        const bool anyUnder = !bot.IsAe() && mOut < 0;
+        mGo = std::make_unique<GoToTask>("through before it shuts", [to, nav, edge, anyUnder](s32 n)
+                                         { return n == to || (anyUnder && ThroughDoor(*nav, edge, n)); });
         mGo->SetHurry(true);
         if (mOut >= 0)
         {
@@ -18257,7 +18300,9 @@ s32 GrenadeSligTask::SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 fram
 // AO, a grenade thrown at a Slig from off its screen (Domain::GrenadeShot::mOffScreen): the walk in onto that screen from
 // where he stands, or from a cell or two along his floor towards it (the throw is from the next screen's last two cells:
 // from the one before last there is no edge across from where he is). -1: none.
-static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half)
+// (or, thrown from the screen over the Slig's, the way off the end of his floor down onto it, so long as he does not come
+// down in the blast where it goes off: landX, on the Slig's floor)
+static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half, s32 landX = -1)
 {
     if (cur < 0)
     {
@@ -18271,12 +18316,16 @@ static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half)
         const NavEdge& e = nav.Edges()[i];
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];
-        if (e.mKind != EdgeKind::eWalk || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
+        const bool down = e.mKind == EdgeKind::eFall && to.mY > from.mY && (landX < 0 || std::abs(to.mX - landX) * (half ? 2 : 1) > ThrowArc::kGrenadeKillX);
+        if ((e.mKind != EdgeKind::eWalk && !down) || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
             std::abs(from.mY - at.mY) > 5 || std::abs(from.mX - at.mX) > 2 * NavGraph::GridStep(half))
         {
             continue;
         }
-        if (best < 0 || std::abs(from.mX - at.mX) < std::abs(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(best)].mFrom].mX - at.mX))
+        // (a walk in before a way down)
+        const bool walkBest = best >= 0 && nav.Edges()[static_cast<std::size_t>(best)].mKind == EdgeKind::eWalk;
+        if (best < 0 || (walkBest == (e.mKind == EdgeKind::eWalk) && std::abs(from.mX - at.mX) < std::abs(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(best)].mFrom].mX - at.mX)) ||
+            (!walkBest && e.mKind == EdgeKind::eWalk))
         {
             best = static_cast<s32>(i);
         }
@@ -18359,12 +18408,29 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             // (straight on over the edge to the cell in, not to the last cell first: that one, by the screen's edge, he can't
             // stand in, and a move to it from the one before is taken as done there (Pilot's StepMoveTo); stood still, the
             // grenade went off on a screen with no Slig loaded)
-            const s32 way = WayOntoScreen(nav, cur, sligCam, slig->mHalf);
+            const s32 way = WayOntoScreen(nav, cur, sligCam, slig->mHalf, mLandX);
             const s32 in = way >= 0 ? nav.Edges()[static_cast<std::size_t>(way)].mTo : -1;
             if (in < 0 || ++mLost > 200)
             {
                 bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " after the grenade");
                 return TaskStep::Failed("no way in after the grenade");
+            }
+            // (from the screen over it: run off the end of his floor, the quickest way down; the walk off is a stop at the edge
+            // first, and the grenade's fuse is running)
+            // (and not at once: in, the Slig is put back where the map has it, and one that walks its beat turns at its end and
+            // sees him. Rupture Farms' path 15: in 50 frames after the throw, the Slig of 6511 turned at its bound 31 frames
+            // later and shot him as the grenade went off, 92 frames after the throw. Down 20 frames later he is in some 22
+            // before it goes off.)
+            if (nav.Edges()[static_cast<std::size_t>(way)].mKind == EdgeKind::eFall && mDownWait < 20)
+            {
+                mDownWait += 2;
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            if (nav.Edges()[static_cast<std::size_t>(way)].mKind == EdgeKind::eFall)
+            {
+                Prim off = Prim::WalkOff(nav.Nodes()[in].mX < abe.mX);
+                off.mRunOff = 1;
+                return TaskStep::Do(off);
             }
             const s32 dir = slig->CentreX() > abe.mX ? 1 : -1;
             return TaskStep::Do(Prim::MoveTo(nav.Nodes()[in].mX + dir * NavGraph::GridStep(slig->mHalf), Gait::eSneak));
@@ -18528,7 +18594,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (AO, from off its screen: not thrown with no way in after it from here, which wastes it; grenades are few, a boom
     // machine giving only to one with none)
-    if (!nav.Input().mIsAe && shot->mOffScreen && WayOntoScreen(nav, cur, nav.CameraOf(slig->CentreX(), slig->mY2 - 5), slig->mHalf) < 0)
+    if (!nav.Input().mIsAe && shot->mOffScreen && WayOntoScreen(nav, cur, nav.CameraOf(slig->CentreX(), slig->mY2 - 5), slig->mHalf, shot->mLandX) < 0)
     {
         bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": not thrown");
         return TaskStep::Failed("no way in onto its screen from here");
@@ -23440,6 +23506,21 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                 bot.Log("the ring of #" + std::to_string(mEntity) + " wakes the Slog asleep at " + std::to_string(slog->CentreX()) + ": pulled facing away, and off at a run");
                 mRunOff = left ? -1 : 1;
                 mPulled = true;
+                Prim pull = Prim::Press(Btn::eUp);
+                pull.mAfter = static_cast<u32>(left ? Btn::eLeft : Btn::eRight) | Btn::eRun;
+                return TaskStep::Do(pull);
+            }
+            // (where it is to be off at a run as he lands: faced that way first, a ring is pulled facing either way. AO,
+            // RuptureFarms' path 15, ring #6000: faced away, the landing (15 frames), the turn and the run start had him at
+            // the trap door 12 frames after it shut.)
+            if (mLandRun != 0)
+            {
+                const bool left = mLandRun < 0;
+                if (abe.mFacingLeft != left)
+                {
+                    mTries--;
+                    return TaskStep::Do(Prim::Face(left));
+                }
                 Prim pull = Prim::Press(Btn::eUp);
                 pull.mAfter = static_cast<u32>(left ? Btn::eLeft : Btn::eRight) | Btn::eRun;
                 return TaskStep::Do(pull);
@@ -28759,6 +28840,156 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
         }
     }
     mRecruit.reset();
+
+    // AO, saving them: its way down off the end of its floor lands on another screen. One that follows him stops at its floor's
+    // end, and steps off only when told "Follow me" there, facing him, and it hears that only while it is on his screen (AO
+    // Mudokon's Brain_10, sub-states 3 and 2, LastGameSpeak): once he is down on the screen below it never comes, and stood 150
+    // frames it is back at its work. So from a cell of its screen past the end, the way it steps off, he says it, and leads on
+    // once it is down. RuptureFarms' path 16, #9008 at the end of the floor of 795 over 1174 a screen down: "Have your friend
+    // follow you down", led from below eight times, "the Mudokon keeps wandering off", aosa/a36.
+    if (!bot.IsAe() && bot.SavesMudokons() && mud->mLive && !mud->mBlind && mPhase < 4 && !mLeadByX && mDropGoes <= 3 && mDropCalls < 8)
+    {
+        const NavGraph& g = bot.Nav();
+        if (mDropAfter)
+        {
+            TaskStep go;
+            if (!RunGo(mDropGo, bot, lastFailed, go))
+            {
+                return go;
+            }
+            mDropAfter = false;
+            mDropGo.reset();
+            if (go.mKind == TaskStep::Kind::eFailed)
+            {
+                bot.Log("(down after Mudokon#" + std::to_string(mMud) + ": " + go.mWhy + ")");
+            }
+        }
+        if (mDropEdge >= 0 && mud->mLiveY >= g.Nodes()[g.Edges()[mDropEdge].mFrom].mY + 40)
+        {
+            bot.Log("Mudokon#" + std::to_string(mMud) + " went off the end of its floor at " + std::to_string(g.Nodes()[g.Edges()[mDropEdge].mFrom].mX) + ", down to " + std::to_string(mud->mLiveX) + "," +
+                    std::to_string(mud->mLiveY) + ": down after it to lead it on");
+            // (down after it at once, his own way: it follows him there as he comes, and stood 150 frames it is back at its
+            // work. Led on from up there, the lead's way (walks, falls, lifts) had none for him, he waited 200 frames, came down
+            // the hoist after it was back at its work beside the saw, and it was never had: RuptureFarms' path 16, #9008.)
+            const s32 land = g.Edges()[mDropEdge].mTo;
+            mDropEdge = -1;
+            mDropGo = GoToNode(land);
+            mDropAfter = true;
+            mGo.reset();
+            mPhase = 0;
+            mWaits = 0;
+            mRecruits = 0;
+            mDropGoes = 0;
+            mDropCalls = 0;
+        }
+        else
+        {
+            s32 edge = mDropEdge;
+            if (edge < 0 && mud->mFollowing)
+            {
+                const s32 mudNode = g.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf, 20);
+                edge = Domain::AoScreenDropEdge(g, mudNode, Domain::UseNode(g, *portal, nullptr));
+            }
+            if (edge >= 0 && mDropEdge != edge)
+            {
+                const s32 from = bot.AbeNode();
+                const NavGraph::EdgeCost all = bot.EdgeCostFn();
+                const s32 call = from < 0 ? -1 : Domain::AoScreenDropCallCell(g, g.Edges()[edge], [&g, from, &all](s32 n)
+                                                                               {
+                                                                                   std::vector<s32> way;
+                                                                                   return n == from || g.FindPath(from, n, all, way);
+                                                                               });
+                const NavNode& end = g.Nodes()[g.Edges()[edge].mFrom];
+                if (call < 0)
+                {
+                    bot.Log("(Mudokon#" + std::to_string(mMud) + "'s way goes off the end of its floor at " + std::to_string(end.mX) + "," + std::to_string(end.mY) + " onto another screen: no cell of his on its screen past that end to call it off from)");
+                    mDropGoes = 99;
+                }
+                else
+                {
+                    mDropEdge = edge;
+                    mDropCall = call;
+                    mDropGoes++;
+                    mDropWaits = 0;
+                    mDropMudX = -1;
+                    mGo.reset();
+                    mDropGo = GoToNode(call);
+                    bot.Log("Mudokon#" + std::to_string(mMud) + "'s way goes off the end of its floor at " + std::to_string(end.mX) + "," + std::to_string(end.mY) + " down onto another screen, where it hears him no more: called off it from " +
+                            std::to_string(g.Nodes()[call].mX) + "," + std::to_string(g.Nodes()[call].mY));
+                }
+            }
+            if (mDropEdge >= 0)
+            {
+                TaskStep go;
+                if (!RunGo(mDropGo, bot, lastFailed, go))
+                {
+                    return go;
+                }
+                if (go.mKind == TaskStep::Kind::eFailed || (bot.AbeNode() != mDropCall && abe.Settled()))
+                {
+                    bot.Log("(to call Mudokon#" + std::to_string(mMud) + " off its floor's end: " + (go.mKind == TaskStep::Kind::eFailed ? go.mWhy : std::string("not at the cell")) + ")");
+                    mDropEdge = -1;
+                    return mDropGoes > 3 ? Next(bot, "") : TaskStep::Do(Prim::Wait(1));
+                }
+                if (!abe.Settled())
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                if (abe.mMove == Move::eCrouch)
+                {
+                    return TaskStep::Do(Prim::Press(Btn::eUp));
+                }
+                // (at its x, as it comes on to him at the end: left facing the way he does, back at where it came from)
+                const bool faceLeft = mud->mLiveX < abe.mX;
+                if (mud->mLiveX != abe.mX && abe.mFacingLeft != faceLeft)
+                {
+                    return TaskStep::Do(Prim::Face(faceLeft));
+                }
+                // (once it stands at the end: not while it still walks there. Called from the end itself, wherever it stood
+                // still near him: it stops two cells short of him, and a "Follow me" takes it a step on)
+                const NavNode& end = g.Nodes()[g.Edges()[mDropEdge].mFrom];
+                const s32 near = (mDropCall == g.Edges()[mDropEdge].mFrom ? 3 : 1) * NavGraph::GridStep(mud->mHalf);
+                const bool atEnd = std::abs(mud->mLiveX - end.mX) <= near && std::abs(mud->mLiveY - end.mY) <= 10 && mud->mLiveX == mDropMudX;
+                mDropMudX = mud->mLiveX;
+                if (!atEnd && mDropWaits < 300)
+                {
+                    mDropWaits += 4;
+                    return TaskStep::Do(Prim::Wait(4));
+                }
+                if (static_cast<s32>(abe.mFrame) - mDropAt < 70)
+                {
+                    return TaskStep::Do(Prim::Wait(4));
+                }
+                // (not down into a drill or saw that runs over its way down or where it lands: it steps off some 40 frames on
+                // (Brain_10's sub-state 10, its "Okay", then the step), and stands where it lands, two cells from his x. Said
+                // as that is clear for a while; RuptureFarms' path 16, the saw of 3573..3595 over the landing of 9008's drop.)
+                const NavNode& land = g.Nodes()[g.Edges()[mDropEdge].mTo];
+                const s32 tall = mud->mHalf ? 30 : 60;
+                bool swept = false;
+                for (const SweepAt& sweep : bot.GetWorld().mSweeps)
+                {
+                    swept = swept || (sweep.mHalf == mud->mHalf && sweep.Hits(30, 200, std::min(end.mX, land.mX) - 12, end.mY - tall, std::max(end.mX, land.mX) + 12, land.mY));
+                }
+                if (swept)
+                {
+                    if ((mDropSweepWaits += 4) <= 600)
+                    {
+                        return TaskStep::Do(Prim::Wait(4));
+                    }
+                    bot.Log("(Mudokon#" + std::to_string(mMud) + "'s way off its floor's end at " + std::to_string(end.mX) + " goes down into a drill that is never out of the way long enough)");
+                    mDropGoes = 99;
+                    mDropEdge = -1;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+                mDropSweepWaits = 0;
+                mDropAt = static_cast<s32>(abe.mFrame);
+                mDropCalls++;
+                mDropWaits = 0;
+                bot.Log("follow me: Mudokon#" + std::to_string(mMud) + " stands at " + std::to_string(mud->mLiveX) + "," + std::to_string(mud->mLiveY) + (mud->mFollowing ? "" : " (not following)") + ", to step off its floor's end onto the screen below");
+                return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
+            }
+        }
+    }
 
     // AE, saving them all: following him, but still on a floor above his for a while, the way on from it a drop off its end
     // that it won't walk off (one that stays by its wheel, Mudokon's FindWheel, or at the edge): farted at from beside it,

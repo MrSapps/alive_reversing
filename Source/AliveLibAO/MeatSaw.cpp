@@ -288,18 +288,26 @@ MeatSaw::BotView MeatSaw::ForBot()
     // the other way of the switch, at mAutomaticSpeed)
     const bool first = mUsesSwitchId || !mResetOffscreen || SwitchStates_Get(mSwitchId) == field_F0_switch_value;
     const bool second = mResetOffscreen && !mUsesSwitchId && mAutomaticSpeed;
+    v.mNextWillStart = first || second;
+    v.mNextSpeed = first ? mSwitchSpeed : mAutomaticSpeed;
+    v.mNextRest = first ? mSwitchMinTimeOff : mAutomaticMinTimeOff;
     if (v.mPhase == 0)
     {
-        v.mWillStart = first || second;
-        v.mSpeed = first ? mSwitchSpeed : mAutomaticSpeed;
+        v.mWillStart = v.mNextWillStart;
+        v.mSpeed = v.mNextSpeed;
         v.mPauseLeft = mUsesSwitchId ? 0 : std::max(0, mIdleTimer - static_cast<s32>(sGnFrame));
-        v.mRest = first ? mSwitchMinTimeOff : mAutomaticMinTimeOff;
+        v.mRest = v.mNextRest;
     }
     else
     {
         v.mWillStart = true;
         v.mSpeed = mCurrentSpeed;
         v.mRest = mAutomaticMeatSawIsDown ? mAutomaticMinTimeOff : mSwitchMinTimeOff;
+    }
+    // (automatic, with no speed the other way of its switch: it stops once that is so)
+    if (mResetOffscreen && !mUsesSwitchId && mSwitchId > 1 && mAutomaticSpeed == 0 && mSwitchSpeed > 0)
+    {
+        v.mStopValue = field_F0_switch_value ? 0 : 1;
     }
     return v;
 }

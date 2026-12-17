@@ -110,6 +110,27 @@ static double AoVoidSkipX(double x, double velX)
     return xDivEven ? (xDiv * 512) - margin + 768 : (xDiv * 512) - margin + 1280;
 }
 
+// AO: and Grid.cpp's CamY_VoidSkipper (margin 8): one that falls off a ledge out of the bottom of a screen is put on at the top
+// of the screen under it (y 848..1072 of rows 1 and 2 is skipped), so it comes down onto a floor a screen below in far fewer
+// frames, and far nearer the ledge, than a fall through the gap would. Rupture Farms' path 15: thrown off the ledge of
+// 6647,791 at the Slig of 6511,1174, the floor a screen below; without the skip it was still falling there when it went off.
+static double AoVoidSkipY(double y, double velY)
+{
+    const s32 margin = 8;
+    const s32 v = static_cast<s32>(std::floor(y)) - 120;
+    const s32 idx = v / 240;
+    if (idx % 2 == 0)
+    {
+        return y;
+    }
+    const s32 block = v % 240;
+    if (block >= 240 - margin || block <= margin)
+    {
+        return y;
+    }
+    return velY <= 0.0 ? (240 * idx) + margin + 120 : (240 * idx) - margin + 360;
+}
+
 ThrowArc::Flight ThrowArc::Throw(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine)
 {
     // A frame on which the rock is sure to set the mine off, whatever came of the frames it only may have
@@ -514,6 +535,12 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             if (!in.mIsAe && skipVoid)
             {
                 px = AoVoidSkipX(px, velX);
+                // (only on its way into the gap: the game never has one there, but a map made up with its floors in the gap
+                // would have it skip off them)
+                if (AoVoidSkipY(fromY, velY) == fromY)
+                {
+                    py = AoVoidSkipY(py, velY);
+                }
             }
             const double py0 = py;
             double landY = 0.0;

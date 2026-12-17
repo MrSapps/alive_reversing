@@ -3202,7 +3202,10 @@ bool Bot::Replan(BaseMap& map)
     // lever, and the one the lever sets going (#1006) on the jump over the right gap; the bans that left gave the errand up,
     // and he went back and forth into path 13 till that was the end. From the ledge he comes in on, the left one is got
     // before the lever, and the right one after it, from there too.)
-    for (s32 once = 0; once < 1 && best.mFound && bestGoal.rfind("Set switch ", 0) == 0 && !mIsAe; once++)
+    // (and so for a rescue: the same door's Mudokon, #2010 at 1339, is got to over the gap the right one flies in and led back
+    // over it, "jump the gap and have the Mudokon drop down and follow you". Timed past them, the jumps to 565 killed him up to
+    // 70 times and were given up, and he left without it: saved in 4 of path 5's 32 cases (with their grenades), 32 with this.)
+    for (s32 once = 0; once < 1 && best.mFound && MovingBombsFirstFor(mIsAe, bestGoal); once++)
     {
         std::vector<Goap::Fact> gone;
         for (const Goap::Action& a : actions)
@@ -6139,6 +6142,13 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // A hop off the end of a floor, unseen where Sligs watch: the stop to hop is time the power does not give,
         // so the run off the end is the way where there is one
         if (e.mKind == EdgeKind::eHop && to.mY > from.mY + 20 && unseenRun && Domain::SligWatched(know->mNav, *world, to.mX, to.mY, to.mHalf))
+        {
+            return e.mCost + 60;
+        }
+        // (AO: and so in a timed run, through a trap door that shuts by itself: the hop's crouch and spring are some 10 frames
+        // before he is off, the run off the end none. RuptureFarms' path 16, from the lever of 3002 at 3387,213 to its door at
+        // 3512..3562,313: the walk and the hop off 3462 came down on it as it shut, the door open 39 frames from the pull.)
+        if (AoTimedHopSlow(know->mNav.Input().mIsAe, timedRun, e, from, to))
         {
             return e.mCost + 60;
         }
@@ -9329,6 +9339,10 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
         {
             timedOut = timedOut || (missed.first.first == mAbe.mLevel * 1000 + mAbe.mPath && missed.second >= kTimedMissesMax && TimedPullOf(a.mName, missed.first.second));
         }
+        for (const auto& dead : !mIsAe && SavesMudokons() ? mTimedDeadEnds : std::set<std::pair<s32, std::string>>())
+        {
+            timedOut = timedOut || (dead.first == mAbe.mLevel * 1000 + mAbe.mPath && TimedPullOf(a.mName, dead.second));
+        }
         if (timedOut)
         {
             continue;
@@ -10672,13 +10686,27 @@ std::string Bot::GoalToHold(const std::string& other, const std::string& current
 // A task "Use #6000 and through at once" failed with "no route from ...": the thing pulled ("#6000"), else nothing
 std::string Bot::TimedPullMissed(const std::string& task, const std::string& why)
 {
+    return why.rfind("no route from ", 0) == 0 ? TimedPullThing(task) : std::string();
+}
+
+std::string Bot::TimedPullThing(const std::string& task)
+{
     const std::string head = "Use ";
     const std::string tail = " and through at once";
-    if (task.rfind(head, 0) != 0 || task.size() <= head.size() + tail.size() || task.compare(task.size() - tail.size(), tail.size(), tail) != 0 || why.rfind("no route from ", 0) != 0)
+    if (task.rfind(head, 0) != 0 || task.size() <= head.size() + tail.size() || task.compare(task.size() - tail.size(), tail.size(), tail) != 0)
     {
         return std::string();
     }
     return task.substr(head.size(), task.size() - head.size() - tail.size());
+}
+
+// (AO, saving them: RuptureFarms' path 15, through the door of ring #6000 onto the ledge of 694 by the Slig asleep at 8757,793:
+// the landing woke it, no grenade from the ledge got it, it turned him back from every hoist down, and stuck with no plan he was
+// sent back to the path's start and went in again, 12 times over. A way back out is there in the graph (the bird portal under the
+// claw), so the pocket ban (BanTheWayIn) never saw it as one way.)
+bool Bot::TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, const std::string& why)
+{
+    return !ae && saves && why.rfind("no_plan", 0) == 0 && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10;
 }
 
 // An action that pulls that thing and goes through at once ("Use PullRing#6000 sw5 on and at once Cross fall ...")
@@ -10691,6 +10719,11 @@ bool Bot::TimedPullOf(const std::string& action, const std::string& thing)
 bool Bot::KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
 {
     return saves && !hasMemory;
+}
+
+bool Bot::MovingBombsFirstFor(bool ae, const std::string& goal)
+{
+    return !ae && (goal.rfind("Set switch ", 0) == 0 || goal.rfind("Save Mudokon#", 0) == 0);
 }
 
 bool Bot::ReentryForgivesMineBlocks(bool ae, bool saves, s32 times)
@@ -10944,6 +10977,15 @@ void Bot::RewindStuck(BaseMap& map)
     // The newest save of this path led here: the one before it, while that is of this path too
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
     BanTheWayIn(why);
+    // (AO, saving them: down through a timed trap door into where there is no plan: that door not again in this path)
+    if (TimedThroughDeadEnd(mIsAe, SavesMudokons(), key, mTimedThrough, mAbe.mY, why))
+    {
+        const std::string thing = std::get<1>(mTimedThrough);
+        mTimedDeadEnds.insert({key, thing});
+        mTimedThrough = {-1, std::string(), 0};
+        Log("through the door " + thing + " opens there was no plan: not through it again in this path");
+    }
+    mTimedThrough = {-1, std::string(), 0};
     // AE, saving them all: stuck in a path gone into for its Mudokons only (a side trip), from the second time on: the
     // trip is given up, and the run goes on from before he went in. The Mudomo vault's secret (path 15): its Fleeches
     // got him wherever he was, and each way back led into them again.
@@ -11941,6 +11983,25 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
     return nullptr;
 }
 
+bool Bot::FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)
+{
+    return !ae && !action.empty() && turns >= kFleeTurns && failed < 2;
+}
+
+void Bot::NoteFleeTurn()
+{
+    if (mIsAe || mTaskAction.empty())
+    {
+        return;
+    }
+    const s32 turns = ++mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}];
+    if (FleeTurnsGiveUp(mIsAe, mTaskAction, turns, mFailedActions[mTaskAction]))
+    {
+        mFailedActions[mTaskAction] = 2;
+        Log("giving up on " + mTaskAction + ": the reflex off a floor turned him back from it " + std::to_string(turns) + " times");
+    }
+}
+
 std::unique_ptr<Task> Bot::MakeFlee()
 {
     if (std::unique_ptr<Task> slog = MakeSlogFlee())
@@ -12923,11 +12984,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (AO: and any step of a plan the reflex has turned him back from kFleeTurns times in this path is given up, so
         // that the plan changes. The hub's "Cross walk 1264,316->615,319" was taken again after each run off the floor of
         // the Slig of 1364, with no death to end it.)
-        if (!mIsAe && !mTaskAction.empty() && ++mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}] >= kFleeTurns && mFailedActions[mTaskAction] < 2)
-        {
-            mFailedActions[mTaskAction] = 2;
-            Log("giving up on " + mTaskAction + ": the reflex off a Slig's floor turned him back from it " + std::to_string(mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}]) + " times");
-        }
+        NoteFleeTurn();
         return flee;
     }
     // Sligs awake on his screen, all of them on another level than his (they can't see him there), and no
@@ -13379,6 +13436,10 @@ void Bot::Think(BaseMap& map)
                 break;
             case TaskStep::Kind::eDone:
                 Log("done: " + mTask->Name());
+                if (!mIsAe && SavesMudokons() && !TimedPullThing(mTask->Name()).empty())
+                {
+                    mTimedThrough = {mAbe.mLevel * 1000 + mAbe.mPath, TimedPullThing(mTask->Name()), mAbe.mY};
+                }
                 // (AO: the same done at once in the same frames, over and over, with nothing moving: given up as failed, so
                 // that it is not planned again for good. The Stock Yards' path 4, camera 6: "Cross hop 1314,215->615,218"
                 // done 8 times a frame for 33,000 frames; the stall check is kept off by those very lines.) (Only a planned
@@ -13709,6 +13770,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 now.mX2 = sweep.mX2;
                 now.mY2 = sweep.mY2;
                 now.mMoving = sweep.mPhase != 0;
+                now.mMode = sweep.Mode();
                 seen.push_back(now);
                 if (seen.size() > 800)
                 {
@@ -14436,6 +14498,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         if (mAuto && mPilotActive && !mReflex && !mAbe.mTransition && mState == BotState::eRunning)
         {
             std::unique_ptr<Task> flee = MakeSlogFlee();
+            const bool fromSlog = flee != nullptr;
             if (!flee)
             {
                 flee = MakeScrabFlee();
@@ -14448,6 +14511,14 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                     mReflex = std::move(flee);
                     mPilot.Start(Keen(step.mPrim), mAbe);
                     mPilotForTask = true;
+                    // (a run off a Slog on the way counts against the step as one between steps does: uncounted, the Rupture
+                    // Farms return's path 2 had him down the hoist of 2363 onto the floor of a Slog awake at 2662 and back up,
+                    // every 71 frames for 200,000 frames, the step taken again each time. Not a Scrab's: one wanders off its
+                    // spot in time, and counted, the Scrabanian Temple's path 4 was given up on the Scrab of 3487, seed 2.)
+                    if (fromSlog)
+                    {
+                        NoteFleeTurn();
+                    }
                 }
             }
         }

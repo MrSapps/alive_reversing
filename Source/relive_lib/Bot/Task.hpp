@@ -900,6 +900,8 @@ private:
     s32 mLandX = 0;
     // AO: thrown from the screen before the Slig's (Domain::GrenadeShot::mOffScreen): in onto its screen after the throw
     bool mOffScreen = false;
+    // (from the screen over it: the frames waited before the way down, so that he is in only a little before it goes off)
+    s32 mDownWait = 0;
 };
 
 // AO: run off the end of the floor he faces, the run held from a stand until he is off it, and done once he has landed:
@@ -1337,6 +1339,13 @@ public:
         return "Use #" + std::to_string(mLever) + " and through at once";
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // AO: the way (-1 left, 1 right) a ring pulled from useNode is to be faced and run as he lands, for edge, the crossing
+    // of the trap door it opens: where that starts along the same floor a cell or more off; 0 otherwise. The door is open
+    // some 38 frames from the grab (TrapDoor: opening, 20 open, closing), and the fall, landing and a turn eat 30 of them.
+    static s32 LandRunWay(const NavGraph& nav, s32 useNode, s32 edge);
+    // AO: node is through the trap door that edge crosses: under that door's floor, no lower than the crossing lands, and
+    // not far off along. Run through it, he comes down further out than the walk off the edge is drawn to, maybe on a ledge.
+    static bool ThroughDoor(const NavGraph& nav, s32 edge, s32 node);
 
 private:
     u32 mLever;
@@ -2607,6 +2616,12 @@ public:
     {
         mAfter = bits;
     }
+    // A ring: pulled facing this way (-1 left, 1 right), with that way and run held as he comes down, so that he lands into
+    // a run (TimedDoorTask: through a trap door it opens that shuts by itself)
+    void SetLandRun(s32 way)
+    {
+        mLandRun = way;
+    }
     // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
     // (and when it is to be used that many frames from now, for a way to it timed to that: SetWhenAhead)
     void SetWhenAhead(std::function<bool(const Bot& bot, s32 ahead)> when)
@@ -2638,6 +2653,7 @@ private:
     s32 mClimbFrames = 0;
     std::unique_ptr<RunOffTask> mRunning;
     u32 mAfter = 0;
+    s32 mLandRun = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mArrived = false;
     s32 mTries = 0;
@@ -2900,6 +2916,20 @@ private:
 
     u32 mMud;
     u32 mPortal;
+    // (AO, saving them) Called off the end of its floor down onto another screen from a cell of its own screen past that end
+    // (Domain::AoScreenDropEdge): the edge, the cell he calls from, how often he has gone there and said it, when he last did, and
+    // where it stood then
+    std::unique_ptr<GoToTask> mDropGo;
+    s32 mDropEdge = -1;
+    s32 mDropCall = -1;
+    s32 mDropGoes = 0;
+    s32 mDropCalls = 0;
+    s32 mDropAt = -1000;
+    s32 mDropMudX = -1;
+    s32 mDropWaits = 0;
+    s32 mDropSweepWaits = 0;
+    // (it is down: he goes down after it, his own way, before leading on)
+    bool mDropAfter = false;
     s32 mChantFrom = -1;
     s32 mChants = 0;
     s32 mChantGoes = 0;

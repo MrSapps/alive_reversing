@@ -126,6 +126,9 @@ public:
     static bool ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world);
     // The entities of the current path (made again if the path has changed) as they are now
     static void ReadWorld(BaseMap& map, World& world);
+    // The frames a trap door that shuts by itself stays open once its opening animation is done: its TLV's stay-open
+    // time in AE, and always 20 in AO, whatever its TLV says (TrapDoor's constructor)
+    static s32 TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen);
 };
 
 } // namespace Bot

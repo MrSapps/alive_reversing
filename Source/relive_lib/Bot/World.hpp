@@ -423,9 +423,11 @@ struct SweepSeen final
     s32 mX2 = 0;
     s32 mY2 = 0;
     bool mMoving = false;
+    // How it goes as its switch is then (SweepAt::Mode): a stroke seen before that changed is no clock for after it
+    s32 mMode = 0;
     bool Same(const SweepSeen& o) const
     {
-        return mX1 == o.mX1 && mY1 == o.mY1 && mX2 == o.mX2 && mY2 == o.mY2 && mMoving == o.mMoving;
+        return mX1 == o.mX1 && mY1 == o.mY1 && mX2 == o.mX2 && mY2 == o.mY2 && mMoving == o.mMoving && mMode == o.mMode;
     }
 };
 
@@ -454,8 +456,25 @@ struct SweepAt final
     // Zulag's; taken as none, the drill of 449..625,340 came back twice as often as it does)
     s32 mRest = 0;
     bool mWillStart = true;
+    // On a stroke: the speed, rest and start of the strokes after it, as its switch is now, where that differs from this
+    // one's (AO's automatic meat saw: each start takes the way its switch is then, so a lever pulled during a stroke
+    // changes the next. The Rupture Farms' path 18, saws 5000 and 5001 of sw39: timed by the stroke before the lever,
+    // the next came 45 frames early and had him). -1: as this one.
+    s32 mNextSpeed = -1;
+    s32 mNextRest = -1;
+    s32 mNextWillStart = -1;
     // (AO's meat saw) It kills only what has its x within its box (MeatSaw::GrindUpObjects), not what merely touches it
     bool mByMiddle = false;
+
+    // What sets how it goes from its next start on, as one number (SweepSeen::mMode)
+    s32 Mode() const
+    {
+        const bool parked = mPhase == 0;
+        const s32 speed = parked || mNextSpeed < 0 ? mSpeed : mNextSpeed;
+        const s32 rest = parked || mNextRest < 0 ? mRest : mNextRest;
+        const bool start = parked || mNextWillStart < 0 ? mWillStart : mNextWillStart != 0;
+        return (speed * 1000 + rest) * 2 + (start ? 1 : 0);
+    }
 
     // Where it kills t frames from now, starting as soon as it may. False if it is parked then.
     bool At(s32 t, s32& x1, s32& y1, s32& x2, s32& y2) const
@@ -463,29 +482,35 @@ struct SweepAt final
         s32 phase = mPhase;
         s32 offset = mOffset;
         s32 pause = mPause;
+        s32 speed = mSpeed;
         for (s32 i = 0; i < t; i++)
         {
             if (phase == 0)
             {
+                const bool start = mPhase == 0 || mNextWillStart < 0 ? mWillStart : mNextWillStart != 0;
                 if (pause > 0)
                 {
                     pause--;
                 }
-                else if (mWillStart && mSpeed > 0)
+                else if (start && speed > 0)
                 {
                     phase = 1;
                 }
             }
             else if (phase == 1)
             {
-                offset -= mSpeed;
+                offset -= speed;
                 phase = offset <= 0 ? 2 : 1;
             }
             else
             {
-                offset += mSpeed;
+                offset += speed;
                 phase = offset >= mTravel ? 0 : 2;
-                pause = phase == 0 ? mRest : pause;
+                if (phase == 0)
+                {
+                    pause = mNextRest >= 0 ? mNextRest : mRest;
+                    speed = mNextSpeed >= 0 ? mNextSpeed : mSpeed;
+                }
             }
         }
         const s32 shift = mSign * ((offset - mOffset) / 256);

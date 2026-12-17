@@ -914,7 +914,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mSwitch = t.mSwitchId;
                     f.mStartClosed = t.mStartState == relive::Path_TrapDoor::StartState::eClosed;
                     // (one that shuts by itself: the frames it stays open, and it puts its switch back)
-                    f.mB = t.mSelfClosing ? std::max<s32>(1, t.mStayOpenTime) : 0;
+                    // (AO's engine holds every one open 20 frames, whatever its TLV says: TrapDoor's constructor. The Rupture Farms'
+                    // path 15, the trap door of ring #6000 read as open 1 frame, "shut again before he can be through it".)
+                    f.mB = t.mSelfClosing ? GameView::TrapDoorOpenFrames(in.mIsAe, t.mStayOpenTime) : 0;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -1467,6 +1469,19 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eDrill;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mY1 = std::min<s32>(e.mY1, tlv.mTopLeftY - t.mYTravelDistance);
+                    // (an automatic one with no speed one way of its switch stops that way: a drill its switch turns,
+                    // mInputs[1] the value it stops at. MeatSaw's constructor: it runs at the switch's value as it is
+                    // made if it starts on, at the other if not, the TLV's flag turning that round once the switch
+                    // was changed while it was away. The Rupture Farms' path 18, saw 1001 of sw37 between Mudokon#1007
+                    // and its portal: "flip the lever", Lever#1003.)
+                    if (t.mType == relive::Path_MeatSaw::Type::eAutomatic && t.mSwitchId > 1 && t.mAutomaticSpeed == 0 && t.mSwitchSpeed > 0)
+                    {
+                        const bool now = SwitchStates_Get(t.mSwitchId) != 0;
+                        const bool runsAt = (t.mStartState == relive::Path_MeatSaw::StartState::eOff ? !now : now) != (tlv.mTlvSpecificMeaning != 0);
+                        e.mSwitch = t.mSwitchId;
+                        e.mInputs[0] = 1;
+                        e.mInputs[1] = runsAt ? 0 : 1;
+                    }
                     break;
                 }
                 case ReliveTypes::eMineCar:
@@ -3163,6 +3178,12 @@ static void MarkGrenadeTargets(NavInput& in, const World& world)
         {
             continue;
         }
+        // (nor, AO, one awake over a floor with a shadow: gone by in the shadow as before, Domain::GrenadeTarget::mShadowed. Shut,
+        // the Rupture Farms return's path 14 had no way past the Slig of 3008, which no throw of his reaches.)
+        if (target.mShadowed)
+        {
+            continue;
+        }
         // (AO: nor one thrown at from off its screen, Domain::GrenadeShot::mOffScreen: he goes onto its floor for the boom
         // machine there, and the way out it stands on waits on it dead. The Rupture Farms return's path 4, the Slig on the
         // door of 4636 with the machine of 4400 by the way in.)
@@ -3249,6 +3270,11 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkBeeHoles(input, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && pathId == 2);
     MarkBallTriggers(input, world);
     return true;
+}
+
+s32 GameView::TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen)
+{
+    return isAe ? std::max(1, tlvStayOpen) : 20;
 }
 
 void GameView::ReadWorld(BaseMap& map, World& world)
@@ -4429,6 +4455,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             {
                 sweep.mId = world.mEntities[k].mId;
                 world.mEntities[k].mLive = true;
+                // (the switch value it stops at, as the saw has it: BuildEntities' guess from its TLV)
+                if (v.mStopValue >= 0 && world.mEntities[k].mInputs[0] == 1)
+                {
+                    world.mEntities[k].mInputs[1] = v.mStopValue;
+                }
             }
         }
         sweep.mX1 = v.mRect.x;
@@ -4446,6 +4477,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         sweep.mPause = v.mPauseLeft;
         sweep.mRest = v.mRest;
         sweep.mWillStart = v.mWillStart;
+        sweep.mNextSpeed = v.mNextSpeed * 256;
+        sweep.mNextRest = v.mNextRest;
+        sweep.mNextWillStart = v.mNextWillStart ? 1 : 0;
         sweep.mByMiddle = true;
         world.mSweeps.push_back(sweep);
     }

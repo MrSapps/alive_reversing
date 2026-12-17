@@ -896,6 +896,11 @@ public:
     {
         mSweepStopFrame = static_cast<s32>(mAbe.mFrame);
     }
+    // AO, in a timed run: a hop down off the end of a floor, which the run off the end beats by the hop's crouch and spring
+    static bool AoTimedHopSlow(bool isAe, bool timedRun, const NavEdge& e, const NavNode& from, const NavNode& to)
+    {
+        return !isAe && timedRun && e.mKind == EdgeKind::eHop && to.mY > from.mY + 20;
+    }
     // "Stop it!" for Mudokons upset between slaps (StopItTask::Angry): a fight only when he is saving them. Killing them,
     // the ones upset are upset at him for a kill, and the reflex took ~1,190 of every 1,500 frames, so the kill never got done
     // (kill_all, the Bonewerkz ender's path 12: 2,258 rounds). Slapping and showered ones are stopped under both.
@@ -1484,6 +1489,11 @@ private:
     // and what shut the way on at those stucks (path key; switch key and the value wanted): the switches the actions at the edge
     // of his reach needed there, less any that held at a later one. The give-ups stand until one of those holds.
     std::map<s32, std::set<std::pair<u32, s32>>> mStuckOpeners;
+    // AO, saving them: the last timed trap door he got through (the path, the thing pulled, the y he came down at), and the ones
+    // that led into a dead end (the path, the thing): Bot::TimedThroughDeadEnd. Outside BotMemory: the stuck's rewind would put
+    // the ban back, and he went in again 12 times (RuptureFarms' path 15).
+    std::tuple<s32, std::string, s32> mTimedThrough{-1, std::string(), 0};
+    std::set<std::pair<s32, std::string>> mTimedDeadEnds;
     // AO, saving them: each bird portal feature on his screen: 0 open, 1 waiting, 2 gone (told once on the change)
     std::map<s32, s32> mPortalState;
     // AO, saving them: the one-way step he took last (path key, edge; -1: none) and the ones kept ruled out after a stuck
@@ -1828,8 +1838,19 @@ private:
                                              const std::vector<std::vector<Goap::Fact>>& others, const std::set<u32>& sligKeys, std::string* spared);
     static s32 PathEntryLimit(bool ae, bool saves);
     static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times);
+    // AO: the goals before which the moving bombs a grenade can get are blown up first (the door's errand, a rescue)
+    static bool MovingBombsFirstFor(bool ae, const std::string& goal);
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory);
     static std::string TimedPullMissed(const std::string& task, const std::string& why);
+    // AO: the reflex off a floor (a Slig's, a Slog's, a Scrab's) turned him back from a step of a plan (action) turns times in
+    // this path, and the step isn't given up already (failed: mFailedActions): it is now. NoteFleeTurn, between steps and on the way.
+    static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed);
+    void NoteFleeTurn();
+    // The thing a "Use #6000 and through at once" task pulls ("#6000"), else nothing
+    static std::string TimedPullThing(const std::string& task);
+    // AO, saving them: stuck with no plan (why) in the path (key) he went into through a timed trap door (through: the path, the
+    // thing pulled, the y he came down at), and still down there (abeY): that door led into a dead end
+    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, const std::string& why);
     static bool TimedPullOf(const std::string& action, const std::string& thing);
     static constexpr s32 kTimedMissesMax = 2;
     static bool GoalsPingPong(const std::vector<GoalStart>& starts);

@@ -10606,7 +10606,12 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
     // From any region there is a place to throw from
     // A drill that goes where the rock would fly takes most throws: with it stopped first if it can
     // be, and past it as it runs at a price
-    std::set<std::pair<s32, u32>> from;
+    // (one per region, the best of its places; and, AO, another of the region only where it wants less: the one first in
+    // ThrowSpots' order may be from the mine's own floor past other mines, which have to be gone first, with a throw from a
+    // ledge above in that region that wants none. Rupture Farms' path 15, the right pit of mines under the ledge of 213:
+    // each was to be thrown at along the floor of 316 from the left pit past the rest, never from the ledge, and no plan
+    // ever had their grenades.)
+    std::map<std::pair<s32, u32>, std::vector<std::vector<Goap::Fact>>> from;
     const std::vector<ThrowSpot> spots = ThrowSpots(nav, entity.CentreX(), entity.mY2, entity.mHalf, &world);
     for (const ThrowSpot& spot : spots)
     {
@@ -10615,19 +10620,33 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
         {
             drill = nullptr;
         }
-        if (from.insert({d.mRegions[spot.mNode], drill ? drill->mId : 0}).second)
+        std::vector<Goap::Fact> pre{regionFact(spot.mNode)};
+        for (s32 need : spot.mNeeds)
         {
+            pre.push_back({Key::Switch(need), 1});
+        }
+        for (const std::pair<s32, s32>& open : spot.mOpen)
+        {
+            pre.push_back({Key::Switch(open.first), open.second});
+        }
+        std::vector<std::vector<Goap::Fact>>& kept = from[{d.mRegions[spot.mNode], drill ? drill->mId : 0}];
+        // (AO only: AE's plans past rows of mines are the ones its runs are made with, and with the others had too its
+        // Barracks' path 15 went another way, to die at SligLock#2012)
+        bool covered = nav.Input().mIsAe && !kept.empty();
+        for (const std::vector<Goap::Fact>& k : kept)
+        {
+            bool subset = true;
+            for (const Goap::Fact& f : k)
+            {
+                subset = subset && std::find(pre.begin(), pre.end(), f) != pre.end();
+            }
+            covered = covered || subset;
+        }
+        if (!covered)
+        {
+            kept.push_back(pre);
             step.mKind = StepKind::eBlow;
             step.mEdge = spot.mNode;
-            std::vector<Goap::Fact> pre{regionFact(spot.mNode)};
-            for (s32 need : spot.mNeeds)
-            {
-                pre.push_back({Key::Switch(need), 1});
-            }
-            for (const std::pair<s32, s32>& open : spot.mOpen)
-            {
-                pre.push_back({Key::Switch(open.first), open.second});
-            }
             // (a throw that may miss is taken back and tried again: dearer)
             const s32 cost = spot.mSure ? 300 : 500;
             const std::string blow = "Blow up " + name + " from " + std::to_string(nav.Nodes()[spot.mNode].mX) + "," + std::to_string(nav.Nodes()[spot.mNode].mY);
@@ -10949,6 +10968,14 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     // The nearest portal it can walk to with Abe: it walks, drops off ends and rides lifts, and climbs nothing
     std::vector<bool> walks(nav.Nodes().size(), false);
     walks[node] = true;
+    const bool aoSaves = mSaves && !nav.Input().mIsAe;
+    // (a hoist down onto another screen: the rescue calls it off from his screen first, RescueTask and AoScreenDropEdge)
+    const auto screenStepOff = [&nav, aoSaves](const NavEdge& e)
+    {
+        const NavNode& a = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
+        const NavNode& b = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+        return aoSaves && e.mKind == EdgeKind::eHoistDown && AoFollowerStepsOff(nav, e) && nav.CameraOf(a.mX, a.mY - 5) != nav.CameraOf(b.mX, b.mY - 5);
+    };
     for (bool more = true; more;)
     {
         more = false;
@@ -10956,7 +10983,10 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         {
             // (a hop along one floor is over something lying on it, which can be dealt with: not a gap)
             const bool sameFloor = nav.Nodes()[edge.mFrom].mLine == nav.Nodes()[edge.mTo].mLine;
-            const bool can = edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eFall || edge.mKind == EdgeKind::eLift || edge.mKind == EdgeKind::eRoll || ((edge.mKind == EdgeKind::eHop || edge.mKind == EdgeKind::eRunJump) && sameFloor);
+            // (AO, saving them: and down off the end of its floor where he hoists down, called off it ("Follow me" at the end, AO
+            // Mudokon's Brain_10): AoFollowerStepsOff. RuptureFarms' path 15, Secret Area A: no rescue for #15005/#15016.)
+            const bool stepsOff = screenStepOff(edge);
+            const bool can = edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eFall || edge.mKind == EdgeKind::eLift || edge.mKind == EdgeKind::eRoll || ((edge.mKind == EdgeKind::eHop || edge.mKind == EdgeKind::eRunJump) && sameFloor) || stepsOff;
             if (can && walks[edge.mFrom] && !walks[edge.mTo])
             {
                 walks[edge.mTo] = true;
@@ -11010,9 +11040,9 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             // trap door 194 left open after #2011 was led down through it: #1005's way was still the one over it shut, and
             // nothing at hand shuts it, "can't be had from here" with the way down through it open, s22/brew/z9h86)
             const bool asNow = (mSaves && nav.Input().mIsAe && world.mBrewery) || ownWay;
-            const NavGraph::EdgeCost mudCost = [&nav, &world, asNow](const NavEdge& e)
+            const NavGraph::EdgeCost mudCost = [&nav, &world, asNow, &screenStepOff](const NavEdge& e)
             {
-                if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift))
+                if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift || screenStepOff(e)))
                 {
                     return -1;
                 }
@@ -11287,7 +11317,10 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     // a switch stops them. The Mudanchee hub's Secret 13: the four drills of 875..975,1240 that Lever#9018 starts
     // (with the slam door the Mudokons come through) and Lever#9005 stops: "stand to pull the lever ... chant to save
     // your friends". Led through them while they ran, the Mudokon kept wandering off and the rescue was given up.)
-    if (!entity.mBlind && mSaves && nav.Input().mIsAe)
+    // (AO too, its automatic meat saws that a switch stops: the Rupture Farms' path 18, #1007 of 1590 led left to the portal
+    // of 1315 under saw 1001 of sw37: "flip lever 1003, and lead both to the portal". Without it the walk there waited by the
+    // saw at 1464 for 2000 frames and the rescue was given up.)
+    if (!entity.mBlind && mSaves)
     {
         const s32 pnode = UseNode(nav, *best, nullptr);
         const NavGraph::EdgeCost mudWalk = [](const NavEdge& e)
@@ -11307,6 +11340,19 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                         continue;
                     }
                     const Goap::Fact stopped{Key::Switch(drill->mSwitch), drill->mInputs[1] ? 1 : 0};
+                    // (AO: only where a lever or pull ring here sets its switch: else it is timed, as Abe is)
+                    if (!nav.Input().mIsAe)
+                    {
+                        bool settable = false;
+                        for (const Entity& by : world.mEntities)
+                        {
+                            settable = settable || (by.mSwitch == drill->mSwitch && !by.mGone && (by.mKind == EntityKind::eLever || by.mKind == EntityKind::ePullRing));
+                        }
+                        if (!settable)
+                        {
+                            continue;
+                        }
+                    }
                     // (unless nothing sets its switch back: a lever that only sets it on started it for good, and
                     // the lead is under it as it runs (GoToTask's drills). FeeCo's lobby, Secret 26: Lever#22014 of
                     // 81 opens the slam doors to the three and starts the drill of 1762; "carefully roll past the new
@@ -12813,7 +12859,10 @@ void Domain::Builder::Grenades()
             {
                 blown.push_back({Key::Mud(target.mSlig), 2});
             }
-            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, shot.mHidden ? 400 : 600, toss);
+            // (AO, from the screen over its own: a way of last resort, a drop in onto its floor after the grenade and back up
+            // again; dearer than taking over a Slig to shoot it, which Rupture Farms' path 15 has first)
+            const bool above = target.mFloorY - shot.mY > 200;
+            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, above ? 1200 : shot.mHidden ? 400 : 600, toss);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
@@ -17076,7 +17125,9 @@ static s32 AoStepOffDir(const NavGraph& nav, const NavEdge& edge)
     const NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const NavNode& to = nav.Nodes()[static_cast<std::size_t>(edge.mTo)];
     const s32 drop = (to.mY - from.mY) * (from.mHalf ? 2 : 1);
-    if (from.mHalf != to.mHalf || from.mRide || from.mTrapDoor >= 0 || to.mHazard || drop < 40 || drop >= 180 || edge.mHung || edge.mOnTrap >= 0)
+    // (one longer than 240 it lives through too, with the game's 240 forgiven: RuptureFarms' path 16, 795 down to 1174 a screen
+    // down, "have your friend follow you down", AoScreenDropEdge)
+    if (from.mHalf != to.mHalf || from.mRide || from.mTrapDoor >= 0 || to.mHazard || drop < 40 || !Domain::AoMudLivesDrop(to.mY - from.mY, from.mHalf) || edge.mHung || edge.mOnTrap >= 0)
     {
         return 0;
     }
@@ -17119,6 +17170,90 @@ s32 Domain::AoCallDownCell(const NavGraph& nav, const NavEdge& edge)
         {
             return n;
         }
+    }
+    return -1;
+}
+
+bool Domain::AoMudLivesDrop(s32 drop, bool half)
+{
+    const s32 counted = drop > 240 ? drop - 240 : drop;
+    return counted < (half ? 90 : 180);
+}
+
+s32 Domain::AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode)
+{
+    if (mudNode < 0 || portalNode < 0 || mudNode == portalNode)
+    {
+        return -1;
+    }
+    std::vector<s32> way;
+    const auto walks = [&nav](const NavEdge& e) -> s32
+    {
+        if (nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mRide || nav.Nodes()[static_cast<std::size_t>(e.mTo)].mRide)
+        {
+            return -1;
+        }
+        return e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || ((e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown) && AoFollowerStepsOff(nav, e)) ? e.mCost : -1;
+    };
+    if (!nav.FindPath(mudNode, portalNode, walks, way))
+    {
+        return -1;
+    }
+    const s32 line = nav.Nodes()[static_cast<std::size_t>(mudNode)].mLine;
+    for (const s32 k : way)
+    {
+        const NavEdge& e = nav.Edges()[static_cast<std::size_t>(k)];
+        const NavNode& from = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
+        const NavNode& to = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+        if (e.mKind == EdgeKind::eWalk && to.mLine == line)
+        {
+            continue;
+        }
+        if ((e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown) && from.mLine == line && nav.CameraOf(from.mX, from.mY - 5) != nav.CameraOf(to.mX, to.mY - 5))
+        {
+            return k;
+        }
+        return -1;
+    }
+    return -1;
+}
+
+s32 Domain::AoScreenDropCallCell(const NavGraph& nav, const NavEdge& edge, const std::function<bool(s32)>& abeWay)
+{
+    const s32 dir = AoStepOffDir(nav, edge);
+    if (dir == 0)
+    {
+        return -1;
+    }
+    const NavNode& end = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const s32 cam = nav.CameraOf(end.mX, end.mY - 5);
+    const s32 cell = NavGraph::GridStep(end.mHalf);
+    std::vector<std::pair<s32, s32>> cells;
+    for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        // (a cell or more on past the end: it walks to the end after his x, and stands there facing him; within a screen's height)
+        if (n.mRide || n.mHalf != end.mHalf || n.mLine == end.mLine || n.mHazard || n.mLow || n.mTrapDoor >= 0 || (n.mX - end.mX) * dir < cell ||
+            nav.CameraOf(n.mX, n.mY - 5) != cam || std::abs(n.mY - end.mY) > 240)
+        {
+            continue;
+        }
+        cells.push_back({std::abs(n.mX - end.mX) + 2 * std::abs(n.mY - end.mY), static_cast<s32>(i)});
+    }
+    std::sort(cells.begin(), cells.end());
+    for (const auto& c : cells)
+    {
+        if (!abeWay || abeWay(c.second))
+        {
+            return c.second;
+        }
+    }
+    // (none: the end itself, faced back at it, as when he hangs off the ledge and climbs back up ("hang from the ledge, climb
+    // back up and say follow me"): it comes up to him, and a step a "Follow me" takes it to his x and on, off the end. At his
+    // x it faces him while he faces the other way, BaseAnimatedWithPhysicsGameObject::VIsFacingMe.)
+    if (!end.mHazard && !end.mLow && (!abeWay || abeWay(edge.mFrom)))
+    {
+        return edge.mFrom;
     }
     return -1;
 }
@@ -23451,18 +23586,30 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             shadow = hidden(x, target.mFloorY, slig.mHalf);
         }
         // (but not for one thrown at from off its screen: it sees him in its shadow as well, and he goes in after the throw)
-        if (shadow && !offScreen)
+        // (AO: nor for one awake that walks its floor's beat, with an orb on its screen: the shadow is a cell or two of it, and
+        // it shoots what else is on that floor. RuptureFarms' path 16, Slig #9009 by #9008 on the floor of 3220..3572,795 with
+        // the shadow of 3457..3536 and the claw at 3377: no throw at it was built, he burst the claw from 3487 on its floor and
+        // it shot him and #9008, over and over. "When the Slig approaches the left wall toss a grenade at him".)
+        const bool walksBeat = !in.mIsAe && orb && !lockerSligs && slig.mState != 1;
+        if (shadow && !offScreen && !walksBeat)
         {
             continue;
         }
+        target.mShadowed = shadow && !offScreen;
         for (const NavLine& line : in.mLines)
         {
-            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || std::abs(line.mY1 - target.mFloorY) > 200)
+            // AO: or a floor of the screen over its own, the grenade thrown off that floor's end down onto the Slig's (the
+            // gap between the two screens skipped: ThrowArc's AoVoidSkipY), and in after it down the way off that end, as
+            // from the screen before (mOffScreen): an AO Slig is there only while he is on its screen, put back where the map
+            // has it as he comes in. Rupture Farms' path 15, Secret C: the Slig of 6511,1174 under the floor of 791 ("If you
+            // get killed then Abe can lob a grenade down to finish the job").
+            const bool above = !in.mIsAe && slig.mKind == EntityKind::eSlig && line.mY1 < target.mFloorY && line.mY1 / in.mCamH + 1 == (target.mFloorY - 5) / in.mCamH;
+            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above))
             {
                 continue;
             }
             // (off its screen: the floors of the screens either side, over the gap)
-            const s32 reach = offScreen ? 300 + in.mCamW - 368 : 300;
+            const s32 reach = above ? 0 : offScreen ? 300 + in.mCamW - 368 : 300;
             const s32 lo = std::max(std::min(line.mX1, line.mX2), target.mX1 - reach);
             const s32 hi = std::min(std::max(line.mX1, line.mX2), target.mX2 + reach);
             for (s32 x = (lo / cell) * cell + cell / 2; x + cell / 2 <= hi; x += cell)
@@ -23477,7 +23624,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 const s32 sligCam = slig.CentreX() / in.mCamW;
                 const bool fromLeft = x / in.mCamW == sligCam - 1 && inCam >= 615 - cell && inCam <= 615 + cell / 2;
                 const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 240 - cell / 2;
-                if (offScreen && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
+                if (offScreen && !above && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
                 {
                     continue;
                 }
@@ -23489,7 +23636,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     shot.mY = line.mY1;
                     shot.mFaceLeft = way % 2 == 1;
                     shot.mKind = way / 2 == 0 ? ThrowSpot::eLob : way / 2 == 1 ? ThrowSpot::eUp : way / 2 == 2 ? ThrowSpot::eForward : ThrowSpot::eDown;
-                    if (offScreen && shot.mFaceLeft != fromRight)
+                    if (offScreen && !above && shot.mFaceLeft != fromRight)
                     {
                         continue;
                     }
@@ -23511,13 +23658,14 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     }
                     good = good && std::abs(ends[0] - ends[1]) <= 15 && std::abs(ends[2] - ends[1]) <= 15;
                     shot.mLandX = ends[1];
-                    if (!good || std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX ||
-                        (offScreen && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15))
+                    // (from a screen above, a floor or more over it: its blast is far under him)
+                    if (!good || (!above && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX) ||
+                        ((offScreen || above) && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15))
                     {
                         continue;
                     }
-                    shot.mHidden = hidden(x, line.mY1, slig.mHalf) || offScreen;
-                    shot.mOffScreen = offScreen;
+                    shot.mHidden = hidden(x, line.mY1, slig.mHalf) || offScreen || above;
+                    shot.mOffScreen = offScreen || above;
                     target.mShots.push_back(shot);
                 }
             }

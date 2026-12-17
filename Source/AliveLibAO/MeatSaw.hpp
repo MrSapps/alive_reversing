@@ -63,6 +63,13 @@ public:
         s32 mPauseLeft = 0;
         s32 mRest = 0;
         bool mWillStart = false;
+        // On a stroke: how the strokes after it go, as its switch is now (each start takes the speed and rest of the
+        // switch's way then, VUpdate's idle state)
+        s32 mNextSpeed = 0;
+        s32 mNextRest = 0;
+        bool mNextWillStart = false;
+        // The switch value it stands still at (an automatic one with no speed the other way), or -1
+        s32 mStopValue = -1;
         Guid mTlvId;
     };
     BotView ForBot();

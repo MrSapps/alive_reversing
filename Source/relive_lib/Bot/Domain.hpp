@@ -561,6 +561,9 @@ struct Domain final
         // All of its floor
         s32 mLineX1 = 0;
         s32 mLineX2 = 0;
+        // AO: one awake on its beat over a floor with a shadow on it: thrown at, but its floor is not shut for it (the shadow
+        // is gone by in, as before)
+        bool mShadowed = false;
         std::vector<GrenadeShot> mShots;
     };
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
@@ -706,6 +709,18 @@ struct Domain final
     static s32 AoCallDownCell(const NavGraph& nav, const NavEdge& edge);
     // The edge by which a follower at x,y steps off its floor onto the floor landLine (AoFollowerStepsOff), or -1
     static s32 AoStepOffEdge(const NavGraph& nav, s32 x, s32 y, bool half, s32 landLine);
+    // (AO) Whether a Mudokon lives through a fall of drop (in the world, the skip between screens and all) at full or half scale: the
+    // game forgives 240 of a longer one once, and kills from 180 (scaled) of what is left (AO Mudokon's Motion_51_Fall)
+    static bool AoMudLivesDrop(s32 drop, bool half);
+    // (AO, saving them) The first edge off its own floor on the way of one that follows him from the cell mudNode to the cell
+    // portalNode (by walks and lifts, and the ends of floors it steps off, AoFollowerStepsOff), when that edge lands on another
+    // screen than the one it steps off from: there it is never called down from below, as it only hears him while it is on his
+    // screen (Mudokon::LastGameSpeak). -1: none, or the edge stays on its screen.
+    static s32 AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode);
+    // The cell he says "Follow me" from for such an edge: on the screen of the floor's end, past the end the way it steps off (so that
+    // the Mudokon walks after his x to the end, stops there and faces the drop), off its floor, a cell he can stand and speak in, the
+    // nearest that abeWay allows (null: any). With none such, the end itself (edge.mFrom), from which he faces back at it. -1: none.
+    static s32 AoScreenDropCallCell(const NavGraph& nav, const NavEdge& edge, const std::function<bool(s32)>& abeWay);
     // AO, saving them: the kennel switches (World::KennelSwitch) a Mudokon's way to its portal goes through (what the rescue needs first)
     static std::vector<Goap::Fact> LeadWayKennels(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal);
     static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
