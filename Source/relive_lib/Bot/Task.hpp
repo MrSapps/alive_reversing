@@ -1814,6 +1814,13 @@ public:
     // kEventSpeaking, anywhere on its screen), and so does a walk near it (kEventNoise): sneak, and say nothing
     static bool AoSleeperOnScreen(const NavGraph& nav, const World& world, s32 x, s32 y);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
+    // (AO, leading them) A fall off a lift's stop: the one following him stays on the lift, which has no floor's end for it to be
+    // called down off (the call down), and the lift is left at that stop. The Rupture Farms return's path 7: #3006 led down from the
+    // top by the fall off the stop of 694 to the portal's floor of 814: it stood on the lift at 440,694 for good.
+    static bool AoLeadFallOffLift(const NavGraph& nav, const NavEdge& e)
+    {
+        return e.mKind == EdgeKind::eFall && nav.Nodes()[e.mFrom].mLiftStop >= 0 && nav.Nodes()[e.mTo].mLiftStop < 0;
+    }
     // The screen to talk to a Mudokon from (at mudNode), minHalfCells..maxHalfCells off on its floor (and altLine) on the given side
     // (0: either): its own if there is a place for it there, else -1 (any screen)
     static s32 TalkCamera(const NavGraph& nav, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side, s32 altLine);
@@ -2802,6 +2809,13 @@ public:
         return node >= 0 && nav.Nodes()[node].mLow;
     }
     static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells);
+    // (AO) Whether a cell is in the gap past its screen's edge (outside 256..624 of its camera's 1024, Bot::PastScreenGap): he
+    // can't stop there. Walked to from the screen before he comes out past it, and walked back to it he goes over the edge again.
+    static bool AoPastScreenEdge(const NavNode& node)
+    {
+        const s32 local = node.mX - (node.mX >= 0 ? node.mX / 1024 : (node.mX - 1023) / 1024) * 1024;
+        return local < 256 || local > 624;
+    }
     // Whether he scares a bird portal's doves off standing at the cell to talk: AE's that wait for the chant (World::mPortalsIdle),
     // AO's by the map (Domain::AoDovesScared), whether its doves are there yet or not (GoNearMud)
     static bool TalkScaresDoves(const NavInput& in, const World& world, const NavNode& node);

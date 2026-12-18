@@ -4228,26 +4228,8 @@ bool Bot::Replan(BaseMap& map)
     {
         mPlanText += (mPlanText.empty() ? "" : ", ") + actions[stepIdx].mName;
         mKeptPlan.push_back(actions[stepIdx].mName);
-        for (const Goap::Fact& need : actions[stepIdx].mPre)
-        {
-            if (need.mKey >= Key::LiftAt(0) && need.mKey < Key::LiftAt(0) + 1000000 && need.mValue == 1)
-            {
-                mPlanLiftStops.push_back(static_cast<s32>(need.mKey - Key::LiftAt(0)));
-            }
-        }
-        // (and a crossing onto a lift's stop from off it: it needs no Key::LiftAt once the lift is there, which is when
-        // it gets ridden away. Scrabania's path 6, the beast's fall onto the lift of 4576 at 1281.)
-        const DomainStep& planned = domain.mSteps[actions[stepIdx].mTag];
-        if (mKnow && planned.mKind == StepKind::eCross && planned.mEdge >= 0 && planned.mEdge < static_cast<s32>(mKnow->mNav.Edges().size()))
-        {
-            const NavEdge& onto = mKnow->mNav.Edges()[planned.mEdge];
-            const s32 stop = mKnow->mNav.Nodes()[onto.mTo].mLiftStop;
-            if (onto.mKind != EdgeKind::eLift && stop >= 0 && mKnow->mNav.Nodes()[onto.mFrom].mLiftStop < 0)
-            {
-                mPlanLiftStops.push_back(stop);
-            }
-        }
     }
+    mPlanLiftStops = PlanLiftStops(best.mSteps, actions, domain, mKnow ? &mKnow->mNav : nullptr, mIsAe, SavesMudokons());
     // Where the next two things to do are (the crossings on the way to them don't count)
     mPlanNodes.clear();
     mPlanEntity = 0;
@@ -10492,6 +10474,38 @@ bool BotMemory::RingFetchGivenUp(const Domain& domain, const Goap::Action& a, co
 bool Bot::RingErrandExit(const NavGraph& nav, s32 exit, s32 backPath, StepKind kind)
 {
     return kind == StepKind::eExit && exit >= 0 && exit < static_cast<s32>(nav.Exits().size()) && nav.Input().mFeatures[nav.Exits()[exit].mFeature].mDestPath == backPath;
+}
+
+std::vector<s32> Bot::PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool isAe, bool saves)
+{
+    std::vector<s32> stops;
+    for (const s32 stepIdx : steps)
+    {
+        // (AO, saving them: not what a rescue wants of a lift for the Mudokon's way (Domain's Key::LiftAt for it): the lead rides it.
+        // Kept, the lift was never ridden by the lead, "no way the ones following him can come by", the Rupture Farms return's path
+        // 7, #8007 led from 1539,1172 to the portal of 10001 by the lift's bottom stop.)
+        const bool rescueLift = !isAe && saves && domain.mSteps[actions[stepIdx].mTag].mKind == StepKind::eRescue;
+        for (const Goap::Fact& need : rescueLift ? NoneOf<Goap::Fact>() : actions[stepIdx].mPre)
+        {
+            if (need.mKey >= Key::LiftAt(0) && need.mKey < Key::LiftAt(0) + 1000000 && need.mValue == 1)
+            {
+                stops.push_back(static_cast<s32>(need.mKey - Key::LiftAt(0)));
+            }
+        }
+        // (and a crossing onto a lift's stop from off it: it needs no Key::LiftAt once the lift is there, which is when
+        // it gets ridden away. Scrabania's path 6, the beast's fall onto the lift of 4576 at 1281.)
+        const DomainStep& planned = domain.mSteps[actions[stepIdx].mTag];
+        if (nav && planned.mKind == StepKind::eCross && planned.mEdge >= 0 && planned.mEdge < static_cast<s32>(nav->Edges().size()))
+        {
+            const NavEdge& onto = nav->Edges()[planned.mEdge];
+            const s32 stop = nav->Nodes()[onto.mTo].mLiftStop;
+            if (onto.mKind != EdgeKind::eLift && stop >= 0 && nav->Nodes()[onto.mFrom].mLiftStop < 0)
+            {
+                stops.push_back(stop);
+            }
+        }
+    }
+    return stops;
 }
 
 bool Bot::PlanGainsShrykull(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain)

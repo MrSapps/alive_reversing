@@ -4554,11 +4554,16 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             const NavFeature& trap = nav.Input().mFeatures[e.mOnTrap];
             return world.Switch(trap.mSwitch) == (trap.mStartClosed ? 1 : 0);
         };
-        led = nav.FindPath(cur, mIsGoal, [&all, stopped, &standable, &openBelow](const NavEdge& e) -> s32
-                           { return openBelow(e) ? kLeadThroughOpenCost :
-                                    e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift ||
-                                     (stopped && e.mKind == EdgeKind::eRoll && standable(e.mFrom) && standable(e.mTo)) ? all(e) : -1; }, path)
-           && !path.empty();
+        // (AO, saving them: not off a lift's stop by a fall, where a way without that will do: AoLeadFallOffLift)
+        const bool aoLift = !bot.IsAe() && bot.SavesMudokons();
+        for (s32 pass = aoLift ? 0 : 1; pass < 2 && !led; pass++)
+        {
+            led = nav.FindPath(cur, mIsGoal, [&all, stopped, &standable, &openBelow, &nav, pass](const NavEdge& e) -> s32
+                               { return pass == 0 && AoLeadFallOffLift(nav, e) ? -1 : openBelow(e) ? kLeadThroughOpenCost :
+                                        e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift ||
+                                         (stopped && e.mKind == EdgeKind::eRoll && standable(e.mFrom) && standable(e.mTo)) ? all(e) : -1; }, path)
+                  && !path.empty();
+        }
     }
     // (AO, saving them: one that follows him stops at the end of its floor when he has gone down off it, and stands there: it
     // takes a step on, off the end, only when it is told "Follow me" again as it stands there facing him (AO Mudokon's
@@ -24235,17 +24240,31 @@ static std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& wor
         coverFree = coverFree || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && node.mZCover &&
                                   (mudCam < 0 || nav.CameraOf(node.mX, node.mY - 5) == mudCam));
     }
+    // (AO: and on the screen, not in the gap past its edge, where there is such a cell (RecruitTask::AoPastScreenEdge). The Rupture
+    // Farms return's path 7, #3006 at 2338,315 facing left: the cell two off it on that side was 2288, 240 into its screen; come
+    // onto that screen from the one before he was past it at 2313, sent back to it he went over the edge again, to and fro, six
+    // times each way and the rescue given up, every try.)
+    bool inView = false;
+    for (const NavNode& node : nav.Input().mIsAe ? NoneOf<NavNode>() : nav.Nodes())
+    {
+        const s32 dx = std::abs(node.mX - mudX);
+        inView = inView || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && !RecruitTask::AoPastScreenEdge(node));
+    }
     // (AO, saving them: the cell AoHelloBlocker found, as it is: its distance in 12 px halves is none that a 25 px cell has)
     if (exactNode >= 0)
     {
         return std::make_unique<GoToTask>("to the Mudokon", [exactNode](s32 n)
                                           { return n == exactNode; });
     }
-    const auto accept = [&nav, &world, line, altLine, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, standFree, scares, coverFree](s32 n, bool dovesFree)
+    const auto accept = [&nav, &world, line, altLine, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, standFree, scares, coverFree, inView](s32 n, bool dovesFree)
                                       {
                                           const NavNode& node = nav.Nodes()[n];
                                           const s32 dx = std::abs(node.mX - mudX);
                                           if ((node.mLine != line && (altLine < 0 || node.mLine != altLine)) || dx < minHalfCells * half || dx > maxHalfCells * half || (node.mX - mudX) * side < 0 || (mudCam >= 0 && nav.CameraOf(node.mX, node.mY - 5) != mudCam))
+                                          {
+                                              return false;
+                                          }
+                                          if (inView && RecruitTask::AoPastScreenEdge(node))
                                           {
                                               return false;
                                           }
@@ -24645,6 +24664,11 @@ s32 RecruitTask::AoHelloCell(const NavGraph& nav, const World& world, s32 mudNod
 {
     const s32 n = nav.NodeAt(mudX + side * halfCells * NavGraph::GridStep(mudHalf) / 2, mudY, mudHalf, 8);
     if (n < 0 || nav.Nodes()[n].mLine != nav.Nodes()[mudNode].mLine || nav.Nodes()[n].mHazard || AoHelloBlocker(world, nav.Nodes()[n].mX, nav.Nodes()[n].mY, mudId) != 0)
+    {
+        return -1;
+    }
+    // (nor one in the gap past the screen's edge, where he can't stop: AoPastScreenEdge)
+    if (AoPastScreenEdge(nav.Nodes()[n]))
     {
         return -1;
     }

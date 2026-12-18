@@ -1699,6 +1699,137 @@ TEST(BotDomain, ALiftRiddenBackToItsMoversStopOrWalkedOffThereIsThereInAeSaveAll
     EXPECT_EQ(brings(false), 0);
 }
 
+TEST(BotDomain, AnAoLiftIsWhereItWasLastRiddenToForTheMudokonsWayOntoItInSaveAll)
+{
+    // The Rupture Farms return's path 7: #5005 and #5006 to be led onto the lift's bottom stop at 1274 for the portal up at 814,
+    // the plan "Bring the lift from 415,314 to 415,1274", then off it at the top, 390,314->365,314, and round to them from above:
+    // the lift was at the top again, and led to the bottom stop they had no way on, "the Mudokon keeps wandering off", every try.
+    // AO, saving them: the stop the lift is at is in the start (Key::LiftAt), a way off one of its stops puts it there and at none
+    // of the others, and a way onto a stop from off it, his or a Mudokon's led to its portal, wants it there.
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLiftsStay = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(300, 100, 400, 100, 0));
+    in.mLines.push_back(Line(300, 300, 400, 300, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 400, 100, 476, 124));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 400, 300, 476, 324));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 1002, 330, 280, 354, 300));
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 1003, 300, 80, 324, 104);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    world.mLifts.push_back({404, 472, 300});
+    const auto has = [](const std::vector<Goap::Fact>& facts, const Goap::Fact& f)
+    {
+        return std::find(facts.begin(), facts.end(), f) != facts.end();
+    };
+    const auto check = [&](bool saves)
+    {
+        in.mSaves = saves;
+        NavGraph graph;
+        graph.Build(in);
+        const Domain d = Domain::Build(graph, world, graph.NodeAt(312, 300, false), nullptr, false, saves);
+        EXPECT_EQ(d.mStart.Get(Key::LiftAt(1)), saves ? 1 : 0);
+        EXPECT_EQ(d.mStart.Get(Key::LiftAt(0)), 0);
+        s32 offTop = 0;
+        s32 onto = 0;
+        s32 rescues = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Cross ", 0) == 0 && a.mName.find(",100->3") != std::string::npos)
+            {
+                offTop++;
+                EXPECT_EQ(has(a.mEffects, {Key::LiftAt(1), 0}), saves) << a.mName;
+                EXPECT_EQ(has(a.mEffects, {Key::LiftAt(0), 1}), saves) << a.mName;
+            }
+            if (a.mName.rfind("Cross ", 0) == 0 && a.mName.find(",300->4") != std::string::npos)
+            {
+                onto++;
+                EXPECT_EQ(has(a.mPre, {Key::LiftAt(1), 1}), saves) << a.mName;
+            }
+            if (a.mName.rfind("Rescue Mudokon#1002 via BirdPortal#1003", 0) == 0)
+            {
+                rescues++;
+                EXPECT_EQ(has(a.mPre, {Key::LiftAt(1), 1}), saves) << a.mName;
+            }
+        }
+        EXPECT_GE(offTop, 1) << graph.Text();
+        // (the walk onto the bottom stop, with the lift there, is no way between regions here, so no Cross action: the pre is only
+        // checked where it is one, as at the Rupture Farms return's path 7, where the stops are a region of their own)
+        (void) onto;
+        EXPECT_GE(rescues, 1) << graph.Text();
+        if (saves)
+        {
+            // (the lift at the bottom and he by it: saved from here, the lift still there)
+            const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(1002), 1}}, d.mActions);
+            EXPECT_TRUE(plan.mFound) << plan.mMiss;
+            // (and gone up off the lift at the top first, none: nothing brings it back down for the Mudokon)
+            Goap::State up = d.mStart;
+            up.Set(Key::LiftAt(1), 0);
+            up.Set(Key::LiftAt(0), 1);
+            EXPECT_FALSE(Goap::Planner::Find(up, {{Key::Mud(1002), 1}}, d.mActions).mFound);
+            // (and what the rescue wants of the lift is not kept from its own lead, which rides it: Bot::PlanLiftStops. Kept, the
+            // lead had "no way the ones following him can come by" for #8007, the lift refused to it.)
+            std::vector<s32> rescue;
+            for (std::size_t i = 0; i < d.mActions.size(); i++)
+            {
+                if (d.mActions[i].mName.rfind("Rescue Mudokon#1002 via BirdPortal#1003", 0) == 0 && has(d.mActions[i].mPre, {Key::LiftAt(1), 1}))
+                {
+                    rescue.push_back(static_cast<s32>(i));
+                    break;
+                }
+            }
+            ASSERT_EQ(rescue.size(), 1u);
+            EXPECT_TRUE(::Bot::Bot::PlanLiftStops(rescue, d.mActions, d, &graph, false, true).empty());
+            const std::vector<s32> kept = ::Bot::Bot::PlanLiftStops(rescue, d.mActions, d, &graph, true, true);
+            EXPECT_NE(std::find(kept.begin(), kept.end(), 1), kept.end());
+        }
+    };
+    check(true);
+    // (the other runs as before)
+    check(false);
+}
+
+TEST(BotAoSaves, ALeadIsNoFallOffALiftsStop)
+{
+    // The Rupture Farms return's path 7: #3006 led down from the top, by the fall off the lift's stop of 694 to the portal's floor
+    // of 814 under it: it stayed on the lift at 440,694, with no floor's end to be called down off. A lead's way has no fall off a
+    // lift's stop (GoToTask::AoLeadFallOffLift); off a floor's end it may.
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLiftsStay = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(300, 100, 400, 100, 0));
+    in.mLines.push_back(Line(476, 220, 700, 220, 0));
+    in.mLines.push_back(Line(300, 300, 400, 300, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 400, 100, 476, 124));
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 400, 300, 476, 324));
+    NavGraph g;
+    g.Build(in);
+    s32 offLift = 0;
+    for (const NavEdge& e : g.Edges())
+    {
+        const bool fromStop = g.Nodes()[e.mFrom].mLiftStop >= 0 && g.Nodes()[e.mTo].mLiftStop < 0;
+        if (e.mKind == EdgeKind::eFall && fromStop)
+        {
+            offLift++;
+            EXPECT_TRUE(::Bot::GoToTask::AoLeadFallOffLift(g, e));
+        }
+        else
+        {
+            EXPECT_FALSE(::Bot::GoToTask::AoLeadFallOffLift(g, e)) << EdgeKindName(e.mKind);
+        }
+    }
+    EXPECT_GE(offLift, 1) << g.Text();
+}
+
 TEST(BotDomain, ABlindMudokonsLiftAbeBringsIsGotOntoWhereItsMoverBringsItInAeSaveAll)
 {
     // The Mines' path 4: the lift of 161 brought down to 2020 for the blind Mudokon of 562, riding it from its stop at 1500,
@@ -22896,6 +23027,44 @@ TEST(BotAoSaves, TheHelloCellWhereItIsTheNearestIsACellHeCanGoTo)
     EXPECT_TRUE(g.FindPath(mudNode, [n](s32 c) { return c == n; }, [&g](const NavEdge& e) -> s32 { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; }, way));
     // the near side, where 5019 is the nearest: none
     EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 400, 200, 0, 1, 4), 0);
+}
+
+// The Rupture Farms return's path 7: #3006 at 2338,315 facing left, the hello cell two off it on that side was 2288, 240 into its
+// screen, in the gap past the edge: come onto the screen he was past it, and sent back to it he went over the edge, to and fro. A
+// hello cell is never one he can't stop in; the other side, on the screen, is.
+TEST(BotAoSaves, TheHelloCellIsNeverInTheGapPastTheScreensEdge)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1024 + 230, 200, 1024 + 450, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(AoTalkMud(5002, 1024 + 290));
+    world.mEntities[0].mLiveY = 200;
+    const s32 mudNode = g.NodeAt(1024 + 290, 200, false);
+    ASSERT_GE(mudNode, 0);
+    const s32 gap = g.NodeAt(1024 + 240, 200, false, 3);
+    ASSERT_GE(gap, 0);
+    EXPECT_TRUE(::Bot::RecruitTask::AoPastScreenEdge(g.Nodes()[gap]));
+    EXPECT_FALSE(::Bot::RecruitTask::AoPastScreenEdge(g.Nodes()[mudNode]));
+    // the near cell to its left is 240 into the screen: none on that side
+    EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 1024 + 290, 200, 0, -1, 4), 0);
+    // the right side, in view
+    const s32 n = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5002, 1024 + 290, 200, 0, 1, 4);
+    ASSERT_GE(n, 0);
+    EXPECT_FALSE(::Bot::RecruitTask::AoPastScreenEdge(g.Nodes()[n]));
+    // a screen's last cells in view: 615 is, 640 isn't (and a camera to the left of 0 too)
+    NavNode at;
+    at.mX = 2048 + 615;
+    EXPECT_FALSE(::Bot::RecruitTask::AoPastScreenEdge(at));
+    at.mX = 2048 + 640;
+    EXPECT_TRUE(::Bot::RecruitTask::AoPastScreenEdge(at));
+    at.mX = -1024 + 300;
+    EXPECT_FALSE(::Bot::RecruitTask::AoPastScreenEdge(at));
 }
 
 // The Rupture Farms return's path 9: the hello to #5000 of 3537 from 3587, the only side where it is the nearest, was 64 from

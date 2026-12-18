@@ -7250,6 +7250,16 @@ void Domain::Builder::Start()
     {
         d.mStart.Set(Key::kRing, 1);
     }
+    // (AO, saving them, where a lift stays where it is ridden to (NavInput::mLiftsStay): the stop it is at, Key::LiftAt, for the
+    // Mudokons' ways onto it (MudokonThing) and the ways off another stop that take it away)
+    for (s32 f = 0; mSaves && nav.Input().mLiftsStay && f < static_cast<s32>(nav.Input().mFeatures.size()); f++)
+    {
+        const NavFeature& stop = nav.Input().mFeatures[static_cast<std::size_t>(f)];
+        if (stop.mKind == FeatureKind::eLiftStop && world.LiftAtStop(stop.mX1, stop.mX2, stop.mY1, stop.mA != 0))
+        {
+            d.mStart.Set(Key::LiftAt(f), 1);
+        }
+    }
 }
 
 // AO: a Slig spawner that a motion detector's alarm sets going (SligSpawner.cpp makes its Slig once): its Slig set going
@@ -7665,6 +7675,13 @@ void Domain::Builder::Crossings()
         }
         // (onto the stop of a lift away: once it is brought there)
         if (OntoLiftAway(nav, world, e))
+        {
+            pre.push_back({Key::LiftAt(nav.Nodes()[e.mTo].mLiftStop), 1});
+        }
+        // (AO, saving them: and onto the stop of one there now, while it still is: a way off another of its stops takes it away
+        // (Key::LiftAt in the start, and given by the ways off its stops))
+        else if (mSaves && nav.Input().mLiftsStay && e.mKind != EdgeKind::eLift && nav.Nodes()[e.mTo].mLiftStop >= 0 && nav.Nodes()[e.mFrom].mLiftStop < 0 &&
+                 d.mStart.Get(Key::LiftAt(nav.Nodes()[e.mTo].mLiftStop)) == 1)
         {
             pre.push_back({Key::LiftAt(nav.Nodes()[e.mTo].mLiftStop), 1});
         }
@@ -8251,6 +8268,24 @@ void Domain::Builder::Crossings()
             nav.Input().mFeatures[nav.Nodes()[e.mFrom].mLiftStop].mSwitch > 1)
         {
             gives.push_back({Key::LiftAt(nav.Nodes()[e.mFrom].mLiftStop), 1});
+        }
+        // (AO, where a lift stays where it is ridden to (NavInput::mLiftsStay): off it at a stop, it is there and at none of its
+        // shaft's other stops. The lift's stops are one region, so a way that rides it is no step of the plan: the Rupture Farms
+        // return's path 7, the rescue of #5005 by the lift's bottom stop at 1274 was planned as "Bring the lift from 415,314 to
+        // 415,1274", then off it at the top, 390,314->365,314, and round to it from above: the lift was at the top again, and
+        // the Mudokon led to the bottom stop had no way on, "the Mudokon keeps wandering off", every try.)
+        if (mSaves && nav.Input().mLiftsStay && e.mKind != EdgeKind::eLift && nav.Nodes()[e.mFrom].mLiftStop >= 0 && nav.Nodes()[e.mTo].mLiftStop < 0)
+        {
+            const s32 at = nav.Nodes()[e.mFrom].mLiftStop;
+            gives.push_back({Key::LiftAt(at), 1});
+            for (s32 f = 0; f < static_cast<s32>(nav.Input().mFeatures.size()); f++)
+            {
+                const NavFeature& other = nav.Input().mFeatures[static_cast<std::size_t>(f)];
+                if (f != at && other.mKind == FeatureKind::eLiftStop && NavGraph::SameShaft(other, nav.Input().mFeatures[static_cast<std::size_t>(at)]))
+                {
+                    gives.push_back({Key::LiftAt(f), 0});
+                }
+            }
         }
         if (e.mKind == EdgeKind::eDismount && world.mMount.mRidden)
         {
@@ -11726,6 +11761,24 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         {
             continue;
         }
+        // (AO, saving them, where a lift stays where it is ridden to: onto a lift's stop from off it, with the lift there then
+        // (Key::LiftAt), whether it is there now or not; the switch of a mover that brings it there only while that is still to
+        // be set. The Rupture Farms return's path 7: #5005 and #5006 led to the bottom stop of 1274 with the lift ridden up to
+        // the top, "the Mudokon keeps wandering off", every try; the switch of its mover (74) was on long since.)
+        const NavNode& ontoStop = nav.Nodes()[acrossEdge.mTo];
+        if (mSaves && nav.Input().mLiftsStay && acrossEdge.mKind != EdgeKind::eLift && ontoStop.mLiftStop >= 0 && nav.Nodes()[acrossEdge.mFrom].mLiftStop < 0)
+        {
+            const bool mover = nav.Condition(acrossEdge, &condSwitch, &condValue) && condSwitch > 1 && condSwitch == nav.Input().mFeatures[static_cast<std::size_t>(ontoStop.mLiftStop)].mSwitch;
+            if (!mover || (world.Switch(condSwitch) ? 1 : 0) == condValue)
+            {
+                const Goap::Fact there{Key::LiftAt(ontoStop.mLiftStop), 1};
+                if (std::find(pre.begin(), pre.end(), there) == pre.end())
+                {
+                    pre.push_back(there);
+                }
+                continue;
+            }
+        }
         if (nav.Condition(nav.Edges()[idx], &condSwitch, &condValue) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(condSwitch), condValue}) == pre.end())
         {
             pre.push_back({Key::Switch(condSwitch), condValue});
@@ -13394,6 +13447,11 @@ void Domain::Builder::VoiceLocks()
             if (GetGameType() == GameType::eAo)
             {
                 gives.push_back({Key::LiftAt(from.mLiftStop), 0});
+            }
+            // (AO, saving them: from there only while it still is there: a way off another of its stops takes it away first)
+            if (mSaves && nav.Input().mLiftsStay && mD.mStart.Get(Key::LiftAt(from.mLiftStop)) == 1)
+            {
+                bring.push_back({Key::LiftAt(from.mLiftStop), 1});
             }
             add("Bring the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " to " + std::to_string(to.mX) + "," + std::to_string(to.mY), bring,
                 gives, 150 + e.mCost, ride);

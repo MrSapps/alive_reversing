@@ -359,6 +359,8 @@ public:
     static bool RingErrandExit(const NavGraph& nav, s32 exit, s32 backPath, StepKind kind);
     // (AO) Whether the plan has him take on the Shrykull's power from none (a bird portal's group rescue)
     static bool PlanGainsShrykull(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
+    // (AO) The lift stops the plan's steps want their lifts kept at (a lift's Key::LiftAt wanted, a crossing onto a stop)
+    static std::vector<s32> PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool isAe, bool saves);
     static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     // (AO) The plan's walks along a floor lead to a walk into a zone that lets out a Slig to take over: the index into actions of
     // that step, which goes the walks itself, so that the zone set off on the way still has its Slig taken over; else -1
