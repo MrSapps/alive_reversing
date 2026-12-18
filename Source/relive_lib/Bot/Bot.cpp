@@ -6224,7 +6224,10 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
                 }
             }
         }
-        if ((e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && from.mHalf == to.mHalf)
+        // (AO, saving them: but a hop over the cells a meat saw comes down on, or a trap door of ones that take turns opens under, is
+        // timed as a whole, GoToTask::HopStep: in the air over them while the saw is up. The Rupture Farms' path 20, "When the
+        // first grinder is going up, jump to get past it", where the door of 1353 under it is open all but 4 frames in 42.)
+        if ((e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && from.mHalf == to.mHalf && !GoToTask::AoHopOverSweep(know->mNav, e))
         {
             const s32 cell = NavGraph::GridStep(from.mHalf);
             for (s32 x = std::min(from.mX, to.mX) + cell; x < std::max(from.mX, to.mX); x += cell)
@@ -7369,6 +7372,19 @@ static bool SlogCantReach(const NavGraph& nav, const World& world, const SlogAt&
         }
     }
     return true;
+}
+
+bool Bot::NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 x, s32 y, bool half)
+{
+    const s32 cam = nav.CameraOf(x, y - 5);
+    for (const SligAt& slig : sligs)
+    {
+        if (!slig.mAsleep && !slig.mPossessed && slig.mSeen && slig.mHalf == half && cam >= 0 && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Bot::MaybeCheckpoint(BaseMap& map)
@@ -13635,6 +13651,13 @@ void Bot::Think(BaseMap& map)
         }
         mDeadFrames = 0;
         // Nothing before there is something to go back to: the first checkpoint, once he stands
+        // (but not with an awake Slig on his screen: AO Rupture Farms' path 20, come in at 1364,1274 with the Slig of
+        // 1589,1172 on the ledge over him, it came down to 1489 and shot him as he stood waiting at 80 frames)
+        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow && NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mAbe.mX, mAbe.mY, mAbe.mHalfScale))
+        {
+            Log("an awake Slig on his screen: not waiting to stand for the first save");
+            mStartWaits = 150;
+        }
         if (mAuto && mCheckpoints.empty() && mStartWaits < 150)
         {
             MaybeCheckpoint(map);

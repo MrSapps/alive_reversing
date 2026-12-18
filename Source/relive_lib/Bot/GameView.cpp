@@ -1,6 +1,8 @@
 #include <array>
 #include "GameView.hpp"
 #include "BombCycle.hpp"
+#include "TrapCycle.hpp"
+#include "../GameObjects/TrapDoor.hpp"
 #include "Domain.hpp"
 #include "../GameObjects/IBirdPortal.hpp"
 #include "../BaseMap.hpp"
@@ -55,6 +57,7 @@
 #include "../../AliveLibAO/BeeSwarm.hpp"
 #include "../../AliveLibAO/MeatSaw.hpp"
 #include "../../AliveLibAO/SecurityDoor.hpp"
+#include "../../AliveLibAO/SecurityClaw.hpp"
 #include "../SwitchStates.hpp"
 #include "../GameObjects/PlatformBase.hpp"
 
@@ -400,10 +403,44 @@ static bool UxbOff(const relive::Path_TLV& tlv)
     return (t.mStartState == relive::Path_UXB::StartState::eOn) == (tlv.mTlvSpecificMeaning != 0);
 }
 
+// The switches of trap doors that take turns for good: every one on it shuts itself, some start open and some shut
+// (TrapCycle::Cycles). The Rupture Farms' path 20, switch 15 of the doors at 1353, 1453 and 1503 in the tunnel.
+static std::set<s32> CyclingTrapSwitches(BinaryPath& path)
+{
+    std::map<s32, std::pair<std::vector<bool>, std::vector<bool>>> doors;
+    for (auto& cam : path.GetCameras())
+    {
+        if (!cam)
+        {
+            continue;
+        }
+        for (auto& upTlv : cam->mTlvs.mTlvs)
+        {
+            if (upTlv->mTlvType == ReliveTypes::eTrapDoor)
+            {
+                const auto& t = static_cast<const relive::Path_TrapDoor&>(*upTlv);
+                auto& d = doors[t.mSwitchId];
+                d.first.push_back(t.mStartState == relive::Path_TrapDoor::StartState::eOpen);
+                d.second.push_back(t.mSelfClosing);
+            }
+        }
+    }
+    std::set<s32> out;
+    for (const auto& d : doors)
+    {
+        if (d.first > 1 && TrapCycle::Cycles(d.second.first, d.second.second))
+        {
+            out.insert(d.first);
+        }
+    }
+    return out;
+}
+
 NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 {
     NavInput in;
     in.mPath = pathId;
+    const std::set<s32> cycling = CyclingTrapSwitches(path);
     s32 brews = 0;
     std::vector<std::array<s32, 3>> movers;
     std::set<s32> setters;
@@ -917,6 +954,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (AO's engine holds every one open 20 frames, whatever its TLV says: TrapDoor's constructor. The Rupture Farms'
                     // path 15, the trap door of ring #6000 read as open 1 frame, "shut again before he can be through it".)
                     f.mB = t.mSelfClosing ? GameView::TrapDoorOpenFrames(in.mIsAe, t.mStayOpenTime) : 0;
+                    f.mCycles = cycling.count(t.mSwitchId) != 0;
                     in.mFeatures.push_back(f);
                     break;
                 }
@@ -1256,6 +1294,7 @@ static void LinkRollingBalls(BinaryPath& path, World& world)
 static void BuildEntities(BinaryPath& path, World& world)
 {
     const bool isAe = GetGameType() == GameType::eAe;
+    const std::set<s32> cycling = CyclingTrapSwitches(path);
     world.mEntities.clear();
     world.mLockCodes.clear();
     world.mTlvs.clear();
@@ -1990,6 +2029,21 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eGreeter;
                     e.mHalf = static_cast<const relive::Path_Greeter&>(tlv).mScale == relive::reliveScale::eHalf;
                     break;
+                case ReliveTypes::eTrapDoor:
+                {
+                    // (one of trap doors that take turns for good: a drill that comes up through the floor, as it were, timed
+                    // as one by GoToTask (TrapCycle, and the live doors in ReadLive). Its box is taller than wide, as one
+                    // that comes down: only the cells on the door are in its reach.)
+                    const auto& t = static_cast<const relive::Path_TrapDoor&>(tlv);
+                    keep = cycling.count(t.mSwitchId) != 0;
+                    e.mKind = EntityKind::eDrill;
+                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    e.mY1 = tlv.mTopLeftY - (e.mHalf ? 15 : 30);
+                    e.mY2 = tlv.mTopLeftY + 5;
+                    e.mSwitch = 0;
+                    e.mInputs[1] = 1;
+                    break;
+                }
                 case ReliveTypes::eSecurityOrb:
                 // (AO's claw does what AE's orb does: whoever chants on its screen is zapped)
                 case ReliveTypes::eSecurityClaw:
@@ -3543,6 +3597,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             {
                 static_cast<AO::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, slig.mBeatPause, slig.mSightDelay);
                 static_cast<AO::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
+                static_cast<AO::Slig*>(pObj)->BeatPausesMax(slig.mPauseLeftMax, slig.mPauseRightMax);
                 slig.mWake = static_cast<AO::Slig*>(pObj)->WakeCells() * (slig.mHalf ? 13 : 25);
                 slig.mBeatsMud = static_cast<AO::Slig*>(pObj)->BeatsMudokons();
                 // (one in the background that shoots into the foreground: Scrabania's path 6, the one whose beat ends by
@@ -3815,6 +3870,26 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     }
     world.mCrawlers.clear();
     world.mCrawlerMine = false;
+    // (AO: the claw's box, as it swings, about where the map has it: what is thrown comes back off it as off AE's orb)
+    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eSecurityClaw)
+        {
+            const AO::SecurityClaw* pClaw = static_cast<const AO::SecurityClaw*>(pObj);
+            const PSX_RECT rect = pObj->VGetBoundingRect();
+            const s32 scale = pObj->GetSpriteScale() != FP_FromInteger(1) ? 2 : 1;
+            const s32 about[4] = {(rect.x - FP_GetExponent(pClaw->mClawX)) * scale, (rect.y - FP_GetExponent(pClaw->mClawY)) * scale, (rect.w - FP_GetExponent(pClaw->mClawX)) * scale, (rect.h - FP_GetExponent(pClaw->mClawY)) * scale};
+            if (about[0] < world.mClawBox[0] || about[1] < world.mClawBox[1] || about[2] > world.mClawBox[2] || about[3] > world.mClawBox[3])
+            {
+                world.mClawBox[0] = std::min(world.mClawBox[0], about[0]);
+                world.mClawBox[1] = std::min(world.mClawBox[1], about[1]);
+                world.mClawBox[2] = std::max(world.mClawBox[2], about[2]);
+                world.mClawBox[3] = std::max(world.mClawBox[3], about[3]);
+                LOG_INFO("bot: a security claw's box is %d,%d to %d,%d about it", world.mClawBox[0], world.mClawBox[1], world.mClawBox[2], world.mClawBox[3]);
+            }
+        }
+    }
     for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -4522,6 +4597,86 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         sweep.mNextWillStart = v.mNextWillStart ? 1 : 0;
         sweep.mByMiddle = true;
         world.mSweeps.push_back(sweep);
+    }
+    // Trap doors that take turns for good (TrapCycle), as sweeps of the floor they are while open: the game's doors run on
+    // ahead together, a switch at a time, with the zones that set that switch (as he is in them now or not)
+    if (!isAe)
+    {
+        std::map<s32, std::vector<std::pair<std::size_t, ::TrapDoor::BotView>>> bySwitch;
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eTrapDoor)
+            {
+                continue;
+            }
+            const ::TrapDoor::BotView v = static_cast<::TrapDoor*>(pObj)->ForBot();
+            for (std::size_t k = 0; k < world.mEntities.size(); k++)
+            {
+                if (world.mEntities[k].mKind == EntityKind::eDrill && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eTrapDoor &&
+                    v.mTlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+                {
+                    bySwitch[v.mSwitchId].push_back({k, v});
+                }
+            }
+        }
+        const FP abeX = sControlledCharacter ? sControlledCharacter->mXPos : FP_FromInteger(-100000);
+        const FP abeY = sControlledCharacter ? sControlledCharacter->mYPos : FP_FromInteger(-100000);
+        for (const auto& sw : bySwitch)
+        {
+            TrapCycle cycle;
+            cycle.mSwitchValue = SwitchStates_Get(static_cast<s16>(sw.first)) != 0 ? 1 : 0;
+            for (const auto& d : sw.second)
+            {
+                TrapCycle::Door door;
+                door.mStartOpen = d.second.mOpensAt == 0;
+                door.mSelfClosing = d.second.mSelfClosing;
+                door.mState = d.second.mState == TrapDoorState::eClosed ? TrapCycle::State::eShut : d.second.mState == TrapDoorState::eOpening ? TrapCycle::State::eOpening : d.second.mState == TrapDoorState::eOpen ? TrapCycle::State::eOpen : TrapCycle::State::eShutting;
+                door.mLeft = door.mState == TrapCycle::State::eOpen ? d.second.mOpenLeft : d.second.mAnimLeft;
+                cycle.mDoors.push_back(door);
+            }
+            // (the zones that set it: he is in them or not, as he is now)
+            bool in = false;
+            for (auto& cam : pPath->GetCameras())
+            {
+                if (!cam)
+                {
+                    continue;
+                }
+                for (auto& upTlv : cam->mTlvs.mTlvs)
+                {
+                    const relive::Path_TLV& tlv = *upTlv;
+                    if (tlv.mTlvType != ReliveTypes::eInvisibleSwitch || static_cast<const relive::Path_InvisibleSwitch&>(tlv).mSwitchId != sw.first ||
+                        static_cast<const relive::Path_InvisibleSwitch&>(tlv).mAction != relive::reliveSwitchOp::eSetTrue)
+                    {
+                        continue;
+                    }
+                    TrapCycle::Zone zone;
+                    zone.mDelay = static_cast<const relive::Path_InvisibleSwitch&>(tlv).mActivationDelay;
+                    cycle.mZones.push_back(zone);
+                    // (or a cell from it: on his way in. The Rupture Farms' path 20, the tunnel's zone from 1270, he waits at 1264.)
+                    in = in || (abeX >= FP_FromInteger(tlv.mTopLeftX - 25) && abeX <= FP_FromInteger(tlv.mBottomRightX + 25) && abeY >= FP_FromInteger(tlv.mTopLeftY) && abeY <= FP_FromInteger(tlv.mBottomRightY));
+                }
+            }
+            const std::vector<std::vector<u8>> shut = cycle.ShutAhead(TrapCycle::kAhead, in);
+            for (std::size_t i = 0; i < sw.second.size(); i++)
+            {
+                Entity& e = world.mEntities[sw.second[i].first];
+                e.mLive = true;
+                SweepAt sweep;
+                sweep.mId = e.mId;
+                sweep.mX1 = e.mX1;
+                sweep.mY1 = e.mY1;
+                sweep.mX2 = e.mX2;
+                sweep.mY2 = e.mY2;
+                sweep.mHalf = e.mHalf;
+                sweep.mVertical = true;
+                sweep.mPhase = 1;
+                sweep.mByMiddle = true;
+                sweep.mShutAt = shut[i];
+                world.mSweeps.push_back(sweep);
+            }
+        }
     }
 
     world.mSlogs.clear();

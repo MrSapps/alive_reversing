@@ -496,6 +496,19 @@ ThrowArc::Box ThrowArc::BoxOf(s32 orbX, s32 orbY, bool half, const s32* about)
     return {orbX + about[0] / scale, orbY + about[1] / scale, orbX + about[2] / scale, orbY + about[3] / scale};
 }
 
+bool ThrowArc::Meets(const Flight& flight, const Box& box, bool half)
+{
+    const s32 scale = half ? 2 : 1;
+    for (const Point& p : flight.mPoints)
+    {
+        if (!(p.mX + 4 / scale <= box.mX1 || p.mX - 2 / scale >= box.mX2 || p.mY + 3 / scale <= box.mY1 || p.mY - 5 / scale >= box.mY2))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse, const std::vector<Box>* off, bool skipVoid)
 {
     Flight flight;

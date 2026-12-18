@@ -91,6 +91,9 @@ struct NavFeature final
     bool mStartClosed = false;
     // A barrier that is a wall while it is shut (a slam door): a rock comes back off it
     bool mSolid = false;
+    // A trap door of ones that take turns for good (TrapCycle): a floor some of the time whatever is done, so no switch
+    // value it waits for: its cells are timed as a drill's are (GoToTask::SweepsClear)
+    bool mCycles = false;
     // A barrier that kills what touches it (an electric wall): its beam is at mX1
     bool mBeam = false;
     s32 mDestLevel = -1;

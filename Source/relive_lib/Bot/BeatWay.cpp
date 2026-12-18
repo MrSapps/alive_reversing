@@ -696,7 +696,19 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mLowRest = false;
         mRising = false;
-        mLegEnd = nav.Edges()[path[count - 1]].mTo;
+        // (on toward the goal back to where a stretch began, again and again: the Rupture Farms return's path 5, between
+        // 2338,693 and 2538,694 by the Slig of 1627..2527 for 40000 frames, the way down to 1639,795 taken by one end of
+        // the ledge, then by the other)
+        const s32 legEnd = nav.Edges()[path[count - 1]].mTo;
+        if (what == "past the Sligs' beats" && GoesBack(mLegStarts, legEnd) && ++mBacks > kMaxBacks)
+        {
+            return TaskStep::Failed("the stretches past the Sligs' beats go back and forth");
+        }
+        if (what == "past the Sligs' beats")
+        {
+            mLegStarts.push_back(cur);
+        }
+        mLegEnd = legEnd;
         const NavNode& end = nav.Nodes()[mLegEnd];
         bot.Log(what + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " to " + std::to_string(end.mX) + "," + std::to_string(end.mY) + (run ? " at a run" : " at a sneak") +
                 ": no Slig has him in sight on the way" + (mWaitSince > 0 ? " (waited " + std::to_string(mWaitSince) + " frames)" : ""));

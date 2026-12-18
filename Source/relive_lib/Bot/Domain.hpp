@@ -627,6 +627,9 @@ struct Domain final
         // AO: one awake on its beat over a floor with a shadow on it: thrown at, but its floor is not shut for it (the shadow
         // is gone by in, as before)
         bool mShadowed = false;
+        // AO: one asleep with no orb, thrown at from the screen over its own only (Domain::Builder::Grenades keeps it only where a
+        // landing wakes it, LandsBySlig)
+        bool mAsleepAo = false;
         std::vector<GrenadeShot> mShots;
     };
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);

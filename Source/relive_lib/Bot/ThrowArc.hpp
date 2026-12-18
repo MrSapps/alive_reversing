@@ -53,6 +53,10 @@ public:
     };
     // The box of a security orb at (x, y), from what its box is about it at full scale (World::mOrbBox)
     static Box BoxOf(s32 orbX, s32 orbY, bool half, const s32* about);
+    // Whether a grenade's flight meets a box on its way (by its own box, as FlyGrenade looks for the boxes it comes back off):
+    // for AO's claw, which swings, the box of all it covers as it swings (World::mClawBox). Met at
+    // the edge of that, it may come back off it or go on by, as the claw is when it gets there: no throw to count on either way.
+    static bool Meets(const Flight& flight, const Box& box, bool half);
     // skipVoid (AO): over the gap between screens as the game has it (AoVoidSkipX). On for every grenade: without it a throw
     // that leaves the screen was taken to land in the gap, by a floor's end there. The Rupture Farms return's path 4: "a grenade
     // for Slig#4004 ... from 2563,773, throw 0, to go off at 2693", past camera 4's edge of 2663; it came down at 3531 on

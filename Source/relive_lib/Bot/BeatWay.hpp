@@ -2,6 +2,9 @@
 
 #include "Task.hpp"
 
+#include <algorithm>
+#include <vector>
+
 namespace Bot {
 
 // AO: to a cell past Sligs whose beats take them from screen to screen, the walkthroughs' way: from shadow to shadow (or
@@ -30,6 +33,13 @@ public:
         return mName;
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // A stretch on toward the goal that ends where an earlier one began goes back the way he came: the way the path to the
+    // goal takes changes with where the Sligs are, and the stretches went to and fro for good. Allowed kMaxBacks times.
+    static bool GoesBack(const std::vector<s32>& legStarts, s32 end)
+    {
+        return std::find(legStarts.begin(), legStarts.end(), end) != legStarts.end();
+    }
+    static constexpr s32 kMaxBacks = 3;
 
 private:
     friend struct BotTestAccess;
@@ -55,6 +65,9 @@ private:
     bool mLowRest = false;
     bool mRising = false;
     s32 mCrouchTries = 0;
+    // Where each stretch on began, and how many went back to one of those (GoesBack)
+    std::vector<s32> mLegStarts;
+    s32 mBacks = 0;
 };
 
 } // namespace Bot

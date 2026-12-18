@@ -884,13 +884,29 @@ public:
     // it turns to the noise and walks off. Not for a
     // locker's Sligs.
     static bool HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding);
+    // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
+    // walks there (nor is it thrown at from there)
+    static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
     // A Slig walks this far in a hundred frames
     static constexpr s32 kPace = 220;
     // The frames from the throw begun until the Slig is to be where the grenade goes off
     static constexpr s32 kAhead = 86;
+    // AO: a Slig awake that has stood at one place this many frames is taken to stay there (woken, it can stand about
+    // instead of walking its beat: Rupture Farms' path 20, Slig#3003 woken by the lift stood at 615 for 3000 frames and
+    // more, waited for at 688 where its beat would have it)
+    static constexpr s32 kStaysAfter = 150;
+    // (and longer than it may stand at an end of its beat: up to 600 in AO's data)
+    static bool StaysPut(s32 stoodFrames, s32 pauseMax)
+    {
+        return stoodFrames >= std::max(kStaysAfter, pauseMax + 30);
+    }
 
 private:
     u32 mSlig;
+    // Where it was last seen standing and for how many frames (StaysPut)
+    s32 mStoodX = -1;
+    s32 mStood = 0;
+    u32 mStoodFrame = 0;
     s32 mFrom;
     std::unique_ptr<GoToTask> mGo;
     s32 mGoNode = -1;
@@ -1707,6 +1723,8 @@ public:
         s32 mBack = 14;
         s32 mFront = 14;
         bool mLeft = false;
+        // Off the floor, in the air over it (a hop, a running jump)
+        bool mAir = false;
     };
     // Where he is each frame of `count` edges of a way from the edge `first` on (rest: and for a moment where it
     // ends), added to out
@@ -1756,6 +1774,11 @@ public:
     static std::size_t ChainJumps(Bot& bot, const std::vector<s32>& path, std::size_t at, Prim& jump, bool hurry = false);
     // rolled: as it goes if the walking of it is rolled, from a crouch
     // dwell: the frames he then stays where the way ends (Bodies)
+    // AO, saving them: a hop along a floor over cells of it that a meat saw comes down on or a trap door of ones that take turns
+    // opens under, and no other: timed as a drill in a gap is (Bot's EdgeCostFn lets it be)
+    static bool AoHopOverSweep(const NavGraph& nav, const NavEdge& hop);
+    // Doors of that switch take turns as TrapCycle works out (NavFeature::mCycles): crossed as timed sweeps
+    static bool TimedTrapSwitch(const NavGraph& nav, s32 sw);
     // Whether a drill comes up and down in the gap the hop crosses (hungAcross: the hop ends hung from the far ledge)
     static bool DrillInHopGap(const NavGraph& nav, const NavEdge& hop, bool hungAcross);
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);

@@ -511,6 +511,12 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) con
         // Not there until its switch is on (a hand stone's, say)
         value = 1;
     }
+    else if (f.mKind == FeatureKind::eTrapDoor && f.mCycles && edge.mKind != EdgeKind::eFall)
+    {
+        // (one of trap doors that take turns for good is shut some of the time whatever is done: walked on, rolled and hopped
+        // over as timed, GoToTask::SweepsClear)
+        return false;
+    }
     else if (f.mKind == FeatureKind::eTrapDoor)
     {
         // Fallen through and hopped over open, walked on shut
@@ -2705,6 +2711,11 @@ void NavGraph::Build(const NavInput& input)
             const bool trap = madeBy >= 0 && mInput.mFeatures[madeBy].mKind == FeatureKind::eTrapDoor;
             n.mLiftStop = trap ? -1 : madeBy;
             n.mTrapDoor = trap ? madeBy : -1;
+            // (one of trap doors that take turns for good: timed as a drill's cells are, TrapCycle)
+            if (trap && mInput.mFeatures[madeBy].mCycles && n.mSweep < 0)
+            {
+                n.mSweep = madeBy;
+            }
             mNodes.push_back(n);
         }
         mLineCount[i] = static_cast<s32>(mNodes.size()) - mLineFirst[i];
@@ -3189,7 +3200,12 @@ void NavGraph::Build(const NavInput& input)
             // A hop off the end of the floor, down to a floor that is lower: he goes three cells out level, then
             // drops, drifting on about a cell. Measured in Necrum's path 2 (from 662,880 to 562,960, from 312,880
             // to 212,980 and from 212,340 to 312,460): where he is each frame from when he starts to drop.
-            if (!caught && n.mLiftStop < 0)
+            // (off a lift's platform only onto a soft landing, below: the game lets him live through any fall onto one
+            // (AO Abe::Motion_3_Fall, a SoftLanding TLV where he lands). Rupture Farms' path 20, Secret Area F: "do a
+            // standing jump off the right edge of the elevator. You should land where the Slig used to be", off the lift's
+            // top at 515,212 onto the floor of 553..746 at 715, 500 down.)
+            const bool offLift = n.mLiftStop >= 0;
+            if (!caught)
             {
                 // (the last two rows: further down, and only into a well. Measured in the Barracks' war room, off the
                 // tunnel's end at 1937,840 into the well at 2037,981: 99 out at 110 down, 101 out at 130.)
@@ -3264,7 +3280,8 @@ void NavGraph::Build(const NavInput& input)
                         // down at 8657,815 on the floor of the Slig of 816, 145 down, and on his feet. The only way down from
                         // there with the lift away, as the walkthrough's "make your way back down the tower".)
                         const bool shortAo = !mInput.mIsAe && down * scale < kDeadlyFall - 20;
-                        if (k >= kDropFloor && well < 0 && !lived && !shortAo && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170))
+                        const bool soft = FeatureAt(FeatureKind::eSoftLanding, x, gy, n.mHalf) != nullptr;
+                        if ((k >= kDropFloor && well < 0 && !lived && !shortAo && !soft && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170)) || (offLift && !soft))
                         {
                             break;
                         }
@@ -3620,7 +3637,10 @@ void NavGraph::Build(const NavInput& input)
             // (AO: let go from the hang he falls as from the ledge, less some 40 he hangs below it, with the game's 240
             // forgiven: the Scrabanian Temple's path 7, down from 4536,216 to the floor at 795 a screen down, dead.
             // Its path 3, down from 1589,747 to 1176, he lives through.)
-            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall) && !DeepByLift(n, fy))
+            // (unless he comes down on a soft landing, which he lives through however far: Rupture Farms' path 20, the way back from
+            // Secret Area F, "Drop down to the ledge where that Slig used to be ... Drop down and go left", let go from 565,715
+            // to the floor at 1272 a screen down, onto the soft landing of 554..579)
+            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall && !FeatureAt(FeatureKind::eSoftLanding, n.mX, fy, n.mHalf)) && !DeepByLift(n, fy))
             {
                 AddEdge(edges, from, NodeOnLine(below, n.mX), EdgeKind::eHoistDown, kHoistCost + (fy - n.mY) / 6, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }
@@ -3869,6 +3889,14 @@ void NavGraph::Build(const NavInput& input)
             {
                 deadly = deadly || (f.mKind == FeatureKind::eDeathDrop && over.mX >= f.mX1 - step && over.mX <= f.mX2 + step && f.mY1 <= fy && f.mY2 >= over.mY);
             }
+            // (AO: nor down further than the game forgives, its 240 and 180 more, onto no soft landing: he lands dead.
+            // Measured: Rupture Farms' path 20, through the doors of switch 15 at 712 to the floor at 1274, and path 15
+            // through the door at 8646,316 to 794, both dead; its path 16 from 313 to 673 on a soft landing lived)
+            const auto tooFar = [&](s32 x, s32 y)
+            {
+                return !mInput.mIsAe && mInput.mFallForgive > 0 && !over.mHalf && y - over.mY - mInput.mFallForgive >= kDeadlyFall && !FeatureAt(FeatureKind::eSoftLanding, x, y, over.mHalf);
+            };
+            deadly = deadly || tooFar(over.mX, fy);
             // AE: walked on into it open he drifts on as he falls, some 22 across for each 100 down, and comes down
             // on the first floor under him then. Measured in Zulag 12: onto the trap door at 575..600,480 from the
             // left, at 617 by 750 and down on the ledge at 662,880 ("drop through the gap with the down arrow. When
@@ -3906,7 +3934,8 @@ void NavGraph::Build(const NavInput& input)
             if (!mInput.mIsAe && mInput.mSaves && from >= 0 && mNodes[from].mX != over.mX && mNodes[from].mTrapDoor < 0)
             {
                 const s32 dir = over.mX > mNodes[from].mX ? 1 : -1;
-                const s32 runTo = RunIntoTrap(over, trap, dir);
+                const s32 ranTo = RunIntoTrap(over, trap, dir);
+                const s32 runTo = ranTo >= 0 && tooFar(mNodes[ranTo].mX, mNodes[ranTo].mY) ? -1 : ranTo;
                 s32 at = from;
                 for (s32 back = 0; runTo >= 0 && runTo != to && at >= 0 && back <= 4; back++)
                 {

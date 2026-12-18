@@ -13034,6 +13034,22 @@ void Domain::Builder::Grenades()
         }
     }
     grenadeTargets = GrenadeTargets(nav.Input(), world, &nav);
+    // (AO, one asleep: only where a way down lands where it wakes, LandsBySlig; elsewhere it is gone by quietly, as ever)
+    std::set<u32> woken;
+    for (const GrenadeTarget& target : grenadeTargets)
+    {
+        for (std::size_t i = 0; target.mAsleepAo && woken.count(target.mSlig) == 0 && i < nav.Edges().size(); i++)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            std::vector<u32> ids;
+            if (e.mKind == EdgeKind::eHop && LandsBySlig(nav, world, e, &ids) && std::find(ids.begin(), ids.end(), target.mSlig) != ids.end())
+            {
+                woken.insert(target.mSlig);
+            }
+        }
+    }
+    grenadeTargets.erase(std::remove_if(grenadeTargets.begin(), grenadeTargets.end(), [&woken](const GrenadeTarget& t) { return t.mAsleepAo && woken.count(t.mSlig) == 0; }),
+                         grenadeTargets.end());
     for (const GrenadeTarget& target : grenadeTargets)
     {
         const Entity* slig = world.Find(target.mSlig);
@@ -14674,6 +14690,20 @@ bool Domain::IntoZSight(const NavGraph& nav, const std::vector<ZSight>& sights, 
     return InZSight(nav, sights, e.mTo) && !InZSight(nav, sights, e.mFrom) && !nav.Nodes()[e.mFrom].mRide;
 }
 
+// AO: how far from a Slig asleep a noise wakes it (its TLV's noise wake-up distance, in cells; 0 for one not known)
+static s32 AoSleeperWakeX(const World& world, u32 id, bool half)
+{
+    for (std::size_t k = 0; id != 0 && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        // (only a Slig's own TLV has the distance: a spawner's Slig is an eSlig entity too, made from a SligSpawner TLV)
+        if (world.mEntities[k].mKind == EntityKind::eSlig && world.mEntities[k].mId == id && world.mTlvs[k] && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eSlig)
+        {
+            return static_cast<const relive::Path_Slig*>(world.mTlvs[k])->mNoiseWakeUpDistance * NavGraph::GridStep(half);
+        }
+    }
+    return 0;
+}
+
 bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs, bool overEdge)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
@@ -14721,6 +14751,21 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
     bool any = false;
     for (const SligAt& slig : all)
     {
+        // (AO: one asleep wakes at the noise of a hop that comes down by it (Abe::Motion_30_HopMid's kEventNoise; a fall's landing
+        // makes none), heard within its TLV's noise wake-up distance while its screen is the one shown (Slig::Brain_Sleeping), and
+        // is then awake right by him. Rupture Farms' path 20: off the lift's top onto 615,715 by the Slig asleep at 590, it woke
+        // and shot him; the guide kills it first, "toss a grenade down to the right to kill the Slig".)
+        if (slig.mAsleep && !slig.mPossessed && !edge && !nav.Input().mIsAe && e.mKind == EdgeKind::eHop && slig.mHalf == to.mHalf &&
+            std::abs(slig.mY - to.mY) * scale <= 30 && nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5) &&
+            std::abs(slig.mX - to.mX) <= AoSleeperWakeX(world, slig.mId, to.mHalf))
+        {
+            any = true;
+            if (sligs)
+            {
+                sligs->push_back(slig.mId);
+            }
+            continue;
+        }
         if (slig.mPossessed || slig.mAsleep || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) * scale > 30)
         {
             continue;
@@ -24520,18 +24565,35 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // 57..71 frames after he comes in, and shoots some 50 after that). Thrown from in its screen it went off 5..10
         // frames before the shot.
         const bool offScreen = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState != 1;
-        if (!orb && !offScreen)
+        // (AO: or one asleep, from the screen over its own only, as the grenade is dropped in on it from there (below): for where
+        // it has to be dead, as by where he lands, which wakes it (LandsBySlig). Rupture Farms' path 20: "First we need to eliminate
+        // the guard below so toss a grenade down to the right to kill the Slig", from the lift's top.)
+        // (asleep as seen, if it is: one the map starts asleep may be up and walking its beat by now, and is no sleeper to drop a
+        // grenade in on from the screen over it)
+        bool seenAwake = false;
+        for (const SligAt& s : world.mSligs)
+        {
+            seenAwake = seenAwake || (s.mSeen && s.mId == slig.mId && !s.mAsleep);
+        }
+        const bool asleepAo = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake;
+        if (!orb && !offScreen && !asleepAo)
         {
             continue;
         }
         // (the orbs that are there turn a grenade back)
         std::vector<ThrowArc::Box> off;
+        // (and AO's claws: the game has a grenade come back off whatever a blast can hurt, Grenade::OnCollision_BounceOff, and a
+        // claw can be blown up. It swings, so a throw that meets all it covers as it swings is no throw: the Rupture Farms return's
+        // path 5, from 2338,692 under the claw at 2349,640, "a grenade for Slig#3005 ... to go off at 2495" came back down off the
+        // claw at his feet and killed him, 39 times; from 1314,693 a lob for Slig#2006 came back off the edge of the claw at
+        // 1430,649 and went off by him, 6 times; from 2388,692 a throw down to the left by the bounce reckoned off the edge of the
+        // one at 2349,640 went on by it and away.)
+        std::vector<ThrowArc::Box> claws;
         for (const Entity& e : world.mEntities)
         {
-            // (AO's claw doesn't turn one back: it only zaps a chant)
-            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf && in.mIsAe)
+            if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf)
             {
-                off.push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, world.mOrbBox));
+                (in.mIsAe ? off : claws).push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, in.mIsAe ? world.mOrbBox : world.mClawBox));
             }
         }
         GrenadeTarget target;
@@ -24561,11 +24623,12 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // the shadow of 3457..3536 and the claw at 3377: no throw at it was built, he burst the claw from 3487 on its floor and
         // it shot him and #9008, over and over. "When the Slig approaches the left wall toss a grenade at him".)
         const bool walksBeat = !in.mIsAe && orb && !lockerSligs && slig.mState != 1;
-        if (shadow && !offScreen && !walksBeat)
+        if (shadow && !offScreen && !walksBeat && !asleepAo)
         {
             continue;
         }
         target.mShadowed = shadow && !offScreen;
+        target.mAsleepAo = asleepAo;
         for (const NavLine& line : in.mLines)
         {
             // AO: or a floor of the screen over its own, the grenade thrown off that floor's end down onto the Slig's (the
@@ -24574,12 +24637,13 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             // has it as he comes in. Rupture Farms' path 15, Secret C: the Slig of 6511,1174 under the floor of 791 ("If you
             // get killed then Abe can lob a grenade down to finish the job").
             const bool above = !in.mIsAe && slig.mKind == EntityKind::eSlig && line.mY1 < target.mFloorY && line.mY1 / in.mCamH + 1 == (target.mFloorY - 5) / in.mCamH;
-            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above))
+            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above))
             {
                 continue;
             }
             // (off its screen: the floors of the screens either side, over the gap)
-            const s32 reach = above ? 0 : offScreen ? 300 + in.mCamW - 368 : 300;
+            // (one asleep: thrown out over it from off the end of a floor beside it, as from the lift's top there)
+            const s32 reach = above ? (asleepAo ? 300 : 0) : offScreen ? 300 + in.mCamW - 368 : 300;
             const s32 lo = std::max(std::min(line.mX1, line.mX2), target.mX1 - reach);
             const s32 hi = std::min(std::max(line.mX1, line.mX2), target.mX2 + reach);
             for (s32 x = (lo / cell) * cell + cell / 2; x + cell / 2 <= hi; x += cell)
@@ -24598,6 +24662,20 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 // 6384,214, walked to from 6434 he came out at 5735 on the Slig's own screen, to and fro until it shot him.)
                 const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 256;
                 if (offScreen && !above && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
+                {
+                    continue;
+                }
+                // (AO: not from the cell a lift is worked from, where he holds its lever and throws nothing (Abe::Motion_135_LiftGrabIdle):
+                // Rupture Farms' path 20, the throw at Slig#3003 from 490,212 on the lift's top, pressed for 2000 frames)
+                const s32 at = nav && !in.mIsAe ? nav->NodeAt(x, line.mY1, slig.mHalf, 12) : -1;
+                bool liftLever = false;
+                // (only for one asleep thrown at from over it: from the lift's top of Rupture Farms' return path 3, the throw at
+                // Slig#5004 under its orb was planned and made from the floor beside it, and so as before)
+                for (s32 k = 0; asleepAo && at >= 0 && k < nav->Nodes()[at].mEdgeCount; k++)
+                {
+                    liftLever = liftLever || nav->Edges()[nav->Nodes()[at].mFirstEdge + k].mKind == EdgeKind::eLift;
+                }
+                if (liftLever)
                 {
                     continue;
                 }
@@ -24632,7 +24710,19 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                         }
                         const ThrowArc::Flight& flight = nav ? ThrowArc::Grenade(*nav, x + (k - 1) * 2, line.mY1, slig.mHalf, shot.mFaceLeft, shot.mKind, ThrowArc::kFuse, &off, true) : own;
                         const ThrowArc::Point& end = flight.mPoints.back();
-                        good = !flight.mUnder && std::abs(end.mY - target.mFloorY) <= 3 && end.mX >= target.mX1 && end.mX <= target.mX2;
+                        // (at one asleep from the screen over it, going off on its way down a little over the floor will do: the blast
+                        // gets it as well, and he holds it to go off as it lands, GrenadeSligTask. Off the lift's top in Rupture Farms'
+                        // path 20 a lob is still 15 over the floor of 715 by the end of the fuse.)
+                        const s32 overFloor = asleepAo && above ? 30 : 3;
+                        good = !flight.mUnder && end.mY - target.mFloorY <= 3 && target.mFloorY - end.mY <= overFloor && end.mX >= target.mX1 && end.mX <= target.mX2;
+                        // (and asleep it lies where it is, not anywhere on its beat: by it. Without, a throw that goes off on its
+                        // beat far from it is waited on for 600 frames at each cell for it to walk there, as for Slig#5004 asleep
+                        // at 3462 in Rupture Farms' return path 3, thrown at from 3437..3537,215 to go off at 3560..3588)
+                        good = good && (!asleepAo || std::abs(end.mX - (slig.mLive ? slig.mLiveX : slig.CentreX())) <= kGrenadeSure - 15);
+                        for (const ThrowArc::Box& claw : claws)
+                        {
+                            good = good && !ThrowArc::Meets(flight, claw, slig.mHalf);
+                        }
                         ends[k] = end.mX;
                     }
                     good = good && std::abs(ends[0] - ends[1]) <= 15 && std::abs(ends[2] - ends[1]) <= 15;
@@ -24646,7 +24736,10 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                         continue;
                     }
                     shot.mHidden = hidden(x, line.mY1, slig.mHalf) || offScreen || above;
-                    shot.mOffScreen = offScreen || above;
+                    // (one asleep is there while he is up there over it, its beat on his screen too (Slig::ShouldStillBeAlive): it is
+                    // got where it lies, and he stays where he is. Measured on Rupture Farms' path 20: Slig#3003 asleep on its floor
+                    // of 715 the whole time he stood on the lift's top.)
+                    shot.mOffScreen = offScreen || (above && !asleepAo);
                     target.mShots.push_back(shot);
                 }
             }

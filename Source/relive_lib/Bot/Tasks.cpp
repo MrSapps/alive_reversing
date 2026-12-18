@@ -7647,6 +7647,14 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             }
         }
         bool cycles = sw > 1 && bot.SwitchCycles(sw, &since);
+        // (AO: doors whose turns are worked out ahead (TrapCycle, NavFeature::mCycles) are crossed as the sweeps they are
+        // timed as, not here just after they shut: Rupture Farms' path 20, back from the secret area, run over door B
+        // "just after" a turn of the doors of switch 15 he fell through it as it opened again with the zone's)
+        if (sw > 1 && GoToTask::TimedTrapSwitch(nav, sw))
+        {
+            sw = -1;
+            cycles = false;
+        }
         // (AE, saving them, Zulag 1: or one seen turning over before, before he left its camera. What turns it over
         // goes with the camera: back at the doors of switch 167 the worker at the lever of its timer pulls it again,
         // or now and then no more (it waited 3000 frames). Waited on for a turn over for some 300 frames.)
@@ -11456,14 +11464,18 @@ TaskStep GoToTask::HopStep(Bot& bot, const std::string& lastFailed, const Way& w
     // (AE, a run that saves Mudokons: over a gap a drill comes up and down in, between floors at one height, as RunJumpStep: when
     // the whole of the hop is clear of it. The Mines' path 4, back from the ring of 10001: "Jump back over the drill to the left
     // ledge", the hop from 2162,1400 to 2062,1400 over the drill of 2088..2112.)
-    if (bot.IsAe() && bot.SavesMudokons())
+    // (AO, saving them: and the hop along a floor over the cells a meat saw comes down on or a trap door of ones that take turns
+    // opens under, Bot's EdgeCostFn lets such a hop be for this. The Rupture Farms' path 20: "When the first grinder is going up,
+    // jump to get past it", from 1339,712 over the door of 1353 and the saw of 1378 to 1414.)
+    const bool aoOverSweep = !bot.IsAe() && bot.SavesMudokons() && AoHopOverSweep(nav, first);
+    if ((bot.IsAe() && bot.SavesMudokons()) || aoOverSweep)
     {
         // (AE, saving them, in FeeCo's lobby: and the hop that ends hung from the far ledge at his own height, its edge going on
         // down to the floor under it. Secret 26's way: off the shadow of 1837,360 to hang at 1737 over the drills of 1750..1800,
         // hopped as both Sligs walked away, he died at 1812,356 in the air, the hop was banned at its first death, and the way
         // round by the hoist at 1812 left him in the open there: 6 deaths and the lobby's three given up (seed 3, c58's full run).)
         const bool hungAcross = bot.GetWorld().mFeeco && bot.GetWorld().mFeecoLobby && first.mHung;
-        const bool drill = DrillInHopGap(nav, first, hungAcross);
+        const bool drill = aoOverSweep || DrillInHopGap(nav, first, hungAcross);
         if (drill && abe.Settled() && mJumpDrillWaits < 3000 && !SweepsClear(nav, bot.GetWorld(), path, 1, bot.SweepLate()))
         {
             if (mJumpDrillWaits++ == 0)
@@ -12840,6 +12852,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                 else if (k < 16)
                 {
                     // (the same arc as the jump that catches a ledge: up to 31 over the floor at its middle)
+                    body.mAir = true;
                     body.mX = e.mX + (b.mX - e.mX) * (k + 1) / 16;
                     body.mY = a.mY + (k >= 13 ? 0 : (k - 8) * (k - 8) * 31 / 64 - 31) / scale;
                     body.mUp = 61;
@@ -12914,12 +12927,14 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                 else if (f < off + 5)
                 {
                     const s32 k = f - off;
+                    body.mAir = true;
                     body.mX = a.mX + dir * level * (k + 1) / 5;
                     body.mBack = std::min(44, 25 + 10 * k);
                     body.mFront = std::max(6, 37 - 7 * k);
                 }
                 else if (f < air)
                 {
+                    body.mAir = true;
                     const s32 t = f - off - 5 + 1;
                     body.mX = a.mX + dir * (level + (span - level) * t / (air - off - 5));
                     body.mY = std::min(b.mY, a.mY + (30 * t + 23 * t * t) / (10 * scale));
@@ -12946,6 +12961,45 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
             out.push_back(body);
         }
     }
+}
+
+bool GoToTask::TimedTrapSwitch(const NavGraph& nav, s32 sw)
+{
+    for (const NavFeature& f : nav.Input().mFeatures)
+    {
+        if (f.mKind == FeatureKind::eTrapDoor && f.mCycles && f.mSwitch == sw)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GoToTask::AoHopOverSweep(const NavGraph& nav, const NavEdge& hop)
+{
+    const NavNode& a = nav.Nodes()[hop.mFrom];
+    const NavNode& b = nav.Nodes()[hop.mTo];
+    if (nav.Input().mIsAe || !nav.Input().mSaves || hop.mKind != EdgeKind::eHop || hop.mHung || a.mHalf != b.mHalf || std::abs(a.mY - b.mY) > 5)
+    {
+        return false;
+    }
+    const s32 cell = NavGraph::GridStep(a.mHalf);
+    bool over = false;
+    for (s32 x = std::min(a.mX, b.mX) + cell; x < std::max(a.mX, b.mX); x += cell)
+    {
+        const s32 n = nav.NodeAt(x, a.mY, a.mHalf, 10);
+        if (n >= 0 && nav.Nodes()[n].mSweep >= 0)
+        {
+            const NavFeature& f = nav.Input().mFeatures[nav.Nodes()[n].mSweep];
+            // (a meat saw that comes down onto the floor, or a trap door of ones that take turns)
+            if (!(f.mKind == FeatureKind::eTrapDoor && f.mCycles) && !(f.mKind == FeatureKind::eSweep && f.mY2 - f.mY1 > f.mX2 - f.mX1))
+            {
+                return false;
+            }
+            over = true;
+        }
+    }
+    return over;
 }
 
 bool GoToTask::DrillInHopGap(const NavGraph& nav, const NavEdge& hop, bool hungAcross)
@@ -12996,6 +13050,12 @@ bool GoToTask::SweepsClear(const NavGraph& nav, const World& world, const std::v
             // it were under it by a pixel, 20 frames in a row wanted of a saw that is up for 12 of its 23; "the drill leaves
             // no time to get through", a7.)
             const s32 wide = !nav.Input().mIsAe && nav.Input().mSaves && sweep.mByMiddle ? 0 : 3;
+            // (an open trap door is nothing to him in the air over it: the hop over the one of 1353 in the Rupture Farms'
+            // path 20, "when the first grinder is going up, jump to get past it")
+            if (!sweep.mShutAt.empty() && body.mAir)
+            {
+                continue;
+            }
             if (sweep.mHalf == body.mHalf && sweep.At(t < 0 ? 0 : t, x1, y1, x2, y2) && body.mX + wide + slack >= x1 && body.mX - wide - slack <= x2 && body.mY >= y1 && body.mY - body.mTall <= y2)
             {
                 return false;
@@ -18790,7 +18850,11 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     s32 best = 0;
     // (one that stands: from where a grenade goes off by where it stands, if there is such a place; a wait
     // anywhere else is for nothing)
-    for (s32 pass = live && (live->mMotion == 0 || live->mAsleep) ? 0 : 1; pass < 2 && node < 0; pass++)
+    // (AO: and one asleep never walks to where a grenade goes off: from nowhere else. The Rupture Farms return's path 5, with
+    // the throw under the claw that turns it back ruled out: from 1364,693 for Slig#2006 asleep at 1364 below, "goes off at
+    // 1448 ... waiting" for 800 frames, then woke it going on and was shot 6 times)
+    const s32 passes = live && !WaitsForItToCome(nav.Input().mIsAe, live->mAsleep) ? 1 : 2;
+    for (s32 pass = live && (live->mMotion == 0 || live->mAsleep) ? 0 : 1; pass < passes && node < 0; pass++)
     {
         for (const Domain::GrenadeShot& shot : target->mShots)
         {
@@ -18874,8 +18938,19 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         }
         return TaskStep::Do(Prim::Wait(2));
     }
+    // (one seen standing at one place a good while, likewise: StaysPut)
+    if (live && !live->mAsleep && live->mMotion != 1 && live->mMotion != 2 && live->mX == mStoodX)
+    {
+        mStood += static_cast<s32>(abe.mFrame - mStoodFrame);
+    }
+    else
+    {
+        mStood = 0;
+    }
+    mStoodX = live && live->mMotion != 1 && live->mMotion != 2 ? live->mX : -1;
+    mStoodFrame = abe.mFrame;
     // (one that stands is taken to stay: the ones from a locker stand about)
-    const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
+    const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep || (!nav.Input().mIsAe && StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)))) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
     for (const Domain::GrenadeShot& s : target->mShots)
     {
         // (AO, from off its screen: it is put back where the map has it as he comes in, and is there for the blast)
@@ -18900,9 +18975,9 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             }
             bot.Log("a grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " goes off at" + lands + "; Slig#" + std::to_string(mSlig) + (live ? " will be at " + std::to_string(then) + " (it walks " + std::to_string(beatMin) + ".." + std::to_string(beatMax) + ")" : " is not about") + ": waiting");
         }
-        if (++mHeld > 400)
+        if (++mHeld > 400 || (live && !WaitsForItToCome(nav.Input().mIsAe, live->mAsleep)))
         {
-            bot.Log("Slig#" + std::to_string(mSlig) + " never comes to where a grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " goes off");
+            bot.Log("Slig#" + std::to_string(mSlig) + (live && live->mAsleep ? ", asleep," : "") + " never comes to where a grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " goes off");
             mNoWay.push_back(node);
             mHeld = 0;
         }

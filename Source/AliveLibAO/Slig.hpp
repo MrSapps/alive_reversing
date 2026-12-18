@@ -449,6 +449,12 @@ public:
         left = field_174_tlv ? field_174_tlv->mPauseLeftMin : 0;
         right = field_174_tlv ? field_174_tlv->mPauseRightMin : 0;
     }
+    // For the bot: the most it stands at the left end of its beat and at the right (PauseALittle)
+    void BeatPausesMax(s32& left, s32& right) const
+    {
+        left = field_174_tlv ? field_174_tlv->mPauseLeftMax : 0;
+        right = field_174_tlv ? field_174_tlv->mPauseRightMax : 0;
+    }
     // For the bot: it shoots from the background at what is in front of it nearer the player (ToZShoot)
     bool CanZShoot() const
     {

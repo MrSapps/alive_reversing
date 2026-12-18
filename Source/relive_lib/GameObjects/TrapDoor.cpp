@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "TrapDoor.hpp"
+#include <algorithm>
 #include "../Function.hpp"
 #include "../Collisions.hpp"
 #include "../Events.hpp"
@@ -281,6 +282,21 @@ void TrapDoor::VUpdate()
     default:
         return;
     }
+}
+
+TrapDoor::BotView TrapDoor::ForBot()
+{
+    BotView v;
+    v.mState = mState;
+    v.mOpenLeft = mStayOpenTimeTimer;
+    // (the frames till its animation is at its last frame and seen there, VUpdate: each frame is shown its delay of frames)
+    v.mAnimLeft = std::max(0, (static_cast<s32>(GetAnimation().Get_Frame_Count()) - 1 - GetAnimation().GetCurrentFrame()) * static_cast<s32>(GetAnimation().GetFrameDelay()) + static_cast<s32>(GetAnimation().GetFrameChangeCounter()) - 1);
+    v.mSwitchId = mSwitchId;
+    v.mOpensAt = mStartState;
+    v.mSelfClosing = mSelfClosing;
+    v.mRect = mBoundingRect;
+    v.mTlvId = mBaseGameObjectTlvInfo;
+    return v;
 }
 
 void TrapDoor::Add_To_Collisions_Array()

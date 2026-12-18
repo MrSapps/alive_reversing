@@ -467,6 +467,10 @@ struct SweepAt final
     s32 mNextWillStart = -1;
     // (AO's meat saw) It kills only what has its x within its box (MeatSaw::GrindUpObjects), not what merely touches it
     bool mByMiddle = false;
+    // A trap door of ones that take turns for good (TrapCycle), not a drill: whether it is a floor each frame from now on
+    // (as far as it was run ahead: past that it is taken as open). Where it is open, the cells over it are "where it
+    // kills": he falls through.
+    std::vector<u8> mShutAt;
 
     // What sets how it goes from its next start on, as one number (SweepSeen::mMode)
     s32 Mode() const
@@ -481,6 +485,14 @@ struct SweepAt final
     // Where it kills t frames from now, starting as soon as it may. False if it is parked then.
     bool At(s32 t, s32& x1, s32& y1, s32& x2, s32& y2) const
     {
+        if (!mShutAt.empty())
+        {
+            x1 = mX1;
+            y1 = mY1;
+            x2 = mX2;
+            y2 = mY2;
+            return t < 0 || static_cast<std::size_t>(t) >= mShutAt.size() || mShutAt[static_cast<std::size_t>(t)] == 0;
+        }
         s32 phase = mPhase;
         s32 offset = mOffset;
         s32 pause = mPause;
@@ -800,6 +812,10 @@ struct World final
     // (a grenade's own box has been written to the log once)
     bool mGrenadeBoxSeen = false;
     s32 mOrbBox[4] = {-14, -36, 15, -10};
+    // AO: the box of a security claw about the place the map has it (left, top, right, bottom, at full scale), all it is
+    // seen to cover as it swings: a grenade comes back off it (Grenade::OnCollision_BounceOff, the claw can be blown up). As
+    // read in the Rupture Farms return's path 5, over a few of its swings.
+    s32 mClawBox[4] = {-22, -35, 19, 9};
     std::vector<SweepAt> mSweeps;
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;

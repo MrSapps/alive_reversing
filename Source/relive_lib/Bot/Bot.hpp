@@ -593,6 +593,9 @@ public:
     // A wired Mudokon that tags along is slapped from a cell beside it: not gone for where he has no way to one.
     // (Else the reflex throws away the task he is at for a Recruit that fails at once.)
     static bool WiredInReach(const NavGraph& nav, s32 from, s32 mudX, s32 mudY, bool half, const NavGraph::EdgeCost& cost);
+    // Not waiting to stand for the first save (there is nothing to go back to before it) with an awake Slig on his screen:
+    // no save is made with one near, and standing he is shot.
+    static bool NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 x, s32 y, bool half);
     // (saving them: nothing to do with no task and no plan is stuck at once, other timings change nothing)
     static bool TryLadderHelps(bool saves, bool hasTask, const std::string& why);
     // (saving them: an action that failed twice the same way from the same cell is not planned a third time)
