@@ -876,6 +876,14 @@ public:
     // Where a Slig that walks its beat (from x, that way, between those ends) is so many frames on
     static s32 SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 frames);
     static bool HoistTop(const NavGraph& nav, s32 node);
+    // AO: a Slig that walks (from x, that way) and stops by a Mudokon it comes up to, by a roll each frame, with one (at mudX) on
+    // its way in the walk of so many frames: where it is when the grenade goes off is left to that roll
+    static bool MayStopByMudokon(s32 x, bool left, s32 mudX, s32 frames, bool half);
+    // AO: the grenade for a Slig is held so that it goes off as it lands: asleep it wakes at the landing; awake and still so far off
+    // where it lands as it lands, on its way there (offAtLanding; 0 when it walks away from it then), that the blast would not get it,
+    // it turns to the noise and walks off. Not for a
+    // locker's Sligs.
+    static bool HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding);
     // A Slig walks this far in a hundred frames
     static constexpr s32 kPace = 220;
     // The frames from the throw begun until the Slig is to be where the grenade goes off
@@ -903,6 +911,8 @@ private:
     s32 mLandX = 0;
     // AO: thrown from the screen before the Slig's (Domain::GrenadeShot::mOffScreen): in onto its screen after the throw
     bool mOffScreen = false;
+    // AO: waited for the Slig as it walked up to a Mudokon it may stop by to beat (then until it walks on from it)
+    bool mMudWait = false;
     // (the frame it was thrown on)
     u32 mThrownAt = 0;
     // (from the screen over it: the frames waited before the way down, so that he is in only a little before it goes off)

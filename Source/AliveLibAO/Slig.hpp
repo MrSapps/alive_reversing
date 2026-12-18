@@ -432,6 +432,12 @@ public:
     PSX_RECT field_13C_zone_rect = {};
     // For the bot: the ends of its beat (its bounds; both 0 with none) and the frames at least that it stands at
     // an end before it turns
+    // For the bot: whether it stops by a Mudokon it walks up to, to beat it (Brain_Walking: a roll of mPercentBeatMud in 256
+    // each frame one is two grid cells ahead, FindBeatTarget(2))
+    bool BeatsMudokons() const
+    {
+        return field_174_tlv && field_174_tlv->mPercentBeatMud > 0;
+    }
     // For the bot: how many grid cells off a noise wakes it asleep (Brain_Sleeping)
     s32 WakeCells() const
     {

@@ -3843,6 +3843,8 @@ bool Bot::Replan(BaseMap& map)
         mKeptForMudokon = !bestFacts.empty() && bestFacts[0].mKey >= 1000000;
         mKeptOpen = openGoals;
         mKeptWanted = wantedNow;
+        mKeptMadeAt = mAbe.mFrame;
+        mKeptLeftSaves = std::find(bestFacts.begin(), bestFacts.end(), Goap::Fact{Key::kExited, 1}) != bestFacts.end() && misses.find("Save Mudokon#") != std::string::npos;
     }
     // The power to go invisible, and a step ahead that wants him unseen: kept for that, and used as late as can
     // be (it lasts some 390 frames and the way from there to safety is about that long): before that step or
@@ -8818,6 +8820,15 @@ void Bot::OnDeath(BaseMap& map)
     // (back in an earlier path, perhaps: that is no leaving of the one he was in)
     mErrandPath = -1;
     Log("died (" + std::string(mTask ? mTask->Name() : "no task") + "), back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " try " + std::to_string(mAttempt));
+    // (AO, saving them: the way out planned in the try that died, once a missed grenade left the rescues no plan, is not kept on
+    // from the save before the throw: there the rescues are planned again. RuptureFarms' path 16 on seeds 3 and 4: the grenade
+    // for Slig#9009 missed (it stood by Mudokon#9008 to beat it), "Leave the path" was planned, he died on it, and from the
+    // save before the lever was pulled the way out was kept: 9008, 10011 and 10012 left behind.)
+    if (!mKeptPlan.empty() && KeptWayOutStale(mIsAe, SavesMudokons(), mKeptLeftSaves, mKeptMadeAt, saved.mCheckpoint.mFrame))
+    {
+        Log("the way out kept was planned after this save, with rescues left unplanned: thought out again");
+        mKeptPlan.clear();
+    }
     RewindTo(map, saved);
     // (AE, saving them: dead in a secret past a Scrab, not given up yet, and back to a save in another path: the way into
     // the secret's path from there is as it was before he went in, so that it is gone into again, mSecretOutDeaths)
@@ -11003,6 +11014,11 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
         *spared = again.mFound ? "planned again without killing a Slig another goal needs as it is" : "not without killing a Slig another goal needs as it is";
     }
     return again;
+}
+
+bool Bot::KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo)
+{
+    return !ae && saves && leftSaves && madeAt > backTo;
 }
 
 bool Bot::SaveGoalSkipped(const Entity& e) const
@@ -14942,6 +14958,15 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             {
                 mTrace.pop_back();
                 mTrace += " scrab=" + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + ",m" + std::to_string(scrab.mMotion) + (scrab.mFacesLeft ? "L\n" : "R\n");
+            }
+        }
+        // The Sligs near him: where, doing what, facing which way
+        for (const SligAt& slig : mWorld.mSligs)
+        {
+            if (std::abs(slig.mX - mAbe.mX) < 700 && std::abs(slig.mY - mAbe.mY) < 400)
+            {
+                mTrace.pop_back();
+                mTrace += " slig=" + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ",m" + std::to_string(slig.mMotion) + (slig.mFacingLeft ? "L\n" : "R\n");
             }
         }
         // The Fleeches near him (a: awake, s: asleep), and the invisibility he has or can chant for

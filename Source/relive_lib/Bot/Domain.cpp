@@ -6857,6 +6857,41 @@ static bool SmashableSlig(const NavGraph& nav, const World& world, const Entity&
 // AO: the cost of a Slig taken over to pull one lever and then another that is not a kennel's: dearer than its pull of one (900)
 static const s32 kSligTwoLeversCost = 1300;
 
+// AO: a Slig spawner that lets its Slig out after him (start state Chase: it shoots as it comes, seen or not) once he comes
+// onto its screen with its switch on (SligSpawner.cpp: once, and its TLV is gone after), with that switch on now, or set by a
+// zone: anywhere (at -1), or the one the cell `at` is in. The Rupture Farms return's path 18: the spawner of 3749 that the
+// zone of 49 at 2303..2375,210 sets, where he takes over Slig#11006: let out as he came onto the screen of 3312 for #3006.
+static bool ArmedChaser(const NavGraph& nav, const World& world, std::size_t i, s32 at)
+{
+    const Entity& s = world.mEntities[i];
+    const relive::Path_TLV* pTlv = i < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[i]) : nullptr;
+    if (nav.Input().mIsAe || s.mKind != EntityKind::eSlig || s.mGone || s.mSwitch <= 1 || s.mInputs[0] != 1 || !pTlv || pTlv->mTlvType != ReliveTypes::eSligSpawner)
+    {
+        return false;
+    }
+    if (world.Switch(s.mSwitch) != 0)
+    {
+        return true;
+    }
+    for (const NavFeature& z : nav.Input().mFeatures)
+    {
+        if (z.mKind != FeatureKind::eSwitchZone || z.mSwitch != s.mSwitch || z.mA != 0)
+        {
+            continue;
+        }
+        if (at < 0)
+        {
+            return true;
+        }
+        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(at)];
+        if ((z.mAnyScale || z.mHalf == n.mHalf) && n.mX >= z.mX1 && n.mX <= z.mX2 && n.mY - 5 >= z.mY1 && n.mY - 5 <= z.mY2)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // AO: a lever that sets a Slog kennel of more than one Slog going on its own floor, near it: the Rupture Farms return's
 // path 11, the lever of 114 at 2363,337 and the kennel of 99 at 2660, the lever of 113 at 1466,340 and the kennel of 13 at
 // 1243. "Possessing that Slig. Pull the lever to turn off the electricity and start an almost endless stampede of Slogs
@@ -11725,9 +11760,11 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             on.push_back(pnode);
         }
         std::vector<u32>& met = mWaySligs[entity.mId];
-        for (const Entity& slig : world.mEntities)
+        for (std::size_t i = 0; i < world.mEntities.size(); i++)
         {
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != entity.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}))
+            const Entity& slig = world.mEntities[i];
+            // (and one a spawner lets out after him on a screen of the way: ArmedChaser)
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || (slig.mSwitch > 1 && !ArmedChaser(nav, world, i, -1)) || slig.mHalf != entity.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 continue;
             }
@@ -11908,6 +11945,21 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             const s32 at = static_cast<s32>(i);
             // (not so near that its birds fly off: RescueTask)
             if (!AbeReaches(at) || n.mRide || n.mHazard || n.mLow || n.mTrapDoor >= 0 || n.mHalf != best->mHalf || nav.CameraOf(n.mX, n.mY - 5) != cam || (std::abs(n.mX - px) <= 110 && std::abs(n.mY - py) <= 40))
+            {
+                continue;
+            }
+            // (AO, saving them: nor level with a Slig a spawner made that is about on that screen, awake (its entity the spawner's,
+            // GameView: field_174_tlv), which the rescue's preconditions have nothing of, and it shoots him as he chants. The Rupture Farms return's path 15, the four the zone
+            // of 60 drops onto the floor of 1175: the one left of them after Slig#17008 was shot shot him at 5571..5717 twenty times
+            // over, chanting for #18022 from 5610..5685,1175. "Throw grenades down the hole until the remaining Sligs are dead".)
+            bool spawnedThere = false;
+            for (const SligAt& s : !nav.Input().mIsAe && mSaves ? world.mSligs : NoneOf<SligAt>())
+            {
+                const Entity* of = s.mId != 0 ? world.Find(s.mId) : nullptr;
+                spawnedThere = spawnedThere || ((s.mId == 0 || (of && of->mKind == EntityKind::eSlig && of->mSwitch > 1)) && !s.mAsleep && !s.mPossessed && s.mHalf == n.mHalf && std::abs(s.mY - n.mY) <= 40 &&
+                                                nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(n.mX, n.mY - 5));
+            }
+            if (spawnedThere)
             {
                 continue;
             }
@@ -13393,8 +13445,10 @@ void Domain::Builder::TimedTrapDoors()
             if (step.mKind == StepKind::eCross && step.mEdge >= 0 && nav.Condition(nav.Edges()[step.mEdge], &sw, &open) && timed.count(sw) != 0 && world.Switch(sw) != open)
             {
                 through.push_back(d.mActions[i]);
-                // (AO: the plain crossing stays, for any that works today)
-                if (nav.Input().mIsAe)
+                // (AO: the plain crossing stays, for any that works today; not a run into it, NavGraph::RunIntoTrap: from as far
+                // back as that is begun, the door has shut again before he is there, and he runs on over it. RuptureFarms' path 16,
+                // lever 3002 and the door of 3539: "Use Lever#3002 sw15 on, Cross fall 3412,313->3612,695", on over it to 4486.)
+                if (nav.Input().mIsAe || nav.Edges()[step.mEdge].mRunIn)
                 {
                     d.mActions.erase(d.mActions.begin() + static_cast<std::ptrdiff_t>(i));
                     continue;
@@ -15432,11 +15486,35 @@ void Domain::Builder::SligBursts()
         const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
         const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
         const s32 cam = nav.CameraOf(sx, sy - 5);
+        // (AO, saving them: not one that doesn't fire at a Slig taken over, shoot_possessed_sligs off with a shoot-on-sight delay:
+        // seeing it, it turns or walks on (Slig::RespondToEnemyOrPatrol), and is shot by it as one alone's floor mates are. The
+        // Rupture Farms return's path 15, the Sligs of 7597 and 7696 with #13011 between them: "chant to possess a Slig. WHAT'S
+        // THIS?! The other Slig didn't kill him! Okay - yell look out and waste the other Slig". As a pair (the other to shoot the
+        // one taken over) it was refused for the Mudokon in the line of that shot, and nothing took either over.)
+        // (and only one seen facing away from it: the chant panics it (Slig::Brain_Idle, kEventAbeOhm), and one panicking
+        // shoots whatever is taken over that it faces on its floor, spared or not (Brain_PanicRunning). RuptureFarms' path 16,
+        // the pair of 7011 and 7012 by Mudokon#7006: the one taken over was shot before it fired, four times over, and the
+        // Mudokon with it.)
+        const auto spares = [&nav, &world, sx](const Entity& other)
+        {
+            if (nav.Input().mIsAe || !nav.Input().mSaves || other.mInputs[kSligShootsPossessed] != 0 || other.mInputs[3] <= 0)
+            {
+                return false;
+            }
+            for (const SligAt& at : world.mSligs)
+            {
+                if (at.mId == other.mId && !at.mPossessed)
+                {
+                    return at.mX != sx && at.mFacingLeft == (at.mX < sx);
+                }
+            }
+            return false;
+        };
         bool alone = true;
         for (const Entity& other : world.mEntities)
         {
             alone = alone && !(other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
-                               nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam);
+                               nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam && !spares(other));
         }
         // (AO: two on a screen, the other shoots the one taken over, and is taken over next: "possess a Slig. When he gets
         // shot, possess the other and kill him", Zulag 3's Door #3, path 9's Sligs of 355 and 403 by the lever of 305)
@@ -15878,6 +15956,20 @@ void Domain::Builder::SligBursts()
                     inMateSight = other && !node.mHidden && std::abs(my - node.mY) <= 40 && nav.CameraOf(nearX, my - 5) == nodeCam &&
                                   !Domain::WallBetween(nav, nearX, node.mX, node.mY, node.mHalf);
                 }
+                // (nor level with one that spares a Slig taken over, spares(): it shoots Abe)
+                for (const Entity& other : !alone || pair != 0 ? NoneOf<Entity>() : world.mEntities)
+                {
+                    if (other.mId == slig.mId || other.mKind != EntityKind::eSlig || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || !spares(other) ||
+                        d.mStart.Has({Key::Mud(other.mId), 2}) || nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) != cam)
+                    {
+                        continue;
+                    }
+                    const s32 my = other.mLive ? other.mLiveY : other.mY2;
+                    const s32 mx = other.mLive ? other.mLiveX : other.CentreX();
+                    const s32 nearX = other.mBeatMax > other.mBeatMin ? std::clamp(node.mX, other.mBeatMin, other.mBeatMax) : mx;
+                    inMateSight = inMateSight || (!node.mHidden && std::abs(my - node.mY) <= 40 && nav.CameraOf(nearX, my - 5) == nodeCam &&
+                                                  !Domain::WallBetween(nav, nearX, node.mX, node.mY, node.mHalf));
+                }
                 // (AO, saving them: or a cell level with it, where he is hidden stood and it can't come: an enemy stopper that
                 // stops it between them. It sees nothing in the shadow (Slig::Brain_Walking), it turns at the stopper
                 // (HandleEnemyStopper), and chanted at with its back turned it panics (ToPanic) and never shoots into a shadow
@@ -16162,8 +16254,41 @@ void Domain::Builder::SligBursts()
                             pullPre.push_back(dead);
                         }
                     }
+                    // (AO, saving them: and the Sligs spawners let out after it on the screens of its way, ArmedChaser: it comes onto
+                    // each as he would, and shoots what comes out at it (ClearSligTask). The Rupture Farms return's path 18: taken
+                    // over from the zone of 49 at 2313,215, it shot the Slig let out at 3737 on its way to lever 84; with that
+                    // Slig left to be, #3006 and #5009 were led past it and he was shot at 3423 each time.)
+                    std::vector<Goap::Fact> pullGives{{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}};
+                    std::vector<s32> pullWay;
+                    if (mSaves && !nav.Input().mIsAe && nav.FindPath(from, use, SligWays(nav, world, false), pullWay))
+                    {
+                        std::vector<s32> on{from};
+                        for (s32 idx : pullWay)
+                        {
+                            on.push_back(nav.Edges()[idx].mTo);
+                        }
+                        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+                        {
+                            const Entity& out = world.mEntities[k];
+                            const Goap::Fact dead{Key::Mud(out.mId), 2};
+                            if (out.mId == slig.mId || out.mHalf != slig.mHalf || d.mStart.Has(dead) || !ArmedChaser(nav, world, k, static_cast<s32>(n)))
+                            {
+                                continue;
+                            }
+                            bool level = false;
+                            for (s32 c : on)
+                            {
+                                const NavNode& at = nav.Nodes()[c];
+                                level = level || (std::abs(at.mY - out.mY2) <= 30 && nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(out.CentreX(), out.mY2 - 5) && !WallBetween(nav, at.mX, out.CentreX(), at.mY, at.mHalf));
+                            }
+                            if (level)
+                            {
+                                pullGives.push_back(dead);
+                            }
+                        }
+                    }
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
-                        pullPre, {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}}, 900, pull);
+                        pullPre, pullGives, 900, pull);
                     // (AO: and on from a lever that sets a Slog kennel going to another such, once the first has let out all it
                     // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
                     // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog

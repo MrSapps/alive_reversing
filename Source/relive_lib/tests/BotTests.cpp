@@ -13052,6 +13052,38 @@ TEST(BotGrenadeTargets, AGrenadeOfAesComesBackDownOffAFloorItFliesUpUnder)
     EXPECT_EQ(through.mPoints.back().mY, 1120);
 }
 
+// AO, RuptureFarms' path 16: Slig#9009 walking right from 3492 up to Mudokon#9008 (its box about 3587) stopped by it at 3512 in one
+// try and at 3562 in another, by the roll of Brain_Walking: the grenade waits for that
+// AO, RuptureFarms' path 16: the grenade for Slig#9009, awake, landed ahead of it at 3376; it turned at the noise and walked off
+// its floor the other way before the fuse was out
+TEST(BotGrenadeTargets, AnAoGrenadeForASligIsHeldToGoOffAsItLands)
+{
+    // RF 16: Slig#9009 some 100 off where it lands as it lands
+    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 100));
+    // near there as it lands, or walking away from it then (0): the Rupture Farms return's path 3, Slig#5004
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 20));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 0));
+    // asleep: always
+    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, true, 0));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, true, false, 100));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(true, false, false, 100));
+}
+
+TEST(BotGrenadeTargets, AnAoSligWalkingUpToAMudokonMayStopByItToBeatIt)
+{
+    EXPECT_TRUE(GrenadeSligTask::MayStopByMudokon(3492, false, 3587, 86, false));
+    // walking away from it
+    EXPECT_FALSE(GrenadeSligTask::MayStopByMudokon(3492, true, 3587, 86, false));
+    // too far on to come to it before the grenade goes off
+    EXPECT_FALSE(GrenadeSligTask::MayStopByMudokon(3000, false, 3587, 86, false));
+    // stood by it, two grid cells off: stays there; one far ahead of where it stands is not by it
+    EXPECT_TRUE(GrenadeSligTask::MayStopByMudokon(3512, false, 3570, 0, false));
+    EXPECT_TRUE(GrenadeSligTask::MayStopByMudokon(3562, false, 3562, 0, false));
+    EXPECT_FALSE(GrenadeSligTask::MayStopByMudokon(3412, false, 3587, 0, false));
+    // half scale: cells half as wide
+    EXPECT_TRUE(GrenadeSligTask::MayStopByMudokon(1000, true, 974, 0, true));
+}
+
 TEST(BotGrenadeTargets, WhereASligThatWalksItsBeatIsSomeFramesOn)
 {
     // 2.2 a frame: on along its beat, back from the end, and round again
@@ -19313,6 +19345,117 @@ TEST(BotAoSaves, ARescueByASligNothingKillsStaysAsItWas)
     EXPECT_EQ(without.plainCost, gone.plainCost);
 }
 
+// AO save_all, the Rupture Farms return's path 18: a Slig spawner that lets its Slig out after him (start state Chase) on a
+// screen of a rescue's way, its switch on (or set by the zone he takes a Slig over from): the Slig taken over that pulls a
+// lever by way of that screen shoots it, and the rescue wants it dead first
+struct ArmedChaserCase
+{
+    bool switchOn = true;
+    bool zone = false;
+    bool chase = true;
+    bool isAe = false;
+};
+
+struct ArmedChaserResult
+{
+    bool pullKills = false;
+    bool rescueWants = false;
+    std::string names;
+};
+
+static ArmedChaserResult ArmedChaserRescue(const ArmedChaserCase& c)
+{
+    NavInput in;
+    in.mIsAe = c.isAe;
+    in.mSaves = true;
+    in.mSligsPullLevers = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(260, 316, 640, 316, 0));
+    in.mLines.push_back(Line(300, 216, 400, 216, 0));
+    if (c.zone)
+    {
+        NavFeature z = Feature(FeatureKind::eSwitchZone, 300, 200, 400, 230);
+        z.mSwitch = 49;
+        z.mAnyScale = true;
+        in.mFeatures.push_back(z);
+    }
+    NavGraph g;
+    g.Build(in);
+    relive::Path_TLV none;
+    relive::Path_Slig spawnerTlv;
+    spawnerTlv.mTlvType = ReliveTypes::eSligSpawner;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 1007, 300, 296, 324, 316));
+    world.mTlvs.push_back(&none);
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 1011, 600, 296, 624, 316);
+    portal.mRescuePortal = true;
+    // (the portal there once the lever is pulled: what the lever is for)
+    portal.mInputs[0] = 84;
+    world.mEntities.push_back(portal);
+    world.mTlvs.push_back(&none);
+    Entity slig = MakeEntity(EntityKind::eSlig, 1020, 480, 296, 504, 316);
+    slig.mState = 1;
+    world.mEntities.push_back(slig);
+    world.mTlvs.push_back(&none);
+    Entity lever = MakeEntity(EntityKind::eLever, 1030, 404, 294, 476, 316);
+    lever.mSwitch = 84;
+    world.mEntities.push_back(lever);
+    world.mTlvs.push_back(&none);
+    Entity spawner = MakeEntity(EntityKind::eSlig, 1040, 548, 296, 572, 316);
+    spawner.mSwitch = 49;
+    spawner.mInputs[0] = c.chase ? 1 : 0;
+    world.mEntities.push_back(spawner);
+    world.mTlvs.push_back(&spawnerTlv);
+    world.mSwitches[49] = c.switchOn ? 1 : 0;
+    const s32 abe = g.NodeAt(350, 216, false);
+    EXPECT_GE(abe, 0);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    ArmedChaserResult r;
+    const Goap::Fact dead{Key::Mud(1040), 2};
+    for (const Goap::Action& a : d.mActions)
+    {
+        r.names += a.mName + "\n";
+        if (a.mName.rfind("Take over Slig#1020 ", 0) == 0 && a.mName.find(" and pull Lever#1030 ") != std::string::npos)
+        {
+            r.pullKills = r.pullKills || std::find(a.mEffects.begin(), a.mEffects.end(), dead) != a.mEffects.end();
+        }
+        if (a.mName.rfind("Rescue Mudokon#1007", 0) == 0 && a.mName.find(" dead first") != std::string::npos)
+        {
+            r.rescueWants = r.rescueWants || std::find(a.mPre.begin(), a.mPre.end(), dead) != a.mPre.end();
+        }
+    }
+    return r;
+}
+
+TEST(BotAoSaves, AnArmedChaserOnARescuesWayIsShotFirstByTheSligThatPullsTheLever)
+{
+    const ArmedChaserResult on = ArmedChaserRescue({});
+    EXPECT_TRUE(on.pullKills) << on.names;
+    EXPECT_TRUE(on.rescueWants);
+    // (off, set by the zone the Slig is taken over from: the same)
+    ArmedChaserCase zone;
+    zone.switchOn = false;
+    zone.zone = true;
+    const ArmedChaserResult z = ArmedChaserRescue(zone);
+    EXPECT_TRUE(z.pullKills);
+    EXPECT_TRUE(z.rescueWants);
+    // (off, and nothing sets it: it never comes out)
+    ArmedChaserCase off;
+    off.switchOn = false;
+    const ArmedChaserResult o = ArmedChaserRescue(off);
+    EXPECT_FALSE(o.pullKills);
+    EXPECT_FALSE(o.rescueWants);
+    // (not one that comes out asleep or on patrol, and not AE)
+    ArmedChaserCase still;
+    still.chase = false;
+    EXPECT_FALSE(ArmedChaserRescue(still).pullKills);
+    EXPECT_FALSE(ArmedChaserRescue(still).rescueWants);
+    ArmedChaserCase ae;
+    ae.isAe = true;
+    EXPECT_FALSE(ArmedChaserRescue(ae).pullKills);
+}
+
 // AO save_all, RuptureFarms' path 18: a Slig that chases is lured under what a lever drops
 struct LureOptions
 {
@@ -19886,6 +20029,10 @@ struct BotTestAccess
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
     {
         return ::Bot::Bot::KeepsPathsBeenOverABlankSave(saves, hasMemory);
+    }
+    static bool KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo)
+    {
+        return ::Bot::Bot::KeptWayOutStale(ae, saves, leftSaves, madeAt, backTo);
     }
     static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times)
     {
@@ -22109,6 +22256,19 @@ TEST(BotAoSaves, TheMovingBombsAreBlownUpFirstBeforeARescueToo)
 }
 
 // K8: put back to a save with a blank memory, the paths he has been in are still known as been in (AO as AE)
+// RuptureFarms' path 16, seeds 3 and 4: the way out planned after a missed grenade left the rescues no plan was kept on from the
+// save before the throw, and three Mudokons were left behind
+TEST(BotAoSaves, AWayOutPlannedAfterTheSaveWithRescuesUnplannedIsThoughtOutAgainThere)
+{
+    EXPECT_TRUE(BotTestAccess::KeptWayOutStale(false, true, true, 4456, 4166));
+    // made before the save: it held there too
+    EXPECT_FALSE(BotTestAccess::KeptWayOutStale(false, true, true, 4100, 4166));
+    // no rescue was left unplanned for it
+    EXPECT_FALSE(BotTestAccess::KeptWayOutStale(false, true, false, 4456, 4166));
+    EXPECT_FALSE(BotTestAccess::KeptWayOutStale(true, true, true, 4456, 4166));
+    EXPECT_FALSE(BotTestAccess::KeptWayOutStale(false, false, true, 4456, 4166));
+}
+
 TEST(BotAoSaves, ThePathsBeenInAreKeptOverASaveWithABlankMemory)
 {
     EXPECT_TRUE(BotTestAccess::KeepsPathsBeenOverABlankSave(true, false));
@@ -24777,4 +24937,171 @@ TEST(BotDomain, AChantUsesUpAHeldRingInAo)
     EXPECT_TRUE(next.WantsRingBrought());
     next.mRingGivers = 1;
     EXPECT_FALSE(next.WantsRingBrought());
+}
+
+// AO, saving them: run into an open trap door, he goes on at his run's pace as he falls (NavGraph::RunIntoTrap). The Rupture Farms
+// return's path 15, the door of ring #6000 at 7619..7643,316: run at, he came down at 7708 on the ledge of 695 by the boom
+// machine (measured, r15/auto/td3); walked off into it, or stood on it as it opens, he drops straight down to 793.
+TEST(BotAoSaves, ARunIntoAnOpenTrapDoorComesDownFurtherOn)
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(7287, 316, 7618, 316, 0));
+    in.mLines.push_back(Line(7644, 316, 7927, 316, 0));
+    in.mLines.push_back(Line(7640, 695, 7672, 695, 0));
+    in.mLines.push_back(Line(7698, 695, 7899, 695, 0));
+    in.mLines.push_back(Line(7546, 793, 7920, 793, 0));
+    in.mLines.push_back(Line(7314, 793, 7519, 793, 0));
+    in.mLines.push_back(Line(7646, 576, 7646, 705, 1));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 7619, 316, 7643, 340);
+    trap.mSwitch = 5;
+    trap.mStartClosed = true;
+    trap.mB = 20;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    const s32 beside = g.NodeAt(7608, 316, false, 12);
+    const s32 back = g.NodeAt(7508, 316, false, 12);
+    const s32 ledge = g.NodeAt(7708, 695, false, 12);
+    const s32 floor = g.NodeAt(7633, 793, false, 12);
+    ASSERT_GE(beside, 0);
+    ASSERT_GE(back, 0);
+    ASSERT_GE(ledge, 0);
+    ASSERT_GE(floor, 0);
+    const auto runIn = [&g](s32 from, s32 to)
+    {
+        for (const NavEdge& e : g.Edges())
+        {
+            if (e.mFrom == from && e.mTo == to && e.mKind == EdgeKind::eFall && e.mRunIn)
+            {
+                return &e;
+            }
+        }
+        return static_cast<const NavEdge*>(nullptr);
+    };
+    // (from beside it and from four cells back, wanting it open as the walk into it does)
+    const NavEdge* run = runIn(beside, ledge);
+    ASSERT_NE(run, nullptr);
+    EXPECT_NE(runIn(back, ledge), nullptr);
+    EXPECT_EQ(runIn(g.NodeAt(7383, 316, false, 12), ledge), nullptr);
+    s32 sw = 0;
+    s32 value = -1;
+    ASSERT_TRUE(g.Condition(*run, &sw, &value));
+    EXPECT_EQ(sw, 5);
+    EXPECT_EQ(value, 1);
+    EXPECT_TRUE(HasEdge(g, beside, floor, EdgeKind::eFall));
+    // (and from the right: down on the end of the floor of 7314..7519,793, measured at 7508)
+    EXPECT_NE(runIn(g.NodeAt(7658, 316, false, 12), g.NodeAt(7508, 793, false, 12)), nullptr);
+    // Not in a run that doesn't save them
+    in.mSaves = false;
+    NavGraph plain;
+    plain.Build(in);
+    for (const NavEdge& e : plain.Edges())
+    {
+        EXPECT_FALSE(e.mRunIn);
+    }
+}
+
+// AO, saving them: two Sligs on a screen with a Mudokon between them, neither firing at a Slig taken over (shoot_possessed_sligs
+// off, with a shoot-on-sight delay: Slig::RespondToEnemyOrPatrol): one is taken over from the ledge over them and shoots the
+// other, as one alone. The Rupture Farms return's path 15, the Sligs of 7597 and 7696 with #13011 at 7647 between them ("The other
+// Slig didn't kill him! Okay - yell look out and waste the other Slig"). One that does fire at it makes them a pair as before,
+// refused for the Mudokon in the line of its shot.
+static std::vector<std::string> SparingPairActions(s32 sightDelay, bool saves, bool facingAway = true)
+{
+    NavInput in = AoInput();
+    in.mSaves = saves;
+    in.mLines.push_back(Line(465, 694, 615, 694, 0));
+    in.mLines.push_back(Line(240, 796, 615, 796, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 465, 694, 489, 790));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    for (const s32 x : {300, 500})
+    {
+        Entity s = MakeEntity(EntityKind::eSlig, static_cast<u32>(13000 + x / 100), x - 12, 756, x + 12, 796);
+        s.mBeatMin = x - 50;
+        s.mBeatMax = x + 50;
+        s.mInputs[3] = sightDelay;
+        world.mEntities.push_back(s);
+        SligAt at;
+        at.mX = x;
+        at.mY = 796;
+        at.mId = s.mId;
+        at.mFacingLeft = (x < 400) == facingAway;
+        world.mSligs.push_back(at);
+    }
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 13011, 388, 756, 412, 796));
+    const s32 abe = g.NodeAt(540, 694, false);
+    EXPECT_GE(abe, 0);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, saves);
+    std::vector<std::string> names;
+    for (const Goap::Action& act : d.mActions)
+    {
+        if (act.mName.rfind("Take over Slig#", 0) == 0)
+        {
+            names.push_back(act.mName);
+        }
+    }
+    return names;
+}
+
+TEST(BotAoSaves, ASligThatSparesATakenOverOneIsShotByItWithAMudokonBetween)
+{
+    // (taken over at all: in the game's path 15 the plan has "Take over Slig#13008 from 7708,695 and shoot Slig#13012 with it")
+    const std::vector<std::string> spared = SparingPairActions(60, true);
+    EXPECT_FALSE(spared.empty());
+    // (one that fires at once, delay 0, does fire at it: refused for the Mudokon, as before; and none out of save_all)
+    EXPECT_TRUE(SparingPairActions(0, true).empty()) << ::testing::PrintToString(SparingPairActions(0, true));
+    EXPECT_EQ(SparingPairActions(60, false), SparingPairActions(0, false));
+    // (facing each other: the chant panics them, and a panicking one shoots the one taken over, Slig::Brain_PanicRunning)
+    EXPECT_TRUE(SparingPairActions(60, true, false).empty());
+}
+
+// AO save_all: not chanted for from a floor a Slig a spawner made is about on, awake, on that screen (its entity the spawner's).
+// The Rupture Farms return's path 15, the one left of the four the zone of 60 drops onto the floor of 1175: it shot him there
+// twenty times over, chanting for #18022.
+TEST(BotAoSaves, NoChantForAMudokonFromAFloorASpawnedSligIsAbout)
+{
+    const auto chants = [](bool slig, bool spawner)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 640;
+        in.mCamH = 240;
+        in.mLines.push_back(Line(250, 200, 330, 200, 0));
+        in.mLines.push_back(Line(520, 100, 615, 100, 0));
+        NavGraph g;
+        g.Build(in);
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 1007, 538, 80, 562, 100));
+        Entity portal = MakeEntity(EntityKind::eBirdPortal, 1011, 580, 80, 604, 100);
+        portal.mRescuePortal = true;
+        world.mEntities.push_back(portal);
+        Entity made = MakeEntity(EntityKind::eSlig, 1020, 300, 170, 324, 200);
+        made.mSwitch = spawner ? 60 : 0;
+        made.mGone = true;
+        world.mEntities.push_back(made);
+        if (slig)
+        {
+            SligAt at;
+            at.mX = 312;
+            at.mY = 200;
+            at.mId = 1020;
+            world.mSligs.push_back(at);
+        }
+        const s32 abe = g.NodeAt(262, 200, false);
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.find("Rescue Mudokon#1007") == 0 && a.mName.find(" by a chant from ") != std::string::npos)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(chants(false, true));
+    EXPECT_FALSE(chants(true, true));
 }

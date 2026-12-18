@@ -108,6 +108,9 @@ struct BotMemory
     bool mKeptForMudokon = false;
     // How many Mudokons could be got at when it was made
     std::size_t mKeptOpen = 0;
+    // AO, saving them: the frame it was made on, and whether it was made with a Mudokon's rescue left unplanned (Bot::DropLaterWayOut)
+    u32 mKeptMadeAt = 0;
+    bool mKeptLeftSaves = false;
     // AE, with every Mudokon to save: the Mudokons (their rescue's fact key) that could be got at and were left as they
     // were for something else when it was made
     std::set<u32> mKeptWanted;
@@ -1856,6 +1859,9 @@ private:
     // AO: the goals before which the moving bombs a grenade can get are blown up first (the door's errand, a rescue)
     static bool MovingBombsFirstFor(bool ae, const std::string& goal);
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory);
+    // AO, saving them: a way out kept from a try that died, made after the save gone back to while a rescue had no plan, is
+    // thought out again there (what left the rescue no plan may have come after that save)
+    static bool KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo);
     static std::string TimedPullMissed(const std::string& task, const std::string& why);
     // AO: the reflex off a floor (a Slig's, a Slog's, a Scrab's) turned him back from a step of a plan (action) turns times in
     // this path, and the step isn't given up already (failed: mFailedActions): it is now. NoteFleeTurn, between steps and on the way.

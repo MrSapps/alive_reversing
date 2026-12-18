@@ -250,6 +250,8 @@ struct SligAt final
     // AE: the longest those pauses can be (0 where not known)
     s32 mPauseLeftMax = 0;
     s32 mPauseRightMax = 0;
+    // AO: it may stop by a Mudokon it walks up to, to beat it (a roll each frame: Slig::BeatsMudokons)
+    bool mBeatsMud = false;
     // AE: at a chant it runs up and down its beat (it has a time set to panic for)
     bool mPanics = false;
     // AE: it shoots, or is dropping in from a spawner, which it does to shoot (a walk off its floor is too slow then)

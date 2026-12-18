@@ -268,6 +268,9 @@ struct NavEdge final
     // AE, saving them: a hop off the end of a floor that goes over a scrap of floor at his own height on its way down
     // (NavGraph's hop off the end; Bot's costs refuse it while a Mudokon not saved is on the floor it lands on)
     bool mOverScrap = false;
+    // AO: a fall into an open trap door run at (NavGraph::RunIntoTrap): he goes on at the run's pace as he falls, and comes
+    // down further on than a walk into it would
+    bool mRunIn = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
@@ -488,6 +491,13 @@ private:
     // AE, in the graph of a run that saves Mudokons (NavInput::mSaves): off the very end of a floor at a run, down into a
     // well far below the flight
     void AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) const;
+
+public:
+    // AO: where a run into the open trap door (its feature) at the cell over it, from the side dir points away from, comes down:
+    // a node, or -1 for nowhere (a death drop, a hazard) or for where a walk into it comes down too
+    s32 RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const;
+
+private:
     // From a ledge too short for that run-up: over a gap to the hoist at the edge of the ledge across, which he
     // catches and pulls himself up by
     // Whether that edge or hoist is one a running jump off `takeoff` at height y catches on its way up

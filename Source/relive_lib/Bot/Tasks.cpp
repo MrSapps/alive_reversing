@@ -8119,6 +8119,18 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 if (DovesGone(bot.GetWorld(), nav, portal, abe))
                 {
+                    // (only where the way goes into it: one only gone by has nothing more to lose. The Rupture Farms return's path
+                    // 15, camera 13: the Slig taken over shot there and the doves of the portal of 7471 flew; the way down the hoist
+                    // at 7558 beside it failed for good, "doves gone", and he was stuck on that screen.)
+                    bool into = false;
+                    for (const s32 k : path)
+                    {
+                        into = into || (nav.Edges()[k].mKind == EdgeKind::ePortal && nav.Edges()[k].mFeature >= 0 && &nav.Input().mFeatures[nav.Edges()[k].mFeature] == &portal);
+                    }
+                    if (!into)
+                    {
+                        continue;
+                    }
                     return TaskStep::Failed("the bird portal's doves are gone: its screen has to be come back to");
                 }
                 bool sligHere = false;
@@ -11058,6 +11070,15 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
         }
         mSteps--;
         return TaskStep::Do(Prim::Wait(3));
+    }
+    // (AO: into an open trap door at a run, NavGraph::RunIntoTrap: run held until he is down)
+    if (first.mRunIn)
+    {
+        bot.Log("into the trap door at a run, to come down at " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY));
+        mLastEdge = path[0];
+        Prim run = Prim::WalkOff(first.mLeft);
+        run.mRunOff = 1;
+        return TaskStep::Do(run);
     }
     // (under something low: down first, and it is rolled off)
     if (first.mCrouched && abe.mMove == Move::eIdle)
@@ -18439,6 +18460,24 @@ bool GrenadeSligTask::HoistTop(const NavGraph& nav, s32 node)
     return false;
 }
 
+bool GrenadeSligTask::HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding)
+{
+    return !ae && (asleep || (!locker && offAtLanding > Domain::kGrenadeSure));
+}
+
+bool GrenadeSligTask::MayStopByMudokon(s32 x, bool left, s32 mudX, s32 frames, bool half)
+{
+    // (it looks two grid cells ahead, FindBeatTarget(2), for a Mudokon's box; walked at up to some 2.75 a frame, measured)
+    const s32 grid = half ? 13 : 25;
+    const s32 dir = left ? -1 : 1;
+    // (and one it stands at, as close as its own x: it stopped by it)
+    const s32 near = frames > 0 ? x + dir * 2 * grid : x;
+    const s32 far = x + dir * (2 * grid + frames * 275 / 100);
+    const s32 lo = std::min(near, far) - 30;
+    const s32 hi = std::max(near, far) + 30;
+    return mudX >= lo && mudX <= hi;
+}
+
 s32 GrenadeSligTask::SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 frames)
 {
     if (beatMax <= beatMin)
@@ -18730,6 +18769,36 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     const bool beat = live && live->mBeatMax > live->mBeatMin && live->mX >= live->mBeatMin - 30 && live->mX <= live->mBeatMax + 30;
     const s32 beatMin = beat ? live->mBeatMin : target->mX1;
     const s32 beatMax = beat ? live->mBeatMax : target->mX2;
+    // (AO: one that stops by a Mudokon it walks up to, to beat it, does so by a roll each frame, and stood by one it stays there
+    // for a time no one knows: where it is when the grenade goes off is left to those, and the grenade waits until it walks on
+    // from it. RuptureFarms' path 16: Slig#9009 walked up to Mudokon#9008; the grenade for it walking on and back went off 84
+    // from where it had stopped in one try, 134 off where the roll let it walk on to 9008 in another, seeds 3 and 4; taken to
+    // stay where it stood, the grenade for it there rolled off into the shaft of 3637.)
+    bool mudNear = false;
+    const bool walks = live && (live->mMotion == 1 || live->mMotion == 2);
+    for (const Entity& e : !nav.Input().mIsAe && live && live->mBeatsMud && !live->mAsleep && !locker ? world.mEntities : NoneOf<Entity>())
+    {
+        const s32 ey = e.mLive ? e.mLiveY : e.mY2;
+        if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == live->mHalf && std::abs(ey - live->mY) <= 20)
+        {
+            // (stood by one: only one seen walking up to it in this task; one found stood there is gone for as ever, Slig#10009 of
+            // path 16's floor of 1174, waited for by its Mudokon, shot him or 10012)
+            mudNear = mudNear || ((walks || mMudWait) && MayStopByMudokon(live->mX, live->mFacingLeft, e.mLive ? e.mLiveX : e.CentreX(), walks ? kAhead : 0, live->mHalf));
+        }
+    }
+    if (mudNear)
+    {
+        mMudWait = true;
+        if (mHeld++ == 0)
+        {
+            bot.Log("Slig#" + std::to_string(mSlig) + " at " + std::to_string(live->mX) + (walks ? " walks up to" : " stands by") + " a Mudokon it may stop by to beat: the grenade waits until it walks on from it");
+        }
+        if (mHeld > 400)
+        {
+            return TaskStep::Failed("the Slig never walked on from the Mudokon");
+        }
+        return TaskStep::Do(Prim::Wait(2));
+    }
     // (one that stands is taken to stay: the ones from a locker stand about)
     const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
     for (const Domain::GrenadeShot& s : target->mShots)
@@ -18791,7 +18860,12 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     // from the press (Abe.cpp: Make_Throwable, 90 frames), so that it goes off a frame or two after it lands, whatever
     // the 0..15 taken off as it leaves the hand. It leaves the hand some 6 frames after the second press.)
     s32 cook = 8;
-    if (!nav.Input().mIsAe && live && live->mAsleep)
+    // (and one awake still well off where it lands as it lands: that is a noise it turns to, and it walks off another way before
+    // the fuse is out. RuptureFarms' path 16: the grenade for Slig#9009 landed at 3376 with it at 3473 on its way there, it turned
+    // at 3462 and walked the other way, off the end of its floor down to 1275, where it shot him over and over. Not one walking away
+    // from where it lands then: held, the grenade for Slig#5004 of the Rupture Farms return's path 3 went off rolling on past it, as
+    // it came back.)
+    if (!nav.Input().mIsAe && live)
     {
         const ThrowArc::Flight f = ThrowArc::Grenade(nav.Input(), abe.mX, abe.mY, slig->mHalf, shot->mFaceLeft, shot->mKind);
         s32 land = static_cast<s32>(f.mPoints.size());
@@ -18803,7 +18877,20 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
                 break;
             }
         }
-        cook = std::clamp(90 - 15 - 6 - land - 2, 8, 60);
+        // (where it is as it lands, and whether it is on its way there then)
+        const s32 atLanding = live->mAsleep ? live->mX : SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, cook + 6 + land);
+        const s32 after = live->mAsleep ? live->mX : SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, cook + 6 + land + 5);
+        // (and not where its flight is not seen coming down to its floor: when it lands is not known then. The Rupture Farms
+        // return's path 3, Slig#5004: the grenade comes down on the floor above it)
+        // (and only one with him behind it then: the noise turns one round to face him (Slig::Brain_Walking, kEventSuspiciousNoise
+        // not facing the player), which turns it from the grenade; facing him it stands where it is and listens. Slig#5004 of
+        // the Rupture Farms return's path 3 comes on towards him and the grenade, and walks into the blast as it rolls.)
+        const bool abeBehind = after > atLanding ? abe.mX < atLanding : abe.mX > atLanding;
+        const bool towards = land < static_cast<s32>(f.mPoints.size()) && abeBehind && (shot->mLandX - atLanding) * (after - atLanding) > 0;
+        if (HeldToGoOffAsItLands(nav.Input().mIsAe, locker, live->mAsleep, towards ? std::abs(atLanding - shot->mLandX) : 0))
+        {
+            cook = std::clamp(90 - 15 - 6 - land - 2, 8, 60);
+        }
     }
     bot.Log("a grenade for Slig#" + std::to_string(mSlig) + (mOffScreen ? " (on the next screen, at " + std::to_string(slig->CentreX()) + ")" : " (at " + std::to_string(live->mX) + ", to be at " + std::to_string(then) + ")") + ": from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", to go off at " + std::to_string(mLandX) + (cook > 8 ? ", held " + std::to_string(cook) + " frames" : ""));
     return TaskStep::Do(Prim::Wait(cook, Btn::eThrow));

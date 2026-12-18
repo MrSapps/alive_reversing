@@ -3486,7 +3486,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         // facing where the way down lands, and he waited at the lever for it until the Slig in the background shot him.)
         if (pObj && pObj->Type() == ReliveTypes::eSlig && (pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0)))
         {
-            const Guid& deadId = isAe ? pObj->mBaseGameObjectTlvInfo : static_cast<const AO::Slig*>(pObj)->field_134_tlvInfo;
+            // (AO: its own TLV's, as for a live one below: field_134_tlvInfo is the bound marker's for one a SligBoundLeft/Right
+            // made. RuptureFarms' path 16: Slig#9009, of bound 14, blown up by the grenade, was not taken for gone, and the grenade
+            // "did not get" it: the throw failed, and the plan was thought out again without it)
+            const AO::Slig* pDeadAo = isAe ? nullptr : static_cast<const AO::Slig*>(pObj);
+            const Guid& deadId = isAe ? pObj->mBaseGameObjectTlvInfo : pDeadAo->field_174_tlv ? pDeadAo->field_174_tlv->mId : pDeadAo->field_134_tlvInfo;
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 if (world.mEntities[k].mKind == EntityKind::eSlig && deadId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
@@ -3535,6 +3539,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 static_cast<AO::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, slig.mBeatPause, slig.mSightDelay);
                 static_cast<AO::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
                 slig.mWake = static_cast<AO::Slig*>(pObj)->WakeCells() * (slig.mHalf ? 13 : 25);
+                slig.mBeatsMud = static_cast<AO::Slig*>(pObj)->BeatsMudokons();
                 // (one in the background that shoots into the foreground: Scrabania's path 6, the one whose beat ends by
                 // the lever of 16, in front of the cover of 1304..1413)
                 slig.mZShoot = slig.mHalf && static_cast<AO::Slig*>(pObj)->CanZShoot();

@@ -1248,6 +1248,82 @@ void NavGraph::AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind k
     edges.push_back(e);
 }
 
+// AO: run into an open trap door, he goes on at his run's pace as he falls (Abe::Motion_94_RunOffEdge, then Motion_3_Fall: no
+// slowing of it), 5.5 a frame along, 2 a frame down at first and 1.8 more each frame up to 20, and comes down on the first floor
+// he meets. Measured (r15/auto/td3), the Rupture Farms return's path 15, the door of 7619..7643,316 that ring #6000 opens: run at
+// from 1 to 8 cells off he was off it at 7620 and came down at 7708 on the ledge of 695 by the boom machine, every time; walked
+// at, he stops at its edge, and stood on it as it opens he drops straight down to 793, on the floor of the two Sligs there.
+// ("Pull the rope and dive into the trap door before it shuts. Load up on grenades if necessary then chant to possess a Slig".)
+s32 NavGraph::RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const
+{
+    if (mInput.mIsAe || over.mHalf || trap < 0)
+    {
+        return -1;
+    }
+    const NavFeature& door = mInput.mFeatures[trap];
+    const s32 offX = dir > 0 ? door.mX1 : door.mX2;
+    const s32 step = GridStep(over.mHalf);
+    // (down past the bottom of a screen into the one under it, he is 170 further down a frame later: measured there, 414 to
+    // 604 as the camera changed)
+    s32 y = over.mY;
+    s32 vy = 1;
+    s32 lastX = offX;
+    for (s32 t = 1; t <= 90; t++)
+    {
+        const s32 x = offX + dir * (t * 11) / 2;
+        const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
+        s32 fromY = y;
+        y += vy;
+        if (y > camTop + 420)
+        {
+            y += 170;
+            fromY += 170;
+        }
+        vy = std::min(20, vy + 2 - (t % 5 == 0 ? 1 : 0));
+        if (WallBetween(lastX, x, y, over.mHalf))
+        {
+            return -1;
+        }
+        lastX = x;
+        // (the first floor under him he goes down past in this frame: not the door's own floor beside it)
+        s32 best = -1;
+        s32 bestY = 0;
+        for (std::size_t i = 0; i < mInput.mLines.size(); i++)
+        {
+            const NavLine& line = mInput.mLines[i];
+            // (or a half cell past its end: measured, run in to the left he came down on the end of the floor of 7314..7519,793
+            // at 7508, the drift a little more than this has it)
+            const s32 lineX = std::clamp(x, std::min(line.mX1, line.mX2), std::max(line.mX1, line.mX2));
+            if (!IsFloor(line, over.mHalf) || std::abs(lineX - x) > step / 2)
+            {
+                continue;
+            }
+            const s32 ly = YOnLine(line, lineX);
+            if (ly > std::max(fromY, over.mY + 10) && ly <= y && (best < 0 || ly < bestY))
+            {
+                best = static_cast<s32>(i);
+                bestY = ly;
+            }
+        }
+        if (best < 0)
+        {
+            continue;
+        }
+        for (const NavFeature& f : mInput.mFeatures)
+        {
+            if ((f.mKind == FeatureKind::eDeathDrop && x >= f.mX1 - step && x <= f.mX2 + step && f.mY1 <= bestY && f.mY2 >= over.mY) ||
+                (f.mKind == FeatureKind::eTrapDoor && x >= f.mX1 && x <= f.mX2 && std::abs(f.mY1 - bestY) <= 12))
+            {
+                return -1;
+            }
+        }
+        const NavLine& on = mInput.mLines[best];
+        const s32 node = NodeOnLine(best, std::clamp(x, std::min(on.mX1, on.mX2), std::max(on.mX1, on.mX2)));
+        return node >= 0 && std::abs(mNodes[node].mX - x) <= step && !mNodes[node].mHazard ? node : -1;
+    }
+    return -1;
+}
+
 // AE: off the very end of a floor with nothing under the flight for five cells, down into a well far below: he flies some five
 // and a half cells and then comes straight down. From a stand two or three cells short of the end (as far back as the floor
 // lets him: a wall behind leaves two). The Mines' path 2, "run and jump off the very end of the ledge you were hanging on.
@@ -3824,6 +3900,27 @@ void NavGraph::Build(const NavInput& input)
             if (!deadly)
             {
                 AddEdge(edges, from, to, EdgeKind::eFall, kWalkCost + (fy - over.mY) / 6, trap, left);
+            }
+            // AO, saving them: run at, he comes down further on (RunIntoTrap). From the cell beside it and from up to four
+            // back along that floor, as a run under way (the run is begun from a stand at any of them).
+            if (!mInput.mIsAe && mInput.mSaves && from >= 0 && mNodes[from].mX != over.mX && mNodes[from].mTrapDoor < 0)
+            {
+                const s32 dir = over.mX > mNodes[from].mX ? 1 : -1;
+                const s32 runTo = RunIntoTrap(over, trap, dir);
+                s32 at = from;
+                for (s32 back = 0; runTo >= 0 && runTo != to && at >= 0 && back <= 4; back++)
+                {
+                    const NavNode& start = mNodes[at];
+                    if (start.mHazard || start.mLow || start.mTrapDoor >= 0 || start.mLiftStop >= 0 || start.mHalf != over.mHalf)
+                    {
+                        break;
+                    }
+                    AddEdge(edges, at, runTo, EdgeKind::eFall, kWalkCost + (fy - over.mY) / 6 + 20 + 2 * back, trap, left);
+                    edges.back().mRunIn = true;
+                    const s32 px = StepX(start.mX, -dir, start.mHalf);
+                    const s32 behind = NodeOnLine(start.mLine, px);
+                    at = behind >= 0 && behind != at && std::abs(mNodes[behind].mX - px) <= step / 2 && !WallBetween(start.mX, px, start.mY, start.mHalf) ? behind : -1;
+                }
             }
         }
     };
