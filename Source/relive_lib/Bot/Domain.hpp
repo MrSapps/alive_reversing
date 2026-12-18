@@ -632,6 +632,9 @@ struct Domain final
         bool mAsleepAo = false;
         std::vector<GrenadeShot> mShots;
     };
+    // AO: a lift stop on the screen of a Slig, within the cells its sleep is broken at (mInputs[2]): the lift's stopping there
+    // wakes it (LiftPoint: a noise as it stops; Slig::Brain_Sleeping)
+    static bool LiftStopWakes(const NavInput& in, const Entity& slig);
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
     // A grenade thrown at target from shot gets a Mudokon still to be saved (half: the scale): one in its blast, the box the
     // game's AirExplosion deals its last damage over (60 either side, 60 up and 30 down at full scale, and AO's widening of

@@ -24476,6 +24476,21 @@ bool Domain::GrenadeGetsMud(const NavInput& in, const World& world, const Grenad
     return false;
 }
 
+bool Domain::LiftStopWakes(const NavInput& in, const Entity& slig)
+{
+    const s32 reach = slig.mInputs[2] * NavGraph::GridStep(slig.mHalf);
+    for (const NavFeature& stop : in.mFeatures)
+    {
+        const s32 mid = (stop.mX1 + stop.mX2) / 2;
+        if (stop.mKind == FeatureKind::eLiftStop && stop.mHalf == slig.mHalf && reach > 0 && std::abs(slig.mY2 - stop.mY1) <= 40 && std::abs(slig.CentreX() - mid) <= reach &&
+            slig.CentreX() / in.mCamW == mid / in.mCamW && (slig.mY2 - 5) / in.mCamH == (stop.mY1 - 5) / in.mCamH)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav)
 {
     std::vector<GrenadeTarget> targets;
@@ -24575,8 +24590,15 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         {
             seenAwake = seenAwake || (s.mSeen && s.mId == slig.mId && !s.mAsleep);
         }
-        const bool asleepAo = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake;
-        if (!orb && !offScreen && !asleepAo)
+        // (AO, saving them: or one asleep by a lift stop that wakes it (LiftStopWakes), thrown at from its own screen: asleep it
+        // sees nothing, and the blast is had before it is up. RuptureFarms' path 15, Slig#7004 asleep at 9781,313 by the lift's top
+        // stop: with Slig#4009, the only one to take over, spent on Slig#13005, the ride back up after #5004 was had by nothing, and
+        // #4002 was lost. Not any one asleep: one left asleep is sneaked by, and grenades for those changed the order of the
+        // rescues in RuptureFarms' path 16, #7006 and #10011, and lost four.) (Such a one is thrown at as any other, not only from
+        // the screen over it.)
+        const bool sleeper = !orb && !in.mIsAe && in.mSaves && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && LiftStopWakes(in, slig);
+        const bool asleepAo = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && !sleeper;
+        if (!orb && !offScreen && !asleepAo && !sleeper)
         {
             continue;
         }

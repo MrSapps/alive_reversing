@@ -999,6 +999,55 @@ TEST(BotNav, AWalkToAHoistUpIsOneRunIntoARunningJumpThatCatchesItsLedge)
     }
 }
 
+// AO: no running jump that takes off facing an open bird portal within its reach (Abe::Motion_34_RunJumpLand, the run's
+// hop: VIntoBirdPortal(3)): he goes into it. Rupture Farms' path 15, the pit of the portal of 8761, chanted open for the
+// way back: the run into the jump at 8682 up the hoist of 8732 took him through it to 8582,316.
+TEST(BotNav, ARunningJumpDoesNotTakeOffIntoAnOpenBirdPortal)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 794, 900, 794, 0));
+    in.mLines.push_back(Line(700, 694, 900, 694, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 725, 694, 749, 789);
+    hoist.mDir = 1;
+    in.mFeatures.push_back(hoist);
+    in.mFeatures.push_back(Feature(FeatureKind::ePortal, 752, 734, 776, 794));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    // not open: the jump as before
+    EXPECT_FALSE(GoToTask::JumpIntoOpenPortal(world, g, 687, 794, false, false));
+    RockAt open;
+    open.mX = 764;
+    open.mY = 764;
+    world.mPortalsOpen.push_back(open);
+    // open, 77 ahead of the takeoff: into it
+    EXPECT_TRUE(GoToTask::JumpIntoOpenPortal(world, g, 687, 794, false, false));
+    // the other way, away from it: as before
+    EXPECT_FALSE(GoToTask::JumpIntoOpenPortal(world, g, 687, 794, true, false));
+    // far off: as before
+    EXPECT_FALSE(GoToTask::JumpIntoOpenPortal(world, g, 587, 794, false, false));
+    // a jump on the floor over it: as before
+    EXPECT_FALSE(GoToTask::JumpIntoOpenPortal(world, g, 687, 694, false, false));
+}
+
+// AO: a bird portal can be chanted open from anywhere on its screen out of its doves' reach (BirdPortal::IsScaredAway: 75
+// off it on its floor), the ledge over it too. Rupture Farms' path 15: the rock sack's ledge of 8757,694 over the portal of
+// 8761,794 (GetRocksTask::PortalBeforeSack).
+TEST(BotNav, ABirdPortalIsChantedOpenFromTheLedgeOverIt)
+{
+    const NavFeature portal = Feature(FeatureKind::ePortal, 752, 734, 776, 794);
+    // on the ledge over it, four off: no scare
+    EXPECT_FALSE(GoToTask::ChantScaresPortal(portal, 762, 694));
+    // beside it on its floor: its doves fly
+    EXPECT_TRUE(GoToTask::ChantScaresPortal(portal, 737, 794));
+    // far off on its floor: no scare
+    EXPECT_FALSE(GoToTask::ChantScaresPortal(portal, 587, 794));
+}
+
 TEST(BotNav, ALowCeilingIsRolledUnder)
 {
     NavInput in;
@@ -2741,6 +2790,76 @@ TEST(BotTasks, ASligWatchesItsOwnFloorWhenAwake)
 
     world.mSligs[0].mAsleep = true;
     EXPECT_EQ(ClearSligTask::Watcher(nav, world, 300, 400, false), nullptr);
+}
+
+// AO, saving them: a Slig asleep by a lift stop that wakes it, with no orb on its screen, is one for a grenade from its own
+// screen (asleep, it sees nothing). RuptureFarms' path 15: Slig#7004 asleep at 9781,313 by the lift's top stop; with Slig#4009
+// spent on Slig#13005, nothing had it dead for the ride back up after #5004, and #4002 was lost. One asleep with no lift stop by
+// it is not (sneaked by): grenades for those lost four in RuptureFarms' path 16.
+TEST(BotGrenadeTargets, AnAoSligAsleepIsOneForAGrenadeWhenSavingThem)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    // (thrown from another floor than its own: the floor he stands on up to the Slig's, as the top floor of 9456..9756 and the
+    // Slig's of 9756..9831 there)
+    in.mLines.push_back(Line(240, 313, 540, 313, 0));
+    in.mLines.push_back(Line(540, 313, 640, 313, 0));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 13003, 250, 280, 274, 313));
+    world.mEntities.back().mInputs[1] = 2;
+    Entity slig = MakeEntity(EntityKind::eSlig, 7004, 580, 290, 604, 313);
+    slig.mState = 1;
+    slig.mInputs[2] = 9;
+    world.mEntities.push_back(slig);
+    // no lift stop by it: left asleep
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+    // a lift stop by it, out of its wake reach: the same
+    NavInput farStop = in;
+    farStop.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 250, 313, 326, 337));
+    world.mEntities.back().mInputs[2] = 2;
+    EXPECT_TRUE(Domain::GrenadeTargets(farStop, world).empty());
+    world.mEntities.back().mInputs[2] = 9;
+    // the lift stop of 470..546 by it, 84 off: its stopping wakes it
+    in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 470, 313, 546, 337));
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].mSlig, 7004u);
+    EXPECT_FALSE(targets[0].mShots.empty());
+    // (not outside a run that saves them, as before)
+    NavInput any = in;
+    any.mSaves = false;
+    EXPECT_TRUE(Domain::GrenadeTargets(any, world).empty());
+}
+
+// AO: on the screen of a Slig asleep, the lead onto a lift goes on at a sneak and with no word (a word anywhere on its screen
+// wakes it, Slig::Brain_Sleeping). RuptureFarms' path 15: the lift of 9670..9744 by Slig#7004 asleep at 9781,313, the
+// "follow me again" from the lift's far end woke it, and #5004 and #4002 were given up.
+TEST(BotTasks, AnAoSligAsleepOnTheScreenKeepsTheLeadQuiet)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(9456, 313, 9831, 313, 0));
+    NavGraph nav;
+    nav.Build(in);
+    World world;
+    SligAt slig;
+    slig.mX = 9781;
+    slig.mY = 313;
+    slig.mAsleep = true;
+    world.mSligs.push_back(slig);
+    EXPECT_TRUE(GoToTask::AoSleeperOnScreen(nav, world, 9706, 313));
+    // (not from another screen)
+    EXPECT_FALSE(GoToTask::AoSleeperOnScreen(nav, world, 8657, 316));
+    // (nor once it is awake, or taken over)
+    world.mSligs[0].mAsleep = false;
+    EXPECT_FALSE(GoToTask::AoSleeperOnScreen(nav, world, 9706, 313));
+    world.mSligs[0].mAsleep = true;
+    world.mSligs[0].mPossessed = true;
+    EXPECT_FALSE(GoToTask::AoSleeperOnScreen(nav, world, 9706, 313));
 }
 
 TEST(BotTasks, AsASligWalksUpTurnsAndShoots)
@@ -26114,4 +26233,60 @@ TEST(BotAoSaves, AHopOverADoorThatTakesTurnsAndASawIsTimedInTheAir)
     world.mSweeps[1].mPhase = 0;
     world.mSweeps[1].mPause = 100;
     EXPECT_TRUE(GoToTask::SweepsClear(g, world, hop, 1));
+}
+
+// AO: no chant with throwables in hand under a claw (its zap drops them live round him: Abe::VTakeDamage, eSecurityClaw),
+// and a bird portal the plan goes through later is chanted open before the sack is had. Rupture Farms' path 15: back on the
+// ledge of 8757,694 at the boom machine, the portal of 8761 below chanted open with grenades in hand under the claw of
+// 8544, dead each time.
+TEST(BotAoSaves, ABirdPortalUnderAClawIsChantedOpenBeforeTheGrenades)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 794, 900, 794, 0));
+    in.mLines.push_back(Line(700, 694, 900, 694, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::ePortal, 752, 734, 776, 794));
+    NavGraph g;
+    g.Build(in);
+    AbeState abe;
+    abe.mX = 762;
+    abe.mY = 694;
+    World world;
+    RockAt idle;
+    idle.mX = 764;
+    idle.mY = 794;
+    world.mAoPortalsIdle.push_back(idle);
+    // no claw: nothing to fear, the sack as before
+    EXPECT_FALSE(GoToTask::ClawScattersThrowables(world, g, abe));
+    EXPECT_EQ(GetRocksTask::PortalBeforeSack(world, g, abe, true), -1);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 13001, 532, 620, 556, 640));
+    // a claw, nothing in hand: the chant is safe, and the portal crossed later is chanted open first
+    EXPECT_FALSE(GoToTask::ClawScattersThrowables(world, g, abe));
+    EXPECT_EQ(GetRocksTask::PortalBeforeSack(world, g, abe, true), 0);
+    // not crossed later: the sack as before
+    EXPECT_EQ(GetRocksTask::PortalBeforeSack(world, g, abe, false), -1);
+    // open already: the sack
+    RockAt open;
+    open.mX = 764;
+    open.mY = 764;
+    world.mPortalsOpen.push_back(open);
+    EXPECT_EQ(GetRocksTask::PortalBeforeSack(world, g, abe, true), -1);
+    world.mPortalsOpen.clear();
+    // grenades in hand under the claw: no chant
+    world.mRocks = 2;
+    EXPECT_TRUE(GoToTask::ClawScattersThrowables(world, g, abe));
+    EXPECT_EQ(GetRocksTask::PortalBeforeSack(world, g, abe, true), -1);
+    // the claw gone: the chant is safe again
+    world.mEntities.back().mGone = true;
+    EXPECT_FALSE(GoToTask::ClawScattersThrowables(world, g, abe));
+    // AE: as it was
+    world.mEntities.back().mGone = false;
+    NavInput ae = in;
+    ae.mIsAe = true;
+    NavGraph ga;
+    ga.Build(ae);
+    EXPECT_FALSE(GoToTask::ClawScattersThrowables(world, ga, abe));
 }

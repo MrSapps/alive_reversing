@@ -649,6 +649,13 @@ public:
     // AE, saving them: a sack gives nothing while a rock or bone of his is out of his hands (RockSack::VUpdate:
     // gThrowableArray's count), for 600 frames at most (one out can stay out for good, World::mAeOutFor). Waited out
     // at the sack. Not a boom machine.
+    // AO: the bird portal (index in the nav's features) to chant open before the sack is had, or -1: one on his screen
+    // whose doves still wait, not open, which a claw there would zap the chant for once he holds what the sack gives
+    // (GoToTask::ClawScattersThrowables), and which the plan crosses later (portalLater). He holds none yet and stands out
+    // of its doves' reach. Rupture Farms' path 15: the boom machine on the ledge of 8757,694 over the portal of 8761, the
+    // way back through it next.
+    // (notOpen: any not open, its doves seen or not: just come onto its screen, they are not seen yet)
+    static s32 PortalBeforeSack(const World& world, const NavGraph& nav, const AbeState& abe, bool portalLater, bool notOpen = false);
     static bool WaitsForWhatIsOut(bool isAe, bool saves, const World& world, const Entity& sack);
     // (AE, saving them) A bone or rock r lies on a floor a Slog is awake on (within 30 in y, 400 in x) that no slam door
     // shuts off from it: it is what he threw, which the Slog eats
@@ -686,6 +693,9 @@ private:
     bool mJumpLeft = false;
     bool mEscape = false;
     s32 mSlogWaits = 0;
+    // (AO) the chants at a bird portal before the sack (PortalBeforeSack)
+    s32 mPortalChants = 0;
+    s32 mPortalStandWaits = 0;
     // Meat with a Paramite on the sack's level: what the first sack drops is left for it, and the meat to keep
     // is had from another sack of that level while it eats (mBaitX: the first sack)
     bool mBaited = false;
@@ -1800,6 +1810,9 @@ public:
     // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
     static bool StepsToTheLiftsFarEnd(bool isAe, bool saves, bool barracksOrBrewery);
     static s32 OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCounts);
+    // (AO) A Slig asleep and not taken over on the screen of x,y: a word there wakes it (AO Slig::Brain_Sleeping:
+    // kEventSpeaking, anywhere on its screen), and so does a walk near it (kEventNoise): sneak, and say nothing
+    static bool AoSleeperOnScreen(const NavGraph& nav, const World& world, s32 x, s32 y);
     static bool StandClear(const World& world, s32 x, s32 y, bool half, s32 frames);
     // The screen to talk to a Mudokon from (at mudNode), minHalfCells..maxHalfCells off on its floor (and altLine) on the given side
     // (0: either): its own if there is a place for it there, else -1 (any screen)
@@ -1826,6 +1839,19 @@ public:
     // four cells or more ahead of abeX (then the walk and a running jump that catches its ledge are one run, no stop under
     // it), else -1
     static s32 RunIntoJump(const NavGraph& nav, const std::vector<s32>& path, s32 abeX, bool half);
+    // AO: whether a running jump taken off at `takeoff` on the floor at `y` the way `left` says would go into an open bird
+    // portal there (Abe::Motion_34_RunJumpLand and the run's hop: VIntoBirdPortal(3), three cells ahead of the takeoff, and
+    // he takes off a cell on from where the hop is pressed at a run)
+    // AO: whether Abe stood at x,y is too near a bird portal to chant it open: its doves fly from him there
+    // (BirdPortal::IsScaredAway: within 75 of it and 30 of its floor). From the ledge over it he is not: Rupture Farms'
+    // path 15, the rock sack's ledge of 8757,694 over the portal of 8761,794 (GetRocksTask::PortalBeforeSack).
+    static bool ChantScaresPortal(const NavFeature& portal, s32 x, s32 y);
+    // AO: whether a chant now would have a claw (SecurityClaw, World's eSecurityOrb) on his screen zap him while he holds
+    // throwables: the zap drops each of them live (Abe::VTakeDamage, eSecurityClaw: thrown about with VTimeToExplodeRandom),
+    // and the grenades go off round him. Rupture Farms' path 15: back on the ledge of 8757,694 with grenades from its boom
+    // machine, the portal of 8761 below chanted open under the claw of 8544, dead each time.
+    static bool ClawScattersThrowables(const World& world, const NavGraph& nav, const AbeState& abe);
+    static bool JumpIntoOpenPortal(const World& world, const NavGraph& nav, s32 takeoff, s32 y, bool left, bool half);
     static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr, bool* rolled = nullptr);
     // The frames a walk (or run) from one cell to another along its floor takes, about
     static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);

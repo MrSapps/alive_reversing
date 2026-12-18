@@ -3524,6 +3524,18 @@ s32 GoToTask::OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCou
     return e.mLiveX > lift.mX2 ? lift.mX1 + 14 : lift.mX2 - 14;
 }
 
+bool GoToTask::AoSleeperOnScreen(const NavGraph& nav, const World& world, s32 x, s32 y)
+{
+    for (const SligAt& slig : world.Threats())
+    {
+        if (slig.mAsleep && !slig.mPossessed && nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(x, y - 5))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool GoToTask::StepsToTheLiftsFarEnd(bool isAe, bool saves, bool barracksOrBrewery)
 {
     return saves && (!isAe || barracksOrBrewery);
@@ -5154,10 +5166,18 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         {
             mLeadWaits++;
             mSteps--;
+            // (AO: with a Slig asleep on the screen, at a sneak and with no word, AoSleeperOnScreen: it follows him on at the
+            // sneak. RuptureFarms' path 15, the lift of 9670..9744 by Slig#7004 asleep at 9781: walked to 9730 and told again,
+            // it woke and shot him, and #5004 and #4002 were given up, "killed Abe 3 times".)
+            const bool quiet = !nav.Input().mIsAe && AoSleeperOnScreen(nav, bot.GetWorld(), abe.mX, abe.mY);
             if (std::abs(abe.mX - farX) > 8)
             {
-                bot.Log("the one he leads stops off the end of the lift: to its far end at " + std::to_string(farX) + ", and follow me again");
-                return TaskStep::Do(Prim::MoveTo(farX, Gait::eWalk));
+                bot.Log("the one he leads stops off the end of the lift: to its far end at " + std::to_string(farX) + (quiet ? " at a sneak, no word: a Slig asleep on the screen" : ", and follow me again"));
+                return TaskStep::Do(Prim::MoveTo(farX, quiet ? Gait::eSneak : Gait::eWalk));
+            }
+            if (quiet)
+            {
+                return TaskStep::Do(Prim::Wait(10));
             }
             return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
         }
@@ -8047,7 +8067,7 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // down to the cells it is chanted from, it was gone each time, s20/runs/n8s1. From the ledge of 1437,1660 the chant
         // opens it, s20/runs/ch_*.)
         const s32 here = nav.CameraOf(abe.mX, abe.mY - 5);
-        for (const s32 idx : mSecretChants < 40 && (mSecretChants > 0 || (abe.Settled() && abe.mMove == Move::eIdle)) ? path : std::vector<s32>{})
+        for (const s32 idx : mSecretChants < 40 && (mSecretChants > 0 || (abe.Settled() && abe.mMove == Move::eIdle)) && !ClawScattersThrowables(bot.GetWorld(), nav, abe) ? path : std::vector<s32>{})
         {
             const NavEdge& e = nav.Edges()[static_cast<std::size_t>(idx)];
             if (e.mKind != EdgeKind::ePortal || e.mFeature < 0)
@@ -8096,7 +8116,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
     // chanted at from back there, it never opened: "Chant to open the bird portal then throw a rock".)
     // (and on with the chant once begun, he is not settled in it: the way went on to 1539, 51 off the bird portal of 1590, as
     // the chant from 1514 began, and its doves flew off. The Stock Yards' way back, path 2.)
-    if (!bot.IsAe() && (abe.Settled() || (mNearPortalChants > 0 && abe.mMove == Move::eBusy)) && mNearPortalChants < 40)
+    // (and not with throwables in hand under a claw: its zap drops them live round him, ClawScattersThrowables)
+    if (!bot.IsAe() && (abe.Settled() || (mNearPortalChants > 0 && abe.mMove == Move::eBusy)) && mNearPortalChants < 40 && !ClawScattersThrowables(bot.GetWorld(), nav, abe))
     {
         const NavNode& here = nav.Nodes()[first.mFrom];
         const NavNode& next = nav.Nodes()[first.mTo];
@@ -9246,6 +9267,89 @@ static bool AoStillCover(const NavGraph& nav, const NavNode& n)
     return false;
 }
 
+// (AO) a claw (World's eSecurityOrb) still there on his screen
+static bool ClawOnScreen(const World& world, const NavGraph& nav, const AbeState& abe)
+{
+    const s32 cam = nav.CameraOf(abe.mX, abe.mY - 5);
+    for (const Entity& claw : world.mEntities)
+    {
+        if (claw.mKind == EntityKind::eSecurityOrb && !claw.mGone && nav.CameraOf(claw.mX1, claw.mY1) == cam)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GoToTask::ClawScattersThrowables(const World& world, const NavGraph& nav, const AbeState& abe)
+{
+    return !nav.Input().mIsAe && world.mRocks > 0 && ClawOnScreen(world, nav, abe);
+}
+
+s32 GetRocksTask::PortalBeforeSack(const World& world, const NavGraph& nav, const AbeState& abe, bool portalLater, bool notOpen)
+{
+    if (nav.Input().mIsAe || !portalLater || world.mRocks > 0)
+    {
+        return -1;
+    }
+    if (!ClawOnScreen(world, nav, abe))
+    {
+        return -1;
+    }
+    const s32 cam = nav.CameraOf(abe.mX, abe.mY - 5);
+    for (std::size_t i = 0; i < nav.Input().mFeatures.size(); i++)
+    {
+        const NavFeature& portal = nav.Input().mFeatures[i];
+        const s32 px = (portal.mX1 + portal.mX2) / 2;
+        if (portal.mKind != FeatureKind::ePortal || nav.CameraOf(px, portal.mY2 - 5) != cam || GoToTask::ChantScaresPortal(portal, abe.mX, abe.mY))
+        {
+            continue;
+        }
+        bool waiting = notOpen;
+        for (const RockAt& at : world.mAoPortalsIdle)
+        {
+            waiting = waiting || (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 60);
+        }
+        for (const RockAt& at : world.mPortalsOpen)
+        {
+            waiting = waiting && !(std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120);
+        }
+        if (waiting)
+        {
+            return static_cast<s32>(i);
+        }
+    }
+    return -1;
+}
+
+bool GoToTask::ChantScaresPortal(const NavFeature& portal, s32 x, s32 y)
+{
+    const s32 cell = NavGraph::GridStep(portal.mHalf);
+    return std::abs((portal.mX1 + portal.mX2) / 2 - x) < 3 * cell + cell / 2 && std::abs(portal.mY2 - y) < 30;
+}
+
+bool GoToTask::JumpIntoOpenPortal(const World& world, const NavGraph& nav, s32 takeoff, s32 y, bool left, bool half)
+{
+    const s32 cell = NavGraph::GridStep(half);
+    const s32 dir = left ? -1 : 1;
+    for (const NavFeature& portal : nav.Input().mFeatures)
+    {
+        const s32 px = (portal.mX1 + portal.mX2) / 2;
+        if (portal.mKind != FeatureKind::ePortal || portal.mHalf != half || std::abs(portal.mY2 - y) > 30 || (px - takeoff) * dir < 0 || (px - takeoff) * dir > 4 * cell)
+        {
+            continue;
+        }
+        for (const RockAt& at : world.mPortalsOpen)
+        {
+            if (std::abs(at.mX - px) <= 40 && std::abs(at.mY - portal.mY2) <= 120)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 s32 GoToTask::RunIntoJump(const NavGraph& nav, const std::vector<s32>& path, s32 abeX, bool half)
 {
     const s32 cell = NavGraph::GridStep(half);
@@ -9340,6 +9444,23 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
                 k = -1;
             }
         }
+        // (AO: not a jump that takes off facing an open bird portal three cells on: he jumps into it instead. Rupture Farms'
+        // path 15, the pit of the portal of 8761: chanted open for the way back, the run into the jump at 8682 up the hoist
+        // of 8732 took him through it to 8582,316, and the rock sack's ledge was out of reach.)
+        if (k >= 0)
+        {
+            const NavEdge& e = nav.Edges()[path[static_cast<std::size_t>(k)]];
+            const s32 takeoff = e.mKind == EdgeKind::eHoistUp ? nav.Nodes()[e.mFrom].mX - (first.mLeft ? -1 : 1) * 2 * NavGraph::GridStep(abe.mHalfScale) : e.mX;
+            if (JumpIntoOpenPortal(bot.GetWorld(), nav, takeoff, nav.Nodes()[e.mFrom].mY, first.mLeft, abe.mHalfScale))
+            {
+                if (mRunIntoJumpTold != -2 - path[static_cast<std::size_t>(k)])
+                {
+                    mRunIntoJumpTold = -2 - path[static_cast<std::size_t>(k)];
+                    bot.Log("no running jump at " + std::to_string(takeoff) + ": an open bird portal ahead would take him in; walked instead");
+                }
+                k = -1;
+            }
+        }
         if (k >= 0)
         {
             const NavEdge& e = nav.Edges()[path[static_cast<std::size_t>(k)]];
@@ -9419,14 +9540,15 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
             const s32 cell = NavGraph::GridStep(abe.mHalfScale);
             const s32 foot = nav.Nodes()[nav.Edges()[path[k]].mFrom].mX;
             const s32 ahead = (foot - abe.mX) * dir;
-            if (ahead >= 2 * cell && ahead <= 4 * cell)
+            const bool portalAhead = JumpIntoOpenPortal(bot.GetWorld(), nav, foot - dir * 2 * cell, nav.Nodes()[nav.Edges()[path[k]].mFrom].mY, first.mLeft, abe.mHalfScale);
+            if (ahead >= 2 * cell && ahead <= 4 * cell && !portalAhead)
             {
                 bot.Log("in a hurry: up the hoist at " + std::to_string(foot) + " with a running jump, no stop under it");
                 return TaskStep::Do(Prim::RunJump(foot - dir * 2 * cell, first.mLeft));
             }
             // (further off: on at a run into the jump, not on past it with a roll or a slide to a stop. The nest's camera 11,
             // run and rolled to the hoist at 7483 from 6609, on to 7508 and back, and the Scrab had him.)
-            if (ahead > 4 * cell)
+            if (ahead > 4 * cell && !portalAhead)
             {
                 // (the run there and the jump as one: a stop from a run slides two to four cells, run to 7408 he slid to
                 // 7508. A running jump that goes through a hoist he faces catches its ledge, NavGraph::AddRunJumps.)
@@ -17547,6 +17669,28 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
         mRetreatX = nav.Nodes()[outside].mX;
         bot.Log("the button of the boom machine at " + std::to_string(sack->CentreX()) + " with a Slig on its screen, and off it at once to " + std::to_string(mRetreatX) + "; the grenade is had after");
         return TaskStep::Do(Prim::Press(Btn::eUp, 30));
+    }
+    // (AO: a bird portal on this screen that the plan goes through later, under a claw: chanted open first, while he holds
+    // nothing the claw's zap would scatter, GoToTask::ClawScattersThrowables)
+    // (and waited for him to stand first: come down onto the sack's ledge from the pull ring's trap door, he jumped at once)
+    const bool later = mPortalChants < 40 && bot.PlanLater("Cross portal ");
+    const s32 before = PortalBeforeSack(world, nav, abe, later);
+    // (or its doves seen: come onto its screen in a fall, they were not yet, and he jumped at the sack)
+    if (mPortalChants == 0 && mPortalStandWaits < 30 && (!abe.Settled() || before < 0) && PortalBeforeSack(world, nav, abe, later, true) >= 0)
+    {
+        mPortalStandWaits += 2;
+        mJumps--;
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    if (before >= 0 && abe.Settled())
+    {
+        const NavFeature& portal = nav.Input().mFeatures[static_cast<std::size_t>(before)];
+        if (mPortalChants++ == 0)
+        {
+            bot.Log("the bird portal at " + std::to_string((portal.mX1 + portal.mX2) / 2) + " chanted open before the sack: the claw on this screen would zap a chant with throwables in hand");
+        }
+        mJumps--;
+        return TaskStep::Do(Prim::Wait(20, Btn::eChant));
     }
     bot.Log("jumping into the rock sack at " + std::to_string(sack->CentreX()));
     return TaskStep::Do(Prim::Press(Btn::eUp, 30));
