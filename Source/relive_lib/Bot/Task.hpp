@@ -1859,6 +1859,9 @@ public:
     // AE, saving them all: whether every Slig that turns where it stands by its timer has its back to him for as long as each
     // step of the way from cur sees him (what the long comment at its definition says). why: the Slig that does not
     static bool TimedSligsClear(const World& world, const NavGraph& nav, s32 cur, const std::vector<s32>& path, std::string& why);
+    // (AO) The step of path (edges from the cell cur) that goes onto the screen of Slig spawners a claw's alarm lets out with
+    // that alarm on now (Domain::AlarmLetsOut), along a floor from cur; -1 when none. frames: the alarm's length, when given.
+    static s32 AlarmEntry(const NavGraph& nav, const World& world, s32 cur, const std::vector<s32>& path, s32* frames = nullptr);
     // AE, saving them: the frames from the cell path[first] starts at that he is in the open: up to the first shadow or well, or
     // (oneFloor) the first step that takes him off that floor, counted as TimedSligsClear counts the steps. windows, when given,
     // gets the floor and the frames of each stretch of them seen from.
@@ -2088,6 +2091,8 @@ private:
     TaskStep RideLiftStep(Bot& bot, const Way& way);
     // Whether to wait before a lift ride from fromY on to toY for a Slig of a floor in between to turn its back to the shaft
     bool ShaftSligHold(Bot& bot, s32 fromY, s32 toY);
+    // (AO) Held off the screen AlarmEntry finds till the alarm ends: true with the step to take
+    bool AlarmHold(Bot& bot, const NavGraph& nav, s32 cur, const std::vector<s32>& path, TaskStep& step);
     TaskStep DismountStep(Bot& bot, const Way& way);
     std::string mName;
     std::function<bool(s32)> mIsGoal;
@@ -2230,6 +2235,8 @@ private:
     // Steps spent waiting for a Slurg to get out of the way
     s32 mSlurgWaits = 0;
     s32 mHopWaits = 0;
+    // (AO: frames held off the screen of Slig spawners while a claw's alarm that lets them out is on, AlarmHold)
+    s32 mAlarmWaits = 0;
     // (AE save_all: the steps in a row the Sligs of the landing's floor have been clear of it, HopLateGo)
     s32 mHopClearFor = 0;
     s32 mFallSligWaits = 0;
@@ -3043,6 +3050,8 @@ private:
     // portal's screen its doves don't mind; where it last was)
     bool mLeadByX = false;
     s32 mByXMudX = -1;
+    // (AO, saving them: chanted for with no hello, on its portal's floor in its reach already: how many times)
+    s32 mAloneChants = 0;
     s32 mOffWaits = 0;
     s32 mBlindStill = 0;
     bool mBlindAhead = false;
@@ -3546,7 +3555,8 @@ public:
     static u32 AsSlig(const SligAt& me, const s32* x);
     // Where the next thing to shoot is: another Slig on its floor, then the Mudokon (if it is to die)
     // (slogs: the Slogs on its level near it too)
-    static bool Target(const World& world, const SligAt& me, const Entity* mud, s32& x, bool slogs = true);
+    // (nav: not one past a wall on its floor, which it would walk into holding the way to it till it gave up)
+    static bool Target(const World& world, const SligAt& me, const Entity* mud, s32& x, bool slogs = true, const NavGraph* nav = nullptr);
     // Nothing that is to live stands in the way of a shot along the floor at what is at targetX: a Mudokon that
     // has ducked is under it. toDie is the Mudokon that may be hit, or 0
     static bool LevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie);

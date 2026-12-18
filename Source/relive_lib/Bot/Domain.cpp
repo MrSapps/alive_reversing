@@ -14402,7 +14402,11 @@ s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const N
     // (measured on Zulag 3's Door #2, path 5's second screen: sneaking from 1264 to 1364 over the Slig asleep at 1364,794 it
     // slept on, walking it woke; the hop down at 1389 to 1489 woke it, 125 off, and it shot him, 9 deaths. Its waking reach is
     // 6 cells (its TLV's), on any floor of its screen, by x alone: VIsObjNearby.)
-    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown))
+    // (and a roll: Abe::Motion_25_RollLoop broadcasts a noise every frame. The Rupture Farms return's path 4, the tube of
+    // 3462..3562 by the Slig asleep at 3612: rolled through it on the way to 3662, at 3474 the Slig woke, stood facing the
+    // way he went, and shot him as he threw from 3662 in front of it, 142 deaths and the path never left. "Quickly roll into
+    // the tube and arm the bomb and roll back out. The Slig will wake up")
+    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eRoll))
     {
         return 0;
     }
@@ -16516,6 +16520,38 @@ bool Domain::OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y)
     return !nav.Input().mIsAe && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
 }
 
+// AO: Domain.hpp. (Rupture Farms return's path 4: the Slig of 2638 shot at him as he ran past it off the end at 2463, the
+// claw of 2502 let out the alarm of 41, and back onto that screen from 3337 within its 180 frames the three spawners of
+// 41 made their Sligs as he came, one behind him at 2688, and he was shot at 2549 each time.)
+s32 Domain::AlarmLetsOut(const NavGraph& nav, const World& world, s32 cam, s32* frames)
+{
+    for (std::size_t k = 0; !nav.Input().mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        const relive::Path_TLV* pClaw = static_cast<const relive::Path_TLV*>(world.mTlvs[k]);
+        if (world.mEntities[k].mGone || !pClaw || pClaw->mTlvType != ReliveTypes::eSecurityClaw)
+        {
+            continue;
+        }
+        const s32 alarm = static_cast<const relive::Path_SecurityClaw*>(pClaw)->mAlarmSwitchId;
+        if (alarm <= 1 || world.Switch(alarm) == 0)
+        {
+            continue;
+        }
+        for (const Entity& made : world.mEntities)
+        {
+            if (made.mKind == EntityKind::eSlig && !made.mGone && made.mSwitch == alarm && nav.CameraOf(made.CentreX(), made.mY2 - 5) == cam)
+            {
+                if (frames)
+                {
+                    *frames = 30 + static_cast<const relive::Path_SecurityClaw*>(pClaw)->mAlarmDuration;
+                }
+                return alarm;
+            }
+        }
+    }
+    return 0;
+}
+
 bool Domain::WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y)
 {
     return !nav.Input().mIsAe && slig.mInputs[kSligShootsPossessed] == 0 && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
@@ -17500,9 +17536,12 @@ void Domain::Builder::TimedMines()
         step.mEntity = mine->mId;
         step.mEdge = arm;
         step.mOther = static_cast<u32>(retreat);
+        // (from the cell it is rolled in from and back to, ArmMineTask: the roll in wakes the Slig (SleeperWokenLanding), so
+        // the cells of the tube are another region than that one, got to only by waking it)
+        const s32 from = d.mRegions[retreat] >= 0 ? retreat : arm;
         add("Arm TimedMine#" + std::to_string(mine->mId) + " from " + std::to_string(nav.Nodes()[arm].mX) + "," + std::to_string(nav.Nodes()[arm].mY) + " for Slig#" +
                 std::to_string(slig.mId),
-            {regionFact(arm)}, {{Key::Mud(slig.mId), 2}}, 300, step);
+            {regionFact(from)}, {{Key::Mud(slig.mId), 2}}, 300, step);
     }
     // (and a Slog the map has asleep on the far side of a timed mine on its floor: the mine slapped from the cell beside it
     // away from the Slog, and off at a run, which wakes the Slog; it comes after him and is at the mine as it goes off
@@ -17746,14 +17785,18 @@ s32 Domain::AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode)
     {
         return -1;
     }
-    const s32 line = nav.Nodes()[static_cast<std::size_t>(mudNode)].mLine;
+    s32 line = nav.Nodes()[static_cast<std::size_t>(mudNode)].mLine;
     for (const s32 k : way)
     {
         const NavEdge& e = nav.Edges()[static_cast<std::size_t>(k)];
         const NavNode& from = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
         const NavNode& to = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
-        if (e.mKind == EdgeKind::eWalk && to.mLine == line)
+        // (walked on along the floors it walks, from one onto the next at the same height: the end it drops off is that of the
+        // floor it has come to. The Rupture Farms return's path 16, #6002 from 5435,313 over onto the floor of 6304..6622 and
+        // off its end into the hole down to 693: "Have him follow you to the trap door until he is next to the other Mudokon")
+        if (e.mKind == EdgeKind::eWalk && (to.mLine == line || std::abs(to.mY - from.mY) * (from.mHalf ? 2 : 1) <= 10))
         {
+            line = to.mLine;
             continue;
         }
         if ((e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown) && from.mLine == line && nav.CameraOf(from.mX, from.mY - 5) != nav.CameraOf(to.mX, to.mY - 5))
@@ -18186,7 +18229,10 @@ void Domain::Builder::SligsDeadBeforeRescues()
     for (std::size_t i = 0; i < count; i++)
     {
         const DomainStep step = d.mSteps[d.mActions[i].mTag];
-        const auto met = step.mKind == StepKind::eRescue ? mWaySligs.find(step.mEntity) : mWaySligs.end();
+        // (and the lead out of a blast's way, eMudAside, which goes to the Mudokon as the rescue does: the Rupture Farms return's
+        // path 16, Slig#6005 walking the floor of #6002, "Possess the Slig and explode him. Have the Mudokon follow you to the
+        // left and tell him to wait", killed by it three times out of three with the plain lead)
+        const auto met = step.mKind == StepKind::eRescue || step.mKind == StepKind::eMudAside ? mWaySligs.find(step.mEntity) : mWaySligs.end();
         if (met == mWaySligs.end() || d.mActions[i].mName.find(" dead first") != std::string::npos)
         {
             continue;
@@ -19603,9 +19649,66 @@ void Domain::Builder::RingMuds()
     {
         rings = rings || (mud.mKind == EntityKind::eRingMud && !mud.mGone && mud.mInputs[0] == 1);
     }
+    // (AO: and a ring fetched from the next path, by an exit into a path of the level with a giver, and back in the same way: the
+    // Rupture Farms return's path 16, "Get some more Spirit Rings and return to clear that bomb out of the way", the giver of
+    // path 18 by the way in. Dear: a path there and back.)
+    for (std::size_t x = 0; !nav.Input().mIsAe && !world.mRing && !byCamera.empty() && x < nav.Exits().size(); x++)
+    {
+        const NavExit& exit = nav.Exits()[x];
+        const NavFeature& f = nav.Input().mFeatures[exit.mFeature];
+        if (exit.mNode < 0 || mD.mRegions[exit.mNode] < 0 || f.mDestPath < 0 || f.mDestPath == nav.Input().mPath || (f.mDestLevel >= 0 && f.mDestLevel != world.mRingLevel) ||
+            world.mRingPaths.count(f.mDestPath) == 0)
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eRingFetch;
+        step.mEdge = static_cast<s32>(x);
+        step.mOther = static_cast<u32>(f.mDestPath);
+        const NavNode& at = nav.Nodes()[exit.mNode];
+        add("Fetch the ring from path " + std::to_string(f.mDestPath) + " by the exit at " + std::to_string(at.mX) + "," + std::to_string(at.mY), {regionFact(exit.mNode), {Key::kRing, 0}},
+            {{Key::kRing, 1}, regionFact(exit.mNode)}, kRingFetchCost, step);
+        rings = true;
+    }
     for (const auto& screen : rings || world.mRing ? byCamera : std::map<s32, std::vector<const Entity*>>{})
     {
         std::vector<Goap::Fact> gives{{Key::kRing, 0}};
+        // (what goes up: its bombs, and the UXBs of the screen that are about disarmed too (an Entity gone, World::mUxbs off), as
+        // the ring sets off a UXB whatever its state, AO UXB::VTakeDamage: only Abe's and a Mudokon's touch spare a disarmed one)
+        std::vector<const Entity*> blown = screen.second;
+        for (const Entity& e : world.mEntities)
+        {
+            bool off = false;
+            for (const UxbAt& uxb : e.mKind == EntityKind::eUxb && e.mGone && nav.CameraOf(e.CentreX(), e.mY2 - 5) == screen.first ? world.mUxbs : NoneOf<UxbAt>())
+            {
+                off = off || (uxb.mOff && uxb.mHalf == e.mHalf && uxb.mX >= e.mX1 - 6 && uxb.mX <= e.mX2 + 6 && uxb.mY >= e.mY1 - 10 && uxb.mY <= e.mY2 + 10);
+            }
+            if (off)
+            {
+                blown.push_back(&e);
+            }
+        }
+        // (and the Sligs that stand within the reach of those: they go up with them, as SleeperMines has a mine's blast take a
+        // Slig asleep by it, though the ring itself does a Slig nothing, AO Slig::VTakeDamage. The Rupture Farms return's path
+        // 16, Slig#7012 between the disarmed UXBs of 6486 and 6534: "chant to blow up all the bombs and the Slig")
+        for (const Entity& slig : world.mEntities)
+        {
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || ShrykullSpawnerNotOut(world, slig) || world.Switch(World::HazardSwitch(slig.mId)) != 0)
+            {
+                continue;
+            }
+            bool hit = false;
+            for (const Entity* e : blown)
+            {
+                hit = hit || (e->mKind != EntityKind::eMovingBomb && e->mHalf == slig.mHalf &&
+                              InBlast(e->CentreX(), e->mY2, slig.mLive ? slig.mLiveX : slig.CentreX(), slig.mLive ? slig.mLiveY : slig.mY2, slig.mHalf));
+            }
+            if (hit)
+            {
+                gives.push_back({Key::Mud(slig.mId), 2});
+                gives.push_back({Key::Switch(World::HazardSwitch(slig.mId)), 1});
+            }
+        }
         // (moving bombs that wait for a switch to set them going, the real one: as still as mines until then, or set going first, so
         // that the chant has them where they have gone. Scrabania's path 2, the two by its bottom lift: "When both
         // mines are together on the right furthest from you chant", once the sentry has pulled the lever of 41)
@@ -19653,7 +19756,7 @@ void Domain::Builder::RingMuds()
             s32 nearest = 100000;
             bool outOfReach = false;
             bool byStill = false;
-            for (const Entity* e : screen.second)
+            for (const Entity* e : blown)
             {
                 if (e->mKind == EntityKind::eMovingBomb && !started && e->mInputs[0] > 1 && world.Switch(e->mInputs[0], true) == 0)
                 {
@@ -19710,7 +19813,7 @@ void Domain::Builder::RingMuds()
             step.mEdge = cell;
             std::vector<Goap::Fact> needs{regionFact(entries[from.first]), {Key::kRing, 1}};
             needs.insert(needs.end(), started ? starts.begin() : starts.end(), starts.end());
-            BlastAsides(screen.second, needs);
+            BlastAsides(blown, needs);
             add("Blow up the bombs of screen " + std::to_string(screen.first) + " with the ring from " + std::to_string(nav.Nodes()[cell].mX) + "," + std::to_string(nav.Nodes()[cell].mY) + (started ? " once they go" : ""),
                 needs, gives, 250, step);
         }

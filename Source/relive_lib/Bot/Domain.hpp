@@ -307,6 +307,8 @@ enum class StepKind : u8
     eBlindLedge,    // AE, saving them, FeeCo's path 5 (the Main Lobby, last time): the blind Mudokons mGroup on the ledge at 620 called
                     // down off it, one at a time, over the lift below to the floor at the cell mEdge, for the shaft their way to
                     // the portal falls through (Domain's FeecoBlindLedge, BlindLedgeTask)
+    eRingFetch,      // AO: out by exit mEdge into path mOther, the ring got from its giver there, and back in by the same way
+                     // (Domain's RingMuds; the rest is Bot's ring errand)
     eMudAside,       // AO, saving them: Mudokon mEntity told to follow, led to the cell mEdge out of the reach of a blast planned by
                      // it, and told to wait (Domain's BlastAsides, MudAsideTask)
 };
@@ -518,6 +520,8 @@ struct Domain final
     static constexpr s32 kShrykullSingleDearer = 5000;
     // What leading one of a Shrykull portal's group to wait by it costs (the rest of its rescue's cost is the group rescue's)
     static constexpr s32 kShrykullGatherCost = 10;
+    // What fetching a ring from the next path costs (eRingFetch)
+    static constexpr s32 kRingFetchCost = 1500;
     // What an action's failures are counted under: its name less the cell it is done from, which in AO follows Abe
     // (MudokonThing's spots), so the same chant has a name for each cell he came from
     static std::string FailKey(const std::string& name)
@@ -701,7 +705,8 @@ struct Domain final
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
     // AO: the Slig asleep that a way down on foot (a hop, a fall, a running jump, a drop) lands in the waking reach of, on its
-    // screen: the landing is a noise that wakes it (Slig::Brain_Sleeping). 0: none.
+    // screen: the landing is a noise that wakes it (Slig::Brain_Sleeping). So is a roll (Abe's RollLoop makes a noise each
+    // frame) that ends in that reach. 0: none.
     static s32 SleeperWokenLanding(const NavGraph& nav, const World& world, const NavEdge& e);
     // AO: the exit of the path (its index in NavGraph::Exits) a few cells along the floor of a cell, the other way from x (a
     // Slig's), which he rolls out by before a Slig that wakes there is up; -1: none
@@ -1314,6 +1319,10 @@ struct Domain final
     static bool WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y);
     // AO: x,y is on the screen of a claw whose alarm lets Sligs out: a shot there sets it off
     static bool OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y);
+    // AO: the switch of a claw's alarm that is on now and lets out Slig spawners of the screen cam as he comes onto it
+    // (SligSpawner::VUpdate makes its Slig on the frame its screen loads with the switch on), or 0. The claw's alarm sets
+    // it off again when it ends (Alarm's destructor), 30 + its duration frames after the shot (*frames, when given).
+    static s32 AlarmLetsOut(const NavGraph& nav, const World& world, s32 cam, s32* frames = nullptr);
     // The box a flying Slig's track is in: the track lines joined end to end that go by (fx, fy), where the map puts it.
     // ends: the two ends of that track. False with no track there.
     // (join: how far apart the ends of two stretches may be and still be one track)

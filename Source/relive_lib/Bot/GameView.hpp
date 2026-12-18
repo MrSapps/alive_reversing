@@ -129,6 +129,11 @@ public:
     // The frames a trap door that shuts by itself stays open once its opening animation is done: its TLV's stay-open
     // time in AE, and always 20 in AO, whatever its TLV says (TrapDoor's constructor)
     static s32 TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen);
+    // AO: a Slig's TLV left marked made (created and destroyed both set) with no Slig object of it about is gone for this
+    // visit. Its Slig died and its destructor marked another TLV: it looks its own up by its top left corner, and the
+    // first Slig TLV whose box holds that point is taken (two Sligs' boxes that touch). Neither the camera's load nor a
+    // bound makes it again, as both want its flags clear.
+    static bool AoSligTlvSpent(bool created, bool destroyed, bool objectAbout);
 };
 
 } // namespace Bot

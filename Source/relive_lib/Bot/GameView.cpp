@@ -3274,6 +3274,11 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     return true;
 }
 
+bool GameView::AoSligTlvSpent(bool created, bool destroyed, bool objectAbout)
+{
+    return created && destroyed && !objectAbout;
+}
+
 s32 GameView::TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen)
 {
     return isAe ? std::max(1, tlvStayOpen) : 20;
@@ -3564,6 +3569,34 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                     world.mSligs.back().mId = e.mId;
                     break;
                 }
+            }
+        }
+    }
+    // (AO: and one whose TLV is left marked made with no Slig of it about: dead, its destructor having marked the TLV of the
+    // Slig next to it. The Rupture Farms return's path 16: the Sligs of 2402..2426 and 2426..2450 share the corner 2426,292;
+    // #2001's death marked #2000's TLV, its own stayed "made", and it was taken to stand where the map starts it, facing the
+    // way down off 2538,213: "Sligs that never turn: #2001", and its take-over planned again and again, "never his".)
+    if (!isAe)
+    {
+        std::vector<Guid> about;
+        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+        {
+            BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+            const AO::Slig* pAoSlig = pObj && pObj->Type() == ReliveTypes::eSlig ? static_cast<const AO::Slig*>(pObj) : nullptr;
+            if (pAoSlig)
+            {
+                about.push_back(pAoSlig->field_174_tlv ? pAoSlig->field_174_tlv->mId : pAoSlig->field_134_tlvInfo);
+            }
+        }
+        for (std::size_t k = 0; k < world.mEntities.size(); k++)
+        {
+            const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mTlvs[k]);
+            Entity& e = world.mEntities[k];
+            if (e.mKind == EntityKind::eSlig && !e.mLive && pTlv->mTlvType == ReliveTypes::eSlig &&
+                AoSligTlvSpent(pTlv->mTlvFlags.Get(relive::eBit1_Created), pTlv->mTlvFlags.Get(relive::eBit2_Destroyed),
+                               std::find(about.begin(), about.end(), pTlv->mId) != about.end()))
+            {
+                e.mGone = true;
             }
         }
     }
@@ -4824,6 +4857,10 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
         for (const NavFeature& f : in.mFeatures)
         {
             SummaryExits(f, saves, summary);
+            if (f.mDestPath >= 0 && in.mCamW > 0 && in.mCamH > 0)
+            {
+                summary.mExitScreens[f.mDestPath].insert((f.mX1 + f.mX2) / 2 / in.mCamW + 1000 * ((f.mY2 - 5) / in.mCamH));
+            }
         }
         World things;
         BuildEntities(*path, things);
@@ -4843,6 +4880,10 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
             }
             summary.mMines += e.mKind == EntityKind::eMine ? 1 : 0;
             summary.mRingGivers += e.mKind == EntityKind::eRingMud && e.mInputs[0] == 1 ? 1 : 0;
+            if (e.mKind == EntityKind::eRingMud && e.mInputs[0] == 1 && in.mCamW > 0 && in.mCamH > 0)
+            {
+                summary.mRingGiverScreens.insert(e.CentreX() / in.mCamW + 1000 * ((e.mY2 - 5) / in.mCamH));
+            }
         }
         for (auto& cam : path->GetCameras())
         {

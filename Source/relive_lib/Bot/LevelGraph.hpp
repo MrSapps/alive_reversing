@@ -33,6 +33,24 @@ struct PathSummary final
     s32 mRockSacks = 0;
     // AO: its Mudokons that give the ring's power (RingMud, mInputs[0] 1)
     s32 mRingGivers = 0;
+    // AO: the screens (x / width + 1000 * (y / height)) its ring givers stand on, and the screens of its ways out into each
+    // path: a ring fetched from here is had by the way in where one of them is the other (RingByTheWayIn)
+    std::set<s32> mRingGiverScreens;
+    std::map<s32, std::set<s32>> mExitScreens;
+    // Whether coming in from path from, a ring giver stands on the screen he comes in on: the ring and the way back are
+    // known before he sets out (Bot's ring fetches)
+    bool RingByTheWayIn(s32 from) const
+    {
+        const auto in = mExitScreens.find(from);
+        for (const s32 screen : in != mExitScreens.end() ? in->second : std::set<s32>{})
+        {
+            if (mRingGiverScreens.count(screen) != 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // AO: whether a ring is worth bringing in: it has mines and no giver of its own (Bot's leave, "Get the ring before leaving")
     bool WantsRingBrought() const
     {

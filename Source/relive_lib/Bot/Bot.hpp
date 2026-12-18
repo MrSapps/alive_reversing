@@ -272,6 +272,27 @@ struct BotMemory
     // AO: when the ring was first set out for before leaving a path for one that wants one brought (by (level x 1000 + path) x 1000
     // + the path it leads to): given up 5000 frames on
     std::map<s32, s32> mRingFetches;
+    // AO: out of path mBack (of level mLevel) for the ring of path mVia's giver (Domain's eRingFetch), since frame mSince; mLeft once
+    // he is out of mBack. Back in mBack it is done (PlanRingErrand).
+    struct RingErrand final
+    {
+        s32 mLevel = -1;
+        s32 mBack = -1;
+        s32 mVia = -1;
+        s32 mSince = 0;
+        bool mLeft = false;
+        // WorldStateKey in mBack when he set out
+        u64 mKey = 0;
+    };
+    RingErrand mRingErrand;
+    // AO: ring errands given up, by RingErrandKey: the WorldStateKey of the path they were set out from then. Not planned
+    // again from that path until something there has changed (RingErrandSpent).
+    std::map<s32, u64> mRingErrandsGivenUp;
+    static s32 RingErrandKey(s32 level, s32 back, s32 via) { return (level * 1000 + back) * 1000 + via; }
+    static bool RingErrandSpent(const std::map<s32, u64>& givenUp, s32 key, u64 stateNow);
+    // An action of domain that is a ring errand given up from path back of level, nothing changed since (stateNow): left out
+    static bool RingFetchGivenUp(const Domain& domain, const Goap::Action& a, const std::map<s32, u64>& givenUp, s32 level, s32 back, u64 stateNow);
+    static constexpr s32 kRingErrandFrames = 8000;
     s32 mAmbushes = 0;
     s32 mSlogFlees = 0;
     s32 mSlogGuards = 0;
@@ -330,6 +351,14 @@ public:
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
     // (AO) Whether a plan, with the ring's power held, lets it go on a chant for something else (a take-over, a rescue) and
     // blows nothing up with it (no eRingBlast step)
+    // The plan of a ring errand where he is (into best), false if there is none (PlanRingErrand)
+    bool PlanRingErrand(const Domain& domain, const std::vector<Goap::Action>& actions, Goap::Plan& best);
+    // The ring errand in hand given up, and kept in mRingErrandsGivenUp
+    void GiveUpRingErrand();
+    // (AO) Whether exit `exit` (an index into the graph's exits) of an eExit step leads into backPath: the only way out on a ring errand
+    static bool RingErrandExit(const NavGraph& nav, s32 exit, s32 backPath, StepKind kind);
+    // (AO) Whether the plan has him take on the Shrykull's power from none (a bird portal's group rescue)
+    static bool PlanGainsShrykull(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     // (AO) The plan's walks along a floor lead to a walk into a zone that lets out a Slig to take over: the index into actions of
     // that step, which goes the walks itself, so that the zone set off on the way still has its Slig taken over; else -1

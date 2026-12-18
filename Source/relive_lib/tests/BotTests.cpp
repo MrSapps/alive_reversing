@@ -24441,6 +24441,76 @@ TEST(BotAoSaves, ATakeOverOfASligOffHisScreenFailsNotDone)
     EXPECT_EQ(run(false, true).mKind, TaskStep::Kind::eDone);
 }
 
+// AO: a Slig TLV marked made with no Slig of it about is spent (its Slig died and its destructor marked the TLV next to it:
+// RuptureFarms return's path 16, #2001 by #2000); made with its Slig about, or not made, it is not
+// A Slig taken over doesn't go after a Slig past a wall on its floor: it would walk into the wall holding the way to it
+// till its time ran out (RuptureFarms return path 16: Slig#2001 at 2538 held right for 1000 frames at its screen's wall)
+TEST(BotAoSaves, ATakenOverSligShootsNoSligPastAWall)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 2000, 100, 0));
+    in.mLines.push_back(Line(1000, 0, 1000, 100, 1));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SligAt me;
+    me.mX = 500;
+    me.mY = 100;
+    me.mPossessed = true;
+    world.mSligs.push_back(me);
+    SligAt other;
+    other.mX = 1500;
+    other.mY = 100;
+    world.mSligs.push_back(other);
+    s32 x = 0;
+    // (with no nav, as before: the wall isn't known)
+    EXPECT_TRUE(ClearSligTask::Target(world, me, nullptr, x));
+    EXPECT_FALSE(ClearSligTask::Target(world, me, nullptr, x, true, &g));
+    // On its side of the wall it is shot
+    world.mSligs[1].mX = 900;
+    ASSERT_TRUE(ClearSligTask::Target(world, me, nullptr, x, true, &g));
+    EXPECT_EQ(x, 900);
+}
+
+TEST(BotAoSaves, ASligTlvLeftMadeWithNoSligAboutIsSpent)
+{
+    EXPECT_TRUE(GameView::AoSligTlvSpent(true, true, false));
+    EXPECT_FALSE(GameView::AoSligTlvSpent(true, true, true));
+    EXPECT_FALSE(GameView::AoSligTlvSpent(false, false, false));
+    EXPECT_FALSE(GameView::AoSligTlvSpent(false, true, false));
+}
+
+// AO: a ring errand given up (no way to the ring and back) is not planned again from the path it was set out from while
+// nothing there has changed (Scrabania's path 4 to path 6 and back, six times: STUCK "back and forth between paths")
+TEST(BotAoSaves, ARingErrandGivenUpIsNotPlannedAgainWithNothingChanged)
+{
+    std::map<s32, u64> givenUp;
+    const s32 key = ::Bot::BotMemory::RingErrandKey(9, 4, 6);
+    EXPECT_FALSE(::Bot::BotMemory::RingErrandSpent(givenUp, key, 77));
+    givenUp[key] = 77;
+    EXPECT_TRUE(::Bot::BotMemory::RingErrandSpent(givenUp, key, 77));
+    // something changed there: planned again
+    EXPECT_FALSE(::Bot::BotMemory::RingErrandSpent(givenUp, key, 78));
+    // nor another errand: another path for the ring, or from another path
+    EXPECT_FALSE(::Bot::BotMemory::RingErrandSpent(givenUp, ::Bot::BotMemory::RingErrandKey(9, 4, 7), 77));
+    EXPECT_FALSE(::Bot::BotMemory::RingErrandSpent(givenUp, ::Bot::BotMemory::RingErrandKey(9, 5, 6), 77));
+}
+
+// AO: a ring is fetched from the next path only where its giver stands on the screen he comes in on from this path (the
+// Rupture Farms return's path 18 for path 16, the giver by the way in), not one two wells and a hop off (Scrabania's path 6
+// for path 4)
+TEST(BotAoSaves, ARingIsFetchedFromTheNextPathOnlyWithItsGiverByTheWayIn)
+{
+    PathSummary dest;
+    dest.mRingGivers = 1;
+    dest.mRingGiverScreens.insert(5 + 1000 * 1);
+    dest.mExitScreens[4].insert(0 + 1000 * 2);
+    dest.mExitScreens[7].insert(5 + 1000 * 1);
+    EXPECT_FALSE(dest.RingByTheWayIn(4));
+    EXPECT_TRUE(dest.RingByTheWayIn(7));
+    EXPECT_FALSE(dest.RingByTheWayIn(9));
+}
+
 // AO's engine holds every self-closing trap door open 20 frames, whatever its TLV says; AE uses the TLV's (at least 1)
 TEST(BotAoSaves, ASelfClosingTrapDoorIsReadAsOpenTwentyFramesInAo)
 {
@@ -25104,4 +25174,352 @@ TEST(BotAoSaves, NoChantForAMudokonFromAFloorASpawnedSligIsAbout)
     };
     EXPECT_TRUE(chants(false, true));
     EXPECT_FALSE(chants(true, true));
+}
+
+// AO, the Rupture Farms return's path 4: the Slig of 2638 shot at him as he ran past it, the claw on its screen let out the
+// alarm of 41, and back onto that screen from the next one while it was on, the three Slig spawners of 41 made their Sligs as
+// he came (one behind him) and he was shot. The way back is held on the last cell before that screen till the alarm ends.
+TEST(BotGoTo, AoAlarmEntry_HeldOffTheScreenOfSpawnersAClawsAlarmIsLettingOut)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 315, 3000, 315, 0));
+    NavGraph g;
+    g.Build(in);
+    relive::Path_SecurityClaw claw;
+    claw.mAlarmSwitchId = 41;
+    claw.mAlarmDuration = 150;
+    relive::Path_TLV none;
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 1, 1500, 170, 1524, 194));
+    world.mTlvs.push_back(&claw);
+    Entity spawner = MakeEntity(EntityKind::eSlig, 2, 1596, 291, 1620, 315);
+    spawner.mSwitch = 41;
+    world.mEntities.push_back(spawner);
+    world.mTlvs.push_back(&none);
+    const s32 from = g.NodeAt(2338, 315, false);
+    const s32 to = g.NodeAt(1314, 315, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(from, to, nullptr, path));
+    const s32 cam = g.CameraOf(1400, 310);
+    // (the alarm off: nothing to wait for)
+    EXPECT_EQ(Domain::AlarmLetsOut(g, world, cam), 0);
+    EXPECT_EQ(GoToTask::AlarmEntry(g, world, from, path), -1);
+    // (on: the step onto that screen is the one held, and the wait is the alarm's pause and length)
+    world.mSwitches[41] = 1;
+    s32 frames = 0;
+    EXPECT_EQ(Domain::AlarmLetsOut(g, world, cam, &frames), 41);
+    EXPECT_EQ(frames, 180);
+    const s32 k = GoToTask::AlarmEntry(g, world, from, path);
+    ASSERT_GE(k, 0);
+    const NavEdge& in1 = g.Edges()[path[static_cast<std::size_t>(k)]];
+    EXPECT_NE(g.CameraOf(g.Nodes()[in1.mFrom].mX, 310), cam);
+    EXPECT_EQ(g.CameraOf(g.Nodes()[in1.mTo].mX, 310), cam);
+    // (a spawner whose Slig is dead is spent; a claw that is gone lets out nothing; and on that screen already, nothing held)
+    World spent = world;
+    spent.mEntities[1].mGone = true;
+    EXPECT_EQ(GoToTask::AlarmEntry(g, spent, from, path), -1);
+    World noClaw = world;
+    noClaw.mEntities[0].mGone = true;
+    EXPECT_EQ(GoToTask::AlarmEntry(g, noClaw, from, path), -1);
+    std::vector<s32> back;
+    ASSERT_TRUE(g.FindPath(to, g.NodeAt(1614, 315, false), nullptr, back));
+    EXPECT_EQ(GoToTask::AlarmEntry(g, world, to, back), -1);
+    // (AE: its claws are not AO's)
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_EQ(Domain::AlarmLetsOut(ae, world, cam), 0);
+}
+
+// AO, the Rupture Farms return's path 4: "Quickly roll into the tube and arm the bomb and roll back out. The Slig will wake up
+// but only in time to die and not shoot you." A roll is a noise (Abe::Motion_25_RollLoop): rolled through the tube by the Slig
+// asleep at 3612 on the way past it, it woke and shot him, 142 times. A roll that ends in a sleeper's waking reach wakes it
+// (SleeperWokenLanding), so the tube is a region of its own, and the timed mine is armed from the cell it is rolled in from.
+TEST(BotSligs, AoARollInASleepingSligsReachWakesItAndTheTimedMineIsArmedFromOutside)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 315, 1000, 315, 0));
+    // (a tube: a ceiling 40 over the floor, walls down to it at both ends)
+    in.mLines.push_back(Line(410, 275, 505, 275, 3));
+    in.mLines.push_back(Line(410, 0, 410, 275, 2));
+    in.mLines.push_back(Line(505, 0, 505, 275, 1));
+    NavGraph g;
+    g.Build(in);
+    relive::Path_TLV none;
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 1, 563, 291, 587, 315);
+    slig.mState = 1;
+    slig.mInputs[2] = 6;
+    world.mEntities.push_back(slig);
+    world.mTlvs.push_back(&none);
+    Entity mine = MakeEntity(EntityKind::eTimedMine, 2, 528, 305, 548, 315);
+    mine.mInputs[0] = 30;
+    world.mEntities.push_back(mine);
+    world.mTlvs.push_back(&none);
+    s32 rollIn = -1;
+    s32 walkFar = -1;
+    for (std::size_t k = 0; k < g.Edges().size(); k++)
+    {
+        const NavEdge& e = g.Edges()[k];
+        const NavNode& to = g.Nodes()[e.mTo];
+        rollIn = rollIn < 0 && e.mKind == EdgeKind::eRoll && !e.mLeft && to.mX >= 440 && to.mX <= 500 ? static_cast<s32>(k) : rollIn;
+        walkFar = walkFar < 0 && e.mKind == EdgeKind::eWalk && to.mX < 380 ? static_cast<s32>(k) : walkFar;
+    }
+    ASSERT_GE(rollIn, 0);
+    ASSERT_GE(walkFar, 0);
+    EXPECT_EQ(Domain::SleeperWokenLanding(g, world, g.Edges()[rollIn]), 1);
+    EXPECT_EQ(Domain::SleeperWokenLanding(g, world, g.Edges()[walkFar]), 0);
+    s32 arm = -1;
+    s32 retreat = -1;
+    ASSERT_EQ(Domain::TimedMineFor(g, world, world.mEntities[0], &arm, &retreat), &world.mEntities[1]);
+    const Domain d = Domain::Build(g, world, g.NodeAt(290, 315, false), nullptr, false, true);
+    EXPECT_NE(d.mRegions[arm], d.mRegions[retreat]);
+    const Goap::Action* armIt = nullptr;
+    for (const Goap::Action& a : d.mActions)
+    {
+        armIt = a.mName.rfind("Arm TimedMine#2 ", 0) == 0 ? &a : armIt;
+    }
+    ASSERT_NE(armIt, nullptr) << d.Text();
+    EXPECT_TRUE(HasFact(armIt->mPre, Key::kRegion, d.mRegions[retreat] + 1));
+    EXPECT_TRUE(HasFact(armIt->mEffects, Key::Mud(1), 2));
+    // (AE: none of it)
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_EQ(Domain::SleeperWokenLanding(ae, world, g.Edges()[rollIn]), 0);
+}
+
+// AO: a ring's blast takes the Sligs that stand within the reach of the still bombs of its screen, as a mine's blast takes a Slig
+// asleep by it (SleeperMines). The Rupture Farms return's path 16, Slig#7012 between the UXBs of 6486 and 6534.
+TEST(BotDomain, ARingBlastKillsASligByTheBombsInAo)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 1000, 100, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mRing = true;
+    Entity uxb = MakeEntity(EntityKind::eUxb, 20, 600, 80, 624, 100);
+    uxb.mSwitch = World::HazardSwitch(20);
+    world.mEntities.push_back(uxb);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 30, 625, 50, 649, 100));
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 31, 900, 50, 924, 100));
+    // (a disarmed UXB goes up with the ring too, and takes the Slig by it)
+    Entity off = MakeEntity(EntityKind::eUxb, 22, 300, 80, 324, 100);
+    off.mSwitch = World::HazardSwitch(22);
+    off.mGone = true;
+    world.mEntities.push_back(off);
+    UxbAt offAt;
+    offAt.mX = 312;
+    offAt.mY = 100;
+    offAt.mOff = true;
+    world.mUxbs.push_back(offAt);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 32, 330, 50, 354, 100));
+    const Domain d = Domain::Build(g, world, g.NodeAt(465, 100, false), nullptr);
+    s32 blasts = 0;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (d.mSteps[a.mTag].mKind != StepKind::eRingBlast)
+        {
+            continue;
+        }
+        blasts++;
+        EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Mud(30), 2}), a.mEffects.end()) << a.mName;
+        EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Mud(32), 2}), a.mEffects.end()) << a.mName;
+        EXPECT_EQ(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Mud(31), 2}), a.mEffects.end()) << a.mName;
+        // (and from out of the disarmed one's reach)
+        EXPECT_FALSE(Domain::InBlast(312, 100, g.Nodes()[d.mSteps[a.mTag].mEdge].mX, 100, false)) << a.mName;
+    }
+    EXPECT_GE(blasts, 1) << d.Text();
+}
+
+// AO: with no ring and none to be had here, a ring is fetched from the next path that has a giver, by the exit into it, and back
+// (the only ways out on that errand are the ones back)
+TEST(BotDomain, ARingIsFetchedFromTheNextPathWithAGiverInAo)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mPath = 16;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    // (the way out a drop off the floor's end, as in BotNav.TheWayOutCanBeADropOffTheEndOfAFloor; AO's cells are 240..615 of a camera)
+    in.mLines.push_back(Line(230, 100, 520, 100, 0));
+    NavFeature exit = Feature(FeatureKind::ePathExit, 530, 160, 700, 280);
+    exit.mAnyScale = true;
+    exit.mDestPath = 18;
+    exit.mDestLevel = 3;
+    in.mFeatures.push_back(exit);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity mine = MakeEntity(EntityKind::eMine, 20, 303, 80, 327, 104);
+    mine.mSwitch = World::HazardSwitch(20);
+    world.mEntities.push_back(mine);
+    const auto fetches = [&](const Domain& d)
+    {
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (d.mSteps[a.mTag].mKind == StepKind::eRingFetch)
+            {
+                n++;
+                EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kRing, 1}), a.mEffects.end());
+                EXPECT_EQ(d.mSteps[a.mTag].mOther, 18u);
+            }
+        }
+        return n;
+    };
+    EXPECT_EQ(fetches(Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr)), 0);
+    world.mRingPaths.insert(18);
+    world.mRingLevel = 3;
+    const Domain d = Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr);
+    std::string exits;
+    for (const NavExit& x : g.Exits())
+    {
+        exits += " node " + std::to_string(x.mNode) + (x.mNode >= 0 ? " at " + std::to_string(g.Nodes()[x.mNode].mX) + " region " + std::to_string(d.mRegions[x.mNode]) : std::string()) + " dest " +
+                 std::to_string(g.Input().mFeatures[x.mFeature].mDestPath);
+    }
+    ASSERT_GE(fetches(d), 1) << "nodes " << g.Nodes().size() << ", exits:" << exits << "\n" << d.Text();
+    // (and with it the mine is blown up)
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Switch(World::HazardSwitch(20)), 1}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss << "\n" << d.Text();
+    EXPECT_EQ(d.mSteps[d.mActions[plan.mSteps.front()].mTag].mKind, StepKind::eRingFetch);
+    ASSERT_GE(g.Exits().size(), 1u);
+    EXPECT_TRUE(::Bot::Bot::RingErrandExit(g, 0, 18, StepKind::eExit));
+    EXPECT_FALSE(::Bot::Bot::RingErrandExit(g, 0, 19, StepKind::eExit));
+    EXPECT_FALSE(::Bot::Bot::RingErrandExit(g, 0, 18, StepKind::eRingFetch));
+}
+
+// AO: a ring errand to the next path, given up (no way back with the ring, as in Scrabania's path 4 -> 6, where the bot went
+// out and back six times to STUCK "back and forth between paths"), is not planned again from the same path while nothing there
+// has changed; it is once something has. The setup of ARingIsFetchedFromTheNextPathWithAGiverInAo: the mine is only had by
+// the fetch.
+TEST(BotDomain, ARingErrandGivenUpIsLeftOutOfThePlanTillSomethingChanges)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mPath = 4;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(230, 100, 520, 100, 0));
+    NavFeature exit = Feature(FeatureKind::ePathExit, 530, 160, 700, 280);
+    exit.mAnyScale = true;
+    exit.mDestPath = 6;
+    exit.mDestLevel = 9;
+    in.mFeatures.push_back(exit);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity mine = MakeEntity(EntityKind::eMine, 20, 303, 80, 327, 104);
+    mine.mSwitch = World::HazardSwitch(20);
+    world.mEntities.push_back(mine);
+    world.mRingPaths.insert(6);
+    world.mRingLevel = 9;
+    const Domain d = Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr);
+    const std::vector<Goap::Fact> goal{{Key::Switch(World::HazardSwitch(20)), 1}};
+    std::map<s32, u64> givenUp;
+    const auto usable = [&](u64 stateNow)
+    {
+        std::vector<Goap::Action> out;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (!::Bot::BotMemory::RingFetchGivenUp(d, a, givenUp, 9, 4, stateNow))
+            {
+                out.push_back(a);
+            }
+        }
+        return out;
+    };
+    // Before: the errand is the plan
+    const Goap::Plan before = Goap::Planner::Find(d.mStart, goal, usable(77));
+    ASSERT_TRUE(before.mFound) << before.mMiss << "\n" << d.Text();
+    // Given up from path 4 with the world as it is: no plan for the mine (the errand isn't planned again)
+    givenUp[::Bot::BotMemory::RingErrandKey(9, 4, 6)] = 77;
+    EXPECT_FALSE(Goap::Planner::Find(d.mStart, goal, usable(77)).mFound);
+    // Something changed in path 4 since: planned again
+    EXPECT_TRUE(Goap::Planner::Find(d.mStart, goal, usable(78)).mFound);
+    // Given up from another path: no matter here
+    givenUp.clear();
+    givenUp[::Bot::BotMemory::RingErrandKey(9, 5, 6)] = 77;
+    EXPECT_TRUE(Goap::Planner::Find(d.mStart, goal, usable(77)).mFound);
+}
+
+// AO, saving them: a plan that has him take on the Shrykull's power from a bird portal's group ranks before one that doesn't
+// (Bot's goal order, PlanGainsShrykull). The Rupture Farms return's path 16, #6002 led to #8005 before the way west for #1003.
+TEST(BotDomain, APlanThatGainsTheShrykullIsKnownInAo)
+{
+    Domain d;
+    const auto action = [&d](const std::string& name, StepKind kind, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects)
+    {
+        DomainStep step;
+        step.mKind = kind;
+        Goap::Action a;
+        a.mName = name;
+        a.mPre = std::move(pre);
+        a.mEffects = std::move(effects);
+        a.mCost = 100;
+        a.mTag = static_cast<s32>(d.mSteps.size());
+        d.mSteps.push_back(step);
+        d.mActions.push_back(a);
+    };
+    action("Rescue Mudokon#6002 via BirdPortal#8004 with the 1 waiting there, for the Shrykull", StepKind::eRescue, {{Key::Mud(6002), 0}}, {{Key::Mud(6002), 1}, {Key::kShrykull, 1}});
+    action("Rescue Mudokon#1003 via BirdPortal#1002", StepKind::eRescue, {{Key::Mud(1003), 0}}, {{Key::Mud(1003), 1}});
+    const Goap::Plan group = Goap::Planner::Find(d.mStart, {{Key::Mud(6002), 1}}, d.mActions);
+    const Goap::Plan plain = Goap::Planner::Find(d.mStart, {{Key::Mud(1003), 1}}, d.mActions);
+    ASSERT_TRUE(group.mFound && plain.mFound);
+    EXPECT_TRUE(::Bot::Bot::PlanGainsShrykull(group, d.mActions, d));
+    EXPECT_FALSE(::Bot::Bot::PlanGainsShrykull(plain, d.mActions, d));
+    // (not when he has it already)
+    d.mStart.Set(Key::kShrykull, 1);
+    EXPECT_FALSE(::Bot::Bot::PlanGainsShrykull(group, d.mActions, d));
+}
+
+// A follower's way walks on from its floor onto the next at the same height before it drops off onto the next screen: that drop is
+// its screen drop all the same (AoScreenDropEdge). The Rupture Farms return's path 16, #6002 from 5435,313 over onto the floor of
+// 6304..6622 and off its end into the hole down to 693.
+TEST(BotAoSaves, AFollowerWalkedOntoTheNextFloorIsCalledOffItsEnd)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mFallForgive = 240;
+    in.mLines.push_back(Line(100, 400, 250, 400, 0));
+    in.mLines.push_back(Line(250, 400, 400, 400, 0));
+    in.mLines.push_back(Line(250, 779, 610, 779, 0));
+    NavGraph g;
+    g.Build(in);
+    // (the leftmost and rightmost cells of the two floors at 400)
+    s32 mud = -1;
+    s32 last = -1;
+    for (s32 n = 0; n < static_cast<s32>(g.Nodes().size()); n++)
+    {
+        if (g.Nodes()[n].mY != 400 || g.Nodes()[n].mHalf)
+        {
+            continue;
+        }
+        mud = mud < 0 || g.Nodes()[n].mX < g.Nodes()[mud].mX ? n : mud;
+        last = last < 0 || g.Nodes()[n].mX > g.Nodes()[last].mX ? n : last;
+    }
+    const s32 portal = g.NodeAt(587, 779, false, 12);
+    ASSERT_GE(mud, 0);
+    ASSERT_GE(portal, 0);
+    ASSERT_NE(g.Nodes()[mud].mLine, g.Nodes()[last].mLine);
+    const s32 edge = Domain::AoScreenDropEdge(g, mud, portal);
+    ASSERT_GE(edge, 0);
+    EXPECT_GE(g.Nodes()[g.Edges()[edge].mFrom].mX, 375);
+    EXPECT_EQ(g.Nodes()[g.Edges()[edge].mTo].mY, 779);
 }

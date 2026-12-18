@@ -1610,6 +1610,14 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             }
             return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
         }
+        case StepKind::eRingFetch:
+            // (AO: out to the next path for its ring, and back: the errand is Bot's, PlanRingErrand)
+            if (mRingErrand.mBack != mAbe.mPath || mRingErrand.mLevel != mAbe.mLevel)
+            {
+                mRingErrand = RingErrand{mAbe.mLevel, mAbe.mPath, static_cast<s32>(step.mOther), static_cast<s32>(mAbe.mFrame), false, WorldStateKey()};
+                Log("out to path " + std::to_string(step.mOther) + " for the ring, and back to path " + std::to_string(mAbe.mPath));
+            }
+            [[fallthrough]];
         case StepKind::eExit:
         {
             // To the exit over a Scrab's floor: timed against the Scrab as a crossing is, then out from there. (AO's
@@ -2677,6 +2685,7 @@ bool Bot::Replan(BaseMap& map)
     bool tookFreed = false;
     bool bestLetsOut = false;
     bool bestWastesRing = false;
+    bool bestGainsShrykull = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     const bool keptOn = best.mFound;
 
@@ -3060,15 +3069,20 @@ bool Bot::Replan(BaseMap& map)
         // (saving them: a plan that sets off a Slig spawner, after any that doesn't: what it lets out is on the way to the rest.
         // The Rupture Farms return's path 16: #8005's rescue sets the switch of three chasing Sligs on the only floor west,
         // and the five there and path 15's thirteen were never had. PlanLetsOutSligs)
-        const bool letsOut = SavesMudokons() && plan.mFound && PlanLetsOutSligs(plan, actions, mWorld);
+        // (AO, saving them: but a plan that has the Shrykull's power of a bird portal's group, before any that doesn't, and what it
+        // lets out no matter: the Shrykull is for what comes. The Rupture Farms return's path 16, #6002 led to #8005 at the portal
+        // of 2: "Three Sligs come running in from nowhere so quickly chant to kill them all"; gone west first for #1003, he
+        // never came back for them.)
+        const bool gainsShrykull = !mIsAe && SavesMudokons() && plan.mFound && PlanGainsShrykull(plan, actions, domain);
+        const bool letsOut = SavesMudokons() && plan.mFound && !gainsShrykull && PlanLetsOutSligs(plan, actions, mWorld);
         // (AO, saving them: and a plan that lets a held ring go on a chant for something else, after any that doesn't: it is had
         // for what only it does. The Rupture Farms return's path 16: brought in for Mine#6022 by #6002, it went on the take-over of
         // Slig#7012 on the way west, and #6002 and #8005's Shrykull were never had.)
         const bool wastesRing = !mIsAe && SavesMudokons() && plan.mFound && PlanWastesRing(plan, actions, domain);
         if (plan.mFound && !plan.mSteps.empty() &&
             (!best.mFound || (bestWastesRing && !wastesRing) ||
-             (wastesRing == bestWastesRing &&
-              ((bestLetsOut && !letsOut) || (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))))
+             (wastesRing == bestWastesRing && ((gainsShrykull && !bestGainsShrykull) || (gainsShrykull == bestGainsShrykull &&
+              ((bestLetsOut && !letsOut) || (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))))))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -3086,6 +3100,7 @@ bool Bot::Replan(BaseMap& map)
             tookFreed = freedGoal;
             bestLetsOut = letsOut;
             bestWastesRing = wastesRing;
+            bestGainsShrykull = gainsShrykull;
             plansFound++;
         }
         else if (!plan.mFound)
@@ -3194,6 +3209,12 @@ bool Bot::Replan(BaseMap& map)
         {
             secretBest = secretBest || actions[static_cast<std::size_t>(k)].mName.find("(the map's flying Slig)") != std::string::npos;
         }
+    }
+    // (AO: out for a ring for another path, eRingFetch: got here, and back with it)
+    if (PlanRingErrand(domain, actions, best))
+    {
+        bestGoal = mWorld.mRing ? "Back to path " + std::to_string(mRingErrand.mBack) + " with the ring" : "Get the ring for path " + std::to_string(mRingErrand.mBack);
+        bestFacts = mWorld.mRing ? std::vector<Goap::Fact>{{Key::kExited, 1}} : std::vector<Goap::Fact>{{Key::kRing, 1}, {Key::kExited, 1}};
     }
     // What a door of another path wants and can be set here: that is what he is in this path for
     for (const s32 sw : best.mFound && !secretBest ? std::vector<s32>() : mLevel.Wanted(mAbe.mPath))
@@ -9309,6 +9330,20 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     mWorld.mBrewery = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
     mWorld.mFeeco = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
     mWorld.mFeecoLobby = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && mAbe.mPath == 2;
+    // (AO: the paths this one leads into that have a ring giver, for Domain's ring fetches)
+    mWorld.mRingPaths.clear();
+    mWorld.mRingLevel = mAbe.mLevel;
+    for (const NavExit& exit : !mIsAe && mLevel.Level() == mAbe.mLevel ? mKnow->mNav.Exits() : NoneOf<NavExit>())
+    {
+        const PathSummary* next = mLevel.Summary(mKnow->mNav.Input().mFeatures[exit.mFeature].mDestPath);
+        // (and only one whose giver is by the way in, so that the ring and the way back are known before he sets out: Scrabania's
+        // path 4, the giver of path 6 two wells and a hop from its way in, "no way to the ring and back to path 4", in and out of
+        // path 6 to STUCK, batch 14)
+        if (next && next->mRingGivers > 0 && next->mPath != mAbe.mPath && next->RingByTheWayIn(mAbe.mPath))
+        {
+            mWorld.mRingPaths.insert(next->mPath);
+        }
+    }
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
     // that can be got flown at it: got by as it is after all. The Mines' path 2 has a Brew machine and a flying
@@ -9399,6 +9434,11 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
     const u64 stateNow = WorldStateKey();
     for (const Goap::Action& a : domain.mActions)
     {
+        // (AO: a ring errand given up from here, with nothing changed since: GiveUpRingErrand)
+        if (RingFetchGivenUp(domain, a, mRingErrandsGivenUp, mAbe.mLevel, mAbe.mPath, stateNow))
+        {
+            continue;
+        }
         // (AE, saving them: left out after a flying Slig kept the way on after it shut, FlierStuck: until another use
         // is done, for 6000 frames at the most)
         const auto held = mFlierHeld.find(a.mName);
@@ -9551,6 +9591,14 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
                 {
                     continue;
                 }
+            }
+            // (AO: out on a ring errand, the way back into the path it is for, whatever the level's map makes of going back: Domain's
+            // eRingFetch. The Rupture Farms return's path 18, the ring got by the way in from path 16 and back out by it.)
+            if (mRingErrand.mBack >= 0 && mRingErrand.mLevel == mAbe.mLevel && mRingErrand.mBack != mAbe.mPath && f.mDestPath == mRingErrand.mBack &&
+                (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel))
+            {
+                actions.push_back(a);
+                continue;
             }
             bool sideTrip = false;
             if (!ExitAllowed(map, f, &sideTrip))
@@ -10347,6 +10395,104 @@ s32 Bot::ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::
         return walked && st.mKind == StepKind::eZone && st.mTarget != 0 ? k : -1;
     }
     return -1;
+}
+
+bool Bot::PlanRingErrand(const Domain& domain, const std::vector<Goap::Action>& actions, Goap::Plan& best)
+{
+    if (mRingErrand.mBack < 0 || !mKnow)
+    {
+        return false;
+    }
+    if (mRingErrand.mLevel != mAbe.mLevel || static_cast<s32>(mAbe.mFrame) - mRingErrand.mSince > kRingErrandFrames || static_cast<s32>(mAbe.mFrame) < mRingErrand.mSince)
+    {
+        Log("the ring errand for path " + std::to_string(mRingErrand.mBack) + " given up");
+        GiveUpRingErrand();
+        return false;
+    }
+    if (mAbe.mPath == mRingErrand.mBack)
+    {
+        if (mRingErrand.mLeft)
+        {
+            Log(std::string("back in path ") + std::to_string(mAbe.mPath) + (mWorld.mRing ? " with the ring" : " without the ring"));
+            // (without it: given up, as one with no way to it)
+            if (mWorld.mRing)
+            {
+                mRingErrand = RingErrand{};
+            }
+            else
+            {
+                GiveUpRingErrand();
+            }
+        }
+        return false;
+    }
+    mRingErrand.mLeft = true;
+    // (only the ways out back into that path: the others can't be taken)
+    std::vector<Goap::Action> back = actions;
+    for (Goap::Action& a : back)
+    {
+        const DomainStep& st = domain.mSteps[a.mTag];
+        if ((st.mKind == StepKind::eExit || st.mKind == StepKind::eRingFetch) && !RingErrandExit(mKnow->mNav, st.mEdge, mRingErrand.mBack, st.mKind))
+        {
+            a.mPre.push_back({Key::kGameEnded, 7});
+        }
+    }
+    const std::vector<Goap::Fact> facts = mWorld.mRing ? std::vector<Goap::Fact>{{Key::kExited, 1}} : std::vector<Goap::Fact>{{Key::kRing, 1}, {Key::kExited, 1}};
+    const Goap::Plan plan = Goap::Planner::Find(domain.mStart, facts, back);
+    if (!plan.mFound || plan.mSteps.empty())
+    {
+        Log("no way to the ring and back to path " + std::to_string(mRingErrand.mBack) + ": the errand given up (" + plan.mMiss + ")");
+        GiveUpRingErrand();
+        return false;
+    }
+    best = plan;
+    return true;
+}
+
+// (AO: given up, it is not set out on again from that path with nothing changed there: Scrabania's path 4, "Fetch the ring from
+// path 6 by the exit at 4711,1280", and on path 6 "no way to the ring and back to path 4: the errand given up", six times and
+// STUCK "back and forth between paths", batch 14)
+void Bot::GiveUpRingErrand()
+{
+    if (mRingErrand.mBack >= 0 && mRingErrand.mVia >= 0)
+    {
+        mRingErrandsGivenUp[RingErrandKey(mRingErrand.mLevel, mRingErrand.mBack, mRingErrand.mVia)] = mRingErrand.mKey;
+    }
+    mRingErrand = RingErrand{};
+}
+
+bool BotMemory::RingErrandSpent(const std::map<s32, u64>& givenUp, s32 key, u64 stateNow)
+{
+    const auto it = givenUp.find(key);
+    return it != givenUp.end() && it->second == stateNow;
+}
+
+bool BotMemory::RingFetchGivenUp(const Domain& domain, const Goap::Action& a, const std::map<s32, u64>& givenUp, s32 level, s32 back, u64 stateNow)
+{
+    return a.mTag >= 0 && a.mTag < static_cast<s32>(domain.mSteps.size()) && domain.mSteps[a.mTag].mKind == StepKind::eRingFetch &&
+           RingErrandSpent(givenUp, RingErrandKey(level, back, static_cast<s32>(domain.mSteps[a.mTag].mOther)), stateNow);
+}
+
+bool Bot::RingErrandExit(const NavGraph& nav, s32 exit, s32 backPath, StepKind kind)
+{
+    return kind == StepKind::eExit && exit >= 0 && exit < static_cast<s32>(nav.Exits().size()) && nav.Input().mFeatures[nav.Exits()[exit].mFeature].mDestPath == backPath;
+}
+
+bool Bot::PlanGainsShrykull(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain)
+{
+    if (!plan.mFound || domain.mStart.Get(Key::kShrykull) == 1)
+    {
+        return false;
+    }
+    for (const s32 k : plan.mSteps)
+    {
+        const Goap::Action& a = actions[static_cast<std::size_t>(k)];
+        if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kShrykull, 1}) != a.mEffects.end())
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Bot::PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain)
@@ -12853,6 +12999,24 @@ std::unique_ptr<Task> Bot::MakeReflex()
     if (!mAuto || !mAbe.mOnGround || mAbe.mTransition)
     {
         return nullptr;
+    }
+    // (AO, saving them: with the Shrykull's power, a Slig awake on his floor on his screen that faces him: zapped there and then,
+    // the chant takes every one on the screen. The Rupture Farms return's path 16: the three Sligs switch 171 lets out come
+    // running along the floor of 313 as he goes west from #8005's portal, "Three Sligs come running in from nowhere so quickly
+    // chant to kill them all"; gone on, he was shot at 5648 every time.)
+    if (!mIsAe && SavesMudokons() && mWorld.mShrykull && AbeNode() >= 0 && mKnow && !dynamic_cast<const ShrykullTask*>(mTask.get()))
+    {
+        const NavGraph& nav = mKnow->mNav;
+        for (const SligAt& slig : mWorld.mSligs)
+        {
+            if (slig.mPossessed || slig.mAsleep || slig.mHalf != mAbe.mHalfScale || std::abs(slig.mY - mAbe.mY) > 40 || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5) ||
+                slig.mFacingLeft != (mAbe.mX < slig.mX))
+            {
+                continue;
+            }
+            Log("a Slig at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + " faces him on his floor, and he has the Shrykull's power: zapped from here");
+            return std::make_unique<ShrykullTask>(AbeNode());
+        }
     }
     // (AE, saving Mudokons: Mudokons under a drill at work on his screen that it will come down on before they can be got out
     // the usual way: told to step out from under it first, DrillOffTask. Necrum's path 2, Secret 11: the three UXBs by them

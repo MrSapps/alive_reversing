@@ -674,6 +674,10 @@ struct World final
     // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
+    // AO: the paths of this level with a Mudokon that gives the ring's power (Bot fills it from the level's map): a ring is
+    // fetched from one an exit of this path leads into, and brought back (Domain's RingMuds, eRingFetch)
+    std::set<s32> mRingPaths;
+    s32 mRingLevel = -1;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount
