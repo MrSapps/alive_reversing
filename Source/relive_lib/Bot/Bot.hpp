@@ -1150,6 +1150,8 @@ public:
     // AE: the cells of a running jump's run-up out in the open on a screen whose floor an awake Slig walks
     static s32 OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e);
     static bool OntoDovesScreen(const NavGraph& nav, const World& world, s32 node);
+    // A way down by a bird portal not open that scares its doves off (AO: or a hoist onto its floor where another doesn't)
+    static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear = nullptr);
     static bool BeatEndsBy(const NavGraph& nav, const World& world, s32 node);
     void Log(const std::string& text);
     // AE, saving them: a save let be made over the next frames with a Slog awake near and Sligs on the screen, a task's
@@ -1535,6 +1537,11 @@ private:
     // Stuck, and to go back past the newest save rather than stop (why it was stuck, and how often per path)
     std::string mStuckRewind;
     std::map<s32, s32> mStuckRewinds;
+    // AO, saving them: the path (level x 1000 + path) a plan out of the level was found in on this visit (-1: none since he came
+    // into the path he is in), and how often a way out shut since was gone back to the visit's first save for, by path (Bot::
+    // ShutGoesBack). Outside BotMemory: no rewind puts them back.
+    s32 mWayOutPlanned = -1;
+    std::map<s32, s32> mShutRewinds;
     // AO, saving them: the Mudokons given up on a path by a stuck with no plan (path key, ids). Outside BotMemory, so that no
     // rewind puts it back: PutMemoryBack makes them given up goals again
     std::map<s32, std::set<u32>> mStuckGoals;
@@ -1596,6 +1603,12 @@ private:
     std::map<std::pair<s32, u32>, s32> mAoMudDeaths;
 public:
     static s32 StuckBackAt(bool ae, bool saves, const std::string& why);
+    // AO, saving them: the level's way out from this path (its level graph distance 0), planned on this visit, is to be shut now
+    // (LevelGraph::Shut, tried on a copy of level): what was done here since shut it, so the visit is done again from the last save
+    // before it, a stuck (Bot::RewindStuck, why "level shut"), rather than on through the level's other paths, which leaves it shut
+    // for good. Only while the newest saves (saveKeys, oldest first) are of this path (key) with one of another before them, and
+    // fewer than twice here before.
+    static bool ShutGoesBack(bool ae, bool saves, const LevelGraph& level, s32 path, bool planned, const std::vector<s32>& saveKeys, s32 key, s32 shutRewinds);
     // (AO, saving them) A Slig he is in is on the Mudokon's screen
     static bool SligHeIsInSees(const World& world, const NavGraph& nav, const Entity& mud)
     {

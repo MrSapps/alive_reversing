@@ -1535,6 +1535,14 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             take->AllOfFloor(step.mAllOfFloor);
             std::unique_ptr<Task> go = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                   { return n == at; });
+            // (AO: past Sligs whose beats go from screen to screen on the way to the cell, once one of them has been run from:
+            // timed by their beats as a crossing's way is, BeatWayTask, given up on when they never leave a way. The Stock Yards'
+            // path 2, Slig#8009 taken over from 5635,694 past Slig#9003's beat on the floor of 213: he stood at 5410 for 1700
+            // frames and was shot, 39 deaths; the crossing there gives up after a beat cycle and takes over Slig#9003 instead.)
+            if (!mIsAe && BeatWayTask::Wanted(*this, at))
+            {
+                go = std::make_unique<BeatWayTask>(action.mName, at);
+            }
             // (AO: one asleep on another screen, taken over from a screen its beat comes onto: woken first, from the
             // nearest cell of its own screen and floor, walked to and back. Zulag 3's first path: "when you see the
             // sleeping Slig in the next room, turn and run to the right and jump to the ledge. Everyone is awake")
@@ -3463,6 +3471,16 @@ bool Bot::Replan(BaseMap& map)
         }
         if (plan.mFound && !plan.mSteps.empty() && (!errandOpen || mNewPathWanted == mAbe.mPath))
         {
+            // (AO, saving them: a way out of the level planned on this visit, its last step an exit into another level: ShutGoesBack)
+            const DomainStep& last = domain.mSteps[actions[static_cast<std::size_t>(plan.mSteps.back())].mTag];
+            if (!mIsAe && SavesMudokons() && mKnow && last.mKind == StepKind::eExit && last.mEdge >= 0 && mLevel.Distance(mAbe.mPath) == 0)
+            {
+                const NavFeature& f = mKnow->mNav.Input().mFeatures[mKnow->mNav.Exits()[static_cast<std::size_t>(last.mEdge)].mFeature];
+                if (f.mDestLevel >= 0 && f.mDestLevel != mAbe.mLevel)
+                {
+                    mWayOutPlanned = mAbe.mLevel * 1000 + mAbe.mPath;
+                }
+            }
             best = plan;
             bestGoal = endGame.mFound ? "End the game" : rideOut.mFound ? "Leave the path riding" : "Leave the path";
             bestFacts = endGame.mFound ? std::vector<Goap::Fact>{{Key::kGameEnded, 1}} : rideOut.mFound ? std::vector<Goap::Fact>{{Key::kExited, 1}, {Key::kRodeOut, 1}} : std::vector<Goap::Fact>{{Key::kExited, 1}};
@@ -5186,7 +5204,7 @@ bool Bot::MineBlockEdge(s32 edge)
 // stopped. The Stock Yards' way back, path 2: off the floor's end at 1464,315 he landed at 1514,722, 74 off the portal of
 // 1590, and it was gone; the hoist down at 1464 lands out of its reach. (Kept from both the plan (Bot's domain) and the
 // ways (EdgeCostFn).)
-static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear = nullptr)
+bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear)
 {
     // (AE, in a run that saves Mudokons: any way at all from out of the reach of the doves of a Mudokons' bird portal that wait
     // for the chant into it (World::mPortalsIdle, BirdPortal::IsScaredAway: under 75 off, within 30 of their floor). Necrum's
@@ -5226,6 +5244,46 @@ static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavE
                 *dear = true;
             }
             if (toIn && !fromIn && !back)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    // (AO: a hoist up or down that puts him within reach of the doves of a bird portal, AoDovesScared, when another hoist
+    // between the same two floors doesn't. RuptureFarms' return path 15: back up from 7508,1175 to 7508,793, 37 off the
+    // portal of 7471, after the two rescues below; its doves flew off and that portal was the only way out. The hoist at 7558
+    // lands 87 off it. Open too: the way into it is from out of its doves' reach (NavGraph), and from 7508 back over the hole
+    // to 7558 he turned back every time.)
+    if (!nav.Input().mIsAe && (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown))
+    {
+        const auto scares = [&nav](const NavEdge& h)
+        {
+            const NavNode& to = nav.Nodes()[h.mTo];
+            const NavNode& from = nav.Nodes()[h.mFrom];
+            for (const NavFeature& portal : nav.Input().mFeatures)
+            {
+                if (portal.mKind != FeatureKind::ePortal || portal.mHalf != to.mHalf || !Domain::AoDovesScared(to.mX, to.mY, portal.mX1, portal.mY2, to.mHalf) ||
+                    Domain::AoDovesScared(from.mX, from.mY, portal.mX1, portal.mY2, from.mHalf))
+                {
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        };
+        if (!scares(e))
+        {
+            return false;
+        }
+        for (const NavEdge& o : nav.Edges())
+        {
+            // (the same floor he leaves, and up or down to the same height on the same screen: there 7508,793 and 7558,793 are
+            // two floors either side of the hole, hopped between)
+            const NavNode& oTo = nav.Nodes()[o.mTo];
+            const NavNode& eTo = nav.Nodes()[e.mTo];
+            if (&o != &e && o.mKind == e.mKind && nav.Nodes()[o.mFrom].mLine == nav.Nodes()[e.mFrom].mLine && oTo.mHalf == eTo.mHalf && std::abs(oTo.mY - eTo.mY) <= 5 &&
+                nav.CameraOf(oTo.mX, oTo.mY - 5) == nav.CameraOf(eTo.mX, eTo.mY - 5) && !scares(o))
             {
                 return true;
             }
@@ -6963,6 +7021,13 @@ void Bot::EnsureKnowledge(BaseMap& map)
         }
         mErrandPath = mAbe.mPath;
         mErrandLevel = mAbe.mLevel;
+        // (a way out of the level planned is of the visit it was planned on, ShutGoesBack: let go in another path. Not here again:
+        // a death's rewind puts back a blank memory, mErrandPath with it, and the Rupture Farms return's path 11 lost it so after
+        // the Slig was got, its plan out kept from before, and was not gone back for.)
+        if (mWayOutPlanned != mAbe.mLevel * 1000 + mAbe.mPath)
+        {
+            mWayOutPlanned = -1;
+        }
         // Into a path again with nothing changed since he last came into it, a sixth time and with no death between (a
         // death puts him back and he comes in again as he did): back and forth between paths is all there is, and that is
         // the end, not more of it till the time runs out. Paramonia's path 2 with the beast at the honey and no plan: back
@@ -10149,6 +10214,24 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     // Nothing left to switch, and the way out of the level this path has is not to be had: the level
     // goes on through its other paths (Feeco's lobby, whose own way out is behind gates that the ends
     // of two other paths open)
+    // (AO, saving them: but shut on a visit that had planned it, by what was done here since: back to the visit's first save
+    // instead, ShutGoesBack. The Rupture Farms return's path 11 on seed 3: the Slig taken over to pull the kennel levers of 114
+    // and 113 was got by a Slog of 114's, and with both levers pulled and the Slogs loose there was no way to the level's end;
+    // on through path 14, whose only other ways were shut, it was STUCK there for good, aosa/bn3.)
+    const s32 shutKey = mAbe.mLevel * 1000 + mAbe.mPath;
+    std::vector<s32> saveKeys;
+    for (const Saved& s : mCheckpoints)
+    {
+        saveKeys.push_back(s.mPathKey);
+    }
+    if (!best.mFound && !errandOpen && mAuto && mStuckRewinds[shutKey] < 12 &&
+        ShutGoesBack(mIsAe, SavesMudokons(), mLevel, mAbe.mPath, mWayOutPlanned == shutKey, saveKeys, shutKey, mShutRewinds[shutKey]))
+    {
+        mShutRewinds[shutKey]++;
+        Log("the way out of the level from this path, planned on coming in, is shut now: back to before this visit");
+        Stuck("level shut: the way out of the level from path " + std::to_string(mAbe.mPath) + " shut on this visit");
+        return 0;
+    }
     if (!best.mFound && !errandOpen && mLevel.Shut(mAbe.mPath))
     {
         Log("the way out of the level from this path is shut: on through the level's other paths (" + std::to_string(mLevel.Distance(mAbe.mPath)) + " away)");
@@ -11337,6 +11420,28 @@ s32 Bot::StuckBackAt(bool ae, bool saves, const std::string& why)
     return !ae && saves && why.rfind("no_plan", 0) == 0 ? 1 : 3;
 }
 
+// (Bot.hpp)
+bool Bot::ShutGoesBack(bool ae, bool saves, const LevelGraph& level, s32 path, bool planned, const std::vector<s32>& saveKeys, s32 key, s32 shutRewinds)
+{
+    if (ae || !saves || !planned || shutRewinds >= 2 || level.Distance(path) != 0)
+    {
+        return false;
+    }
+    LevelGraph probe = level;
+    if (!probe.Shut(path))
+    {
+        return false;
+    }
+    // (a save of this visit, and one before it: the one gone back to, made before he came in. None is made in a path till he
+    // stands, and the Rupture Farms return's path 11 was walked into straight to the take-over: its first save was after it.)
+    std::size_t here = 0;
+    for (std::size_t i = saveKeys.size(); i > 0 && saveKeys[i - 1] == key; i--)
+    {
+        here++;
+    }
+    return here >= 1 && here < saveKeys.size();
+}
+
 void Bot::RewindStuck(BaseMap& map)
 {
     const std::string why = mStuckRewind;
@@ -11360,6 +11465,36 @@ void Bot::RewindStuck(BaseMap& map)
         (mStuckRewinds[key] >= 2 || mCheckpoints.size() < 2 || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key) &&
         GiveUpTrip(map, "stuck: " + why))
     {
+        return;
+    }
+    // (AO, saving them: the way out of the level shut on this visit, ShutGoesBack: back to the last save before he came in, and
+    // into the path again from there)
+    if (!mIsAe && SavesMudokons() && why.rfind("level shut", 0) == 0)
+    {
+        while (mCheckpoints.size() >= 2 && mCheckpoints.back().mPathKey == key)
+        {
+            mCheckpoints.pop_back();
+        }
+        if (mCheckpoints.back().mPathKey == key)
+        {
+            StuckNow(why);
+            return;
+        }
+        Saved& before = mCheckpoints.back();
+        Log("stuck (" + why.substr(0, 60) + "): back to the last save before this visit, f=" + std::to_string(before.mCheckpoint.mFrame) + ", " +
+            std::to_string(mStuckRewinds[key]) + " of 12");
+        PutMemoryBack(before);
+        PutStuckCountsBack(before);
+        mFailedActions.clear();
+        mNoPlanWaits.erase({mAbe.mLevel, mAbe.mPath});
+        mDeathCells.clear();
+        if (mKnow)
+        {
+            mKnow->mBannedEdges.clear();
+        }
+        KeepDeadly();
+        RewindTo(map, before);
+        mHold = 11 * mStuckRewinds[key];
         return;
     }
     if (mCheckpoints.size() < 2 || mCheckpoints.back().mPathKey != key || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key)

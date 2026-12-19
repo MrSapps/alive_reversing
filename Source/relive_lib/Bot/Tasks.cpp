@@ -12129,6 +12129,14 @@ bool GoToTask::DovesGone(const World& world, const NavGraph& nav, const NavFeatu
     return true;
 }
 
+// (AO: Task.hpp)
+s32 GoToTask::PortalHopX(const NavGraph& nav, s32 px, s32 side, s32 y, bool half)
+{
+    const s32 cell = NavGraph::GridStep(half);
+    const s32 n = nav.NodeAt(px + side * 2 * cell, y, half, 12);
+    return n >= 0 && std::abs(nav.Nodes()[n].mX - (px + side * 2 * cell)) <= cell / 2 ? nav.Nodes()[n].mX : -1;
+}
+
 TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way& way)
 {
     const AbeState& abe = way.mAbe;
@@ -12181,7 +12189,11 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
     // (sent there twice and here again, in a cell the way into it begins in: the cell two off has no such
     // way just now. From here then. Necrum's path 3 in the run from the Mines: to and fro between 2387 and
     // 2412 before the open portal at 2462 for seventy thousand frames.)
-    if (std::abs(abe.mX - px) > 2 * cell + cell / 2 && (mPortalBacks < 2 || std::abs(abe.mX - px) > 3 * cell + cell / 2))
+    // (AO: no cell two off, a hole there: hopped into from three off, where the way into it begins (NavGraph), the hop going over
+    // the hole. PortalHopX.)
+    const s32 hopX = bot.IsAe() ? px + side * 2 * cell : PortalHopX(nav, px, side, abe.mY, nav.Nodes()[cur].mHalf);
+    const bool overHole = hopX < 0 && std::abs(abe.mX - px) <= 3 * cell + cell / 5;
+    if (!overHole && std::abs(abe.mX - px) > 2 * cell + cell / 2 && (mPortalBacks < 2 || std::abs(abe.mX - px) > 3 * cell + cell / 2))
     {
         // (sent nearer over and over: the way takes him off again each time (it goes into the portal from a cell
         // further off). Given up on, to be planned again, not to and fro for good. Mudanchee vault's path 8 after a
@@ -12191,7 +12203,7 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
             return TaskStep::Failed("to and fro before the open bird portal");
         }
         mSteps--;
-        return TaskStep::Do(Prim::MoveTo(px + side * 2 * cell, Gait::eWalk));
+        return TaskStep::Do(Prim::MoveTo(hopX >= 0 ? hopX : px + side * 3 * cell, Gait::eWalk));
     }
     if (abe.mFacingLeft != first.mLeft)
     {
@@ -18776,42 +18788,6 @@ s32 GrenadeSligTask::SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 fram
     return beatMin + (at <= length ? at : 2 * length - at);
 }
 
-// AO, a grenade thrown at a Slig from off its screen (Domain::GrenadeShot::mOffScreen): the walk in onto that screen from
-// where he stands, or from a cell or two along his floor towards it (the throw is from the next screen's last two cells:
-// from the one before last there is no edge across from where he is). -1: none.
-// (or, thrown from the screen over the Slig's, the way off the end of his floor down onto it, so long as he does not come
-// down in the blast where it goes off: landX, on the Slig's floor)
-static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half, s32 landX = -1)
-{
-    if (cur < 0)
-    {
-        return -1;
-    }
-    const NavNode& at = nav.Nodes()[cur];
-    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
-    s32 best = -1;
-    for (std::size_t i = 0; i < nav.Edges().size(); i++)
-    {
-        const NavEdge& e = nav.Edges()[i];
-        const NavNode& from = nav.Nodes()[e.mFrom];
-        const NavNode& to = nav.Nodes()[e.mTo];
-        const bool down = e.mKind == EdgeKind::eFall && to.mY > from.mY && (landX < 0 || std::abs(to.mX - landX) * (half ? 2 : 1) > ThrowArc::kGrenadeKillX);
-        if ((e.mKind != EdgeKind::eWalk && !down) || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
-            std::abs(from.mY - at.mY) > 5 || std::abs(from.mX - at.mX) > 2 * NavGraph::GridStep(half))
-        {
-            continue;
-        }
-        // (a walk in before a way down)
-        const bool walkBest = best >= 0 && nav.Edges()[static_cast<std::size_t>(best)].mKind == EdgeKind::eWalk;
-        if (best < 0 || (walkBest == (e.mKind == EdgeKind::eWalk) && std::abs(from.mX - at.mX) < std::abs(nav.Nodes()[nav.Edges()[static_cast<std::size_t>(best)].mFrom].mX - at.mX)) ||
-            (!walkBest && e.mKind == EdgeKind::eWalk))
-        {
-            best = static_cast<s32>(i);
-        }
-    }
-    return best;
-}
-
 TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -18895,7 +18871,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             // (straight on over the edge to the cell in, not to the last cell first: that one, by the screen's edge, he can't
             // stand in, and a move to it from the one before is taken as done there (Pilot's StepMoveTo); stood still, the
             // grenade went off on a screen with no Slig loaded)
-            const s32 way = WayOntoScreen(nav, cur, sligCam, slig->mHalf, mLandX);
+            const s32 way = Domain::WayOntoScreen(nav, cur, sligCam, slig->mHalf, mLandX);
             const s32 in = way >= 0 ? nav.Edges()[static_cast<std::size_t>(way)].mTo : -1;
             if (in < 0 || ++mLost > 200)
             {
@@ -19134,7 +19110,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (AO, from off its screen: not thrown with no way in after it from here, which wastes it; grenades are few, a boom
     // machine giving only to one with none)
-    if (!nav.Input().mIsAe && shot->mOffScreen && WayOntoScreen(nav, cur, nav.CameraOf(slig->CentreX(), slig->mY2 - 5), slig->mHalf, shot->mLandX) < 0)
+    if (!nav.Input().mIsAe && shot->mOffScreen && Domain::WayOntoScreen(nav, cur, nav.CameraOf(slig->CentreX(), slig->mY2 - 5), slig->mHalf, shot->mLandX) < 0)
     {
         bot.Log("no way in onto the screen of Slig#" + std::to_string(mSlig) + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": not thrown");
         return TaskStep::Failed("no way in onto its screen from here");

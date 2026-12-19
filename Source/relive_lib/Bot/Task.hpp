@@ -1650,6 +1650,11 @@ public:
     // (AO, saving them) The bird portal's doves are gone: Abe is on its screen and it is neither open nor waiting nor opening there
     // (World::mAoPortalsIdle), so BirdPortal::IdlePortal_1 scared them off and it is dead until its screen is come back to
     static bool DovesGone(const World& world, const NavGraph& nav, const NavFeature& portal, const AbeState& abe);
+    // The cell two off an open bird portal (px its middle, side the side it is entered from) he is sent to before he hops into it,
+    // -1 where there is none (a hole): hopped into from three off then, over the hole. The Rupture Farms return's path 15, the portal
+    // of 7471 at the end of the floor of 7408..7508, the hole of 7533 before the floor of 7558 he chants from: sent to 7533, he
+    // turned back over the hole for good.
+    static s32 PortalHopX(const NavGraph& nav, s32 px, s32 side, s32 y, bool half);
     // (AE) A fall off the end of a floor (full size) that is made at a run, over the well under it: a well between the end
     // and where it comes down, and a fall short enough to be lived through without the well (one longer kills him once the
     // run has carried him past it: the Barracks' path 7, off 887,720 down to 962,980, 260)

@@ -3784,7 +3784,13 @@ void NavGraph::Build(const NavInput& input)
             // doves fly off and it is gone, so it is chanted open from back there and then walked up to)
             // (in cells: a portal's middle is not always a cell's)
             const s32 cellsBefore = before >= 0 ? (before + step / 2) / step : -1;
-            if (cellsBefore < 2 || cellsBefore > 5)
+            // (AO: and from the cells nearer it, where the floor has no cell two off (a hole): he hops over the hole from three
+            // off onto them, and from there into it once it is open. The Rupture Farms return's path 15, the portal of 7471 at the
+            // end of the floor of 7408..7508, the hole of 7533: the hop over it was taken for the hop into the portal that went
+            // wrong, and he hopped back over it, to and fro for good.)
+            const s32 twoOff = NodeAt(portal.mDir == 0 ? px - 2 * step : px + 2 * step, n.mY, n.mHalf, 12);
+            const bool holeTwoOff = !mInput.mIsAe && cellsBefore >= 0 && cellsBefore < 2 && (twoOff < 0 || mNodes[twoOff].mLine != n.mLine);
+            if ((cellsBefore < 2 && !holeTwoOff) || cellsBefore > 5)
             {
                 continue;
             }

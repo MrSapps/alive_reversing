@@ -636,6 +636,23 @@ struct Domain final
     // wakes it (LiftPoint: a noise as it stops; Slig::Brain_Sleeping)
     static bool LiftStopWakes(const NavInput& in, const Entity& slig);
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
+    // AO: a Slig spawner (world.mEntities[i]) whose Slig is out: its switch is on, and it is not gone (its Slig not dead). The
+    // spawner never sets it back, so its Slig is made again each time he comes onto its screen, a Slig like any other there,
+    // dropped from where the map has the spawner onto the floor under it (SpawnerFloorY). The Rupture Farms return's path 15:
+    // the four spawners of switch 60 by #18022 and #18023, "Four other Sligs fall from the sky and kill you. Now drop down and
+    // stand about in the middle of the ledge and start throwing grenades down the hole until the remaining Sligs are dead".
+    static bool SpawnerOut(const NavInput& in, const World& world, std::size_t i);
+    // The floor a spawner's Slig drops onto: the first under where it is made, on that screen (-1: none)
+    static s32 SpawnerFloorY(const NavInput& in, const Entity& spawner);
+    // AO: the spawners whose Slig is out (SpawnerOut), awake and not seen (as from the screen over it), on the floor of the cell
+    // at, on its screen: a chant from there for a Mudokon wants them dead first, as each is made as he comes down onto its screen
+    // and shoots along that floor. The Rupture Farms return's path 15: the one left of the four of 60 shot him at 5621,1174 each
+    // time he dropped in to chant for #18022 from 5635,1175.
+    static std::vector<u32> SpawnedSligsLevel(const NavGraph& nav, const World& world, const NavNode& at);
+    // AO, a grenade thrown at a Slig from off its screen (GrenadeShot::mOffScreen): the edge he goes in after it by from the cell
+    // cur (a walk in from it or a cell or two along, or a fall from the screen over it that does not come down in the blast at
+    // landX), -1: none (GrenadeSligTask)
+    static s32 WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half, s32 landX = -1);
     // A grenade thrown at target from shot gets a Mudokon still to be saved (half: the scale): one in its blast, the box the
     // game's AirExplosion deals its last damage over (60 either side, 60 up and 30 down at full scale, and AO's widening of
     // it by a screen's edge)
