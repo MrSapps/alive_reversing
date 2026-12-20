@@ -19614,6 +19614,194 @@ TEST(BotAoSaves, APairIsNotTakenOverFromACellLevelWithTheOneThatShoots)
     EXPECT_GE(at400(TakeOverCellYs(true, true)), 1);
 }
 
+// AO save_all, the Rupture Farms return's path 16: the second of a pair, taken over once it has shot the first, is walked on
+// along its floor onto the next screen to shoot the Slig there (and on its way any other level with it): "Possess the second
+// Slig and go left killing all Sligs you encounter". Without, he walked past Slig#1005 himself, some 20 deaths a seed, and gave
+// up on Mudokons #1003 and #4005 beyond it.
+static const Goap::Action* PairShootsOn(const Domain& d, const std::string& target)
+{
+    for (const Goap::Action& act : d.mActions)
+    {
+        if (act.mName.rfind("Take over Slig#2000 for Slig#2001 to shoot, then that one, from ", 0) == 0 && act.mName.find(" and shoot Slig#" + target) != std::string::npos)
+        {
+            return &act;
+        }
+    }
+    return nullptr;
+}
+
+static Domain PairOnScreens(bool saves, bool shootsPossessed, bool gap)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = saves;
+    in.mSligsPullLevers = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    // one floor over three screens (the first at 240..615, the second at 1264..1639, the third at 2288..2663), and the ledge he
+    // chants from over the third
+    if (gap)
+    {
+        // (the gap on the second screen, from 1450 to past its edge: between the screens nothing is seen, and the walk over
+        // the edge was there with the floor broken off-screen)
+        in.mLines.push_back(Line(240, 314, 1450, 314, 0));
+        in.mLines.push_back(Line(1650, 314, 2663, 314, 0));
+    }
+    else
+    {
+        in.mLines.push_back(Line(240, 314, 2663, 314, 0));
+    }
+    in.mLines.push_back(Line(2463, 213, 2663, 213, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity a = MakeEntity(EntityKind::eSlig, 2000, 2402, 292, 2426, 316);
+    a.mBeatMin = 2304;
+    a.mBeatMax = 2600;
+    world.mEntities.push_back(a);
+    Entity b = MakeEntity(EntityKind::eSlig, 2001, 2426, 292, 2450, 316);
+    b.mBeatMin = 2304;
+    b.mBeatMax = 2600;
+    world.mEntities.push_back(b);
+    Entity c = MakeEntity(EntityKind::eSlig, 1005, 1434, 295, 1458, 319);
+    c.mBeatMin = 1300;
+    c.mBeatMax = 1600;
+    c.mInputs[Domain::kSligShootsPossessed] = shootsPossessed ? 1 : 0;
+    world.mEntities.push_back(c);
+    Entity e = MakeEntity(EntityKind::eSlig, 4004, 452, 291, 476, 315);
+    e.mBeatMin = 300;
+    e.mBeatMax = 600;
+    world.mEntities.push_back(e);
+    const s32 abe = g.NodeAt(2538, 213, false);
+    EXPECT_GE(abe, 0);
+    return Domain::Build(g, world, abe, nullptr, false, saves);
+}
+
+TEST(BotAoSaves, TheSecondOfAPairIsWalkedOnToShootTheSligsOfTheNextScreens)
+{
+    const Domain d = PairOnScreens(true, false, false);
+    const Goap::Action* next = PairShootsOn(d, "1005");
+    ASSERT_NE(next, nullptr);
+    const auto gives = [](const Goap::Action& act, u32 id)
+    {
+        return std::find(act.mEffects.begin(), act.mEffects.end(), Goap::Fact{Key::Mud(id), 2}) != act.mEffects.end();
+    };
+    EXPECT_TRUE(gives(*next, 2000));
+    EXPECT_TRUE(gives(*next, 2001));
+    EXPECT_TRUE(gives(*next, 1005));
+    EXPECT_FALSE(gives(*next, 4004));
+    // (the one two screens on: the one on the way there is shot too)
+    const Goap::Action* far = PairShootsOn(d, "4004");
+    ASSERT_NE(far, nullptr);
+    EXPECT_TRUE(gives(*far, 1005));
+    EXPECT_TRUE(gives(*far, 4004));
+    // (not past one on the way that fires at a Slig taken over, nor over a gap in the floor, nor without Mudokons to save)
+    EXPECT_EQ(PairShootsOn(PairOnScreens(true, true, false), "4004"), nullptr);
+    EXPECT_EQ(PairShootsOn(PairOnScreens(true, false, true), "1005"), nullptr);
+    EXPECT_EQ(PairShootsOn(PairOnScreens(false, false, false), "1005"), nullptr);
+}
+
+// AO, the Rupture Farms return's path 16: the spawner of 3276,213 whose Slig starts out after him, its switch (172) on. Back
+// from the west along 213 to the lever of 3387, its Slig was made behind him as he came onto the screen and shot him at
+// 3475, 76 times. Not onto that floor of its screen along it from another screen until the Slig is dead or the switch is
+// off. Only from its side of the screen (it is made behind him), and the floor under it is left be.
+static Domain ChaseSpawnerScreens(bool isAe, bool switchOn, bool shrykull, s32* abe, s32* lever, s32* below, s32* belowOn, s32 spawnerX = 3276, bool shrykullRescue = false)
+{
+    NavInput in;
+    in.mIsAe = isAe;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    // (213 over the two screens 2288..2663 and 3312..3687, to the ledge's end at 3462; 314 under it all the way)
+    in.mLines.push_back(Line(2400, 213, 3462, 213, 0));
+    in.mLines.push_back(Line(2288, 314, 3687, 314, 0));
+    World world;
+    Entity spawner = MakeEntity(EntityKind::eSlig, 3005, spawnerX - 12, 190, spawnerX + 12, 213);
+    spawner.mSwitch = 172;
+    spawner.mInputs[0] = 1;
+    world.mEntities.push_back(spawner);
+    if (shrykullRescue)
+    {
+        // (a Mudokon whose rescue sets its switch, in a path with a Shrykull portal)
+        Entity portal = MakeEntity(EntityKind::eBirdPortal, 3010, 600, 290, 624, 314);
+        portal.mShrykullCount = 2;
+        world.mEntities.push_back(portal);
+        Entity mud = MakeEntity(EntityKind::eMudokon, 3011, 500, 290, 524, 314);
+        mud.mSwitch = 172;
+        world.mEntities.push_back(mud);
+    }
+    world.mSwitches[172] = switchOn ? 1 : 0;
+    world.mShrykull = shrykull;
+    GameView::MarkChaseSpawnEntries(in, world);
+    NavGraph g;
+    g.Build(in);
+    *abe = g.NodeAt(2538, 213, false);
+    *lever = g.NodeAt(3387, 213, false);
+    *below = g.NodeAt(2538, 314, false);
+    *belowOn = g.NodeAt(3387, 314, false);
+    EXPECT_GE(*abe, 0);
+    EXPECT_GE(*lever, 0);
+    EXPECT_GE(*below, 0);
+    EXPECT_GE(*belowOn, 0);
+    return Domain::Build(g, world, *abe, nullptr, false, true);
+}
+
+TEST(BotAoSaves, NotOntoAChaseSpawnersFloorFromAnotherScreenWhileItsSwitchIsOn)
+{
+    s32 abe = -1;
+    s32 lever = -1;
+    s32 below = -1;
+    s32 belowOn = -1;
+    const Goap::Fact clear{Key::Switch(World::ChaseSpawnSwitch(3005)), 1};
+    const auto waits = [&clear](const Domain& d)
+    {
+        for (const Goap::Action& act : d.mActions)
+        {
+            if (std::find(act.mPre.begin(), act.mPre.end(), clear) != act.mPre.end())
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    {
+        const Domain d = ChaseSpawnerScreens(false, true, false, &abe, &lever, &below, &belowOn);
+        EXPECT_NE(d.mRegions[abe], d.mRegions[lever]);
+        EXPECT_TRUE(waits(d));
+        EXPECT_FALSE(d.mStart.Has(clear));
+        // (the floor under it is no matter)
+        EXPECT_EQ(d.mRegions[below], d.mRegions[belowOn]);
+    }
+    {
+        // (its switch off: the way is free)
+        const Domain d = ChaseSpawnerScreens(false, false, false, &abe, &lever, &below, &belowOn);
+        EXPECT_TRUE(d.mStart.Has(clear));
+        // (and no region apart: nothing in a plan turns it back, and a crossing given up early would keep it shut)
+        EXPECT_EQ(d.mRegions[abe], d.mRegions[lever]);
+    }
+    {
+        // (nor with the Shrykull's power in hand: they are zapped as they come)
+        const Domain d = ChaseSpawnerScreens(false, true, true, &abe, &lever, &below, &belowOn);
+        EXPECT_TRUE(d.mStart.Has(clear));
+        EXPECT_EQ(d.mRegions[abe], d.mRegions[lever]);
+    }
+    {
+        // (nor when the rescues for a Shrykull portal set it off: they come with the power, its birds still in the air)
+        const Domain d = ChaseSpawnerScreens(false, true, false, &abe, &lever, &below, &belowOn, 3276, true);
+        EXPECT_TRUE(d.mStart.Has(clear));
+    }
+    {
+        // (one on the far side of the screen is in front of him as he comes in: that way is left be)
+        const Domain d = ChaseSpawnerScreens(false, true, false, &abe, &lever, &below, &belowOn, 3650);
+        EXPECT_EQ(d.mRegions[abe], d.mRegions[lever]);
+    }
+    {
+        // (AE's are left be)
+        const Domain d = ChaseSpawnerScreens(true, true, false, &abe, &lever, &below, &belowOn);
+        EXPECT_EQ(d.mRegions[abe], d.mRegions[lever]);
+    }
+}
+
 // AO save_all, RuptureFarms' path 15: what failed four times from one spot is not gone back to from another floor, nor
 // under the name of the next cell, until something in the world changes
 TEST(BotAoSaves, WhatFailsFourTimesFromOneSpotIsLeftUntilSomethingChanges)
@@ -20486,6 +20674,142 @@ TEST(BotAoSaves, ALeverAndItsSelfClosingTrapDoorAreOneStepInAo)
     EXPECT_EQ(plain, 0);
     CountTimedDoor(false, false, &joined, &plain);
     EXPECT_EQ(joined, 0);
+}
+
+// AO save_all, the Rupture Farms return's path 16: the zone of 172 at 3551..3645,313 lets out the chaser of 3276,213, which
+// runs off its ledge onto the trap door of 3537 and falls through with him when the lever of 3387 opens it, and shoots him
+// below. The guide: "possess the Slig who just ran in. Explode him then pull the lever to go down." The lever and through at
+// once wants it dead, and the zone's walk takes it over as it comes and bursts it.
+struct ChaserDoorResult
+{
+    bool throughWantsDead = false;
+    bool through = false;
+    const Goap::Action* burst = nullptr;
+    StepKind burstKind = StepKind::eCross;
+    u32 burstEntity = 0;
+    bool chantOnLedge = false;
+    bool ledgeApart = false;
+    bool guardOpen = false;
+    std::string names;
+};
+
+static ChaserDoorResult ChaserOverTrapDoor(bool isAe, bool switchOn, bool ledge = true)
+{
+    NavInput in;
+    in.mIsAe = isAe;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    if (ledge)
+    {
+        in.mLines.push_back(Line(3312, 214, 3462, 214, 0));
+    }
+    in.mLines.push_back(Line(3312, 314, 3512, 314, 0));
+    in.mLines.push_back(Line(3562, 314, 3687, 314, 0));
+    in.mLines.push_back(Line(3462, 695, 3687, 695, 0));
+    // (the hoist up onto the ledge at its end, 3462)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 3452, 215, 3475, 322);
+    hoist.mDir = 0;
+    if (ledge)
+    {
+        in.mFeatures.push_back(hoist);
+    }
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 3525, 314, 3549, 334);
+    trap.mSwitch = 161;
+    trap.mStartClosed = true;
+    trap.mB = 20;
+    in.mFeatures.push_back(trap);
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 3551, 280, 3645, 320);
+    zone.mSwitch = 172;
+    in.mFeatures.push_back(zone);
+    static relive::Path_TLV none;
+    static relive::Path_Slig spawnerTlv;
+    spawnerTlv.mTlvType = ReliveTypes::eSligSpawner;
+    World world;
+    // (a lever's box is two cells wide: it is pulled from the cell beside it, Domain::UseNode)
+    Entity lever = MakeEntity(EntityKind::eLever, 3003, 3362, 192, 3412, 214);
+    lever.mSwitch = 161;
+    world.mEntities.push_back(lever);
+    world.mTlvs.push_back(&none);
+    Entity spawner = MakeEntity(EntityKind::eSlig, 3005, 3264, 190, 3288, 213);
+    spawner.mSwitch = 172;
+    spawner.mInputs[0] = 1;
+    world.mEntities.push_back(spawner);
+    world.mTlvs.push_back(&spawnerTlv);
+    world.mSwitches[172] = switchOn ? 1 : 0;
+    GameView::MarkChaseSpawnEntries(in, world);
+    NavGraph g;
+    g.Build(in);
+    const s32 abe = g.NodeAt(3687, 314, false);
+    const s32 onLedge = g.NodeAt(3412, 214, false);
+    EXPECT_GE(abe, 0);
+    EXPECT_TRUE(onLedge >= 0 || !ledge);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    ChaserDoorResult r;
+    r.ledgeApart = onLedge >= 0 && d.mRegions[abe] != d.mRegions[onLedge];
+    r.guardOpen = d.mStart.Has({Key::Switch(World::ChaseZoneSwitch(3005)), 1});
+    static std::vector<Goap::Action> keep;
+    keep = d.mActions;
+    for (const Goap::Action& a : keep)
+    {
+        r.names += a.mName + "\n";
+        if (a.mName.find(" and at once Cross fall") != std::string::npos && d.mSteps[a.mTag].mKind == StepKind::eTimedDoor)
+        {
+            r.through = true;
+            r.throughWantsDead = r.throughWantsDead || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(3005), 2}) != a.mPre.end();
+        }
+        if (a.mName.find("take over Slig#3005 it lets out and burst it") != std::string::npos)
+        {
+            r.burst = &a;
+            r.burstKind = d.mSteps[a.mTag].mKind;
+            r.burstEntity = d.mSteps[a.mTag].mEntity;
+            // (chanted at from the ledge of 214 it ran off, not from his floor of 314 that it comes to)
+            const s32 chant = d.mSteps[a.mTag].mLure - 1;
+            r.chantOnLedge = chant >= 0 && g.Nodes()[chant].mY < 250 && std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kRegion, d.mRegions[chant] + 1}) != a.mEffects.end();
+        }
+    }
+    return r;
+}
+
+TEST(BotAoSaves, AZonesChaserOverALeversTrapDoorIsTakenOverAndBurstBeforeTheLever)
+{
+    const ChaserDoorResult r = ChaserOverTrapDoor(false, false);
+    ASSERT_TRUE(r.through) << r.names;
+    EXPECT_TRUE(r.throughWantsDead) << r.names;
+    ASSERT_NE(r.burst, nullptr) << r.names;
+    EXPECT_EQ(r.burstKind, StepKind::eZone);
+    EXPECT_EQ(r.burstEntity, 3005u);
+    EXPECT_TRUE(r.chantOnLedge);
+    // (past the zone, on the spawner's side, only with it dead: walked past alive, it was let out onto him and he went on west)
+    EXPECT_TRUE(r.ledgeApart);
+    EXPECT_NE(std::find(r.burst->mEffects.begin(), r.burst->mEffects.end(), Goap::Fact{Key::Switch(World::ChaseZoneSwitch(3005)), 1}), r.burst->mEffects.end());
+    EXPECT_NE(std::find(r.burst->mEffects.begin(), r.burst->mEffects.end(), Goap::Fact{Key::Switch(World::ChaseSpawnSwitch(3005)), 1}), r.burst->mEffects.end());
+    EXPECT_NE(std::find(r.burst->mPre.begin(), r.burst->mPre.end(), Goap::Fact{Key::Switch(172), 0}), r.burst->mPre.end());
+    // (its switch on already: the zone lets nothing out, as before)
+    const ChaserDoorResult on = ChaserOverTrapDoor(false, true);
+    EXPECT_FALSE(on.throughWantsDead);
+    EXPECT_FALSE(on.ledgeApart);
+    EXPECT_EQ(on.burst, nullptr);
+    // (AE's are left be)
+    // (the ledge is apart in AE all the same, by the trap door's floor: no matter here)
+    const ChaserDoorResult ae = ChaserOverTrapDoor(true, false);
+    EXPECT_FALSE(ae.throughWantsDead);
+    EXPECT_EQ(ae.burst, nullptr);
+}
+
+// AO save_all, the Board Room's path 6: the zone of switch 66 under the chase spawners of 1196 and 1245 on 234, with nothing that
+// takes their Slig over as it comes. The zone's guard is the other half of that take-over; with none, it shut the floor past
+// the zone for good, the only way to the end with it, and he went back and forth between paths 6 and 11 till he was stuck.
+TEST(BotAoSaves, AChaseZonesGuardWithNothingThatDealsWithItsSligIsLeftOpen)
+{
+    // (no ledge for it to come out onto and be taken over from: nothing deals with it)
+    const ChaserDoorResult none = ChaserOverTrapDoor(false, false, false);
+    EXPECT_EQ(none.burst, nullptr) << none.names;
+    EXPECT_TRUE(none.guardOpen);
+    // (with the take-over there, the guard waits for it)
+    const ChaserDoorResult with = ChaserOverTrapDoor(false, false);
+    ASSERT_NE(with.burst, nullptr) << with.names;
+    EXPECT_FALSE(with.guardOpen);
 }
 
 TEST(BotFlierSpawner, ASpawnerOffAfterALossIsWaitedForAsLongWithNoFlyingSligAboutAsWithAnother)
@@ -26816,3 +27140,114 @@ TEST(BotAoSaves, ABirdPortalUnderAClawIsChantedOpenBeforeTheGrenades)
     ga.Build(ae);
     EXPECT_FALSE(GoToTask::ClawScattersThrowables(world, ga, abe));
 }
+
+// AO, saving them, the Rupture Farms return's path 16 under the trap door of 3537: Slig#9018 walks 3547..3651 of the ledge of
+// 695, Slig#9010 walks 3351..3549 of the floor of 795 under it. While he chants, a Slig awake on his floor and screen shoots him
+// (Domain::ChantLevelSligs: a shadow is no cover then), so neither is taken over from the other's floor with the other alive.
+// Some 760 deaths in four full runs. Here: Slig#2000 on the floor of 314, taken over from the ledge of 213 over it, with
+// Slig#2002 awake on a ledge at that level across a gap.
+static Domain LevelSligOnLedge(bool ledgeSligDead)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mSligsPullLevers = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(2288, 314, 2663, 314, 0));
+    // (his ledge, and across a gap at its level another, Slig#2002's, which it can't come over from)
+    in.mLines.push_back(Line(2463, 213, 2563, 213, 0));
+    in.mLines.push_back(Line(2613, 213, 2663, 213, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity a = MakeEntity(EntityKind::eSlig, 2000, 2402, 292, 2426, 316);
+    a.mBeatMin = 2304;
+    a.mBeatMax = 2600;
+    world.mEntities.push_back(a);
+    Entity c = MakeEntity(EntityKind::eSlig, 2002, 2626, 189, 2650, 213);
+    c.mBeatMin = 2613;
+    c.mBeatMax = 2663;
+    c.mGone = ledgeSligDead;
+    world.mEntities.push_back(c);
+    const s32 abe = g.NodeAt(2538, 213, false);
+    EXPECT_GE(abe, 0);
+    return Domain::Build(g, world, abe, nullptr, false, true);
+}
+
+TEST(BotAoSaves, NoTakeOverIsChantedLevelWithAnotherSligAwakeOnItsScreen)
+{
+    const auto count = [](const Domain& d, bool wantDead, std::string* names)
+    {
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            *names += a.mName + "\n";
+            if (a.mName.rfind("Take over Slig#2000", 0) == 0 && a.mName.find(",213") != std::string::npos)
+            {
+                n++;
+                EXPECT_EQ(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(2002), 2}) != a.mPre.end(), wantDead) << a.mName;
+            }
+        }
+        return n;
+    };
+    // (with it awake: none that does not want it dead first, if any at all)
+    std::string names;
+    count(LevelSligOnLedge(false), true, &names);
+    // (with it dead, as it is)
+    names.clear();
+    EXPECT_GT(count(LevelSligOnLedge(true), false, &names), 0) << names;
+}
+
+// AO, saving them: the take-over's deaths are counted by the Slig and the cell chanted from (Bot::TakeOverKey), not by its
+// name: the pair's take-over and its walks on to shoot the Sligs of the next screens are one take-over.
+TEST(BotAoSaves, ATakeOversDeathsCountForAllItsNames)
+{
+    const Domain d = PairOnScreens(true, false, false);
+    std::set<u64> keys;
+    s32 named = 0;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.rfind("Take over Slig#2000 for Slig#2001 to shoot, then that one, from ", 0) == 0)
+        {
+            named++;
+            keys.insert(::Bot::Bot::TakeOverKey(d, a));
+        }
+        if (a.mName.rfind("Cross ", 0) == 0)
+        {
+            EXPECT_EQ(::Bot::Bot::TakeOverKey(d, a), 0u);
+        }
+    }
+    EXPECT_GE(named, 2);
+    EXPECT_EQ(keys.size(), 1u);
+    EXPECT_EQ(keys.count(0u), 0u);
+}
+
+// AO, saving them, the Rupture Farms return's path 16: out of the shadow of 3458..3534 on the floor of 795 and along it to the
+// way down at 3637, with Slig#9010 walking 3351..3549 of that floor (a stand of 30 at each end, 30 before it shoots): only as it
+// walks away from all of 3537..3637 with time for it. Walked out whenever, he was shot there 24 to 79 times a seed.
+TEST(BotAoSaves, OutOfAShadowOnAWalkingSligsFloorOnlyAsItWalksAwayWithRoom)
+{
+    SligAt s;
+    s.mBeatMin = 3351;
+    s.mBeatMax = 3549;
+    s.mBeatPause = 30;
+    s.mSightDelay = 30;
+    const s32 need = 30 + 100 * 10 / 19;
+    // (walking away, past the stretch's near end: 179 to walk, 74 frames, and the stand and the wait)
+    s.mX = 3530;
+    s.mFacingLeft = true;
+    EXPECT_TRUE(GoToTask::BeatRoom(s, 3537, 3637, need));
+    // (nearly at the end it walks to: it turns too soon)
+    s.mX = 3380;
+    EXPECT_FALSE(GoToTask::BeatRoom(s, 3537, 3637, need));
+    // (facing the stretch)
+    s.mX = 3450;
+    s.mFacingLeft = false;
+    EXPECT_FALSE(GoToTask::BeatRoom(s, 3537, 3637, need));
+    // (on the stretch itself)
+    s.mX = 3545;
+    s.mFacingLeft = true;
+    EXPECT_FALSE(GoToTask::BeatRoom(s, 3537, 3637, need));
+}
+

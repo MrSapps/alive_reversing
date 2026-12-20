@@ -2388,6 +2388,8 @@ private:
     s32 mTeleWaits = 0;
     // Waits for a Slig that faces where a drop on his way lands to turn or go
     s32 mFacingWaits = 0;
+    // AO, saving them: waits in a shadow for a Slig walking its beat on that floor to be far enough off, BeatRoom
+    s32 mBeatWaits = 0;
     // AE, saving them, the Barracks: the way's first walk, its way (-1 left, 1 right) and the cell it set out from, and
     // how often it has turned back from another cell (a way that changes as he walks it, back and forth)
     s32 mFlipDir = 0;
@@ -2405,6 +2407,10 @@ private:
     s32 mWalkInWaits = 0;
     static bool FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge);
 public:
+    // AO, saving them: whether Slig s, awake on the floor of a shadow he is in, gives him `need` frames on x1..x2 of that floor
+    // (the walk along it out of the shadow to the way off it): it walks away from all of it, and its walk to the end of its beat
+    // that way, its stand there and its wait to shoot after its turn are as long. Facing any of it, it sees him there at once.
+    static bool BeatRoom(const SligAt& s, s32 x1, s32 x2, s32 need);
     // No flying mine got rid of by a Slig on the way (the way to where that is done from, ClearSligTask::IntoMine)
     void NoBombSlig()
     {

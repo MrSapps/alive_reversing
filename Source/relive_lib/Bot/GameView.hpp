@@ -134,6 +134,11 @@ public:
     // first Slig TLV whose box holds that point is taken (two Sligs' boxes that touch). Neither the camera's load nor a
     // bound makes it again, as both want its flags clear.
     static bool AoSligTlvSpent(bool created, bool destroyed, bool objectAbout);
+    // AO: a Slig spawner whose Slig starts out after him (Slig::Brain_StartChasing), its switch on: its Slig is made as he comes
+    // onto its screen, waits out of sight and runs at him on its floor, shooting. That floor of its screen is not come onto
+    // along it from another screen on its side until the Slig is dead or the switch is off (FeatureKind::eDanger, mA 4, its
+    // World::ChaseSpawnSwitch); down or up onto it from another floor of the screen, as he is there when it comes, is left be.
+    static void MarkChaseSpawnEntries(NavInput& in, const World& world);
 };
 
 } // namespace Bot

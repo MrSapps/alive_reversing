@@ -362,6 +362,14 @@ public:
     // (AO) The lift stops the plan's steps want their lifts kept at (a lift's Key::LiftAt wanted, a crossing onto a stop)
     static std::vector<s32> PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool isAe, bool saves);
     static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
+    // AO, saving them: a take-over by the chant (StepKind::eBurstSlig) by what it is, whatever else its name says it does after:
+    // the Slig chanted at and the cell chanted from (0: not one). Each such death counts for all the actions of that take-over,
+    // and after kTakeOverDeaths they are all given up in this path: the chant there is what kills him, not what comes after.
+    // (The Rupture Farms return's path 16: the take-overs of Slig#9010 from 3537,695 and #9018 from 3487,795 had six deaths
+    // under each of their names, "and shoot Slig#10002 and Slig#10016 with it", "and shoot Slig#10016 and Slig#10002", "for
+    // Slig#9018 to shoot, then that one", ..., some 760 deaths in four runs.)
+    static u64 TakeOverKey(const Domain& domain, const Goap::Action& action);
+    static constexpr s32 kTakeOverDeaths = 6;
     // (AO) The plan's walks along a floor lead to a walk into a zone that lets out a Slig to take over: the index into actions of
     // that step, which goes the walks itself, so that the zone set off on the way still has its Slig taken over; else -1
     static s32 ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph& nav);
@@ -1490,6 +1498,9 @@ private:
     bool mTaskOptional = false;
     // Deaths while at each action
     std::map<std::string, s32> mActionDeaths;
+    // AO, saving them: deaths by take-over (TakeOverKey), per path (level * 1000 + path), and the one the task is
+    std::map<std::pair<s32, u64>, s32> mTakeOverDeaths;
+    u64 mTaskTakeOver = 0;
     // (AE, every Mudokon to save: of those, the ones that were a Mudokon's, not Abe's; the rescues given up for those
     // alone, tried once more after the next Mudokon saved, as what killed it may be over by then; and those tried again.
     // The Mines' path 1: #6001's rescue given up for #33006 shot three times in the raid on its Slig, and never gone back

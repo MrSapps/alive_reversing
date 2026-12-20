@@ -1607,6 +1607,16 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                     return std::make_unique<SequenceTask>(action.mName, std::move(go),
                                                           std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::make_unique<AnywayTask>(std::move(second))));
                 }
+                // (AO, saving them: walked on to shoot a Slig of another screen, Domain's PairShootsOn: by whichever of them is his
+                // and lives, as with the Slog. Measured on the Rupture Farms return's path 16, the Sligs of 2414 and 2438: the
+                // chant took #2001, which shot #2000 where it stood; the second had nothing left to take.)
+                if (step.mTarget != 0)
+                {
+                    second->ShootFirst(step.mTarget);
+                    second->AllOfFloor(step.mAllOfFloor);
+                    return std::make_unique<SequenceTask>(action.mName, std::move(go),
+                                                          std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::make_unique<AnywayTask>(std::move(second))));
+                }
                 return std::make_unique<SequenceTask>(action.mName, std::move(go),
                                                       std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::move(second)));
             }
@@ -1982,17 +1992,33 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         {
             // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
             // Domain's SpawnedSligTakeOvers)
-            for (const Entity& spawner : !mIsAe && step.mTarget != 0 ? mWorld.mEntities : NoneOf<Entity>())
+            // (or, mEntity, the chaser it lets out onto his floor, taken over as it comes and burst: Domain's ChaserBurst)
+            for (const Entity& spawner : !mIsAe && (step.mTarget != 0 || step.mEntity != 0) ? mWorld.mEntities : NoneOf<Entity>())
             {
-                if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone)
+                if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone &&
+                    (step.mEntity == 0 || spawner.mId == step.mEntity))
                 {
                     Log("the zone of switch " + std::to_string(step.mOther) + " makes Slig#" + std::to_string(spawner.mId) + ": chanting at it as soon as it is out");
                     std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
                     take->Taking(spawner.mId);
-                    take->ShootFirst(step.mTarget);
+                    if (step.mTarget != 0)
+                    {
+                        take->ShootFirst(step.mTarget);
+                    }
                     for (const u32 next : step.mTargetsAfter)
                     {
                         take->ShootNext(next);
+                    }
+                    // (a chaser: chanted at from the cell of its screen it can't come back to, gone to at once, Domain's ChaserBurst)
+                    if (step.mLure > 0 && mKnow)
+                    {
+                        const s32 chant = step.mLure - 1;
+                        Log("it comes onto his floor: chanted at from " + std::to_string(mKnow->mNav.Nodes()[chant].mX) + "," + std::to_string(mKnow->mNav.Nodes()[chant].mY) +
+                            ", where it can't come back to");
+                        auto go = std::make_unique<GoToTask>(action.mName, [chant](s32 n) { return n == chant; });
+                        go->SetChased(true);
+                        auto then = std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
+                        return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(then));
                     }
                     return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(take));
                 }
@@ -4650,6 +4676,7 @@ bool Bot::Replan(BaseMap& map)
         }
     }
     mTaskAction = doing->mName;
+    mTaskTakeOver = !mIsAe && SavesMudokons() ? TakeOverKey(domain, *doing) : 0;
     mGoalStandFrames = 0;
     mSaveMissesAtTaskStart = mSaveMisses;
     mTaskBeganAt = static_cast<u32>(mAbe.mFrame);
@@ -8657,6 +8684,14 @@ void Bot::OnDeath(BaseMap& map)
     {
         mStockDeaths[mAbe.mLevel * 1000 + mAbe.mPath]++;
     }
+    if (mTask && mTaskTakeOver != 0 && !look)
+    {
+        const s32 deaths = ++mTakeOverDeaths[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskTakeOver}];
+        if (deaths == kTakeOverDeaths)
+        {
+            Log("giving up on the take-over of Slig#" + std::to_string(mTaskTakeOver >> 32) + " by any name (" + mTaskAction + "): " + std::to_string(deaths) + " deaths at it");
+        }
+    }
     if (mThrowPending && mAbe.mFrame - mThrowFrame > 300)
     {
         mThrowPending = false;
@@ -9584,6 +9619,13 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             timedOut = timedOut || (dead.first == mAbe.mLevel * 1000 + mAbe.mPath && TimedPullOf(a.mName, dead.second));
         }
         if (timedOut)
+        {
+            continue;
+        }
+        // (AO, saving them: a take-over that has killed him kTakeOverDeaths times, by any of its names)
+        const u64 takeOver = !mIsAe && SavesMudokons() ? TakeOverKey(domain, a) : 0;
+        const auto takeOverDeaths = takeOver != 0 ? mTakeOverDeaths.find({mAbe.mLevel * 1000 + mAbe.mPath, takeOver}) : mTakeOverDeaths.end();
+        if (takeOverDeaths != mTakeOverDeaths.end() && takeOverDeaths->second >= kTakeOverDeaths)
         {
             continue;
         }
@@ -12483,6 +12525,20 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
         return go;
     }
     return nullptr;
+}
+
+u64 Bot::TakeOverKey(const Domain& domain, const Goap::Action& action)
+{
+    if (action.mTag < 0 || action.mTag >= static_cast<s32>(domain.mSteps.size()))
+    {
+        return 0;
+    }
+    const DomainStep& step = domain.mSteps[static_cast<std::size_t>(action.mTag)];
+    if (step.mKind != StepKind::eBurstSlig || step.mEntity == 0 || step.mEdge < 0)
+    {
+        return 0;
+    }
+    return (static_cast<u64>(step.mEntity) << 32) | static_cast<u64>(static_cast<u32>(step.mEdge));
 }
 
 bool Bot::FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)

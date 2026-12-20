@@ -1048,6 +1048,14 @@ struct Domain final
     static std::vector<LooseScrab> LooseScrabs(const World& world, bool waiting = false);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
+    // AO: the other Sligs awake on the screen of cell `node` and level with it, no wall between (not `target`, the one chanted at,
+    // nor `pair`, the other of a pair, whose shot is meant): each shoots him as he chants there. Abe::Motion_150_Chant puts out
+    // kEventAbeOhm for the 90 frames before the take-over; a Slig walking towards him on his floor shoots at once (Slig::
+    // Brain_Walking), any other panics (Brain_Idle, Brain_Walking: ToPanic) and runs its zone and shoots as soon as it faces
+    // him (Brain_PanicRunning). A shadow is no cover meanwhile: IsInInvisibleZone is false for anyone while kEventAbeOhm is
+    // out. Measured on the Rupture Farms return's path 16: Slig#9010 taken over from 3537,695 with Slig#9018 walking 3547..3651
+    // of that floor, and #9018 from 3487,795 with #9010 walking 3351..3549 of that one, died on some 760 times in four runs.
+    static std::vector<u32> ChantLevelSligs(const NavGraph& nav, const World& world, const Domain& d, s32 node, u32 target, u32 pair);
     // SligAt::FramesUntilSees with the ways measured along its floor (NavGraph::AlongX): in AO a beat over a screen's edge
     // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
     static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);

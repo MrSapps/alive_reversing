@@ -2792,6 +2792,68 @@ static void MarkBallTriggers(NavInput& in, const World& world)
     }
 }
 
+// (the Rupture Farms return's path 16: the spawner of 3276,213 that the zone of 172 at 3551..3645,313 sets off. Back from
+// the west along 213 to the lever of 3387 with the switch on, its Slig was made behind him at 3287 and shot him at 3475,
+// 76 times; come up onto 214 from 313, as on the way in, it ran off its ledge past him.)
+void GameView::MarkChaseSpawnEntries(NavInput& in, const World& world)
+{
+    if (in.mIsAe || in.mCamW <= 0)
+    {
+        return;
+    }
+    for (const Entity& spawner : world.mEntities)
+    {
+        if (spawner.mKind != EntityKind::eSlig || spawner.mSwitch <= 1 || spawner.mInputs[0] != 1 || spawner.mGone)
+        {
+            continue;
+        }
+        const s32 camX = spawner.CentreX() / in.mCamW * in.mCamW;
+        NavFeature f;
+        f.mKind = FeatureKind::eDanger;
+        f.mX1 = camX;
+        f.mX2 = camX + in.mCamW - 1;
+        f.mY1 = spawner.mY2 - 30;
+        f.mY2 = spawner.mY2 + 30;
+        f.mHalf = spawner.mHalf;
+        // (from the side of the screen it is on: it is made behind him. Come in from the other side, it is in front of him, and
+        // was zapped there as the Shrykull: the Rupture Farms return's path 16, the three of 5310..5360,313 from 6384,315.)
+        f.mA = 4;
+        f.mDir = spawner.CentreX() - camX < in.mCamW / 2 ? 0 : 1;
+        f.mId = spawner.mId;
+        f.mSwitch = World::ChaseSpawnSwitch(spawner.mId);
+        in.mFeatures.push_back(f);
+        // (and a zone of its screen that sets its switch, on a floor under it: past the zone on the spawner's side, it comes down
+        // onto him there. That floor is not gone onto from the zone until it is dead (World::ChaseZoneSwitch; Domain's
+        // ChaserBurst takes it over as it comes, from where it can't get back to). The Rupture Farms return's path 16: the zone of
+        // 172 at 3551..3645,313; walked past to the west, its Slig was let out onto him, he went on west with it alive, and the
+        // way back east along 213 was shut for good.)
+        const std::size_t zones = in.mFeatures.size();
+        for (std::size_t k = 0; k < zones; k++)
+        {
+            const NavFeature z = in.mFeatures[k];
+            if (z.mKind != FeatureKind::eSwitchZone || z.mSwitch != spawner.mSwitch || z.mA != 0 || !(z.mAnyScale || z.mHalf == spawner.mHalf) || z.mX1 < camX ||
+                z.mX2 >= camX + in.mCamW || z.mY2 - 40 <= spawner.mY2 + 40)
+            {
+                continue;
+            }
+            NavFeature g;
+            g.mKind = FeatureKind::eDanger;
+            const bool left = spawner.CentreX() < z.mX1;
+            g.mX1 = left ? camX : z.mX2 + 1;
+            g.mX2 = left ? z.mX1 - 1 : camX + in.mCamW - 1;
+            g.mY1 = z.mY2 - 40;
+            g.mY2 = z.mY2 + 35;
+            g.mHalf = spawner.mHalf;
+            g.mA = 4;
+            // (gone onto from the zone's side)
+            g.mDir = left ? 1 : 0;
+            g.mId = spawner.mId;
+            g.mSwitch = World::ChaseZoneSwitch(spawner.mId);
+            in.mFeatures.push_back(g);
+        }
+    }
+}
+
 static void MarkSpawnTraps(NavInput& in, const World& world)
 {
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
@@ -3321,6 +3383,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkDrilledSlogs(input, world);
     MarkLockers(input, world);
     MarkSpawnTraps(input, world);
+    MarkChaseSpawnEntries(input, world);
     MarkSlogPens(&input, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&input, world);
     MarkBeeHoles(input, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && pathId == 2);
@@ -5153,6 +5216,13 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
     MarkDrilledSlogs(in, things);
     MarkLockers(in, things);
     MarkSpawnTraps(in, things);
+    // (saving them only: with none to save, it shut the errand for the ring of the Rupture Farms return's path 18 (the way back in
+    // from 4336 past the spawner of Slig#11007), and he left by that screen instead, the Slig let out behind him at 3737: 60 deaths
+    // for none, ao_any_s1)
+    if (saves)
+    {
+        MarkChaseSpawnEntries(in, things);
+    }
     MarkSlogPens(&in, things, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&in, things);
     MarkBeeHoles(in, things, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);

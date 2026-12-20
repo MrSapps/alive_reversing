@@ -763,6 +763,18 @@ struct World final
     {
         return 1000 + static_cast<s32>(id);
     }
+    // AO: a Slig spawner whose Slig starts out after him (GameView::MarkChaseSpawnEntries): on while it is no matter to come
+    // onto its floor of its screen from another screen along it, its Slig dead or its switch off
+    static s32 ChaseSpawnSwitch(u32 id)
+    {
+        return 500000 + static_cast<s32>(id);
+    }
+    // AO: the floor of such a spawner's screen past the zone that sets its switch, on the spawner's side, where it comes down
+    // onto him (GameView::MarkChaseSpawnEntries): on once its Slig is dead, or with the switch on already
+    static s32 ChaseZoneSwitch(u32 id)
+    {
+        return 550000 + static_cast<s32>(id);
+    }
     // How many of the Slogs the map puts to sleep under a drill are still alive
     s32 SlogsAsleepUnder(const Entity& drill) const
     {
@@ -1530,6 +1542,36 @@ struct World final
             {
                 return 1;
             }
+        }
+        if (id >= 500000 && id < 600000)
+        {
+            for (const Entity& e : mEntities)
+            {
+                // (or he has the Shrykull's power: they are zapped as they come. The Rupture Farms return's path 16, the three
+                // of 5310..5360,313: "Three Sligs come running in from nowhere so quickly chant to kill them all")
+                // (and so are those let out by the rescue of Mudokons, in a path with a Shrykull portal: they come as the power
+                // does, the birds still in the air. The same three, of switch 171, which #6002 and #8005 set as they went
+                // through portal 8004 for the Shrykull: planned for before the birds were home, the screen was shut to him, and
+                // #1003, #4005 and #10000 past it were left.)
+                // (its zone's guard, ChaseZoneSwitch: past the zone with the switch still off, it is let out onto him: off then,
+                // and on once it is dead or the switch is on already, when that is as before)
+                if (e.mKind == EntityKind::eSlig && ChaseZoneSwitch(e.mId) == id)
+                {
+                    return e.mGone || Switch(e.mSwitch, real) != 0 || mShrykull ? 1 : 0;
+                }
+                if (e.mKind == EntityKind::eSlig && ChaseSpawnSwitch(e.mId) == id)
+                {
+                    bool shrykullPortal = false;
+                    bool rescue = false;
+                    for (const Entity& p : mEntities)
+                    {
+                        shrykullPortal = shrykullPortal || (p.mKind == EntityKind::eBirdPortal && p.mShrykullCount > 0);
+                        rescue = rescue || (p.mKind == EntityKind::eMudokon && p.mSwitch == e.mSwitch);
+                    }
+                    return e.mGone || Switch(e.mSwitch, real) == 0 || mShrykull || (shrykullPortal && rescue) ? 1 : 0;
+                }
+            }
+            return 1;
         }
         if (id >= 800000 && id < 800000 + static_cast<s32>(mSlogSpawnersSpent.size()))
         {
