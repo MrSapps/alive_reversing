@@ -68,6 +68,35 @@ static s32 Mod(s32 a, s32 m)
     return r < 0 ? r + m : r;
 }
 
+// A hop off the end of a floor: how far out (x) and down (y) he is each frame from when he starts to drop (NavGraph::Build)
+static const s32 kHopDrop[][2] = {{72, 0}, {80, 6}, {82, 17}, {83, 33}, {88, 51}, {92, 70}, {96, 90}, {100, 110}, {101, 130}, {102, 150}, {103, 170}, {103, 1000}};
+
+s32 NavGraph::HopDropAt(s32 out, s32 scale)
+{
+    if (out * scale <= kHopDrop[0][0])
+    {
+        return 0;
+    }
+    for (std::size_t k = 1; k < sizeof(kHopDrop) / sizeof(kHopDrop[0]); k++)
+    {
+        if (out * scale <= kHopDrop[k][0])
+        {
+            const s32 x0 = kHopDrop[k - 1][0];
+            const s32 x1 = kHopDrop[k][0];
+            return (kHopDrop[k - 1][1] + (kHopDrop[k][1] - kHopDrop[k - 1][1]) * (out * scale - x0) / std::max(1, x1 - x0)) / scale;
+        }
+    }
+    return 1000 / scale;
+}
+
+bool NavGraph::HopClearsSweep(s32 x, s32 y, s32 dir, const NavFeature& sweep, s32 scale)
+{
+    // (his feet where he leaves the sweep's box behind: the lowest they are over it; he is half a cell wide either side)
+    const s32 half = 13 / scale;
+    const s32 farOut = dir > 0 ? sweep.mX2 + half - x : x - sweep.mX1 + half;
+    return farOut > 0 && y + HopDropAt(farOut, scale) < sweep.mY1;
+}
+
 s32 NavGraph::SnapUp(s32 x, bool half) const
 {
     if (!half)
@@ -595,6 +624,19 @@ std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge
         *count = next;
     }
     return region;
+}
+
+// AO, let go from a hang (Abe::Motion_66_LedgeHang, eDown): he is put 80 + 3 under the ledge, his last floor's y set there,
+// and on landing (Motion_3_Fall) a fall of more than 240 has 240 of it forgiven, once; 180 or more after that kills him.
+// (So a drop of 180..240 from where he lets go kills him, and one of 240..420 does not.)
+bool NavGraph::AoHangDropDeadly(s32 drop, s32 forgive)
+{
+    s32 fall = drop - 83;
+    if (forgive > 0 && fall > forgive)
+    {
+        fall -= forgive;
+    }
+    return fall >= kDeadlyFall;
 }
 
 bool NavGraph::DeepByLift(const NavNode& n, s32 fy) const
@@ -3211,7 +3253,7 @@ void NavGraph::Build(const NavInput& input)
                 // tunnel's end at 1937,840 into the well at 2037,981: 99 out at 110 down, 101 out at 130.)
                 // (and a last row for a fall the game lets him live through however long, mFallForgive: the drift has
                 // stopped by then)
-                static const s32 kDrop[][2] = {{72, 0}, {80, 6}, {82, 17}, {83, 33}, {88, 51}, {92, 70}, {96, 90}, {100, 110}, {101, 130}, {102, 150}, {103, 170}, {103, 1000}};
+                const auto& kDrop = kHopDrop;
                 static const std::size_t kDropFloor = 9;
                 const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
                 const s32 scale = n.mHalf ? 2 : 1;
@@ -3313,7 +3355,14 @@ void NavGraph::Build(const NavInput& input)
                             // Executive Office of Bonewerkz: off the platform at 1762,100 over the Slig under it,
                             // "jump over him and keep going", with the drill of 1549..1825 at 57..81.)
                             const bool overFloor = f.mX2 - f.mX1 > f.mY2 - f.mY1 && f.mY2 < n.mY && f.mX2 <= std::max(n.mX, x) - step;
-                            drill = drill || (!overFloor && f.mKind == FeatureKind::eSweep && f.mX2 >= std::min(n.mX, x) - step && f.mX1 <= std::max(n.mX, x) + step && f.mY2 >= n.mY - 70 / scale && f.mY1 <= gy);
+                            // (AO: nor one whose top is under his feet all the way over it: a meat saw comes down from its motor,
+                            // never up past where it rests. Rupture Farms' path 15, Secret A: "stand on the left of the platform you
+                            // land on and jump left", off 1489,693 over the saw of 1453..1477 that rests at 734 under it, down at 1389,798,
+                            // measured.)
+                            // (and AO, not one off his way, he half a cell wide: the saw of 1353..1377 by where he comes down at 1389)
+                            const bool overIt = !mInput.mIsAe && HopClearsSweep(n.mX, n.mY, dir, f, scale);
+                            const bool offWay = !mInput.mIsAe && (f.mX2 <= std::min(n.mX, x) - 13 / scale || f.mX1 >= std::max(n.mX, x) + 13 / scale);
+                            drill = drill || (!overFloor && !overIt && !offWay && f.mKind == FeatureKind::eSweep && f.mX2 >= std::min(n.mX, x) - step && f.mX1 <= std::max(n.mX, x) + step && f.mY2 >= n.mY - 70 / scale && f.mY1 <= gy);
                         }
                         // (onto where a mine is only once it is gone: the edge is given that below. Only where
                         // a Brew is to be had, and mines go a cluster at a time: with rocks, one mine each, such a
@@ -3634,13 +3683,15 @@ void NavGraph::Build(const NavInput& input)
             {
                 AddWellEdges(edges, from, airWell, EdgeKind::eHoistDown, kHoistCost + 60 + kWellCost, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }
-            // (AO: let go from the hang he falls as from the ledge, less some 40 he hangs below it, with the game's 240
-            // forgiven: the Scrabanian Temple's path 7, down from 4536,216 to the floor at 795 a screen down, dead.
-            // Its path 3, down from 1589,747 to 1176, he lives through.)
+            // (AO: let go from the hang he falls from 83 under the ledge, with the game's 240 forgiven: AoHangDropDeadly.
+            // The Scrabanian Temple's path 7, down from 4536,216 to the floor at 795 a screen down, dead. Its path 3, down
+            // from 1589,747 to 1176, he lives through. Rupture Farms' path 15, Secret Area B: from the ledge of 5598..5872,694
+            // down past the gap in the floor of 794 to 5610,1172, lived through (measured), the only way into the room of
+            // its two Mudokons; the 40 this had him hang at had him dead there.)
             // (unless he comes down on a soft landing, which he lives through however far: Rupture Farms' path 20, the way back from
             // Secret Area F, "Drop down to the ledge where that Slig used to be ... Drop down and go left", let go from 565,715
             // to the floor at 1272 a screen down, onto the soft landing of 554..579)
-            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && fy - n.mY - 40 - mInput.mFallForgive >= kDeadlyFall && !FeatureAt(FeatureKind::eSoftLanding, n.mX, fy, n.mHalf)) && !DeepByLift(n, fy))
+            else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && AoHangDropDeadly(fy - n.mY, mInput.mFallForgive) && !FeatureAt(FeatureKind::eSoftLanding, n.mX, fy, n.mHalf)) && !DeepByLift(n, fy))
             {
                 AddEdge(edges, from, NodeOnLine(below, n.mX), EdgeKind::eHoistDown, kHoistCost + (fy - n.mY) / 6, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
             }
@@ -4537,6 +4588,11 @@ std::string NavGraph::Text() const
         if (f.mKind == FeatureKind::eZCover)
         {
             out += "zcover " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + ".." + std::to_string(f.mY2) + "\n";
+        }
+        // (the drills and saws, the box they sweep)
+        if (f.mKind == FeatureKind::eSweep)
+        {
+            out += "sweep " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " y " + std::to_string(f.mY1) + ".." + std::to_string(f.mY2) + (f.mHalf ? " half" : "") + "\n";
         }
         // (and the hazards that go once their switch says so)
         if (f.mKind == FeatureKind::eHazard && f.mSwitch > 0)

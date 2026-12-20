@@ -363,22 +363,42 @@ bool Bot::WorkerTurns(s32 sw) const
 // along that floor and no gate between: on to the first of those, not stopped under it. The Mudanchee hub's Secret 13: the
 // walk through where slam door #9017 was ends at 887,1240 under the first of the four drills of 875..975, the way to
 // Lever#9005; no moment to stop there was ever found in 1,000 frames. fromX is where the walk comes from, for its way.)
-s32 Bot::PastRunningDrills(s32 to, s32 fromX)
+s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool saves, s32 to, s32 fromX)
 {
-    const NavGraph& nav = mKnow->mNav;
-    if (!mIsAe || !SavesMudokons() || to < 0 || !GoToTask::SweepOver(nav, mWorld, to))
+    // (AO: a meat saw seen about that comes down on him stood there, by his middle (MeatSaw::GrindUpObjects). RuptureFarms'
+    // path 15, Secret A: "Cross walk 1439,798->1464,798" through the electric wall into the cell under the saw of 1447..1473,
+    // then on to the lever at 1489 as the next step: he stood there between the two and the saw had him, three times.)
+    const auto over = [&nav, &world, ae](s32 node)
+    {
+        if (ae)
+        {
+            return GoToTask::SweepOver(nav, world, node) != nullptr;
+        }
+        const NavNode& n = nav.Nodes()[node];
+        const s32 tall = n.mHalf ? 30 : 60;
+        for (const SweepAt& sweep : world.mSweeps)
+        {
+            const s32 margin = sweep.mByMiddle ? 0 : 12;
+            if (sweep.mHalf == n.mHalf && sweep.mVertical && sweep.Hits(0, 200, n.mX - margin, n.mY - tall, n.mX + margin, n.mY))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!saves || to < 0 || !over(to))
     {
         return to;
     }
     const bool left = nav.Nodes()[to].mX < fromX;
     s32 past = to;
-    for (s32 guard = 0; guard < 12 && GoToTask::SweepOver(nav, mWorld, past); guard++)
+    for (s32 guard = 0; guard < 12 && over(past); guard++)
     {
         s32 next = -1;
         const NavNode& n = nav.Nodes()[past];
         for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
         {
-            if (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mLeft == left)
+            if (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mLeft == left && (ae || !nav.Nodes()[nav.Edges()[k].mTo].mHazard))
             {
                 next = nav.Edges()[k].mTo;
             }
@@ -391,13 +411,22 @@ s32 Bot::PastRunningDrills(s32 to, s32 fromX)
     }
     // (no region check: with the drills known to run, the cells under them are regions of their own, and the cells past
     // them another; a gate between is what would make it another way)
-    if (past != to && !GoToTask::SweepOver(nav, mWorld, past) && nav.Nodes()[past].mLine == nav.Nodes()[to].mLine &&
-        !Domain::GateBetween(nav, mWorld, nav.Nodes()[to].mX, nav.Nodes()[past].mX, nav.Nodes()[to].mY, nav.Nodes()[to].mHalf))
+    if (past != to && !over(past) && nav.Nodes()[past].mLine == nav.Nodes()[to].mLine &&
+        !Domain::GateBetween(nav, world, nav.Nodes()[to].mX, nav.Nodes()[past].mX, nav.Nodes()[to].mY, nav.Nodes()[to].mHalf))
     {
-        Log("the walk ends under a drill at work: on past the drills to " + std::to_string(nav.Nodes()[past].mX) + "," + std::to_string(nav.Nodes()[past].mY));
         return past;
     }
     return to;
+}
+
+s32 Bot::PastRunningDrills(s32 to, s32 fromX)
+{
+    const s32 past = PastSweptCells(mKnow->mNav, mWorld, mIsAe, SavesMudokons(), to, fromX);
+    if (past != to)
+    {
+        Log("the walk ends under a drill at work: on past the drills to " + std::to_string(mKnow->mNav.Nodes()[past].mX) + "," + std::to_string(mKnow->mNav.Nodes()[past].mY));
+    }
+    return past;
 }
 
 s32 Bot::PastScreenGap(s32 node, bool log)
@@ -5207,6 +5236,15 @@ void Bot::BanEdge(s32 edge)
     }
 }
 
+void Bot::UnbanEdge(s32 edge)
+{
+    if (mKnow && edge >= 0 && mKnow->mBannedEdges.erase(edge) != 0)
+    {
+        const NavEdge& e = mKnow->mNav.Edges()[edge];
+        Log("unban " + mKnow->mNav.EdgeName(e) + " edge " + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(mKnow->mNav.Nodes()[e.mTo].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mTo].mY));
+    }
+}
+
 void Bot::BanZEdge(s32 edge, s32 at)
 {
     BanEdge(edge);
@@ -9733,6 +9771,11 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
                 actions.push_back(a);
                 continue;
             }
+            // (AO, saving them: not into a path whose way in from here was found a pocket with no way on, DeadEndGoesBack)
+            if (mPocketExits.count({mAbe.mLevel, mAbe.mPath, f.mDestPath}) != 0 && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel))
+            {
+                continue;
+            }
             if (mDeadExits.count({mAbe.mLevel, mAbe.mPath, mKnow->mNav.Exits()[step.mEdge].mFeature}) != 0)
             {
                 bool other = false;
@@ -9986,6 +10029,17 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     for (const Goap::Action& a : actions)
     {
         others += a.mName.rfind("Cross ", 0) == 0 ? 0 : 1;
+    }
+    // (AO, saving them: a pocket where he came in, IsPocket, DeadEndGoesBack. What else the path has to do is all out of reach:
+    // Scrabania's path 7 from path 8's left end, its levers, lifts and Sligs listed and none of them in the 6 cells.)
+    {
+        const std::vector<s32> reach = domain.ReachableRegions();
+        s32 cells = 0;
+        for (s32 region : domain.mRegions)
+        {
+            cells += std::find(reach.begin(), reach.end(), region + 1) != reach.end() ? 1 : 0;
+        }
+        mPocketKey = !mIsAe && IsPocket(static_cast<s32>(reach.size()), cells, static_cast<s32>(domain.mRegions.size()), mAbe.mX, mAbe.mY, mArrivedX, mArrivedY) ? mAbe.mLevel * 1000 + mAbe.mPath : -1;
     }
     if (mWhyNoWayOut != mAbe.mPath || mWhyCount != others)
     {
@@ -11414,10 +11468,80 @@ u64 Bot::PathEntrySeen() const
 void Bot::CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>& actions, const Domain& domain)
 {
     if (!SavesMudokons() || (mIsAe && !mWorld.mBarracks) || goal.rfind("Save Mudokon#", 0) != 0 ||
-        !mCantBeHadSaid.insert({mAbe.mLevel * 1000 + mAbe.mPath, goal}).second)
+        !mCantBeHadSaid.insert({mAbe.mLevel * 1000 + mAbe.mPath, goal + " from " + std::to_string(domain.mStart.Get(1))}).second)
     {
         return;
     }
+    // What can be had at all from here, ignoring what actions undo (rocks not counted): to say which of a rescue's needs
+    // nothing gets, and what the actions that would give them lack
+    std::set<std::pair<u32, s32>> got;
+    for (const Goap::Fact& f : domain.mStart.Facts())
+    {
+        got.insert({f.mKey, f.mValue});
+    }
+    const auto has = [&got, &domain](const Goap::Fact& f)
+    {
+        return got.count({f.mKey, f.mValue}) != 0 || (f.mValue == 0 && domain.mStart.Get(f.mKey) == 0);
+    };
+    for (bool more = true; more;)
+    {
+        more = false;
+        for (const Goap::Action& a : actions)
+        {
+            bool can = true;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                can = can && has(f);
+            }
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (can && !has(f))
+                {
+                    got.insert({f.mKey, f.mValue});
+                    more = true;
+                }
+            }
+        }
+    }
+    const auto lacks = [&has, &actions](const Goap::Fact& need)
+    {
+        std::string d;
+        s32 givers = 0;
+        s32 listed = 0;
+        // (those he can be where they start first: what else they lack is the cause)
+        for (s32 pass = 0; pass < 2; pass++)
+        {
+            for (const Goap::Action& a : actions)
+            {
+                bool gives = false;
+                bool there = true;
+                for (const Goap::Fact& e : a.mEffects)
+                {
+                    gives = gives || e == need;
+                }
+                for (const Goap::Fact& f : a.mPre)
+                {
+                    there = there && (f.mKey != 1 || has(f));
+                }
+                if (!gives || there != (pass == 0))
+                {
+                    continue;
+                }
+                givers += pass == 0 ? 1 : 0;
+                if (listed++ >= 8)
+                {
+                    continue;
+                }
+                d += " [" + a.mName + " lacks";
+                for (const Goap::Fact& f : a.mPre)
+                {
+                    d += has(f) ? "" : " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue);
+                }
+                d += "]";
+            }
+        }
+        return " " + std::to_string(need.mKey) + "=" + std::to_string(need.mValue) + " (" + std::to_string(givers) + " from where he can be)" + d;
+    };
     const std::string id = goal.substr(5);
     s32 had = 0;
     for (const Goap::Action& a : actions)
@@ -11428,11 +11552,39 @@ void Bot::CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>
         }
         had++;
         std::string d = "(diag) " + a.mName + " needs";
+        std::string why;
         for (const Goap::Fact& f : a.mPre)
         {
             d += " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue) + "(now " + std::to_string(domain.mStart.Get(f.mKey)) + ")";
+            why += has(f) ? "" : ";" + lacks(f);
         }
-        Log(d);
+        Log(d + (why.empty() ? "" : " | unreachable:" + why));
+    }
+    // (the frontier: what he can be where it starts, and into a place he can't otherwise be, lacks)
+    if (had != 0)
+    {
+        std::string front;
+        s32 listed = 0;
+        for (const Goap::Action& a : actions)
+        {
+            bool there = true;
+            std::string lack;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                there = there && (f.mKey != 1 || has(f));
+                lack += has(f) ? "" : " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue);
+            }
+            bool into = false;
+            for (const Goap::Fact& e : a.mEffects)
+            {
+                into = into || (e.mKey == 1 && !has(e));
+            }
+            if (there && into && listed++ < 16)
+            {
+                front += " [" + a.mName + " lacks" + lack + "]";
+            }
+        }
+        Log("(diag) frontier for " + id + ":" + front);
     }
     if (had == 0)
     {
@@ -11539,6 +11691,56 @@ bool Bot::ShutGoesBack(bool ae, bool saves, const LevelGraph& level, s32 path, b
     return here >= 1 && here < saveKeys.size();
 }
 
+// (Bot.hpp)
+bool Bot::AoSlogStandsOff(bool ae, const SlogAt& slog, s32 abeX, bool otherScreen)
+{
+    if (ae || !slog.mChasing || !otherScreen || std::abs(slog.mX - abeX) < 500)
+    {
+        return false;
+    }
+    // (Slog.cpp's motions it stands in: idle, head up and down, scratch, growl, the barks)
+    switch (slog.mMotion)
+    {
+        case 0:
+        case 6:
+        case 13:
+        case 14:
+        case 15:
+        case 17:
+        case 23:
+        case 24:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// (Bot.hpp)
+bool Bot::IsPocket(s32 regions, s32 cellsInReach, s32 cells, s32 abeX, s32 abeY, s32 arrivedX, s32 arrivedY)
+{
+    return regions <= 1 && cellsInReach * 4 < cells && std::abs(abeX - arrivedX) <= 150 && std::abs(abeY - arrivedY) <= 40;
+}
+
+// (Bot.hpp)
+s32 Bot::DeadEndGoesBack(bool ae, bool saves, const std::string& why, bool pocket, const std::vector<s32>& saveKeys, s32 key)
+{
+    if (ae || !saves || !pocket || why.rfind("no_plan", 0) != 0)
+    {
+        return -1;
+    }
+    std::size_t i = saveKeys.size();
+    while (i > 0 && saveKeys[i - 1] == key)
+    {
+        i--;
+    }
+    // (a save of this visit, and the one before it of another path of the same level: the path it was come into from)
+    if (i == saveKeys.size() || i == 0 || saveKeys[i - 1] / 1000 != key / 1000)
+    {
+        return -1;
+    }
+    return saveKeys[i - 1];
+}
+
 void Bot::RewindStuck(BaseMap& map)
 {
     const std::string why = mStuckRewind;
@@ -11562,6 +11764,38 @@ void Bot::RewindStuck(BaseMap& map)
         (mStuckRewinds[key] >= 2 || mCheckpoints.size() < 2 || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key) &&
         GiveUpTrip(map, "stuck: " + why))
     {
+        return;
+    }
+    // (AO, saving them: stuck in a pocket of a path just come into, DeadEndGoesBack: back to the last save before he came in, and
+    // that path not gone into from there again. Scrabania's path 8, out on foot by its left end into path 7's right end, which
+    // has no way on but the ride back: 6 of 348 cells, STUCK, aosa/by4 and br2.)
+    std::vector<s32> saveKeys;
+    for (const Saved& s : mCheckpoints)
+    {
+        saveKeys.push_back(s.mPathKey);
+    }
+    const s32 pocketFrom = DeadEndGoesBack(mIsAe, SavesMudokons(), why, mPocketKey == key, saveKeys, key);
+    if (pocketFrom >= 0 && mPocketExits.insert({mAbe.mLevel, pocketFrom % 1000, mAbe.mPath}).second)
+    {
+        while (mCheckpoints.size() >= 2 && mCheckpoints.back().mPathKey == key)
+        {
+            mCheckpoints.pop_back();
+        }
+        Saved& before = mCheckpoints.back();
+        Log("stuck in a pocket of path " + std::to_string(mAbe.mPath) + " with no way on: back to the last save before this visit, f=" + std::to_string(before.mCheckpoint.mFrame) +
+            ", and not into it from path " + std::to_string(pocketFrom % 1000) + " again");
+        mPocketKey = -1;
+        PutMemoryBack(before);
+        PutStuckCountsBack(before);
+        mFailedActions.clear();
+        mNoPlanWaits.erase({mAbe.mLevel, mAbe.mPath});
+        mDeathCells.clear();
+        if (mKnow)
+        {
+            mKnow->mBannedEdges.clear();
+        }
+        KeepDeadly();
+        RewindTo(map, before);
         return;
     }
     // (AO, saving them: the way out of the level shut on this visit, ShutGoesBack: back to the last save before he came in, and
@@ -12425,6 +12659,11 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         // (AO: one after him from the screen before is on his floor all the same, wherever the floor's line ends: it
         // follows him over)
         const bool overScreens = !mIsAe && slog.mChasing && nav.CameraOf(slog.mX, slog.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5);
+        // (AO: nor yet from one stood still on another screen, half a screen off or more, AoSlogStandsOff)
+        if (mAbe.mOnGround && AoSlogStandsOff(mIsAe, slog, mAbe.mX, overScreens))
+        {
+            continue;
+        }
         if (slogNode >= 0 && nav.Nodes()[slogNode].mLine != nav.Nodes()[node].mLine && !overScreens)
         {
             continue;

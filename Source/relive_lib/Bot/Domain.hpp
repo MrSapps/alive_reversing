@@ -646,6 +646,11 @@ struct Domain final
     // AO: a lift stop on the screen of a Slig, within the cells its sleep is broken at (mInputs[2]): the lift's stopping there
     // wakes it (LiftPoint: a noise as it stops; Slig::Brain_Sleeping)
     static bool LiftStopWakes(const NavInput& in, const Entity& slig);
+    // AO, saving them: a Slig the map has asleep (not seen awake) on the screen of a bird portal Mudokons go through, a floor
+    // or less off the portal's: the chant that opens it and the hello that leads one there wake it (Slig::Brain_Sleeping:
+    // kEventSpeaking anywhere on its screen), and awake it shoots down at him
+    // (only: that portal's alone)
+    static bool WokenByPortal(const NavInput& in, const World& world, const Entity& slig, const Entity* only = nullptr);
     static std::vector<GrenadeTarget> GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
     // AO: a Slig spawner (world.mEntities[i]) whose Slig is out: its switch is on, and it is not gone (its Slig not dead). The
     // spawner never sets it back, so its Slig is made again each time he comes onto its screen, a Slig like any other there,
@@ -742,6 +747,9 @@ struct Domain final
     // screen: the landing is a noise that wakes it (Slig::Brain_Sleeping). So is a roll (Abe's RollLoop makes a noise each
     // frame) that ends in that reach. 0: none.
     static s32 SleeperWokenLanding(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AO: whether the Slig, woken where it sleeps, can come down on foot (SligWays) to the floor of a cell below its own: it
+    // chases him down there
+    static bool WokenSligComesTo(const NavGraph& nav, const World& world, u32 sligId, s32 node);
     // AO: the exit of the path (its index in NavGraph::Exits) a few cells along the floor of a cell, the other way from x (a
     // Slig's), which he rolls out by before a Slig that wakes there is up; -1: none
     static s32 ExitAway(const NavGraph& nav, s32 node, s32 x);

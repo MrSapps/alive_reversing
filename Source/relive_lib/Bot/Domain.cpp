@@ -8775,10 +8775,21 @@ void Domain::Builder::Crossings()
             // Stock Yards' path 1, the running jump from 4711 over the bomb by the Slig asleep at 4461: "Jump the bomb and fall
             // into the pit ... Wait for the Slig (who woke up when you jumped) to leave the screen". With it dead the only
             // way, there was no plan from the path's start at all.)
+            // (but not where the Slig woken can walk down to where he lands: it chases him there and shoots. Rupture Farms'
+            // path 15, Secret Area A: down to 1464,1278 by the Slig asleep at 1589,1173, it woke, walked off its ledge after
+            // him and shot him on the way to his chant. "stand on the left of the platform you land on and jump left. Drop
+            // down and sneak 1 step to the right, crouch, arm the grenade, and throw it to the right".)
             const s32 landsBy = SleeperWokenLanding(nav, world, e);
             if (landsBy != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(landsBy)), 2}) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(static_cast<u32>(landsBy)), 2}) == pre.end())
             {
-                wokenBy = landsBy;
+                if (WokenSligComesTo(nav, world, static_cast<u32>(landsBy), e.mTo))
+                {
+                    pre.push_back({Key::Mud(static_cast<u32>(landsBy)), 2});
+                }
+                else
+                {
+                    wokenBy = landsBy;
+                }
             }
         }
         const s32 beat = (beatTo >= 0 && beatTo != SligBeat(nav, world, e.mFrom) ? kSligBeatCost : 0) + slogFloor;
@@ -13761,6 +13772,12 @@ void Domain::Builder::Grenades()
     std::set<u32> woken;
     for (const GrenadeTarget& target : grenadeTargets)
     {
+        // (or by a portal whose chant wakes it, WokenByPortal)
+        const Entity* sleeper = target.mAsleepAo ? world.Find(target.mSlig) : nullptr;
+        if (sleeper && WokenByPortal(nav.Input(), world, *sleeper))
+        {
+            woken.insert(target.mSlig);
+        }
         for (std::size_t i = 0; target.mAsleepAo && woken.count(target.mSlig) == 0 && i < nav.Edges().size(); i++)
         {
             const NavEdge& e = nav.Edges()[i];
@@ -13802,11 +13819,13 @@ void Domain::Builder::Grenades()
             // (AO, from the screen over its own: a way of last resort, a drop in onto its floor after the grenade and back up
             // again; dearer than taking over a Slig to shoot it, which Rupture Farms' path 15 has first)
             const bool above = target.mFloorY - shot.mY > 200;
+            // (and one asleep from a floor level with it: as dear, a way of last resort too)
+            const bool asleepLevel = target.mAsleepAo && !above;
             // (AO: one that goes off on the screen of a claw whose alarm lets out Sligs sets it off, as the orbs' bursts above:
             // dear, so that another way wins, but not refused, as the Slig may be in the way of the only one. The Rupture Farms
             // return's path 4: the grenade for Slig#4004 from 2462 let the claw's Sligs out, and he got away up to 2463,674.)
             const s32 alarmCost = OnAlarmCam(nav, world, shot.mLandX, target.mFloorY) ? 2000 : 0;
-            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, (above ? 1200 : shot.mHidden ? 400 : 600) + alarmCost, toss);
+            add("Throw a grenade at Slig#" + std::to_string(target.mSlig) + " from " + std::to_string(shot.mX) + "," + std::to_string(shot.mY), {regionFact(node)}, blown, (above || asleepLevel ? 1200 : shot.mHidden ? 400 : 600) + alarmCost, toss);
             d.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }
@@ -15181,6 +15200,34 @@ s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const N
         }
     }
     return 0;
+}
+
+bool Domain::WokenSligComesTo(const NavGraph& nav, const World& world, u32 sligId, s32 node)
+{
+    const Entity* slig = world.Find(sligId);
+    if (nav.Input().mIsAe || !slig || node < 0)
+    {
+        return false;
+    }
+    const s32 from = nav.NodeAt(slig->CentreX(), slig->mY2, slig->mHalf, 30);
+    if (from < 0)
+    {
+        return false;
+    }
+    const NavNode& at = nav.Nodes()[node];
+    // (down off its own floor after him only: woken on his floor it is beside him, which the way's other rules see to
+    // (LandsBySlig, the fled Sligs); there, as before, it may be woken dearly)
+    if (at.mHalf != slig->mHalf || (at.mY - slig->mY2) * (at.mHalf ? 2 : 1) <= 30)
+    {
+        return false;
+    }
+    std::vector<s32> way;
+    return nav.FindPath(from, [&nav, &at](s32 n)
+                        {
+                            const NavNode& c = nav.Nodes()[n];
+                            return c.mLine == at.mLine && c.mHalf == at.mHalf;
+                        },
+                        SligWays(nav, world, false), way);
 }
 
 s32 Domain::ExitAway(const NavGraph& nav, s32 node, s32 x)
@@ -18785,10 +18832,17 @@ s32 Domain::AoCallDownCell(const NavGraph& nav, const NavEdge& edge)
     const s32 cell = NavGraph::GridStep(from.mHalf);
     // (it lands a step out from the end of its floor)
     const s32 landX = from.mX + dir * cell;
+    // (and walked to from where it lands: not past a wall. RuptureFarms path 15's Secret B, the floor of 1172 that ends at
+    // 5647 over 1275, walled at 5723: called from 5735, which he never got to, the follower stood at its end for good)
+    const s32 land = nav.NodeAt(landX, to.mY, to.mHalf, cell / 2 + 1);
+    std::vector<s32> walk;
+    const auto walks = [](const NavEdge& e) -> s32
+    { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; };
     for (const s32 k : {3, 2, 4})
     {
         const s32 n = nav.NodeAt(landX + dir * k * cell, to.mY, to.mHalf, 8);
-        if (n >= 0 && nav.Nodes()[static_cast<std::size_t>(n)].mLine == to.mLine && !nav.Nodes()[static_cast<std::size_t>(n)].mHazard && !nav.Nodes()[static_cast<std::size_t>(n)].mLow)
+        if (n >= 0 && nav.Nodes()[static_cast<std::size_t>(n)].mLine == to.mLine && !nav.Nodes()[static_cast<std::size_t>(n)].mHazard && !nav.Nodes()[static_cast<std::size_t>(n)].mLow &&
+            (land < 0 || land == n || nav.FindPath(land, n, walks, walk)))
         {
             return n;
         }
@@ -25594,6 +25648,32 @@ std::vector<u32> Domain::SpawnedSligsLevel(const NavGraph& nav, const World& wor
     return out;
 }
 
+bool Domain::WokenByPortal(const NavInput& in, const World& world, const Entity& slig, const Entity* only)
+{
+    if (in.mIsAe || !in.mSaves || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState != 1 || in.mCamW <= 0 || in.mCamH <= 0)
+    {
+        return false;
+    }
+    for (const SligAt& s : world.mSligs)
+    {
+        if (s.mSeen && s.mId == slig.mId && !s.mAsleep)
+        {
+            return false;
+        }
+    }
+    const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+    const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+    for (const Entity& p : world.mEntities)
+    {
+        if ((!only || &p == only || p.mId == only->mId) && p.mKind == EntityKind::eBirdPortal && p.mRescuePortal && !p.mGone && p.mHalf == slig.mHalf && std::abs(p.mY2 - sy) <= 150 &&
+            p.CentreX() / in.mCamW == sx / in.mCamW && (p.mY2 - 5) / in.mCamH == (sy - 5) / in.mCamH)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, const World& world, const NavGraph* nav)
 {
     std::vector<GrenadeTarget> targets;
@@ -25766,7 +25846,12 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             // has it as he comes in. Rupture Farms' path 15, Secret C: the Slig of 6511,1174 under the floor of 791 ("If you
             // get killed then Abe can lob a grenade down to finish the job").
             const bool above = !in.mIsAe && slig.mKind == EntityKind::eSlig && line.mY1 < target.mFloorY && line.mY1 / in.mCamH + 1 == (target.mFloorY - 5) / in.mCamH;
-            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above))
+            // (AO, saving them: or, one the portal's chant wakes (WokenByPortal), from a floor level with its own across a gap on its
+            // screen: asleep it sees nothing, and he comes to the throw at a sneak. Rupture Farms' path 15, Secret A: Slig#16007 asleep
+            // at 1589,1174 over the portal of 1591,1280, "Drop down and sneak 1 step to the right, crouch, arm the grenade, and throw it
+            // to the right after the 4th beep". Chanted at from there instead, it woke and shot him, measured.)
+            const bool levelAcross = asleepAo && std::abs(line.mY1 - target.mFloorY) <= 10 && WokenByPortal(in, world, slig);
+            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above && !levelAcross))
             {
                 continue;
             }
@@ -25791,6 +25876,10 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 // 6384,214, walked to from 6434 he came out at 5735 on the Slig's own screen, to and fro until it shot him.)
                 const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 256;
                 if (offScreen && !above && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
+                {
+                    continue;
+                }
+                if (levelAcross && !above && x / in.mCamW != slig.CentreX() / in.mCamW)
                 {
                     continue;
                 }

@@ -3706,6 +3706,10 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 const Guid& tlvId = isAe ? pObj->mBaseGameObjectTlvInfo : pAoSlig->field_174_tlv ? pAoSlig->field_174_tlv->mId : pAoSlig->field_134_tlvInfo;
                 if (e.mKind == EntityKind::eSlig && !e.mLive && tlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
                 {
+                    // (about, so not gone, whatever its TLV says: AO's SligSpawner deletes its TLV as it lets its Slig out.
+                    // Rupture Farms' path 15: spawner #2002's Slig, out on its beat under the ledge of 2563,214, was taken for
+                    // dead as he came onto its screen, "the grenade got Slig#2002" with none thrown, and it shot him.)
+                    e.mGone = false;
                     e.mLive = true;
                     e.mLiveX = slig.mX;
                     e.mLiveY = slig.mY;
@@ -4684,6 +4688,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         sweep.mNextRest = v.mNextRest;
         sweep.mNextWillStart = v.mNextWillStart ? 1 : 0;
         sweep.mByMiddle = true;
+        sweep.mFlipSwitch = v.mFlipSwitch;
+        sweep.mFlipValue = v.mFlipValue;
+        sweep.mFlipRest = v.mFlipRest;
         world.mSweeps.push_back(sweep);
     }
     // Trap doors that take turns for good (TrapCycle), as sweeps of the floor they are while open: the game's doors run on

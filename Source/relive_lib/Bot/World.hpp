@@ -467,6 +467,11 @@ struct SweepAt final
     s32 mNextWillStart = -1;
     // (AO's meat saw) It kills only what has its x within its box (MeatSaw::GrindUpObjects), not what merely touches it
     bool mByMiddle = false;
+    // (AO's automatic meat saw with a speed both ways of its switch) That switch, the value that gives the way it is not
+    // going now, and that way's rest between strokes; -1: no such switch (MeatSaw::BotView)
+    s32 mFlipSwitch = -1;
+    s32 mFlipValue = 0;
+    s32 mFlipRest = 0;
     // A trap door of ones that take turns for good (TrapCycle), not a drill: whether it is a floor each frame from now on
     // (as far as it was run ahead: past that it is taken as open). Where it is open, the cells over it are "where it
     // kills": he falls through.

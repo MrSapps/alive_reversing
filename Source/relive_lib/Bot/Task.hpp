@@ -901,6 +901,9 @@ public:
     // it turns to the noise and walks off. Not for a
     // locker's Sligs.
     static bool HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding);
+    // AO: one stood or turning about past the ends of its own beat (where a chase after him left it) stays there for a time no one
+    // knows, then walks back into its beat: the throw waits until it walks. Not for a locker's, nor one asleep.
+    static bool StandsAboutPastItsBeat(bool ae, bool locker, const SligAt& slig);
     // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
     // walks there (nor is it thrown at from there)
     static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
@@ -1809,6 +1812,12 @@ public:
     static bool TimedTrapSwitch(const NavGraph& nav, s32 sw);
     // Whether a drill comes up and down in the gap the hop crosses (hungAcross: the hop ends hung from the far ledge)
     static bool DrillInHopGap(const NavGraph& nav, const NavEdge& hop, bool hungAcross);
+    // AO, saving them: whether to roll under the drill alone (the first `lead` edges of `count` timed through drills) and stop:
+    // the whole stretch is not clear (a hop on by another drill never out of the way at the same time) and the roll alone is
+    static bool RollAloneClear(std::size_t count, std::size_t lead, bool wholeClear, bool rollClear);
+    // The first `lead` edges of the way, and on along the floor the same way by walks (a roll) until out from under any drill
+    // (SweepOver): empty if there is no getting out that way within four cells
+    static std::vector<s32> RollOutPast(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t lead);
     static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
     // (AE, saving them: where the way on out of a cover to `far` goes into a roll, the cell it is to begin by; 0: none)
     static s32 ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far);
@@ -2730,6 +2739,9 @@ private:
 class UseTask final : public Task
 {
 public:
+    // AO: whether a sweep comes down on him stood at this cell within the frames of a pull (Abe's box, by its middle or
+    // with the margin GoTo uses)
+    static bool SweptUseCell(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 node, s32 frames);
     UseTask(u32 entityId, s32 wantValue)
         : mEntity(entityId)
         , mWant(wantValue)
@@ -2809,6 +2821,8 @@ private:
     bool mLooking = false;
     s32 mLookTaps = 0;
     s32 mDucks = 0;
+    // AO, saving them: the times he stepped out from under a sweep before the pull, to come back timed (UseTask::SweptUseCell)
+    s32 mSawSteps = 0;
     s32 mClockWaits = 0;
     bool mNoLiftWait = false;
     s32 mLiftWaits = 0;
@@ -2831,6 +2845,9 @@ private:
 class RecruitTask final : public Task
 {
 public:
+    // Whether he stands up from a crouch by the Mudokon to talk to it (crouched there, a drill by him, the Mudokon within reach,
+    // down in a cover on purpose, under a low ceiling, down on purpose to roll under a drill on the way)
+    static bool StandsUpByMud(bool crouched, bool drillBy, bool byIt, bool zDown, bool low, bool ducked);
     // calm: also out of its laughing gas daze, which it follows Abe in but won't work in
     explicit RecruitTask(u32 mudId, bool calm = false)
         : mMud(mudId)
@@ -3001,6 +3018,25 @@ public:
     // or a shot on its screen as it waited: BirdPortal::IdlePortal_1, kEventShooting), so no chant opens it till its screen is
     // come back to (as GoToTask::DovesGone)
     static bool ChantPortalGone(const World& world, const NavGraph& nav, const Entity& portal, const AbeState& abe);
+    // AO, saving them: whether a sweep may be over a Mudokon's way off the end of its floor at endX,endY down to landX,landY,
+    // some 30 to 200 frames from now (its "follow me" said then): by its middle only for a meat saw (SweepAt::mByMiddle)
+    static bool DropSwept(const SweepAt& sweep, s32 endX, s32 endY, s32 landX, s32 landY, bool half);
+    // AO, saving them: whether a Mudokon following him, at mudX on the floor of floorY, may be under a sweep on its walk to toX
+    // as he goes off from abeX, turning first or not (it sets off once he is more than two cells from it, a few frames
+    // after, and walks at 2.9 a frame: FollowerSetOff)
+    static bool FollowerSwept(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32 abeX, bool turns);
+    // AO: a meat saw over a follower's walk from mudX to toX on the floor of floorY that rests not at all between its strokes as
+    // its switch is now and some 30 frames or more the other way (MeatSaw's two ways): it never leaves a gap for it to walk
+    // under, and the other way does. nullptr if none.
+    bool SawFlipLever(Bot& bot, const SweepAt& saw);
+    static const SweepAt* GaplessSaw(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half);
+    // The first frame from his first press that a Mudokon following him, two cells or less from him, sets off on (it may be
+    // up to 6 later)
+    static s32 FollowerSetOff(s32 mudX, s32 abeX, bool turns, bool half);
+    // AO, saving them: where on his floor to wait for a sweep to be clear of a Mudokon's way, so that it is clear of him as
+    // well over the next frames: his cell where that is out of the sweeps' way, else the nearest cell of his line that is
+    // (the nearer to towardX of two as near), or -1 with none
+    static s32 SweepFreeWait(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 abeNode, s32 towardX, s32 frames);
     // AO, saving them: off a bird portal's screen and back by a hoist up that takes him over the screens' edge, let go of as soon as
     // the screen has changed, so he never sets foot on the floor up there (an AO long hoist: the screen changes as he goes up past
     // its edge, some 10 frames before he hangs from the ledge). The cell at the foot of the nearest such hoist he gets to without
@@ -3173,6 +3209,11 @@ private:
     bool mNoStand = false;
     // Pulling the lever of a drill that is between a blind Mudokon and its portal
     std::unique_ptr<UseTask> mDrillStop;
+    // (AO, saving them: a meat saw over the follower's way that leaves it no gap, turned the way that does by its lever: GaplessSaw)
+    std::unique_ptr<UseTask> mSawFlip;
+    s32 mSawFlips = 0;
+    // (told to wait first: it would walk after him under the saw on his way to the lever)
+    bool mSawFlipWait = false;
     s32 mBlindPhase = 0;
     s32 mBlindStop = -1;
     s32 mBlindDir = 0;
@@ -3711,6 +3752,11 @@ public:
     // Nothing that is to live stands in the way of a shot along the floor at what is at targetX: a Mudokon that
     // has ducked is under it. toDie is the Mudokon that may be hit, or 0
     static bool LevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie);
+    // (AO, saving them) Where the Slig taken over walks on to before its "look out" to shoot at what is at targetX: a cell past the
+    // furthest Mudokon that is to live and stands up (not crouched) in the line of the shot, so that only crouched ones (which duck
+    // at each "look out", Brain_9_CrouchScrub) are left in it; one stood ducks only once in a while (Brain_8_StandScrub). Not to
+    // within 60 of the target. me.mX where there is nothing to walk past or no room.
+    static s32 AoStandPastMud(const World& world, const SligAt& me, s32 targetX, u32 toDie);
     // (AO) A Mudokon that is to live on the Slig's floor, nearer along it than what is at targetX, on that side: the shot
     // takes it whatever its height (AO Bullet::ShootObject: the nearest Mudokon in the band; a scrubbing one was hit)
     static bool AoMudInLine(const World& world, const SligAt& me, s32 targetX, u32 toDie);
@@ -3893,6 +3939,8 @@ private:
     s32 mFireFrames = 0;
     // (AO, saving them: the frame to which the Mudokons in the line of the shot are down after "look out", LeverStep)
     s32 mDuckUntil = 0;
+    // (AO, saving them: frames walked on past a Mudokon stood in the line of the shot, AoStandPastMud)
+    s32 mWalkPastFrames = 0;
     static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX, s32 side = 0);
     u32 mLever = 0;
     u32 mLever2 = 0;

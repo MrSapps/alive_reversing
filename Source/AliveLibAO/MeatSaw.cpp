@@ -304,6 +304,13 @@ MeatSaw::BotView MeatSaw::ForBot()
         v.mSpeed = mCurrentSpeed;
         v.mRest = mAutomaticMeatSawIsDown ? mAutomaticMinTimeOff : mSwitchMinTimeOff;
     }
+    // (automatic, a speed both ways of its switch: the other way, which a lever of its switch gives from its next start on)
+    if (mResetOffscreen && !mUsesSwitchId && mSwitchId > 1 && mAutomaticSpeed > 0 && mSwitchSpeed > 0)
+    {
+        v.mFlipSwitch = mSwitchId;
+        v.mFlipValue = first ? (field_F0_switch_value ? 0 : 1) : (field_F0_switch_value ? 1 : 0);
+        v.mFlipRest = first ? mAutomaticMinTimeOff : mSwitchMinTimeOff;
+    }
     // (automatic, with no speed the other way of its switch: it stops once that is so)
     if (mResetOffscreen && !mUsesSwitchId && mSwitchId > 1 && mAutomaticSpeed == 0 && mSwitchSpeed > 0)
     {

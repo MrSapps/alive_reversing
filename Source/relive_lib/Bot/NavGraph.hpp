@@ -336,6 +336,8 @@ public:
     // A ceiling too low for him to stand under (what the games look for before letting Abe stand up)
     bool CeilingOver(s32 x, s32 y, bool half) const;
     void Build(const NavInput& input);
+    // AO, full scale: a let go from a hang onto a floor drop under the ledge kills him (forgive: NavInput::mFallForgive)
+    static bool AoHangDropDeadly(s32 drop, s32 forgive);
 
     const std::vector<NavNode>& Nodes() const
     {
@@ -459,6 +461,11 @@ public:
     std::string Text() const;
     // AE, saving them, Zulag 2: the take-off of the running jump begun from the run the one off at takeoff lands in, or 0
     static s32 Zulag2NextTakeoff(s32 takeoff);
+    // A hop off the end of a floor: how far down he is when `out` out from where he hopped (kHopDrop, measured)
+    static s32 HopDropAt(s32 out, s32 scale);
+    // AO: whether a hop off the end of the floor at x,y the way dir says keeps his feet over the top of a sweep's stroke all the way
+    // over it (a meat saw comes down from where it rests, never up past it)
+    static bool HopClearsSweep(s32 x, s32 y, s32 dir, const NavFeature& sweep, s32 scale);
     static s32 GridStep(bool half)
     {
         return half ? 13 : 25;

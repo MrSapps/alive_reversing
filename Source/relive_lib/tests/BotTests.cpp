@@ -1003,6 +1003,43 @@ TEST(BotNav, AWalkToAHoistUpIsOneRunIntoARunningJumpThatCatchesItsLedge)
 // AO: no running jump that takes off facing an open bird portal within its reach (Abe::Motion_34_RunJumpLand, the run's
 // hop: VIntoBirdPortal(3)): he goes into it. Rupture Farms' path 15, the pit of the portal of 8761, chanted open for the
 // way back: the run into the jump at 8682 up the hoist of 8732 took him through it to 8582,316.
+// AO: a hop off the end of a floor over a meat saw that rests under his feet: it comes down from there, never up past it. Rupture
+// Farms' path 15, Secret A: "stand on the left of the platform you land on and jump left", off 1489,693 over the saw of 1453..1477
+// (its stroke from 734 down past the floor of 798), down at 1389,798, measured.
+TEST(BotNav, AnAoHopOffALedgeGoesOverAMeatSawUnderIt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1489, 693, 1639, 693, 0));
+    in.mLines.push_back(Line(1264, 798, 1389, 798, 0));
+    in.mLines.push_back(Line(1439, 798, 1639, 798, 0));
+    // (the saws' TLVs: 799..823 at the bottom of a stroke of 65; and the saw of 1353..1377 by where he comes down, off his way)
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 1353, 734, 1377, 823));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 1453, 734, 1477, 823));
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(1489, 693, false, 4);
+    const s32 to = g.NodeAt(1389, 798, false, 4);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    EXPECT_TRUE(HasEdge(g, from, to, EdgeKind::eHop));
+    // its feet over the saw's top all the way: a saw that comes up to his height is in the way
+    EXPECT_TRUE(NavGraph::HopClearsSweep(1489, 693, -1, in.mFeatures.back(), 1));
+    NavFeature high = in.mFeatures.back();
+    high.mY1 = 680;
+    EXPECT_FALSE(NavGraph::HopClearsSweep(1489, 693, -1, high, 1));
+    // further out, where he is falling, a lower top is needed
+    EXPECT_FALSE(NavGraph::HopClearsSweep(1489, 693, -1, Feature(FeatureKind::eSweep, 1380, 734, 1405, 823), 1));
+    // AE: as before, no hop through it
+    NavInput ae = in;
+    ae.mIsAe = true;
+    NavGraph gae;
+    gae.Build(ae);
+    EXPECT_FALSE(HasEdge(gae, gae.NodeAt(1489, 693, false, 4), gae.NodeAt(1389, 798, false, 4), EdgeKind::eHop));
+}
+
 TEST(BotNav, ARunningJumpDoesNotTakeOffIntoAnOpenBirdPortal)
 {
     NavInput in;
@@ -1182,6 +1219,98 @@ TEST(BotNav, AnAoHoistDownOntoASoftLandingIsLivedThrough)
     in.mFeatures.back().mAnyScale = true;
     g.Build(in);
     EXPECT_TRUE(HasEdge(g, top, bottom, EdgeKind::eHoistDown)) << g.Text();
+}
+
+// AO: a let go from a hang falls from 83 under the ledge (Abe::Motion_66_LedgeHang), with 240 of a fall of more than that
+// forgiven once on landing: Rupture Farms' path 15, Secret Area B, from the ledge of 694 down past the gap in the floor of
+// 794 to 1172, lived through (measured); the Scrabanian Temple's path 7, from 216 to 795, dead; a drop of 180..240, dead
+TEST(BotNav, AnAoLetGoFromAHangFallsFromUnderTheLedge)
+{
+    EXPECT_FALSE(NavGraph::AoHangDropDeadly(1172 - 694, 240));
+    EXPECT_TRUE(NavGraph::AoHangDropDeadly(795 - 216, 240));
+    EXPECT_FALSE(NavGraph::AoHangDropDeadly(1176 - 747, 240));
+    EXPECT_TRUE(NavGraph::AoHangDropDeadly(83 + 200, 240));
+    EXPECT_FALSE(NavGraph::AoHangDropDeadly(83 + 170, 240));
+
+    NavInput in;
+    in.mIsAe = false;
+    in.mFallForgive = 240;
+    in.mLines.push_back(Line(5598, 694, 5872, 694, 0));
+    in.mLines.push_back(Line(5333, 794, 5574, 794, 0));
+    in.mLines.push_back(Line(5624, 794, 5922, 794, 0));
+    in.mLines.push_back(Line(5223, 1172, 5647, 1172, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 5598, 698, 5624, 805));
+    in.mFeatures.back().mDir = 1;
+    NavGraph g;
+    g.Build(in);
+    const s32 top = g.NodeAt(5610, 694, false);
+    const s32 bottom = g.NodeAt(5610, 1172, false);
+    ASSERT_GE(top, 0);
+    ASSERT_GE(bottom, 0);
+    EXPECT_TRUE(HasEdge(g, top, bottom, EdgeKind::eHoistDown)) << g.Text();
+}
+
+// AO: a meat saw over a follower's walk that never rests between its strokes as its switch is, and rests 45 frames the other
+// way: the one to turn with its lever first (RuptureFarms' path 15, Secret Area B: saw 11002 over the floor of 794, sw39)
+TEST(BotRescue, AMeatSawThatNeverRestsOverAFollowersWayIsOneToTurnTheOtherWay)
+{
+    SweepAt saw;
+    saw.mX1 = 5493;
+    saw.mX2 = 5517;
+    saw.mY1 = 703;
+    saw.mY2 = 726;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mTravel = 65 * 256;
+    saw.mOffset = 65 * 256;
+    saw.mSpeed = 6 * 256;
+    saw.mRest = 0;
+    saw.mNextRest = 0;
+    saw.mByMiddle = true;
+    saw.mFlipSwitch = 39;
+    saw.mFlipValue = 1;
+    saw.mFlipRest = 45;
+    std::vector<SweepAt> sweeps{saw};
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5460, 5560, 794, false), &sweeps[0]);
+    // (not off its way, nor one that rests as it is, nor one with no rest the other way either, nor one no switch turns)
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5300, 5460, 794, false), nullptr);
+    sweeps[0].mNextRest = 45;
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5460, 5560, 794, false), nullptr);
+    sweeps[0].mNextRest = 0;
+    sweeps[0].mFlipRest = 0;
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5460, 5560, 794, false), nullptr);
+    sweeps[0].mFlipRest = 45;
+    sweeps[0].mFlipSwitch = -1;
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5460, 5560, 794, false), nullptr);
+}
+
+// AO: and once that lever is pulled, the saw on the floor below that rested is the one that never rests: on the lead to the
+// portal it is turned back (RuptureFarms' path 15, Secret Area B: the saw of 5574..5598 over the floor of 1275, the Mudokon
+// landed right of it at 5660 and the portal at 5435, "flip the lever again")
+TEST(BotRescue, AMeatSawThatNeverRestsOverTheLeadToThePortalIsTurnedBack)
+{
+    SweepAt saw;
+    saw.mX1 = 5569;
+    saw.mX2 = 5593;
+    saw.mY1 = 1204;
+    saw.mY2 = 1227;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mTravel = 47 * 256;
+    saw.mOffset = 47 * 256;
+    saw.mSpeed = 6 * 256;
+    saw.mRest = 0;
+    saw.mNextRest = 0;
+    saw.mByMiddle = true;
+    saw.mFlipSwitch = 39;
+    saw.mFlipValue = 0;
+    saw.mFlipRest = 45;
+    std::vector<SweepAt> sweeps{saw};
+    // the lead runs right to left: from where it lands to the portal
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5660, 5435, 1275, false), &sweeps[0]);
+    // past it already, or on the floor above it, none
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5540, 5435, 1275, false), nullptr);
+    EXPECT_EQ(RescueTask::GaplessSaw(sweeps, 5660, 5435, 1172, false), nullptr);
 }
 
 TEST(BotNav, ALiftJoinsItsStops)
@@ -3374,6 +3503,50 @@ TEST(BotTasks, ASligShootsOverAMudokonThatHasDucked)
     // Ducked, it is under the gun
     world.mEntities[0].mLiveTop = 398;
     EXPECT_TRUE(ClearSligTask::LevelShotClear(world, me, 800, 0));
+}
+
+// AO, saving them: the Slig taken over stops on #4005 stood scrubbing at 5686 (the Rupture Farms return's path 15), which hardly
+// ever ducks: it walks on past it toward its target first, and stays where it is for one crouched
+TEST(BotTasks, AoASligWalksOnPastAMudokonStoodInTheLineOfItsShot)
+{
+    World world;
+    SligAt me;
+    me.mX = 5685;
+    me.mY = 316;
+    me.mPossessed = true;
+    me.mFacingLeft = true;
+    Entity stood = MakeEntity(EntityKind::eMudokon, 4005, 5674, 296, 5698, 320);
+    stood.mLive = true;
+    stood.mLiveX = 5686;
+    stood.mLiveY = 316;
+    stood.mLiveTop = 258;
+    world.mEntities.push_back(stood);
+    Entity crouched = MakeEntity(EntityKind::eMudokon, 4004, 5573, 296, 5597, 320);
+    crouched.mLive = true;
+    crouched.mLiveX = 5585;
+    crouched.mLiveY = 316;
+    crouched.mLiveTop = 284;
+    world.mEntities.push_back(crouched);
+    // past the stood one, a cell on
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5560, 0), 5656);
+    // the stood one ducked, or crouched: nothing to walk past
+    world.mEntities[0].mLiveTop = 304;
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5560, 0), 5685);
+    world.mEntities[0].mLiveTop = 258;
+    // past another Slig of its floor on the way all the same
+    SligAt other;
+    other.mX = 5670;
+    other.mY = 316;
+    world.mSligs.push_back(other);
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5560, 0), 5656);
+    world.mSligs.clear();
+    // nor with the target too near for it
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5640, 0), 5685);
+    // the other way: the one at its own place is in that line too
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5900, 0), 5716);
+    // and with it gone, nothing in the line (the crouched one is the other side)
+    world.mEntities[0].mGone = true;
+    EXPECT_EQ(ClearSligTask::AoStandPastMud(world, me, 5900, 0), 5685);
 }
 
 TEST(BotTasks, AShotFromBehindTakesWhatIsNearest)
@@ -13838,6 +14011,36 @@ TEST(BotGrenadeTargets, AnAoGrenadeForASligIsHeldToGoOffAsItLands)
     EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, true, 0));
     EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, true, false, 100));
     EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(true, false, false, 100));
+}
+
+TEST(BotGrenadeTargets, AnAoSligStoodTurningPastItsBeatIsWaitedForUntilItWalks)
+{
+    // RuptureFarms' path 15: the spawner's Slig, beat 1304..2503, ran after Abe to under the ledge he stood on and turned about at
+    // 2563 for 180 frames; the grenade, thrown for it walking on from there, missed
+    SligAt slig;
+    slig.mX = 2563;
+    slig.mBeatMin = 1304;
+    slig.mBeatMax = 2503;
+    slig.mMotion = 5;
+    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    slig.mMotion = 0;
+    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    // walking: not
+    slig.mMotion = 2;
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    // in its beat (a pause at its end): not
+    slig.mMotion = 5;
+    slig.mX = 2480;
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    // AE, a locker's, one asleep, one with no beat known: not
+    slig.mX = 2563;
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(true, false, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, true, slig));
+    slig.mAsleep = true;
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    slig.mAsleep = false;
+    slig.mBeatMin = slig.mBeatMax = 0;
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
 }
 
 TEST(BotGrenadeTargets, AnAoSligWalkingUpToAMudokonMayStopByItToBeatIt)
@@ -24627,6 +24830,28 @@ TEST(BotAoSaves, AFollowerIsCalledOffALedgesEnd)
     }
 }
 
+TEST(BotAoSaves, AFollowerIsCalledDownFromACellHeWalksToFromWhereItLands)
+{
+    // the ledge of 450..610 over the floor of 250..610, walled at 380 between the cells it is called from
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(450, 214, 610, 214, 0));
+    in.mLines.push_back(Line(250, 317, 610, 317, 0));
+    in.mLines.push_back(Line(380, 217, 380, 317, 1));
+    NavGraph g;
+    g.Build(in);
+    const s32 floor = g.NodeAt(500, 317, false);
+    ASSERT_GE(floor, 0);
+    const s32 edge = Domain::AoStepOffEdge(g, 487, 214, false, g.Nodes()[floor].mLine);
+    ASSERT_GE(edge, 0);
+    const s32 call = Domain::AoCallDownCell(g, g.Edges()[edge]);
+    ASSERT_GE(call, 0);
+    EXPECT_GT(g.Nodes()[call].mX, 380);
+}
+
 TEST(BotAoSaves, AFollowerIsNotCalledOffADropOf180)
 {
     // 180 down it does not live through (AO Mudokon's fall)
@@ -27351,6 +27576,144 @@ TEST(BotSligs, AoARollInASleepingSligsReachWakesItAndTheTimedMineIsArmedFromOuts
     EXPECT_EQ(Domain::SleeperWokenLanding(ae, world, g.Edges()[rollIn]), 0);
 }
 
+// AO, Rupture Farms' path 15, Secret Area A: down off his ledge to 1464,1278 by the Slig asleep at 1589,1173 on the ledge beside
+// it, the landing woke it (SleeperWokenLanding), it walked off its own ledge after him and shot him. Woken where it can walk
+// to where he lands, it has to be dead first; woken where it can't come (asleep on a floor below), the way is there dearly.
+TEST(BotSligs, AoADropWhereTheSligItWakesCanWalkAfterHimNeedsItDeadFirst)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1100, 1278, 1700, 1278, 0));
+    in.mLines.push_back(Line(1378, 1173, 1475, 1173, 0));
+    in.mLines.push_back(Line(1530, 1173, 1640, 1173, 0));
+    NavGraph g;
+    g.Build(in);
+    relive::Path_TLV none;
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 1, 1577, 1149, 1601, 1173);
+    slig.mState = 1;
+    slig.mInputs[2] = 12; // (every way down off the west ledge in its reach: the domain keeps one crossing per pair of regions)
+    world.mEntities.push_back(slig);
+    world.mTlvs.push_back(&none);
+    std::vector<s32> woken;
+    for (std::size_t k = 0; k < g.Edges().size(); k++)
+    {
+        const NavEdge& e = g.Edges()[k];
+        const NavNode& from = g.Nodes()[e.mFrom];
+        const NavNode& to = g.Nodes()[e.mTo];
+        if (from.mY < 1200 && from.mX < 1480 && to.mY > 1250 && Domain::SleeperWokenLanding(g, world, e) == 1)
+        {
+            woken.push_back(static_cast<s32>(k));
+        }
+    }
+    std::string edges;
+    for (const NavEdge& e : g.Edges())
+    {
+        edges += g.Nodes()[e.mFrom].mY < 1200 && g.Nodes()[e.mTo].mY > 1250 ? " " + g.EdgeName(e) + " " + std::to_string(g.Nodes()[e.mFrom].mX) + "->" + std::to_string(g.Nodes()[e.mTo].mX) + "=" + std::to_string(Domain::SleeperWokenLanding(g, world, e)) : "";
+    }
+    ASSERT_FALSE(woken.empty()) << edges;
+    EXPECT_TRUE(Domain::WokenSligComesTo(g, world, 1, g.Edges()[woken[0]].mTo));
+    const Domain d = Domain::Build(g, world, g.NodeAt(1389, 1173, false), nullptr, false, true);
+    s32 crossings = 0;
+    for (const s32 k : woken)
+    {
+        const NavEdge& e = g.Edges()[k];
+        const std::string name = "Cross " + g.EdgeName(e) + " " + std::to_string(g.Nodes()[e.mFrom].mX) + "," + std::to_string(g.Nodes()[e.mFrom].mY) + "->" +
+                                 std::to_string(g.Nodes()[e.mTo].mX) + "," + std::to_string(g.Nodes()[e.mTo].mY);
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName == name)
+            {
+                crossings++;
+                EXPECT_TRUE(HasFact(a.mPre, Key::Mud(1), 2)) << name;
+            }
+        }
+    }
+    EXPECT_GT(crossings, 0) << edges << "\n" << d.Text();
+
+    // (asleep on the floor below instead: woken, it can't climb up to the ledge he lands on, and the way is there with it alive)
+    World below;
+    Entity low = MakeEntity(EntityKind::eSlig, 1, 1577, 1254, 1601, 1278);
+    low.mState = 1;
+    low.mInputs[2] = 5;
+    below.mEntities.push_back(low);
+    below.mTlvs.push_back(&none);
+    const s32 ledge = g.NodeAt(1564, 1173, false);
+    ASSERT_GE(ledge, 0);
+    EXPECT_FALSE(Domain::WokenSligComesTo(g, below, 1, ledge));
+    // (nor on its own floor: beside him there, the way's other rules see to it)
+    EXPECT_FALSE(Domain::WokenSligComesTo(g, below, 1, g.NodeAt(1200, 1278, false)));
+    // (AE: none of it)
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    EXPECT_FALSE(Domain::WokenSligComesTo(ae, world, 1, g.Edges()[woken[0]].mTo));
+}
+
+// Rupture Farms' path 15, Secret Area A: crouched at 1339,797 to roll under the saw of 1347..1373 on the way to #15016 at 1489,
+// RecruitTask stood him up again each time (the Mudokon within 250), and he crouched and stood every 23 frames for 4,000.
+TEST(BotTasks, RecruitStaysDownWhileItsWayRollsUnderADrill)
+{
+    EXPECT_TRUE(RecruitTask::StandsUpByMud(true, true, true, false, false, false));
+    EXPECT_FALSE(RecruitTask::StandsUpByMud(true, true, true, false, false, true));
+    EXPECT_FALSE(RecruitTask::StandsUpByMud(false, false, false, false, false, false));
+    EXPECT_FALSE(RecruitTask::StandsUpByMud(true, true, false, false, false, false));
+}
+
+// AO, saving them, Rupture Farms' path 15, Secret Area A: the way from 1339 goes a cell under the fast saw of 1347..1373 to 1364 and
+// hops on from there over the gap, by the saw of 1447..1473, never both out of the way at once. The roll goes on along the floor
+// out from under the first (GoToTask::RollOutPast) to 1389 and stops; the rest is timed from there on its own.
+TEST(BotSweep, AoARollUnderOneDrillAloneWhenTheWayOnByTheNextNeverClears)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1300, 798, 1600, 798, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eSweep, 1347, 704, 1373, 793));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity saw = MakeEntity(EntityKind::eDrill, 9, 1347, 704, 1373, 793);
+    saw.mSwitch = 5;
+    saw.mInputs[0] = 1;
+    saw.mInputs[1] = 1;
+    world.mEntities.push_back(saw);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(1339, 798, false), g.NodeAt(1439, 798, false), nullptr, path));
+    ASSERT_EQ(path.size(), 4u);
+    ASSERT_NE(GoToTask::SweepOver(g, world, g.Edges()[path[0]].mTo), nullptr);
+    // (one cell of the way into it: on out from under it to the first cell it doesn't reach)
+    const std::vector<s32> out = GoToTask::RollOutPast(g, world, path, 1);
+    ASSERT_FALSE(out.empty());
+    EXPECT_EQ(GoToTask::SweepOver(g, world, g.Edges()[out.back()].mTo), nullptr);
+    EXPECT_GT(g.Nodes()[g.Edges()[out.back()].mTo].mX, 1373);
+    EXPECT_LT(g.Nodes()[g.Edges()[out.back()].mTo].mX, 1439);
+    // (the second saw down over 1439 for good: the whole way never clear, the roll out from under the first is)
+    SweepAt second;
+    second.mId = 2;
+    second.mX1 = 1447;
+    second.mX2 = 1473;
+    second.mY1 = 760;
+    second.mY2 = 793;
+    second.mVertical = true;
+    second.mPhase = 1;
+    second.mOffset = 100 * 256;
+    second.mTravel = 100 * 256;
+    second.mByMiddle = true;
+    world.mSweeps.push_back(second);
+    const bool whole = GoToTask::SweepsClear(g, world, path, path.size(), 0, true);
+    const bool roll = GoToTask::SweepsClear(g, world, out, out.size(), 0, true);
+    EXPECT_FALSE(whole);
+    EXPECT_TRUE(roll);
+    EXPECT_TRUE(GoToTask::RollAloneClear(path.size(), out.size(), whole, roll));
+    // (with the whole way clear it is rolled through as before; with the roll not clear, not at all)
+    EXPECT_FALSE(GoToTask::RollAloneClear(path.size(), out.size(), true, true));
+    EXPECT_FALSE(GoToTask::RollAloneClear(path.size(), out.size(), false, false));
+}
+
 // AO: a ring's blast takes the Sligs that stand within the reach of the still bombs of its screen, as a mine's blast takes a Slig
 // asleep by it (SleeperMines). The Rupture Farms return's path 16, Slig#7012 between the UXBs of 6486 and 6534.
 TEST(BotDomain, ARingBlastKillsASligByTheBombsInAo)
@@ -28266,4 +28629,327 @@ TEST(BotAoLead, ACellToCallAMudokonOffItsFloorFromIsOneHeGetsToNearBy)
     ASSERT_TRUE(g.FindPath(a, c, [](const NavEdge& e) { return e.mKind == EdgeKind::eWalk ? 10 : -1; }, way));
     EXPECT_GT(static_cast<s32>(way.size()), Domain::kNearWayEdges);
     EXPECT_FALSE(Domain::NearWay(g, way));
+}
+
+// AO, saving them: a Mudokon called off the end of its floor is ground by a meat saw only with its middle in the saw's box
+// (MeatSaw::GrindUpObjects), its way from the end down to where it lands. RuptureFarms' path 15, Secret A: #15016 at the end
+// of 1439,798, the saw of 1447..1473 beside it, its way off to the left: "follow me" was never said for the saw, 900 frames.
+TEST(BotRescue, AMudokonsDropOffItsFloorsEndIsSweptByAMeatSawOnlyWithItsMiddle)
+{
+    SweepAt saw;
+    saw.mX1 = 1447;
+    saw.mX2 = 1473;
+    saw.mY1 = 740;
+    saw.mY2 = 790;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mPhase = 1;
+    saw.mSpeed = 0;
+    saw.mOffset = 100 * 256;
+    saw.mTravel = 100 * 256;
+    saw.mByMiddle = true;
+    // (its way to the left, away from the saw: clear)
+    EXPECT_FALSE(RescueTask::DropSwept(saw, 1439, 798, 1414, 1174, false));
+    // (a drill, that kills what touches it: the half width of the Mudokon too)
+    saw.mByMiddle = false;
+    EXPECT_TRUE(RescueTask::DropSwept(saw, 1439, 798, 1414, 1174, false));
+    // (its way under the saw: swept either way)
+    saw.mByMiddle = true;
+    EXPECT_TRUE(RescueTask::DropSwept(saw, 1439, 798, 1464, 1174, false));
+    // (parked for good: never)
+    saw.mPhase = 0;
+    saw.mWillStart = false;
+    EXPECT_FALSE(RescueTask::DropSwept(saw, 1439, 798, 1464, 1174, false));
+}
+
+// AO, saving them: a Slig asleep on the screen of a bird portal, a floor off it, is woken by the chant and the hello there
+// (Slig::Brain_Sleeping), and is a grenade's from a floor level with its own across a gap. RuptureFarms' path 15, Secret A:
+// Slig#16007 asleep at 1589,1174 over the portal of 1591,1280; "Drop down and sneak 1 step to the right, crouch, arm the
+// grenade, and throw it to the right".
+TEST(BotGrenadeTargets, AnAoSligAsleepOverAPortalIsWokenByItAndAGrenadesFromAFloorLevelWithIt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1151, 1174, 1476, 1174, 0));
+    in.mLines.push_back(Line(1528, 1174, 1827, 1174, 0));
+    in.mLines.push_back(Line(1525, 1278, 1899, 1278, 0));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 17003, 6500, 650, 6524, 690));
+    world.mEntities.back().mInputs[1] = 2;
+    Entity slig = MakeEntity(EntityKind::eSlig, 16007, 1577, 1130, 1601, 1174);
+    slig.mState = 1;
+    slig.mInputs[2] = 9;
+    world.mEntities.push_back(slig);
+    // (no portal on its screen: left asleep, gone by quietly)
+    EXPECT_FALSE(Domain::WokenByPortal(in, world, slig));
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, 16001, 1579, 1240, 1603, 1280);
+    portal.mRescuePortal = true;
+    world.mEntities.push_back(portal);
+    EXPECT_TRUE(Domain::WokenByPortal(in, world, slig));
+    EXPECT_TRUE(Domain::WokenByPortal(in, world, slig, &world.mEntities.back()));
+    // (another portal's rescue: not by this one)
+    Entity other = MakeEntity(EntityKind::eBirdPortal, 12000, 5423, 1240, 5447, 1280);
+    other.mRescuePortal = true;
+    EXPECT_FALSE(Domain::WokenByPortal(in, world, slig, &other));
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].mSlig, 16007u);
+    ASSERT_FALSE(targets[0].mShots.empty());
+    for (const Domain::GrenadeShot& shot : targets[0].mShots)
+    {
+        // (from the floor across the gap, thrown right at it)
+        EXPECT_EQ(shot.mY, 1174);
+        EXPECT_LE(shot.mX, 1476);
+        EXPECT_FALSE(shot.mFaceLeft);
+        EXPECT_FALSE(shot.mOffScreen);
+    }
+    // (seen awake: no sleeper)
+    SligAt awake;
+    awake.mId = 16007;
+    awake.mSeen = true;
+    awake.mAsleep = false;
+    world.mSligs.push_back(awake);
+    EXPECT_FALSE(Domain::WokenByPortal(in, world, slig));
+    world.mSligs.clear();
+    // (a portal on another screen, or AE, or not saving them: no)
+    world.mEntities.back().mX1 += 1024;
+    world.mEntities.back().mX2 += 1024;
+    EXPECT_FALSE(Domain::WokenByPortal(in, world, slig));
+    world.mEntities.back().mX1 -= 1024;
+    world.mEntities.back().mX2 -= 1024;
+    NavInput ae = in;
+    ae.mIsAe = true;
+    EXPECT_FALSE(Domain::WokenByPortal(ae, world, slig));
+    NavInput any = in;
+    any.mSaves = false;
+    EXPECT_FALSE(Domain::WokenByPortal(any, world, slig));
+}
+
+// AO, saving them: a Mudokon following him walks on to its floor's end as he goes off, setting off once he is more than two
+// cells from it (a turn first, 10 frames, where he faces it), at 2.9 a frame, under a meat saw on the way: he goes when it will
+// be up as it comes by. RuptureFarms' path 15, Secret A: #15016 from 1489 to the end of 1439,798 under the saw of 1447..1473
+// (65 of stroke at 3 a frame, 30 at the top), he at 1439 facing it: the walk off left pressed at 3025 as the saw went down
+// (en8), it set off at 3039 and the saw came down on it at 1469. Taken as setting off 26..42 frames on, that was clear.
+TEST(BotRescue, AFollowerIsSentUnderAMeatSawOnlyWhenItWillBeUpAsItComesBy)
+{
+    const auto saw = [](s32 phase, s32 offset, s32 pause)
+    {
+        SweepAt s;
+        s.mX1 = 1447;
+        s.mX2 = 1473;
+        s.mY1 = 706 + 65 - offset;
+        s.mY2 = 730 + 65 - offset;
+        s.mVertical = true;
+        s.mSign = -1;
+        s.mTravel = 65 * 256;
+        s.mOffset = offset * 256;
+        s.mSpeed = 3 * 256;
+        s.mPhase = phase;
+        s.mPause = pause;
+        s.mRest = 30;
+        s.mByMiddle = true;
+        return s;
+    };
+    // (the set-off, as measured: 14 and 16 frames from the press with a turn, at two cells)
+    EXPECT_GE(RescueTask::FollowerSetOff(1489, 1439, true, false), 13);
+    EXPECT_LE(RescueTask::FollowerSetOff(1489, 1439, true, false), 14);
+    EXPECT_LT(RescueTask::FollowerSetOff(1489, 1439, false, false), 6);
+    // (a cell from it, he has another cell to go first)
+    EXPECT_GT(RescueTask::FollowerSetOff(1489, 1464, false, false), RescueTask::FollowerSetOff(1489, 1439, false, false));
+    // (en8's press, 9 frames into the saw's way down: on it)
+    EXPECT_TRUE(RescueTask::FollowerSwept({saw(1, 65 - 27, 0)}, 1489, 1439, 798, false, 1439, true));
+    // (at the top now, about to come down: on it)
+    EXPECT_TRUE(RescueTask::FollowerSwept({saw(0, 65, 0)}, 1489, 1439, 798, false, 1439, true));
+    // (on its way back up, nearly there, then resting 30 at the top: up all the while it comes by)
+    EXPECT_FALSE(RescueTask::FollowerSwept({saw(2, 50, 0)}, 1489, 1439, 798, false, 1439, true));
+    // (stopped up there for good: never)
+    SweepAt stopped = saw(0, 65, 0);
+    stopped.mWillStart = false;
+    EXPECT_FALSE(RescueTask::FollowerSwept({stopped}, 1489, 1439, 798, false, 1439, true));
+    // (not on its way: the saw past the end)
+    EXPECT_FALSE(RescueTask::FollowerSwept({saw(0, 65, 0)}, 1439, 1414, 798, false, 1389, true));
+}
+
+// AO, saving them: waiting for a saw to be clear of a follower's way, not under a saw himself. RuptureFarms' path 15, Secret A:
+// he waited for #15016 at 1464 under the saw of 1447..1473 and it came down on him (en8, 3097), three times; 1439 is clear.
+// AO, saving them: a walk that would end under a meat saw at work goes on past it along the same floor. RuptureFarms' path 15,
+// Secret A: "Cross walk 1439,798->1464,798" into the cell under the saw of 1447..1473, the lever at 1489 the next step; stood
+// at 1464 between the two, the saw had him three times.
+TEST(BotGoTo, AnAoWalkEndingUnderAMeatSawGoesOnPastIt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1300, 798, 1600, 798, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SweepAt s;
+    s.mX1 = 1447;
+    s.mX2 = 1473;
+    s.mY1 = 706;
+    s.mY2 = 730;
+    s.mVertical = true;
+    s.mSign = -1;
+    s.mTravel = 65 * 256;
+    s.mOffset = 65 * 256;
+    s.mSpeed = 3 * 256;
+    s.mPause = 10;
+    s.mRest = 30;
+    s.mByMiddle = true;
+    world.mSweeps.push_back(s);
+    const s32 under = g.NodeAt(1464, 798, false);
+    ASSERT_GE(under, 0);
+    const s32 past = ::Bot::Bot::PastSweptCells(g, world, false, true, under, 1414);
+    ASSERT_NE(past, under);
+    EXPECT_GT(g.Nodes()[past].mX, 1473);
+    EXPECT_LE(g.Nodes()[past].mX, 1473 + 2 * NavGraph::GridStep(false));
+    // (walked the other way, on the other side)
+    EXPECT_LT(g.Nodes()[::Bot::Bot::PastSweptCells(g, world, false, true, under, 1514)].mX, 1447);
+    // (not a cell clear of it, nor in a run that doesn't save them, nor with the saw stopped for good)
+    const s32 clear = g.NodeAt(1414, 798, false);
+    EXPECT_EQ(::Bot::Bot::PastSweptCells(g, world, false, true, clear, 1314), clear);
+    EXPECT_EQ(::Bot::Bot::PastSweptCells(g, world, false, false, under, 1414), under);
+    world.mSweeps[0].mWillStart = false;
+    EXPECT_EQ(::Bot::Bot::PastSweptCells(g, world, false, true, under, 1414), under);
+}
+
+// AO, saving them: a lever pulled from under a meat saw that comes down within the pull is stepped away from first
+// (UseTask::SweptUseCell). RuptureFarms' path 15, Secret A: the lever of 1489 pulled from 1464 under the saw of 1447..1473.
+TEST(BotUse, AnAoLeverCellASawComesDownOnWithinThePullIsSwept)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(1300, 798, 1600, 798, 0));
+    NavGraph g;
+    g.Build(in);
+    SweepAt s;
+    s.mX1 = 1447;
+    s.mX2 = 1473;
+    s.mY1 = 706;
+    s.mY2 = 730;
+    s.mVertical = true;
+    s.mSign = -1;
+    s.mTravel = 65 * 256;
+    s.mOffset = 65 * 256;
+    s.mSpeed = 3 * 256;
+    s.mPhase = 0;
+    s.mPause = 10;
+    s.mRest = 30;
+    s.mByMiddle = true;
+    const s32 under = g.NodeAt(1464, 798, false);
+    const s32 beside = g.NodeAt(1414, 798, false);
+    ASSERT_GE(under, 0);
+    ASSERT_GE(beside, 0);
+    EXPECT_TRUE(UseTask::SweptUseCell(g, {s}, under, 33));
+    EXPECT_FALSE(UseTask::SweptUseCell(g, {s}, beside, 33));
+    // (up and paused for longer than the pull: pulled at once)
+    s.mPause = 80;
+    EXPECT_FALSE(UseTask::SweptUseCell(g, {s}, under, 33));
+    // (parked for good)
+    s.mPause = 10;
+    s.mWillStart = false;
+    EXPECT_FALSE(UseTask::SweptUseCell(g, {s}, under, 33));
+}
+
+TEST(BotRescue, HeWaitsForAFollowersSawOutOfTheWayOfSawsHimself)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(1300, 798, 1600, 798, 0));
+    NavGraph g;
+    g.Build(in);
+    SweepAt s;
+    s.mX1 = 1447;
+    s.mX2 = 1473;
+    s.mY1 = 706;
+    s.mY2 = 730;
+    s.mVertical = true;
+    s.mSign = -1;
+    s.mTravel = 65 * 256;
+    s.mOffset = 65 * 256;
+    s.mSpeed = 3 * 256;
+    s.mPhase = 0;
+    s.mPause = 10;
+    s.mRest = 30;
+    s.mByMiddle = true;
+    const s32 under = g.NodeAt(1464, 798, false);
+    ASSERT_GE(under, 0);
+    const s32 wait = RescueTask::SweepFreeWait(g, {s}, under, 1439, 40);
+    ASSERT_GE(wait, 0);
+    EXPECT_NE(wait, under);
+    EXPECT_TRUE(g.Nodes()[wait].mX < 1447 || g.Nodes()[wait].mX > 1473) << g.Nodes()[wait].mX;
+    // (of the cells either side, the one toward the end)
+    EXPECT_LT(g.Nodes()[wait].mX, 1447);
+    // (clear where he is: there)
+    const s32 clear = g.NodeAt(1414, 798, false);
+    EXPECT_EQ(RescueTask::SweepFreeWait(g, {s}, clear, 1439, 40), clear);
+    // (parked for good: his own cell)
+    s.mWillStart = false;
+    EXPECT_EQ(RescueTask::SweepFreeWait(g, {s}, under, 1439, 40), under);
+}
+
+// AO, saving them, Scrabania's path 8: out by its left end into path 7's right end at 7808,1758, which has no way on but back
+// ("in reach: 1 regions, 6 of 348 cells"): STUCK there, aosa/by4 and br2. Stuck with no plan in such a pocket just come into,
+// the run goes back to the last save of the path it came from, and that path does not go into this one again.
+TEST(BotLevel, StuckInAPocketOfAPathJustComeIntoGoesBackAndNotInAgain)
+{
+    const s32 k8 = 3008;
+    const s32 k7 = 3007;
+    const std::vector<s32> saves{k7, k8, k8, k7};
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, saves, k7), k8);
+    // (not a pocket: more of the path in reach, or something to do in it)
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", false, saves, k7), -1);
+    // (stuck for another reason)
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "level shut: x", true, saves, k7), -1);
+    // (AE, or not saving them)
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(true, true, "no_plan: Leave the path", true, saves, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, false, "no_plan: Leave the path", true, saves, k7), -1);
+    // (come in from another level: no path of this one to go back to)
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {4002, k7}, k7), -1);
+    // (no save of this visit yet, or none before it)
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {k7, k8}, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {k7, k7}, k7), -1);
+}
+
+// AO: the portal's Slog of Scrabania's path 9 lost him in the well and stood by the portal at 4694, he at 3599, 1095 off: each
+// time he set off for the portal he was turned back into the well, and the way out was given up after 3 (aosa/by4). One stood
+// still on another screen, half a screen off or more, is not run from yet.
+TEST(BotSlog, AoSlogStoodStillOnAnotherScreenFarOffIsNotRunFromYet)
+{
+    ::Bot::SlogAt slog;
+    slog.mX = 4694;
+    slog.mY = 325;
+    slog.mChasing = true;
+    slog.mMotion = 0;
+    EXPECT_TRUE(::Bot::Bot::AoSlogStandsOff(false, slog, 3599, true));
+    slog.mMotion = 24;
+    EXPECT_TRUE(::Bot::Bot::AoSlogStandsOff(false, slog, 3599, true));
+    // (running at him: run from it)
+    slog.mMotion = 2;
+    EXPECT_FALSE(::Bot::Bot::AoSlogStandsOff(false, slog, 3599, true));
+    slog.mMotion = 0;
+    // (on his screen, or near)
+    EXPECT_FALSE(::Bot::Bot::AoSlogStandsOff(false, slog, 3599, false));
+    EXPECT_FALSE(::Bot::Bot::AoSlogStandsOff(false, slog, 4300, true));
+    // (not after him, or AE)
+    slog.mChasing = false;
+    EXPECT_FALSE(::Bot::Bot::AoSlogStandsOff(false, slog, 3599, true));
+    slog.mChasing = true;
+    EXPECT_FALSE(::Bot::Bot::AoSlogStandsOff(true, slog, 3599, true));
+}
+
+// What a pocket of a path is (Bot::IsPocket): Scrabania's path 7 from path 8's left end, 6 of 348 cells in one region, where he
+// came in. Not the Scrabanian Temple's hub (57 of 72) nor its path 6 up on the ledge its portal took him to (30 of 298, away from
+// where he came in): those were taken for pockets, and the way into them shut for good, STUCK in the hub (sc9_s1..s4).
+TEST(BotLevel, APocketIsOneSmallRegionWhereHeCameIn)
+{
+    EXPECT_TRUE(::Bot::Bot::IsPocket(1, 6, 348, 7808, 1758, 7808, 1758));
+    EXPECT_FALSE(::Bot::Bot::IsPocket(1, 57, 72, 2618, 215, 2618, 216));
+    EXPECT_FALSE(::Bot::Bot::IsPocket(1, 30, 298, 1389, 213, 6709, 315));
+    EXPECT_FALSE(::Bot::Bot::IsPocket(2, 6, 348, 7808, 1758, 7808, 1758));
 }

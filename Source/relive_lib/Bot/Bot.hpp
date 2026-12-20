@@ -847,6 +847,8 @@ public:
     bool MineNearSave() const;
     static const s32 kMineSaveClear = 60;
     void BanEdge(s32 edge);
+    // A banned edge a way again (one under a saw whose timing a lever has just changed)
+    void UnbanEdge(s32 edge);
     // (saving them) That Mudokon's goal given up for the rest of this visit of the path, with why in the log
     void GiveUpMudokon(u32 id, const std::string& why);
     // AE, saving them: banned for the Sligs in the background of the screen of cell `at` (ZWatched), and open again once those
@@ -1308,6 +1310,10 @@ public:
     // that walk comes out at. Any other: the cell itself.
     s32 PastScreenGap(s32 node, bool log);
     s32 PastRunningDrills(s32 to, s32 fromX);
+    // The cell a walk to `to` from fromX goes on to along the same floor so as not to end where a drill or saw at work gets
+    // him, or `to`. AE, saving them: under a drill that runs (GoToTask::SweepOver). AO, saving them: where a meat saw seen
+    // about (World::mSweeps) comes down on him standing in the next 200 frames.
+    static s32 PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool saves, s32 to, s32 fromX);
     // Only the time a bone thrown to Slogs is eaten in (RunFor)
     bool BoneRunOn() const
     {
@@ -1639,6 +1645,19 @@ public:
     // for good. Only while the newest saves (saveKeys, oldest first) are of this path (key) with one of another before them, and
     // fewer than twice here before.
     static bool ShutGoesBack(bool ae, bool saves, const LevelGraph& level, s32 path, bool planned, const std::vector<s32>& saveKeys, s32 key, s32 shutRewinds);
+    // AO, saving them: stuck with no plan (why "no_plan") in a pocket of the path (key: one region in reach and nothing in it to do but
+    // cross), with the newest saves (saveKeys, oldest first) of this path and one of another path of the level before them: that
+    // path's key, gone back to, and this path not gone into from it again (Bot::mPocketExits). -1 otherwise.
+    // AO: a Slog after him (mChasing) that stands still (idle, scratching, growling, barking) on another screen than his, half a
+    // screen off or more: not run from yet, he goes on his way. It comes when it sees him, and the run from it is then. Scrabania's
+    // path 9: the portal's Slog lost him in the well and stood by the portal, 1095 off; each time he set off for the portal he
+    // was turned back into the well, and the way out was given up after 3 (aosa/by4).
+    static bool AoSlogStandsOff(bool ae, const SlogAt& slog, s32 abeX, bool otherScreen);
+    // A pocket of a path: one region in reach (regions), under a quarter of its cells, and he still where he came in (arrivedX, Y).
+    // Scrabania's path 7 from path 8's left end: 6 of 348 cells. Not the Scrabanian Temple's hub (path 10, 57 of 72, all its doors
+    // shut but the one back), nor path 6 after its portal took him up to a ledge away from where he came in (30 of 298).
+    static bool IsPocket(s32 regions, s32 cellsInReach, s32 cells, s32 abeX, s32 abeY, s32 arrivedX, s32 arrivedY);
+    static s32 DeadEndGoesBack(bool ae, bool saves, const std::string& why, bool pocket, const std::vector<s32>& saveKeys, s32 key);
     // (AO, saving them) A Slig he is in is on the Mudokon's screen
     static bool SligHeIsInSees(const World& world, const NavGraph& nav, const Entity& mud)
     {
@@ -1810,6 +1829,10 @@ private:
     s32 mLooseFeeds = 0;
     // Ways out (level, path, feature) that led to a part of a path with no way on
     std::set<std::tuple<s32, s32, s32>> mDeadExits;
+    // (level, path, path): out of the first into the second not again, its way in a pocket with no way on (DeadEndGoesBack)
+    std::set<std::tuple<s32, s32, s32>> mPocketExits;
+    // The path (level * 1000 + path) whose last no-plan was in a pocket, or -1
+    s32 mPocketKey = -1;
     // AE save_all: ways out (level, path, feature) that did not lead out of the path at all, for the rest of the run
     std::set<std::tuple<s32, s32, s32>> mExitsNowhere;
     // (the thousand-frame block the flying-Slig-first rule was last said in, see Bot::Think)

@@ -70,6 +70,11 @@ public:
         bool mNextWillStart = false;
         // The switch value it stands still at (an automatic one with no speed the other way), or -1
         s32 mStopValue = -1;
+        // An automatic one whose switch picks between its two ways (switch speed and rest, or automatic speed and rest):
+        // that switch, the value that gives the way it is not going now, and that way's rest (-1 switch: none)
+        s32 mFlipSwitch = -1;
+        s32 mFlipValue = 0;
+        s32 mFlipRest = 0;
         Guid mTlvId;
     };
     BotView ForBot();
