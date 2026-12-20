@@ -346,6 +346,7 @@ static void Search(const State& start, const std::vector<Fact>& goal, const std:
     plan.mSteps.clear();
 
     plan.mMiss.clear();
+    plan.mGaveUp = false;
     plan.mExpanded = 0;
     const s32 startShort = estimate.Of(start);
     if (startShort < 0)
@@ -379,6 +380,7 @@ static void Search(const State& start, const std::vector<Fact>& goal, const std:
         if (++plan.mExpanded > maxExpanded)
         {
             plan.mMiss = "search gave up after " + std::to_string(maxExpanded) + " states";
+            plan.mGaveUp = true;
             return;
         }
 
@@ -511,6 +513,7 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
         if (!part.mFound)
         {
             whole.mMiss = part.mMiss.empty() ? "the goal can't be reached from here with the actions known" : part.mMiss;
+            whole.mGaveUp = part.mGaveUp;
             break;
         }
         // Where the count says no

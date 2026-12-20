@@ -769,7 +769,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
             k = j;
         }
     }
-    const auto start = [&](std::size_t count, bool run, const std::string& what)
+    const auto start = [&](std::size_t count, bool run, const std::string& what, bool pastBeats)
     {
         if (mLowRest && !mRising)
         {
@@ -784,11 +784,11 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         // 2338,693 and 2538,694 by the Slig of 1627..2527 for 40000 frames, the way down to 1639,795 taken by one end of
         // the ledge, then by the other)
         const s32 legEnd = nav.Edges()[path[count - 1]].mTo;
-        if (what == "past the Sligs' beats" && GoesBack(mLegStarts, legEnd) && ++mBacks > kMaxBacks)
+        if (pastBeats && GoesBack(mLegStarts, legEnd) && ++mBacks > kMaxBacks)
         {
             return TaskStep::Failed("the stretches past the Sligs' beats go back and forth");
         }
-        if (what == "past the Sligs' beats")
+        if (pastBeats)
         {
             mLegStarts.push_back(cur);
         }
@@ -864,7 +864,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
                 Poses(nav, path, it->mCount, run, abe.mFacingLeft, 12, poses);
                 if (Clear(nav, tr, poses))
                 {
-                    found = lead > 0 ? later(lead) : start(it->mCount, run, dash ? "past the Sligs' beats inside a Slig's wait to shoot" : "past the Sligs' beats");
+                    found = lead > 0 ? later(lead) : start(it->mCount, run, dash ? "past the Sligs' beats inside a Slig's wait to shoot" : "past the Sligs' beats", !dash);
                     return true;
                 }
             }
@@ -926,7 +926,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
                             return true;
                         }
                         path = getaway;
-                        found = start(getaway.size(), run, dash ? "up off the way past the Sligs' beats inside a Slig's wait to shoot" : "up off the way past the Sligs' beats");
+                        found = start(getaway.size(), run, dash ? "up off the way past the Sligs' beats inside a Slig's wait to shoot" : "up off the way past the Sligs' beats", false);
                         return true;
                     }
                 }
@@ -991,7 +991,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         if (Clear(nav, tracks, poses))
         {
             path = back;
-            return start(back.size(), false, "a Slig is about to see him: back");
+            return start(back.size(), false, "a Slig is about to see him: back", false);
         }
     }
     if (mWaitSince++ == 0)

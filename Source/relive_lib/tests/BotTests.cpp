@@ -21610,10 +21610,10 @@ TEST(BotReflex, AWiredMudokonInTheNextCellWithNoEdgeToItIsNotGoneFor)
 
 TEST(BotTries, NothingToDoWithNoTaskAndNoPlanIsStuckAtOnceNotTriedAtOtherTimings)
 {
-    EXPECT_FALSE(::Bot::Bot::TryLadderHelps(true, false, "no_plan: Leave the path"));
-    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(true, true, "no_plan: Leave the path"));
-    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(true, false, "something else"));
-    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(false, false, "no_plan: Leave the path"));
+    EXPECT_FALSE(::Bot::Bot::TryLadderHelps(true, false, StuckWhy::eNoPlan));
+    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(true, true, StuckWhy::eNoPlan));
+    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(true, false, StuckWhy::eOther));
+    EXPECT_TRUE(::Bot::Bot::TryLadderHelps(false, false, StuckWhy::eNoPlan));
 }
 
 TEST(BotTries, AnActionThatFailedTwiceTheSameWayFromTheSameCellIsStuckNotPlannedAgain)
@@ -21726,7 +21726,7 @@ struct BotTestAccess
     {
         return task.mLowRest;
     }
-    static void BanWayIn(::Bot::Bot& bot, const std::string& why, s32 rewinds)
+    static void BanWayIn(::Bot::Bot& bot, ::Bot::StuckWhy why, s32 rewinds)
     {
         bot.mStuckRewinds[bot.mAbe.mLevel * 1000 + bot.mAbe.mPath] = rewinds;
         bot.BanTheWayIn(why);
@@ -21824,9 +21824,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::GoalsPingPong(starts);
     }
-    static std::string GoalToHold(const std::string& other, const std::string& current)
+    static std::string GoalToHold(const std::string& other, ::Bot::GoalId otherId, const std::string& current, ::Bot::GoalId currentId)
     {
-        return ::Bot::Bot::GoalToHold(other, current);
+        return ::Bot::Bot::GoalToHold(other, otherId, current, currentId);
     }
     // (two things left in path 12005, one in 12013: how many go with path 12005, and how many are left after)
     static std::pair<s32, std::size_t> ForgetSpotFails()
@@ -21842,9 +21842,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::FleeTurnsGiveUp(ae, action, turns, failed);
     }
-    static std::string TimedPullMissed(const std::string& task, const std::string& why)
+    static std::string TimedPullMissed(const std::string& task, const std::string& why, ::Bot::FailWhy fail)
     {
-        return ::Bot::Bot::TimedPullMissed(task, why);
+        return ::Bot::Bot::TimedPullMissed(task, why, fail);
     }
     static bool TimedPullOf(const std::string& action, const std::string& thing)
     {
@@ -21854,7 +21854,7 @@ struct BotTestAccess
     {
         return ::Bot::Bot::TimedPullThing(task);
     }
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, const std::string& why)
+    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, ::Bot::StuckWhy why)
     {
         return ::Bot::Bot::TimedThroughDeadEnd(ae, saves, key, through, abeY, why);
     }
@@ -21870,9 +21870,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::ReentryForgivesMineBlocks(ae, saves, times);
     }
-    static bool MovingBombsFirstFor(bool ae, const std::string& goal)
+    static bool MovingBombsFirstFor(bool ae, const std::string& goal, ::Bot::GoalId id)
     {
-        return ::Bot::Bot::MovingBombsFirstFor(ae, goal);
+        return ::Bot::Bot::MovingBombsFirstFor(ae, goal, id);
     }
     static bool GivenByAnother(const std::vector<Goap::Action>& actions, const Goap::Action& a)
     {
@@ -21890,11 +21890,11 @@ struct BotTestAccess
     {
         return bot.PathEntrySeen();
     }
-    static std::string CantBeHadDiag(::Bot::Bot& bot, const std::string& goal)
+    static std::string CantBeHadDiag(::Bot::Bot& bot, const std::string& goal, ::Bot::GoalId goalId)
     {
         const Domain domain;
-        bot.CantBeHadDiag(goal, {}, domain);
-        bot.CantBeHadDiag(goal, {}, domain);
+        bot.CantBeHadDiag(goal, goalId, {}, domain);
+        bot.CantBeHadDiag(goal, goalId, {}, domain);
         return bot.LogText();
     }
     static bool TripOnTheWay(const LevelGraph& level, s32 path, s32 entryPath)
@@ -22616,7 +22616,7 @@ static s32 DropEdgeOf(const NavGraph& g)
     return -1;
 }
 
-static bool OneWayBanned(bool ae, bool saves, const std::string& why, s32 rewinds)
+static bool OneWayBanned(bool ae, bool saves, StuckWhy why, s32 rewinds)
 {
     ::Bot::Bot bot;
     NavInput in;
@@ -22648,17 +22648,17 @@ static bool OneWayBanned(bool ae, bool saves, const std::string& why, s32 rewind
 
 TEST(BotAoSaves, AOneWayStepThatLedToNoPlanIsBannedAfterTheRewindToThePathsStart)
 {
-    EXPECT_TRUE(OneWayBanned(false, true, "no_plan: Leave the path", 3));
-    EXPECT_TRUE(OneWayBanned(false, true, "no_plan: Leave the path", 7));
+    EXPECT_TRUE(OneWayBanned(false, true, StuckWhy::eNoPlan, 3));
+    EXPECT_TRUE(OneWayBanned(false, true, StuckWhy::eNoPlan, 7));
     // not before the path's first save is where the rewind goes, nor for another kind of stuck
-    EXPECT_FALSE(OneWayBanned(false, true, "no_plan: Leave the path", 2));
-    EXPECT_FALSE(OneWayBanned(false, true, "too many steps", 3));
+    EXPECT_FALSE(OneWayBanned(false, true, StuckWhy::eNoPlan, 2));
+    EXPECT_FALSE(OneWayBanned(false, true, StuckWhy::eOther, 3));
 }
 
 TEST(BotAoSaves, NoOneWayStepIsBannedInAeNorWithoutSavingThem)
 {
-    EXPECT_FALSE(OneWayBanned(true, true, "no_plan: Leave the path", 3));
-    EXPECT_FALSE(OneWayBanned(false, false, "no_plan: Leave the path", 3));
+    EXPECT_FALSE(OneWayBanned(true, true, StuckWhy::eNoPlan, 3));
+    EXPECT_FALSE(OneWayBanned(false, false, StuckWhy::eNoPlan, 3));
 }
 
 // AO save_all, the Stock Yards' path 2, Secret Area C: Slig#9003 penned on its floor by an enemy stopper, he in a shadow of that floor
@@ -23711,10 +23711,10 @@ TEST(BotAoSaves, AnAbePortalWhoseDovesASligWalksBy)
 
 TEST(BotAoSaves, StuckWithNoPlanGivesUpTheMudokonsNotYetSavedAndGoesBackToThePathsFirstSave)
 {
-    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, true, "no_plan: Leave the path"), 1);
-    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, true, "action_failed"), 3);
-    EXPECT_EQ(::Bot::Bot::StuckBackAt(true, true, "no_plan: Leave the path"), 3);
-    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, false, "no_plan: Leave the path"), 3);
+    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, true, StuckWhy::eNoPlan), 1);
+    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, true, StuckWhy::eOther), 3);
+    EXPECT_EQ(::Bot::Bot::StuckBackAt(true, true, StuckWhy::eNoPlan), 3);
+    EXPECT_EQ(::Bot::Bot::StuckBackAt(false, false, StuckWhy::eNoPlan), 3);
     NavInput in;
     in.mIsAe = false;
     in.mSaves = true;
@@ -23874,14 +23874,14 @@ TEST(BotAoSaves, ACantBeHadMudokonLogsWhatItsRescueNeeds)
     {
         ::Bot::Bot bot;
         BotTestAccess::Set(bot, in, true, 300, 100);
-        const std::string log = BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002");
+        const std::string log = BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002", GoalId{GoalKind::eSaveMud, 4002});
         EXPECT_NE(log.find("(diag) no usable action rescues Mudokon#4002"), std::string::npos) << log;
         EXPECT_EQ(log.find("(diag)"), log.rfind("(diag)")) << log;
     }
     {
         ::Bot::Bot bot;
         BotTestAccess::Set(bot, in, false, 300, 100);
-        EXPECT_EQ(BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002").find("(diag)"), std::string::npos);
+        EXPECT_EQ(BotTestAccess::CantBeHadDiag(bot, "Save Mudokon#4002", GoalId{GoalKind::eSaveMud, 4002}).find("(diag)"), std::string::npos);
     }
 }
 
@@ -24257,10 +24257,10 @@ TEST(BotAoSaves, AThirdEntryTriesTheWaysTheFlyingMinesShutAgain)
 // Rupture Farms return's path 5: Mudokon#2010 is over the gap a moving bomb flies in, and the jumps timed past it killed him)
 TEST(BotAoSaves, TheMovingBombsAreBlownUpFirstBeforeARescueToo)
 {
-    EXPECT_TRUE(BotTestAccess::MovingBombsFirstFor(false, "Save Mudokon#2010"));
-    EXPECT_TRUE(BotTestAccess::MovingBombsFirstFor(false, "Set switch 138 for a door of another path"));
-    EXPECT_FALSE(BotTestAccess::MovingBombsFirstFor(false, "Leave the path"));
-    EXPECT_FALSE(BotTestAccess::MovingBombsFirstFor(true, "Save Mudokon#2010"));
+    EXPECT_TRUE(BotTestAccess::MovingBombsFirstFor(false, "Save Mudokon#2010", GoalId{GoalKind::eSaveMud, 2010}));
+    EXPECT_TRUE(BotTestAccess::MovingBombsFirstFor(false, "Set switch 138 for a door of another path", GoalId{GoalKind::eSetSwitch, 138}));
+    EXPECT_FALSE(BotTestAccess::MovingBombsFirstFor(false, "Leave the path", GoalId{GoalKind::eLeavePath, 0}));
+    EXPECT_FALSE(BotTestAccess::MovingBombsFirstFor(true, "Save Mudokon#2010", GoalId{GoalKind::eSaveMud, 2010}));
 }
 
 // K8: put back to a save with a blank memory, the paths he has been in are still known as been in (AO as AE)
@@ -24312,10 +24312,10 @@ TEST(BotAoSaves, AStepTheFleeTurnsHimBackFromThreeTimesIsGivenUp)
 // T3: a pull and through at once whose door is shut again before he is there is given up in that path, every way through it
 TEST(BotAoSaves, ATimedPullThatMissesTwiceIsGivenUpInItsPath)
 {
-    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "no route from 9806,313 (refused: ...)"), "#6000");
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "no route from 9806,313 (refused: ...)", FailWhy::eNoRoute), "#6000");
     // Another failure of it, and another task, are not a miss
-    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "a Slig watches"), "");
-    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000", "no route from 9806,313"), "");
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000 and through at once", "a Slig watches", FailWhy::eOther), "");
+    EXPECT_EQ(BotTestAccess::TimedPullMissed("Use #6000", "no route from 9806,313", FailWhy::eNoRoute), "");
     // Every action that pulls it and goes through at once, whichever cell it falls from; not the plain pull, nor another thing's
     EXPECT_TRUE(BotTestAccess::TimedPullOf("Use PullRing#6000 sw5 on and at once Cross fall 8632,316->8657,794", "#6000"));
     EXPECT_TRUE(BotTestAccess::TimedPullOf("Use PullRing#6000 sw5 off and at once Cross walk 8632,316->8657,316", "#6000"));
@@ -24351,10 +24351,10 @@ TEST(BotAoSaves, TwoGoalsThatUndoEachOtherArePutInOrder)
     starts[2].mNode = 11;
     EXPECT_FALSE(BotTestAccess::GoalsPingPong(starts));
     // The Mudokon's goal is the one held back, whichever came last; two that are not Mudokons' are left
-    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#18001", "Stock up on grenades before leaving"), "Save Mudokon#18001");
-    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", "Save Mudokon#18001"), "Save Mudokon#18001");
-    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#1", "Save Mudokon#2"), "Save Mudokon#1");
-    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", "Stock up on grenades before leaving"), "");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#18001", GoalId{GoalKind::eSaveMud, 18001}, "Stock up on grenades before leaving", GoalId{GoalKind::eStockUp, 0}), "Save Mudokon#18001");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", GoalId{GoalKind::eLeavePath, 0}, "Save Mudokon#18001", GoalId{GoalKind::eSaveMud, 18001}), "Save Mudokon#18001");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Save Mudokon#1", GoalId{GoalKind::eSaveMud, 1}, "Save Mudokon#2", GoalId{GoalKind::eSaveMud, 2}), "Save Mudokon#1");
+    EXPECT_EQ(BotTestAccess::GoalToHold("Leave the path", GoalId{GoalKind::eLeavePath, 0}, "Stock up on grenades before leaving", GoalId{GoalKind::eStockUp, 0}), "");
 }
 
 // S2: a Slig that stands with its back to him is turned with a word
@@ -26877,13 +26877,13 @@ TEST(BotAoSaves, StuckWithNoPlanUnderATimedTrapDoorMakesItADeadEnd)
     EXPECT_EQ(BotTestAccess::TimedPullThing("Use #6000 and through at once"), "#6000");
     EXPECT_EQ(BotTestAccess::TimedPullThing("Use #6000"), "");
     const std::tuple<s32, std::string, s32> through{2015, "#6000", 694};
-    const std::string noPlan = "no_plan: Leave the path: the goal can't be reached from here";
+    const StuckWhy noPlan = StuckWhy::eNoPlan;
     EXPECT_TRUE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 694, noPlan));
     EXPECT_TRUE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 794, noPlan));
     // (not back up above where he came down, not in another path, not stuck for another reason, not in AE or out of save_all)
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 316, noPlan));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2016, through, 694, noPlan));
-    EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 694, "STUCK frames"));
+    EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 694, StuckWhy::eOther));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(true, true, 2015, through, 694, noPlan));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, false, 2015, through, 694, noPlan));
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, {-1, std::string(), 0}, 694, noPlan));
@@ -28937,19 +28937,19 @@ TEST(BotLevel, StuckInAPocketOfAPathJustComeIntoGoesBackAndNotInAgain)
     const s32 k8 = 3008;
     const s32 k7 = 3007;
     const std::vector<s32> saves{k7, k8, k8, k7};
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, saves, k7), k8);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eNoPlan, true, saves, k7), k8);
     // (not a pocket: more of the path in reach, or something to do in it)
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", false, saves, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eNoPlan, false, saves, k7), -1);
     // (stuck for another reason)
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "level shut: x", true, saves, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eLevelShut, true, saves, k7), -1);
     // (AE, or not saving them)
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(true, true, "no_plan: Leave the path", true, saves, k7), -1);
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, false, "no_plan: Leave the path", true, saves, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(true, true, StuckWhy::eNoPlan, true, saves, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, false, StuckWhy::eNoPlan, true, saves, k7), -1);
     // (come in from another level: no path of this one to go back to)
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {4002, k7}, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eNoPlan, true, {4002, k7}, k7), -1);
     // (no save of this visit yet, or none before it)
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {k7, k8}, k7), -1);
-    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, "no_plan: Leave the path", true, {k7, k7}, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eNoPlan, true, {k7, k8}, k7), -1);
+    EXPECT_EQ(::Bot::Bot::DeadEndGoesBack(false, true, StuckWhy::eNoPlan, true, {k7, k7}, k7), -1);
 }
 
 // AO: the portal's Slog of Scrabania's path 9 lost him in the well and stood by the portal at 4694, he at 3599, 1095 off: each

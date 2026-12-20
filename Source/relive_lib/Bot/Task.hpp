@@ -26,6 +26,10 @@ struct TaskStep final
     Kind mKind = Kind::eDone;
     Prim mPrim;
     std::string mWhy;
+    // What mWhy is, by its beginning (kept when a step is passed on as it is), and what it says anywhere in it (FailFlag: kept
+    // by a failure that wraps another's)
+    FailWhy mFail = FailWhy::eOther;
+    u32 mFlags = 0;
 
     static TaskStep Do(const Prim& prim)
     {
@@ -38,11 +42,25 @@ struct TaskStep final
     {
         return {};
     }
-    static TaskStep Failed(const std::string& why)
+    static TaskStep Failed(const std::string& why, FailWhy fail = FailWhy::eOther, u32 flags = 0)
     {
         TaskStep s;
         s.mKind = Kind::eFailed;
         s.mWhy = why;
+        s.mFail = fail;
+        s.mFlags = flags;
+        return s;
+    }
+    // A failure whose text has another's in it: it says what that one did
+    static TaskStep Failed(const std::string& why, const TaskStep& inner)
+    {
+        return Failed(why, FailWhy::eOther, inner.mFlags);
+    }
+    // The same failure, as it is
+    static TaskStep Failed(const TaskStep& inner)
+    {
+        TaskStep s = inner;
+        s.mKind = Kind::eFailed;
         return s;
     }
 };
@@ -3986,6 +4004,7 @@ private:
     std::vector<s32> mRaidLines;
     s32 mRaidLine = -1;
     std::string mRaidWhy;
+    bool mRaidLooksOnto = false;
     std::set<s32> mRaidCams;
     s32 mRaidHome = -1;
     s32 mTargetSeen = 0;

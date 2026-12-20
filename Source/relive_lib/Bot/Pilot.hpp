@@ -113,6 +113,11 @@ public:
     {
         return mWhy;
     }
+    // (the prim failed because nothing happened when it was pressed)
+    bool NoReaction() const
+    {
+        return mNoReaction;
+    }
     const Prim& Current() const
     {
         return mPrim;
@@ -155,6 +160,7 @@ private:
     // (AO: frames he was busy and didn't move, which aren't counted stuck at first: a door played out)
     s32 mBusy = 0;
     std::string mWhy;
+    bool mNoReaction = false;
 };
 
 } // namespace Bot

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Types.hpp"
+#include "Action.hpp"
 #include <string>
 #include <vector>
 
@@ -65,6 +66,8 @@ struct Plan final
     s32 mCost = 0;
     // When there's none: the goal facts nothing can make true, or why the search gave up
     std::string mMiss;
+    // (the search ran out of states: mMiss says so first)
+    bool mGaveUp = false;
     s32 mExpanded = 0;
 };
 

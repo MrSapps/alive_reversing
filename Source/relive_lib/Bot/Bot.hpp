@@ -83,9 +83,18 @@ struct FlierLostHop
 };
 
 // A goal set out on: which, from which cell, and what the path's state was (Bot::PathEntrySeen)
+// A goal the planner is to plan for: its text (for the log and as the map keys the bot keeps), its facts, and what it is
+struct GoalSpec final
+{
+    std::string first;
+    std::vector<Goap::Fact> second;
+    GoalId mId;
+};
+
 struct GoalStart final
 {
     std::string mGoal;
+    GoalId mId;
     s32 mNode = -1;
     u64 mSeen = 0;
 };
@@ -107,6 +116,7 @@ struct BotMemory
     std::vector<s32> mPlanLiftStops;
     std::vector<Goap::Fact> mKeptGoal;
     std::string mKeptGoalName;
+    GoalId mKeptGoalId;
     bool mKeptForMudokon = false;
     // How many Mudokons could be got at when it was made
     std::size_t mKeptOpen = 0;
@@ -609,7 +619,7 @@ public:
     // no save is made with one near, and standing he is shot.
     static bool NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 x, s32 y, bool half);
     // (saving them: nothing to do with no task and no plan is stuck at once, other timings change nothing)
-    static bool TryLadderHelps(bool saves, bool hasTask, const std::string& why);
+    static bool TryLadderHelps(bool saves, bool hasTask, StuckWhy why);
     // (saving them: an action that failed twice the same way from the same cell is not planned a third time)
     static bool SameFailureAgain(s32 count)
     {
@@ -866,7 +876,7 @@ public:
         mSligCycle.SetWary(!mIsAe && SavesMudokons());
     }
     void KeepDeadly();
-    void BanTheWayIn(const std::string& why);
+    void BanTheWayIn(StuckWhy why);
     // The first time only for that edge: banned as one that goes into cells of a drill not about yet
     bool BanBlindDrill(s32 edge)
     {
@@ -1384,6 +1394,16 @@ public:
     {
         return mFlierWhy;
     }
+    // (and whether it was with a way on of the thing to do after it, FlierWhy's ", way on of ")
+    bool FlierWayOn() const
+    {
+        return mFlierWayOn;
+    }
+    // Whether the last prim of his that failed did for nothing coming of the press
+    bool LastPrimNoReaction() const
+    {
+        return mLastPrimNoReaction;
+    }
     // How many reflexes (things done at once, between the steps of a task) have run
     s32 Reflexes() const
     {
@@ -1478,7 +1498,7 @@ private:
     // AE: hurt, between two things to do, and nothing about that could hurt him more where he stands: he waits
     // for his health to come back (180 frames after the last shot) before he goes on. A shot takes a third.
     bool Resting();
-    void Stuck(const std::string& why);
+    void Stuck(StuckWhy kind, const std::string& why);
     // Nothing to do for now: a look round and a plan again in a moment. True, for Replan to return.
     // Where the lifts about are, as a key
     std::string LiftsKey() const;
@@ -1492,8 +1512,8 @@ private:
     // first (the sack gives nothing until it is gone).
     bool RockReserve(const Domain& domain, std::vector<Goap::Action>& actions);
     Goap::Plan KeptPlan(const Domain& domain, const std::vector<Goap::Action>& actions, std::size_t openGoals);
-    s32 NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan, bool errandOpen, s32& plansFound, Goap::Plan& best, std::string& bestGoal,
-                 std::vector<Goap::Fact>& bestFacts, std::string& misses);
+    s32 NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan, bool errandOpen, s32& plansFound, Goap::Plan& best, std::string& bestGoal, GoalId& bestGoalId,
+                 std::vector<Goap::Fact>& bestFacts, std::string& misses, bool& missedSave);
     // Replan with no plan for anything: the last things to try (plan: the one for the way out, for its miss)
     bool NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::string& misses);
     // The next task by the profile's goals. False with mState set when there's nothing more to do or no way to.
@@ -1510,6 +1530,7 @@ private:
     bool mPilotForTask = false;
     PilotStatus mPilotResult = PilotStatus::eDone;
     std::string mLastPrimFailed;
+    bool mLastPrimNoReaction = false;
     u32 mBits = 0;
     bool mWasDriving = false;
 
@@ -1572,6 +1593,7 @@ private:
     bool mLossRewind = false;
     // Stuck, and to go back past the newest save rather than stop (why it was stuck, and how often per path)
     std::string mStuckRewind;
+    StuckWhy mStuckRewindKind = StuckWhy::eOther;
     std::map<s32, s32> mStuckRewinds;
     // AO, saving them: the path (level x 1000 + path) a plan out of the level was found in on this visit (-1: none since he came
     // into the path he is in), and how often a way out shut since was gone back to the visit's first save for, by path (Bot::
@@ -1638,7 +1660,7 @@ private:
     // Kept past every rewind.
     std::map<std::pair<s32, u32>, s32> mAoMudDeaths;
 public:
-    static s32 StuckBackAt(bool ae, bool saves, const std::string& why);
+    static s32 StuckBackAt(bool ae, bool saves, StuckWhy why);
     // AO, saving them: the level's way out from this path (its level graph distance 0), planned on this visit, is to be shut now
     // (LevelGraph::Shut, tried on a copy of level): what was done here since shut it, so the visit is done again from the last save
     // before it, a stuck (Bot::RewindStuck, why "level shut"), rather than on through the level's other paths, which leaves it shut
@@ -1657,7 +1679,7 @@ public:
     // Scrabania's path 7 from path 8's left end: 6 of 348 cells. Not the Scrabanian Temple's hub (path 10, 57 of 72, all its doors
     // shut but the one back), nor path 6 after its portal took him up to a ledge away from where he came in (30 of 298).
     static bool IsPocket(s32 regions, s32 cellsInReach, s32 cells, s32 abeX, s32 abeY, s32 arrivedX, s32 arrivedY);
-    static s32 DeadEndGoesBack(bool ae, bool saves, const std::string& why, bool pocket, const std::vector<s32>& saveKeys, s32 key);
+    static s32 DeadEndGoesBack(bool ae, bool saves, StuckWhy why, bool pocket, const std::vector<s32>& saveKeys, s32 key);
     // (AO, saving them) A Slig he is in is on the Mudokon's screen
     static bool SligHeIsInSees(const World& world, const NavGraph& nav, const Entity& mud)
     {
@@ -1858,6 +1880,7 @@ private:
     std::set<std::pair<s32, u64>> mReturnSaid;
     u64 DoorsHash(const std::vector<s32>& switches) const;
     mutable std::string mFlierWhy;
+    mutable bool mFlierWayOn = false;
     // Whether an invisible zone can be got to from a cell on foot in so many moves; way: how, cost: in about
     // how many frames
     bool ShadowNear(s32 node, s32 maxEdges, std::vector<s32>* way, s32* cost) const;
@@ -1957,12 +1980,12 @@ private:
     static s32 PathEntryLimit(bool ae, bool saves);
     static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times);
     // AO: the goals before which the moving bombs a grenade can get are blown up first (the door's errand, a rescue)
-    static bool MovingBombsFirstFor(bool ae, const std::string& goal);
+    static bool MovingBombsFirstFor(bool ae, const std::string& goal, GoalId id);
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory);
     // AO, saving them: a way out kept from a try that died, made after the save gone back to while a rescue had no plan, is
     // thought out again there (what left the rescue no plan may have come after that save)
     static bool KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo);
-    static std::string TimedPullMissed(const std::string& task, const std::string& why);
+    static std::string TimedPullMissed(const std::string& task, const std::string& why, FailWhy fail);
     // AO: the reflex off a floor (a Slig's, a Slog's, a Scrab's) turned him back from a step of a plan (action) turns times in
     // this path, and the step isn't given up already (failed: mFailedActions): it is now. NoteFleeTurn, between steps and on the way.
     static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed);
@@ -1971,11 +1994,11 @@ private:
     static std::string TimedPullThing(const std::string& task);
     // AO, saving them: stuck with no plan (why) in the path (key) he went into through a timed trap door (through: the path, the
     // thing pulled, the y he came down at), and still down there (abeY): that door led into a dead end
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, const std::string& why);
+    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why);
     static bool TimedPullOf(const std::string& action, const std::string& thing);
     static constexpr s32 kTimedMissesMax = 2;
     static bool GoalsPingPong(const std::vector<GoalStart>& starts);
-    static std::string GoalToHold(const std::string& other, const std::string& current);
+    static std::string GoalToHold(const std::string& other, GoalId otherId, const std::string& current, GoalId currentId);
     static bool GivenByAnother(const std::vector<Goap::Action>& actions, const Goap::Action& a);
     // AO, saving them: actions that killed him at every moment tried, by path: out of the plans there for good
     bool RuleOutTheDeadlyAction();
@@ -1990,7 +2013,7 @@ private:
     static std::vector<Goap::Fact> FrontierLacks(const Goap::State& s, const std::vector<Goap::Action>& actions);
     static Goap::Plan PlanLackedFirst(const Goap::State& start, const std::vector<Goap::Fact>& facts, const Goap::Plan& plain, const std::vector<Goap::Action>& actions);
     static std::string FrontierDiag(const Goap::State& s, const std::vector<Goap::Action>& actions);
-    void CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>& actions, const Domain& domain);
+    void CantBeHadDiag(const std::string& goal, GoalId goalId, const std::vector<Goap::Action>& actions, const Domain& domain);
     void PutStuckCountsBack(const Saved& saved);
     bool mRestoring = false;
     s32 mAttempt = 0;
