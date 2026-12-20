@@ -30378,6 +30378,34 @@ bool RescueTask::StartHangTrip(Bot& bot, s32 cam, bool sayWait)
 }
 
 // true: out is what to do now; false: the trip is over (or given up), on with the rest
+bool RescueTask::ChantFromWhereBack(const NavGraph& nav, const NavGraph::EdgeCost& cost, s32 from, s32 chantFrom, s32 portalX1, s32 portalY2, bool half)
+{
+    const auto scares = [&nav, portalX1, portalY2, half](s32 n)
+    {
+        const NavNode& at = nav.Nodes()[static_cast<std::size_t>(n)];
+        return at.mHalf == half && Domain::AoDovesScared(at.mX, at.mY, portalX1, portalY2, half);
+    };
+    if (from < 0 || chantFrom < 0 || from == chantFrom || scares(from) || scares(chantFrom))
+    {
+        return false;
+    }
+    std::vector<s32> way;
+    // (none at all: on as before, to fail there)
+    if (!nav.FindPath(from, chantFrom, cost, way))
+    {
+        return false;
+    }
+    // (the way he goes, the cheapest: GoToTask takes no other)
+    for (const s32 k : way)
+    {
+        if (scares(nav.Edges()[static_cast<std::size_t>(k)].mTo))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool RescueTask::HangTripStep(Bot& bot, const std::string& lastFailed, TaskStep& out)
 {
     const AbeState& abe = bot.Abe();
@@ -30582,6 +30610,19 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return go;
         }
+        // (AO, saving them: back on its screen from bringing its doves back, chanted for from there when the way on to the cell
+        // it is chanted for from goes within their reach again. RuptureFarms' path 15, Secret A: back at 1439,1174, down to 1489,1278
+        // by the fall onto the trap door of 1514, 65 off the portal of 1579; the doves flew off each time and 20 chants opened nothing.)
+        if (mChantBack && !bot.IsAe() && abe.Settled() && abe.mOnGround && bot.AbeNode() >= 0 &&
+            bot.Nav().CameraOf(abe.mX, abe.mY - 5) == bot.Nav().CameraOf(portal->CentreX(), portal->mY2 - 5))
+        {
+            mChantBack = false;
+            if (bot.AbeNode() != mChantFrom && ChantFromWhereBack(bot.Nav(), bot.EdgeCostFn(), bot.AbeNode(), mChantFrom, portal->mX1, portal->mY2, portal->mHalf))
+            {
+                bot.Log("the way back to where Mudokon#" + std::to_string(mMud) + " is chanted for from goes within reach of its portal's doves: chanted for from here, " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
+                mChantFrom = bot.AbeNode();
+            }
+        }
         if (bot.AbeNode() != mChantFrom && abe.Settled())
         {
             if (++mChantGoes > 4)
@@ -30622,6 +30663,7 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
         {
             mChantOffs++;
             mChants = 0;
+            mChantBack = true;
             bot.Log("the bird portal for Mudokon#" + std::to_string(mMud) + " has lost its doves: off its screen and back to bring them back");
             const NavGraph* g = &bot.Nav();
             const s32 cam = g->CameraOf(portal->CentreX(), portal->mY2 - 5);

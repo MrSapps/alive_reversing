@@ -3069,6 +3069,10 @@ public:
     // well over the next frames: his cell where that is out of the sweeps' way, else the nearest cell of his line that is
     // (the nearer to towardX of two as near), or -1 with none
     static s32 SweepFreeWait(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 abeNode, s32 towardX, s32 frames);
+    // (AO) Back on a bird portal's screen from a trip off it to bring its doves back, at the cell from: whether he chants from there
+    // rather than going on to the cell he chants from (chantFrom), because his way there (the cheapest, by cost) goes through a cell
+    // within its doves' reach (Domain::AoDovesScared), which scares them off again; from itself is out of that reach
+    static bool ChantFromWhereBack(const NavGraph& nav, const NavGraph::EdgeCost& cost, s32 from, s32 chantFrom, s32 portalX1, s32 portalY2, bool half);
     // AO, saving them: off a bird portal's screen and back by a hoist up that takes him over the screens' edge, let go of as soon as
     // the screen has changed, so he never sets foot on the floor up there (an AO long hoist: the screen changes as he goes up past
     // its edge, some 10 frames before he hangs from the ledge). The cell at the foot of the nearest such hoist he gets to without
@@ -3174,6 +3178,8 @@ private:
     s32 mChantGoes = 0;
     // (AO: times gone off the portal's screen and back to bring its doves back, ChantPortalGone)
     s32 mChantOffs = 0;
+    // (and back on its screen from such a trip, not yet chanted from there: ChantFromWhereBack)
+    bool mChantBack = false;
     // (AO, saving them: off the portal's screen and back by a hoist, HangTripFoot: 1 to its foot, 2 up it till the screen changes, 3 let
     // go and back down; the foot, the portal's screen, frames in the stage, and how many trips)
     s32 mHangStage = 0;

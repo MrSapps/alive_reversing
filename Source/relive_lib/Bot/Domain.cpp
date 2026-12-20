@@ -18934,7 +18934,36 @@ s32 Domain::AoCallDownCell(const NavGraph& nav, const NavEdge& edge)
             return n;
         }
     }
+    // (none on the floor it lands on: one of the floor walked onto from there, over a shut trap door or a seam between two lines.
+    // RuptureFarms' path 15, Secret A: #15016 at the end of the ledge of 1151..1476,1174 over the floor of 1127..1501,1278, whose
+    // trap door of 1501..1525 is shut; the cells past it were on the floor of 1525..1899, and he waited there at 1614 for it to
+    // come down by itself till it was back at its work, "the Mudokon keeps wandering off".)
+    for (const s32 k : {3, 2, 4})
+    {
+        const s32 n = nav.NodeAt(landX + dir * k * cell, to.mY, to.mHalf, 8);
+        if (land >= 0 && n >= 0 && n != land && nav.Nodes()[static_cast<std::size_t>(n)].mLine != to.mLine && !nav.Nodes()[static_cast<std::size_t>(n)].mHazard && !nav.Nodes()[static_cast<std::size_t>(n)].mLow &&
+            nav.Nodes()[static_cast<std::size_t>(n)].mTrapDoor < 0 && !nav.Nodes()[static_cast<std::size_t>(n)].mRide && nav.FindPath(land, n, walks, walk) && static_cast<s32>(walk.size()) <= k + 1)
+        {
+            return n;
+        }
+    }
     return -1;
+}
+
+// Whether the cell at walks onto a cell of the line landLine (it is one, or a few walks along, over a shut trap door or a seam)
+static bool AoWalksOntoLine(const NavGraph& nav, s32 at, s32 landLine)
+{
+    if (nav.Nodes()[static_cast<std::size_t>(at)].mLine == landLine)
+    {
+        return true;
+    }
+    std::vector<s32> way;
+    return nav.FindPath(at, [&nav, landLine](s32 n)
+                        { return nav.Nodes()[static_cast<std::size_t>(n)].mLine == landLine; },
+                        [](const NavEdge& e) -> s32
+                        { return e.mKind == EdgeKind::eWalk ? e.mCost : -1; },
+                        way) &&
+           way.size() <= 4;
 }
 
 bool Domain::AoMudLivesDrop(s32 drop, bool half)
@@ -19053,7 +19082,7 @@ s32 Domain::AoStepOffEdge(const NavGraph& nav, s32 x, s32 y, bool half, s32 land
     for (std::size_t k = 0; k < nav.Edges().size(); k++)
     {
         const NavEdge& e = nav.Edges()[k];
-        if (nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mLine != line || nav.Nodes()[static_cast<std::size_t>(e.mTo)].mLine != landLine || !AoFollowerStepsOff(nav, e) || AoCallDownCell(nav, e) < 0)
+        if (nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mLine != line || !AoFollowerStepsOff(nav, e) || !AoWalksOntoLine(nav, e.mTo, landLine) || AoCallDownCell(nav, e) < 0)
         {
             continue;
         }

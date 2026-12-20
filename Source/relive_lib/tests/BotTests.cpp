@@ -24888,6 +24888,79 @@ TEST(BotAoSaves, AFollowerIsCalledDownFromACellHeWalksToFromWhereItLands)
     EXPECT_GT(g.Nodes()[call].mX, 380);
 }
 
+// The ledge of 300..476,214 over the floor of 200..501,317, whose trap door of 501..525 (shut) leads on to the floor of 525..900: the
+// follower at the ledge's end is called down from past the trap door, a floor it walks onto from where it lands. RuptureFarms'
+// path 15, Secret A: #15016 at the end of the ledge of 1151..1476,1174 over the trap door of 1501..1525,1278; he waited at 1614 for
+// it to come down by itself, "the Mudokon keeps wandering off".
+TEST(BotAoSaves, AFollowerIsCalledDownFromPastAShutTrapDoorBesideWhereItLands)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(300, 214, 476, 214, 0));
+    in.mLines.push_back(Line(200, 317, 501, 317, 0));
+    in.mLines.push_back(Line(525, 317, 900, 317, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 501, 317, 525, 337);
+    trap.mSwitch = 11;
+    trap.mStartClosed = true;
+    in.mFeatures.push_back(trap);
+    // (the hoist at the ledge's end, as there: the fall off it lands on the trap door)
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 452, 215, 478, 322));
+    NavGraph g;
+    g.Build(in);
+    const s32 his = g.NodeAt(614, 317, false, 8);
+    ASSERT_GE(his, 0);
+    ASSERT_NE(g.Nodes()[his].mLine, g.Nodes()[g.NodeAt(464, 317, false, 8)].mLine);
+    // him on the floor past the trap door: it steps off the ledge's end, and he calls it from his floor
+    const s32 edge = Domain::AoStepOffEdge(g, 464, 214, false, g.Nodes()[his].mLine);
+    ASSERT_GE(edge, 0);
+    EXPECT_EQ(g.Nodes()[g.Edges()[edge].mFrom].mY, 214);
+    const s32 call = Domain::AoCallDownCell(g, g.Edges()[edge]);
+    ASSERT_GE(call, 0);
+    EXPECT_EQ(g.Nodes()[call].mY, 317);
+    EXPECT_GT(g.Nodes()[call].mX, 525);
+    EXPECT_LT(g.Nodes()[call].mTrapDoor, 0);
+    // (a floor it can't walk onto from where it lands is still none: him up on the ledge with it)
+    EXPECT_LT(Domain::AoStepOffEdge(g, 464, 214, false, g.Nodes()[g.NodeAt(364, 214, false, 8)].mLine), 0);
+}
+
+// Back on a bird portal's screen at 439,214 from bringing its doves back, the Mudokon chanted for from 489,317: his way down there is the
+// fall off the ledge's end onto the trap door of 501..525, 65 off the portal of 579, which scares its doves off again: chanted for
+// from where he is. RuptureFarms' path 15, Secret A: #15016, 20 chants from 1489,1278 opened nothing.
+TEST(BotAoSaves, ChantedForFromWhereHeIsBackWhenTheWayOnScaresTheDoves)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(300, 214, 476, 214, 0));
+    in.mLines.push_back(Line(200, 317, 501, 317, 0));
+    in.mLines.push_back(Line(525, 317, 900, 317, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 501, 317, 525, 337);
+    trap.mSwitch = 11;
+    trap.mStartClosed = true;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    const NavGraph::EdgeCost cost = [](const NavEdge& e) -> s32
+    { return e.mCost > 0 ? e.mCost : 1; };
+    const s32 back = g.NodeAt(439, 214, false, 8);
+    const s32 chant = g.NodeAt(489, 317, false, 8);
+    ASSERT_GE(back, 0);
+    ASSERT_GE(chant, 0);
+    std::vector<s32> way;
+    ASSERT_TRUE(g.FindPath(back, chant, cost, way));
+    EXPECT_TRUE(RescueTask::ChantFromWhereBack(g, cost, back, chant, 579, 317, false));
+    // (a portal further off: its doves stay, on to the cell as before)
+    EXPECT_FALSE(RescueTask::ChantFromWhereBack(g, cost, back, chant, 700, 317, false));
+    // (nor from a cell in their reach itself, nor to one)
+    EXPECT_FALSE(RescueTask::ChantFromWhereBack(g, cost, g.NodeAt(539, 317, false, 8), chant, 579, 317, false));
+    EXPECT_FALSE(RescueTask::ChantFromWhereBack(g, cost, back, g.NodeAt(539, 317, false, 8), 579, 317, false));
+}
+
 TEST(BotAoSaves, AFollowerIsNotCalledOffADropOf180)
 {
     // 180 down it does not live through (AO Mudokon's fall)
