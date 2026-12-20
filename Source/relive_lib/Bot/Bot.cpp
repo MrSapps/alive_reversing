@@ -1804,6 +1804,19 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             const bool left = target.mX < edge.mX;
             const s32 back = nav.NodeAt(edge.mX + (left ? 1 : -1) * NavGraph::GridStep(edge.mHalf), edge.mY, edge.mHalf, 10);
             const s32 start = back >= 0 && nav.Nodes()[back].mLine == edge.mLine ? back : step.mEdge;
+            if (step.mTarget != 0)
+            {
+                // (Domain's RunPastDoor: at a run to the door's cell, then in through it)
+                const NavEdge& door = nav.Edges()[step.mTarget - 1];
+                const NavNode& at = nav.Nodes()[door.mFrom];
+                const s32 out = door.mTo;
+                const bool toLeft = at.mX < edge.mX;
+                return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
+                                                                                               { return n == start; }),
+                                                      std::make_unique<SequenceTask>(action.mName, std::make_unique<RunThroughTask>(toLeft, at.mX, at.mY),
+                                                                                     std::make_unique<GoToTask>(action.mName, [out](s32 n)
+                                                                                                                { return n == out; })));
+            }
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
                                                                                            { return n == start; }),
                                                   std::make_unique<RunThroughTask>(left, target.mX, target.mY));
@@ -3153,6 +3166,10 @@ bool Bot::Replan(BaseMap& map)
                 Log(goal.first + ": planned with the way out, so that there is one after (" + std::to_string(upTo.mSteps.size()) + " steps)");
                 plan = upTo;
             }
+            else if (!mIsAe)
+            {
+                Log(goal.first + ": not planned with the way out either: " + upTo.mMiss + " (" + std::to_string(upTo.mExpanded) + " states)");
+            }
         }
         const bool freedGoal = mFreed.count(goal.second[0].mKey) != 0;
         // (saving them: a plan that sets off a Slig spawner, after any that doesn't: what it lets out is on the way to the rest.
@@ -3176,10 +3193,17 @@ bool Bot::Replan(BaseMap& map)
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
                 misses += goal.first + ": the way out needs it as it is; ";
-                // (AE, saving them: say what the way out then lacks)
-                if (mIsAe && SavesMudokons())
+                // (saving them: say what the way out then lacks)
+                if (SavesMudokons())
                 {
-                    Log(goal.first + ": no way out after " + std::to_string(plan.mSteps.size()) + " steps: " + Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mMiss);
+                    const Goap::State after = Goap::Planner::Apply(domain.mStart, plan, actions);
+                    std::string steps;
+                    for (const s32 k : plan.mSteps)
+                    {
+                        steps += (steps.empty() ? "" : ", ") + actions[static_cast<std::size_t>(k)].mName;
+                    }
+                    Log(goal.first + ": no way out after " + std::to_string(plan.mSteps.size()) + " steps: " + Goap::Planner::Find(after, {{Key::kExited, 1}}, actions).mMiss +
+                        (mIsAe ? std::string() : " [" + steps + "] frontier:" + FrontierDiag(after, actions)));
                 }
                 continue;
             }
@@ -11421,7 +11445,17 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
     }
     if (spared)
     {
-        *spared = again.mFound ? "planned again without killing a Slig another goal needs as it is" : "not without killing a Slig another goal needs as it is";
+        std::string which;
+        for (const Goap::Fact& f : wanted)
+        {
+            which += " " + std::to_string(f.mKey);
+        }
+        which += " for";
+        for (const Goap::Fact& f : wantedFor)
+        {
+            which += " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue);
+        }
+        *spared = (again.mFound ? "planned again without killing a Slig another goal needs as it is (" : "not without killing a Slig another goal needs as it is (") + which + ")";
     }
     return again;
 }
@@ -11462,6 +11496,84 @@ u64 Bot::PathEntrySeen() const
         seen = (seen ^ static_cast<u64>(mWorld.mKilled + 1)) * 1099511628211ull;
     }
     return seen;
+}
+
+// (diag: from s, ignoring what actions undo, the actions that would take him somewhere he can't otherwise be, and what they lack)
+std::string Bot::FrontierDiag(const Goap::State& s, const std::vector<Goap::Action>& actions)
+{
+    std::set<std::pair<u32, s32>> got;
+    for (const Goap::Fact& f : s.Facts())
+    {
+        got.insert({f.mKey, f.mValue});
+    }
+    const auto has = [&got, &s](const Goap::Fact& f)
+    {
+        return got.count({f.mKey, f.mValue}) != 0 || (f.mValue == 0 && s.Get(f.mKey) == 0);
+    };
+    for (bool more = true; more;)
+    {
+        more = false;
+        for (const Goap::Action& a : actions)
+        {
+            bool can = true;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                can = can && has(f);
+            }
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (can && !has(f))
+                {
+                    got.insert({f.mKey, f.mValue});
+                    more = true;
+                }
+            }
+        }
+    }
+    std::string front;
+    s32 listed = 0;
+    for (const Goap::Action& a : actions)
+    {
+        bool there = true;
+        std::string lack;
+        for (const Goap::Fact& f : a.mPre)
+        {
+            there = there && (f.mKey != 1 || has(f));
+            lack += has(f) ? "" : " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue);
+        }
+        bool into = false;
+        for (const Goap::Fact& e : a.mEffects)
+        {
+            into = into || (e.mKey == 1 && !has(e));
+        }
+        if (there && into && listed++ < 16)
+        {
+            front += " [" + a.mName + " lacks" + lack + "]";
+            // (and what gives each of those, and what that lacks)
+            for (const Goap::Fact& f : a.mPre)
+            {
+                s32 givers = 0;
+                for (const Goap::Action& g : actions)
+                {
+                    if (has(f) || std::find(g.mEffects.begin(), g.mEffects.end(), f) == g.mEffects.end() || givers++ >= 6)
+                    {
+                        continue;
+                    }
+                    front += " {" + std::to_string(f.mKey) + " by " + g.mName + " lacks";
+                    for (const Goap::Fact& p : g.mPre)
+                    {
+                        front += has(p) ? "" : " " + std::to_string(p.mKey) + "=" + std::to_string(p.mValue);
+                    }
+                    front += "}";
+                }
+                if (!has(f) && givers == 0)
+                {
+                    front += " {" + std::to_string(f.mKey) + " by nothing}";
+                }
+            }
+        }
+    }
+    return front;
 }
 
 // (diag, saving them, AE's Barracks and AO: what its rescue actions need, and how that stands now, once a path)

@@ -255,7 +255,8 @@ enum class StepKind : u8
     eRockBombs, // AO: from the cell mEdge, rocks thrown at the flying mines that leave no time for the way past them
                 // (World::mMineBlocked), each as one comes to where the rock goes (BombCycle, ThrowArc)
     eRunPast,   // AO: from a cell before the cell mEdge, at a run without a stop over the screen's edge past Slig mEntity, off
-                // the end of the floor there and on to the cell mOther (Domain's RunPasts)
+                // the end of the floor there and on to the cell mOther (Domain's RunPasts). With mTarget (an edge + 1): to the
+                // door that edge goes through, a stop there and in (RunPastDoor), mOther its far side
     eArmMine,   // AO: to the cell mEdge beside timed mine mEntity, crouched, slapped to set it ticking, and rolled back to the
                 // cell mOther out of its blast while it gets the Slig by it (Domain::TimedMineFor). With mSetSlog (a Slog + 1): for
                 // a Slog the map has asleep beyond it, sneaked in to it and off at a run, the Slog woken to come after him into the blast
@@ -717,6 +718,10 @@ struct Domain final
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove = false);
     // AO: the edge (by its place) of MineJump(fromAbove), or -1
     static s32 MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove);
+    // AO: in over a screen's edge by the walk e in front of Slig slig (LandsBySlig's overEdge), a door a few cells along that
+    // floor out of its level, gone into before its wait to shoot at what it sees is out: that door's edge, or -1
+    static constexpr s32 kDoorStopFrames = 40;
+    static s32 RunPastDoor(const NavGraph& nav, const World& world, const NavEdge& e, const Entity& slig);
     // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
     // floor the jump lands on, on the far side of the mine and out of its blast, or -1
     static s32 SlogMineRefuge(const NavGraph& nav, const World& world, const Entity& mine, s32 edge, bool asNow = true);

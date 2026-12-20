@@ -18022,6 +18022,60 @@ void Domain::Builder::ChaserBurst(const Entity& slig, s32 sw, s32 use, s32 at)
 // 1614,675 at a run, in at 2313 at frame 14 in front of the Slig of 2651 (its wait 30; 2288..2463 at a run is 28), seen at
 // 16, off the end at 2475 at 41, its shot at 47 past him as he fell, the alarm's Sligs down at 80 and he on the next screen at 3337,774 at 78. Stopped at 2538,774, they
 // got him.
+// AO: in over a screen's edge in front of a Slig that waits before it shoots at what it sees, and a door just in along
+// that floor that goes off its level: at a run to it, a stop and in, all inside that wait. A door being gone into hides
+// him from it (Slig::IsAbeEnteringDoor), and on the far side he is not at its level. The guide's way back west past the
+// Slig of RuptureFarms' path 15 placed facing the screen's edge at 4376 (its wait 60), the door three cells in at 4674:
+// "Enter the door and reappear way back there on the ledge ... time all of this with the Slig".
+s32 Domain::RunPastDoor(const NavGraph& nav, const World& world, const NavEdge& e, const Entity& slig)
+{
+    const std::vector<NavEdge>& edges = nav.Edges();
+    const std::vector<NavNode>& nodes = nav.Nodes();
+    const NavNode& from = nodes[e.mFrom];
+    const NavNode& to = nodes[e.mTo];
+    if (nav.Input().mIsAe || e.mKind != EdgeKind::eWalk)
+    {
+        return -1;
+    }
+    const s32 dir = to.mX > from.mX ? 1 : -1;
+    s32 delay = slig.mInputs[3];
+    for (const SligAt& s : world.mSligs)
+    {
+        delay = s.mId == slig.mId && s.mSightDelay > 0 ? s.mSightDelay : delay;
+    }
+    const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+    const s32 cell = NavGraph::GridStep(to.mHalf);
+    s32 at = e.mTo;
+    for (s32 k = 0; k <= 3 && at >= 0; k++)
+    {
+        // (at a run's 6.24 a frame to it, then the stop and the way in)
+        if (std::abs(nodes[at].mX - to.mX) * 100 / 624 + kDoorStopFrames > delay)
+        {
+            return -1;
+        }
+        for (s32 j = 0; j < nodes[at].mEdgeCount; j++)
+        {
+            const s32 di = nodes[at].mFirstEdge + j;
+            const NavNode& out = nodes[edges[di].mTo];
+            if (edges[di].mKind == EdgeKind::eDoor && (out.mHalf != slig.mHalf || std::abs(out.mY - sy) > 45))
+            {
+                return di;
+            }
+        }
+        s32 next = -1;
+        for (s32 j = 0; j < nodes[at].mEdgeCount && next < 0; j++)
+        {
+            const NavEdge& w = edges[nodes[at].mFirstEdge + j];
+            if (w.mKind == EdgeKind::eWalk && nodes[w.mTo].mLine == nodes[at].mLine && (nodes[w.mTo].mX - nodes[at].mX) * dir > 0 && std::abs(nodes[w.mTo].mX - nodes[at].mX) <= cell)
+            {
+                next = w.mTo;
+            }
+        }
+        at = next;
+    }
+    return -1;
+}
+
 void Domain::Builder::RunPasts()
 {
     const NavGraph& nav = mNav;
@@ -18063,6 +18117,31 @@ void Domain::Builder::RunPasts()
             continue;
         }
         const s32 dir = to.mX > from.mX ? 1 : -1;
+        // (or, just in, a door off its level: at a run to it, a stop there and in, before its wait to shoot is out, RunPastDoor)
+        const s32 doorEdge = RunPastDoor(nav, world, e, *slig);
+        bool doorOthers = false;
+        for (const Entity& o : world.mEntities)
+        {
+            const s32 ox = o.mLive ? o.mLiveX : o.CentreX();
+            const s32 oy = o.mLive ? o.mLiveY : o.mY2;
+            doorOthers = doorOthers || (doorEdge >= 0 && o.mKind == EntityKind::eSlig && o.mId != slig->mId && !o.mGone && o.mSwitch <= 1 && !d.mStart.Has({Key::Mud(o.mId), 2}) &&
+                                           std::abs(oy - to.mY) <= 45 && o.mHalf == to.mHalf && nav.CameraOf(ox, oy - 5) == nav.CameraOf(to.mX, to.mY - 5));
+        }
+        if (doorEdge >= 0 && !doorOthers && d.mRegions[edges[doorEdge].mTo] >= 0)
+        {
+            const NavNode& door = nodes[edges[doorEdge].mFrom];
+            const NavNode& out = nodes[edges[doorEdge].mTo];
+            DomainStep step;
+            step.mKind = StepKind::eRunPast;
+            step.mEntity = slig->mId;
+            step.mEdge = e.mFrom;
+            step.mOther = static_cast<u32>(edges[doorEdge].mTo);
+            step.mTarget = doorEdge + 1;
+            add("Run past Slig#" + std::to_string(slig->mId) + " from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " into the door at " + std::to_string(door.mX) + "," +
+                    std::to_string(door.mY) + " to " + std::to_string(out.mX) + "," + std::to_string(out.mY),
+                {regionFact(e.mFrom)}, {regionFact(edges[doorEdge].mTo)}, 400, step);
+            continue;
+        }
         // (along to the end of that floor and the drop off it)
         s32 at = e.mTo;
         for (s32 k = 0; k < 40; k++)
@@ -25717,7 +25796,13 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             continue;
         }
         bool machine = false;
-        bool orb = lockerSligs;
+        // (AO, saving them: a spawner's chasing Slig let out already walks its beat, across screens, for good: it is not put back
+        // where the map has it as he comes in, so it is no off-screen throw. It is not taken over (chanted at, it runs off its
+        // screen) and is thrown at from its screen off its floor as it comes by, as one with an orb on its screen. Rupture Farms'
+        // path 15: spawner #2002's, let out by the zone of switch 2 at the landing of 2563,214, walks the first two screens' floor
+        // (1304..2527,315); the way back up out of Secret A is onto that floor, and was shut for good. "Wait for him to leave the
+        // screen then toss a grenade to the left to kill him".)
+        bool orb = lockerSligs || (spawned && in.mSaves && slig.mInputs[0] == 1);
         // (AO's boom machine is a sack to the rest of the bot, mInputs[1] 0: known by its TLV)
         for (std::size_t k = 0; !in.mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
         {

@@ -19521,6 +19521,47 @@ bool GrenadeSligTask::StandsAboutPastItsBeat(bool ae, bool locker, const SligAt&
            (slig.mX < slig.mBeatMin - 30 || slig.mX > slig.mBeatMax + 30);
 }
 
+bool GrenadeSligTask::MayTurnBeforeTheBlast(bool ae, bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames)
+{
+    if (ae || locker || slig.mAsleep || beatMax <= beatMin)
+    {
+        return false;
+    }
+    // (only one walking, or stood past its beat's end where it turns: one stood in its beat stays where it is, StaysPut or not. The
+    // Rupture Farms return's path 14, Slig#4003 stood at 665 in its beat of 478..1428: the grenade waited for it 1,000 frames a try,
+    // deaths 8 to 18.)
+    if (slig.mMotion != 1 && slig.mMotion != 2 && slig.mX >= beatMin && slig.mX <= beatMax)
+    {
+        return false;
+    }
+    // (it stops from two cells short of the bound to a stride past it: measured, 2538 for the bound of 2503)
+    const s32 grid = slig.mHalf ? 13 : 25;
+    const s32 reach = frames * AoWalkPace(slig.mHalf) / 100 + 2 * grid;
+    if (beatMax - beatMin < 2 * reach)
+    {
+        return false;
+    }
+    const s32 toEnd = slig.mFacingLeft ? slig.mX - beatMin : beatMax - slig.mX;
+    return toEnd < reach;
+}
+
+s32 GrenadeSligTask::CookToMeet(s32 sligX, bool left, s32 landX, s32 landFrames, bool half)
+{
+    const s32 ahead = left ? sligX - landX : landX - sligX;
+    if (ahead <= 0)
+    {
+        return -1;
+    }
+    const s32 frames = ahead * 100 / AoWalkPace(half);
+    const s32 cook = frames - 6 - landFrames;
+    // (landed by the earliest blast, 90 - 15 from the press)
+    if (cook < 8 || cook + 6 + landFrames > 90 - 15)
+    {
+        return -1;
+    }
+    return cook;
+}
+
 bool GrenadeSligTask::MayStopByMudokon(s32 x, bool left, s32 mudX, s32 frames, bool half)
 {
     // (it looks two grid cells ahead, FindBeatTarget(2), for a Mudokon's box; walked at up to some 2.75 a frame, measured)
@@ -19861,6 +19902,82 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     }
     mStoodX = live && live->mMotion != 1 && live->mMotion != 2 ? live->mX : -1;
     mStoodFrame = abe.mFrame;
+    mStoodFrame = abe.mFrame;
+    // (AO: nor for one that may turn at its beat's end before the blast: where and when is not known. RuptureFarms' path 15, the
+    // spawner's Slig of 1304..2503: thrown for as it walked right at 2357, to turn at 2460, it walked on to 2538 and it missed. Not one
+    // that stays put, StaysPut.)
+    if (live && !StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)) && MayTurnBeforeTheBlast(nav.Input().mIsAe, locker, *live, beatMin, beatMax, kAhead))
+    {
+        if (mTurnHeld++ == 0)
+        {
+            bot.Log("Slig#" + std::to_string(mSlig) + " at " + std::to_string(live->mX) + " may turn at the end of its beat of " + std::to_string(beatMin) + ".." + std::to_string(beatMax) + " before the blast: the grenade waits until it walks away from it");
+        }
+        if (mTurnHeld > 1200)
+        {
+            return TaskStep::Failed("the Slig never walked away from the end of its beat");
+        }
+        return TaskStep::Do(Prim::Wait(2));
+    }
+    mTurnHeld = 0;
+    // (AO: one walking a long beat, no turn before the blast (MayTurnBeforeTheBlast): its stop at the landing's
+    // noise is where the grenade is to go off, so it is held to land as the Slig comes there (CookToMeet), from a throw that lands
+    // ahead of it. RuptureFarms' path 15, the spawner's Slig walking left from 2488 under the ledge of 2613: thrown for 2344 as
+    // if it would be at 2299 after 86 frames at 2.2 a frame, it walks 2.78, stopped at the noise, and the blast was 60 off it.)
+    if (!nav.Input().mIsAe && live && !locker && !live->mAsleep && (live->mMotion == 1 || live->mMotion == 2) &&
+        beatMax - beatMin >= 2 * (kAhead * AoWalkPace(live->mHalf) / 100 + 2 * NavGraph::GridStep(live->mHalf)))
+    {
+        const Domain::GrenadeShot* meet = nullptr;
+        s32 meetCook = -1;
+        for (const Domain::GrenadeShot& s : target->mShots)
+        {
+            if (nav.NodeAt(s.mX, s.mY, slig->mHalf, 12) != node || s.mOffScreen || (s.mKind == ThrowSpot::eCrouched && HoistTop(nav, node)))
+            {
+                continue;
+            }
+            const ThrowArc::Flight f = ThrowArc::Grenade(nav.Input(), abe.mX, abe.mY, slig->mHalf, s.mFaceLeft, s.mKind);
+            s32 land = -1;
+            for (std::size_t k = 0; k < f.mPoints.size() && land < 0; k++)
+            {
+                land = f.mPoints[k].mY >= live->mY - 4 ? static_cast<s32>(k) : -1;
+            }
+            const s32 c = land < 0 ? -1 : CookToMeet(live->mX, live->mFacingLeft, s.mLandX, land, live->mHalf);
+            // (the latest throw that will do: the nearest landing ahead)
+            if (c >= 0 && (!meet || c < meetCook))
+            {
+                meet = &s;
+                meetCook = c;
+            }
+        }
+        if (!meet)
+        {
+            if (mHeld++ == 0)
+            {
+                bot.Log("Slig#" + std::to_string(mSlig) + " at " + std::to_string(live->mX) + " walks on: no grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " lands ahead of it as it comes there: waiting");
+            }
+            if (mHeld > 1200)
+            {
+                return TaskStep::Failed("the Slig never came to where a grenade lands as it does");
+            }
+            return TaskStep::Do(Prim::Wait(1));
+        }
+        if (abe.mFacingLeft != meet->mFaceLeft)
+        {
+            return TaskStep::Do(abe.mMove == Move::eCrouch ? Prim::Press(Btn::eUp) : Prim::Face(meet->mFaceLeft));
+        }
+        if ((meet->mKind == ThrowSpot::eCrouched) != (abe.mMove == Move::eCrouch))
+        {
+            return TaskStep::Do(Prim::Press(meet->mKind == ThrowSpot::eCrouched ? Btn::eDown : Btn::eUp));
+        }
+        mPhase = 1;
+        mKind = meet->mKind;
+        mLandX = meet->mLandX;
+        mOffScreen = false;
+        bot.Log("a grenade for Slig#" + std::to_string(mSlig) + " (walking at " + std::to_string(live->mX) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", held " + std::to_string(meetCook) + " frames to land at " + std::to_string(mLandX) + " as it comes there");
+        return TaskStep::Do(Prim::Wait(meetCook, Btn::eThrow));
+    }
+    // (one that stands is taken to stay: the ones from a locker stand about)
+    const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep || (!nav.Input().mIsAe && StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)))) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
+    for (const Domain::GrenadeShot& s : target->mShots)
     // (one that stands is taken to stay: the ones from a locker stand about)
     const s32 then = live && ((locker && live->mMotion == 0) || live->mAsleep || (!nav.Input().mIsAe && StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)))) ? live->mX : live ? SligIn(live->mX, live->mFacingLeft, beatMin, beatMax, kAhead) : slig->CentreX();
     for (const Domain::GrenadeShot& s : target->mShots)

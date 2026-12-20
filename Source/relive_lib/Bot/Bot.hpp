@@ -1986,6 +1986,7 @@ private:
     // is a way out after it (not found otherwise)
     static Goap::Plan PlanWithWayOut(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, bool outAfterGoal = true);
     u64 PathEntrySeen() const;
+    static std::string FrontierDiag(const Goap::State& s, const std::vector<Goap::Action>& actions);
     void CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>& actions, const Domain& domain);
     void PutStuckCountsBack(const Saved& saved);
     bool mRestoring = false;

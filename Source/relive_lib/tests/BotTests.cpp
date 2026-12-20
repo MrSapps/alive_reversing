@@ -28953,3 +28953,174 @@ TEST(BotLevel, APocketIsOneSmallRegionWhereHeCameIn)
     EXPECT_FALSE(::Bot::Bot::IsPocket(1, 30, 298, 1389, 213, 6709, 315));
     EXPECT_FALSE(::Bot::Bot::IsPocket(2, 6, 348, 7808, 1758, 7808, 1758));
 }
+
+// AO: in over a screen's edge in front of a Slig placed facing it, a door a cell along that floor that goes off its level:
+// at a run to it and in, inside the Slig's wait to shoot (Domain::RunPastDoor). RuptureFarms' path 15, back west past the
+// Slig of 4376 (its wait 60) by the door of 4674: "Enter the door and reappear way back there on the ledge".
+static Domain BuildRunPastDoor(s32 wait, s32 doorX)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(4096, 216, 5120, 216, 0));
+    in.mLines.push_back(Line(5120, 213, 6144, 213, 0));
+    in.mLines.push_back(Line(4096, 296, 5120, 296, 0));
+    NavFeature a = Feature(FeatureKind::eDoor, doorX, 197, doorX + 24, 221);
+    a.mA = 1;
+    a.mB = 2;
+    a.mCamera = 4;
+    a.mDestCamera = 4;
+    NavFeature b = Feature(FeatureKind::eDoor, 4556, 277, 4580, 301);
+    b.mA = 2;
+    b.mB = 1;
+    b.mCamera = 4;
+    b.mDestCamera = 4;
+    in.mFeatures = {a, b};
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 10003, 4376, 198, 4400, 216);
+    slig.mBeatMin = 3624;
+    slig.mBeatMax = 4401;
+    slig.mInputs[3] = wait;
+    slig.mOp = 0;
+    world.mEntities.push_back(slig);
+    const s32 abe = g.NodeAt(5410, 213, false);
+    EXPECT_GE(abe, 0);
+    return Domain::Build(g, world, abe, nullptr, false, true);
+}
+
+static bool HasRunPastDoor(const Domain& d)
+{
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (a.mName.rfind("Run past Slig#10003", 0) == 0 && a.mName.find("into the door") != std::string::npos)
+        {
+            return d.mSteps[a.mTag].mKind == StepKind::eRunPast && d.mSteps[a.mTag].mTarget != 0;
+        }
+    }
+    return false;
+}
+
+TEST(BotSligs, AoInOverTheEdgeInFrontOfASligToADoorInsideItsWaitIsAWay)
+{
+    EXPECT_TRUE(HasRunPastDoor(BuildRunPastDoor(60, 4674)));
+    // (its wait too short for the stop and the way in)
+    EXPECT_FALSE(HasRunPastDoor(BuildRunPastDoor(30, 4674)));
+    // (the door too far in along its floor)
+    EXPECT_FALSE(HasRunPastDoor(BuildRunPastDoor(60, 4424)));
+}
+
+// AO: where a Slig turns at the end of its beat, and for how long it stands there, is not known (Slig::Brain_Walking stops it
+// within two cells of the bound, the walk ends a stride on, then PauseALittle): a grenade is not thrown for one that may turn
+// before it goes off. RuptureFarms' path 15, the spawner's Slig of beat 1304..2503 under the ledge of 2563..2663,214: thrown
+// for as it walked right at 2357, to turn at 2460, it walked on to 2538 and the blast at 2417 missed; walking left from there,
+// the way to 2346 is all walk.
+TEST(BotGrenadeTargets, AnAoSligThatMayTurnBeforeTheBlastIsWaitedFor)
+{
+    SligAt slig;
+    slig.mBeatMin = 1304;
+    slig.mBeatMax = 2503;
+    slig.mMotion = 2;
+    slig.mX = 2357;
+    slig.mFacingLeft = false;
+    EXPECT_TRUE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    // stood at the end, not yet turned: the same
+    slig.mX = 2538;
+    slig.mMotion = 0;
+    EXPECT_TRUE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    // turned and walking left: thrown for
+    slig.mFacingLeft = true;
+    slig.mMotion = 2;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    // walking right well off the end: thrown for
+    slig.mFacingLeft = false;
+    slig.mX = 1700;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    // stood in its beat near its end: it stays, thrown for (the Rupture Farms return's path 14, Slig#4003 at 665 of 478..1428)
+    slig.mX = 2460;
+    slig.mMotion = 0;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    slig.mMotion = 2;
+    // a beat too short to walk it without a turn: as before, thrown for
+    slig.mX = 650;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 500, 700, GrenadeSligTask::kAhead));
+    // AE, a locker's, one asleep: as before
+    slig.mX = 2357;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(true, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, true, slig, 1304, 2503, GrenadeSligTask::kAhead));
+    slig.mAsleep = true;
+    EXPECT_FALSE(GrenadeSligTask::MayTurnBeforeTheBlast(false, false, slig, 1304, 2503, GrenadeSligTask::kAhead));
+}
+
+// AO: a grenade for a Slig walking on to where it lands is held to land as the Slig comes there: the landing's noise stops it
+// (Brain_Walking, kEventSuspiciousNoise), and the blast follows within the fuse's 15 frames. It walks a cell in 9 frames.
+// RuptureFarms' path 15, the spawner's Slig walking left from 2488 under the ledge of 2613: thrown for 2344 for a walk at 2.2 a
+// frame, the blast was 60 off it.
+TEST(BotGrenadeTargets, AnAoGrenadeIsHeldToLandAsTheSligWalksThere)
+{
+    EXPECT_EQ(GrenadeSligTask::AoWalkPace(false), 277);
+    // from 2530 walking left to 2346: 66 frames, 6 to leave the hand and 25 in the air: held 35
+    EXPECT_EQ(GrenadeSligTask::CookToMeet(2530, true, 2346, 25, false), 35);
+    // too far off: it lands after the earliest blast
+    EXPECT_EQ(GrenadeSligTask::CookToMeet(2600, true, 2346, 25, false), -1);
+    // too near: no hold short enough
+    EXPECT_EQ(GrenadeSligTask::CookToMeet(2420, true, 2346, 25, false), -1);
+    // behind it: none
+    EXPECT_EQ(GrenadeSligTask::CookToMeet(2300, true, 2346, 25, false), -1);
+    // walking right, the same
+    EXPECT_EQ(GrenadeSligTask::CookToMeet(2162, false, 2346, 25, false), 35);
+}
+// AO, saving them: a spawner's chasing Slig let out already walks its beat across screens for good, and is one for a grenade from
+// its screen off its floor as it comes by (as one with an orb on its screen), not from the screen before: it is not put back where
+// the map has it as he comes in. Rupture Farms' path 15: spawner #2002's Slig, let out by the zone of switch 2 at the landing of
+// 2563,214, walks the floor of 1304..2527,315 under that ledge; the way back up out of Secret A is onto that floor, and was shut for
+// good. "Wait for him to leave the screen then toss a grenade to the left to kill him".
+TEST(BotGrenadeTargets, AnAoSpawnersChasingSligLetOutIsThrownAtFromItsScreen)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(1304, 315, 2819, 315, 0));
+    in.mLines.push_back(Line(2551, 214, 2817, 214, 0));
+    World world;
+    relive::Path_TLV none;
+    relive::Path_Slig spawnerTlv;
+    spawnerTlv.mTlvType = ReliveTypes::eSligSpawner;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 13003, 8746, 660, 8770, 694));
+    world.mEntities.back().mInputs[1] = 2;
+    world.mTlvs.push_back(&none);
+    Entity slig = MakeEntity(EntityKind::eSlig, 2002, 2257, 295, 2281, 319);
+    slig.mSwitch = 2;
+    slig.mInputs[0] = 1;
+    world.mEntities.push_back(slig);
+    world.mTlvs.push_back(&spawnerTlv);
+    // not let out yet: not one
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+    // let out: thrown at from the ledge over its floor, on its screen
+    world.mSwitches[2] = 1;
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].mSlig, 2002u);
+    ASSERT_FALSE(targets[0].mShots.empty());
+    for (const Domain::GrenadeShot& shot : targets[0].mShots)
+    {
+        EXPECT_EQ(shot.mY, 214);
+        EXPECT_FALSE(shot.mOffScreen);
+    }
+    // not in a run that saves them, as before
+    NavInput any = in;
+    any.mSaves = false;
+    for (const Domain::GrenadeTarget& t : Domain::GrenadeTargets(any, world))
+    {
+        for (const Domain::GrenadeShot& shot : t.mShots)
+        {
+            EXPECT_TRUE(shot.mOffScreen);
+        }
+    }
+}
+

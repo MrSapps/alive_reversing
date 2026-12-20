@@ -904,6 +904,19 @@ public:
     // AO: one stood or turning about past the ends of its own beat (where a chase after him left it) stays there for a time no one
     // knows, then walks back into its beat: the throw waits until it walks. Not for a locker's, nor one asleep.
     static bool StandsAboutPastItsBeat(bool ae, bool locker, const SligAt& slig);
+    // AO: whether a Slig awake on its beat of beatMin..beatMax may turn at the end it faces within `frames`: where it turns and how
+    // long it stands there first are not known (Brain_Walking stops it two cells short of the bound, its walk ends up to a stride on,
+    // and PauseALittle), so the throw waits until its way to the blast is all walk. Not for a beat too short to walk without a turn,
+    // nor AE, a locker's, one asleep.
+    static bool MayTurnBeforeTheBlast(bool ae, bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames);
+    // AO: the frames the grenade is held for (Wait(cook, eThrow)) so that it lands just as a Slig walking at sligX (the way `left`
+    // says) on to where it lands (landX) comes there, or -1 if none will do. Its landing is a noise that stops the Slig where it is
+    // (Slig::Brain_Walking, kEventSuspiciousNoise: GetAlertedTurn or GetAlerted, stood listening), and the fuse runs from the press
+    // (90 frames less up to 15), so it must land by the earliest blast: it leaves the hand 6 frames after the second press and lands
+    // landFrames later. Walked at a grid cell in 9 frames (Slig.cpp: ScaleToGridSize / 9).
+    static s32 CookToMeet(s32 sligX, bool left, s32 landX, s32 landFrames, bool half);
+    // AO: a Slig's walk, a grid cell in 9 frames, in so many hundredths a frame
+    static s32 AoWalkPace(bool half) { return (half ? 1250 : 2500) / 9; }
     // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
     // walks there (nor is it thrown at from there)
     static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
@@ -935,6 +948,7 @@ private:
     s32 mPhase = 0;
     s32 mWait = 0;
     s32 mHeld = 0;
+    s32 mTurnHeld = 0;
     s32 mSettle = 0;
     s32 mLost = 0;
     // For a locker: the Sligs about by it when this began
