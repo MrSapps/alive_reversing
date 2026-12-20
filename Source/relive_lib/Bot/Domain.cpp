@@ -4210,6 +4210,48 @@ s32 Domain::FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 
     return along.FramesUntilSees(nav.AlongX(x, slig.mHalf), nav.AlongX(camX1, slig.mHalf), nav.AlongX(camX2, slig.mHalf));
 }
 
+std::vector<u32> Domain::PortalScarers(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    std::vector<u32> out;
+    if (nav.Input().mIsAe || e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
+    {
+        return out;
+    }
+    const NavFeature& portal = nav.Input().mFeatures[static_cast<std::size_t>(e.mFeature)];
+    if (portal.mKind != FeatureKind::ePortal)
+    {
+        return out;
+    }
+    const s32 cam = nav.CameraOf(portal.mX1, portal.mY2 - 5);
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != portal.mHalf)
+        {
+            continue;
+        }
+        const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+        const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+        if (std::abs(sy - portal.mY2) >= 30 || nav.CameraOf(sx, sy - 5) != cam || WallBetween(nav, sx, portal.mX1, portal.mY2, portal.mHalf))
+        {
+            continue;
+        }
+        s32 nearX = sx;
+        if (slig.mBeatMax > slig.mBeatMin)
+        {
+            nearX = std::clamp(portal.mX1, slig.mBeatMin, slig.mBeatMax);
+        }
+        else if (slig.mInputs[6] == 0)
+        {
+            nearX = portal.mX1;
+        }
+        if (AoDovesScared(nearX, sy, portal.mX1, portal.mY2, portal.mHalf))
+        {
+            out.push_back(slig.mId);
+        }
+    }
+    return out;
+}
+
 std::vector<u32> Domain::ChantLevelSligs(const NavGraph& nav, const World& world, const Domain& d, s32 node, u32 target, u32 pair)
 {
     std::vector<u32> out;
@@ -8511,6 +8553,20 @@ void Domain::Builder::Crossings()
                 for (const u32 id : zap->second)
                 {
                     zapped.push_back({Key::Mud(id), 2});
+                }
+            }
+        }
+        // (AO, saving them: through a bird portal of his own whose doves an awake Slig of its screen walks into the reach of: with that
+        // Slig dead, PortalScarers. RuptureFarms' return path 16: the portal of 3365,795, the only way out from under the floors of
+        // 795, by the beat of Slig#9010 there; gone into for #10000, 15 to 23 deaths a seed on the way out and then stuck, back to the
+        // path's first save with the rescues lost.)
+        if (!nav.Input().mIsAe && mSaves && e.mKind == EdgeKind::ePortal)
+        {
+            for (const u32 id : PortalScarers(nav, world, e))
+            {
+                if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
+                {
+                    pre.push_back({Key::Mud(id), 2});
                 }
             }
         }

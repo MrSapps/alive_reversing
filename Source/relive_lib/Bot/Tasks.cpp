@@ -11625,6 +11625,36 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     {
         bot.Log("the Sligs are all beyond the gate and walking away: down now");
     }
+    // (AO, saving them: not into a drill on the way down: FallClear. Rupture Farms' path 16, the fall 3637,795 -> 3562,1174 past
+    // the drill of 3571..3595,1084..1107, fallen into twice leading #9008. As stood on the edge; the ones he leads come down later.)
+    if (!nav.Input().mIsAe && bot.SavesMudokons() && mFallSweepWaits < 900 && abe.Settled() && abe.mOnGround)
+    {
+        const NavNode& from = nav.Nodes()[cur];
+        const NavNode& to = nav.Nodes()[first.mTo];
+        if (!FallClear(bot.GetWorld(), from.mX, from.mY, to.mX, to.mY, from.mHalf, bot.SweepLate()))
+        {
+            // (never clear in the next 300 frames: a meat saw parked in the way down, which grinds there too. Another way, as
+            // for a fall that killed him: the Rupture Farms' path 16, the hoist down of 3637 by the saw of 3572..3596,1083..1106.)
+            bool ever = false;
+            for (s32 late = 15; late <= 300 && !ever && mFallSweepWaits == 0; late += 15)
+            {
+                ever = FallClear(bot.GetWorld(), from.mX, from.mY, to.mX, to.mY, from.mHalf, bot.SweepLate() + late);
+            }
+            if (!ever && mFallSweepWaits == 0)
+            {
+                bot.Log("a meat saw is in the way down from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " for good: another way");
+                bot.BanEdge(path[0]);
+                return TaskStep::Failed("a meat saw is in the way down");
+            }
+            if (mFallSweepWaits == 0)
+            {
+                bot.Log("a drill goes by the way down from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + ": waiting for it to be out of the way");
+            }
+            mFallSweepWaits++;
+            mSteps--;
+            return TaskStep::Do(Prim::Wait(1));
+        }
+    }
     // (one whose beat never leaves that screen: down only as it turns its back at the end of its beat nearest where
     // he lands, as HoistDownStep does. Zulag 9's sixth level: down as it neared its far end, it turned and shot.)
     // (stood at the edge, with a shadow to step into by where he lands: Bonewerkz' path 1 is not this, where a
@@ -13051,6 +13081,54 @@ const Entity* GoToTask::SweepOver(const NavGraph& nav, const World& world, s32 n
 bool GoToTask::LiftThroughSweep(const NavGraph& nav, const NavEdge& ride)
 {
     return LiftSweep(nav, ride) != nullptr;
+}
+
+bool GoToTask::FallClear(const World& world, s32 x0, s32 y0, s32 x1, s32 y1, bool half, s32 late)
+{
+    if (world.mSweeps.empty() || y1 <= y0)
+    {
+        return true;
+    }
+    const s32 scale = half ? 2 : 1;
+    const s32 tall = 60 / scale;
+    const s32 wide = 15 / scale;
+    // (the drop's frames: dy = 0.9 t^2, 1.8 a frame faster each frame; across as far as down, of the way: the Rupture Farms'
+    // path 16, dead at 3587,1104 on the way from 3637,795 to 3562,1174)
+    s32 drop = 1;
+    while (9 * drop * drop < 10 * (y1 - y0) * scale)
+    {
+        drop++;
+    }
+    // (from when he goes, late frames on: where he stands till then is not the fall's)
+    const s32 edge = 3 + std::max(0, late);
+    for (s32 t = std::max(0, late); t <= edge + drop; t++)
+    {
+        const s32 f = std::max(0, t - edge);
+        const s32 y = y0 + (y1 - y0) * f * f / (drop * drop);
+        const s32 x = x0 + (x1 - x0) * (y - y0) / (y1 - y0);
+        for (const SweepAt& sweep : world.mSweeps)
+        {
+            if (sweep.mHalf != half || !sweep.mShutAt.empty())
+            {
+                continue;
+            }
+            for (s32 dt = -6; dt <= 6; dt++)
+            {
+                s32 sx1 = 0;
+                s32 sy1 = 0;
+                s32 sx2 = 0;
+                s32 sy2 = 0;
+                // (a meat saw kills only what has its middle within its box, a little either side for where the fall goes; and
+                // it grinds where it is parked too: MeatSaw::VUpdate calls GrindUpObjects each frame, whatever its state)
+                const bool kills = sweep.At(t + dt, sx1, sy1, sx2, sy2) || sweep.mByMiddle;
+                if (t + dt >= 0 && kills && x + wide >= sx1 && x - wide <= sx2 && y >= sy1 && y - tall <= sy2)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
 }
 
 bool GoToTask::RideClear(const World& world, s32 x, s32 y0, s32 y1, bool half, s32 late)
@@ -29756,6 +29834,158 @@ static bool AoNoWayOnto(const Bot& bot, const Entity& mud)
                                                                         { return e.mCost; }, way);
 }
 
+s32 RescueTask::HangTripFoot(const NavGraph& nav, s32 from, s32 cam, const NavGraph::EdgeCost& cost, s32* footCost)
+{
+    if (nav.Input().mIsAe || from < 0 || from >= static_cast<s32>(nav.Nodes().size()))
+    {
+        return -1;
+    }
+    const auto camOf = [&nav](s32 n)
+    {
+        const NavNode& at = nav.Nodes()[static_cast<std::size_t>(n)];
+        return nav.CameraOf(at.mX, at.mY - 5);
+    };
+    if (camOf(from) != cam)
+    {
+        return -1;
+    }
+    // (the feet of the hoists up off the screen, on it)
+    std::set<s32> feet;
+    for (const NavEdge& e : nav.Edges())
+    {
+        if (e.mKind == EdgeKind::eHoistUp && camOf(e.mFrom) == cam && camOf(e.mTo) != cam)
+        {
+            feet.insert(e.mFrom);
+        }
+    }
+    if (feet.empty())
+    {
+        return -1;
+    }
+    // (there by a way that stays on the screen)
+    std::vector<s32> way;
+    s32 there = 0;
+    const bool found = nav.FindPath(from, [&feet](s32 n) { return feet.count(n) > 0; },
+                                    [&nav, &camOf, &cost, cam](const NavEdge& e) { return camOf(e.mTo) != cam ? -1 : cost(e); }, way, &there);
+    if (!found)
+    {
+        return -1;
+    }
+    // (and nearer than the nearest cell off the screen by any way: that way is the one, as before)
+    std::vector<s32> off;
+    s32 offCost = 0;
+    if (nav.FindPath(from, [&camOf, cam](s32 n) { return camOf(n) != cam; }, cost, off, &offCost) && offCost <= there)
+    {
+        return -1;
+    }
+    if (footCost)
+    {
+        *footCost = there;
+    }
+    return way.empty() ? from : nav.Edges()[static_cast<std::size_t>(way.back())].mTo;
+}
+
+bool RescueTask::StartHangTrip(Bot& bot, s32 cam, bool sayWait)
+{
+    const s32 foot = mHangTrips < 2 ? HangTripFoot(bot.Nav(), bot.AbeNode(), cam, bot.EdgeCostFn()) : -1;
+    if (foot < 0)
+    {
+        return false;
+    }
+    mHangTrips++;
+    mHangStage = 1;
+    mHangFoot = foot;
+    mHangCam = cam;
+    mHangFrames = sayWait ? -1 : 0;
+    mGo = GoToNode(foot);
+    // (by a way that stays on the screen)
+    const NavGraph* g = &bot.Nav();
+    mGo->SetRefuse([g, cam](s32 n) { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
+    const NavNode& at = bot.Nav().Nodes()[static_cast<std::size_t>(foot)];
+    bot.Log("off the portal's screen and back by the hoist up at " + std::to_string(at.mX) + "," + std::to_string(at.mY) + ", let go of as the screen changes");
+    return true;
+}
+
+// true: out is what to do now; false: the trip is over (or given up), on with the rest
+bool RescueTask::HangTripStep(Bot& bot, const std::string& lastFailed, TaskStep& out)
+{
+    const AbeState& abe = bot.Abe();
+    const NavGraph& nav = bot.Nav();
+    const s32 abeCam = nav.CameraOf(abe.mX, abe.mY - 5);
+    const auto giveUp = [&](const std::string& why)
+    {
+        bot.Log("(the hoist off the portal's screen: " + why + ")");
+        mHangStage = 0;
+        mGo.reset();
+        return false;
+    };
+    if (mHangStage == 1)
+    {
+        // (the one led told to wait first: it would come up after him)
+        if (mHangFrames < 0)
+        {
+            mHangFrames = 0;
+            out = TaskStep::Do(Prim::Press(bot.SpeakWait(), 6));
+            return true;
+        }
+        if (!RunGo(mGo, bot, lastFailed, out))
+        {
+            return true;
+        }
+        if (out.mKind == TaskStep::Kind::eFailed)
+        {
+            return giveUp("no way to its foot: " + out.mWhy);
+        }
+        if (!abe.Settled())
+        {
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        if (bot.AbeNode() != mHangFoot)
+        {
+            return giveUp("not at its foot");
+        }
+        mHangStage = 2;
+        mHangFrames = 0;
+    }
+    if (mHangStage == 2)
+    {
+        // up, till the screen changes: then let go (down held)
+        if (abeCam != mHangCam)
+        {
+            mHangStage = 3;
+            mHangFrames = 0;
+            out = TaskStep::Do(Prim::Wait(1, Btn::eDown));
+            return true;
+        }
+        if (++mHangFrames > 90)
+        {
+            return giveUp("the screen never changed");
+        }
+        // (up held while he stands, from a crouch too; once he is off, nothing)
+        out = TaskStep::Do(abe.Settled() && abe.mOnGround && abe.mMove != Move::eHang ? Prim::Wait(1, Btn::eUp) : Prim::Wait(1));
+        return true;
+    }
+    if (mHangStage == 3)
+    {
+        if (abeCam == mHangCam && abe.Settled() && abe.mOnGround)
+        {
+            bot.Log("back on the portal's screen at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
+            mHangStage = 0;
+            return false;
+        }
+        if (++mHangFrames > 150)
+        {
+            return giveUp("not back down");
+        }
+        // (down held till he is on his way back down onto the screen; hung from the ledge, down lets go)
+        out = TaskStep::Do(abeCam != mHangCam || abe.mMove == Move::eHang ? Prim::Wait(1, Btn::eDown) : Prim::Wait(1));
+        return true;
+    }
+    mHangStage = 0;
+    return false;
+}
+
 TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
 {
     // (AO, saving them: one led past Paramites fed for it: the others of its floor are given up for this visit. The pack
@@ -29809,6 +30039,15 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
     if (mud->mGone)
     {
         return TaskStep::Done();
+    }
+    // (AO, saving them: off the portal's screen and back by a hoist up over the screens' edge: HangTripFoot)
+    if (mHangStage > 0)
+    {
+        TaskStep hang;
+        if (HangTripStep(bot, lastFailed, hang))
+        {
+            return hang;
+        }
     }
     // AE, killing them: had as for a rescue, and once it follows him on his floor near him, slapped dead there (Domain has the
     // rescue give it dead: KillsLed). Not one whose rescue sets a switch: that one goes through the portal.
@@ -29915,8 +30154,11 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("the bird portal for Mudokon#" + std::to_string(mMud) + " has lost its doves: off its screen and back to bring them back");
             const NavGraph* g = &bot.Nav();
             const s32 cam = g->CameraOf(portal->CentreX(), portal->mY2 - 5);
-            mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
-                                             { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
+            if (!StartHangTrip(bot, cam, false))
+            {
+                mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
+                                                 { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
+            }
             return Next(bot, "");
         }
         if (++mChants > 20)
@@ -30323,6 +30565,18 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             if (go.mKind == TaskStep::Kind::eFailed)
             {
                 bot.Log("(down after Mudokon#" + std::to_string(mMud) + ": " + go.mWhy + ")");
+                // (a way down of his given up as it was gone into, the fall banned: down another way of his own, up to 3 times (each
+                // bans one). The
+                // lead's way after is the follower's, and has none for him from up there: the Rupture Farms' path 16, the fall
+                // of 3637,795 by the meat saw, and #9008 left at the bottom.)
+                if (mDropAgain < 3 && mDropLand >= 0 && bot.AbeNode() != mDropLand)
+                {
+                    mDropAgain++;
+                    mDropGo = GoToNode(mDropLand);
+                    mDropAfter = true;
+                    bot.Log("down after Mudokon#" + std::to_string(mMud) + " another way");
+                    return Next(bot, "");
+                }
             }
         }
         if (mDropEdge >= 0 && mud->mLiveY >= g.Nodes()[g.Edges()[mDropEdge].mFrom].mY + 40)
@@ -30334,6 +30588,8 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
             // the hoist after it was back at its work beside the saw, and it was never had: RuptureFarms' path 16, #9008.)
             const s32 land = g.Edges()[mDropEdge].mTo;
             mDropEdge = -1;
+            mDropLand = land;
+            mDropAgain = 0;
             mDropGo = GoToNode(land);
             mDropAfter = true;
             mGo.reset();
@@ -31446,6 +31702,10 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
                 }
                 mPhase = 5;
                 bot.Log("no portal opened for " + Name() + ": off its screen and back to bring its birds home");
+                if (StartHangTrip(bot, cam, mud->mLive && mud->mFollowing))
+                {
+                    return Next(bot, "");
+                }
                 mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
                                                  { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
                 mGo->SetLeading(true);

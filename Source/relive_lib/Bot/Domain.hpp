@@ -468,6 +468,11 @@ struct Domain final
         const s32 reach = half ? 37 : 75;
         return (x - portalX1 < 0 ? portalX1 - x : x - portalX1) < reach && (y - portalY < 0 ? portalY - y : y - portalY) < 30;
     }
+    // (AO) The Sligs awake on the floor of a bird portal of Abe's, on its screen with no wall between, that walk within reach of its
+    // doves (BirdPortal::IsScaredAway, as AoDovesScared, for a Slig too): while one of them is there it has no doves and no chant
+    // opens it. Its beat if the map gives one; one the map has stand and listen, where it stands; else it walks its screen's floor.
+    // The edge given is a portal crossing.
+    static std::vector<u32> PortalScarers(const NavGraph& nav, const World& world, const NavEdge& e);
     // (AO) A Mudokon on the floor of a pair of Sligs, within the span their beats walk: the one not taken over shoots the
     // one that is, and its shot takes the nearest Mudokon in the way, ducked or not (AO Bullet::ShootObject)
     static bool AoPairShotCrossesMud(const World& world, const Entity& a, const Entity& b);

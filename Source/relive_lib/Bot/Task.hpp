@@ -1891,6 +1891,11 @@ public:
     static const NavFeature* LiftSweep(const NavGraph& nav, const NavEdge& ride);
     // Whether a ride from y0 to y1 on the lift at x, begun `late` frames from now (the platform moving 4 a frame two frames
     // after the pull), keeps him and one beside him (within 30) clear of every drill as the world has them
+    // A fall from x0,y0 down to x1,y1 (walked off: 3 frames to the edge, then the drop, about 1.8 a frame faster each frame) that
+    // goes by no drill on its way down: his box at each frame of it, give or take 6 frames, met by none, late frames on. The
+    // Rupture Farms' path 16: the fall 3637,795 -> 3562,1174 goes past the drill of 3571..3595,1084..1107 near its end; leading
+    // #9008 down it, he fell into the drill twice.
+    static bool FallClear(const World& world, s32 x0, s32 y0, s32 x1, s32 y1, bool half, s32 late);
     static bool RideClear(const World& world, s32 x, s32 y0, s32 y1, bool half, s32 late);
     // The lever or ring that stops a drill for good and can be got to from a cell without passing any drill
     static const Entity* StopFor(Bot& bot, const Entity& drill, s32 from);
@@ -2337,6 +2342,7 @@ private:
     // (AE save_all: the steps in a row the Sligs of the landing's floor have been clear of it, HopLateGo)
     s32 mHopClearFor = 0;
     s32 mFallSligWaits = 0;
+    s32 mFallSweepWaits = 0;
     // Frames waited before an electric wall for the Mudokons following to be clear of the plates that work it
     s32 mWallWaits = 0;
     // Frames waited in a shadow for the Sligs of its floor to walk away
@@ -2995,6 +3001,13 @@ public:
     // or a shot on its screen as it waited: BirdPortal::IdlePortal_1, kEventShooting), so no chant opens it till its screen is
     // come back to (as GoToTask::DovesGone)
     static bool ChantPortalGone(const World& world, const NavGraph& nav, const Entity& portal, const AbeState& abe);
+    // AO, saving them: off a bird portal's screen and back by a hoist up that takes him over the screens' edge, let go of as soon as
+    // the screen has changed, so he never sets foot on the floor up there (an AO long hoist: the screen changes as he goes up past
+    // its edge, some 10 frames before he hangs from the ledge). The cell at the foot of the nearest such hoist he gets to without
+    // leaving the screen, or -1; only where that is nearer than any cell off the screen (the Stock Yards' path 2: from 5610,795
+    // the way off the screen by the portal of 2338 is shorter than the way up to the hoist of 5660,694). RuptureFarms' return path 16: the doves of the portal of 3636,1276 scared off by the Slig asleep
+    // 48 from it, and the only way off that screen up to the floor of 795, where the Slig of 3462 shot him as he came up, 3 times.
+    static s32 HangTripFoot(const NavGraph& nav, s32 from, s32 cam, const NavGraph::EdgeCost& cost, s32* footCost = nullptr);
     // Only as far along its way to the portal as takes it out from under the drill, and left there
     void LeadOffDrill(u32 drillId)
     {
@@ -3085,11 +3098,23 @@ private:
     s32 mDropSweepWaits = 0;
     // (it is down: he goes down after it, his own way, before leading on)
     bool mDropAfter = false;
+    // (down after it: the cell he goes down to, and the times another way was taken, a fall of it given up)
+    s32 mDropLand = -1;
+    s32 mDropAgain = 0;
     s32 mChantFrom = -1;
     s32 mChants = 0;
     s32 mChantGoes = 0;
     // (AO: times gone off the portal's screen and back to bring its doves back, ChantPortalGone)
     s32 mChantOffs = 0;
+    // (AO, saving them: off the portal's screen and back by a hoist, HangTripFoot: 1 to its foot, 2 up it till the screen changes, 3 let
+    // go and back down; the foot, the portal's screen, frames in the stage, and how many trips)
+    s32 mHangStage = 0;
+    s32 mHangFoot = -1;
+    s32 mHangCam = -1;
+    s32 mHangFrames = 0;
+    s32 mHangTrips = 0;
+    bool StartHangTrip(Bot& bot, s32 cam, bool sayWait);
+    bool HangTripStep(Bot& bot, const std::string& lastFailed, TaskStep& out);
     // (AE, saving them: frames Abe has stood in a trance at the spot it is chanted for from, a Slig of his still taken over)
     s32 mTranceWaits = 0;
     u32 mOffDrill = 0;

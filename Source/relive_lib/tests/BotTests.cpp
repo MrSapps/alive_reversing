@@ -4881,6 +4881,74 @@ TEST(BotSweep, ADrillOverHisHeadStoodIsNoPartOfTheBrewerysCellsAndTheLiftUnderIt
     }
 }
 
+// A fall past where a drill or a meat saw goes: clear only with it out of his way down while he goes by its height. A meat saw
+// grinds where it is parked too (Rupture Farms' path 16, the fall 3637,795 -> 3562,1174 by the saw parked at 3572..3596,
+// 1083..1106, fallen into twice leading #9008, dead at 3587,1104)
+TEST(BotSweep, AFallPastASawsWayIsClearOnlyWithTheSawOutOfHisWayDown)
+{
+    World world;
+    SweepAt saw;
+    saw.mX1 = 3571;
+    saw.mX2 = 3595;
+    saw.mY1 = 1084;
+    saw.mY2 = 1107;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mTravel = 52 * 256;
+    saw.mOffset = 52 * 256;
+    saw.mSpeed = 6 * 256;
+    saw.mRest = 30;
+    // a drill going down from the top as he goes off the edge
+    saw.mPhase = 1;
+    world.mSweeps.push_back(saw);
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    // parked at the top for a long while yet
+    world.mSweeps[0].mPhase = 0;
+    world.mSweeps[0].mPause = 1000;
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    // a meat saw parked there all the same: it grinds as it is
+    world.mSweeps[0].mByMiddle = true;
+    world.mSweeps[0].mWillStart = false;
+    world.mSweeps[0].mSpeed = 0;
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 300));
+    // and beside his way down: clear
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3637, 1174, false, 0));
+    world.mSweeps[0].mByMiddle = false;
+    world.mSweeps[0].mWillStart = true;
+    world.mSweeps[0].mSpeed = 6 * 256;
+    // parked, and off down again as he goes by it
+    world.mSweeps[0].mPause = 12;
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    // going down, off to the side of his way down
+    world.mSweeps[0].mPhase = 1;
+    world.mSweeps[0].mX1 = 3700;
+    world.mSweeps[0].mX2 = 3724;
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    // going down, under where he lands
+    world.mSweeps[0].mX1 = 3571;
+    world.mSweeps[0].mX2 = 3595;
+    world.mSweeps[0].mY1 = 1300;
+    world.mSweeps[0].mY2 = 1320;
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    // the fall later than now, given as late frames: the next stroke
+    world.mSweeps[0].mY1 = 1084;
+    world.mSweeps[0].mY2 = 1107;
+    world.mSweeps[0].mPhase = 0;
+    world.mSweeps[0].mPause = 60;
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 50));
+    // a stroke over where he stands, done before he goes: clear later (he is waited with where he stands, not falling)
+    world.mSweeps[0].mX1 = 3630;
+    world.mSweeps[0].mX2 = 3645;
+    world.mSweeps[0].mY1 = 760;
+    world.mSweeps[0].mY2 = 790;
+    world.mSweeps[0].mPhase = 1;
+    world.mSweeps[0].mRest = 1000;
+    EXPECT_FALSE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 0));
+    EXPECT_TRUE(GoToTask::FallClear(world, 3637, 795, 3562, 1174, false, 100));
+}
+
 // A lift ride through where a drill goes across the shaft: clear only with the drill off the shaft for as long as he and one
 // beside him are at its height (p6/m/death)
 TEST(BotSweep, ALiftRideThroughADrillsWayIsClearOnlyWithTheDrillAwayFromTheShaft)
@@ -23322,6 +23390,116 @@ TEST(BotAoSaves, AChantForAMudokonWhosePortalLostItsDovesGoesOffTheScreenFirst)
     NavGraph ga;
     ga.Build(ae);
     EXPECT_FALSE(RescueTask::ChantPortalGone(world, ga, portal, abe));
+}
+
+// AO, saving them: off a bird portal's screen and back by a hoist up that takes him over the screens' edge, let go of as the screen
+// changes (RescueTask::HangTripFoot). RuptureFarms' return path 16: the portal of 3636,1276 lost its doves to the Slig asleep by it,
+// and the only way off its screen was up from 1174 to the floor of 795, where the Slig of 3462 shot him as he came up.
+TEST(BotAoSaves, OffAPortalsScreenAndBackIsByAHoistUpOverTheScreensEdge)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(3176, 1276, 3904, 1276, 0));
+    in.mLines.push_back(Line(3551, 1174, 3848, 1174, 0));
+    in.mLines.push_back(Line(3142, 795, 3571, 795, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3551, 1174, 3577, 1270));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3546, 795, 3572, 1170));
+    NavGraph g;
+    g.Build(in);
+    const s32 below = g.NodeAt(3462, 1276, false);
+    const s32 foot = g.NodeAt(3562, 1174, false);
+    const s32 top = g.NodeAt(3562, 795, false);
+    ASSERT_GE(below, 0);
+    ASSERT_GE(foot, 0);
+    ASSERT_GE(top, 0);
+    ASSERT_NE(FindEdge(g, foot, top, EdgeKind::eHoistUp), nullptr);
+    const s32 cam = g.CameraOf(3636, 1271);
+    const NavGraph::EdgeCost cost = [](const NavEdge& e) { return e.mCost; };
+    EXPECT_EQ(RescueTask::HangTripFoot(g, below, cam, cost), foot);
+    EXPECT_EQ(RescueTask::HangTripFoot(g, foot, cam, cost), foot);
+    // from off the screen: none
+    EXPECT_EQ(RescueTask::HangTripFoot(g, top, cam, cost), -1);
+    // a floor that runs on off the screen nearer than the hoist: that way, as before
+    NavInput side = in;
+    side.mLines[0] = Line(3176, 1276, 4200, 1276, 0);
+    NavGraph gw;
+    gw.Build(side);
+    EXPECT_EQ(RescueTask::HangTripFoot(gw, gw.NodeAt(4062, 1276, false), gw.CameraOf(3636, 1271), cost), -1);
+    EXPECT_EQ(RescueTask::HangTripFoot(gw, gw.NodeAt(3462, 1276, false), gw.CameraOf(3636, 1271), cost), gw.NodeAt(3562, 1174, false));
+    // the floor up there on the same screen: no hoist off it
+    NavInput same = in;
+    same.mLines[2] = Line(3142, 1000, 3571, 1000, 0);
+    same.mFeatures[1] = Feature(FeatureKind::eHoist, 3546, 1000, 3572, 1170);
+    NavGraph gs;
+    gs.Build(same);
+    EXPECT_EQ(RescueTask::HangTripFoot(gs, gs.NodeAt(3462, 1276, false), gs.CameraOf(3636, 1271), cost), -1);
+    // AE: as it was
+    NavInput ae = in;
+    ae.mIsAe = true;
+    NavGraph ga;
+    ga.Build(ae);
+    EXPECT_EQ(RescueTask::HangTripFoot(ga, ga.NodeAt(3462, 1276, false), ga.CameraOf(3636, 1271), cost), -1);
+}
+
+// AO: a bird portal of Abe's whose doves an awake Slig on its floor walks within reach of (BirdPortal::IsScaredAway) opens for no
+// chant while it is there: the way through it wants that Slig dead (Domain::PortalScarers). RuptureFarms' return path 16: the portal
+// of 3353,795 by the beat of Slig#9010, the only way out from under the floor of 795.
+TEST(BotAoSaves, AnAbePortalWhoseDovesASligWalksBy)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(3142, 795, 3571, 795, 0));
+    in.mLines.push_back(Line(3523, 695, 3797, 695, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::ePortal, 3353, 774, 3377, 798));
+    NavGraph g;
+    g.Build(in);
+    NavEdge e;
+    e.mKind = EdgeKind::ePortal;
+    e.mFeature = 0;
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 9010, 3451, 773, 3475, 797);
+    world.mEntities.push_back(slig);
+    // awake, walking its screen: it comes by
+    EXPECT_EQ(Domain::PortalScarers(g, world, e), std::vector<u32>{9010});
+    // asleep: not
+    world.mEntities[0].mState = 1;
+    EXPECT_TRUE(Domain::PortalScarers(g, world, e).empty());
+    world.mEntities[0].mState = 0;
+    // one that stands and listens 98 off: not
+    world.mEntities[0].mInputs[6] = 1;
+    EXPECT_TRUE(Domain::PortalScarers(g, world, e).empty());
+    world.mEntities[0].mInputs[6] = 0;
+    // a beat that comes within 75: it does; one that stops 87 short: not
+    world.mEntities[0].mBeatMin = 3420;
+    world.mEntities[0].mBeatMax = 3600;
+    EXPECT_EQ(Domain::PortalScarers(g, world, e).size(), 1u);
+    world.mEntities[0].mBeatMin = 3440;
+    EXPECT_TRUE(Domain::PortalScarers(g, world, e).empty());
+    world.mEntities[0].mBeatMin = 0;
+    world.mEntities[0].mBeatMax = 0;
+    // dead: not
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(Domain::PortalScarers(g, world, e).empty());
+    world.mEntities[0].mGone = false;
+    // on the floor over it: not
+    world.mEntities[0] = MakeEntity(EntityKind::eSlig, 9018, 3627, 672, 3651, 696);
+    EXPECT_TRUE(Domain::PortalScarers(g, world, e).empty());
+    world.mEntities[0] = slig;
+    // not a portal edge, or AE: nothing
+    NavEdge walk = e;
+    walk.mKind = EdgeKind::eWalk;
+    EXPECT_TRUE(Domain::PortalScarers(g, world, walk).empty());
+    NavInput ae = in;
+    ae.mIsAe = true;
+    NavGraph ga;
+    ga.Build(ae);
+    EXPECT_TRUE(Domain::PortalScarers(ga, world, e).empty());
 }
 
 TEST(BotAoSaves, StuckWithNoPlanGivesUpTheMudokonsNotYetSavedAndGoesBackToThePathsFirstSave)
