@@ -1986,6 +1986,9 @@ private:
     // is a way out after it (not found otherwise)
     static Goap::Plan PlanWithWayOut(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, bool outAfterGoal = true);
     u64 PathEntrySeen() const;
+    // AO, saving them: what the way out of a rescue lacks, planned as a goal of its own before the rescue
+    static std::vector<Goap::Fact> FrontierLacks(const Goap::State& s, const std::vector<Goap::Action>& actions);
+    static Goap::Plan PlanLackedFirst(const Goap::State& start, const std::vector<Goap::Fact>& facts, const Goap::Plan& plain, const std::vector<Goap::Action>& actions);
     static std::string FrontierDiag(const Goap::State& s, const std::vector<Goap::Action>& actions);
     void CantBeHadDiag(const std::string& goal, const std::vector<Goap::Action>& actions, const Domain& domain);
     void PutStuckCountsBack(const Saved& saved);

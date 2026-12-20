@@ -721,6 +721,18 @@ struct Domain final
     // AO: in over a screen's edge by the walk e in front of Slig slig (LandsBySlig's overEdge), a door a few cells along that
     // floor out of its level, gone into before its wait to shoot at what it sees is out: that door's edge, or -1
     static constexpr s32 kDoorStopFrames = 40;
+    // What a rescue by the Sligs of its way, with them alive, costs over the same with them dead first. More than the trip
+    // for a second grenade (8979 from RuptureFarms' path 15's Secret A, plan.py): the plain rescue there was planned over
+    // that trip and died twice, the sleeper over the portal woken by the chant
+    static constexpr s32 kPlainRescueSurcharge = 30000;
+    // The run is let go of from this far (px) before a door gone into: it drops to a walk at the end of the step it is in,
+    // up to 50 px on and 9 px of slide, so he is walking on to the door, not past the floor's end 42 px beyond it (RuptureFarms'
+    // path 15: held to 4686 he ran off at 4642 and died)
+    static constexpr s32 kDoorEaseDistance = 60;
+    static bool EasesRunForDoor(s32 distanceToDoor)
+    {
+        return distanceToDoor <= kDoorEaseDistance;
+    }
     static s32 RunPastDoor(const NavGraph& nav, const World& world, const NavEdge& e, const Entity& slig);
     // AO: where to wait for a Slog lured onto a mine from above (SlogMineBait) once down past it: the nearest cell of the
     // floor the jump lands on, on the far side of the mine and out of its blast, or -1

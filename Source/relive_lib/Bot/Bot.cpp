@@ -931,10 +931,12 @@ private:
 class RunThroughTask final : public Task
 {
 public:
-    RunThroughTask(bool left, s32 x, s32 y)
+    // stopAtIt: the run is let go of in time to be walking at x (a door gone into), Domain::EasesRunForDoor
+    RunThroughTask(bool left, s32 x, s32 y, bool stopAtIt = false)
         : mLeft(left)
         , mX(x)
         , mY(y)
+        , mStopAtIt(stopAtIt)
     {
     }
     std::string Name() const override
@@ -956,13 +958,16 @@ public:
         {
             return TaskStep::Failed("never got there at a run");
         }
-        return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+        // (a run only slides to a stop on its two frames of a step, so far on: let go of it early enough, the direction held)
+        const bool ease = mStopAtIt && Domain::EasesRunForDoor(mLeft ? abe.mX - mX : mX - abe.mX);
+        return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | (ease ? 0u : static_cast<u32>(Btn::eRun))));
     }
 
 private:
     bool mLeft;
     s32 mX;
     s32 mY;
+    bool mStopAtIt;
     bool mThere = false;
     s32 mFrames = 0;
 };
@@ -1813,7 +1818,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
                 const bool toLeft = at.mX < edge.mX;
                 return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
                                                                                                { return n == start; }),
-                                                      std::make_unique<SequenceTask>(action.mName, std::make_unique<RunThroughTask>(toLeft, at.mX, at.mY),
+                                                      std::make_unique<SequenceTask>(action.mName, std::make_unique<RunThroughTask>(toLeft, at.mX, at.mY, true),
                                                                                      std::make_unique<GoToTask>(action.mName, [out](s32 n)
                                                                                                                 { return n == out; })));
             }
@@ -3169,6 +3174,19 @@ bool Bot::Replan(BaseMap& map)
             else if (!mIsAe)
             {
                 Log(goal.first + ": not planned with the way out either: " + upTo.mMiss + " (" + std::to_string(upTo.mExpanded) + " states)");
+                // (AO, saving them: what the way out lacks, done as a goal of its own first, then the rescue: RuptureFarms' path 15,
+                // #15016 and #15005 in Secret A: the way back up the hoist at 1564,693 needs Slig#2002 dead, which is plannable
+                // alone; with both in one search the planner gave up at 5000 states)
+                const Goap::Plan staged = PlanLackedFirst(domain.mStart, facts, plan, actions);
+                if (staged.mFound)
+                {
+                    Log(goal.first + ": planned in stages, what the way out lacks first (" + std::to_string(staged.mSteps.size()) + " steps)");
+                    plan = staged;
+                }
+                else
+                {
+                    Log(goal.first + ": not planned in stages either:" + staged.mMiss);
+                }
             }
         }
         const bool freedGoal = mFreed.count(goal.second[0].mKey) != 0;
@@ -9389,7 +9407,12 @@ Goap::Plan Bot::KeptPlan(const Domain& domain, const std::vector<Goap::Action>& 
                 const bool keepTrip = mIsAe && SavesMudokons() && !kept.mSteps.empty() && !fresh.mSteps.empty() &&
                                       mSideTripExits.count(actions[static_cast<std::size_t>(kept.mSteps.back())].mName) != 0 &&
                                       mSideTripExits.count(actions[static_cast<std::size_t>(fresh.mSteps.back())].mName) == 0;
-                if (fresh.mFound && !fresh.mSteps.empty() && fresh.mCost + 400 < kept.mCost && !keepTrip)
+                // (AO, saving them: nor one with no way out after it where the plan in hand has one: a rescue planned with its way
+                // out, Rupture Farms' path 15's #15016 with the kill of Slig#2002 for the hoist back up, was replaced after its
+                // first step by the plain cheaper one, the kill left out, which has none)
+                const bool losesWayOut = !mIsAe && SavesMudokons() && fresh.mFound && Goap::Planner::Find(state, {{Key::kExited, 1}}, actions).mFound &&
+                                         !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, fresh, actions), {{Key::kExited, 1}}, actions).mFound;
+                if (fresh.mFound && !fresh.mSteps.empty() && fresh.mCost + 400 < kept.mCost && !keepTrip && !losesWayOut)
                 {
                     Log("the plan in hand has a cheaper way by now (" + std::to_string(fresh.mCost) + " for " + std::to_string(kept.mCost) + "): that one");
                     best = fresh;
@@ -11237,6 +11260,103 @@ Goap::Plan Bot::PlanWithWayOut(const Goap::State& start, const std::vector<Goap:
     }
     upTo.mFound = both.mFound && !upTo.mSteps.empty() && Goap::Planner::Find(Goap::Planner::Apply(start, upTo, actions), {{Key::kExited, 1}}, actions).mFound;
     return upTo;
+}
+
+// The facts (not where he is) that actions out of the places he can be in from s lack, to get him to some place he can't otherwise be
+std::vector<Goap::Fact> Bot::FrontierLacks(const Goap::State& s, const std::vector<Goap::Action>& actions)
+{
+    std::set<std::pair<u32, s32>> got;
+    for (const Goap::Fact& f : s.Facts())
+    {
+        got.insert({f.mKey, f.mValue});
+    }
+    const auto has = [&got, &s](const Goap::Fact& f)
+    {
+        return got.count({f.mKey, f.mValue}) != 0 || (f.mValue == 0 && s.Get(f.mKey) == 0);
+    };
+    for (bool more = true; more;)
+    {
+        more = false;
+        for (const Goap::Action& a : actions)
+        {
+            bool can = true;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                can = can && has(f);
+            }
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (can && !has(f))
+                {
+                    got.insert({f.mKey, f.mValue});
+                    more = true;
+                }
+            }
+        }
+    }
+    std::vector<Goap::Fact> lacks;
+    for (const Goap::Action& a : actions)
+    {
+        bool there = true;
+        for (const Goap::Fact& f : a.mPre)
+        {
+            there = there && (f.mKey != Key::kRegion || has(f));
+        }
+        bool into = false;
+        for (const Goap::Fact& e : a.mEffects)
+        {
+            into = into || (e.mKey == Key::kRegion && !has(e));
+        }
+        if (!there || !into)
+        {
+            continue;
+        }
+        for (const Goap::Fact& f : a.mPre)
+        {
+            if (f.mKey != Key::kRegion && f.mKey != Key::kExited && !has(f) && std::find(lacks.begin(), lacks.end(), f) == lacks.end())
+            {
+                lacks.push_back(f);
+            }
+        }
+    }
+    return lacks;
+}
+
+// A plan for the facts that leaves no way out: for each fact the places beyond lack that can be had alone, a plan for it first, then
+// for the facts, kept if there is a way out after both (not found otherwise)
+Goap::Plan Bot::PlanLackedFirst(const Goap::State& start, const std::vector<Goap::Fact>& facts, const Goap::Plan& plain, const std::vector<Goap::Action>& actions)
+{
+    Goap::Plan none;
+    if (!plain.mFound)
+    {
+        return none;
+    }
+    for (const Goap::Fact& lack : FrontierLacks(Goap::Planner::Apply(start, plain, actions), actions))
+    {
+        if (start.Has(lack))
+        {
+            continue;
+        }
+        const Goap::Plan first = Goap::Planner::Find(start, {lack}, actions);
+        none.mMiss += " [" + std::to_string(lack.mKey) + "=" + std::to_string(lack.mValue) + " alone: " + (first.mFound ? "found" : first.mMiss) + "]";
+        if (!first.mFound || first.mSteps.empty())
+        {
+            continue;
+        }
+        const Goap::State mid = Goap::Planner::Apply(start, first, actions);
+        const Goap::Plan then = Goap::Planner::Find(mid, facts, actions);
+        if (!then.mFound || then.mSteps.empty() || !Goap::Planner::Find(Goap::Planner::Apply(mid, then, actions), {{Key::kExited, 1}}, actions).mFound)
+        {
+            none.mMiss += " [then: " + (then.mFound ? std::string("no way out, after:") + FrontierDiag(Goap::Planner::Apply(mid, then, actions), actions) : then.mMiss) + "]";
+            continue;
+        }
+        Goap::Plan both = first;
+        both.mSteps.insert(both.mSteps.end(), then.mSteps.begin(), then.mSteps.end());
+        both.mCost = first.mCost + then.mCost;
+        both.mExpanded = first.mExpanded + then.mExpanded;
+        return both;
+    }
+    return none;
 }
 
 // Whether some other action gives all of what `a` gives (but where it is: the regions)

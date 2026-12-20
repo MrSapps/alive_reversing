@@ -13815,6 +13815,14 @@ void Domain::Builder::Grenades()
             if (!nav.Input().mIsAe)
             {
                 blown.push_back({Key::Mud(target.mSlig), 2});
+                // (and a spawner's chasing Slig dead is what its screen's floors wait on, as its burst has: ChaseSpawnSwitch and
+                // ChaseZoneSwitch. Rupture Farms' path 15, Slig#2002: killed by the grenade from 2587,214, the way back east
+                // along the floor of its screen still "lacked" 503002 and the rescues of Secret A had no way out)
+                if (slig && slig->mSwitch > 1 && slig->mInputs[0] == 1)
+                {
+                    blown.push_back({Key::Switch(World::ChaseSpawnSwitch(target.mSlig)), 1});
+                    blown.push_back({Key::Switch(World::ChaseZoneSwitch(target.mSlig)), 1});
+                }
             }
             // (AO, from the screen over its own: a way of last resort, a drop in onto its floor after the grenade and back up
             // again; dearer than taking over a Slig to shoot it, which Rupture Farms' path 15 has first)
@@ -19442,7 +19450,7 @@ void Domain::Builder::SligsDeadBeforeRescues()
         }
         const Goap::Action plain = d.mActions[i]; // (a copy: add() may move mActions)
         add(plain.mName + ", the Sligs of its way dead first", pre, plain.mEffects, plain.mCost, step);
-        d.mActions[i].mCost += 3000;
+        d.mActions[i].mCost += kPlainRescueSurcharge;
     }
 }
 

@@ -20516,7 +20516,7 @@ TEST(BotAoSaves, ARescueByASligOfItsWayWantsItDeadFirst)
     EXPECT_GE(with.dead, 1);
     EXPECT_TRUE(with.deadHasFact);
     EXPECT_GE(with.plain, 1);
-    EXPECT_EQ(with.plainCost, gone.plainCost + 3000);
+    EXPECT_EQ(with.plainCost, gone.plainCost + Domain::kPlainRescueSurcharge);
     // not a Slig of another screen
     EXPECT_EQ(RescueBySligOfItsWay(false, true, true, false, 1024).dead, 0);
     // not AE, not when not saving
@@ -21784,6 +21784,10 @@ struct BotTestAccess
     static Goap::Plan PlanWithWayOut(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, bool outAfterGoal = true)
     {
         return ::Bot::Bot::PlanWithWayOut(start, facts, actions, outAfterGoal);
+    }
+    static Goap::Plan PlanLackedFirst(const Goap::State& start, const std::vector<Goap::Fact>& facts, const Goap::Plan& plain, const std::vector<Goap::Action>& actions)
+    {
+        return ::Bot::Bot::PlanLackedFirst(start, facts, plain, actions);
     }
     static bool RuleOut(::Bot::Bot& bot, const std::string& action, bool withTask, bool withSave)
     {
@@ -23906,6 +23910,38 @@ TEST(BotAoSaves, ARescueWithNoWayOutAfterIsPlannedWithTheWayOutInAo)
     // No way out whatever is done: not a plan
     const std::vector<Goap::Action> none = {Act("rescue", {}, {{kMud, 1}, {kGate, 0}}, 10), Act("exit", {{kGate, 2}}, {{Key::kExited, 1}}, 1)};
     EXPECT_FALSE(BotTestAccess::PlanWithWayOut(start, {{kMud, 1}}, none).mFound);
+}
+
+// AO save_all: a rescue down a drop whose way back up needs a Slig dead is planned with the kill first, as a goal of its own
+TEST(BotAoSaves, ARescueWhoseWayOutNeedsAKillIsPlannedWithTheKillFirst)
+{
+    const u32 kMud = 100;
+    const u32 kSligDead = 101;
+    // Region 1 is up, 2 is down; the way up needs the Slig dead, and the kill can only be done from up
+    const std::vector<Goap::Action> actions = {
+        Act("down", {{Key::kRegion, 1}}, {{Key::kRegion, 2}}, 1),
+        Act("kill the Slig", {{Key::kRegion, 1}}, {{kSligDead, 1}}, 30),
+        Act("up", {{Key::kRegion, 2}, {kSligDead, 1}}, {{Key::kRegion, 1}}, 1),
+        Act("rescue", {{Key::kRegion, 2}}, {{kMud, 1}}, 5),
+        Act("exit", {{Key::kRegion, 1}}, {{Key::kExited, 1}}, 1),
+    };
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    const Goap::Plan plain = Goap::Planner::Find(start, {{kMud, 1}}, actions);
+    ASSERT_TRUE(plain.mFound);
+    EXPECT_FALSE(Goap::Planner::Find(Goap::Planner::Apply(start, plain, actions), {{Key::kExited, 1}}, actions).mFound);
+    const Goap::Plan staged = BotTestAccess::PlanLackedFirst(start, {{kMud, 1}}, plain, actions);
+    ASSERT_TRUE(staged.mFound);
+    ASSERT_EQ(staged.mSteps.size(), 3u);
+    EXPECT_EQ(actions[static_cast<std::size_t>(staged.mSteps[0])].mName, "kill the Slig");
+    EXPECT_TRUE(Goap::Planner::Apply(start, staged, actions).HasAll({{kMud, 1}, {kSligDead, 1}}));
+    EXPECT_TRUE(Goap::Planner::Find(Goap::Planner::Apply(start, staged, actions), {{Key::kExited, 1}}, actions).mFound);
+    // The kill can't be had at all: no plan in stages
+    std::vector<Goap::Action> nokill = actions;
+    nokill.erase(nokill.begin() + 1);
+    const Goap::Plan plain2 = Goap::Planner::Find(start, {{kMud, 1}}, nokill);
+    ASSERT_TRUE(plain2.mFound);
+    EXPECT_FALSE(BotTestAccess::PlanLackedFirst(start, {{kMud, 1}}, plain2, nokill).mFound);
 }
 
 // And the way out comes after the rescue in that plan: leaving first is no way out after it
@@ -29011,6 +29047,26 @@ TEST(BotSligs, AoInOverTheEdgeInFrontOfASligToADoorInsideItsWaitIsAWay)
     EXPECT_FALSE(HasRunPastDoor(BuildRunPastDoor(30, 4674)));
     // (the door too far in along its floor)
     EXPECT_FALSE(HasRunPastDoor(BuildRunPastDoor(60, 4424)));
+}
+
+// AO: the run to a door gone into is let go of from far enough on to be walking at it: held until the door, a run slides
+// on up to 50 px before its step ends and then 9 px, and the floor of RuptureFarms' path 15 ends 42 px past the door (4686,
+// the edge at 4644): he ran off it and fell to his death six times.
+TEST(BotSligs, TheRunToADoorIsLetGoOfEarlyEnoughNotToRunPastIt)
+{
+    EXPECT_FALSE(Domain::EasesRunForDoor(Domain::kDoorEaseDistance + 1));
+    EXPECT_TRUE(Domain::EasesRunForDoor(Domain::kDoorEaseDistance));
+    EXPECT_TRUE(Domain::EasesRunForDoor(0));
+    // (and its latest step's end still leaves him past the door, short of the floor's end, from the first cell of its way in)
+    EXPECT_GE(Domain::kDoorEaseDistance - 50 - 9, -0);
+    EXPECT_LT(Domain::kDoorEaseDistance, 6 * 12);
+}
+
+// AO, saving them: the rescue past Slig that can be killed is planned with the kill, over a trip for a second grenade
+// (RuptureFarms' path 15, Secret A: 8979 for it), not with the plain rescue that the Slig shoots him at.
+TEST(BotSligs, ThePlainRescueByAKillableSligCostsMoreThanATripForTheKill)
+{
+    EXPECT_GT(Domain::kPlainRescueSurcharge, 8979);
 }
 
 // AO: where a Slig turns at the end of its beat, and for how long it stands there, is not known (Slig::Brain_Walking stops it
