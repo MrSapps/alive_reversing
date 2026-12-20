@@ -41,6 +41,25 @@ public:
     }
     static constexpr s32 kMaxBacks = 3;
 
+    // Where Abe is on a frame of a stretch
+    struct Pose final
+    {
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mHidden = false;
+        bool mNoisy = false;
+    };
+    // AO: the frames a Slig that has him in front of it within three cells, coming nearer, takes to shoot (Brain_SpottedEnemy's
+    // VIsObj_GettingNear_On_X and VIsObjNearby: ToShoot, after the stop from its walk). Measured on the Stock Yards' path 2: seen
+    // at 66 off running at it, the shot began 8 frames later, with him a pixel past it.
+    static const s32 kShootReact = 6;
+    // Whether Abe on those poses (from now, one a frame) gets past the awake Sligs of the world alive, each walking its beat. One that
+    // waits before it shoots at what it sees (AO, mSightDelay: Brain_SpottedEnemy) may see him: it stands where it is, and
+    // he has to be out of its line by the end of its wait (off its floor or screen, or in a shadow; behind it, by the end of
+    // its turn too), and not run at it from within three cells for kShootReact frames on the way. One that would come after him
+    // onto another screen (Entity mInputs[1]) must not see him go off its own before then. A Slig with no wait may not see him.
+    static bool Unshot(const NavGraph& nav, const World& world, bool half, const std::vector<Pose>& poses);
+
 private:
     friend struct BotTestAccess;
     std::string mName;

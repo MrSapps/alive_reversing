@@ -721,8 +721,10 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
 
         }
         case Move::eCrouch:
-            // Stand up first
-            bits = Btn::eUp;
+            // Stand up first; under a low ceiling, where he can't, rolled towards where he goes instead (crouched, the way
+            // held rolls him). The Rupture Farms return's path 12: a walk to 2313 carried over the screen's edge on into the
+            // crawl of 2328..2352 at 2338, where he bumped and crouched, and up was held there for 3000 frames.
+            bits = mStuck > 20 && dist2 * 2 > grid2 ? dirBit : static_cast<u32>(Btn::eUp);
             return PilotStatus::eRunning;
 
         case Move::eTurn:

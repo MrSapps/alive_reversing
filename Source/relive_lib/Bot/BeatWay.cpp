@@ -11,6 +11,8 @@ namespace Bot {
 static const s32 kHorizon = 480;
 // The frames a Slig may be early or late by on its beat, against the walk below
 static const s32 kSlack = 8;
+// ... while it walks on, before it has stopped at an end of its beat (BeatTrack::mSure)
+static const s32 kSure = 2;
 // A Slig's walk, in hundredths of a pixel a frame (the hub's Sligs: 1364 to 1269 in 35 frames)
 static const s32 kSligStep = 275;
 // At an end of its beat: the stop, then its pause there, then the turn, its face going round half way through it
@@ -24,6 +26,13 @@ struct BeatTrack final
     bool mHalf = false;
     std::vector<s32> mX;
     std::vector<u8> mLeft;
+    // AO: the frames it waits before it shoots at what it has seen (0: it shoots at once), and whether it comes after him onto
+    // another screen once it has (Slig::Brain_SpottedEnemy's ToChase)
+    s32 mDelay = 0;
+    bool mChase = true;
+    // The frames from now that it walks on along its beat before it first stops at an end of it: up to then where it is is known
+    // within a frame or two (kSure), and only after that a little early or late (kSlack), as its stops and turns are
+    s32 mSure = 0;
 };
 
 // The screens a Slig's beat takes it to, by the floor it walks (the rest of its screen sees that floor too)
@@ -37,13 +46,7 @@ struct BeatWatch final
 };
 
 // Where Abe will be each frame of a stretch
-struct BeatPose final
-{
-    s32 mX = 0;
-    s32 mY = 0;
-    bool mHidden = false;
-    bool mNoisy = false;
-};
+using BeatPose = BeatWayTask::Pose;
 
 // The cells of the floor at (x, y) in the order walked, over screens' edges: the cell nearest x and out from it each way
 static bool FloorChain(const NavGraph& nav, s32 x, s32 y, bool half, std::vector<s32>& xs, s32& at)
@@ -177,6 +180,7 @@ static void Tracks(const NavGraph& nav, const SligAt& s, std::vector<BeatTrack>&
         BeatTrack t;
         t.mY = s.mY;
         t.mHalf = s.mHalf;
+        t.mSure = end < 0 && delay == 0 ? kHorizon : 0;
         s32 u100 = u0 * 100;
         for (s32 f = 0; f < kHorizon; f++)
         {
@@ -209,6 +213,7 @@ static void Tracks(const NavGraph& nav, const SligAt& s, std::vector<BeatTrack>&
                 u100 = uL * 100;
                 end = 0;
             }
+            t.mSure = end == 0 && t.mSure == kHorizon ? f : t.mSure;
         }
         out.push_back(std::move(t));
     };
@@ -441,23 +446,116 @@ static bool Sees(const NavGraph& nav, const BeatTrack& track, s32 t, const BeatP
     return front && !Domain::WallBetween(nav, sx, p.mX, track.mY, track.mHalf);
 }
 
-// The first frame of those poses that a Slig has him in sight at, a little early or late on its beat (-1: none)
-static s32 FirstSeen(const NavGraph& nav, const std::vector<BeatTrack>& tracks, const std::vector<BeatPose>& poses)
+// Whether the Slig of that track, that many frames early or late on it, lets him through on those poses (BeatWayTask::Unshot)
+static bool LetsThrough(const NavGraph& nav, const BeatTrack& track, s32 shift, const std::vector<BeatPose>& poses)
 {
-    for (std::size_t t = 0; t < poses.size(); t++)
+    s32 t0 = -1;
+    for (std::size_t t = 0; t < poses.size() && t0 < 0; t++)
     {
-        for (const BeatTrack& track : tracks)
+        const s32 off = static_cast<s32>(t) < track.mSure ? std::clamp(shift, -kSure, kSure) : shift;
+        t0 = Sees(nav, track, static_cast<s32>(t) + off, poses[t]) ? static_cast<s32>(t) : -1;
+    }
+    if (t0 < 0)
+    {
+        return true;
+    }
+    if (track.mDelay <= 0)
+    {
+        return false;
+    }
+    // It stands where it saw him (heard him behind it: it turns to him first), and waits
+    const s32 at = std::clamp(t0 + (t0 < track.mSure ? std::clamp(shift, -kSure, kSure) : shift), 0, kHorizon - 1);
+    const s32 sx = track.mX[at];
+    const s32 cam = nav.CameraOf(sx, track.mY - 5);
+    const s32 g = NavGraph::GridStep(track.mHalf);
+    bool left = track.mLeft[at] != 0;
+    s32 from = t0;
+    if (left ? poses[t0].mX > sx + 12 : poses[t0].mX < sx - 12)
+    {
+        left = !left;
+        from += kTurnFrames;
+    }
+    const s32 end = from + track.mDelay;
+    const s32 n = static_cast<s32>(poses.size());
+    s32 closing = 0;
+    for (s32 t = t0 + 1; t < std::max(n, end + kTurnFrames + 1); t++)
+    {
+        const BeatPose& p = poses[std::min(t, n - 1)];
+        const BeatPose& was = poses[std::min(t - 1, n - 1)];
+        const bool sameCam = nav.CameraOf(p.mX, p.mY - 5) == cam;
+        const bool line = sameCam && std::abs(p.mY - track.mY) <= 45 && !p.mHidden && !Domain::WallBetween(nav, sx, p.mX, track.mY, track.mHalf);
+        const bool front = left ? p.mX <= sx + 12 : p.mX >= sx - 12;
+        // (run at from within three cells: it shoots, wait or none)
+        closing = line && front && std::abs(p.mX - sx) <= 3 * g && std::abs(p.mX - sx) < std::abs(was.mX - sx) ? closing + 1 : 0;
+        if (closing >= BeatWayTask::kShootReact)
         {
-            for (s32 shift = -kSlack; shift <= kSlack; shift += kSlack)
+            return false;
+        }
+        // (off its screen while it waits: one that comes after him does)
+        if (t < end && track.mChase && !sameCam)
+        {
+            return false;
+        }
+        // (in its line when its wait is over: it shoots, or it turns to him and sees him again)
+        if (line && ((front && t >= end - kSlack) || t >= end + kTurnFrames))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether every Slig lets him through on those poses, a little early or late on its beat
+static bool Clear(const NavGraph& nav, const std::vector<BeatTrack>& tracks, const std::vector<BeatPose>& poses)
+{
+    for (const BeatTrack& track : tracks)
+    {
+        for (s32 shift = -kSlack; shift <= kSlack; shift += kSlack)
+        {
+            if (!LetsThrough(nav, track, shift, poses))
             {
-                if (Sees(nav, track, static_cast<s32>(t) + shift, poses[t]))
-                {
-                    return static_cast<s32>(t);
-                }
+                return false;
             }
         }
     }
-    return -1;
+    return true;
+}
+
+// The tracks of the awake Sligs of that scale, and the longest frames one takes to walk its beat there and back
+static void AllTracks(const NavGraph& nav, const World& world, bool half, std::vector<BeatTrack>& tracks, s32& cycle)
+{
+    cycle = 0;
+    for (const SligAt& s : world.mSligs)
+    {
+        if (s.mAsleep || s.mPossessed || s.mHalf != half)
+        {
+            continue;
+        }
+        // (one that walks no beat stays where it is: Patrols)
+        SligAt still = s;
+        if (!Patrols(world, s))
+        {
+            still.mBeatMin = s.mX;
+            still.mBeatMax = s.mX;
+        }
+        const std::size_t first = tracks.size();
+        Tracks(nav, still, tracks);
+        const Entity* e = world.Find(s.mId);
+        for (std::size_t i = first; i < tracks.size(); i++)
+        {
+            tracks[i].mDelay = nav.Input().mIsAe ? 0 : s.mSightDelay;
+            tracks[i].mChase = !e || e->mKind != EntityKind::eSlig || e->mInputs[1] != 0;
+        }
+        cycle = std::max(cycle, BeatCycle(world, s));
+    }
+}
+
+bool BeatWayTask::Unshot(const NavGraph& nav, const World& world, bool half, const std::vector<Pose>& poses)
+{
+    std::vector<BeatTrack> tracks;
+    s32 cycle = 0;
+    AllTracks(nav, world, half, tracks, cycle);
+    return Clear(nav, tracks, poses);
 }
 
 BeatWayTask::BeatWayTask(std::string name, s32 goal, std::unique_ptr<Task> then)
@@ -619,21 +717,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     Watches(nav, world, watches);
     std::vector<BeatTrack> tracks;
     s32 cycle = 0;
-    for (const SligAt& s : world.mSligs)
-    {
-        if (!s.mAsleep && !s.mPossessed && s.mHalf == abe.mHalfScale)
-        {
-            // (one that walks no beat stays where it is: Patrols)
-            SligAt still = s;
-            if (!Patrols(world, s))
-            {
-                still.mBeatMin = s.mX;
-                still.mBeatMax = s.mX;
-            }
-            Tracks(nav, still, tracks);
-            cycle = std::max(cycle, BeatCycle(world, s));
-        }
-    }
+    AllTracks(nav, world, abe.mHalfScale, tracks, cycle);
     const auto rest = [&](s32 n)
     {
         const NavNode& c = nav.Nodes()[n];
@@ -711,7 +795,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         mLegEnd = legEnd;
         const NavNode& end = nav.Nodes()[mLegEnd];
         bot.Log(what + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " to " + std::to_string(end.mX) + "," + std::to_string(end.mY) + (run ? " at a run" : " at a sneak") +
-                ": no Slig has him in sight on the way" + (mWaitSince > 0 ? " (waited " + std::to_string(mWaitSince) + " frames)" : ""));
+                ": no Slig shoots him on the way" + (mWaitSince > 0 ? " (waited " + std::to_string(mWaitSince) + " frames)" : ""));
         mWaitSince = 0;
         mStoodFrames = 0;
         mLegs++;
@@ -730,30 +814,136 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         }
         return mGo->Next(bot, "");
     };
-    // The furthest stop he gets to unseen, sneaking or else running
-    std::vector<BeatPose> poses;
-    for (auto it = stops.rbegin(); it != stops.rend(); ++it)
+    // The furthest stop he gets to, sneaking or else running: unseen (blind: as if each Slig shot at once), or (dash) where the
+    // Sligs that see him wait long enough to let him through. A dash is the last thing before going back: a Slig that sees him
+    // speaks or shoots, and that scares off the doves of a bird portal on that screen (Dove.cpp: a word anywhere, a noise near).
+    std::vector<BeatTrack> blind = tracks;
+    for (BeatTrack& t : blind)
     {
-        for (const bool run : {false, true})
+        t.mDelay = 0;
+    }
+    std::vector<BeatPose> poses;
+    TaskStep found = TaskStep::Done();
+    // (lead: that many frames stood where he is first, as he is)
+    const auto stand = [&](s32 lead)
+    {
+        for (s32 f = 0; f < lead; f++)
         {
-            // (onto a screen whose Sligs aren't known: sneaked)
-            if (run && it->mPeek)
+            poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, nav.Nodes()[cur].mHidden || (mLowRest && nav.Nodes()[cur].mHiddenLow), false});
+        }
+    };
+    const auto later = [&](s32 lead)
+    {
+        if (mWaitSince++ == 0)
+        {
+            bot.Log("at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": a way on out of the Sligs' sight in " + std::to_string(lead) + " frames, stood here unseen till then");
+        }
+        mStoodFrames += 2;
+        return TaskStep::Do(Prim::Wait(2));
+    };
+    const auto onWay = [&](const std::vector<BeatTrack>& tr, bool dash, s32 lead)
+    {
+        for (auto it = stops.rbegin(); it != stops.rend(); ++it)
+        {
+            for (const bool run : {false, true})
             {
-                continue;
-            }
-            poses.clear();
-            if (mLowRest)
-            {
-                for (s32 f = 0; f < kCrouchFrames; f++)
+                // (onto a screen whose Sligs aren't known: sneaked)
+                if (run && it->mPeek)
                 {
-                    poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, false, false});
+                    continue;
+                }
+                poses.clear();
+                if (mLowRest)
+                {
+                    for (s32 f = 0; f < kCrouchFrames; f++)
+                    {
+                        poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, false, false});
+                    }
+                }
+                stand(lead);
+                Poses(nav, path, it->mCount, run, abe.mFacingLeft, 12, poses);
+                if (Clear(nav, tr, poses))
+                {
+                    found = lead > 0 ? later(lead) : start(it->mCount, run, dash ? "past the Sligs' beats inside a Slig's wait to shoot" : "past the Sligs' beats");
+                    return true;
                 }
             }
-            Poses(nav, path, it->mCount, run, abe.mFacingLeft, 12, poses);
-            if (FirstSeen(nav, tracks, poses) < 0)
+        }
+        return false;
+    };
+    // None: AO, the way on as far as a cell of it, then up off it to a floor no Slig looks at (a hoist, a jump up), if that gets him
+    // through: there he waits for the rest. The Stock Yards' path 2: past the Slig of 2538 as it crosses to the screen he
+    // leaves, and up the column at 3487 before it is back ("run to the next screen and jump, grab and pull up to the center
+    // column"); the way on to the portal under it stayed in its line.
+    const auto upOff = [&](const std::vector<BeatTrack>& tr, bool dash, s32 lead)
+    {
+        if (bot.IsAe())
+        {
+            return false;
+        }
+        const std::set<s32> wayCells = [&]()
+        {
+            std::set<s32> on;
+            for (s32 idx : path)
             {
-                return start(it->mCount, run, "past the Sligs' beats");
+                on.insert(nav.Edges()[idx].mTo);
             }
+            return on;
+        }();
+        const NavGraph::EdgeCost cost = bot.EdgeCostFn();
+        for (std::size_t k = path.size(); k-- > 0;)
+        {
+            const s32 m = k == 0 ? cur : nav.Edges()[path[k - 1]].mTo;
+            const NavNode& at = nav.Nodes()[m];
+            for (s32 i = at.mFirstEdge; i < at.mFirstEdge + at.mEdgeCount; i++)
+            {
+                const NavEdge& e = nav.Edges()[i];
+                const NavNode& up = nav.Nodes()[e.mTo];
+                if ((e.mKind != EdgeKind::eHoistUp && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHop) || up.mY >= at.mY - 20 || wayCells.count(e.mTo) != 0 || e.mTo == cur ||
+                    !rest(e.mTo) || cost(e) < 0)
+                {
+                    continue;
+                }
+                std::vector<s32> getaway(path.begin(), path.begin() + static_cast<std::ptrdiff_t>(k));
+                getaway.push_back(i);
+                for (const bool run : {false, true})
+                {
+                    poses.clear();
+                    if (mLowRest)
+                    {
+                        for (s32 f = 0; f < kCrouchFrames; f++)
+                        {
+                            poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, false, false});
+                        }
+                    }
+                    stand(lead);
+                    Poses(nav, getaway, getaway.size(), run, abe.mFacingLeft, 12, poses);
+                    if (Clear(nav, tr, poses))
+                    {
+                        if (lead > 0)
+                        {
+                            found = later(lead);
+                            return true;
+                        }
+                        path = getaway;
+                        found = start(getaway.size(), run, dash ? "up off the way past the Sligs' beats inside a Slig's wait to shoot" : "up off the way past the Sligs' beats");
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    if (onWay(blind, false, 0) || (!rest(cur) && upOff(blind, false, 0)))
+    {
+        return found;
+    }
+    // (AO: one that opens unseen a little later, stood here unseen till then: before a dash, whose Slig speaks)
+    for (s32 lead = 4; !bot.IsAe() && !rest(cur) && lead <= 40; lead += 4)
+    {
+        if (upOff(blind, false, lead))
+        {
+            return found;
         }
     }
     // (no way on over a whole cycle of their beats, as they are now: none to come. 600 frames at least (the Zulag 4 hub waits a few hundred), and
@@ -770,7 +960,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     {
         poses.push_back({nav.Nodes()[cur].mX, nav.Nodes()[cur].mY, nav.Nodes()[cur].mHidden || (mLowRest && nav.Nodes()[cur].mHiddenLow), false});
     }
-    if (FirstSeen(nav, tracks, poses) < 0)
+    if (Clear(nav, tracks, poses))
     {
         if (mWaitSince++ == 0)
         {
@@ -778,6 +968,10 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         }
         mStoodFrames += 2;
         return TaskStep::Do(Prim::Wait(2));
+    }
+    if (onWay(tracks, true, 0) || upOff(tracks, true, 0))
+    {
+        return found;
     }
     // Or back to the nearest cell no Slig sees, if he gets there unseen
     std::vector<s32> back;
@@ -794,7 +988,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
             }
         }
         Poses(nav, back, back.size(), false, abe.mFacingLeft, 12, poses);
-        if (FirstSeen(nav, tracks, poses) < 0)
+        if (Clear(nav, tracks, poses))
         {
             path = back;
             return start(back.size(), false, "a Slig is about to see him: back");

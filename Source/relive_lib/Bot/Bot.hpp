@@ -58,6 +58,8 @@ struct PathKnowledge final
     // AE, saving Mudokons: the floors (lines) from which the ways down by a bird portal that scare its doves off are let
     // after all: he was left there with no other way on (FallScaresPortal, Bot::NoWayOut)
     std::set<s32> mDovesLet;
+    // AO, saving them: how often he went off the screen of each bird portal (its x) to bring its doves back (GoToTask::DovesOffStep)
+    std::map<s32, s32> mDovesOffTries;
 };
 
 enum class BotState : u8
@@ -701,6 +703,12 @@ public:
     static std::array<bool, 256> ZonesOver(const NavInput& in, s32 x, s32 y);
     // AE: the motion detectors' beams about him are all of Greeters a shut slam door keeps from him (BeamHolds)
     bool PennedGreeterBeams() const;
+    // AO, saving them: one more trip off the screen of the bird portal at x to bring its doves back, and how many there were
+    // on this visit with it
+    s32 NoteDovesOff(s32 x)
+    {
+        return mKnow ? ++mKnow->mDovesOffTries[x] : 1000;
+    }
     // Whether an edge of this path's graph is one he was stopped on and keeps off
     bool Banned(s32 edge) const
     {
@@ -780,6 +788,15 @@ public:
     static s32 FirstSaveAfterRescue(const std::vector<std::pair<s32, s32>>& saves, s32 key);
     // Of saves' path keys, the first of those at the end of them in path key (where he came into it), or -1
     static s32 FirstSaveOfPath(const std::vector<s32>& keys, s32 key);
+    // Of saves' path keys, how many are kept when what he was doing is ruled out in path key for good (Bot::Died,
+    // RuleOutTheDeadlyAction): up to the first save of the path (where he came into it), so the run goes on from there
+    // with another plan; all of them where none is of that path
+    static std::size_t RuledOutSavesKept(const std::vector<s32>& keys, s32 key);
+    // Into a path again with nothing changed (Bot's path entries, 3rd to 5th time): what was ruled out there for good
+    // (RuleOutTheDeadlyAction) is let go with what else was given up, as the only way on may be what it was. The Scrabania
+    // temple's path 6 on seed 1: lever 7005 ruled out, the path was gone into 4 times with no plan and the run was STUCK,
+    // where without it it went on. The number let go.
+    static s32 ForgetRuledOut(std::set<std::pair<s32, std::string>>& ruledOut, s32 key);
     // A save made not looking ahead holds a blank memory: the levels he has been in (and when) are not what it knew
     // then, they are kept from now. RewindTo's ForgetLevelsSince takes back the ones come into since.
     static void KeepLevelsBeen(BotMemory& put, const BotMemory& now, bool hasMemory)
@@ -830,6 +847,8 @@ public:
     bool MineNearSave() const;
     static const s32 kMineSaveClear = 60;
     void BanEdge(s32 edge);
+    // (saving them) That Mudokon's goal given up for the rest of this visit of the path, with why in the log
+    void GiveUpMudokon(u32 id, const std::string& why);
     // AE, saving them: banned for the Sligs in the background of the screen of cell `at` (ZWatched), and open again once those
     // are gone (Replan)
     void BanZEdge(s32 edge, s32 at);

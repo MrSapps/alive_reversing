@@ -1007,6 +1007,14 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
                     {
                         node = -1;
                     }
+                    // (AO: nor, with the other side in its box, the first cell past the gap between two cameras: a step back to
+                    // it is a step back over the gap (NavGraph's cells past a gap). The Rupture Farms return's path 12, Lever#2003
+                    // in 1256..1332 with the gap at 1264: from 1314 to 1264 he went on to 615 and back, "turned back 6 times".)
+                    const s32 otherX = leverX - side * step;
+                    if (node >= 0 && i == 0 && AoGapCell(nav, node) && otherX >= entity.mX1 && otherX <= entity.mX2 && nav.NodeAt(otherX, entity.mY2, entity.mHalf, 30) >= 0)
+                    {
+                        node = -1;
+                    }
                     // (nor, with another side to it, the cell a door stands in: every way into it waits on a
                     // switch. The Barracks' first path: Lever#7005 at 2187,1500 with the slam door it opens in
                     // the cell at 2162, pulled from 2212.)
@@ -3243,6 +3251,79 @@ bool Domain::ParamiteWebHoist(const NavGraph& nav, const World& world, const Nav
     return false;
 }
 
+// Whether the ways of the graph (any edge but a portal's) from one cell to another keep off the cells a Scrab gets at
+// (ScrabReaches): false only when there are such ways and every one is past a Scrab
+bool Domain::ClearOfScrabs(const NavGraph& nav, const World& world, s32 from, s32 to)
+{
+    if (from < 0 || to < 0)
+    {
+        return false;
+    }
+    return Walks(nav, world, from, to, true) || !Walks(nav, world, from, to, false);
+}
+
+bool Domain::Walks(const NavGraph& nav, const World& world, s32 from, s32 to, bool offScrabs)
+{
+    std::vector<char> seen(nav.Nodes().size(), 0);
+    std::vector<s32> open{from};
+    seen[static_cast<std::size_t>(from)] = 1;
+    for (std::size_t k = 0; k < open.size() && k < 1500; k++)
+    {
+        const s32 at = open[k];
+        if (at == to)
+        {
+            return true;
+        }
+        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(at)];
+        for (s32 i = n.mFirstEdge; i < n.mFirstEdge + n.mEdgeCount; i++)
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(i)];
+            if (e.mKind == EdgeKind::ePortal || seen[static_cast<std::size_t>(e.mTo)])
+            {
+                continue;
+            }
+            seen[static_cast<std::size_t>(e.mTo)] = 1;
+            const NavNode& t = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+            if (!offScrabs || !ScrabReaches(nav, world, t.mX, t.mY, t.mHalf))
+            {
+                open.push_back(e.mTo);
+            }
+        }
+    }
+    return false;
+}
+
+bool Domain::SackOverPack(const NavGraph& nav, const World& world, s32 node)
+{
+    if (node < 0)
+    {
+        return false;
+    }
+    // Down (falls, hoists down) and along (walks, rolls, hops) from where the sack is had, a screen's worth of cells
+    std::vector<char> seen(nav.Nodes().size(), 0);
+    std::vector<s32> open{node};
+    seen[static_cast<std::size_t>(node)] = 1;
+    for (std::size_t k = 0; k < open.size() && k < 120; k++)
+    {
+        const s32 at = open[k];
+        if (at != node && PackLevel(nav, world, at))
+        {
+            return true;
+        }
+        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(at)];
+        for (s32 i = n.mFirstEdge; i < n.mFirstEdge + n.mEdgeCount; i++)
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(i)];
+            if ((e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eRoll || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown) && !seen[static_cast<std::size_t>(e.mTo)])
+            {
+                seen[static_cast<std::size_t>(e.mTo)] = 1;
+                open.push_back(e.mTo);
+            }
+        }
+    }
+    return false;
+}
+
 bool Domain::PackLevel(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& n = nav.Nodes()[node];
@@ -3336,6 +3417,200 @@ u32 Domain::FlashLever(const NavGraph& nav, const World& world, s32 sw)
         }
     }
     return 0;
+}
+
+bool Domain::AoTimedTrapFall(const NavGraph& nav, const NavEdge& e)
+{
+    // (from the door's own cells, or from the cell before it, through it: NavGraph's trap falls)
+    if (nav.Input().mIsAe || e.mKind != EdgeKind::eFall || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
+    {
+        return false;
+    }
+    const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(e.mFeature)];
+    return f.mKind == FeatureKind::eTrapDoor && f.mSwitch > 1 && f.mB > 0;
+}
+
+s32 Domain::AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels)
+{
+    if (nav.Input().mIsAe || from < 0 || zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1)
+    {
+        return -1;
+    }
+    // (the kennels it sets going, of more than one Slog each, on its floor: the cell between them in it)
+    // (and those of other zones over the same stretch: two kennels either side, a zone each, Domain's KennelsAround)
+    s32 sum = 0;
+    s32 count = 0;
+    bool own = false;
+    for (const std::array<s32, 4>& sp : world.mSlogSpawners)
+    {
+        bool over = false;
+        for (const NavFeature& z : sp[3] > 1 && std::abs(sp[1] - zone.mY2) <= 40 ? nav.Input().mFeatures : NoneOf<NavFeature>())
+        {
+            over = over || (z.mKind == FeatureKind::eSwitchZone && z.mA == 0 && z.mSwitch == sp[2] && z.mHalf == zone.mHalf && z.mX1 <= zone.mX2 && z.mX2 >= zone.mX1 && std::abs(z.mY2 - zone.mY2) <= 40);
+        }
+        if (over)
+        {
+            own = own || sp[2] == zone.mSwitch;
+            sum += sp[0];
+            count++;
+        }
+    }
+    if (!own)
+    {
+        return -1;
+    }
+    if (count == 0)
+    {
+        return -1;
+    }
+    const s32 midX = std::clamp(sum / count, zone.mX1, zone.mX2);
+    s32 into = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mHalf == zone.mHalf && c.mX >= zone.mX1 && c.mX <= zone.mX2 && std::abs(c.mY - zone.mY2) <= 40 && !c.mRide &&
+            (into < 0 || std::abs(c.mX - midX) < std::abs(nav.Nodes()[static_cast<std::size_t>(into)].mX - midX)))
+        {
+            into = static_cast<s32>(n);
+        }
+    }
+    if (into < 0)
+    {
+        return -1;
+    }
+    // (by its floors, lifts and drops as SligWays, a hazard on the way let through where it can be cleared: what clears it is
+    // wanted first)
+    const NavGraph::EdgeCost base = SligWays(nav, world, false);
+    const NavGraph::EdgeCost cost = [&nav, &world, &base](const NavEdge& e) -> s32
+    {
+        const s32 c = base(e);
+        if (c >= 0)
+        {
+            return c;
+        }
+        const NavNode& onto = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+        if (!onto.mHazard || onto.mClear < 0 || onto.mRide || nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mRide || !(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall))
+        {
+            return -1;
+        }
+        (void) world;
+        return e.mCost + 200;
+    };
+    std::vector<s32> way;
+    if (!nav.FindPath(from, into, cost, way))
+    {
+        return -1;
+    }
+    for (const s32 ei : way)
+    {
+        const NavNode& onto = nav.Nodes()[static_cast<std::size_t>(nav.Edges()[static_cast<std::size_t>(ei)].mTo)];
+        if (onto.mHazard && onto.mClear >= 0 && clears)
+        {
+            const s32 sw = nav.Input().mFeatures[static_cast<std::size_t>(onto.mClear)].mSwitch;
+            if (world.Switch(sw) == 0 && std::find(clears->begin(), clears->end(), sw) == clears->end())
+            {
+                clears->push_back(sw);
+            }
+        }
+    }
+    // (every kennel whose zone takes in the cell it stands in: the zones of both kennels can be one place)
+    for (std::size_t i = 0; kennels && i < world.mSlogSpawners.size(); i++)
+    {
+        const std::array<s32, 4>& sp = world.mSlogSpawners[i];
+        bool in = false;
+        for (const NavFeature& z : sp[3] > 1 ? nav.Input().mFeatures : NoneOf<NavFeature>())
+        {
+            const NavNode& c = nav.Nodes()[static_cast<std::size_t>(into)];
+            in = in || (z.mKind == FeatureKind::eSwitchZone && z.mA == 0 && z.mSwitch == sp[2] && z.mHalf == c.mHalf && c.mX >= z.mX1 && c.mX <= z.mX2 && std::abs(c.mY - z.mY2) <= 40 && std::abs(sp[1] - z.mY2) <= 40);
+        }
+        if (in)
+        {
+            kennels->push_back(i);
+        }
+    }
+    return into;
+}
+
+bool Domain::AoGapCell(const NavGraph& nav, s32 node)
+{
+    if (nav.Input().mIsAe || node < 0)
+    {
+        return false;
+    }
+    const NavNode& n = nav.Nodes()[static_cast<std::size_t>(node)];
+    for (const NavEdge& e : nav.Edges())
+    {
+        if (e.mTo == node && e.mKind == EdgeKind::eWalk && std::abs(nav.Nodes()[static_cast<std::size_t>(e.mFrom)].mX - n.mX) > 3 * NavGraph::GridStep(n.mHalf))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+s32 Domain::AoTrapDropDepth(const NavGraph& nav, s32 door)
+{
+    const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(door)];
+    s32 floorY = 0;
+    s32 fall = 0;
+    if (nav.FloorBelow((f.mX1 + f.mX2) / 2, f.mY2 + 1, f.mHalf, &floorY, &fall) < 0)
+    {
+        return 100000;
+    }
+    // (a death drop over that floor's way down is no floor: Paramonia's pits)
+    for (const NavFeature& pit : nav.Input().mFeatures)
+    {
+        if (pit.mKind == FeatureKind::eDeathDrop && pit.mHalf == f.mHalf && (f.mX1 + f.mX2) / 2 >= pit.mX1 && (f.mX1 + f.mX2) / 2 <= pit.mX2 && pit.mY1 > f.mY2 && pit.mY1 < floorY)
+        {
+            return 100000;
+        }
+    }
+    return std::max(floorY - f.mY1, fall);
+}
+
+std::vector<u32> Domain::AoLeverDropsAlive(const NavGraph& nav, const World& world, const Entity& lever, s32 use, s32* door)
+{
+    std::vector<u32> out;
+    if (nav.Input().mIsAe || !nav.Input().mSaves || use < 0 || lever.mSwitch <= 1)
+    {
+        return out;
+    }
+    const NavNode& at = nav.Nodes()[static_cast<std::size_t>(use)];
+    for (std::size_t fi = 0; fi < nav.Input().mFeatures.size(); fi++)
+    {
+        const NavFeature& f = nav.Input().mFeatures[fi];
+        // (a door that shuts again by itself: pulled again for the next one; down onto the floor it is pulled from, and alive)
+        if (f.mKind != FeatureKind::eTrapDoor || f.mSwitch != lever.mSwitch || f.mB <= 0 || f.mHalf != at.mHalf)
+        {
+            continue;
+        }
+        s32 floorY = 0;
+        const s32 dx = (f.mX1 + f.mX2) / 2;
+        const s32 below = nav.FloorBelow(dx, f.mY2 + 1, f.mHalf, &floorY);
+        if (below < 0 || std::abs(floorY - at.mY) > 12 || AoTrapDropDepth(nav, static_cast<s32>(fi)) > 180 ||
+            nav.CameraOf(dx, floorY - 5) != nav.CameraOf(at.mX, at.mY - 5))
+        {
+            continue;
+        }
+        for (const Entity& slig : world.mEntities)
+        {
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || world.mFleechKilled.count(slig.mId) != 0 || slig.mHalf != f.mHalf ||
+                std::abs(slig.mY2 - f.mY1) > 40 || std::abs(slig.CentreX() - dx) > 250 || slig.mBeatMax <= slig.mBeatMin || !AoBeatReaches(slig, f.mX1, f.mX2))
+            {
+                continue;
+            }
+            out.push_back(slig.mId);
+            if (door)
+            {
+                *door = static_cast<s32>(fi);
+            }
+        }
+        if (!out.empty())
+        {
+            break;
+        }
+    }
+    return out;
 }
 
 bool Domain::TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open, s32 wall, std::vector<Goap::Fact>& lead)
@@ -3848,10 +4123,15 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
         {
             needs = needs || p == asItIs;
         }
+        // (not a step on its own way to its portal: led somewhere and left there for it, Key::LedDown, him with it. AO, saving
+        // them: the Rupture Farms return's path 12, #1003 led onto the trap door of 123 and dropped (TrapGathers) was "something
+        // else needs it as it is" for that very lead)
+        const bool isMud = goal.mKey >= Key::Mud(0) && goal.mKey < Key::LedDown(0);
+        const u32 mud = isMud ? goal.mKey - Key::Mud(0) : 0;
         for (const Goap::Fact& e : a.mEffects)
         {
             same = same || e == goal;
-            more = more || e.mKey != asItIs.mKey;
+            more = more || (e.mKey != asItIs.mKey && !(isMud && (e.mKey == Key::kRegion || e.mKey == Key::LedDown(mud))));
         }
         if (needs && !same && more)
         {
@@ -6357,7 +6637,12 @@ void Domain::Builder::TrapGathers()
     Domain& d = mD;
     // (nor once the Slig of the floor on the way back from them was pulsed at in vain: with it about, every way there was given up
     // as Abe died on it, and the plan went on to fall onto its floor over and over)
-    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 5 || !world.mZapFailed.empty())
+    // (AO, saving them: a self-closing trap door on its way, that shuts again before it is led over the drop: it is led onto
+    // the shut door and told to wait, and the lever pulled under it. RuptureFarms' return path 12, #1003 of 555,215 past the
+    // trap door of 123 at 1564,214, its ledge on to the portal of 2628 a crawl: "lead him to that same trap door. Tell him to
+    // wait then go right and drop down and flip the lever to drop him down")
+    const bool ao = mSaves && !nav.Input().mIsAe;
+    if (!mSaves || (!ao && (!nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 5 || !world.mZapFailed.empty())))
     {
         return;
     }
@@ -6396,13 +6681,14 @@ void Domain::Builder::TrapGathers()
         }
         for (const NavFeature& trap : nav.Input().mFeatures)
         {
-            if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1 || trap.mHalf != mud->mHalf)
+            if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1 || trap.mHalf != mud->mHalf || (ao && trap.mB <= 0))
             {
                 continue;
             }
-            // (a wall of the door's switch on the way, off the other way round from the door open)
+            // (a wall of the door's switch on the way, off the other way round from the door open; AO: the door itself, shut
+            // to be led onto)
             const s32 open = trap.mStartClosed ? 1 : 0;
-            s32 wall = open;
+            s32 wall = ao ? 1 - open : open;
             for (const s32 ei : way)
             {
                 s32 esw = 0;
@@ -6454,8 +6740,26 @@ void Domain::Builder::TrapGathers()
                 open = value;
             }
         }
+        // (AO: he stands a cell past the door, and it stops following on the door, the cell behind him. Two past, it stopped a
+        // cell short of the door: the Rupture Farms return's path 12, #1003 at 1589 with him at 1614, three times)
+        if (ao && stage >= 0)
+        {
+            const NavNode& door = nav.Nodes()[stage];
+            const s32 dir = door.mX >= g.mFromX ? 1 : -1;
+            const s32 past = nav.NodeAt(door.mX + dir * NavGraph::GridStep(door.mHalf), door.mY, door.mHalf, 8);
+            stage = past >= 0 && nav.Nodes()[past].mTrapDoor < 0 && d.mRegions[past] >= 0 ? past : -1;
+        }
         s32 leverSwitch = 0;
         const Entity* lever = SwitchLever(world, sw, g.mHalf, &leverSwitch);
+        // (AO: a lever that only sets it is enough: the door puts its switch back as it shuts)
+        for (const Entity& e : ao && !lever ? world.mEntities : NoneOf<Entity>())
+        {
+            if (e.mKind == EntityKind::eLever && !e.mGone && e.mSwitch == sw && e.mHalf == g.mHalf && !lever)
+            {
+                lever = &e;
+                leverSwitch = sw;
+            }
+        }
         const s32 leverNode = lever && leverSwitch == sw ? UseNode(nav, *lever, nullptr) : -1;
         if (stage < 0 || leverNode < 0 || d.mRegions[leverNode] < 0)
         {
@@ -6464,7 +6768,12 @@ void Domain::Builder::TrapGathers()
         std::vector<Goap::Fact> pre = g.mPre;
         std::vector<Goap::Fact> gives{regionFact(stage)};
         std::vector<Goap::Fact> dropPre{regionFact(leverNode), {Key::Switch(sw), open ? 0 : 1}};
-        std::vector<Goap::Fact> dropGives{{Key::Switch(sw), open}};
+        // (AO: the door shuts again by itself, and the one dropped is led on from under it: saved, as far as this plan goes)
+        std::vector<Goap::Fact> dropGives;
+        if (!ao)
+        {
+            dropGives.push_back({Key::Switch(sw), open});
+        }
         std::string names;
         for (const u32 id : g.mMuds)
         {
@@ -6503,7 +6812,8 @@ void Domain::Builder::BreweryHealRings()
     // (and the Barracks, for the trap door rule below only: Block 2's #10008/#10009 at 837,1400 on the trap door of 126
     // over the floor at 837,1500, "can't be had from here" all run. "Pull the lever ... Roll left off the edge and slap
     // some sense into the Mudokons.")
-    if (!mSaves || !nav.Input().mIsAe || !(world.mBrewery || world.mBarracks))
+    // (and AO, for that rule too: one waiting on a self-closing trap door)
+    if (!mSaves || (nav.Input().mIsAe && !(world.mBrewery || world.mBarracks)))
     {
         return;
     }
@@ -6564,7 +6874,10 @@ void Domain::Builder::BreweryHealRings()
             // (the Barracks: only one in laughing gas its rescue wants off, Block 2's #10008/#10009 in the gas of 125.
             // Barracks 14's caged #4005/#4009 on the doors of 214 (in the gas of 22, which their rescue doesn't want off) are had once the lever the plan for the fliers pulls drops them: sent
             // through the doors before that, the plan pulled the lever with the patrol flier still there and was stuck.)
-            bool gassed = world.mBrewery;
+            // (AO, saving them: and one left waiting on a self-closing trap door, led there to be dropped (TrapGathers): from
+            // the door shut it is "can't be had from here", the door open only while it falls. The Rupture Farms return's
+            // path 12, #1003 on the door of 123 at 1564,214)
+            bool gassed = world.mBrewery || (mSaves && !nav.Input().mIsAe && nav.Input().mFeatures[e.mFeature].mB > 0);
             for (const Entity& gas : world.mEntities)
             {
                 gassed = gassed || (gas.mKind == EntityKind::eLaughingGas && gas.mSwitch > 1 && mud->CentreX() >= gas.mX1 && mud->CentreX() <= gas.mX2 && mud->mY2 >= gas.mY1 && mud->mY2 <= gas.mY2 + 10 &&
@@ -9366,6 +9679,21 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
     {
         std::vector<Goap::Fact> pre{regionFact(node), {key, 0}};
         pre.insert(pre.end(), guards.begin(), guards.end());
+        // (AO, saving them: nor pulled by him where its self-closing trap door drops the Sligs over it alive onto his floor
+        // (AoLeverDropsAlive): they land and shoot. Those are dead first, the drops of a Slig taken over that shoots them as
+        // they land. The Rupture Farms return's path 12 from a save with none to take over: pulled by him, the Slig let down
+        // shot him on the way to the hoist, 20 times.)
+        if (entity.mKind == EntityKind::eLever && entity.mOp == 0)
+        {
+            for (const u32 id : AoLeverDropsAlive(nav, world, entity, node, nullptr))
+            {
+                const Goap::Fact dead{Key::Mud(id), 2};
+                if (!d.mStart.Has(dead) && std::find(pre.begin(), pre.end(), dead) == pre.end())
+                {
+                    pre.push_back(dead);
+                }
+            }
+        }
         // Nor is a gate opened onto a Fleech that sleeps just behind it: that one is killed first
         // (one that is awake there is led off, where that is what the gate is opened for: see the locks.
         // And one asleep on the floor sleeps on: a gate makes no noise, and he sneaks by it.)
@@ -10759,7 +11087,12 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
         step.mKind = StepKind::eRocks;
         // (a sack gives nothing to Abe while he has some)
         const u32 what = entity.mInputs[1] == 1 ? Key::kMeat : Key::kRocks;
-        add(std::string(entity.mInputs[1] == 1 ? "Get meat from " : entity.mInputs[1] == 2 ? "Get a grenade from " : entity.mInputs[1] == 3 ? "Get bones from " : "Get rocks from ") + name, {regionFact(node), {what, 0}}, {{what, entity.mInputs[0] > 0 ? entity.mInputs[0] : 5}}, 300, step);
+        // (AO, saving them: dear from a meat sack whose floors, down and along from it, are those of Paramites that team up: what it
+        // drops goes to them (GetRocksTask leaves it to one on its level and goes for another sack's), so meat is brought from
+        // another first. The Paramonian Temple's path 2, Secret A: sack 15002 over the floor that runs into the tube of the three;
+        // the walkthrough loads up "a few screens to the left".)
+        const s32 cost = mSaves && !nav.Input().mIsAe && entity.mInputs[1] == 1 && SackOverPack(nav, mWorld, node) ? 3000 : 300;
+        add(std::string(entity.mInputs[1] == 1 ? "Get meat from " : entity.mInputs[1] == 2 ? "Get a grenade from " : entity.mInputs[1] == 3 ? "Get bones from " : "Get rocks from ") + name, {regionFact(node), {what, 0}}, {{what, entity.mInputs[0] > 0 ? entity.mInputs[0] : 5}}, cost, step);
     }
 }
 
@@ -11318,7 +11651,18 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     }
     // (where it is now, once it has been led off from where the map put it)
     const s32 home = UseNode(nav, entity, nullptr);
-    const s32 led = entity.mLive && (std::abs(entity.mLiveX - entity.CentreX()) > 40 || std::abs(entity.mLiveY - entity.mY2) > 20) ? nav.NodeAt(entity.mLiveX, entity.mLiveY, entity.mHalf, 20) : -1;
+    s32 led = entity.mLive && (std::abs(entity.mLiveX - entity.CentreX()) > 40 || std::abs(entity.mLiveY - entity.mY2) > 20) ? nav.NodeAt(entity.mLiveX, entity.mLiveY, entity.mHalf, 20) : -1;
+    // (AO, saving them: one in the air, falling, as where it lands: the floor under it. The Rupture Farms return's path 12,
+    // #1003 dropped through the trap door of 123 had no rescue as the plan was made again, and he left the path)
+    if (led < 0 && mSaves && !nav.Input().mIsAe && entity.mLive && std::abs(entity.mLiveY - entity.mY2) > 20)
+    {
+        s32 floorY = 0;
+        s32 fall = 0;
+        if (nav.FloorBelow(entity.mLiveX, entity.mLiveY, entity.mHalf, &floorY, &fall) >= 0 && AoMudLivesDrop(std::max(floorY - entity.mLiveY, fall), entity.mHalf))
+        {
+            led = nav.NodeAt(entity.mLiveX, floorY, entity.mHalf, 20);
+        }
+    }
     const s32 node = led >= 0 ? led : home;
     if (node < 0)
     {
@@ -11426,7 +11770,7 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             // trap door 194 left open after #2011 was led down through it: #1005's way was still the one over it shut, and
             // nothing at hand shuts it, "can't be had from here" with the way down through it open, s22/brew/z9h86)
             const bool asNow = (mSaves && nav.Input().mIsAe && world.mBrewery) || ownWay;
-            const NavGraph::EdgeCost mudCost = [&nav, &world, asNow, &screenStepOff](const NavEdge& e)
+            const NavGraph::EdgeCost mudCost = [&nav, &world, asNow, aoSaves, &screenStepOff](const NavEdge& e)
             {
                 if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift || screenStepOff(e)))
                 {
@@ -11434,7 +11778,7 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                 }
                 s32 sw = 0;
                 s32 value = 0;
-                return e.mCost + (asNow && nav.Condition(e, &sw, &value) && sw > 1 && (world.Switch(sw) ? 1 : 0) != value ? 1000 : 0);
+                return e.mCost + (asNow && nav.Condition(e, &sw, &value) && sw > 1 && (world.Switch(sw) ? 1 : 0) != value ? 1000 : 0) + (aoSaves && AoTimedTrapFall(nav, e) ? 5000 : 0);
             };
             if (!nav.FindPath(node, pnode, mudCost, across))
             {
@@ -11508,6 +11852,86 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
             {
                 askFrom = bestFall;
             }
+        }
+    }
+    // (AO, saving them: on a floor he can never get onto, its portal along that floor on another screen: told from a cell of
+    // its own screen he can get to (it hears him anywhere on its screen), and brought along its floor by his x onto the
+    // portal's screen, where it runs to the portal alone at his chant (RescueTask's lead by x, AoLeadByX). The Paramonian
+    // Temple's path 2, Secret A: "Get one of the Mudokons ready to follow you then ... do a running roll into the tube
+    // returning to the left side where you can stand and chant to open two portals".)
+    // (with Paramites that team up on the level he chants from (PackLevel): only with a piece of meat for them, spent by the
+    // rescue: put down on the screen he tells it from, which draws them all off after it (AO Paramite::FindMeat looks for meat
+    // on the screen shown, wherever the Paramite is), as he goes the other way. "Jump to knock some meat to the floor and
+    // immediately jump down and do a running roll into the tube".)
+    bool feedPack = false;
+    if (s32 tell = -1; mSaves && !nav.Input().mIsAe && !entity.mBlind && mAbeNode >= 0 && !AbeReaches(node))
+    {
+        const s32 pnode = UseNode(nav, *best, nullptr);
+        const s32 mudCam = nav.CameraOf(nav.Nodes()[node].mX, nav.Nodes()[node].mY - 5);
+        const s32 by = pnode >= 0 && d.mRegions[pnode] == d.mRegions[node] && nav.CameraOf(best->CentreX(), best->mY2 - 5) != mudCam
+                           ? AoLeadByX(nav, node, best->mX1, best->CentreX(), best->mY2, best->mHalf, [this](s32 c)
+                                       { return AbeReaches(c); })
+                           : -1;
+        const bool pack = by >= 0 && PackLevel(nav, world, by);
+        // (not where a Scrab gets at him as he chants or tells it: nothing here times that. The Scrabanian Temple's path 8,
+        // Secret C, the Scrab's floor under the ledge.)
+        const auto scrab = [&nav, &world](s32 c)
+        {
+            const NavNode& n = nav.Nodes()[static_cast<std::size_t>(c)];
+            return ScrabReaches(nav, world, n.mX, n.mY, n.mHalf);
+        };
+        if (by >= 0 && (!pack || world.CarriesMeat()) && !scrab(by))
+        {
+            for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+            {
+                const NavNode& n = nav.Nodes()[i];
+                if (AbeReaches(static_cast<s32>(i)) && n.mHalf == entity.mHalf && !n.mHazard && !n.mRide && !n.mLow && nav.CameraOf(n.mX, n.mY - 5) == mudCam && !scrab(static_cast<s32>(i)) &&
+                    (tell < 0 || std::abs(n.mX - nav.Nodes()[node].mX) < std::abs(nav.Nodes()[tell].mX - nav.Nodes()[node].mX)))
+                {
+                    tell = static_cast<s32>(i);
+                }
+            }
+        }
+        // (and only the nearest Mudokon to the cell answers his hello (RecruitTask::AoHelloBlocker): with another of its screen as
+        // near, it is not told from there. The Scrabanian Temple's path 8: #8000 and #8010 on their ledge told from 1564,693, #8009
+        // nearer, its hello cell of 1264 out of his reach, and the way back out over the Scrab's floor under them: died there 40 times.)
+        if (tell >= 0)
+        {
+            const NavNode& tn = nav.Nodes()[static_cast<std::size_t>(tell)];
+            const auto at = [](const Entity& e, bool wantX)
+            {
+                return e.mLive ? (wantX ? e.mLiveX : e.mLiveY) : (wantX ? e.CentreX() : e.mY2);
+            };
+            const s32 own = RecruitTask::AoDistance(tn.mX, tn.mY, at(entity, true), at(entity, false));
+            for (const Entity& e : world.mEntities)
+            {
+                // (any other, as AoHelloBlocker counts them, of its screen or not: the Stock Yards' path 6, #7002 told from 1314,1177
+                // with #7005 of the next screen nearer)
+                if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mId != entity.mId && RecruitTask::AoDistance(tn.mX, tn.mY, at(e, true), at(e, false)) <= own)
+                {
+                    tell = -1;
+                    break;
+                }
+            }
+            for (const World::ListenerAt& l : world.mListeners)
+            {
+                if (RecruitTask::AoDistance(tn.mX, tn.mY, l.mX, l.mY) <= own)
+                {
+                    tell = -1;
+                }
+            }
+        }
+        // (and he goes on from there to the cell he leads it by without a Scrab's floor on the way, which nothing here times. The
+        // Scrabanian Temple's path 8: #8009 told from 1614,693 and followed, its lead cell of 490,694 past the Scrab's floor of 795:
+        // no route, and the Scrab had him on the way back out.)
+        if (tell >= 0 && !ClearOfScrabs(nav, world, tell, by))
+        {
+            tell = -1;
+        }
+        if (tell >= 0)
+        {
+            askFrom = tell;
+            feedPack = pack;
         }
     }
     std::vector<Goap::Fact> pre{regionFact(askFrom), {Key::Mud(entity.mId), 0}};
@@ -12140,6 +12564,10 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
         pre.push_back({Key::kRing, 0});
     }
     add("Rescue " + name + " via BirdPortal#" + std::to_string(best->mId), pre, effects, 400 + bestDist / 4 + dearer, step);
+    if (feedPack && d.mActions.back().mSpend.mKey == 0)
+    {
+        d.mActions.back().mSpend = {Key::kMeat, 1};
+    }
     d.mRescuable.push_back(entity.mId);
     // AE, with Mudokons to save: one on a floor he can never get to, on its portal's screen: chanted for from a cell of
     // that screen he can get to, and it goes by its own way (the chant opens the portal, and those on its screen that
@@ -12868,6 +13296,14 @@ void Domain::Builder::TrapDoorSligs()
                 // (AO Slig::Brain_Walking). RuptureFarms' path 16: the Slig of bounds 6377 and 6597..6621 turns at 6584, the
                 // door starts past that, and "the trap door did not take the Slig" twice over 4000 frames, aosa/s2.)
                 if (!nav.Input().mIsAe && nav.Input().mSaves && !AoBeatReaches(slig, door.mX1, door.mX2))
+                {
+                    continue;
+                }
+                // (AO, saving them: nor through a door it comes down alive under, onto a floor 180 or less below: it lands and
+                // shoots (AO Slig::Motion_7_Falling). The Rupture Farms return's path 12, the trap door of 1564,214 over the floor
+                // of 315 the lever is on: "drop the Sligs above you down to your level. Shoot them as they land", with a Slig
+                // taken over, AoLeverDropsAlive.)
+                if (!nav.Input().mIsAe && nav.Input().mSaves && door.mKind == FeatureKind::eTrapDoor && AoTrapDropDepth(nav, static_cast<s32>(fi)) <= 180)
                 {
                     continue;
                 }
@@ -16494,6 +16930,48 @@ void Domain::Builder::SligBursts()
                 add("Take over Slig#" + std::to_string(slig.mId) + " and burst it from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + (ownFloorHidden ? ", hidden on its floor" : ""), pre,
                     {{Key::Mud(slig.mId), 2}}, ownFloorHidden ? 580 : 600, step);
                 const std::size_t burst = d.mActions.size() - 1;
+                // (AO, saving them: or walked first into the trigger zone of Slog kennels on a floor it can get to, past a hazard
+                // Abe can clear first (a UXB turned off), and stood there between them to shoot what they let out, ClearSligTask's
+                // ambush: the kennels' floor is open after. The Scrabanian Temple's path 1, Secret Area A: "Chant to possess the
+                // Slig ... Run into the next room and stand exactly in the middle of the screen ... A Slog will charge from the
+                // left. Kill it with a SINGLE shot then turn to the right and kill the Slog charging from that side", Slig#7000
+                // past UXB#7005 into the zone of 428..625.)
+                const s32 zoneFrom = !nav.Input().mIsAe && mSaves ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+                for (const NavFeature& zone : zoneFrom >= 0 ? nav.Input().mFeatures : NoneOf<NavFeature>())
+                {
+                    std::vector<s32> clears;
+                    std::vector<std::size_t> kennels;
+                    const s32 into = AoKennelZoneWalk(nav, world, zoneFrom, zone, &clears, &kennels);
+                    std::vector<Goap::Fact> zonePre = pre;
+                    std::vector<Goap::Fact> zoneGives{{Key::Mud(slig.mId), 2}};
+                    for (const std::size_t k : kennels)
+                    {
+                        if (!d.mStart.Has({Key::Switch(World::KennelSwitch(k)), 1}))
+                        {
+                            zoneGives.push_back({Key::Switch(World::KennelSwitch(k)), 1});
+                        }
+                    }
+                    // (not yet past a hazard still to be cleared: Abe turning the UXB off on the floor of the Slig's beat first is
+                    // a stealth job the plan doesn't do yet. The Scrabanian Temple's path 1, UXB#7005 under the patrol of Slig#7000:
+                    // planned with it, he died there 35 to 79 times a case against 15 to 44 without, and saved no more. "Wait for
+                    // the Slig to go to the left then lower down into the shadows ... disarm it and quickly roll right")
+                    if (into < 0 || zoneGives.size() < 2 || !clears.empty())
+                    {
+                        continue;
+                    }
+                    for (const s32 sw : clears)
+                    {
+                        if (std::find(zonePre.begin(), zonePre.end(), Goap::Fact{Key::Switch(sw), 1}) == zonePre.end())
+                        {
+                            zonePre.push_back({Key::Switch(sw), 1});
+                        }
+                    }
+                    DomainStep walkIn = step;
+                    walkIn.mZone = into + 1;
+                    add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and walk it into the zone of the Slog kennels at " +
+                            std::to_string(nav.Nodes()[static_cast<std::size_t>(into)].mX) + "," + std::to_string(nav.Nodes()[static_cast<std::size_t>(into)].mY),
+                        zonePre, zoneGives, 1500, walkIn);
+                }
                 // AE, for a run that saves Mudokons: or walked onto a mine on a floor it can get to first, which blows up with it,
                 // where nothing else clears that mine. The Mines' path 2, Secret 4: "possess the Slig below and walk him onto
                 // the mine below him", the mine of 3511,1740 in front of the door the Mudokons are behind, with no rocks there.
@@ -16634,6 +17112,32 @@ void Domain::Builder::SligBursts()
                     }
                     add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " with it",
                         pullPre, pullGives, 900, pull);
+                    // (AO, saving them: and pulled again as each Slig over the self-closing trap door it opens comes onto it, the
+                    // Sligs it drops alive onto its floor shot as they land (ClearSligTask::DropSligs). The Rupture Farms return's
+                    // path 12: "Possess him then go start pulling the lever on the left to drop the Sligs above you down to your
+                    // level. Shoot them as they land. Repeat until everyone is dead including yourself.")
+                    s32 dropDoor = -1;
+                    const std::vector<u32> dropped = AoLeverDropsAlive(nav, world, lever, use, &dropDoor);
+                    if (!dropped.empty())
+                    {
+                        DomainStep drops = pull;
+                        drops.mDropSligs = true;
+                        std::vector<Goap::Fact> dropGives{{Key::Mud(slig.mId), 2}};
+                        std::string names;
+                        for (const u32 id : dropped)
+                        {
+                            if (!d.mStart.Has({Key::Mud(id), 2}))
+                            {
+                                dropGives.push_back({Key::Mud(id), 2});
+                                names += " #" + std::to_string(id);
+                                drops.mGroup.push_back(id);
+                            }
+                        }
+                        const NavFeature& df = nav.Input().mFeatures[static_cast<std::size_t>(dropDoor)];
+                        add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and drop the Sligs" + names + " through the trap door at " +
+                                std::to_string((df.mX1 + df.mX2) / 2) + "," + std::to_string(df.mY1) + " with Lever#" + std::to_string(lever.mId) + ", shot as they land",
+                            pullPre, dropGives, 1100, drops);
+                    }
                     // (AO: and on from a lever that sets a Slog kennel going to another such, once the first has let out all it
                     // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
                     // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog
@@ -18282,6 +18786,22 @@ s32 Domain::AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode)
         return -1;
     }
     return -1;
+}
+
+bool Domain::NearWay(const NavGraph& nav, const std::vector<s32>& way)
+{
+    if (static_cast<s32>(way.size()) > kNearWayEdges)
+    {
+        return false;
+    }
+    for (s32 idx : way)
+    {
+        if (nav.Edges()[static_cast<std::size_t>(idx)].mKind == EdgeKind::ePortal)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 s32 Domain::AoScreenDropCallCell(const NavGraph& nav, const NavEdge& edge, const std::function<bool(s32)>& abeWay)
@@ -23505,7 +24025,10 @@ void Domain::Builder::TrapDoorsUnderMudokons()
         const s32 node = mNav.NodeAt(mud.mLive ? mud.mLiveX : mud.CentreX(), mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf, 30);
         const s32 door = node >= 0 ? mNav.Nodes()[node].mTrapDoor : -1;
         const s32 sw = door >= 0 ? mNav.Input().mFeatures[door].mSwitch : 0;
-        if (sw <= 1)
+        // (nor one the door drops onto a floor it lives to land on: dropped is the way it is saved. The Rupture Farms return's
+        // path 12, #1003 led onto the trap door of 123 at 1564,214, 102 over the floor of the lever that opens it: "flip the
+        // lever to drop him down")
+        if (sw <= 1 || Domain::AoMudLivesDrop(Domain::AoTrapDropDepth(mNav, door), mNav.Input().mFeatures[door].mHalf))
         {
             continue;
         }

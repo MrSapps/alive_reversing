@@ -146,6 +146,30 @@ s32 Bot::FirstSaveOfPath(const std::vector<s32>& keys, s32 key)
     return first;
 }
 
+s32 Bot::ForgetRuledOut(std::set<std::pair<s32, std::string>>& ruledOut, s32 key)
+{
+    s32 n = 0;
+    for (auto it = ruledOut.begin(); it != ruledOut.end();)
+    {
+        if (it->first == key)
+        {
+            it = ruledOut.erase(it);
+            n++;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    return n;
+}
+
+std::size_t Bot::RuledOutSavesKept(const std::vector<s32>& keys, s32 key)
+{
+    const s32 first = FirstSaveOfPath(keys, key);
+    return first >= 0 ? static_cast<std::size_t>(first) + 1 : keys.size();
+}
+
 bool Bot::ZulagOneSpent(s32 tries, u32 frames)
 {
     return tries >= kZulagOneTries || frames >= kZulagOneFrames;
@@ -1533,6 +1557,8 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
             take->Taking(step.mEntity);
             take->OwnFloor(step.mOwnFloor);
             take->AllOfFloor(step.mAllOfFloor);
+            take->DropSligs(step.mDropSligs, step.mDropSligs ? step.mGroup : std::vector<u32>{});
+            take->WalkInto(step.mZone);
             std::unique_ptr<Task> go = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                   { return n == at; });
             // (AO: past Sligs whose beats go from screen to screen on the way to the cell, once one of them has been run from:
@@ -5163,6 +5189,14 @@ bool Bot::Zulag2Chase() const
     return chase;
 }
 
+void Bot::GiveUpMudokon(u32 id, const std::string& why)
+{
+    if (mGoalsGivenUp.insert({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(id)}).second)
+    {
+        Log("giving up on Save Mudokon#" + std::to_string(id) + ": " + why);
+    }
+}
+
 void Bot::BanEdge(s32 edge)
 {
     if (mKnow && edge >= 0)
@@ -6032,6 +6066,13 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         {
             *refused = __LINE__;
             return -1;
+        }
+        // AO: not over a gap to land stood by a Slig awake on that floor's screen (or one the landing wakes), where a jump from the
+        // same floor catches the ledge there instead: hung from it he waits for the Slig to go (GoToTask). The Stock Yards' path 2:
+        // "jump to the right to hang from the ledge"; the running jump onto 2563 by the Slig it woke was shot every time.
+        if (!unseenNow && GoToTask::LandsBySligWithCatch(know->mNav, *world, e))
+        {
+            return e.mCost + 400;
         }
         // (a climb by a flying Slig's track, see flierBoxes: before the ways a jump up a hoist is the quick one)
         if ((e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && to.mY < from.mY - 20 && !to.mHidden && !world->mInvisible)
@@ -7110,7 +7151,13 @@ void Bot::EnsureKnowledge(BaseMap& map)
                         Log("into path " + std::to_string(mAbe.mPath) + " again with nothing changed: the " + std::to_string(spots) + " things left until something changes are tried again");
                     }
                 }
-                if (banned > 0 || left || !mFailedActions.empty() || mines)
+                // (and what was ruled out there for good: ForgetRuledOut)
+                const s32 ruled = ForgetRuledOut(mRuledOut, mAbe.mLevel * 1000 + mAbe.mPath);
+                if (ruled > 0)
+                {
+                    Log("into path " + std::to_string(mAbe.mPath) + " again with nothing changed: the " + std::to_string(ruled) + " things ruled out in it for good are tried again");
+                }
+                if (banned > 0 || left || !mFailedActions.empty() || mines || ruled > 0)
                 {
                     Log("into path " + std::to_string(mAbe.mPath) + " again with nothing changed: its " + std::to_string(banned) + " ways ruled out, " + std::to_string(mFailedActions.size()) +
                         " things given up" + (left ? " and its errand" : "") + " are tried again");
@@ -8901,7 +8948,15 @@ void Bot::OnDeath(BaseMap& map)
             {
                 Log("died again at every moment tried: " + mTaskAction + " is ruled out in this path, back to its first save");
                 mResort = kSweepTries;
-                mCheckpoints.resize(std::min<std::size_t>(mCheckpoints.size(), 1));
+                // (the path's first save, not the run's: kept to the run's very first, the Scrabania temple's path 6 on
+                // seed 1 went back to RuptureFarms' first frame with lever 7005 ruled out, and played on from there to be
+                // STUCK in Paramonia, aosa/bs1)
+                std::vector<s32> keys;
+                for (const Saved& s : mCheckpoints)
+                {
+                    keys.push_back(s.mPathKey);
+                }
+                mCheckpoints.resize(RuledOutSavesKept(keys, mAbe.mLevel * 1000 + mAbe.mPath));
                 mCheckpoints.back().mAttempts = 0;
                 RewindTo(map, mCheckpoints.back());
                 return;

@@ -2048,6 +2048,12 @@ static void BuildEntities(BinaryPath& path, World& world)
                 // (AO's claw does what AE's orb does: whoever chants on its screen is zapped)
                 case ReliveTypes::eSecurityClaw:
                     e.mKind = EntityKind::eSecurityOrb;
+                    // (AO's claw: the switch its alarm sets, as a shot on its screen sets it off, and that it is known: mInputs[1])
+                    if (tlv.mTlvType == ReliveTypes::eSecurityClaw)
+                    {
+                        e.mInputs[0] = static_cast<const relive::Path_SecurityClaw&>(tlv).mAlarmSwitchId;
+                        e.mInputs[1] = 1;
+                    }
                     break;
                 default:
                     keep = false;
@@ -2771,10 +2777,29 @@ static void MarkBeeHoles(NavInput& in, World& world, bool ballFillsHole)
 // path 4, lever 43 at 405..479,717 with the switch of 163 at 455..479 under its right half and the ball at 284: "As you
 // approach you will trip a plate which will cause a boulder to start chasing you". Measured: hopped over from 515 to
 // 440, and back from 415 to 490, the ball stayed; from 490, in the air over 459, it was let go.
+// (and its plate, mInputs[6] 1: not walked onto while the ball is there to be let go (FeatureKind::eDanger, the ball's
+// switch): only the Domain's "Set off RollingBall" steps onto it, at a run to a hoist up out of its way after. The Paramonian
+// Temple's path 2, the plate of 5474 on the way to the bird portal of 6685: walked over on the way to Secret A, crushed at 5446
+// six times, then the way out of the path, which wants the ball let go, never had.)
 static void MarkBallTriggers(NavInput& in, const World& world)
 {
     for (const Entity& ball : world.mEntities)
     {
+        if (!in.mIsAe && ball.mKind == EntityKind::eRollingBall && ball.mInputs[6] == 1 && ball.mInputs[1] > 1 && ball.mInputs[3] > ball.mInputs[2])
+        {
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = ball.mInputs[2];
+            f.mX2 = ball.mInputs[3];
+            f.mY1 = ball.mInputs[4] - 60;
+            f.mY2 = ball.mInputs[4] + 6;
+            f.mHalf = ball.mHalf;
+            f.mId = ball.mId;
+            // (the ball's own switch, which stays on once it has gone: the plate's goes back off as he steps off it)
+            f.mSwitch = ball.mSwitch;
+            in.mFeatures.push_back(f);
+            continue;
+        }
         if (ball.mKind != EntityKind::eRollingBall || ball.mInputs[6] != 2 || ball.mInputs[3] <= ball.mInputs[2])
         {
             continue;

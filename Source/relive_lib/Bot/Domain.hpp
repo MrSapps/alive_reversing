@@ -335,6 +335,12 @@ struct DomainStep final
     bool mOwnFloor = false;
     // (AO, saving them: a take-over that shoots every Slig of the floor it comes to, one after the other)
     bool mAllOfFloor = false;
+    // (AO, saving them, eBurstSlig with a lever: pulled again as each Slig over the self-closing trap door it opens comes onto
+    // it, those it drops shot as they land, Domain::AoLeverDropsAlive)
+    bool mDropSligs = false;
+    // (AO, saving them, eBurstSlig: a cell + 1 in the trigger zone of Slog kennels the Slig is walked to first, and stood in to shoot
+    // what they let out, Domain::AoKennelZoneWalk)
+    s32 mZone = 0;
     // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
     // (AO, eLureSlig: the lever + 1 pulled from the cell mTarget - 1 as the Slig stops under what it drops)
     u32 mLever2 = 0;
@@ -818,6 +824,9 @@ struct Domain final
     // the Mudokon walks after his x to the end, stops there and faces the drop), off its floor, a cell he can stand and speak in, the
     // nearest that abeWay allows (null: any). With none such, the end itself (edge.mFrom), from which he faces back at it. -1: none.
     static s32 AoScreenDropCallCell(const NavGraph& nav, const NavEdge& edge, const std::function<bool(s32)>& abeWay);
+    // A way that stays near: no portal on it, and no more than kNearWayEdges edges
+    static constexpr s32 kNearWayEdges = 24;
+    static bool NearWay(const NavGraph& nav, const std::vector<s32>& way);
     // AO, saving them: the kennel switches (World::KennelSwitch) a Mudokon's way to its portal goes through (what the rescue needs first)
     static std::vector<Goap::Fact> LeadWayKennels(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal);
     static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
@@ -1125,6 +1134,14 @@ struct Domain final
     // AnotherParamiteNear: with another on the screen, one that finds him on its level goes for him and the
     // others with it, over a gap as well (measured: the Mudomo vault's path 4, up the hoist at 862,400 between
     // two of them a lift shaft apart, dead 20 frames later).
+    // (AO) Whether the floors down and along from a meat sack's cell (falls, hoists down, walks; a screen's worth of cells) are
+    // those of Paramites that team up (PackLevel): what it drops is theirs
+    // Whether the ways of the graph (no portal) from one cell to another keep off the cells a Scrab gets at: false only when
+    // there are such ways and all are past a Scrab
+    static bool ClearOfScrabs(const NavGraph& nav, const World& world, s32 from, s32 to);
+    // Whether a way of the graph (no portal) goes from one cell to another, off the cells a Scrab gets at if asked
+    static bool Walks(const NavGraph& nav, const World& world, s32 from, s32 to, bool offScrabs);
+    static bool SackOverPack(const NavGraph& nav, const World& world, s32 node);
     static bool PackLevel(const NavGraph& nav, const World& world, s32 node);
     // AO: a hoist up into the zone that drops web Paramites onto the ledge at its top (or with ones that have come
     // down off a web on that ledge): a way of its own, taken by hanging from the ledge until they have run off it
@@ -1284,6 +1301,23 @@ struct Domain final
     // The switches that have to be on before a lever is pulled, where the order matters (Fleeches: see the .cpp)
     static std::vector<s32> PulledFirst(const NavGraph& nav, const World& world, const Entity& lever);
     static s32 UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s32 firstSide = -1);
+    // AO: the cell is the first one past the gap between two cameras (a walk of more than three cells comes into it): not one
+    // to stop in, a step back to it goes back over the gap
+    static bool AoGapCell(const NavGraph& nav, s32 node);
+    // AO: the cell in the trigger zone (an invisible switch of Slog kennels of more than one Slog on its floor) a Slig taken over
+    // at the cell from walks to, between those kennels, by SligWays with the hazards on the way that can be cleared let through
+    // (clears: their clear switches, not on yet); kennels: every kennel (World::mSlogSpawners index) whose zone takes that cell in.
+    // -1: none.
+    static s32 AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels);
+    // AO: the edge is the fall through a self-closing trap door (one that shuts itself again 20 frames on, TrapDoor.cpp): no way
+    // for a Mudokon led to its portal while another is left, as the door can't be held open for it (RescueTask)
+    static bool AoTimedTrapFall(const NavGraph& nav, const NavEdge& e);
+    // AO: how deep a Slig that falls through the trap door (feature index door) comes down, the floor under it (100000: none,
+    // a death drop). Deeper than 180 it dies of it (AO Slig::Motion_7_Falling's landing); not, it lands alive and shoots.
+    static s32 AoTrapDropDepth(const NavGraph& nav, s32 door);
+    // AO, saving them: the Sligs a lever drops alive through a self-closing trap door of its switch onto the floor of the cell
+    // use (where a Slig taken over pulls it from), each the way Drop Slig takes them; door: that trap door's feature index
+    static std::vector<u32> AoLeverDropsAlive(const NavGraph& nav, const World& world, const Entity& lever, s32 use, s32* door);
     // The switch of the lever a ring Mudokon (EntityKind::eRingMud) pulls for him, or 0
     static s32 RingMudLever(const World& world, const Entity& mud);
     // Whether a Mudokon at x, y is where the drill would get it once it is going

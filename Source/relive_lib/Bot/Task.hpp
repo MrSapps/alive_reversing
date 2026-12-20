@@ -508,12 +508,19 @@ public:
         return "Give the code to RingMud #" + std::to_string(mMud);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // With a mine going round: the code is begun only once the time the mine leaves him has been enough for all of it
+    // (need) kSteadyCalls times running, counted in clearRun. Its stops' waits make that jump about: Scrabania's path 9 on
+    // seed 2, 63 frames, then 199 for one frame as it was seen to stop, then 66: the code begun on the 199, the mine had him
+    // after it, six times over, aosa/br2.
+    static bool BeginsCode(s32& clearRun, s32 clear, s32 need);
+    static constexpr s32 kSteadyCalls = 3;
 
 private:
     u32 mMud;
     s32 mAt;
     std::unique_ptr<GoToTask> mGo;
     std::vector<u32> mSay;
+    s32 mClearRun = 0;
     bool mSaid = false;
     // The first word of the code said: the rest go on at once
     bool mSaying = false;
@@ -1650,6 +1657,12 @@ public:
     // (AO, saving them) The bird portal's doves are gone: Abe is on its screen and it is neither open nor waiting nor opening there
     // (World::mAoPortalsIdle), so BirdPortal::IdlePortal_1 scared them off and it is dead until its screen is come back to
     static bool DovesGone(const World& world, const NavGraph& nav, const NavFeature& portal, const AbeState& abe);
+    // (AO, saving them) The nearest cell off the portal's screen he can get to without a bird portal (a portal edge's own
+    // portal may be the one gone), from cur: leaving its screen and coming back brings its doves back (its TLV is reset when
+    // it dies, BirdPortal's destructor, and loaded again with the screen). -1: none.
+    static s32 DovesOffCell(const NavGraph& nav, const NavGraph::EdgeCost& cost, s32 cur, const NavFeature& portal);
+    // (AO) Two Paramites or more about (down from their webs, not taken over) on Abe's level of his screen at x,y: they team up on him
+    static bool PackAwakeAt(const World& world, const NavGraph& nav, s32 x, s32 y, bool half);
     // The cell two off an open bird portal (px its middle, side the side it is entered from) he is sent to before he hops into it,
     // -1 where there is none (a hole): hopped into from three off then, over the hole. The Rupture Farms return's path 15, the portal
     // of 7471 at the end of the floor of 7408..7508, the hole of 7533 before the floor of 7558 he chants from: sent to 7533, he
@@ -1910,6 +1923,18 @@ public:
     // AE, saving them: a Slig that walks the ledge's floor and has not its back to the ledge for the pull up (UpBehind
     // does not see the ones that walk). why: that Slig.
     static bool PullUpSeen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // AO: an edge that ends hung from the ledge of a floor across a gap, caught in a hop or a running jump (its feature an
+    // edge's), and pulled up from
+    static bool CatchesLedge(const NavGraph& nav, const NavEdge& e);
+    // AO: a Slig awake on that cell's floor (at its height) and screen: one that sees him come up from hanging there, as a
+    // hanging Abe it does not (Slig::VOnSameYLevel). why: that Slig.
+    static bool SligOnLedgeScreen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // Whether he stays hung from the ledge `top` caught by lastEdge for that Slig (SligOnLedgeScreen): not on a way he runs
+    // as chased (SetChased): the Slig a lever makes that he runs ahead of to chant at as it comes
+    static bool HangsForLedgeSlig(const NavGraph& nav, const World& world, s32 top, s32 lastEdge, bool chased, const SligAt** why);
+    // AO: a hop or a running jump over a gap that lands him stood on the floor of a Slig awake that faces the landing, or asleep near
+    // enough to wake at it (its mWake), where a jump from the same floor catches the ledge of that cell instead
+    static bool LandsBySligWithCatch(const NavGraph& nav, const World& world, const NavEdge& e);
     // AE, saving them, FeeCo: wait before the step out of a shadow to a hoist because of this Slig (topSlig: of the floor it comes up on)
     static bool HoistSortieWaits(const SligAt& slig, bool topSlig, bool hoistTopHidden, s32 hoistTopX, s32 hereX);
     // The wait for the Sligs of a ledge to turn away goes on for 1500 frames at most, then he goes up
@@ -2190,6 +2215,17 @@ private:
     s32 mJumpTold = -1;
     // AO: chants at a bird portal not open yet, before the way goes within three cells of it
     s32 mNearPortalChants = 0;
+    // (AO, saving them: off the screen of a bird portal on the way whose doves are gone, and back, DovesOffStep)
+    std::unique_ptr<GoToTask> mDovesOff;
+    s32 mDovesOffs = 0;
+    bool DovesOffStep(Bot& bot, const NavFeature& portal, TaskStep& out);
+    // (AO: let out by a bird portal onto the level of Paramites that team up there, with meat: a piece thrown down on his screen at
+    // once, for them to go after, before he goes on. 0 none, 1 to face and take it in hand, 2 to throw, 3 until they are after it.)
+    s32 mArrivalFeed = 0;
+    s32 mArrivalFrames = 0;
+    bool mArrivalLeft = false;
+    s32 mArrivalKind = 0;
+    bool ArrivalFeedStep(Bot& bot, TaskStep& out);
     // (AO, saving them: the frames the chant for a bird portal waited for the Slig on the screen to go)
     s32 mPortalSligWaits = 0;
     // The frames waited at the top of a hoist for the Sligs below to walk away
@@ -2331,6 +2367,8 @@ private:
     bool mHoistNarrow = false;
     s32 mHoistCommit = -1;
     s32 mSlogHangs = 0;
+    // (AO: the frames hung from a ledge caught across a gap while a Slig awake is on the screen of its floor)
+    s32 mSligScreenHangs = 0;
     s32 mHopOverAt = -1;
     bool mFallerUnder = false;
     bool mFleechAwakeHere = false;
@@ -3123,6 +3161,17 @@ private:
     // (AO, saving them: the Mudokon is brought onto its portal's floor by following his x along its own, him on his way to a cell of the
     // portal's screen its doves don't mind; where it last was)
     bool mLeadByX = false;
+    // (AO: meat for Paramites that team up on the level he chants from, put down on his screen away from his way there before
+    // he goes: 0 not wanted or done, 1 to face and take it in hand, 2 to throw, 3 until they are after it. PackMeatStep.)
+    s32 mPackPhase = 0;
+    s32 mPackFrames = 0;
+    bool mPackLeft = false;
+    bool mPackFed = false;
+    s32 mPackKind = 0;
+    s32 mPackBy = -1;
+    s32 mPackRescuedAt = -1;
+    bool mPackOthersOff = false;
+    TaskStep PackMeatStep(Bot& bot, s32 by);
     s32 mByXMudX = -1;
     // (AO, saving them: chanted for with no hello, on its portal's floor in its reach already: how many times)
     s32 mAloneChants = 0;
@@ -3631,6 +3680,9 @@ public:
     // (slogs: the Slogs on its level near it too)
     // (nav: not one past a wall on its floor, which it would walk into holding the way to it till it gave up)
     static bool Target(const World& world, const SligAt& me, const Entity* mud, s32& x, bool slogs = true, const NavGraph* nav = nullptr);
+    // AO: whether the alarm a shot under the claw (a security orb entity, its alarm's switch in mInputs[0]) sets off lets
+    // something out: a switch that another thing of the map uses (a Slig spawner, a door). A claw read without one: yes.
+    static bool AlarmLetsOut(const World& world, const Entity& claw);
     // Nothing that is to live stands in the way of a shot along the floor at what is at targetX: a Mudokon that
     // has ducked is under it. toDie is the Mudokon that may be hit, or 0
     static bool LevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie);
@@ -3764,8 +3816,43 @@ public:
     {
         mAllOfFloor = on;
     }
+    // AO, saving them: the lever pulled again as each Slig over the self-closing trap door it opens comes onto it, those it
+    // drops shot as they land (Domain::AoLeverDropsAlive)
+    // (ids: the Sligs it is to drop, waited on while one is about off its screen)
+    void DropSligs(bool on, std::vector<u32> ids = {})
+    {
+        mDropSligs = on;
+        mDropIds = std::move(ids);
+    }
+    // AO, saving them: the cell (+ 1) in the trigger zone of Slog kennels it is walked to first, then as an ambush (Domain's
+    // AoKennelZoneWalk)
+    void WalkInto(s32 cellPlusOne)
+    {
+        mZoneCell = cellPlusOne;
+    }
+    // AO: a Slig at x over a trap door of doorX1..doorX2 on its level, facing left or not, is where a pull of the lever now
+    // drops it: on the door, or walking onto it within reach cells (the pull and the door's opening take that long)
+    static bool DropPullNow(s32 x, bool facingLeft, s32 doorX1, s32 doorX2, s32 reach)
+    {
+        if (x >= doorX1 - 4 && x <= doorX2 + 4)
+        {
+            return true;
+        }
+        return facingLeft ? x > doorX2 && x - doorX2 <= reach : x < doorX1 && doorX1 - x <= reach;
+    }
 private:
     friend struct BotTestAccess;
+    bool mDropSligs = false;
+    std::vector<u32> mDropIds;
+    s32 mZoneCell = 0;
+    // (the lever + 1 it pulls again for the next, the frames spent at that, DropSligs)
+    u32 mDropLever = 0;
+    s32 mDropFrames = 0;
+    s32 mDropSincePull = 0;
+    // (the words said to wake one asleep over the door, and when the last was)
+    s32 mDropWakes = 0;
+    s32 mDropWokeAt = -1000;
+    bool DropStep(Bot& bot, const SligAt& me, TaskStep& out);
     bool mOwnFloor = false;
     s32 mBackWaits = 0;
     // (AO, from a shadow on its own floor: the Slig has been seen facing him, so its next turn away is the chant's moment)
