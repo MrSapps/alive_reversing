@@ -2774,6 +2774,9 @@ public:
     // AO: whether a sweep comes down on him stood at this cell within the frames of a pull (Abe's box, by its middle or
     // with the margin GoTo uses)
     static bool SweptUseCell(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 node, s32 frames);
+    // AO: the side of a lever to pull it from (-1 left, 1 right): the one asked for, or the other where a sweep comes down on
+    // the cell of the one asked for and not on the other's
+    static s32 SweepFreeSide(const NavGraph& nav, const std::vector<SweepAt>& sweeps, const Entity& lever, s32 side);
     UseTask(u32 entityId, s32 wantValue)
         : mEntity(entityId)
         , mWant(wantValue)
@@ -3061,7 +3064,19 @@ public:
     // its switch is now and some 30 frames or more the other way (MeatSaw's two ways): it never leaves a gap for it to walk
     // under, and the other way does. nullptr if none.
     bool SawFlipLever(Bot& bot, const SweepAt& saw);
+    // AO, saving them: whether pulling a lever of leverSwitch, whose timer trigger turns flipSwitch, also turns a door or wall of
+    // the floor between the Mudokon (mudX) and aheadX, open now, shut on it
+    static bool TimedFlipShuts(const NavGraph& nav, const World& world, s32 leverSwitch, s32 flipSwitch, s32 mudX, s32 aheadX, s32 floorY, bool half);
     static const SweepAt* GaplessSaw(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half);
+    // AO, saving them: a saw over a follower's way that never rests as its switch is (GaplessSaw), behind another of that switch,
+    // nearer the Mudokon, that rests as it is and would not once it is turned: the cell between the two he leads it from (abeCell,
+    // next to the far saw) and the one it stops at, a cell back (mudCell), and the first cell past the far saw (pastCell); false if none such
+    static bool PocketBeforeSaw(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32& abeCell, s32& mudCell, const SweepAt** far, s32* pastCell = nullptr);
+    bool PocketStep(Bot& bot, const Entity& mud, const Entity& portal, const std::string& lastFailed, TaskStep& out);
+    // As FollowerSwept, for a set off from earliest to latest frames after the press
+    static bool FollowerSweptSetOff(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32 earliest, s32 latest);
+    // (frames from "follow me" to its first step, said from more than two cells off to one listening: PocketStep)
+    static const s32 kFarSetOff = 42;
     // The first frame from his first press that a Mudokon following him, two cells or less from him, sets off on (it may be
     // up to 6 later)
     static s32 FollowerSetOff(s32 mudX, s32 abeX, bool turns, bool half);
@@ -3252,6 +3267,15 @@ private:
     s32 mSawFlips = 0;
     // (told to wait first: it would walk after him under the saw on his way to the lever)
     bool mSawFlipWait = false;
+    // (PocketStep: 0 not looked at, 1 on the way to his cell, 2 there, 3 timing "follow me", 4 until it stands, 5 done, 6/7 on past the far saw once it is turned, 8/9 hello and a timed "follow me" from there, 11 done; -1 none)
+    s32 mPocketStage = 0;
+    s32 mPocketAbe = -1;
+    s32 mPocketMud = -1;
+    s32 mPocketPast = -1;
+    s32 mPocketTarget = -1;
+    s32 mPocketWaits = 0;
+    s32 mPocketLastX = -1;
+    std::unique_ptr<GoToTask> mPocketGo;
     s32 mBlindPhase = 0;
     s32 mBlindStop = -1;
     s32 mBlindDir = 0;

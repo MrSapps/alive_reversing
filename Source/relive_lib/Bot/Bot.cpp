@@ -2812,6 +2812,7 @@ bool Bot::Replan(BaseMap& map)
     bool bestWastesRing = false;
     bool bestGainsShrykull = false;
     bool bestStrandsSaves = false;
+    bool bestLeavesAtHand = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     GoalId bestGoalId = best.mFound ? mKeptGoalId : GoalId{};
     bool missedSave = false;
@@ -3245,9 +3246,19 @@ bool Bot::Replan(BaseMap& map)
         {
             Log(goal.first + ": its plan leaves another save with no way to it: after the others");
         }
+        // (AO, saving them: and below that, a plan that goes one way only away from a save that is one step from here now, after the
+        // plans that don't: that save first. The Rupture Farms return's path 15: past the way in, #4004 and #4005 free to be led to
+        // the portal by the lift, and the west taken first for #1005 at 1640 against 2077, by the walk 4336,213->3687,216 that
+        // only comes back east past the Slig placed facing that edge; both never had on any seed, c104a. "Now go to the right
+        // where you can lead Mudokons 66-67 to the Bird Portal back by the elevator before returning to this area".)
+        const bool leavesAtHand = !strandsSaves && !otherSaves.empty() && Domain::LeavesAtHand(domain.mStart, plan, actions, otherSaves);
+        if (leavesAtHand)
+        {
+            Log(goal.first + ": its plan goes one way away from a save that is one step from here: after the others");
+        }
         if (plan.mFound && !plan.mSteps.empty() &&
-            (!best.mFound || SaveGoalBefore({strandsSaves, wastesRing, gainsShrykull, letsOut, freedGoal, plan.mCost},
-                                            {bestStrandsSaves, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
+            (!best.mFound || SaveGoalBefore({strandsSaves, leavesAtHand, wastesRing, gainsShrykull, letsOut, freedGoal, plan.mCost},
+                                            {bestStrandsSaves, bestLeavesAtHand, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -3276,8 +3287,9 @@ bool Bot::Replan(BaseMap& map)
             bestWastesRing = wastesRing;
             bestGainsShrykull = gainsShrykull;
             bestStrandsSaves = strandsSaves;
+            bestLeavesAtHand = leavesAtHand;
             // (one that strands other saves does not count towards the plans looked for: the looking goes on past it)
-            plansFound += strandsSaves ? 0 : 1;
+            plansFound += strandsSaves || leavesAtHand ? 0 : 1;
         }
         else if (!plan.mFound)
         {
@@ -7242,6 +7254,16 @@ void Bot::EnsureKnowledge(BaseMap& map)
             Log("the " + std::to_string(mOnlyEdges.size()) + " edges kept to in the path before are let go");
             mOnlyEdges.clear();
         }
+        // (AO, saving them: and back in from another path, a rescue given up here for killing him three times is tried once more:
+        // what killed him, a Slig walking the floor the lead goes down onto, is elsewhere by now. The Rupture Farms return's path
+        // 4 on seed 1: the lead of #5006 down off 2588,675 shot three times by the Slig of 2363..2538 turning back, given up,
+        // and on the next visit "can't be had from here", c105t3_s1; on seed 2 the next visit's lead went through.)
+        for (const std::string& again : !mIsAe && SavesMudokons() && mErrandPath >= 0 ? DeathGiveUpsAgain(mDeathGiveUps, mDeathRetried, mAbe.mLevel * 1000 + mAbe.mPath) : std::vector<std::string>())
+        {
+            Log("back in path " + std::to_string(mAbe.mPath) + ": " + again + ", given up for killing him, is tried once more");
+            mFailedActions.erase(again);
+            mActionDeaths.erase(again);
+        }
         mErrandPath = mAbe.mPath;
         mErrandLevel = mAbe.mLevel;
         // (a way out of the level planned is of the visit it was planned on, ShutGoesBack: let go in another path. Not here again:
@@ -8982,7 +9004,7 @@ void Bot::OnDeath(BaseMap& map)
                 MineBlockEdge(mCurrentEdge);
             }
             // (Zulag 2: not a way the flying Sligs' grenades got him on: it is the way, at a run, and the timing is what changes)
-            else if (OtherWayThan(mCurrentEdge) && !Zulag2Chase())
+            else if (DeathsMayBan(mCurrentEdge) && !Zulag2Chase())
             {
                 BanEdge(mCurrentEdge);
             }
@@ -9053,7 +9075,7 @@ void Bot::OnDeath(BaseMap& map)
             // (where there is another way to where it goes. The only way is tried again, a little later each
             // time, until the same cell has killed him twenty times: ruled out after two, it left no plan at
             // all. Bonewerkz' path 2, the hop at 3512,1240; the Scrab trial's last drop.)
-            const bool another = OtherWayThan(mCurrentEdge);
+            const bool another = DeathsMayBan(mCurrentEdge);
             if (another && !Zulag2Chase())
             {
                 BanEdge(mCurrentEdge);
@@ -9070,6 +9092,10 @@ void Bot::OnDeath(BaseMap& map)
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": it killed Abe " + std::to_string(mActionDeaths[mTaskAction]) + " times");
+        if (!mIsAe && SavesMudokons())
+        {
+            mDeathGiveUps[mAbe.mLevel * 1000 + mAbe.mPath].insert(mTaskAction);
+        }
         // (AE, every Mudokon to save: a rescue given up for Mudokons killed alone, once, is tried again after the next saved)
         if (mIsAe && SavesMudokons() && mTaskAction.rfind("Rescue ", 0) == 0 && mActionMudDeaths[mTaskAction] >= mActionDeaths[mTaskAction] && mMudRetried.count(mTaskAction) == 0)
         {
@@ -9323,7 +9349,51 @@ void Bot::RewindMiss(BaseMap& map)
     RewindTo(map, saved);
 }
 
-bool Bot::OtherWayThan(s32 edge) const
+bool Bot::DeathsMayBan(s32 edge) const
+{
+    // (AO, saving them: not the only way the ones he leads have, a fall off a floor's end: a way ruled out for its deaths is
+    // ruled out for theirs too (the lead's costs), and his own ways round it, a hop or a hoist down, are no way for them.
+    // The Rupture Farms return's path 4 on seed 2: the fall 2588,675->2538,774 banned after two deaths under the Sligs
+    // walking the floor below while #5006 followed him; from then on "no way the ones following him can come by just now",
+    // the rescue given up, and on coming back with those Sligs gone the same, c104a_s2. What killed him there is a Slig on
+    // the landing, which the costs see each time as it is.)
+    if (!mKnow || edge < 0)
+    {
+        return false;
+    }
+    // (only while one follows him: on his own, a fall into a floor that kills is ruled out as ever. Paramonian Temple's path 4: the
+    // fall 2363,720->2388,818 into the Paramites' floor, kept, and Abe died there to the end of the run, c105t1.)
+    bool led = false;
+    for (const Entity& e : mWorld.mEntities)
+    {
+        led = led || (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing);
+    }
+    const EdgeKind kind = mKnow->mNav.Edges()[edge].mKind;
+    const bool theirs = kind == EdgeKind::eWalk || kind == EdgeKind::eFall || kind == EdgeKind::eLift;
+    const bool hisOther = OtherWayThan(edge);
+    return DeathsMayBanBy(mIsAe, SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
+}
+
+std::vector<std::string> Bot::DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key)
+{
+    std::vector<std::string> again;
+    const auto here = giveUps.find(key);
+    for (const std::string& name : here != giveUps.end() ? here->second : std::set<std::string>())
+    {
+        if (retried.insert(name).second)
+        {
+            again.push_back(name);
+        }
+    }
+    return again;
+}
+
+bool Bot::DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
+{
+    return hisOther && (ae || !saves || !led || !theirs || theirOther);
+}
+
+bool Bot::OtherWayThan(s32 edge, bool theirs) const
 {
     // (not by what a switch has shut: a mine's cell is no other way. Bonewerkz' path 2 in the run from the Mines:
     // the hops over its mines ruled out for the walk through them, which is no way at all.)
@@ -9333,8 +9403,12 @@ bool Bot::OtherWayThan(s32 edge) const
     const NavGraph::EdgeCost cost = EdgeCostFn();
     std::vector<s32> other;
     return graph.FindPath(dying.mFrom, [to](s32 n)
-                          { return n == to; }, [this, &cost, &graph, edge](const NavEdge& e) -> s32
+                          { return n == to; }, [this, &cost, &graph, edge, theirs](const NavEdge& e) -> s32
                           {
+                              if (theirs && e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eLift)
+                              {
+                                  return -1;
+                              }
                               s32 sw = 0;
                               s32 open = 0;
                               if (graph.Condition(e, &sw, &open) && mWorld.Switch(sw) != open)
@@ -10910,6 +10984,10 @@ bool Bot::SaveGoalBefore(const SaveGoalTiers& a, const SaveGoalTiers& b)
     if (a.mStrandsSaves != b.mStrandsSaves)
     {
         return !a.mStrandsSaves;
+    }
+    if (a.mLeavesAtHand != b.mLeavesAtHand)
+    {
+        return !a.mLeavesAtHand;
     }
     if (a.mWastesRing != b.mWastesRing)
     {

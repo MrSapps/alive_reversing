@@ -19348,43 +19348,136 @@ s32 RescueTask::FollowerSetOff(s32 mudX, s32 abeX, bool turns, bool half)
 bool RescueTask::SawFlipLever(Bot& bot, const SweepAt& saw)
 {
     const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const Entity* mud = world.Find(mMud);
+    // The levers that turn the saw's switch: its own, and (AO, saving them) those of a timer trigger that passes theirs on to it,
+    // with what they set (RuptureFarms' path 15, Secret A: Lever#15009 of sw12 turns sw13 and sw14 through timer trigger 15008)
+    struct Flip
+    {
+        const Entity* mLever;
+        s32 mWant;
+        bool mTimed;
+    };
+    std::vector<Flip> flips;
     for (const Entity& e : world.mEntities)
     {
-        if ((e.mKind != EntityKind::eLever && e.mKind != EntityKind::ePullRing) || e.mGone || e.mSwitch != saw.mFlipSwitch || (e.mOp != 2 && e.mOp != (saw.mFlipValue ? 0 : 1)))
+        if ((e.mKind != EntityKind::eLever && e.mKind != EntityKind::ePullRing) || e.mGone)
         {
             continue;
         }
-        const s32 node = Domain::UseNode(bot.Nav(), e, nullptr);
-        std::vector<s32> path;
-        // (by any way there, banned or not: a way under the saw itself, banned as the lead found no time to get through with the
-        // Mudokon after him, is one he rolls under alone)
-        bool found = node >= 0 && bot.AbeNode() >= 0 && bot.Nav().FindPath(bot.AbeNode(), node, bot.EdgeCostFn(), path);
-        if (!found && node >= 0 && bot.AbeNode() >= 0 && bot.Nav().FindPath(bot.AbeNode(), node, nullptr, path))
+        if (e.mSwitch == saw.mFlipSwitch && (e.mOp == 2 || e.mOp == (saw.mFlipValue ? 0 : 1)))
         {
-            // (the ways under this saw banned as the lead found no time with it: ways again, its timing to be turned by the lever)
-            const NavGraph& nav = bot.Nav();
-            for (const s32 k : path)
-            {
-                const NavEdge& pe = nav.Edges()[static_cast<std::size_t>(k)];
-                const s32 x1 = std::min(nav.Nodes()[pe.mFrom].mX, nav.Nodes()[pe.mTo].mX);
-                const s32 x2 = std::max(nav.Nodes()[pe.mFrom].mX, nav.Nodes()[pe.mTo].mX);
-                if (bot.Banned(k) && x2 >= saw.mX1 - 15 && x1 <= saw.mX2 + 15)
-                {
-                    bot.UnbanEdge(k);
-                }
-            }
-            found = bot.Nav().FindPath(bot.AbeNode(), node, bot.EdgeCostFn(), path);
+            flips.push_back({&e, saw.mFlipValue, false});
+            continue;
         }
-        if (found)
+        if (e.mOp != 2 || e.mSwitch <= 1 || !mud || bot.IsAe() || !bot.SavesMudokons() || TimedFlipShuts(nav, world, e.mSwitch, saw.mFlipSwitch, mud->mLiveX, (saw.mX1 + saw.mX2) / 2, mud->mLiveY, mud->mHalf))
         {
-            bot.Log("the saw of " + std::to_string(saw.mX1) + ".." + std::to_string(saw.mX2) + " over Mudokon#" + std::to_string(mMud) + "'s way never rests as switch " + std::to_string(saw.mFlipSwitch) +
-                    " is: turned to " + std::to_string(saw.mFlipValue) + " with " + std::string(EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " first");
-            mSawFlips++;
-            mDropEdge = -1;
-            mDropGo.reset();
-            mSawFlip = std::make_unique<UseTask>(e.mId, saw.mFlipValue);
-            mSawFlipWait = true;
-            return true;
+            continue;
+        }
+        for (const Entity& logic : world.mEntities)
+        {
+            if (logic.mKind == EntityKind::eSwitchLogic && logic.mHoldOnly && logic.mInputs[0] == e.mSwitch && logic.mSwitch == saw.mFlipSwitch && (world.Switch(saw.mFlipSwitch) ? 1 : 0) != saw.mFlipValue)
+            {
+                flips.push_back({&e, world.Switch(e.mSwitch) ? 0 : 1, true});
+                break;
+            }
+        }
+    }
+    // (the nearest first, by the ways as they are: a timer's lever beside him before a lever of the saw's own switch round the
+    // level, which would leave the Mudokon behind)
+    std::vector<std::pair<s32, std::size_t>> byCost;
+    for (std::size_t i = 0; i < flips.size(); i++)
+    {
+        const Entity& e = *flips[i].mLever;
+        const s32 side = !bot.IsAe() && bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
+        const s32 node = Domain::UseNode(nav, e, nullptr, side);
+        std::vector<s32> way;
+        s32 total = 0;
+        if (node >= 0 && bot.AbeNode() >= 0 && (bot.AbeNode() == node || nav.FindPath(bot.AbeNode(), node, bot.EdgeCostFn(), way, &total)))
+        {
+            byCost.push_back({bot.AbeNode() == node ? 0 : total, i});
+        }
+    }
+    std::stable_sort(byCost.begin(), byCost.end(), [](const std::pair<s32, std::size_t>& a, const std::pair<s32, std::size_t>& b)
+                     { return a.first < b.first; });
+    std::vector<Flip> ordered;
+    for (const std::pair<s32, std::size_t>& c : byCost)
+    {
+        ordered.push_back(flips[c.second]);
+    }
+    for (const Flip& flip : flips)
+    {
+        bool have = false;
+        for (const Flip& o : ordered)
+        {
+            have = have || o.mLever == flip.mLever;
+        }
+        if (!have)
+        {
+            ordered.push_back(flip);
+        }
+    }
+    for (s32 pass = 0; pass < 2; pass++)
+    {
+        for (const Flip& flip : ordered)
+        {
+            const Entity& e = *flip.mLever;
+            const s32 side = !bot.IsAe() && bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
+            const s32 node = Domain::UseNode(nav, e, nullptr, side);
+            std::vector<s32> path;
+            // (by the ways as they are; a lever of its own switch then by any way there, banned or not: a way under the saw
+            // itself, banned as the lead found no time to get through with the Mudokon after him, is one he rolls under alone)
+            bool found = pass == 0 && node >= 0 && bot.AbeNode() >= 0 && (bot.AbeNode() == node || nav.FindPath(bot.AbeNode(), node, bot.EdgeCostFn(), path));
+            if (pass == 1 && !flip.mTimed && node >= 0 && bot.AbeNode() >= 0 && nav.FindPath(bot.AbeNode(), node, nullptr, path))
+            {
+                // (the ways under this saw banned as the lead found no time with it: ways again, its timing to be turned by the lever)
+                for (const s32 k : path)
+                {
+                    const NavEdge& pe = nav.Edges()[static_cast<std::size_t>(k)];
+                    const s32 x1 = std::min(nav.Nodes()[pe.mFrom].mX, nav.Nodes()[pe.mTo].mX);
+                    const s32 x2 = std::max(nav.Nodes()[pe.mFrom].mX, nav.Nodes()[pe.mTo].mX);
+                    if (bot.Banned(k) && x2 >= saw.mX1 - 15 && x1 <= saw.mX2 + 15)
+                    {
+                        bot.UnbanEdge(k);
+                    }
+                }
+                found = nav.FindPath(bot.AbeNode(), node, bot.EdgeCostFn(), path);
+            }
+            if (found)
+            {
+                bot.Log("the saw of " + std::to_string(saw.mX1) + ".." + std::to_string(saw.mX2) + " over Mudokon#" + std::to_string(mMud) + "'s way never rests as switch " + std::to_string(saw.mFlipSwitch) +
+                        " is: turned to " + std::to_string(saw.mFlipValue) + " with " + std::string(EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + (flip.mTimed ? " and its timer" : "") + " first");
+                mSawFlips++;
+                mDropEdge = -1;
+                mDropGo.reset();
+                mSawFlip = std::make_unique<UseTask>(e.mId, flip.mWant);
+                mSawFlipWait = true;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool RescueTask::TimedFlipShuts(const NavGraph& nav, const World& world, s32 leverSwitch, s32 flipSwitch, s32 mudX, s32 aheadX, s32 floorY, bool half)
+{
+    // (the other switches the lever's timer turns with it: a door or wall of one of them across the floor between the Mudokon and
+    // where it goes on to, open now, would shut on it)
+    for (const Entity& logic : world.mEntities)
+    {
+        if (logic.mKind != EntityKind::eSwitchLogic || !logic.mHoldOnly || logic.mInputs[0] != leverSwitch || logic.mSwitch <= 1 || logic.mSwitch == flipSwitch)
+        {
+            continue;
+        }
+        for (const NavFeature& f : nav.Input().mFeatures)
+        {
+            const s32 fx = (f.mX1 + f.mX2) / 2;
+            const bool open = (world.Switch(f.mSwitch) != 0) == f.mStartClosed;
+            if (f.mKind == FeatureKind::eBarrier && f.mSwitch == logic.mSwitch && f.mHalf == half && open && fx > std::min(mudX, aheadX) && fx < std::max(mudX, aheadX) && floorY >= f.mY1 - 10 &&
+                floorY - (half ? 30 : 60) <= f.mY2)
+            {
+                return true;
+            }
         }
     }
     return false;
@@ -19410,12 +19503,119 @@ const SweepAt* RescueTask::GaplessSaw(const std::vector<SweepAt>& sweeps, s32 mu
     return nullptr;
 }
 
+bool RescueTask::PocketBeforeSaw(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32& abeCell, s32& mudCell, const SweepAt** far, s32* pastCell)
+{
+    abeCell = -1;
+    mudCell = -1;
+    if (pastCell)
+    {
+        *pastCell = -1;
+    }
+    const s32 tall = half ? 30 : 60;
+    const s32 dir = toX < mudX ? -1 : 1;
+    // (over the floor, by its box: x1..x2 along the way from the Mudokon)
+    const auto over = [&](const SweepAt& sweep)
+    {
+        return sweep.mHalf == half && sweep.mVertical && sweep.mY1 <= floorY && sweep.mY2 + sweep.mOffset / 256 >= floorY - tall && sweep.mX2 >= std::min(mudX, toX) && sweep.mX1 <= std::max(mudX, toX);
+    };
+    // (how far along the way from the Mudokon its box begins)
+    const auto along = [&](const SweepAt& sweep)
+    {
+        return dir < 0 ? mudX - sweep.mX2 : sweep.mX1 - mudX;
+    };
+    const SweepAt* gapless = nullptr;
+    for (const SweepAt& sweep : sweeps)
+    {
+        const std::vector<SweepAt> one{sweep};
+        if (over(sweep) && along(sweep) > 0 && GaplessSaw(one, mudX, toX, floorY, half) && (!gapless || along(sweep) < along(*gapless)))
+        {
+            gapless = &sweep;
+        }
+    }
+    if (!gapless)
+    {
+        return false;
+    }
+    // Another of its switch nearer to the Mudokon that rests as the switch is and does not the other way: turned now, the
+    // Mudokon could not get past that one
+    const SweepAt* nearer = nullptr;
+    for (const SweepAt& sweep : sweeps)
+    {
+        const s32 rest = sweep.mNextRest >= 0 ? sweep.mNextRest : sweep.mRest;
+        if (&sweep != gapless && over(sweep) && sweep.mFlipSwitch == gapless->mFlipSwitch && along(sweep) > 0 && along(sweep) < along(*gapless) && rest > 0 && sweep.mFlipRest <= 0 &&
+            (!nearer || along(sweep) > along(*nearer)))
+        {
+            nearer = &sweep;
+        }
+    }
+    if (!nearer)
+    {
+        return false;
+    }
+    // The cells between the two that nothing comes down on (a meat saw by its middle): his next to the far one, the
+    // Mudokon's a cell back (it walks on a cell past where it is told to stop: two cells off, and its stop)
+    const auto clear = [&](s32 x)
+    {
+        for (const SweepAt& sweep : sweeps)
+        {
+            const s32 margin = sweep.mByMiddle ? 0 : 12;
+            if (over(sweep) && x + margin >= sweep.mX1 && x - margin <= sweep.mX2)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    const s32 lo = dir < 0 ? gapless->mX2 : nearer->mX2;
+    const s32 hi = dir < 0 ? nearer->mX1 : gapless->mX1;
+    const s32 step = NavGraph::GridStep(half);
+    for (std::size_t i = 0; i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        if (n.mHalf != half || std::abs(n.mY - floorY) > 10 || n.mX <= lo || n.mX >= hi || n.mHazard || !clear(n.mX))
+        {
+            continue;
+        }
+        const s32 back = nav.NodeAt(n.mX - dir * step, n.mY, half, 4);
+        if (back < 0 || nav.Nodes()[back].mLine != n.mLine || nav.Nodes()[back].mX <= lo || nav.Nodes()[back].mX >= hi || !clear(nav.Nodes()[back].mX))
+        {
+            continue;
+        }
+        if (abeCell < 0 || (dir < 0 ? n.mX < nav.Nodes()[abeCell].mX : n.mX > nav.Nodes()[abeCell].mX))
+        {
+            abeCell = static_cast<s32>(i);
+            mudCell = back;
+        }
+    }
+    if (far)
+    {
+        *far = gapless;
+    }
+    // (and the first cell past the far saw that nothing comes down on: where he goes once it is turned, ahead of the Mudokon)
+    for (std::size_t i = 0; pastCell && abeCell >= 0 && i < nav.Nodes().size(); i++)
+    {
+        const NavNode& n = nav.Nodes()[i];
+        const bool past = dir < 0 ? n.mX < gapless->mX1 && n.mX >= toX : n.mX > gapless->mX2 && n.mX <= toX;
+        if (n.mLine == nav.Nodes()[abeCell].mLine && past && !n.mHazard && clear(n.mX) &&
+            (*pastCell < 0 || std::abs(n.mX - (gapless->mX1 + gapless->mX2) / 2) < std::abs(nav.Nodes()[*pastCell].mX - (gapless->mX1 + gapless->mX2) / 2)))
+        {
+            *pastCell = static_cast<s32>(i);
+        }
+    }
+    return abeCell >= 0;
+}
+
 bool RescueTask::FollowerSwept(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32 abeX, bool turns)
+{
+    const s32 first = FollowerSetOff(mudX, abeX, turns, half);
+    return FollowerSweptSetOff(sweeps, mudX, toX, floorY, half, first - 1, first + 6);
+}
+
+bool RescueTask::FollowerSweptSetOff(const std::vector<SweepAt>& sweeps, s32 mudX, s32 toX, s32 floorY, bool half, s32 earliest, s32 latest)
 {
     const s32 dir = toX < mudX ? -1 : 1;
     const s32 span = std::abs(toX - mudX);
     const s32 tall = half ? 30 : 60;
-    const s32 first = FollowerSetOff(mudX, abeX, turns, half);
     for (const SweepAt& sweep : sweeps)
     {
         if (sweep.mHalf != half)
@@ -19423,7 +19623,7 @@ bool RescueTask::FollowerSwept(const std::vector<SweepAt>& sweeps, s32 mudX, s32
             continue;
         }
         const s32 margin = sweep.mByMiddle ? 0 : 12;
-        for (s32 setOff = first - 1; setOff <= first + 6; setOff++)
+        for (s32 setOff = earliest; setOff <= latest; setOff++)
         {
             for (s32 t = setOff; (t - setOff) * 29 <= span * 10 + 29; t++)
             {
@@ -19440,6 +19640,18 @@ bool RescueTask::FollowerSwept(const std::vector<SweepAt>& sweeps, s32 mudX, s32
         }
     }
     return false;
+}
+
+s32 UseTask::SweepFreeSide(const NavGraph& nav, const std::vector<SweepAt>& sweeps, const Entity& lever, s32 side)
+{
+    const s32 here = Domain::UseNode(nav, lever, nullptr, side);
+    const s32 there = Domain::UseNode(nav, lever, nullptr, -side);
+    if (here < 0 || there < 0 || here == there)
+    {
+        return side;
+    }
+    // (a saw's stroke and rest are some 75 frames: one that comes down on the cell at all within 200)
+    return SweptUseCell(nav, sweeps, here, 200) && !SweptUseCell(nav, sweeps, there, 200) ? -side : side;
 }
 
 bool UseTask::SweptUseCell(const NavGraph& nav, const std::vector<SweepAt>& sweeps, s32 node, s32 frames)
@@ -24457,6 +24669,13 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     if (!mSideChosen)
     {
         mSideChosen = true;
+        // (AO, saving them: from the side no meat saw comes down on, where the other has one: RuptureFarms' path 15, Secret A,
+        // Lever#15009 of 1489 pulled from 1464 under the saw of 1447..1473, which never rests as switch 14 is off; from 1514
+        // nothing comes down on him. Waited for at 1439, "2000 frames with nothing new", every seed.)
+        if (!bot.IsAe() && bot.SavesMudokons() && entity->mKind == EntityKind::eLever)
+        {
+            mSide = SweepFreeSide(bot.Nav(), bot.GetWorld().mSweeps, *entity, mSide);
+        }
         if (entity->mKind == EntityKind::eLever && !bot.GetWorld().mFleechesAwake.empty())
         {
             mSide = bot.Abe().mX > entity->CentreX() ? 1 : -1;
@@ -30626,6 +30845,183 @@ bool RescueTask::HangTripStep(Bot& bot, const std::string& lastFailed, TaskStep&
     return false;
 }
 
+bool RescueTask::PocketStep(Bot& bot, const Entity& mud, const Entity& portal, const std::string& lastFailed, TaskStep& out)
+{
+    const NavGraph& g = bot.Nav();
+    const World& world = bot.GetWorld();
+    const AbeState& abe = bot.Abe();
+    const s32 mudNode = g.NodeAt(mud.mLiveX, mud.mLiveY, mud.mHalf, 20);
+    const s32 pnode = Domain::UseNode(g, portal, nullptr);
+    const s32 edge = mudNode >= 0 && pnode >= 0 ? Domain::AoScreenDropEdge(g, mudNode, pnode) : -1;
+    const s32 toX = edge >= 0 ? g.Nodes()[g.Edges()[edge].mFrom].mX : portal.CentreX();
+    s32 abeCell = -1;
+    s32 mudCell = -1;
+    const SweepAt* far = nullptr;
+    if (mPocketStage == 0)
+    {
+        // (before it is led: once it follows him, the lead is under way)
+        if (mud.mFollowing || !PocketBeforeSaw(g, world.mSweeps, mud.mLiveX, toX, mud.mLiveY, mud.mHalf, abeCell, mudCell, &far, &mPocketPast))
+        {
+            return false;
+        }
+        mPocketAbe = abeCell;
+        mPocketMud = mudCell;
+        mPocketStage = 1;
+        mPocketWaits = 0;
+        bot.Log("a saw of switch " + std::to_string(far->mFlipSwitch) + " over Mudokon#" + std::to_string(mMud) + "'s way at " + std::to_string(far->mX1) + ".." + std::to_string(far->mX2) +
+                " never rests, behind one that does only as it is: led to " + std::to_string(g.Nodes()[mudCell].mX) + " first, from " + std::to_string(g.Nodes()[abeCell].mX) + ", and told to wait there");
+        mPocketGo = GoToNode(abeCell);
+    }
+    // (turned: on past the far saw as it rests now, ahead of the Mudokon, to the cell it is called off its floor's end from (as
+    // the drop below has it, AoScreenDropCallCell), else the first cell past the saw; and "follow me" from there timed so that
+    // it walks under the saw as that rests. Told from beside the saw's far side, it walked after him to a cell back, under it.)
+    if (mPocketStage == 6)
+    {
+        s32 target = mPocketPast;
+        if (edge >= 0 && bot.AbeNode() >= 0)
+        {
+            const s32 from = bot.AbeNode();
+            const NavGraph::EdgeCost all = bot.EdgeCostFn();
+            const s32 call = Domain::AoScreenDropCallCell(g, g.Edges()[edge], [&g, from, &all](s32 n)
+                                                          {
+                                                              std::vector<s32> way;
+                                                              return n == from || (g.FindPath(from, n, all, way) && Domain::NearWay(g, way));
+                                                          });
+            target = call >= 0 && call != g.Edges()[edge].mFrom ? call : target;
+        }
+        if (target < 0)
+        {
+            mPocketStage = 11;
+            return false;
+        }
+        mPocketTarget = target;
+        mPocketGo = GoToNode(target);
+        mPocketStage = 7;
+    }
+    if (mPocketStage == 7)
+    {
+        TaskStep step;
+        if (!RunGo(mPocketGo, bot, lastFailed, step))
+        {
+            out = step;
+            return true;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mPocketTarget)
+        {
+            mPocketStage = 11;
+            bot.Log("(past the saw ahead of Mudokon#" + std::to_string(mMud) + ": " + (step.mKind == TaskStep::Kind::eFailed ? step.mWhy : std::string("not at the cell")) + ")");
+            return false;
+        }
+        mPocketStage = 8;
+    }
+    if (mPocketStage >= 8 && mPocketStage <= 10 && !abe.Settled())
+    {
+        out = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
+    if (mPocketStage == 8)
+    {
+        mPocketStage = 9;
+        mPocketWaits = -60;
+        bot.Log("hello to Mudokon#" + std::to_string(mMud) + " at " + std::to_string(mud.mLiveX) + " from past the saw at " + std::to_string(abe.mX));
+        out = TaskStep::Do(Prim::Press(bot.SpeakHello(), 6));
+        return true;
+    }
+    if (mPocketStage == 9)
+    {
+        // (where it stops: the end of its floor, or a cell back from him)
+        const s32 stopX = edge >= 0 ? toX : abe.mX + (mud.mLiveX > abe.mX ? 1 : -1) * NavGraph::GridStep(mud.mHalf);
+        const bool swept = FollowerSweptSetOff(world.mSweeps, mud.mLiveX, stopX, mud.mLiveY, mud.mHalf, kFarSetOff - 4, kFarSetOff + 6);
+        if (++mPocketWaits < 0 || (swept && mPocketWaits < 600))
+        {
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        mPocketStage = 11;
+        bot.Log("follow me to Mudokon#" + std::to_string(mMud) + " from past the saw" + (swept ? ", the saw's rest not found" : ", timed past the saw"));
+        out = TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
+        return true;
+    }
+    if (mPocketStage >= 5)
+    {
+        return false;
+    }
+    const s32 mudX = g.Nodes()[mPocketMud].mX;
+    if (mPocketStage == 1)
+    {
+        TaskStep step;
+        if (!RunGo(mPocketGo, bot, lastFailed, step))
+        {
+            out = step;
+            return true;
+        }
+        if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mPocketAbe)
+        {
+            bot.Log("(the cell to lead Mudokon#" + std::to_string(mMud) + " past the saw from: " + (step.mKind == TaskStep::Kind::eFailed ? step.mWhy : std::string("not got to")) + ")");
+            mPocketStage = -1;
+            return false;
+        }
+        mPocketStage = 2;
+    }
+    if (!abe.Settled())
+    {
+        out = TaskStep::Do(Prim::Wait(1));
+        return true;
+    }
+    if (mPocketStage == 2)
+    {
+        // (a hello first, whatever it is doing: its answer is over some 30 frames on)
+        mPocketStage = 3;
+        mPocketWaits = -60;
+        bot.Log("hello to Mudokon#" + std::to_string(mMud) + " at " + std::to_string(mud.mLiveX) + " from " + std::to_string(abe.mX));
+        out = TaskStep::Do(Prim::Press(bot.SpeakHello(), 6));
+        return true;
+    }
+    if (mPocketStage == 3)
+    {
+        // ("follow me" timed so that it walks under the near saw as that rests. Said from more than two cells off, it sets off some
+        // 42 frames after the press (its "OK" first): measured at 1489 with #15005 at 1614, RuptureFarms' path 15)
+        const bool swept = FollowerSweptSetOff(world.mSweeps, mud.mLiveX, mudX, mud.mLiveY, mud.mHalf, kFarSetOff - 4, kFarSetOff + 6);
+        if (++mPocketWaits < 0 || (swept && mPocketWaits < 600))
+        {
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        mPocketStage = 4;
+        mPocketWaits = 0;
+        bot.Log("follow me to Mudokon#" + std::to_string(mMud) + (swept ? ", the saw's rest not found" : ", timed past the saw"));
+        out = TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
+        return true;
+    }
+    if (mPocketStage == 4)
+    {
+        // (until it stands at its cell, then "wait")
+        const bool there = std::abs(mud.mLiveX - mudX) <= 12 && mud.mLiveX == mPocketLastX;
+        mPocketLastX = mud.mLiveX;
+        if (!there && ++mPocketWaits < 240)
+        {
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        mPocketStage = 5;
+        if (!there)
+        {
+            bot.Log("(Mudokon#" + std::to_string(mMud) + " did not come to " + std::to_string(mudX) + ": at " + std::to_string(mud.mLiveX) + ")");
+            return false;
+        }
+        const SweepAt* gapless = GaplessSaw(world.mSweeps, mud.mLiveX, toX, mud.mLiveY, mud.mHalf);
+        if (gapless && SawFlipLever(bot, *gapless))
+        {
+            // (SawFlipLever says "wait" to it first)
+            mPocketStage = 6;
+            out = TaskStep::Do(Prim::Wait(1));
+            return true;
+        }
+        bot.Log("(no lever to turn the saw's switch from where Mudokon#" + std::to_string(mMud) + " waits)");
+    }
+    return false;
+}
+
 TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
 {
     // (AO, saving them: one led past Paramites fed for it: the others of its floor are given up for this visit. The pack
@@ -30861,6 +31257,19 @@ TaskStep RescueTask::Next(Bot& bot, const std::string& lastFailed)
         mPhase = 0;
         mWaits = 0;
         mRecruits = 0;
+    }
+    // (AO, saving them: a saw over its way that never rests as its switch is, behind another of that switch that rests now and
+    // would not once it is turned: the Mudokon led past the near one first, onto the cells between the two, and told to wait
+    // there; then the switch turned (SawFlipLever) and on as ever. RuptureFarms' path 15, Secret A: #15005 of 1614 to the floor's
+    // end at 1439, saw 15012 of 1537 slow and 15011 of 1461 with no rest as sw14 is off: "Lead the remaining Mudokon through the
+    // grinder when it is on SLOW then have him wait, pull the lever and run through just like last time.")
+    if (!bot.IsAe() && bot.SavesMudokons() && !mud->mBlind && mud->mLive && mPocketStage >= 0 && mPocketStage < 11 && (mSawFlips < 2 || mPocketStage >= 6))
+    {
+        TaskStep pocket;
+        if (PocketStep(bot, *mud, *portal, lastFailed, pocket))
+        {
+            return pocket;
+        }
     }
     if (mDrillStop)
     {

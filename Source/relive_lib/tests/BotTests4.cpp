@@ -6257,3 +6257,245 @@ TEST(BotGrenadeTargets, AnAoSpawnersChasingSligLetOutIsThrownAtFromItsScreen)
     }
 }
 
+
+// RuptureFarms' path 15, Secret A as its data has it: the floor of 798, the meat saws of 1461 (no rest as sw14 is as it was) and
+// 1537 (30 frames' rest as it is, none the other way), Lever#15009 of sw12 in 1453..1525 that turns sw13 and sw14 through a timer,
+// the electric walls of sw13 at 1572 and sw14 at 1437, #15005 at 1614
+static SweepAt Rf15Saw(s32 x1, s32 rest, s32 flipRest)
+{
+    SweepAt saw;
+    saw.mX1 = x1;
+    saw.mX2 = x1 + 24;
+    saw.mY1 = 706;
+    saw.mY2 = 729;
+    saw.mVertical = true;
+    saw.mSign = -1;
+    saw.mTravel = 65 * 256;
+    saw.mOffset = 65 * 256;
+    saw.mSpeed = (rest > 0 ? 3 : 6) * 256;
+    saw.mRest = rest;
+    saw.mNextRest = rest;
+    saw.mByMiddle = true;
+    saw.mFlipSwitch = 14;
+    saw.mFlipValue = 1;
+    saw.mFlipRest = flipRest;
+    return saw;
+}
+
+static NavInput Rf15Floor()
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1300, 798, 1650, 798, 0));
+    NavFeature wall13 = Feature(FeatureKind::eBarrier, 1568, 727, 1576, 797);
+    wall13.mSwitch = 13;
+    wall13.mStartClosed = true;
+    wall13.mBeam = true;
+    in.mFeatures.push_back(wall13);
+    return in;
+}
+
+// AO, saving them: a lever with a meat saw over the cell on one side of it is pulled from the other side (UseTask::SweepFreeSide)
+TEST(BotUse, AnAoLeverIsPulledFromTheSideNoSawComesDownOn)
+{
+    NavInput in = Rf15Floor();
+    NavGraph g;
+    g.Build(in);
+    Entity lever = MakeEntity(EntityKind::eLever, 15009, 1453, 796, 1525, 820);
+    lever.mSwitch = 12;
+    lever.mOp = 2;
+    const std::vector<SweepAt> sweeps{Rf15Saw(1447, 30, 0), Rf15Saw(1523, 0, 30)};
+    const s32 left = Domain::UseNode(g, lever, nullptr, -1);
+    const s32 right = Domain::UseNode(g, lever, nullptr, 1);
+    ASSERT_GE(left, 0);
+    ASSERT_GE(right, 0);
+    ASSERT_EQ(g.Nodes()[left].mX, 1464);
+    ASSERT_EQ(g.Nodes()[right].mX, 1514);
+    EXPECT_EQ(UseTask::SweepFreeSide(g, sweeps, lever, -1), 1);
+    EXPECT_EQ(UseTask::SweepFreeSide(g, sweeps, lever, 1), 1);
+    // (with no saw over either side, or over both, as asked)
+    EXPECT_EQ(UseTask::SweepFreeSide(g, {}, lever, -1), -1);
+    EXPECT_EQ(UseTask::SweepFreeSide(g, {Rf15Saw(1447, 30, 0), Rf15Saw(1500, 30, 0)}, lever, -1), -1);
+}
+
+// AO, saving them: a saw over a follower's way that never rests, behind one that rests only as the switch is: the Mudokon is led
+// onto the cells between the two first, from the one next to the far saw (RescueTask::PocketBeforeSaw)
+TEST(BotRescue, AFollowerIsLedBetweenTwoSawsOfOneSwitchBeforeItIsTurned)
+{
+    NavInput in = Rf15Floor();
+    NavGraph g;
+    g.Build(in);
+    const std::vector<SweepAt> sweeps{Rf15Saw(1447, 0, 30), Rf15Saw(1523, 30, 0)};
+    s32 abeCell = -1;
+    s32 mudCell = -1;
+    const SweepAt* far = nullptr;
+    s32 pastCell = -1;
+    ASSERT_TRUE(RescueTask::PocketBeforeSaw(g, sweeps, 1614, 1439, 798, false, abeCell, mudCell, &far, &pastCell));
+    EXPECT_EQ(g.Nodes()[abeCell].mX, 1489);
+    EXPECT_EQ(g.Nodes()[mudCell].mX, 1514);
+    ASSERT_GE(pastCell, 0);
+    EXPECT_EQ(g.Nodes()[pastCell].mX, 1439);
+    EXPECT_EQ(far, &sweeps[0]);
+    // (past the near saw already, the far one is turned at once; with the near one resting either way, or only one saw, none)
+    EXPECT_FALSE(RescueTask::PocketBeforeSaw(g, sweeps, 1514, 1439, 798, false, abeCell, mudCell, &far));
+    EXPECT_FALSE(RescueTask::PocketBeforeSaw(g, {Rf15Saw(1447, 0, 30), Rf15Saw(1523, 30, 30)}, 1614, 1439, 798, false, abeCell, mudCell, &far));
+    EXPECT_FALSE(RescueTask::PocketBeforeSaw(g, {Rf15Saw(1447, 0, 30)}, 1614, 1439, 798, false, abeCell, mudCell, &far));
+    // (nor with no room between them for him and it)
+    EXPECT_FALSE(RescueTask::PocketBeforeSaw(g, {Rf15Saw(1447, 0, 30), Rf15Saw(1498, 30, 0)}, 1614, 1439, 798, false, abeCell, mudCell, &far));
+}
+
+// AO, saving them: a lever that turns a saw's switch through a timer that turns another switch too is no way to turn the saw where
+// that other switch shuts a wall between the Mudokon and the saw (RescueTask::TimedFlipShuts)
+TEST(BotRescue, ATimersLeverThatShutsAWallOnTheFollowersWayIsNoWayToTurnASaw)
+{
+    NavInput in = Rf15Floor();
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity to13 = MakeEntity(EntityKind::eSwitchLogic, 15008, 1556, 726, 1580, 750);
+    to13.mSwitch = 13;
+    to13.mInputs[0] = 12;
+    to13.mHoldOnly = true;
+    Entity to14 = to13;
+    to14.mId ^= 1u << 28;
+    to14.mSwitch = 14;
+    world.mEntities = {to13, to14};
+    world.mSwitches[13] = 1;
+    // (the wall of sw13 at 1572, off now: between #15005 at 1614 and the saw of 1537, it would come on)
+    EXPECT_TRUE(RescueTask::TimedFlipShuts(g, world, 12, 14, 1614, 1535, 798, false));
+    // (behind it, led on past the wall: no matter)
+    EXPECT_FALSE(RescueTask::TimedFlipShuts(g, world, 12, 14, 1514, 1460, 798, false));
+    // (a switch of the saw only: none)
+    world.mEntities = {to14};
+    EXPECT_FALSE(RescueTask::TimedFlipShuts(g, world, 12, 14, 1614, 1535, 798, false));
+}
+
+// AO, saving them: a follower's way through a wall of a switch that a saw nearer the Mudokon never rests at, with a lever of that
+// switch (a timer's) between the saw and the wall: the switch is wanted the other way, for the saw (Domain::TurnedOnTheWay)
+TEST(BotDomain, AnAoWallSwitchASawBeforeItNeverRestsAtIsWantedTheOtherWay)
+{
+    NavInput in = Rf15Floor();
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 15009, 1453, 796, 1525, 820);
+    lever.mSwitch = 12;
+    lever.mOp = 2;
+    Entity to14 = MakeEntity(EntityKind::eSwitchLogic, 15008, 1556, 726, 1580, 750);
+    to14.mSwitch = 14;
+    to14.mInputs[0] = 12;
+    to14.mHoldOnly = true;
+    world.mEntities = {lever, to14};
+    // (sw14 off: the saw of 1537 rests 30, and none with sw14 on, which the wall of 1437 wants)
+    world.mSweeps = {Rf15Saw(1447, 0, 30), Rf15Saw(1523, 30, 0)};
+    EXPECT_TRUE(Domain::TurnedOnTheWay(g, world, 1614, 798, false, 1464, 14, 1));
+    // (as it is, the way it wants it: kept)
+    EXPECT_FALSE(Domain::TurnedOnTheWay(g, world, 1614, 798, false, 1464, 14, 0));
+    // (sw14 on now: the same saw by its rest the other way)
+    world.mSwitches[14] = 1;
+    world.mSweeps = {Rf15Saw(1447, 30, 0), Rf15Saw(1523, 0, 30)};
+    EXPECT_TRUE(Domain::TurnedOnTheWay(g, world, 1614, 798, false, 1464, 14, 1));
+    // (no lever between the saw and the wall: kept)
+    world.mEntities = {to14};
+    EXPECT_FALSE(Domain::TurnedOnTheWay(g, world, 1614, 798, false, 1464, 14, 1));
+}
+// A ledge over a floor: its right end drops onto the floor; its left end onto the floor too where that floor is under it
+// (lowX1 400), else onto nothing. Whether there is another way than the right end's fall by the ways of a Mudokon led.
+static bool LedgeFallHasAnotherWayForThem(s32 lowX1)
+{
+    ::Bot::Bot bot;
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(600, 100, 900, 100, 0));
+    in.mLines.push_back(Line(lowX1, 200, 1400, 200, 0));
+    BotTestAccess::Set(bot, in, true, 700, 100);
+    const NavGraph& g = bot.Nav();
+    const s32 end = NodeNear(g, 890, 100);
+    for (std::size_t i = 0; i < g.Edges().size(); i++)
+    {
+        const NavEdge& e = g.Edges()[i];
+        if (e.mFrom == end && e.mKind == EdgeKind::eFall && g.Nodes()[e.mTo].mY > 150)
+        {
+            return BotTestAccess::OtherWayThan(bot, static_cast<s32>(i), true);
+        }
+    }
+    ADD_FAILURE() << "no fall off the ledge's right end";
+    return false;
+}
+
+TEST(BotAoSaves, DeathsOnTheOnlyFallTheOnesHeLeadsHaveDoNotRuleItOut)
+{
+    // (the Rupture Farms return's path 4: the fall 2588,675->2538,774, with a hop and a hoist down beside it that are his only)
+    EXPECT_FALSE(LedgeFallHasAnotherWayForThem(800));
+    EXPECT_TRUE(LedgeFallHasAnotherWayForThem(400));
+    using A = BotTestAccess;
+    // AO, saving them, one following him, their fall with no other way of theirs: kept, though he has another way
+    EXPECT_FALSE(A::DeathsMayBanBy(false, true, true, true, true, false));
+    // with another way of theirs, ruled out as before
+    EXPECT_TRUE(A::DeathsMayBanBy(false, true, true, true, true, true));
+    // no one following, not saving them, AE, or a way that is his only (a hop): his own other way is enough, as before
+    EXPECT_TRUE(A::DeathsMayBanBy(false, true, false, true, true, false));
+    EXPECT_TRUE(A::DeathsMayBanBy(false, false, true, true, true, false));
+    EXPECT_TRUE(A::DeathsMayBanBy(true, true, true, true, true, false));
+    EXPECT_TRUE(A::DeathsMayBanBy(false, true, true, false, true, false));
+    // and never with no other way for him
+    EXPECT_FALSE(A::DeathsMayBanBy(false, false, false, false, false, false));
+}
+
+TEST(BotAoSaves, ARescueGivenUpForKillingHimIsTriedOnceMoreOnComingBackIntoItsPath)
+{
+    std::map<s32, std::set<std::string>> giveUps;
+    giveUps[25004].insert("Rescue Mudokon#5006 via BirdPortal#3006");
+    std::set<std::string> retried;
+    // not in another path
+    EXPECT_TRUE(BotTestAccess::DeathGiveUpsAgain(giveUps, retried, 25008).empty());
+    // back in its own: once
+    const std::vector<std::string> again = BotTestAccess::DeathGiveUpsAgain(giveUps, retried, 25004);
+    ASSERT_EQ(again.size(), 1u);
+    EXPECT_EQ(again[0], "Rescue Mudokon#5006 via BirdPortal#3006");
+    EXPECT_TRUE(BotTestAccess::DeathGiveUpsAgain(giveUps, retried, 25004).empty());
+}
+
+TEST(BotPlan, APlanThatGoesOneWayAwayFromASaveAtHandComesAfterIt)
+{
+    // B is one step from where he is; C's plan drops one way to where B can't be come back for
+    const u32 kAt = Key::kRegion;
+    const u32 kB = Key::Mud(4004);
+    const u32 kC = Key::Mud(1005);
+    std::vector<Goap::Action> actions = {
+        Act("rescue B", {{kAt, 1}}, {{kB, 1}}, 2077),
+        Act("drop", {{kAt, 1}}, {{kAt, 3}}),
+        Act("rescue C", {{kAt, 3}}, {{kC, 1}}, 1640),
+        Act("exit 3", {{kAt, 3}}, {{Key::kExited, 1}}),
+    };
+    Goap::State start;
+    start.Set(kAt, 1);
+    const Goap::Plan b = Goap::Planner::Find(start, {{kB, 1}}, actions);
+    const Goap::Plan c = Goap::Planner::Find(start, {{kC, 1}}, actions);
+    ASSERT_TRUE(b.mFound);
+    ASSERT_TRUE(c.mFound);
+    ASSERT_LT(c.mCost, b.mCost);
+    // (no switch to it: not a strand of StrandsSaves, as before)
+    EXPECT_FALSE(Domain::StrandsSaves(start, c, actions, {{{kB, 1}}}));
+    EXPECT_TRUE(Domain::LeavesAtHand(start, c, actions, {{{kB, 1}}}));
+    EXPECT_FALSE(Domain::LeavesAtHand(start, b, actions, {{{kC, 1}}}));
+    // B first, the dearer
+    using Tiers = ::Bot::Bot::SaveGoalTiers;
+    Tiers tb;
+    tb.mCost = b.mCost;
+    Tiers tc;
+    tc.mLeavesAtHand = true;
+    tc.mCost = c.mCost;
+    EXPECT_TRUE(::Bot::Bot::SaveGoalBefore(tb, tc));
+    EXPECT_FALSE(::Bot::Bot::SaveGoalBefore(tc, tb));
+    // below a switch strand: one that leaves a save at hand before one that strands a save behind a door
+    Tiers ts;
+    ts.mStrandsSaves = true;
+    EXPECT_TRUE(::Bot::Bot::SaveGoalBefore(tc, ts));
+    // B not at hand, a lever first: left to the planner's costs, as before
+    std::vector<Goap::Action> lever = actions;
+    lever[0].mPre.push_back({1400, 1});
+    lever.push_back(Act("lever", {{kAt, 1}}, {{1400, 1}}));
+    EXPECT_FALSE(Domain::LeavesAtHand(start, Goap::Planner::Find(start, {{kC, 1}}, lever), lever, {{{kB, 1}}}));
+}

@@ -882,6 +882,10 @@ struct Domain final
     // A lever or ring that flips a switch both ways: one of its own, or one a timer trigger passes on to it (the Mines'
     // path 4, Lever#17002's switch 170 to the trap doors of 171 and 172). leverSwitch: the switch the lever itself sets.
     static const Entity* SwitchLever(const World& world, s32 sw, bool half, s32* leverSwitch);
+    // AO, saving them: whether a follower's way from mudX to an edge at edgeX that wants switch sw at value has, nearer it, a meat saw
+    // of that switch that never rests at that value and does the other way, with a lever (or a timer's) of that switch on the floor
+    // between the saw and the edge: the switch is then wanted the other way, and turned on the way (RescueTask::PocketStep)
+    static bool TurnedOnTheWay(const NavGraph& nav, const World& world, s32 mudX, s32 floorY, bool half, s32 edgeX, s32 sw, s32 value);
     // Whether a cell is one to call a blind Mudokon from so that it walks to a wheel: on its screen (it hears
     // nothing from another) and on the wheel's side of it
     static bool CallSpot(const NavGraph& nav, const Entity& mud, const Entity& wheel, s32 node);
@@ -1289,6 +1293,10 @@ struct Domain final
     // it, not reached by it, and with a way again once the switches it sets are put back: a door its own rescue shuts across the way
     // back to them.
     static bool StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others);
+    // Whether a plan leaves one of the other goals (others) with no way by the planner's estimate after it, not reached by it, where
+    // that goal is at hand from start: one action whose needs start has gives it. By a switch or by a way that is one way only: a
+    // save that is one step now is not walked away from for good.
+    static bool LeavesAtHand(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others);
     // AE, saving them, the Brewery: the stretches no Slog starts on (World::mSlogFloors) of a floor with no slam door, with
     // the awake Slogs of the screen next to them on that floor, that come along onto them after him: {stretch's switch,
     // those Slogs}

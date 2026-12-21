@@ -477,6 +477,48 @@ s32 Domain::BlindLiftAway(const NavGraph& nav, const World& world, const std::ve
     return -1;
 }
 
+bool Domain::TurnedOnTheWay(const NavGraph& nav, const World& world, s32 mudX, s32 floorY, bool half, s32 edgeX, s32 sw, s32 value)
+{
+    static_cast<void>(nav);
+    const s32 tall = half ? 30 : 60;
+    const s32 now = world.Switch(sw) ? 1 : 0;
+    for (const SweepAt& saw : world.mSweeps)
+    {
+        if (saw.mFlipSwitch != sw || saw.mHalf != half || !saw.mVertical || saw.mY1 > floorY || saw.mY2 + saw.mOffset / 256 < floorY - tall || saw.mX2 < std::min(mudX, edgeX) || saw.mX1 > std::max(mudX, edgeX))
+        {
+            continue;
+        }
+        // (its rest with the switch as the way wants it, and the other way)
+        const s32 restNow = saw.mNextRest >= 0 ? saw.mNextRest : saw.mRest;
+        const s32 restWanted = now == value ? restNow : saw.mFlipRest;
+        const s32 restOther = now == value ? saw.mFlipRest : restNow;
+        if (restWanted > 0 || restOther < 30)
+        {
+            continue;
+        }
+        // (a lever of that switch, or of a timer that turns it, on the floor between the saw and the edge)
+        const s32 sawX = (saw.mX1 + saw.mX2) / 2;
+        for (const Entity& lever : world.mEntities)
+        {
+            if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mHalf != half || lever.mSwitch <= 1 || lever.mOp != 2 || std::abs(lever.mY2 - floorY) > 30)
+            {
+                continue;
+            }
+            bool turns = lever.mSwitch == sw;
+            for (const Entity& logic : world.mEntities)
+            {
+                turns = turns || (logic.mKind == EntityKind::eSwitchLogic && logic.mHoldOnly && logic.mInputs[0] == lever.mSwitch && logic.mSwitch == sw);
+            }
+            const s32 lx = lever.CentreX();
+            if (turns && lx > std::min(sawX, edgeX) && lx < std::max(sawX, edgeX))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 const Entity* Domain::SwitchLever(const World& world, s32 sw, bool half, s32* leverSwitch)
 {
     if (sw <= 1)
@@ -11117,6 +11159,45 @@ bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, cons
     return false;
 }
 
+bool Domain::LeavesAtHand(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others)
+{
+    if (!plan.mFound || plan.mSteps.empty())
+    {
+        return false;
+    }
+    const Goap::State then = Goap::Planner::Apply(start, plan, actions);
+    for (const std::vector<Goap::Fact>& other : others)
+    {
+        if (other.empty() || then.HasAll(other) || start.HasAll(other))
+        {
+            continue;
+        }
+        bool atHand = false;
+        for (const Goap::Action& a : actions)
+        {
+            if (!start.HasAll(a.mPre))
+            {
+                continue;
+            }
+            Goap::State after = start;
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                after.Set(f.mKey, f.mValue);
+            }
+            if (after.HasAll(other))
+            {
+                atHand = true;
+                break;
+            }
+        }
+        if (atHand && Goap::Planner::Short(then, other, actions) < 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Domain::Builder::RockSackThing(const Entity& entity, const std::string& name, DomainStep& step)
 {
     const NavGraph& nav = mNav;
@@ -12475,6 +12556,20 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
                 }
                 continue;
             }
+        }
+        // (AO, saving them: a switch the way wants that a saw nearer the Mudokon never rests at, and rests the other way, with a lever
+        // of it between the two: wanted the other way, for the saw; it is turned on the way, RescueTask::PocketStep. RuptureFarms'
+        // path 15, Secret A: #15005's way through the electric wall of sw14 at 1437 behind saw 15012 of 1537, which has no rest with
+        // sw14 on; Lever#15009 of 1489 between them turns sw14 through its timer.)
+        if (mSaves && !nav.Input().mIsAe && nav.Condition(acrossEdge, &condSwitch, &condValue) && condSwitch > 1 &&
+            TurnedOnTheWay(nav, world, nav.Nodes()[node].mX, nav.Nodes()[node].mY, entity.mHalf, nav.Nodes()[acrossEdge.mFrom].mX, condSwitch, condValue))
+        {
+            const Goap::Fact other{Key::Switch(condSwitch), condValue ? 0 : 1};
+            if (std::find(pre.begin(), pre.end(), other) == pre.end())
+            {
+                pre.push_back(other);
+            }
+            continue;
         }
         if (nav.Condition(nav.Edges()[idx], &condSwitch, &condValue) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(condSwitch), condValue}) == pre.end())
         {

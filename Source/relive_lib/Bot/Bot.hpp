@@ -379,6 +379,8 @@ public:
     {
         // (AO) its plan leaves another save goal that has a plan now with none (Domain::StrandsSaves)
         bool mStrandsSaves = false;
+        // (AO) its plan goes one way away from a save that is one step from here now (Domain::LeavesAtHand)
+        bool mLeavesAtHand = false;
         bool mWastesRing = false;
         bool mGainsShrykull = false;
         bool mLetsOut = false;
@@ -1564,6 +1566,12 @@ private:
     bool mTaskOptional = false;
     // Deaths while at each action
     std::map<std::string, s32> mActionDeaths;
+    // AO, saving them: the rescues and kills given up for killing Abe three times, by path (level * 1000 + path), and the ones
+    // tried again on a later visit (DeathGiveUpsAgain)
+    std::map<s32, std::set<std::string>> mDeathGiveUps;
+    std::set<std::string> mDeathRetried;
+    // The ones given up in path key for killing Abe that are tried once more on coming back into it from another path, marked tried
+    static std::vector<std::string> DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key);
     // AO, saving them: deaths by take-over (TakeOverKey), per path (level * 1000 + path), and the one the task is
     std::map<std::pair<s32, u64>, s32> mTakeOverDeaths;
     u64 mTaskTakeOver = 0;
@@ -1819,8 +1827,15 @@ private:
     // path) and the step's name, past the rewinds (MakeReflex)
     std::map<std::pair<s32, std::string>, s32> mFleeTurns;
     bool mStockGoal = false;
-    // Another way from where the edge starts to where it leads, by neither it nor what a switch has shut
-    bool OtherWayThan(s32 edge) const;
+    // Another way from where the edge starts to where it leads, by neither it nor what a switch has shut (theirs: by the
+    // ways a Mudokon following him takes only, walks, falls and lifts)
+    bool OtherWayThan(s32 edge, bool theirs = false) const;
+    // Whether deaths on the edge may rule it out: there is another way for him, and (AO, saving them, with one following him)
+    // for the ones he leads too where the edge is one of theirs
+    bool DeathsMayBan(s32 edge) const;
+    // DeathsMayBan by what it asks: led, one follows him; theirs, the edge is a walk, fall or lift; hisOther, theirOther: another
+    // way for him, and by their ways only
+    static bool DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther);
     // Whether the run may take an exit to that path now
     bool ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip);
     // Whether the errand to path errand is still open from this path: a feature of it leads there. saves (AE, saving them): and a feature

@@ -3253,6 +3253,18 @@ struct BotTestAccess
         *blockedAfter = bot.mKnow->mMineBlocked.count(edge) != 0;
         return forgiven;
     }
+    static bool OtherWayThan(const ::Bot::Bot& bot, s32 edge, bool theirs)
+    {
+        return bot.OtherWayThan(edge, theirs);
+    }
+    static std::vector<std::string> DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key)
+    {
+        return ::Bot::Bot::DeathGiveUpsAgain(giveUps, retried, key);
+    }
+    static bool DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
+    {
+        return ::Bot::Bot::DeathsMayBanBy(ae, saves, led, theirs, hisOther, theirOther);
+    }
     static bool Banned(const ::Bot::Bot& bot, s32 edge)
     {
         return bot.mKnow && bot.mKnow->mBannedEdges.count(edge) != 0;
