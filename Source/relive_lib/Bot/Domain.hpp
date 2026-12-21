@@ -296,6 +296,8 @@ struct Domain final
     // opens it. Its beat if the map gives one; one the map has stand and listen, where it stands; else it walks its screen's floor.
     // The edge given is a portal crossing.
     static std::vector<u32> PortalScarers(const NavGraph& nav, const World& world, const NavEdge& e);
+    // AO: a Mudokon of their floor between where two Sligs are (not their beats, as AoPairShotCrossesMud)
+    static bool AoMudBetween(const World& world, const Entity& a, const Entity& b);
     // (AO) A Mudokon on the floor of a pair of Sligs, within the span their beats walk: the one not taken over shoots the
     // one that is, and its shot takes the nearest Mudokon in the way, ducked or not (AO Bullet::ShootObject)
     static bool AoPairShotCrossesMud(const World& world, const Entity& a, const Entity& b);
@@ -356,6 +358,13 @@ struct Domain final
     static constexpr s32 kShrykullGatherCost = 10;
     // What fetching a ring from the next path costs (eRingFetch)
     static constexpr s32 kRingFetchCost = 1500;
+    // What fetching grenades costs for each path away the boom machine is (eGrenadeFetch): a long errand, only for what nothing
+    // in the path does
+    static constexpr s32 kGrenadeFetchCost = 2500;
+    // AO: the cell a grenade errand out by the way out at `own` (on camera ownCamera) comes back in at: one of `exits` (cell, camera)
+    // on one of `cameras` (the ones the way back comes in on, World::mGrenadeBackCameras), his own if it is there; with none known,
+    // his own; -1: none
+    static s32 GrenadeLanding(s32 own, s32 ownCamera, const std::vector<std::pair<s32, s32>>& exits, const std::set<s32>& cameras);
     // What an action's failures are counted under: its name less the cell it is done from, which in AO follows Abe
     // (MudokonThing's spots), so the same chant has a name for each cell he came from
     static std::string FailKey(const std::string& name)
@@ -448,6 +457,8 @@ struct Domain final
         bool mHidden = false;
         // AO: thrown from the screen before the Slig's, over the gap between them, and in after it (GrenadeTargets)
         bool mOffScreen = false;
+        // AO: at one awake that walks its floor, from a shadow on a ledge over that floor on its screen (GrenadeTargets)
+        bool mFromLedge = false;
     };
     struct GrenadeTarget final
     {
@@ -547,6 +558,9 @@ struct Domain final
     // for a second grenade (8979 from RuptureFarms' path 15's Secret A, plan.py): the plain rescue there was planned over
     // that trip and died twice, the sleeper over the portal woken by the chant
     static constexpr s32 kPlainRescueSurcharge = 30000;
+    // (AO) How far past a blast's reach (InBlast) the cell a Mudokon led aside rests in has to be, in a room with no cell out by
+    // BlastAsides' wider margin
+    static constexpr s32 kAsideRestMargin = 8;
     // The run is let go of from this far (px) before a door gone into: it drops to a walk at the end of the step it is in,
     // up to 50 px on and 9 px of slide, so he is walking on to the door, not past the floor's end 42 px beyond it (RuptureFarms'
     // path 15: held to 4686 he ran off at 4642 and died)
@@ -595,6 +609,10 @@ struct Domain final
     // overEdge (AO): a walk over a screen's edge onto a screen where such a Slig faces where he comes in from its height,
     // no wall between, counts too (the Slig of that screen not seen from the one before)
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr, bool overEdge = false);
+    // AO: a hoist up from another screen onto a floor, out of a shadow, where a Slig awake the map has on that floor faces where he
+    // comes up: an AO Slig is put back where and as the map has it as he comes onto its screen, so it faces him every time, and
+    // shoots him as he stands up (sligs: their ids)
+    static bool HoistsUpBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr);
     // AO: the Slig of the map sligId, awake, is placed on the screen the walk e comes in onto, facing the edge it comes in by. An AO
     // Slig is put back where and as the map has it as he comes onto its screen (Slig::ShouldStillBeAlive), so it faces him each time
     // he comes in that way, whichever way it was last seen to look.

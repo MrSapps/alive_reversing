@@ -203,6 +203,165 @@ bool LevelGraph::LeadsToNew(s32 from, s32 avoid, const std::function<bool(s32 pa
     return false;
 }
 
+std::vector<s32> LevelGraph::Next(s32 at) const
+{
+    std::vector<s32> next;
+    for (const PathSummary& p : mPaths)
+    {
+        for (const auto& exit : p.mPath == at ? p.mExits : std::vector<std::pair<s32, s32>>())
+        {
+            if (exit.first == mLevel && exit.second != at && std::find(next.begin(), next.end(), exit.second) == next.end())
+            {
+                next.push_back(exit.second);
+            }
+        }
+    }
+    return next;
+}
+
+s32 LevelGraph::GrenadeHops(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass) const
+{
+    std::set<s32> done{from};
+    std::vector<s32> layer{via};
+    for (s32 hops = 1; !layer.empty(); hops++)
+    {
+        std::vector<s32> next;
+        for (const s32 at : layer)
+        {
+            if (!done.insert(at).second || skip.count(at) != 0)
+            {
+                continue;
+            }
+            const PathSummary* p = Summary(at);
+            if (p && pass.count(at) == 0 && p->mBoomMachines > 0)
+            {
+                return hops;
+            }
+            for (const s32 n : Next(at))
+            {
+                next.push_back(n);
+            }
+        }
+        layer = next;
+    }
+    return -1;
+}
+
+s32 LevelGraph::NearestGrenades(s32 from, const std::set<s32>& skip, const std::set<s32>& pass) const
+{
+    s32 best = -1;
+    s32 bestHops = 0;
+    for (const s32 via : Next(from))
+    {
+        const s32 hops = GrenadeHops(from, via, skip, pass);
+        if (hops < 0 || (best >= 0 && hops >= bestHops))
+        {
+            continue;
+        }
+        const s32 found = GrenadesVia(from, via, skip, pass);
+        if (found >= 0)
+        {
+            best = found;
+            bestHops = hops;
+        }
+    }
+    return best;
+}
+
+s32 LevelGraph::GrenadesVia(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass) const
+{
+    // (layer by layer out of via, never back through from)
+    std::set<s32> done{from};
+    std::vector<s32> layer{via};
+    while (!layer.empty())
+    {
+        std::vector<s32> next;
+        for (const s32 at : layer)
+        {
+            if (!done.insert(at).second || skip.count(at) != 0)
+            {
+                continue;
+            }
+            const PathSummary* p = Summary(at);
+            if (p && pass.count(at) == 0 && p->mBoomMachines > 0)
+            {
+                return at;
+            }
+            for (const s32 n : Next(at))
+            {
+                next.push_back(n);
+            }
+        }
+        layer = next;
+    }
+    return -1;
+}
+
+std::set<s32> LevelGraph::WithMudokons() const
+{
+    std::set<s32> out;
+    for (const PathSummary& p : mPaths)
+    {
+        if (p.mMudokons > 0)
+        {
+            out.insert(p.mPath);
+        }
+    }
+    return out;
+}
+
+std::set<s32> LevelGraph::GrenadeBackCameras(s32 from, s32 via, const std::set<s32>& skip) const
+{
+    // (the way back from the machine, NextHop by NextHop, to the path that leads into from)
+    s32 at = GrenadesVia(from, via, skip);
+    for (s32 k = 0; at >= 0 && k < 64; k++)
+    {
+        const s32 n = NextHop(at, from);
+        if (n == from)
+        {
+            const PathSummary* p = Summary(at);
+            const auto cams = p ? p->mEntryCameras.find(from) : std::map<s32, std::set<s32>>::const_iterator{};
+            return p && cams != p->mEntryCameras.end() ? cams->second : std::set<s32>{};
+        }
+        at = n;
+    }
+    return {};
+}
+
+s32 LevelGraph::NextHop(s32 from, s32 to) const
+{
+    // (backwards from `to`, layer by layer: the first path next to `from` reached)
+    std::map<s32, s32> dist{{to, 0}};
+    std::vector<s32> layer{to};
+    while (!layer.empty())
+    {
+        std::vector<s32> next;
+        for (const s32 at : layer)
+        {
+            for (const PathSummary& p : mPaths)
+            {
+                const std::vector<s32> out = Next(p.mPath);
+                if (std::find(out.begin(), out.end(), at) != out.end() && dist.count(p.mPath) == 0)
+                {
+                    dist[p.mPath] = dist[at] + 1;
+                    next.push_back(p.mPath);
+                }
+            }
+        }
+        layer = next;
+    }
+    s32 best = -1;
+    for (const s32 n : dist.count(from) != 0 && from != to ? Next(from) : std::vector<s32>())
+    {
+        const auto d = dist.find(n);
+        if (d != dist.end() && (best < 0 || d->second < dist[best]))
+        {
+            best = n;
+        }
+    }
+    return best;
+}
+
 s32 LevelGraph::Distance(s32 path) const
 {
     const auto it = mDistance.find(path);

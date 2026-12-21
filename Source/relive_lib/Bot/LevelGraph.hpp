@@ -31,12 +31,16 @@ struct PathSummary final
     // AO: its mines, and its sacks that give rocks (Bot::RockReserve)
     s32 mMines = 0;
     s32 mRockSacks = 0;
+    // AO: its boom machines (they give grenades, whatever the level's throwable: GrenadeHops)
+    s32 mBoomMachines = 0;
     // AO: its Mudokons that give the ring's power (RingMud, mInputs[0] 1)
     s32 mRingGivers = 0;
     // AO: the screens (x / width + 1000 * (y / height)) its ring givers stand on, and the screens of its ways out into each
     // path: a ring fetched from here is had by the way in where one of them is the other (RingByTheWayIn)
     std::set<s32> mRingGiverScreens;
     std::map<s32, std::set<s32>> mExitScreens;
+    // The cameras of each path its ways out lead into that they come in on there (the transition's camera)
+    std::map<s32, std::set<s32>> mEntryCameras;
     // Whether coming in from path from, a ring giver stands on the screen he comes in on: the ring and the way back are
     // known before he sets out (Bot's ring fetches)
     bool RingByTheWayIn(s32 from) const
@@ -97,10 +101,27 @@ public:
     // Whether a path that `seen` does not hold can be got to from `from` through the level's paths, not by way
     // of `avoid`
     bool LeadsToNew(s32 from, s32 avoid, const std::function<bool(s32 path)>& seen) const;
+    // AO: how many paths away the nearest path with a boom machine is from `from` by way of `via` (a path `from` leads straight
+    // into) first, never back through `from` nor into one of `skip`: 1 for `via` itself, -1 for none (Bot's grenade errands)
+    // (pass: paths gone through whose machines don't count)
+    s32 GrenadeHops(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    // AO: the nearest path with a boom machine other than `from` and those of `skip`, or -1
+    s32 NearestGrenades(s32 from, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    // The path `from` leads straight into on the fewest paths to `to`, or -1 (`to` itself when next door)
+    s32 NextHop(s32 from, s32 to) const;
+    // AO: the path with a boom machine found first out of `from` by way of `via` (as GrenadeHops), or -1
+    s32 GrenadesVia(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    // The paths whose map has Mudokons
+    std::set<s32> WithMudokons() const;
+    // AO: the cameras of `from` he comes back in on from a grenade errand out by way of `via`: those the path the way back from
+    // its boom machine comes in by lead to (empty: not known)
+    std::set<s32> GrenadeBackCameras(s32 from, s32 via, const std::set<s32>& skip = {}) const;
 
 private:
     // Whether the level's own exits lead from path `from` to path `to`
     bool Leads(s32 from, s32 to) const;
+    // The paths of the level `at` leads straight into
+    std::vector<s32> Next(s32 at) const;
     void Measure();
     // The paths with a door on the way on that wants the switch
     std::set<s32> Wanters(s32 sw) const;

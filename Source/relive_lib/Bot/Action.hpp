@@ -192,6 +192,8 @@ enum class StepKind : u8
                      // (Domain's RingMuds; the rest is Bot's ring errand)
     eMudAside,       // AO, saving them: Mudokon mEntity told to follow, led to the cell mEdge out of the reach of a blast planned by
                      // it, and told to wait (Domain's BlastAsides, MudAsideTask)
+    eGrenadeFetch,   // AO: out by exit mEdge into path mOther, on through the level to a boom machine, and back in with grenades
+                     // (Domain's GrenadeFetches; the rest is Bot's grenade errand)
 };
 
 // How an action is done, where its StepKind is not enough: a bit each (ActionId::mVia)

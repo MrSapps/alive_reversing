@@ -1731,6 +1731,49 @@ s32 Domain::SligBeat(const NavGraph& nav, const World& world, s32 node)
     return -1;
 }
 
+// AO, saving them: the Sligs awake on floor `line` whose beats on their own screen go over a cell of x1..x2 of it (not `skip`) that is
+// out of the shadows, other than a pair of them on that floor and screen. A run along such a beat, or a stand there to throw from, is in its sight with no time to wait for its back.
+static std::vector<u32> BeatSligsOver(const NavGraph& nav, const World& world, const Domain& d, s32 line, bool half, s32 x1, s32 x2, s32 skip)
+{
+    std::vector<u32> out;
+    const std::vector<NavNode>& nodes = nav.Nodes();
+    for (const Entity& slig : world.mEntities)
+    {
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != half || slig.mBeatMax <= slig.mBeatMin ||
+            world.mFleechKilled.count(slig.mId) != 0 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+        {
+            continue;
+        }
+        const s32 at = Domain::SligNode(nav, slig);
+        if (at < 0 || nodes[at].mLine != line)
+        {
+            continue;
+        }
+        const s32 cam = nav.CameraOf(nodes[at].mX, nodes[at].mY - 5);
+        // (not one of a pair awake on one floor of one screen: that stretch is walked dearly with them alive, as the Cross builder's
+        // pair rule has it, their take-overs being from past it. RuptureFarms' return path 9: the pair of 315..565,796 by the way out,
+        // the running jump from 290 up to 515,698; with them dead first the plan opened the lock with one of them, not with the other
+        // that sets the Slog on Slig#3002, and the two Mudokons were lost on every seed.)
+        bool pair = false;
+        for (const Entity& o : world.mEntities)
+        {
+            const s32 oAt = &o != &slig && o.mKind == EntityKind::eSlig && !o.mGone && o.mSwitch <= 1 && o.mState != 1 && o.mHalf == half ? Domain::SligNode(nav, o) : -1;
+            pair = pair || (oAt >= 0 && nodes[oAt].mLine == line && nav.CameraOf(nodes[oAt].mX, nodes[oAt].mY - 5) == cam);
+        }
+        for (std::size_t n = 0; n < nodes.size() && !pair; n++)
+        {
+            const NavNode& c = nodes[n];
+            if (static_cast<s32>(n) != skip && c.mLine == line && c.mHalf == half && c.mX >= std::max(x1, slig.mBeatMin) && c.mX <= std::min(x2, slig.mBeatMax) &&
+                !c.mHidden && !c.mHiddenStill && nav.CameraOf(c.mX, c.mY - 5) == cam)
+            {
+                out.push_back(slig.mId);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<s32> Domain::SligWay(const NavGraph& nav, s32 from, const std::function<bool(s32)>& goal, std::vector<Goap::Fact>* gates, const World* world)
 {
     const std::vector<NavNode>& nodes = nav.Nodes();
@@ -6078,37 +6121,86 @@ void Domain::Builder::BlastAsides(const std::vector<const Entity*>& bombs, std::
             continue;
         }
         // Where he leads it: the nearest cell of its floor, in its region, out of the reach of every bomb of the path by a margin
-        // (it stops behind him, a cell or two nearer to where it came from)
+        // (it stops behind him, a cell or two nearer to where it came from). Else, in a room too small for that, the cell whose
+        // rest cell (a cell behind him on its side) is furthest out of the reach, if that is out by a little (the Rupture Farms
+        // return's path 16, #10005 led from by Mine#10011 to the wall cell 3362: it stopped at 3387, 126 off the mine, and the
+        // blast took none of the room's three). Never over a bomb, which its step sets off.
         const s32 cell = NavGraph::GridStep(mud.mHalf);
+        const s32 scale = mud.mHalf ? 2 : 1;
         s32 stage = -1;
+        s32 tight = -1;
+        s32 tightOff = 0;
         for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
         {
             const NavNode& c = nav.Nodes()[n];
-            if (c.mLine != nav.Nodes()[at].mLine || mD.mRegions[n] != mD.mRegions[at] || c.mHazard || c.mRide || c.mTrapDoor >= 0 || nav.AtScreenEdge(n))
+            if (c.mLine != nav.Nodes()[at].mLine || mD.mRegions[n] != mD.mRegions[at] || c.mHazard || c.mRide || c.mTrapDoor >= 0 || nav.AtScreenEdge(n) || c.mX == mx)
             {
                 continue;
             }
+            const s32 restX = c.mX + (mx > c.mX ? cell : -cell);
             bool clear = true;
+            bool over = false;
+            s32 restOff = 1 << 30;
             for (const Entity& b : mWorld.mEntities)
             {
-                const bool bomb = (b.mKind == EntityKind::eMine || b.mKind == EntityKind::eUxb) && !b.mGone && mWorld.Switch(b.mSwitch) == 0;
-                clear = clear && !(bomb && b.mHalf == mud.mHalf && InBlast(b.CentreX(), b.mY2, c.mX, c.mY, mud.mHalf, 3 * cell * (mud.mHalf ? 2 : 1)));
+                const bool bomb = (b.mKind == EntityKind::eMine || b.mKind == EntityKind::eUxb) && !b.mGone && mWorld.Switch(b.mSwitch) == 0 && b.mHalf == mud.mHalf &&
+                                  std::abs(b.mY2 - c.mY) * scale <= 53;
+                if (!bomb)
+                {
+                    continue;
+                }
+                clear = clear && !InBlast(b.CentreX(), b.mY2, c.mX, c.mY, mud.mHalf, 3 * cell * scale);
+                over = over || (b.CentreX() > std::min(mx, c.mX) && b.CentreX() < std::max(mx, c.mX));
+                restOff = std::min(restOff, std::abs(b.CentreX() - restX) * scale);
+            }
+            if (over)
+            {
+                continue;
             }
             if (clear && (stage < 0 || std::abs(c.mX - mx) < std::abs(nav.Nodes()[stage].mX - mx)))
             {
                 stage = n;
             }
+            if (restOff > 116 + kAsideRestMargin && restOff > tightOff)
+            {
+                tight = n;
+                tightOff = restOff;
+            }
         }
+        stage = stage >= 0 ? stage : tight;
         if (stage < 0)
         {
             continue;
+        }
+        // (AO: a word to a Slig asleep on its screen wakes it (Slig::Brain_Sleeping), and it shoots along its floor: dead first,
+        // and no plain lead. The Rupture Farms return's path 16, #10005 by Slig#10002 and Slig#10016 asleep: the hello woke
+        // one, Abe and #10005 shot inside 60 frames.)
+        std::vector<Goap::Fact> needs{regionFact(at), {Key::Mud(mud.mId), 0}, {Key::Aside(mud.mId), 0}};
+        for (const Entity& slig : mWorld.mEntities)
+        {
+            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState != 1 || slig.mSwitch > 1 || slig.mHalf != mud.mHalf || mD.mStart.Has({Key::Mud(slig.mId), 2}))
+            {
+                continue;
+            }
+            bool near = false;
+            for (const s32 n : {at, stage})
+            {
+                const NavNode& c = nav.Nodes()[n];
+                near = near || (std::abs(sy - c.mY) <= 30 && nav.CameraOf(c.mX, c.mY - 5) == nav.CameraOf(sx, sy - 5));
+            }
+            if (near)
+            {
+                needs.push_back({Key::Mud(slig.mId), 2});
+            }
         }
         DomainStep step;
         step.mKind = StepKind::eMudAside;
         step.mEntity = mud.mId;
         step.mEdge = stage;
         add("Lead Mudokon#" + std::to_string(mud.mId) + " out of the blast to " + std::to_string(nav.Nodes()[stage].mX) + "," + std::to_string(nav.Nodes()[stage].mY) + " and have it wait",
-            {regionFact(at), {Key::Mud(mud.mId), 0}, {Key::Aside(mud.mId), 0}}, {{Key::Aside(mud.mId), 1}, regionFact(stage)}, 300, step);
+            needs, {{Key::Aside(mud.mId), 1}, regionFact(stage)}, 300, step);
     }
 }
 
@@ -8614,6 +8706,27 @@ void Domain::Builder::Crossings()
                 }
             }
         }
+        // (AO, saving them: a running jump whose run-up or flight goes over the beat of a Slig awake on its floor and screen, out of the
+        // shadows: with that Slig dead, as the way onto that floor from the other side has it. RuptureFarms' return path 7: "Cross runjump
+        // 3312,1275->4336,1274" over the mines, run along the beat of Slig#6008 with nothing in its needs, shot at 3575 three times on
+        // every seed and given up; the grenade at it from the screen before was in the domain all along.)
+        if (!nav.Input().mIsAe && mSaves && e.mKind == EdgeKind::eRunJump)
+        {
+            const NavNode& from = nav.Nodes()[e.mFrom];
+            const NavNode& to = nav.Nodes()[e.mTo];
+            const s32 lo = std::min({from.mX, e.mX, to.mX});
+            const s32 hi = std::max({from.mX, e.mX, to.mX});
+            for (const u32 id : BeatSligsOver(nav, world, d, from.mLine, from.mHalf, lo, hi, e.mFrom))
+            {
+                for (std::vector<Goap::Fact>* facts : {&pre, &other})
+                {
+                    if ((facts == &pre || both) && std::find(facts->begin(), facts->end(), Goap::Fact{Key::kInvisNow, 1}) == facts->end() && std::find(facts->begin(), facts->end(), Goap::Fact{Key::Mud(id), 2}) == facts->end())
+                    {
+                        facts->push_back({Key::Mud(id), 2});
+                    }
+                }
+            }
+        }
         DomainStep step;
         step.mKind = StepKind::eCross;
         step.mEdge = static_cast<s32>(i);
@@ -8720,6 +8833,21 @@ void Domain::Builder::Crossings()
                     if (id != 0 && std::find(facingGuards.begin(), facingGuards.end(), Goap::Fact{Key::Mud(id), 2}) == facingGuards.end())
                     {
                         facingGuards.push_back({Key::Mud(id), 2});
+                    }
+                }
+            }
+        }
+        // (AO: up a hoist from another screen in front of one the map has face it, HoistsUpBySlig: with it dead, as it faces him
+        // every time he comes in)
+        {
+            std::vector<u32> upFacing;
+            if (!nav.Input().mIsAe && HoistsUpBySlig(nav, world, e, &upFacing))
+            {
+                for (u32 id : upFacing)
+                {
+                    if (!d.mStart.Has({Key::Mud(id), 2}) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(id), 2}) == landGuards.end())
+                    {
+                        landGuards.push_back({Key::Mud(id), 2});
                     }
                 }
             }
@@ -11534,6 +11662,20 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
             pre.push_back({Key::Switch(open.first), open.second});
         }
         BlastAsides({&entity}, pre);
+        // (AO, saving them: thrown from a cell of the beat of a Slig awake on that floor and screen, out of the shadows: with that Slig
+        // dead. RuptureFarms' return path 7: "Blow up Mine#6005 from 3512,1275" on the beat of Slig#6008 needed only the region and was
+        // planned before the grenade at it; shot at 3550 three times on every seed and given up.)
+        if (!nav.Input().mIsAe && mSaves)
+        {
+            const NavNode& at = nav.Nodes()[spot.mNode];
+            for (const u32 id : BeatSligsOver(nav, world, d, at.mLine, at.mHalf, at.mX, at.mX, -1))
+            {
+                if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
+                {
+                    pre.push_back({Key::Mud(id), 2});
+                }
+            }
+        }
         std::vector<std::vector<Goap::Fact>>& kept = from[{d.mRegions[spot.mNode], drill ? drill->mId : 0}];
         // (AO only: AE's plans past rows of mines are the ones its runs are made with, and with the others had too its
         // Barracks' path 15 went another way, to die at SligLock#2012)
@@ -15647,6 +15789,48 @@ bool Domain::FacesEdgeAsPlaced(const NavGraph& nav, const World& world, const Na
     return false;
 }
 
+bool Domain::HoistsUpBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs)
+{
+    // (the Rupture Farms return's path 16: up from the boom machine's floor of 1174 at 3562 onto the floor of 795 with Slig#9010
+    // at 3462 facing it, shot as he stood up, 18 times over)
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (nav.Input().mIsAe || e.mKind != EdgeKind::eHoistUp || to.mHidden || to.mHiddenStill)
+    {
+        return false;
+    }
+    const s32 scale = to.mHalf ? 2 : 1;
+    const s32 toCam = nav.CameraOf(to.mX, to.mY - 5);
+    const bool across = nav.CameraOf(nav.Nodes()[e.mFrom].mX, nav.Nodes()[e.mFrom].mY - 5) != toCam;
+    std::vector<SligAt> all;
+    for (const Entity& ent : across ? world.mEntities : NoneOf<Entity>())
+    {
+        if (ent.mKind == EntityKind::eSlig && !ent.mGone && !ent.mLive && ent.mSwitch <= 1 && ent.mState != 1 && world.mFleechKilled.count(ent.mId) == 0)
+        {
+            SligAt at;
+            at.mX = ent.CentreX();
+            at.mY = ent.mY2;
+            at.mHalf = ent.mHalf;
+            at.mFacingLeft = ent.mOp == 1;
+            at.mId = ent.mId;
+            all.push_back(at);
+        }
+    }
+    bool any = false;
+    for (const SligAt& slig : all)
+    {
+        if (!slig.mPossessed && !slig.mAsleep && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) * scale <= 30 && std::abs(slig.mX - to.mX) * scale <= 400 && slig.mX != to.mX &&
+            slig.mFacingLeft == (to.mX < slig.mX) && nav.CameraOf(slig.mX, slig.mY - 5) == toCam && !WallBetween(nav, slig.mX, to.mX, to.mY, to.mHalf))
+        {
+            any = true;
+            if (sligs && slig.mId != 0)
+            {
+                sligs->push_back(slig.mId);
+            }
+        }
+    }
+    return any;
+}
+
 bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs, bool overEdge)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
@@ -16523,11 +16707,29 @@ void Domain::Builder::SligBursts()
         // facing is right as the plan is made only: RuptureFarms' path 16, the pair of 7011 and 7012 by #7006, planned so from
         // off their screen in place of the drop of #7011 through the trap door, and #10011 went first: 8 rescued of 10 down to 4.)
         bool guessed = false;
+        // (AO, saving them: one on a ledge whose screen's other Slig, awake, walks the floor under it, off its level: that one
+        // can't shoot it up there, but shoots it when it comes down onto that floor, and Abe as he chants from it. Taken over
+        // with that one dead first, not refused as one of a pair. The Rupture Farms return's path 16, Slig#9018 on the ledge of
+        // 695 over Slig#9010's floor of 797: "When he is gone and the Slig next to you has his back turned, drop down. Now you can
+        // chant to take over the Slig up top. Have him drop down then drop down again until he is on the floor with two other
+        // Sligs". Refused as the second of a pair, nothing had #9018 nor the two asleep two floors down. Only for one that would
+        // be refused, below: a pair is taken over as before.)
+        std::vector<Goap::Fact> offFloorMates;
+        bool onlyOffFloor = true;
         for (const Entity& other : world.mEntities)
         {
             const bool same = other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
                               nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam;
             const bool spared = same && spares(other);
+            const s32 oy = other.mLive ? other.mLiveY : other.mY2;
+            if (same && !spared && !nav.Input().mIsAe && mSaves && oy - sy > 40 && oy - sy <= 200 && other.mState != 1 && !d.mStart.Has({Key::Mud(other.mId), 2}))
+            {
+                offFloorMates.push_back({Key::Mud(other.mId), 2});
+            }
+            else if (same && !spared)
+            {
+                onlyOffFloor = false;
+            }
             alone = alone && !(same && !spared);
             bool seen = false;
             for (const SligAt& at : world.mSligs)
@@ -16609,6 +16811,29 @@ void Domain::Builder::SligBursts()
                     zOthers.push_back(&other);
                 }
             }
+        }
+        // (AO, saving them: nor one with another asleep of its floor and screen and a Mudokon between where they are, AoMudBetween:
+        // the chant wakes the sleeper, and a Slig taken over in its sight draws its fire. The Rupture Farms return's
+        // path 16: Slig#10016 asleep at 3587,1276 taken over and burst from 3562,1174, Slig#10002 asleep at 3412 woke, and #10005 at
+        // 3462 between them was killed four times out of four.)
+        bool crossfire = false;
+        for (const Entity& other : !nav.Input().mIsAe && mSaves ? world.mEntities : NoneOf<Entity>())
+        {
+            crossfire = crossfire || (other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
+                                      !d.mStart.Has({Key::Mud(other.mId), 2}) && nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam &&
+                                      other.mState == 1 && AoMudBetween(world, slig, other));
+        }
+        if (crossfire)
+        {
+            continue;
+        }
+        if (!alone && pair == 0 && !zChain && !offFloorMates.empty() && onlyOffFloor)
+        {
+            alone = true;
+        }
+        else
+        {
+            offFloorMates.clear();
         }
         if (!alone && pair == 0 && !zChain)
         {
@@ -17060,9 +17285,19 @@ void Domain::Builder::SligBursts()
                 any = true;
                 std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}};
                 pre.insert(pre.end(), orbs.begin(), orbs.end());
+                for (const Goap::Fact& f : offFloorMates)
+                {
+                    if (std::find(pre.begin(), pre.end(), f) == pre.end())
+                    {
+                        pre.push_back(f);
+                    }
+                }
                 for (const u32 id : levelSligs)
                 {
-                    pre.push_back({Key::Mud(id), 2});
+                    if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
+                    {
+                        pre.push_back({Key::Mud(id), 2});
+                    }
                 }
                 const auto far = [&node](const Entity& e)
                 {
@@ -17499,6 +17734,13 @@ void Domain::Builder::SligBursts()
                 for (const Entity& other : from >= 0 ? world.mEntities : NoneOf<Entity>())
                 {
                     if (other.mKind != EntityKind::eSlig || other.mId == slig.mId || other.mGone || other.mSwitch > 1 || other.mHalf != slig.mHalf || d.mStart.Has({Key::Mud(other.mId), 2}))
+                    {
+                        continue;
+                    }
+                    // (AO, saving them: not one asleep of its own floor with a Mudokon between them, AoMudBetween: woken by the chant,
+                    // it shoots back, and the gunfire takes it. The Rupture Farms return's path 16: Slig#10002 asleep at 3412,1276 taken over to shoot
+                    // Slig#10016 at 3587, #10005 at 3462 shot four times out of four.)
+                    if (!nav.Input().mIsAe && mSaves && other.mState == 1 && AoMudBetween(world, slig, other))
                     {
                         continue;
                     }
@@ -21248,6 +21490,45 @@ void Domain::Builder::RingMuds()
         add("Fetch the ring from path " + std::to_string(f.mDestPath) + " by the exit at " + std::to_string(at.mX) + "," + std::to_string(at.mY), {regionFact(exit.mNode), {Key::kRing, 0}},
             {{Key::kRing, 1}, regionFact(exit.mNode)}, kRingFetchCost, step);
         rings = true;
+    }
+    // (AO: and grenades fetched with none on him, by an exit into a path from which a boom machine of the level is had, and back in
+    // the same way, World::mGrenadePaths: a path that wants one and has none to be had for it. The Rupture Farms return's path 16,
+    // "toss a grenade down" on Slig#9010 from the ledge of 695: the only boom machine of the path is below that ledge, and the
+    // only way back up from it comes up in front of that Slig. The guide brings them from path 20's.)
+    for (std::size_t x = 0; !nav.Input().mIsAe && world.mRocks == 0 && !world.mRealRocks && !world.CarriesMeat() && x < nav.Exits().size(); x++)
+    {
+        const NavExit& exit = nav.Exits()[x];
+        const NavFeature& f = nav.Input().mFeatures[exit.mFeature];
+        const auto hops = world.mGrenadePaths.find(f.mDestPath);
+        if (exit.mNode < 0 || mD.mRegions[exit.mNode] < 0 || f.mDestPath == nav.Input().mPath || hops == world.mGrenadePaths.end() || hops->second <= 0 ||
+            (f.mDestLevel >= 0 && f.mDestLevel != world.mRingLevel))
+        {
+            continue;
+        }
+        DomainStep step;
+        step.mKind = StepKind::eGrenadeFetch;
+        step.mEdge = static_cast<s32>(x);
+        step.mOther = static_cast<u32>(f.mDestPath);
+        // (back in where the way back comes in, World::mGrenadeBackCameras: at a way out on that camera, not always the one he left by.
+        // The Rupture Farms return's path 16, out by the west exit into path 18 and back from it at 6784,213 in the east, past the
+        // drop of 3512,314: #1003 and #4005 in the west were not to be had after, seed 2)
+        std::vector<std::pair<s32, s32>> ways;
+        for (const NavExit& in : nav.Exits())
+        {
+            if (in.mNode >= 0 && mD.mRegions[static_cast<std::size_t>(in.mNode)] >= 0)
+            {
+                ways.push_back({in.mNode, nav.Input().mFeatures[in.mFeature].mCamera});
+            }
+        }
+        const auto backCams = world.mGrenadeBackCameras.find(f.mDestPath);
+        const s32 back = Domain::GrenadeLanding(exit.mNode, f.mCamera, ways, backCams != world.mGrenadeBackCameras.end() ? backCams->second : std::set<s32>{});
+        if (back < 0)
+        {
+            continue;
+        }
+        const NavNode& at = nav.Nodes()[exit.mNode];
+        add("Fetch grenades from path " + std::to_string(f.mDestPath) + " on by the exit at " + std::to_string(at.mX) + "," + std::to_string(at.mY), {regionFact(exit.mNode), {Key::kRocks, 0}},
+            {{Key::kRocks, 1}, regionFact(back)}, kGrenadeFetchCost * hops->second, step);
     }
     for (const auto& screen : rings || world.mRing ? byCamera : std::map<s32, std::vector<const Entity*>>{})
     {
@@ -25980,6 +26261,23 @@ std::vector<Domain::SleeperMine> Domain::SleeperMines(const World& world)
 }
 
 // Domain.hpp
+s32 Domain::GrenadeLanding(s32 own, s32 ownCamera, const std::vector<std::pair<s32, s32>>& exits, const std::set<s32>& cameras)
+{
+    // (with none known, or his own way out on one of them: his own; else the first other there)
+    if (cameras.empty() || cameras.count(ownCamera) != 0)
+    {
+        return own;
+    }
+    for (const auto& in : exits)
+    {
+        if (cameras.count(in.second) != 0)
+        {
+            return in.first;
+        }
+    }
+    return -1;
+}
+
 bool Domain::GrenadeGetsMud(const NavInput& in, const World& world, const GrenadeTarget& target, const GrenadeShot& shot, bool half)
 {
     // (AirExplosion::DealBlastDamage, its last and widest box, about where the grenade lies on the floor)
@@ -26075,7 +26373,14 @@ s32 Domain::WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half, 
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];
         const bool down = e.mKind == EdgeKind::eFall && to.mY > from.mY && (landX < 0 || std::abs(to.mX - landX) * (half ? 2 : 1) > ThrowArc::kGrenadeKillX);
-        if ((e.mKind != EdgeKind::eWalk && !down) || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
+        // (a walk in: he stops two cells past the edge's cell, the sneak to the one after it carried on a step by the screen's change;
+        // not where the blast gets him there with his back to it, GrenadeSligTask::TurnsFromBlast. The Rupture Farms return's path 7:
+        // thrown at Slig#6008 from 2663,1275 to go off at 3452, in from 3312 he stood at 3362 facing it, 88 off, and the blast killed
+        // him with the Slig, six times.)
+        const s32 cell = NavGraph::GridStep(half);
+        const s32 stand = to.mX + (landX >= to.mX ? 2 : -2) * cell;
+        const bool walk = e.mKind == EdgeKind::eWalk && (landX < 0 || std::abs(stand - landX) * (half ? 2 : 1) > ThrowArc::kGrenadeKillX);
+        if ((!walk && !down) || nav.CameraOf(to.mX, to.mY - 5) != sligCam || nav.CameraOf(from.mX, from.mY - 5) != cam || from.mHalf != at.mHalf ||
             std::abs(from.mY - at.mY) > 5 || std::abs(from.mX - at.mX) > 2 * NavGraph::GridStep(half))
         {
             continue;
@@ -26330,6 +26635,12 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             // at 1589,1174 over the portal of 1591,1280, "Drop down and sneak 1 step to the right, crouch, arm the grenade, and throw it
             // to the right after the 4th beep". Chanted at from there instead, it woke and shot him, measured.)
             const bool levelAcross = asleepAo && std::abs(line.mY1 - target.mFloorY) <= 10 && WokenByPortal(in, world, slig);
+            // (AO: or, at one awake that walks its floor, from a ledge over that floor on its own screen, from a shadow on the ledge,
+            // where it does not see him: dropped on it as it walks by under. The Rupture Farms return's path 16, Slig#9010 walking
+            // 3351..3549,797 under the ledge of 695 with the shadows of 3537..3587: "sneak into them and wait. Wait for the Slig
+            // below you to walk to the left then toss a grenade down". Its only other way, taken over, wanted Slig#9018 on that
+            // ledge dead first, and nothing had it.)
+            const bool ledgeOver = offScreen && line.mY1 < target.mFloorY - 40 && target.mFloorY - line.mY1 <= 200 && (line.mY1 - 5) / in.mCamH == (target.mFloorY - 5) / in.mCamH;
             if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above && !levelAcross))
             {
                 continue;
@@ -26354,7 +26665,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 // on over the gap (Bot's "past the screen's edge", 256..624). The Rupture Farms return's path 15: at Slig#4008 from
                 // 6384,214, walked to from 6434 he came out at 5735 on the Slig's own screen, to and fro until it shot him.)
                 const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 256;
-                if (offScreen && !above && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
+                const bool fromLedge = ledgeOver && x / in.mCamW == sligCam && hidden(x, line.mY1, slig.mHalf);
+                if (offScreen && !above && !fromLedge && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
                 {
                     continue;
                 }
@@ -26390,7 +26702,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     shot.mY = line.mY1;
                     shot.mFaceLeft = way % 2 == 1;
                     shot.mKind = way / 2 == 0 ? ThrowSpot::eLob : way / 2 == 1 ? ThrowSpot::eUp : way / 2 == 2 ? ThrowSpot::eForward : way / 2 == 3 ? ThrowSpot::eDown : ThrowSpot::eCrouched;
-                    if (offScreen && !above && shot.mFaceLeft != fromRight)
+                    if (offScreen && !above && !fromLedge && shot.mFaceLeft != fromRight)
                     {
                         continue;
                     }
@@ -26426,9 +26738,12 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     shot.mLandX = ends[1];
                     // (from a screen above, a floor or more over it: its blast is far under him)
                     // (AO, crouched: nor off the end of a ledge over the Slig's floor by more than the blast reaches up)
-                    const bool overBlast = shot.mKind == ThrowSpot::eCrouched && (target.mFloorY - line.mY1) * (slig.mHalf ? 2 : 1) > ThrowArc::kGrenadeKillUp;
+                    // (nor from a ledge over its floor by more than that: the blast is under him)
+                    const bool overBlast = (shot.mKind == ThrowSpot::eCrouched || fromLedge) && (target.mFloorY - line.mY1) * (slig.mHalf ? 2 : 1) > ThrowArc::kGrenadeKillUp;
+                    // (from a ledge over its floor: where it walks, on its beat)
+                    const bool onBeat = slig.mBeatMax > slig.mBeatMin ? shot.mLandX >= slig.mBeatMin - 15 && shot.mLandX <= slig.mBeatMax + 15 : std::abs(shot.mLandX - slig.CentreX()) <= kGrenadeSure - 15;
                     if (!good || (!above && !overBlast && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX) ||
-                        ((offScreen || above) && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15))
+                        ((offScreen || above) && !fromLedge && std::abs(shot.mLandX - slig.CentreX()) > kGrenadeSure - 15) || (fromLedge && !onBeat))
                     {
                         continue;
                     }
@@ -26436,7 +26751,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     // (one asleep is there while he is up there over it, its beat on his screen too (Slig::ShouldStillBeAlive): it is
                     // got where it lies, and he stays where he is. Measured on Rupture Farms' path 20: Slig#3003 asleep on its floor
                     // of 715 the whole time he stood on the lift's top.)
-                    shot.mOffScreen = offScreen || (above && !asleepAo);
+                    shot.mOffScreen = (offScreen && !fromLedge) || (above && !asleepAo);
+                    shot.mFromLedge = fromLedge;
                     // (and only from where there is a way in after it, as GrenadeSligTask has it (WayOntoScreen): none, it is wasted. The
                     // Rupture Farms return's path 15: thrown for the spawner's Slig of 5710,1175 from 5412,690, no way down from there.)
                     if (nav && shot.mOffScreen)
@@ -27241,6 +27557,24 @@ bool Domain::StopperKeepsOff(const World& world, s32 sligX, s32 x, s32 y, bool h
             return true;
         }
         if ((s[3] == 1 || s[3] == 2) && sligX < s[0] && x >= s[0] + 25)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::AoMudBetween(const World& world, const Entity& a, const Entity& b)
+{
+    const s32 ax = a.mLive ? a.mLiveX : a.CentreX();
+    const s32 bx = b.mLive ? b.mLiveX : b.CentreX();
+    const s32 ay = a.mLive ? a.mLiveY : a.mY2;
+    const s32 by = b.mLive ? b.mLiveY : b.mY2;
+    for (const Entity& mud : world.mEntities)
+    {
+        const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
+        const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
+        if (mud.mKind == EntityKind::eMudokon && !mud.mGone && mud.mHalf == a.mHalf && std::abs(my - ay) <= 45 && std::abs(my - by) <= 45 && mx > std::min(ax, bx) && mx < std::max(ax, bx))
         {
             return true;
         }

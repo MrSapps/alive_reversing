@@ -3330,10 +3330,13 @@ static void MarkGrenadeTargets(NavInput& in, const World& world)
         // (AO: nor one thrown at from off its screen, Domain::GrenadeShot::mOffScreen: he goes onto its floor for the boom
         // machine there, and the way out it stands on waits on it dead. The Rupture Farms return's path 4, the Slig on the
         // door of 4636 with the machine of 4400 by the way in.)
+        // (nor one thrown at only from off its screen or from a shadow on a ledge over its floor, mFromLedge: its floor is gone by as
+        // it was with no throw at all. Shut, the Rupture Farms return's path 16 had no way back up from the boom machine of
+        // 3638,1174 onto the floor of Slig#9010 and the ledge over it, and so no grenade for it.)
         bool offScreen = !target.mShots.empty();
         for (const Domain::GrenadeShot& shot : target.mShots)
         {
-            offScreen = offScreen && shot.mOffScreen;
+            offScreen = offScreen && (shot.mOffScreen || shot.mFromLedge);
         }
         if (offScreen)
         {
@@ -5110,6 +5113,10 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
             if (f.mDestPath >= 0 && in.mCamW > 0 && in.mCamH > 0)
             {
                 summary.mExitScreens[f.mDestPath].insert((f.mX1 + f.mX2) / 2 / in.mCamW + 1000 * ((f.mY2 - 5) / in.mCamH));
+                if (f.mDestCamera >= 0 && (f.mDestLevel < 0 || f.mDestLevel == static_cast<s32>(map.mCurrentLevel)))
+                {
+                    summary.mEntryCameras[f.mDestPath].insert(f.mDestCamera);
+                }
             }
         }
         World things;
@@ -5147,6 +5154,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
                 summary.mSick += tlv->mTlvType == ReliveTypes::eMudokon && static_cast<const relive::Path_Mudokon&>(*tlv).mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick ? 1 : 0;
                 // (AO's boom machines are rock sacks to the bot: by the TLV)
                 summary.mRockSacks += tlv->mTlvType == ReliveTypes::eRockSack ? 1 : 0;
+                summary.mBoomMachines += tlv->mTlvType == ReliveTypes::eBoomMachine && GetGameType() != GameType::eAe ? 1 : 0;
                 // (a tasks door sets its own switch once all its hubs are on)
                 if (tlv->mTlvType == ReliveTypes::eDoor && GetGameType() == GameType::eAe)
                 {

@@ -910,6 +910,8 @@ public:
 
     // Where a Slig that walks its beat (from x, that way, between those ends) is so many frames on
     static s32 SligIn(s32 x, bool left, s32 beatMin, s32 beatMax, s32 frames);
+    // The floor its Slig is looked for on: where the map has it, or, a spawner's let out (Domain::SpawnerOut), the one it drops onto
+    static s32 LiveFloorY(const NavInput& in, const World& world, const Entity& slig);
     static bool HoistTop(const NavGraph& nav, s32 node);
     // AO: a Slig that walks (from x, that way) and stops by a Mudokon it comes up to, by a roll each frame, with one (at mudX) on
     // its way in the walk of so many frames: where it is when the grenade goes off is left to that roll
@@ -935,6 +937,15 @@ public:
     static s32 CookToMeet(s32 sligX, bool left, s32 landX, s32 landFrames, bool half);
     // AO: a Slig's walk, a grid cell in 9 frames, in so many hundredths a frame
     static s32 AoWalkPace(bool half) { return (half ? 1250 : 2500) / 9; }
+    // AO: whether, stood at abeX facing the way `left` says, he is to turn his back on a grenade that goes off at landX. Its blast's box
+    // grows to 60 either side (AirExplosion) and his reaches 28 the way he faces and 17 behind (measured): in from the screen before,
+    // two cells past the edge's cell, he stood at 3362 facing the blast of 3450 and it killed him (RuptureFarms' return path 7, Slig#6008).
+    static bool TurnsFromBlast(s32 abeX, bool left, s32 landX, bool half)
+    {
+        const s32 scale = half ? 2 : 1;
+        const bool facing = left ? landX < abeX : landX > abeX;
+        return facing && std::abs(landX - abeX) * scale <= 60 + 28 + 9 && std::abs(landX - abeX) * scale > 60 + 17;
+    }
     // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
     // walks there (nor is it thrown at from there)
     static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
@@ -1972,6 +1983,10 @@ public:
     // AO: an edge that ends hung from the ledge of a floor across a gap, caught in a hop or a running jump (its feature an
     // edge's), and pulled up from
     static bool CatchesLedge(const NavGraph& nav, const NavEdge& e);
+    // AO: whether, hung at abeX,abeY from a ledge that a running jump e caught on its way, he lets go: the jump was for the floor under
+    // him (a cell of e's landing's floor right under where he hangs). RuptureFarms' return path 7, the way back west from 4361 over the
+    // mines to 3612,1275: it caught the ledge's end of 3587,1178 on its way down, he climbed up, and the moving bomb's place shut him in.
+    static bool LetsGoAfterJump(const NavGraph& nav, const NavEdge& e, s32 abeX, s32 abeY);
     // AO: a Slig awake on that cell's floor (at its height) and screen: one that sees him come up from hanging there, as a
     // hanging Abe it does not (Slig::VOnSameYLevel). why: that Slig.
     static bool SligOnLedgeScreen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
@@ -3860,6 +3875,8 @@ public:
     // (AO) A Mudokon that is to live on the Slig's floor, nearer along it than what is at targetX, on that side: the shot
     // takes it whatever its height (AO Bullet::ShootObject: the nearest Mudokon in the band; a scrubbing one was hit)
     static bool AoMudInLine(const World& world, const SligAt& me, s32 targetX, u32 toDie);
+    // (AO) The Slig he is in still coming down onto the floor at floorY (off a ledge or a hoist), not yet stood on it: no shot yet
+    static bool AoLanding(const SligAt& me, s32 floorY);
     // A shot out of the screen from the floor behind would hit what is at targetX (and will be at aheadX when it
     // goes off), not a Mudokon in front
     static bool BehindShotClear(const World& world, const SligAt& me, s32 targetX, s32 aheadX);

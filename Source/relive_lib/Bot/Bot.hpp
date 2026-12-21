@@ -305,6 +305,27 @@ struct BotMemory
     // An action of domain that is a ring errand given up from path back of level, nothing changed since (stateNow): left out
     static bool RingFetchGivenUp(const Domain& domain, const Goap::Action& a, const std::map<s32, u64>& givenUp, s32 level, s32 back, u64 stateNow);
     static constexpr s32 kRingErrandFrames = 8000;
+    // AO: out of path mBack (of level mLevel) for grenades from a boom machine some paths off, by way of path mVia (Domain's
+    // eGrenadeFetch), since frame mSince; mLeft once he is out of mBack. Back in mBack with grenades it is done (PlanGrenadeErrand).
+    // mDry: paths with a boom machine gone to on it and left with none.
+    struct GrenadeErrand final
+    {
+        s32 mLevel = -1;
+        s32 mBack = -1;
+        s32 mVia = -1;
+        s32 mSince = 0;
+        bool mLeft = false;
+        u64 mKey = 0;
+        std::set<s32> mDry;
+    };
+    GrenadeErrand mGrenadeErrand;
+    // Grenade errands given up, by RingErrandKey: as mRingErrandsGivenUp
+    std::map<s32, u64> mGrenadeErrandsGivenUp;
+    // Paths (level x 1000 + path) whose boom machine was found no way to and back on a grenade errand: not gone to again
+    std::set<s32> mGrenadeDryPaths;
+    // AO: the paths he has been in (level * 1000 + path): a grenade errand stocks up and goes only where he has been or no Mudokon is
+    std::set<s32> mGrenadeBeen;
+    static constexpr s32 kGrenadeErrandFrames = 30000;
     s32 mAmbushes = 0;
     s32 mSlogFlees = 0;
     s32 mSlogGuards = 0;
@@ -367,6 +388,20 @@ public:
     bool PlanRingErrand(const Domain& domain, const std::vector<Goap::Action>& actions, Goap::Plan& best);
     // The ring errand in hand given up, and kept in mRingErrandsGivenUp
     void GiveUpRingErrand();
+    // The plan of a grenade errand where he is (into best), false if there is none (PlanGrenadeErrand)
+    bool PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action>& actions, Goap::Plan& best, std::vector<Goap::Fact>& facts);
+    void GiveUpGrenadeErrand();
+    // The paths of this level a grenade errand is not to go to for a boom machine (mGrenadeDryPaths and the errand's own)
+    std::set<s32> GrenadeDry() const;
+    // (AO) Paths of the level with Mudokons not yet been in (withMudokons less been), other than here and back: a grenade errand
+    // doesn't go into them. The Rupture Farms return's path 15, gone into from 16 for its boom machines before its Mudokons were
+    // seen to: 5 of them lost; and Rupture Farms' path 16 from 15 at the start.
+    static std::set<s32> GrenadeNoStock(const std::set<s32>& withMudokons, const std::set<s32>& been, s32 here, s32 back);
+    // (AO) The path a grenade errand goes on into from here: towards the nearest boom machine with none in hand (-1 while one of
+    // this path is to be got: machineHere), towards the path it is for with some; -1 with no errand
+    static s32 GrenadeErrandHop(const LevelGraph& level, s32 path, s32 back, bool have, bool machineHere, const std::set<s32>& dry);
+    // (AO) For each path an exit of `path` leads into, how many paths off the nearest boom machine is by way of it (World::mGrenadePaths)
+    static std::map<s32, s32> GrenadePaths(const LevelGraph& level, s32 path, const std::vector<s32>& exitPaths, const std::set<s32>& dry = {});
     // (AO) Whether exit `exit` (an index into the graph's exits) of an eExit step leads into backPath: the only way out on a ring errand
     static bool RingErrandExit(const NavGraph& nav, s32 exit, s32 backPath, StepKind kind);
     // (AO) Whether the plan has him take on the Shrykull's power from none (a bird portal's group rescue)

@@ -6499,3 +6499,606 @@ TEST(BotPlan, APlanThatGoesOneWayAwayFromASaveAtHandComesAfterIt)
     lever.push_back(Act("lever", {{kAt, 1}}, {{1400, 1}}));
     EXPECT_FALSE(Domain::LeavesAtHand(start, Goap::Planner::Find(start, {{kC, 1}}, lever), lever, {{{kB, 1}}}));
 }
+
+// AO: a Slig awake walking its floor under a ledge of its own screen is thrown at from a shadow on that ledge, down onto its
+// beat, and he stays on the screen (the Rupture Farms return's path 16, Slig#9010 walking 3351..3549,797 under the ledge of 695
+// with the shadows of 3537..3587: "Wait for the Slig below you to walk to the left then toss a grenade down"). Not from a cell of
+// the ledge out of the shadow, where it and any on the ledge see him.
+TEST(BotGrenadeTargets, AnAoSligUnderALedgeOfItsScreenIsThrownAtFromAShadowOnTheLedge)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(3312, 795, 3562, 795, 0));
+    in.mLines.push_back(Line(3537, 695, 3687, 695, 0));
+    in.mLines.push_back(Line(3312, 1174, 3687, 1174, 0));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 10004, 3626, 1140, 3650, 1174));
+    world.mEntities.back().mInputs[1] = 2;
+    Entity slig = MakeEntity(EntityKind::eSlig, 9010, 3438, 755, 3462, 795);
+    slig.mBeatMin = 3351;
+    slig.mBeatMax = 3549;
+    world.mEntities.push_back(slig);
+    // no shadow on the ledge: none
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+    in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 3510, 600, 3615, 700));
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].mSlig, 9010u);
+    ASSERT_FALSE(targets[0].mShots.empty());
+    for (const Domain::GrenadeShot& shot : targets[0].mShots)
+    {
+        EXPECT_EQ(shot.mY, 695);
+        EXPECT_TRUE(shot.mHidden) << shot.mX;
+        EXPECT_FALSE(shot.mOffScreen) << shot.mX;
+        EXPECT_TRUE(shot.mFromLedge) << shot.mX;
+        EXPECT_GE(shot.mLandX, 3351 - 15) << shot.mX;
+        EXPECT_LE(shot.mLandX, 3549 + 15) << shot.mX;
+    }
+}
+
+
+// AO, saving them: the Slig he is in holds its fire at one on a floor below while it is still coming down onto it: from the air
+// the Mudokons of that floor are not in the line as AoMudInLine has it, and the shot takes them. The Rupture Farms return's path
+// 16: Slig#9018 down off the boom machine's ledge at 3545,1179, at Slig#10002 asleep at 3412,1276, #10005 at 3464 between.
+TEST(BotTasks, AnAoSligTakenOverHoldsItsFireTillItHasComeDownOntoTheFloor)
+{
+    SligAt me;
+    me.mX = 3545;
+    me.mY = 1233;
+    me.mMotion = 7;
+    me.mPossessed = true;
+    me.mFacingLeft = true;
+    EXPECT_TRUE(ClearSligTask::AoLanding(me, 1276));
+    me.mY = 1276;
+    EXPECT_FALSE(ClearSligTask::AoLanding(me, 1276));
+    // (stood on a floor of its own a little off the other's: as before)
+    me.mY = 1250;
+    me.mMotion = 0;
+    EXPECT_FALSE(ClearSligTask::AoLanding(me, 1276));
+}
+
+
+TEST(BotTasks, AGrenadeLooksForASpawnersSligOnTheFloorItDropsOnto)
+{
+    SpawnedSligWorld w;
+    MakeSpawnedSligWorld(w, true, false, false);
+    EXPECT_EQ(GrenadeSligTask::LiveFloorY(w.in, w.world, w.world.mEntities[1]), 1174);
+    // (not let out: where the map has it)
+    SpawnedSligWorld shut;
+    MakeSpawnedSligWorld(shut, false, false, false);
+    EXPECT_EQ(GrenadeSligTask::LiveFloorY(shut.in, shut.world, shut.world.mEntities[1]), 1083);
+}
+
+
+// A room of one floor, 3350..3676 at 1276 (cells 3362..3662), Mudokon#9 at 3462 by a mine whose middle is at mineX
+static Domain AoSmallBlastRoom(NavGraph& g, World& world, s32 left, s32 mineX)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mLines.push_back(Line(left, 1276, 3676, 1276, 0));
+    NavFeature mine = Feature(FeatureKind::eHazard, mineX - 12, 1256, mineX + 12, 1280);
+    mine.mSwitch = World::HazardSwitch(20);
+    in.mFeatures.push_back(mine);
+    g.Build(in);
+    Entity m = MakeEntity(EntityKind::eMine, 20, mineX - 12, 1256, mineX + 12, 1280);
+    m.mSwitch = World::HazardSwitch(20);
+    world.mEntities.insert(world.mEntities.begin(), m);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 9, 3450, 1236, 3474, 1276));
+    world.mRocks = 2;
+    return Domain::Build(g, world, g.NodeAt(3612, 1276, false), nullptr, false, true);
+}
+
+static const Goap::Action* AsideOf(const Domain& d)
+{
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (d.mSteps[a.mTag].mKind == StepKind::eMudAside)
+        {
+            return &a;
+        }
+    }
+    return nullptr;
+}
+
+// AO, saving them: in a room with no cell out of a mine's reach by the usual margin, the Mudokon is led to the cell it rests
+// out of the reach from: a cell behind him on its side (the Rupture Farms return's path 16, #10005 by Mine#10011 led to the
+// wall cell 3362, stopped at 3387, 126 off the mine: the blast took none). Not past the mine, nor when that rest is inside.
+TEST(BotAoLead, AMudokonByAMineInASmallRoomIsLedToTheWallCell)
+{
+    NavGraph g;
+    World world;
+    const Domain d = AoSmallBlastRoom(g, world, 3350, 3513);
+    const Goap::Action* aside = AsideOf(d);
+    ASSERT_NE(aside, nullptr) << d.Text();
+    EXPECT_EQ(g.Nodes()[d.mSteps[aside->mTag].mEdge].mX, 3362);
+
+    // (one cell less of room: it rests at 3412, 101 off the mine, in its reach; and right of it is past the mine)
+    NavGraph g2;
+    World world2;
+    const Domain d2 = AoSmallBlastRoom(g2, world2, 3375, 3513);
+    const Goap::Action* none = AsideOf(d2);
+    EXPECT_EQ(none, nullptr) << g2.Nodes()[d2.mSteps[none ? none->mTag : 0].mEdge].mX;
+}
+
+// AO, saving them: a word to a Slig asleep on its screen wakes it, and it shoots: leading a Mudokon out of a blast there needs
+// the Slig dead first (the Rupture Farms return's path 16: #10005's hello woke Slig#10002, Abe and #10005 shot)
+TEST(BotAoLead, AnAsideOnAScreenWithASligAsleepNeedsItDeadFirst)
+{
+    NavGraph g;
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 30, 3400, 1240, 3424, 1276);
+    slig.mState = 1;
+    world.mEntities.push_back(slig);
+    const Domain d = AoSmallBlastRoom(g, world, 3350, 3513);
+    bool any = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (d.mSteps[a.mTag].mKind == StepKind::eMudAside)
+        {
+            any = true;
+            EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(30), 2}), a.mPre.end()) << a.mName;
+        }
+    }
+    EXPECT_TRUE(any) << d.Text();
+
+    // (one awake is not woken by it)
+    NavGraph g2;
+    World world2;
+    slig.mState = 0;
+    world2.mEntities.push_back(slig);
+    const Domain d2 = AoSmallBlastRoom(g2, world2, 3350, 3513);
+    const Goap::Action* aside = AsideOf(d2);
+    ASSERT_NE(aside, nullptr) << d2.Text();
+    EXPECT_EQ(std::find(aside->mPre.begin(), aside->mPre.end(), Goap::Fact{Key::Mud(30), 2}), aside->mPre.end()) << aside->mName;
+}
+
+// AO, saving them: a Slig on a ledge, with its screen's other Slig awake on the floor under the ledge: taken over from that floor
+// with the floor's Slig dead first, and walked down to shoot Sligs asleep further down (the Rupture Farms return's path 16,
+// Slig#9018 on the ledge of 695 over Slig#9010's floor of 797: "Now you can chant to take over the Slig up top. Have him drop
+// down then drop down again until he is on the floor with two other Sligs"). It was refused as the second of a pair.
+TEST(BotAoSligs, ASligOnALedgeIsTakenOverFromTheFloorBelowWithThatFloorsSligDeadFirst)
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mFallForgive = 240;
+    in.mLines.push_back(Line(3312, 795, 3562, 795, 0));
+    in.mLines.push_back(Line(3537, 695, 3687, 695, 0));
+    in.mLines.push_back(Line(3312, 1276, 3687, 1276, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3525, 701, 3549, 808));
+    in.mFeatures.back().mDir = 1;
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity ledge = MakeEntity(EntityKind::eSlig, 9018, 3600, 655, 3624, 695);
+    ledge.mBeatMin = 3547;
+    ledge.mBeatMax = 3675;
+    world.mEntities.push_back(ledge);
+    Entity floor = MakeEntity(EntityKind::eSlig, 9010, 3438, 755, 3462, 795);
+    floor.mBeatMin = 3351;
+    floor.mBeatMax = 3549;
+    world.mEntities.push_back(floor);
+    const Domain d = Domain::Build(g, world, g.NodeAt(3337, 795, false), nullptr, false, true);
+    bool taken = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        const DomainStep& step = d.mSteps[a.mTag];
+        if (step.mKind == StepKind::eBurstSlig && step.mEntity == 9018)
+        {
+            taken = true;
+            EXPECT_NE(std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(9010), 2}), a.mPre.end()) << a.mName;
+            EXPECT_NE(g.Nodes()[step.mEdge].mY, 695) << a.mName;
+        }
+    }
+    EXPECT_TRUE(taken) << ActionNames(d);
+}
+
+// AO, saving them: a Slig is not taken over to shoot another of its floor with a Mudokon between them: the gunfire takes it (the
+// Rupture Farms return's path 16, Slig#10002 asleep at 3412,1276 taken over to shoot Slig#10016 at 3587, #10005 at 3462 shot)
+static bool ShootsAcross(bool mud, bool anyTakeOver = false)
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(3312, 1276, 3687, 1276, 0));
+    in.mLines.push_back(Line(3312, 1174, 3462, 1174, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity a = MakeEntity(EntityKind::eSlig, 10002, 3400, 1236, 3424, 1276);
+    a.mState = 1;
+    world.mEntities.push_back(a);
+    Entity b = MakeEntity(EntityKind::eSlig, 10016, 3575, 1236, 3599, 1276);
+    b.mState = 1;
+    b.mInputs[3] = 60;
+    world.mEntities.push_back(b);
+    if (mud)
+    {
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10005, 3450, 1236, 3474, 1276));
+    }
+    const Domain d = Domain::Build(g, world, g.NodeAt(3362, 1174, false), nullptr, false, true);
+    for (const Goap::Action& act : d.mActions)
+    {
+        const DomainStep& step = d.mSteps[act.mTag];
+        if (step.mKind == StepKind::eBurstSlig && step.mEntity == 10002 && (step.mTarget == 10016 + 1 || anyTakeOver))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+TEST(BotAoSligs, ASligIsNotTakenOverWithAnotherOfItsFloorAndAMudokonBetween)
+{
+    // (between where they stand, not their beats)
+    World world;
+    Entity a = MakeEntity(EntityKind::eSlig, 10002, 3400, 1236, 3424, 1276);
+    Entity b = MakeEntity(EntityKind::eSlig, 10016, 3575, 1236, 3599, 1276);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10005, 3450, 1236, 3474, 1276));
+    EXPECT_TRUE(Domain::AoMudBetween(world, a, b));
+    world.mEntities.back() = MakeEntity(EntityKind::eMudokon, 10006, 3375, 1236, 3399, 1276);
+    EXPECT_FALSE(Domain::AoMudBetween(world, a, b));
+    // (and none of it is built across one: neither the shot nor the take-over to burst it, as the chant wakes the other)
+    EXPECT_FALSE(ShootsAcross(true));
+    EXPECT_FALSE(ShootsAcross(true, true));
+}
+
+// AO: up a hoist onto a floor where a Slig awake faces where he comes up: it shoots him as he stands (the Rupture Farms return's
+// path 16, up from 3562,1174 onto 3562,795 with Slig#9010 at 3462 facing it). Its back turned, or in a shadow, he goes.
+TEST(BotAoSligs, AHoistUpFromAnotherScreenInFrontOfASligTheMapHasFaceItNeedsItDead)
+{
+    // (as there: the floor of 795 on the screen of 480..960, the one of 1174 on the screen under it, the hoist at its top over
+    // the gap between the screens)
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(3312, 795, 3562, 795, 0));
+    in.mLines.push_back(Line(3562, 1174, 3687, 1174, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3549, 1073, 3575, 1180));
+    in.mFeatures.back().mDir = 0;
+    NavGraph g;
+    g.Build(in);
+    const s32 below = g.NodeAt(3562, 1174, false);
+    const s32 above = g.NodeAt(3562, 795, false);
+    ASSERT_GE(below, 0);
+    ASSERT_GE(above, 0);
+    const NavEdge* up = nullptr;
+    for (const NavEdge& e : g.Edges())
+    {
+        up = e.mFrom == below && e.mTo == above && e.mKind == EdgeKind::eHoistUp ? &e : up;
+    }
+    ASSERT_NE(up, nullptr) << g.Text();
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 9010, 3450, 755, 3474, 795));
+    std::vector<u32> ids;
+    EXPECT_TRUE(Domain::HoistsUpBySlig(g, world, *up, &ids));
+    ASSERT_EQ(ids.size(), 1u);
+    EXPECT_EQ(ids[0], 9010u);
+    const Domain d = Domain::Build(g, world, below, nullptr, false, true);
+    bool plain = false;
+    for (const Goap::Action& a : d.mActions)
+    {
+        if (d.mSteps[a.mTag].mKind == StepKind::eCross && d.mSteps[a.mTag].mEdge == static_cast<s32>(up - g.Edges().data()))
+        {
+            plain = plain || (std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(9010), 2}) == a.mPre.end() &&
+                              std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) == a.mPre.end());
+        }
+    }
+    EXPECT_FALSE(plain);
+    // (its back to him, or asleep, he goes)
+    world.mEntities[0].mOp = 1;
+    EXPECT_FALSE(Domain::HoistsUpBySlig(g, world, *up));
+    world.mEntities[0].mOp = 0;
+    world.mEntities[0].mState = 1;
+    EXPECT_FALSE(Domain::HoistsUpBySlig(g, world, *up));
+}
+
+
+// AO: with no grenade, grenades are fetched from a path an exit leads into from which a boom machine of the level is had, and
+// carried back: the Rupture Farms return's path 16, whose only boom machine is past the drop it is wanted for, and path 20's
+// boom machine three paths off by way of path 18. Not with one in hand, nor where the level's throwable is rocks.
+TEST(BotDomain, GrenadesAreFetchedFromABoomMachineSomePathsOffInAo)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mPath = 16;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(230, 100, 520, 100, 0));
+    NavFeature exit = Feature(FeatureKind::ePathExit, 530, 160, 700, 280);
+    exit.mAnyScale = true;
+    exit.mDestPath = 18;
+    exit.mDestLevel = 3;
+    in.mFeatures.push_back(exit);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mRingLevel = 3;
+    const auto fetches = [&](const Domain& d, s32* cost)
+    {
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (d.mSteps[a.mTag].mKind == StepKind::eGrenadeFetch)
+            {
+                n++;
+                EXPECT_NE(std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kRocks, 1}), a.mEffects.end());
+                EXPECT_EQ(d.mSteps[a.mTag].mOther, 18u);
+                *cost = a.mCost;
+            }
+        }
+        return n;
+    };
+    s32 cost = 0;
+    EXPECT_EQ(fetches(Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr), &cost), 0);
+    world.mGrenadePaths[18] = 3;
+    const Domain d = Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr);
+    ASSERT_EQ(fetches(d, &cost), 1) << d.Text();
+    EXPECT_EQ(cost, 3 * Domain::kGrenadeFetchCost);
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::kRocks, 1}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss << "\n" << d.Text();
+    EXPECT_EQ(d.mSteps[d.mActions[plan.mSteps.back()].mTag].mKind, StepKind::eGrenadeFetch);
+    // (one in hand already, or rocks for the level's throwable: none)
+    world.mRocks = 1;
+    EXPECT_EQ(fetches(Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr), &cost), 0);
+    world.mRocks = 0;
+    world.mRealRocks = true;
+    EXPECT_EQ(fetches(Domain::Build(g, world, g.NodeAt(415, 100, false), nullptr), &cost), 0);
+}
+
+// AO: the level's paths walked for a grenade errand: the Rupture Farms return's 15, 16, 18, 19 and 20 (boom machines in 15, 16 and
+// 20). From 16 by way of 18 the nearest is 20, three paths off; by way of 15, 15 itself. With 15 and 16 left out (dry), the
+// errand goes 16 -> 18 -> 19 -> 20, stocks up in 20, and comes back 20 -> 19 -> 18 -> 16.
+// AO: a grenade errand comes back in where the way back from the boom machine comes in, not always by the exit he left by: the
+// Rupture Farms return's path 16, out west into path 18, back from 18 at its east end (camera 7), past a drop he can't go back up.
+// The plan's fetch gives the region of a way out on that camera.
+TEST(BotDomain, AGrenadeErrandComesBackInWhereTheWayBackComesIn)
+{
+    // (his way out west at cell 3 on camera 1, the east one at cell 40 on camera 7)
+    const std::vector<std::pair<s32, s32>> ways{{3, 1}, {40, 7}};
+    EXPECT_EQ(Domain::GrenadeLanding(3, 1, ways, {7}), 40);
+    EXPECT_EQ(Domain::GrenadeLanding(3, 1, ways, {1}), 3);
+    // (not known: by his own; a camera with no way out: none)
+    EXPECT_EQ(Domain::GrenadeLanding(3, 1, ways, {}), 3);
+    EXPECT_EQ(Domain::GrenadeLanding(3, 1, ways, {5}), -1);
+}
+
+TEST(BotLevel, AGrenadeErrandGoesThroughTheLevelToTheNearestBoomMachineAndBack)
+{
+    std::vector<PathSummary> paths(6);
+    paths[0].mPath = 15;
+    paths[0].mExits = {{3, 16}};
+    paths[0].mBoomMachines = 2;
+    paths[1].mPath = 16;
+    paths[1].mExits = {{3, 15}, {3, 18}};
+    paths[1].mBoomMachines = 1;
+    paths[2].mPath = 18;
+    paths[2].mExits = {{3, 16}, {3, 19}, {3, 1}};
+    paths[3].mPath = 19;
+    paths[3].mExits = {{3, 18}, {3, 20}};
+    paths[4].mPath = 20;
+    paths[4].mExits = {{3, 19}};
+    paths[4].mBoomMachines = 1;
+    paths[5].mPath = 1;
+    paths[5].mExits = {{3, 18}, {4, 1}};
+    LevelGraph level;
+    level.Build(3, paths);
+    EXPECT_EQ(level.GrenadeHops(16, 18), 3);
+    EXPECT_EQ(level.GrenadeHops(16, 15), 1);
+    EXPECT_EQ(level.GrenadeHops(18, 19), 2);
+    EXPECT_EQ(level.GrenadeHops(19, 18), 2);
+    EXPECT_EQ(level.GrenadeHops(16, 18, {20}), -1);
+    EXPECT_EQ(level.NearestGrenades(18), 16);
+    EXPECT_EQ(level.NearestGrenades(18, {15, 16}), 20);
+    EXPECT_EQ(level.NextHop(16, 20), 18);
+    EXPECT_EQ(level.NextHop(20, 16), 19);
+    EXPECT_EQ(level.NextHop(19, 20), 20);
+    EXPECT_EQ(level.NextHop(16, 16), -1);
+    const std::map<s32, s32> from16 = ::Bot::Bot::GrenadePaths(level, 16, {15, 18});
+    EXPECT_EQ(from16.at(15), 1);
+    EXPECT_EQ(from16.at(18), 3);
+    // the errand from 16: on with none, a machine of its own left alone in a path gone dry
+    const std::set<s32> dry{15, 16};
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 18, 16, false, false, dry), 19);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 19, 16, false, false, dry), 20);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 20, 16, false, true, dry), -1);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 20, 16, true, true, dry), 19);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 19, 16, true, false, dry), 18);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 18, 16, true, false, dry), 16);
+    // (and with none left anywhere: no way on)
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 18, 16, false, false, {15, 16, 20}), -1);
+    // where it comes back in: by 18 from 20's (camera 7), by 15 from 15's own (camera 1)
+    std::vector<PathSummary> withCams = paths;
+    withCams[2].mEntryCameras[16] = {7};
+    withCams[0].mEntryCameras[16] = {1};
+    LevelGraph cams;
+    cams.Build(3, withCams);
+    EXPECT_EQ(cams.GrenadesVia(16, 18), 20);
+    EXPECT_EQ(cams.GrenadeBackCameras(16, 18), (std::set<s32>{7}));
+    EXPECT_EQ(cams.GrenadeBackCameras(16, 15), (std::set<s32>{1}));
+    EXPECT_TRUE(cams.GrenadeBackCameras(16, 15, {15}).empty());
+    // (nor back into the path it is for after that one's own machine: left out of the plan's, GrenadePaths as from 16)
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 18, 16, false, false, {15}), 19);
+    EXPECT_EQ(level.NearestGrenades(18, {15}, {16}), 20);
+    EXPECT_EQ(level.WithMudokons(), (std::set<s32>{}));
+}
+
+// AO: a grenade errand doesn't go into a path with Mudokons he has not been in yet: its rescues come first, as the run comes to it (the
+// Rupture Farms return's path 15, gone into from 16 for its boom machines: 5 of its Mudokons lost; Rupture Farms' path 16 from 15).
+// Paths been in, or with none, are gone into; here and the path it is for are never left out.
+TEST(BotLevel, AGrenadeErrandLeavesOutPathsWithMudokonsNotYetBeenIn)
+{
+    EXPECT_EQ(::Bot::Bot::GrenadeNoStock({15, 16, 18, 19}, {16, 18, 19}, 16, 16), (std::set<s32>{15}));
+    EXPECT_EQ(::Bot::Bot::GrenadeNoStock({15, 16, 18, 19}, {18}, 18, 16), (std::set<s32>{15, 19}));
+    EXPECT_TRUE(::Bot::Bot::GrenadeNoStock({15}, {15}, 16, 16).empty());
+}
+
+
+
+// AO, saving them: the bottom row of RuptureFarms' return path 7 as its map has it. The floor of 3312..3687,1275 with Slig#6008
+// walking 3451..3551 and three mines at its east end, the next screen's floor from 4336 past them, the screen before's to 2663. `shade` puts a shadow over
+// x1..x2 of that floor (0: none).
+static Domain AoBeatFloorDomain(bool slig, bool asleep, s32 shadeX1 = 0, s32 shadeX2 = 0, NavGraph* graph = nullptr, bool pair = false)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(2526, 1276, 2812, 1276, 0));
+    in.mLines.push_back(Line(3211, 1275, 3840, 1275, 0));
+    in.mLines.push_back(Line(4060, 1274, 4867, 1274, 0));
+    World world;
+    const u32 mines[] = {6005, 6004, 6003};
+    for (s32 i = 0; i < 3; i++)
+    {
+        NavFeature mine = Feature(FeatureKind::eHazard, 3626 + i * 25, 1253, 3650 + i * 25, 1277);
+        mine.mSwitch = World::HazardSwitch(mines[i]);
+        in.mFeatures.push_back(mine);
+        Entity m = MakeEntity(EntityKind::eMine, mines[i], 3626 + i * 25, 1253, 3650 + i * 25, 1277);
+        m.mSwitch = mine.mSwitch;
+        world.mEntities.push_back(m);
+    }
+    if (shadeX2 > shadeX1)
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, shadeX1, 1180, shadeX2, 1279));
+    }
+    if (slig)
+    {
+        Entity s = MakeEntity(EntityKind::eSlig, 6008, 3475, 1235, 3499, 1275);
+        s.mBeatMin = 3451;
+        s.mBeatMax = 3551;
+        s.mState = asleep ? 1 : 0;
+        world.mEntities.push_back(s);
+        if (pair)
+        {
+            s.mId = 6009;
+            s.mX1 = 3525;
+            s.mX2 = 3549;
+            world.mEntities.push_back(s);
+        }
+    }
+    NavGraph local;
+    NavGraph& g = graph ? *graph : local;
+    g.Build(in);
+    return Domain::Build(g, world, g.NodeAt(3337, 1275, false), nullptr, false, true);
+}
+
+// AO, saving them: a running jump whose run-up goes over the beat of a Slig awake on its floor and screen, out of the shadows, is
+// only with that Slig dead. RuptureFarms' return path 7: "Cross runjump 3312,1275->4336,1274" over the mines, run along the beat of
+// Slig#6008 (3451..3551) with nothing in its needs, shot at 3575 three times on every seed, then given up; the grenade at it from the
+// screen before was in the domain all along.
+TEST(BotAoSligs, ARunJumpWhoseRunUpCrossesAnAwakeSligsBeatNeedsItDead)
+{
+    const auto jumpNeeds = [](const Domain& d, bool* found)
+    {
+        bool needs = false;
+        *found = false;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Cross runjump 33", 0) == 0 && a.mName.find("->43") != std::string::npos)
+            {
+                *found = true;
+                needs = needs || Wants(a, Key::Mud(6008), 2);
+            }
+        }
+        return needs;
+    };
+    bool found = false;
+    EXPECT_TRUE(jumpNeeds(AoBeatFloorDomain(true, false), &found));
+    EXPECT_TRUE(found);
+    // (no Slig, or one asleep: as it was)
+    EXPECT_FALSE(jumpNeeds(AoBeatFloorDomain(false, false), &found));
+    EXPECT_TRUE(found);
+    EXPECT_FALSE(jumpNeeds(AoBeatFloorDomain(true, true), &found));
+    EXPECT_TRUE(found);
+    // (a shadow over all of the beat the run goes by: not seen there)
+    EXPECT_FALSE(jumpNeeds(AoBeatFloorDomain(true, false, 3400, 3610), &found));
+    EXPECT_TRUE(found);
+    // (one of a pair on that floor and screen, walked by dearly as they are: RuptureFarms' return path 9, the pair of 315..565,796)
+    EXPECT_FALSE(jumpNeeds(AoBeatFloorDomain(true, false, 0, 0, nullptr, true), &found));
+    EXPECT_TRUE(found);
+}
+
+// AO, saving them: a mine thrown at from a cell of the beat of a Slig awake on that floor and screen, out of the shadows, is
+// thrown at with that Slig dead. RuptureFarms' return path 7: "Blow up Mine#6005 from 3512,1275" needed the region only and was
+// planned before the grenade at Slig#6008; he was shot at 3550 three times on every seed. One from a shadow needs nothing more.
+TEST(BotAoSligs, AMinesThrowSpotOnAnAwakeSligsBeatNeedsItDead)
+{
+    const auto spots = [](bool slig, s32 shadeX1, s32 shadeX2, s32* dead, s32* plainOnBeat, s32* hiddenDead)
+    {
+        NavGraph g;
+        const Domain d = AoBeatFloorDomain(slig, false, shadeX1, shadeX2, &g);
+        *dead = 0;
+        *plainOnBeat = 0;
+        *hiddenDead = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            if (a.mName.rfind("Blow up Mine#", 0) != 0)
+            {
+                continue;
+            }
+            const NavNode& at = g.Nodes()[d.mSteps[a.mTag].mEdge];
+            const bool needs = Wants(a, Key::Mud(6008), 2);
+            *dead += needs ? 1 : 0;
+            *plainOnBeat += !needs && !at.mHidden && at.mY == 1275 && at.mX >= 3451 && at.mX <= 3551 ? 1 : 0;
+            *hiddenDead += needs && at.mHidden ? 1 : 0;
+        }
+    };
+    s32 dead = 0;
+    s32 plain = 0;
+    s32 hidden = 0;
+    spots(true, 0, 0, &dead, &plain, &hidden);
+    EXPECT_GT(dead, 0);
+    EXPECT_EQ(plain, 0);
+    // (no Slig: none)
+    spots(false, 0, 0, &dead, &plain, &hidden);
+    EXPECT_EQ(dead, 0);
+    // (in a shadow: nothing more)
+    spots(true, 3400, 3610, &dead, &plain, &hidden);
+    EXPECT_EQ(hidden, 0);
+}
+
+// AO: the walk in onto a Slig's screen after a grenade thrown at it from the screen before ends two cells past the screen's
+// edge cell (the sneak to the cell after it is carried on a step by the screen's change), not where its blast gets him with his
+// back to it, and there he turns his back on it where facing it the blast would get him. RuptureFarms' return path 7: thrown at
+// Slig#6008 from 2663,1275 to go off at 3452, in from 3312 he stood at 3362 facing it, and the blast killed him and the Slig, six
+// times.
+TEST(BotGrenadeTargets, AnAoWalkInAfterAGrenadeFromTheScreenBeforeEndsOutOfItsBlast)
+{
+    NavGraph g;
+    AoBeatFloorDomain(false, false, 0, 0, &g);
+    const s32 from = g.NodeAt(2663, 1275, false);
+    ASSERT_GE(from, 0);
+    const s32 sligCam = g.CameraOf(3487, 1270);
+    // (no blast to keep out of, or one well on: the walk in)
+    EXPECT_GE(Domain::WayOntoScreen(g, from, sligCam, false), 0);
+    EXPECT_GE(Domain::WayOntoScreen(g, from, sligCam, false, 3452), 0);
+    // (one that goes off 78 on from where he stands: none)
+    EXPECT_LT(Domain::WayOntoScreen(g, from, sligCam, false, 3440), 0);
+    // (stood at 3362 facing the blast of 3450: his back to it; facing away already, or far enough: as he is)
+    EXPECT_TRUE(GrenadeSligTask::TurnsFromBlast(3362, false, 3450, false));
+    EXPECT_FALSE(GrenadeSligTask::TurnsFromBlast(3362, true, 3450, false));
+    EXPECT_FALSE(GrenadeSligTask::TurnsFromBlast(3337, false, 3450, false));
+    EXPECT_TRUE(GrenadeSligTask::TurnsFromBlast(3450, true, 3362, false));
+}
+
+// AO: a running jump that catches a ledge on its way down to the floor under it is let go of, onto that floor, not climbed. RuptureFarms'
+// return path 7, back west from 4361 over the mines to 3612,1275: it caught the end of the ledge of 3587,1178, he climbed up, and the
+// place of the moving bomb there shut him in for good.
+TEST(BotGoTo, AnAoRunJumpThatCatchesALedgeOverItsFloorIsLetGoOf)
+{
+    NavGraph g;
+    AoBeatFloorDomain(false, false, 0, 0, &g);
+    const NavEdge* back = FindEdge(g, g.NodeAt(4361, 1274, false), g.NodeAt(3612, 1275, false), EdgeKind::eRunJump);
+    ASSERT_NE(back, nullptr);
+    EXPECT_TRUE(GoToTask::LetsGoAfterJump(g, *back, 3587, 1177));
+    // (over a mine of that floor, or level with its landing: not)
+    EXPECT_FALSE(GoToTask::LetsGoAfterJump(g, *back, 3663, 1177));
+    EXPECT_FALSE(GoToTask::LetsGoAfterJump(g, *back, 3587, 1260));
+    // (not a hop's, which NavGraph's mHung has; nor AE)
+    NavEdge hop = *back;
+    hop.mKind = EdgeKind::eHop;
+    EXPECT_FALSE(GoToTask::LetsGoAfterJump(g, hop, 3587, 1177));
+}

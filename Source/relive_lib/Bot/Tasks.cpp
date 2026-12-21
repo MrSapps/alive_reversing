@@ -265,6 +265,17 @@ bool GoToTask::CatchesLedge(const NavGraph& nav, const NavEdge& e)
            e.mFeature < static_cast<s32>(nav.Input().mFeatures.size()) && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eEdge;
 }
 
+bool GoToTask::LetsGoAfterJump(const NavGraph& nav, const NavEdge& e, s32 abeX, s32 abeY)
+{
+    if (nav.Input().mIsAe || e.mKind != EdgeKind::eRunJump)
+    {
+        return false;
+    }
+    const NavNode& to = nav.Nodes()[e.mTo];
+    const s32 under = nav.NodeAt(abeX, to.mY, to.mHalf);
+    return to.mY > abeY + 30 && under >= 0 && nav.Nodes()[under].mLine == to.mLine && !nav.Nodes()[under].mHazard;
+}
+
 bool GoToTask::HangsForLedgeSlig(const NavGraph& nav, const World& world, s32 top, s32 lastEdge, bool chased, const SligAt** why)
 {
     if (chased || top < 0 || lastEdge < 0 || lastEdge >= static_cast<s32>(nav.Edges().size()) || !CatchesLedge(nav, nav.Edges()[lastEdge]))
@@ -4095,6 +4106,8 @@ TaskStep GoToTask::Next(Bot& bot, const std::string& lastFailed)
         // AE only in a run that saves Mudokons)
         down = down || ((!nav.Input().mIsAe || nav.Input().mSaves) && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop && nav.Edges()[mLastEdge].mHung &&
                         nav.Nodes()[nav.Edges()[mLastEdge].mTo].mY > abe.mY + 30);
+        // (AO: or a running jump that caught a ledge on its way down to the floor under it: LetsGoAfterJump)
+        down = down || (mLastEdge >= 0 && LetsGoAfterJump(nav, nav.Edges()[mLastEdge], abe.mX, abe.mY));
         // (AE, saving them: let go of it only when no Slig of the floor under him faces him or can turn to before he is
         // down on it and still: FeeCo's lobby, Secret 26, "Drop down when he isn't looking again", the Slig of 1562..1712,460)
         if (down && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mFeeco && !bot.GetWorld().mInvisible && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop &&
@@ -19818,6 +19831,20 @@ bool GoToTask::BeatRoom(const SligAt& s, s32 x1, s32 x2, s32 need)
     return std::max(0, toEnd) * 10 / 24 + s.mBeatPause + s.mSightDelay >= need;
 }
 
+s32 GrenadeSligTask::LiveFloorY(const NavInput& in, const World& world, const Entity& slig)
+{
+    // (AO: a spawner's Slig is made at the top of its TLV and drops onto the floor under it, a screen's height or so down. RuptureFarms
+    // return's path 20: spawner #1005 at 1556,1056..1080, its Slig walking 1528..1601 on the floor of 1172 by the lever, was "not
+    // about" to a grenade from 1464,1274 for 2000 frames)
+    const std::size_t i = static_cast<std::size_t>(&slig - world.mEntities.data());
+    if (i < world.mEntities.size() && slig.mKind == EntityKind::eSlig && slig.mSwitch > 1 && Domain::SpawnerOut(in, world, i))
+    {
+        const s32 y = Domain::SpawnerFloorY(in, slig);
+        return y >= 0 ? y : slig.mY2;
+    }
+    return slig.mY2;
+}
+
 TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const NavGraph& nav = bot.Nav();
@@ -19832,9 +19859,10 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     const bool locker = slig->mKind == EntityKind::ePantsLocker;
     const SligAt* live = nullptr;
     s32 about = 0;
+    const s32 liveY = LiveFloorY(nav.Input(), world, *slig);
     for (const SligAt& s : world.mSligs)
     {
-        if (s.mSeen && !s.mPossessed && s.mHalf == slig->mHalf && std::abs(s.mY - slig->mY2) <= 40 && std::abs(s.mX - slig->CentreX()) <= (locker ? 600 : 300))
+        if (s.mSeen && !s.mPossessed && s.mHalf == slig->mHalf && std::abs(s.mY - liveY) <= 40 && std::abs(s.mX - slig->CentreX()) <= (locker ? 600 : 300))
         {
             about++;
             if (!live || std::abs(s.mX - slig->CentreX()) < std::abs(live->mX - slig->CentreX()))
@@ -19930,6 +19958,11 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         }
         if (mOffScreen)
         {
+            // (in, his back to the blast where facing it would get him: TurnsFromBlast)
+            if (abe.Settled() && abe.mMove == Move::eIdle && TurnsFromBlast(abe.mX, abe.mFacingLeft, mLandX, slig->mHalf))
+            {
+                return TaskStep::Do(Prim::Face(!abe.mFacingLeft));
+            }
             if (mWait < 130)
             {
                 return TaskStep::Do(Prim::Wait(5));
@@ -26724,6 +26757,11 @@ s32 ClearSligTask::AoStandPastMud(const World& world, const SligAt& me, s32 targ
     return past <= room ? me.mX + dir * past : me.mX;
 }
 
+bool ClearSligTask::AoLanding(const SligAt& me, s32 floorY)
+{
+    return me.mMotion != 0 && std::abs(me.mY - floorY) > 12;
+}
+
 bool ClearSligTask::AoMudInLine(const World& world, const SligAt& me, s32 targetX, u32 toDie)
 {
     const s32 dir = targetX < me.mX ? -1 : 1;
@@ -28970,6 +29008,14 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
             // 275 off, it was held at 2413 by the stopper there and never fired: Zulag 2's path 10, the Slig of 2577.)
             if (!bot.IsAe())
             {
+                // (saving them: not while it is still coming down onto that one's floor, off a ledge or a hoist: its height is not the
+                // floor's yet, the Mudokons of the floor are not in the line as AoMudInLine has it, and the shot takes them. The Rupture
+                // Farms return's path 16: Slig#9018 taken over, down off the boom machine's ledge at 3545,1179, fired at Slig#10002
+                // asleep at 3412,1276 as it came down, and #10005 at 3464 between was shot four times out of four.)
+                if (bot.SavesMudokons() && AoLanding(me, s.mY))
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
                 // (saving them: not with a Mudokon that is to live in the line of the shot, stood or sat, between it and the
                 // Slig it fires at or a cell beyond: turned to face first, then "look out", and fired only after it while they
                 // are down (Mudokon::Brain_9_CrouchScrub: eSlig_LookOut -> Motion_55_Duck for 60). The
