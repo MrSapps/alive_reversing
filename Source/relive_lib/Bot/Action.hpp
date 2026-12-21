@@ -272,6 +272,7 @@ static const u32 kSpawnerOff = 1u << 4;           // the flying Slig was lost an
 static const u32 kLiftAway = 1u << 5;             // a no route with a lift away from a stop on the frontier
 static const u32 kNoMoment = 1u << 6;             // no moment the Scrab leaves for a while
 static const u32 kExitLedNowhere = 1u << 7;       // the exit didn't lead out of the path
+static const u32 kOtherMudNearer = 1u << 8;       // AO: another Mudokon is nearer to him wherever he can talk from (until it is gone)
 }
 
 // Why the bot is stuck (Bot::Stuck), by how its text begins

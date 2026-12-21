@@ -11954,6 +11954,11 @@ static bool OnCyclingDoor(const Bot& bot, const NavGraph& nav, s32 node)
 // till one walking towards it comes onto its screen, or one walking away gets to its beat's end and comes back (two
 // pixels a frame, on the safe side). Being seen, not heard: QuietFrames is for talking, which a Slig facing that
 // way hears from any distance.
+bool RecruitTask::SligWalledOff(const NavGraph& nav, const SligAt& slig, s32 x, s32 y)
+{
+    return Domain::WallBetween(nav, slig.mX, x, y, slig.mHalf);
+}
+
 static s32 SligSeesIn(const Bot& bot, s32 x, s32 y, bool half, bool back)
 {
     const NavGraph& nav = bot.Nav();
@@ -11963,7 +11968,8 @@ static s32 SligSeesIn(const Bot& bot, s32 x, s32 y, bool half, bool back)
     s32 best = 100000;
     for (const SligAt& slig : bot.GetWorld().mSligs)
     {
-        if (slig.mAsleep || slig.mPossessed || slig.mHalf != half || std::abs(slig.mY - y) > 45 || std::abs(slig.mX - x) > 1500)
+        if (slig.mAsleep || slig.mPossessed || slig.mHalf != half || std::abs(slig.mY - y) > 45 || std::abs(slig.mX - x) > 1500 ||
+            (bot.SavesMudokons() && RecruitTask::SligWalledOff(nav, slig, x, y)))
         {
             continue;
         }
@@ -25535,7 +25541,8 @@ static bool HoldForSlig(Bot& bot, const Entity& mud, s32 need, std::unique_ptr<G
     s32 comingDist = 1 << 30;
     for (const SligAt& slig : bot.GetWorld().mSligs)
     {
-        if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == mud.mHalf && std::abs(slig.mY - y) <= 45 && std::abs(slig.mX - x) < 1500)
+        if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == mud.mHalf && std::abs(slig.mY - y) <= 45 && std::abs(slig.mX - x) < 1500 &&
+            !(bot.SavesMudokons() && RecruitTask::SligWalledOff(nav, slig, x, y)))
         {
             // (one whose ways aren't known yet may turn any moment)
             const bool thisComing = slig.mFacingLeft == (slig.mX > bot.Abe().mX) || !bot.KnowsBeat(slig);
@@ -25816,9 +25823,16 @@ s32 RecruitTask::AoDistance(s32 x1, s32 y1, s32 x2, s32 y2)
 
 // AO, saving them: the cell of the Mudokon's line halfCells half cells off it on a side that no other Mudokon is nearer to, or -1. The cell is
 // one of the graph's: GoNearMud's distances, in 12 px halves, are none that a 25 px cell has.
-s32 RecruitTask::AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells)
+s32 RecruitTask::AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells, const std::vector<char>* got)
 {
     const s32 n = nav.NodeAt(mudX + side * halfCells * NavGraph::GridStep(mudHalf) / 2, mudY, mudHalf, 8);
+    // (nor one he can't get to from where he is. The Rupture Farms return's path 8: #5012 by #5003 at the end of the floor of 4611,214,
+    // "the hello from 4711,214", a cell of that floor no way open leads to; "no route" each time, and at six of those the rescue was
+    // given up for good, and #5012 lost, where after #5003's rescue it is told from where he stands.)
+    if (n >= 0 && got && (static_cast<std::size_t>(n) >= got->size() || !(*got)[n]))
+    {
+        return -1;
+    }
     if (n < 0 || nav.Nodes()[n].mLine != nav.Nodes()[mudNode].mLine || nav.Nodes()[n].mHazard || AoHelloBlocker(world, nav.Nodes()[n].mX, nav.Nodes()[n].mY, mudId) != 0)
     {
         return -1;
@@ -26325,6 +26339,19 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
             }
             if (blocker != 0 && !alerted && mAoMoves < 3)
             {
+                // (the cells he can get to from here, saving them)
+                std::vector<char> reach;
+                if (bot.SavesMudokons() && abeNode >= 0)
+                {
+                    reach.assign(nav.Nodes().size(), 0);
+                    reach[abeNode] = 1;
+                    std::vector<s32> none;
+                    nav.FindPath(abeNode, [&reach](s32 n)
+                                 {
+                                     reach[n] = 1;
+                                     return false;
+                                 }, bot.EdgeCostFn(), none);
+                }
                 const s32 mudX = mud->mLiveX;
                 const s32 first = abe.mX >= mudX ? -1 : 1; // the other side of it first
                 for (const s32 s : {first, -first})
@@ -26335,7 +26362,7 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
                     }
                     for (const s32 halfCells : {4, 3, 5})
                     {
-                        const s32 n = AoHelloCell(nav, bot.GetWorld(), mudNode, mMud, mudX, mud->mLiveY, mud->mHalf, s, halfCells);
+                        const s32 n = AoHelloCell(nav, bot.GetWorld(), mudNode, mMud, mudX, mud->mLiveY, mud->mHalf, s, halfCells, reach.empty() ? nullptr : &reach);
                         if (n < 0)
                         {
                             continue;
@@ -26351,7 +26378,7 @@ TaskStep RecruitTask::Next(Bot& bot, const std::string& lastFailed)
                         return Next(bot, "");
                     }
                 }
-                return TaskStep::Failed("another Mudokon is nearer to him wherever he stands by it: its hello goes to that one");
+                return TaskStep::Failed("another Mudokon is nearer to him wherever he stands by it: its hello goes to that one", FailWhy::eOther, FailFlag::kOtherMudNearer);
             }
         }
         // At its work it hears a hello only between strokes (Brain_1_Chisle's first states): ducking from a
@@ -26704,6 +26731,11 @@ bool ClearSligTask::LevelShotClear(const World& world, const SligAt& me, s32 tar
         }
     }
     return true;
+}
+
+bool ClearSligTask::LookOutHeld(s32 motion, s32 now, s32 lookOutAt)
+{
+    return motion == 18 && now >= lookOutAt && now - lookOutAt <= 20;
 }
 
 bool ClearSligTask::AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX)
@@ -28483,6 +28515,19 @@ TaskStep RunJumpUpTask::Next(Bot& bot, const std::string&)
     return TaskStep::Failed("the running jump did not take him up onto the ledge");
 }
 
+bool ClearSligTask::SlogAbout(const World& world, const SligAt& me)
+{
+    const s32 scale = me.mHalf ? 2 : 1;
+    for (const SlogAt& g : world.mSlogs)
+    {
+        if (g.mHalf == me.mHalf && std::abs(g.mY - me.mY) * scale <= 120 && std::abs(g.mX - me.mX) * scale <= 1200)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // AO: a Slog kennel of more than one Slog on that side (1 right, -1 left) of the Slig he is in, on its level and near it,
 // whether set going yet or not
 bool ClearSligTask::KennelOnSide(const World& world, const SligAt& me, s32 side)
@@ -28829,6 +28874,22 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // faces). "Get 'em" is the third word of the left set in AO (speak 3 here, AO's Input.cpp). Zulag 2's path 10: "possess
     // the Slig and command the Slog to follow you to the right. Have him attack the other Slig", the Slig of 2577 past the
     // tunnel of 2426..2501.)
+    // (AO: and none about to set on it any more, before it was set: dead. The Rupture Farms return's path 9: Slog#4002, woken angry by
+    // the lock's code said by it, ran at the energy field as it went off and died there; the Slig stood on the other's screen calling
+    // it, not firing, for 6000 frames, and Abe walked onto that floor after and was shot there five times over, #5000 and #5001 lost.
+    // With none to set, the Slig goes for the other itself, as without a Slog: shot if it can get to it, as before if it can't.)
+    if (mSetSlog != 0 && mSetPhase < 2 && !bot.IsAe())
+    {
+        mNoSlogFrames = SlogAbout(world, me) ? 0 : mNoSlogFrames + 2;
+        if (mNoSlogFrames >= kNoSlogFrames)
+        {
+            bot.Log("no Slog about to set on the other: the Slig goes for it itself");
+            mSetSlog = 0;
+            mSetPhase = 0;
+            mLeverFrames = 0;
+            return TaskStep::Do(Prim::Wait(2));
+        }
+    }
     if (mSetSlog != 0 && mSetPhase < 4)
     {
         mSetFrames += 2;
@@ -29023,6 +29084,10 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                 // #8013 at 5512 between, both shot, a11. "If a Mudokon is in the line of fire be sure to yell Look Out".)
                 // (and from where the target will be when the shot goes off: walking on, it takes it past a Mudokon now behind it)
                 const s32 now = static_cast<s32>(bot.Abe().mFrame);
+                if (LookOutHeld(me.mMotion, now, mLookOutAt))
+                {
+                    return TaskStep::Do(Prim::Wait(1, Btn::eSpeak7));
+                }
                 s32 ahead = x;
                 if (mShotTargetFrame >= 0 && now > mShotTargetFrame && now - mShotTargetFrame <= 4)
                 {

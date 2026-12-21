@@ -1788,6 +1788,13 @@ public:
         f.mY = y;
         f.mState = state;
     }
+    // Whether a failure counts toward giving the action up for good (six of them). AO, saving them: not one where another Mudokon
+    // is nearer to him wherever he can talk from, which holds only until that one is rescued; it is left alone from where he
+    // is until something changes, as any failure is (SpotBanned). The Rupture Farms return's path 8: #5012 by #5003.
+    static bool CountsTowardGivingUp(bool isAe, bool saves, u32 flags)
+    {
+        return isAe || !saves || (flags & FailFlag::kOtherMudNearer) == 0;
+    }
     // Left alone wherever he stands (he would only go back to that spot), until something changes
     static bool SpotBanned(const SpotFail& f, u64 state)
     {

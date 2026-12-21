@@ -2930,9 +2930,14 @@ public:
     {
         return node >= 0 && nav.Nodes()[node].mLow;
     }
-    static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells);
+    // (got: the cells he can get to from where he is; one of the others is no cell to talk from)
+    static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells, const std::vector<char>* got = nullptr);
     // (AO) Whether a cell is in the gap past its screen's edge (outside 256..624 of its camera's 1024, Bot::PastScreenGap): he
     // can't stop there. Walked to from the screen before he comes out past it, and walked back to it he goes over the edge again.
+    // Whether a wall down to the floor stands between the Slig and x on the floor at y: it can neither come at nor see what is
+    // past it, and is no Slig to hide from there (HoldForSlig, SligSeesIn). The Rupture Farms return's path 15: the Slig at
+    // 4393,315 past the wall of 5449, 1300 from #4005 at 5686,317; he went off its floor and back 12 times and gave the rescue up.
+    static bool SligWalledOff(const NavGraph& nav, const SligAt& slig, s32 x, s32 y);
     static bool AoPastScreenEdge(const NavNode& node)
     {
         const s32 local = node.mX - (node.mX >= 0 ? node.mX / 1024 : (node.mX - 1023) / 1024) * 1024;
@@ -3859,6 +3864,11 @@ public:
     // (targetX) and where it will be when the shot goes off (aheadX), and a cell on: a target walking past a Mudokon leaves it
     // nearer the Slig than the target.
     static bool AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX);
+    // (AO) Whether the "look out" keys are still to be held: the Slig taken over says it at the end of its speak motion
+    // (Slig::Motion_18_GameSpeak, then GetNextMotionIncGameSpeak), and only with the speak key still held then; let go after 2
+    // frames it said nothing and stood (Motion_18 -> stand, never Motion_27_SpeakLookOut). The Stock Yards' path 2: none of
+    // the look-outs to #8011 and #8013 was said, they never ducked, and the Slig they waited out beat #8011 to death.
+    static bool LookOutHeld(s32 motion, s32 now, s32 lookOutAt);
     // (AO, saving them) How often the Slig says "look out" to the Mudokons in the line of its shot, firing once all of them have
     // been down at once kClearFrames running (AoLevelShotClear): they duck up to 60 frames after it and stay down 60; said again
     // before they are up it keeps them crouched instead (measured: said every 30 frames, the two by the Rupture Farms return's
@@ -3907,6 +3917,8 @@ private:
     bool mLockFirstTried = false;
     s32 mAlarmLeads = 0;
     s32 mSetPhase = 0;
+    // (frames with no Slog about to set on the other, SlogAbout)
+    s32 mNoSlogFrames = 0;
     // (calls to wake a Slog asleep)
     s32 mWakeCalls = 0;
     s32 mSetFrames = 0;
@@ -3932,6 +3944,10 @@ private:
     TaskStep RaidStep(Bot& bot, const SligAt& me);
     bool mRaid = false;
 public:
+    // AO: a Slog about to set on another Slig: one alive, awake or asleep, on or near the level of the Slig he is in and within reach
+    // of its call (or none: the one it was to set is dead)
+    static bool SlogAbout(const World& world, const SligAt& me);
+    static constexpr s32 kNoSlogFrames = 60;
     // The lever (its entity + 1) the Slig he takes over is walked to and made to pull first (Domain's take-over with a
     // lever), then as an ambush
     void PullFirst(u32 leverPlusOne)

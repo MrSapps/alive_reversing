@@ -7102,3 +7102,119 @@ TEST(BotGoTo, AnAoRunJumpThatCatchesALedgeOverItsFloorIsLetGoOf)
     hop.mKind = EdgeKind::eHop;
     EXPECT_FALSE(GoToTask::LetsGoAfterJump(g, hop, 3587, 1177));
 }
+
+// RFR8: the hello cell where the other Mudokon isn't the nearest is one he can get to from where he is, and a rescue that fails for
+// another Mudokon nearer to him wherever he can talk from doesn't count toward giving it up for good (until that one is rescued)
+TEST(BotAoSaves, TheHelloCellPastTheOtherMudokonIsOneHeCanGetTo)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 200, 610, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(AoTalkMud(5011, 400));
+    world.mEntities.push_back(AoTalkMud(5012, 500));
+    for (Entity& e : world.mEntities)
+    {
+        e.mLiveY = 200;
+    }
+    const s32 mudNode = g.NodeAt(400, 200, false);
+    ASSERT_GE(mudNode, 0);
+    const s32 cell = ::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 4);
+    ASSERT_GE(cell, 0);
+    // every cell got to: that cell, as before
+    std::vector<char> got(g.Nodes().size(), 1);
+    EXPECT_EQ(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 4, &got), cell);
+    // that cell not got to from where he is: no cell to talk from
+    got[cell] = 0;
+    EXPECT_LT(::Bot::RecruitTask::AoHelloCell(g, world, mudNode, 5011, 400, 200, 0, -1, 4, &got), 0);
+    // its failure: not toward giving the rescue up for good, AO saving them; any other failure is
+    EXPECT_FALSE(::Bot::Bot::CountsTowardGivingUp(false, true, ::Bot::FailFlag::kOtherMudNearer));
+    EXPECT_TRUE(::Bot::Bot::CountsTowardGivingUp(false, true, 0));
+    EXPECT_TRUE(::Bot::Bot::CountsTowardGivingUp(false, true, ::Bot::FailFlag::kLiftAway));
+    EXPECT_TRUE(::Bot::Bot::CountsTowardGivingUp(true, true, ::Bot::FailFlag::kOtherMudNearer));
+}
+
+// RFR9: a Slog to set on another Slig is about while one lives near the Slig he is in, awake or asleep; with none, the one it was
+// to set is dead and the Slig goes for the other itself
+TEST(BotAoSligs, ASlogToSetIsAboutOnlyWhileOneLivesNearTheSlig)
+{
+    World world;
+    SligAt me;
+    me.mX = 1589;
+    me.mY = 774;
+    EXPECT_FALSE(::Bot::ClearSligTask::SlogAbout(world, me));
+    SlogAt slog;
+    slog.mX = 2602;
+    slog.mY = 755;
+    slog.mAsleep = true;
+    world.mSlogs.push_back(slog);
+    EXPECT_TRUE(::Bot::ClearSligTask::SlogAbout(world, me));
+    world.mSlogs[0].mAsleep = false;
+    world.mSlogs[0].mX = 1661;
+    EXPECT_TRUE(::Bot::ClearSligTask::SlogAbout(world, me));
+    // (far off along the level, or on another floor far above: not about)
+    world.mSlogs[0].mX = 3200;
+    EXPECT_FALSE(::Bot::ClearSligTask::SlogAbout(world, me));
+    world.mSlogs[0].mX = 1661;
+    world.mSlogs[0].mY = 314;
+    EXPECT_FALSE(::Bot::ClearSligTask::SlogAbout(world, me));
+    // (a half-scale one for a full-size Slig: not about)
+    world.mSlogs[0].mY = 774;
+    world.mSlogs[0].mHalf = true;
+    EXPECT_FALSE(::Bot::ClearSligTask::SlogAbout(world, me));
+    EXPECT_GE(::Bot::ClearSligTask::kNoSlogFrames, 30);
+}
+
+// AO save_all: a Slig past a wall down to the Mudokon's floor can't come at Abe there nor see him: no Slig to hide from on the
+// way to the Mudokon. The Rupture Farms return's path 15: the Slig at 4393,315 past the wall of 5449, #4005 at 5686,317; he
+// went off the floor and back twelve times and gave the rescue up.
+TEST(BotAoSaves, ASligPastAWallIsNoSligToHideFromOnTheMudokonsFloor)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(4200, 317, 5882, 317, 0));
+    NavGraph open;
+    open.Build(in);
+    in.mLines.push_back(Line(5449, 219, 5449, 462, 1));
+    NavGraph walled;
+    walled.Build(in);
+    SligAt slig;
+    slig.mX = 4393;
+    slig.mY = 315;
+    EXPECT_TRUE(RecruitTask::SligWalledOff(walled, slig, 5686, 317));
+    EXPECT_FALSE(RecruitTask::SligWalledOff(open, slig, 5686, 317));
+    // on the Mudokon's side of it: as before
+    slig.mX = 5800;
+    EXPECT_FALSE(RecruitTask::SligWalledOff(walled, slig, 5686, 317));
+    // a wall up off the floor, under which it walks: no wall to it
+    NavInput high = in;
+    high.mLines.back() = Line(5449, 100, 5449, 200, 1);
+    NavGraph over;
+    over.Build(high);
+    slig.mX = 4393;
+    EXPECT_FALSE(RecruitTask::SligWalledOff(over, slig, 5686, 317));
+}
+
+// AO: a Slig taken over says "look out" at the end of its speak motion (18), only with the speak key still held then: the keys
+// are held for as long as it is in it after the look-out, not two frames. The Stock Yards' path 2: no look-out was ever said,
+// #8011 and #8013 never ducked, and the Slig they were waited out for beat #8011 to death.
+TEST(BotTasks, AoASligsLookOutIsHeldThroughItsSpeakMotion)
+{
+    // in the speak motion just after it: held
+    EXPECT_TRUE(ClearSligTask::LookOutHeld(18, 87674, 87672));
+    EXPECT_TRUE(ClearSligTask::LookOutHeld(18, 87676, 87672));
+    // out of it (it said it, or stood): let go
+    EXPECT_FALSE(ClearSligTask::LookOutHeld(0, 87676, 87672));
+    EXPECT_FALSE(ClearSligTask::LookOutHeld(27, 87676, 87672));
+    // no look-out lately: nothing to hold
+    EXPECT_FALSE(ClearSligTask::LookOutHeld(18, 87674, -100000));
+    EXPECT_FALSE(ClearSligTask::LookOutHeld(18, 87774, 87672));
+}

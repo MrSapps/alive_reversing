@@ -15181,7 +15181,7 @@ void Bot::Think(BaseMap& map)
                             mNoRouteCounted[mTaskAction] = {mAbe.mFrame, {mAbe.mX, mAbe.mY}};
                         }
                     }
-                    if (counted)
+                    if (counted && CountsTowardGivingUp(mIsAe, SavesMudokons(), step.mFlags))
                     {
                         mFailedTotal[mTaskAction]++;
                     }
