@@ -3373,6 +3373,10 @@ struct BotTestAccess
     {
         return ::Bot::Bot::TimedThroughDeadEnd(ae, saves, key, through, abeY, why);
     }
+    static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, ::Bot::StuckWhy why)
+    {
+        return ::Bot::Bot::RunInDeadEnd(ae, saves, key, runIn, why);
+    }
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
     {
         return ::Bot::Bot::KeepsPathsBeenOverABlankSave(saves, hasMemory);
@@ -3844,7 +3848,8 @@ inline bool PressesBtn(const TaskStep& step, u32 btn)
 }
 
 // AO save_all: a Slig taken over at 560 facing left, the Slig to shoot at 298, two Mudokons of the job between them (486 and 380)
-inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStanding, s32* throwsDucked, bool* threwLate)
+// (downBefore: down from an earlier "look out" as this one is said, up again 9 frames on, before its own duck)
+inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStanding, s32* throwsDucked, bool* threwLate, bool downBefore = false)
 {
     NavInput in;
     in.mIsAe = false;
@@ -3862,7 +3867,7 @@ inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStandi
         m.mLive = true;
         m.mLiveX = x;
         m.mLiveY = 796;
-        m.mLiveTop = 738;
+        m.mLiveTop = downBefore ? 795 : 738;
         if (mudokons)
         {
             world.mEntities.push_back(m);
@@ -3888,6 +3893,18 @@ inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStandi
     for (s32 i = 0; i < 160; i++)
     {
         BotTestAccess::Put(bot, 540, 796);
+        // (down 20 frames after they hear it, their scrub played out first, and up again 50 after it, however late they went
+        // down: Brain_9_CrouchScrub's timer is set as it is heard. The Stock Yards' path 2: #8011 down from 28 to 47.)
+        bool up = !downBefore;
+        if (*spoke)
+        {
+            const s32 since = static_cast<s32>(bot.Abe().mFrame) - spokeAt;
+            up = !((downBefore && since < 9) || (since >= 20 && since < 50));
+        }
+        for (Entity& e : world.mEntities)
+        {
+            e.mLiveTop = e.mKind == EntityKind::eMudokon ? (up ? 738 : 795) : e.mLiveTop;
+        }
         const TaskStep step = task->Next(bot, "");
         const s32 now = static_cast<s32>(bot.Abe().mFrame);
         if (PressesBtn(step, Btn::eSpeak7))
@@ -3898,15 +3915,10 @@ inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStandi
             }
             *spoke = true;
             spokeAt = now;
-            // (down when they hear it)
-            for (Entity& e : world.mEntities)
-            {
-                e.mLiveTop = e.mKind == EntityKind::eMudokon ? 795 : e.mLiveTop;
-            }
         }
         else if (PressesBtn(step, Btn::eThrow))
         {
-            if (!*spoke && mudokons && saves)
+            if ((!*spoke || up) && mudokons && saves)
             {
                 *threwStanding = true;
             }

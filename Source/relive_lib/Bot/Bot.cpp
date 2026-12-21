@@ -972,6 +972,44 @@ private:
     s32 mFrames = 0;
 };
 
+std::unique_ptr<Task> Bot::ZoneTask(const Goap::Action& action, const DomainStep& step)
+{
+    // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
+    // Domain's SpawnedSligTakeOvers)
+    // (or, mEntity, the chaser it lets out onto his floor, taken over as it comes and burst: Domain's ChaserBurst)
+    for (const Entity& spawner : !mIsAe && (step.mTarget != 0 || step.mEntity != 0) ? mWorld.mEntities : NoneOf<Entity>())
+    {
+        if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone &&
+            (step.mEntity == 0 || spawner.mId == step.mEntity))
+        {
+            Log("the zone of switch " + std::to_string(step.mOther) + " makes Slig#" + std::to_string(spawner.mId) + ": chanting at it as soon as it is out");
+            std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
+            take->Taking(spawner.mId);
+            if (step.mTarget != 0)
+            {
+                take->ShootFirst(step.mTarget);
+            }
+            for (const u32 next : step.mTargetsAfter)
+            {
+                take->ShootNext(next);
+            }
+            // (a chaser: chanted at from the cell of its screen it can't come back to, gone to at once, Domain's ChaserBurst)
+            if (step.mLure > 0 && mKnow)
+            {
+                const s32 chant = step.mLure - 1;
+                Log("it comes onto his floor: chanted at from " + std::to_string(mKnow->mNav.Nodes()[chant].mX) + "," + std::to_string(mKnow->mNav.Nodes()[chant].mY) +
+                    ", where it can't come back to");
+                auto go = std::make_unique<GoToTask>(action.mName, [chant](s32 n) { return n == chant; });
+                go->SetChased(true);
+                auto then = std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
+                return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(then));
+            }
+            return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(take));
+        }
+    }
+    return std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge);
+}
+
 std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& action)
 {
     const DomainStep& step = domain.mSteps[action.mTag];
@@ -2063,40 +2101,18 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         }
         case StepKind::eZone:
         {
-            // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
-            // Domain's SpawnedSligTakeOvers)
-            // (or, mEntity, the chaser it lets out onto his floor, taken over as it comes and burst: Domain's ChaserBurst)
-            for (const Entity& spawner : !mIsAe && (step.mTarget != 0 || step.mEntity != 0) ? mWorld.mEntities : NoneOf<Entity>())
+            // (AO: first at a run through a Slog's zone to the ledge of this one and up, Domain's ZoneSlogRunIns)
+            if (step.mRunIn > 0)
             {
-                if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone &&
-                    (step.mEntity == 0 || spawner.mId == step.mEntity))
-                {
-                    Log("the zone of switch " + std::to_string(step.mOther) + " makes Slig#" + std::to_string(spawner.mId) + ": chanting at it as soon as it is out");
-                    std::unique_ptr<ClearSligTask> take = ClearSligTask::Ambush();
-                    take->Taking(spawner.mId);
-                    if (step.mTarget != 0)
-                    {
-                        take->ShootFirst(step.mTarget);
-                    }
-                    for (const u32 next : step.mTargetsAfter)
-                    {
-                        take->ShootNext(next);
-                    }
-                    // (a chaser: chanted at from the cell of its screen it can't come back to, gone to at once, Domain's ChaserBurst)
-                    if (step.mLure > 0 && mKnow)
-                    {
-                        const s32 chant = step.mLure - 1;
-                        Log("it comes onto his floor: chanted at from " + std::to_string(mKnow->mNav.Nodes()[chant].mX) + "," + std::to_string(mKnow->mNav.Nodes()[chant].mY) +
-                            ", where it can't come back to");
-                        auto go = std::make_unique<GoToTask>(action.mName, [chant](s32 n) { return n == chant; });
-                        go->SetChased(true);
-                        auto then = std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
-                        return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(then));
-                    }
-                    return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(take));
-                }
+                mRunInTaken = {mAbe.mLevel * 1000 + mAbe.mPath, step.mRunIn};
+                DomainStep inner = step;
+                inner.mRunIn = 0;
+                const s32 from = step.mRunFrom - 1;
+                auto go = std::make_unique<GoToTask>(action.mName, [from](s32 n) { return n == from; });
+                auto run = std::make_unique<SequenceTask>(action.mName, std::make_unique<RunJumpUpTask>(step.mRunIn - 1), ZoneTask(action, inner));
+                return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(run));
             }
-            return std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge);
+            return ZoneTask(action, step);
         }
         case StepKind::eParamiteClear:
             return std::make_unique<ParamiteTourTask>(step.mOther, step.mEdge, true);
@@ -3884,6 +3900,17 @@ bool Bot::Replan(BaseMap& map)
                         }
                         continue;
                     }
+                }
+                // (AO: nor one whose way is a run from a Slog it wakes (Domain's ZoneSlogRunIns): a hedge is not worth a way in that
+                // is one way. The Rupture Farms return's path 15 with no grenade: the boom machine of RockSack#17013 was gone for by the
+                // run to the ledge of 6509,214, its Slig spent with the Sligs of 5560 alive, and he was shut in there, stuck.)
+                if (!hopSack && stock.mFound && Domain::PlanRunsFromSlog(domain, actions, stock))
+                {
+                    if (mStockPastSligs.insert({pathKey, st.mEntity}).second)
+                    {
+                        Log("not stocking up from #" + std::to_string(st.mEntity) + ": its way runs from a Slog it wakes");
+                    }
+                    continue;
                 }
                 // (AO: nor a plain sack of rocks whose way goes on foot over the screen of a Slig in the background that
                 // shoots into the foreground (Domain::ZShotScreen), from off it: there and back again past it for a hedge.
@@ -9797,6 +9824,10 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
         {
             continue;
         }
+        if (!mIsAe && SavesMudokons() && domain.mSteps[a.mTag].mRunIn > 0 && mRunInDeadEnds.count({mAbe.mLevel * 1000 + mAbe.mPath, domain.mSteps[a.mTag].mRunIn}) != 0)
+        {
+            continue;
+        }
         // (AO, saving them: nor a pull and through at once of a thing whose door was shut again each time he got to it, TimedPullMissed)
         bool timedOut = false;
         for (const auto& missed : !mIsAe && SavesMudokons() ? mTimedMissed : std::map<std::pair<s32, std::string>, s32>())
@@ -11513,6 +11544,11 @@ std::string Bot::TimedPullThing(const std::string& task)
 // the landing woke it, no grenade from the ledge got it, it turned him back from every hoist down, and stuck with no plan he was
 // sent back to the path's start and went in again, 12 times over. A way back out is there in the graph (the bird portal under the
 // claw), so the pocket ban (BanTheWayIn) never saw it as one way.)
+bool Bot::RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, StuckWhy why)
+{
+    return !ae && saves && why == StuckWhy::eNoPlan && runIn.first == key && runIn.second > 0;
+}
+
 bool Bot::TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why)
 {
     return !ae && saves && why == StuckWhy::eNoPlan && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10;
@@ -12067,6 +12103,15 @@ void Bot::RewindStuck(BaseMap& map)
         Log("through the door " + thing + " opens there was no plan: not through it again in this path");
     }
     mTimedThrough = {-1, std::string(), 0};
+    // (AO, saving them: a run from a Slog to a ledge after which there was no plan: not again in this path. The Rupture Farms return's
+    // path 15 with no grenade: its Slig taken over was spent with the Sligs of 5560 alive, and he was shut in west of them; the run
+    // was taken again after each rewind, twelve times, and the run ended stuck.)
+    if (RunInDeadEnd(mIsAe, SavesMudokons(), key, mRunInTaken, whyKind))
+    {
+        mRunInDeadEnds.insert(mRunInTaken);
+        Log("after the run from the Slog there was no plan: not that run again in this path");
+    }
+    mRunInTaken = {-1, 0};
     // AE, saving them all: stuck in a path gone into for its Mudokons only (a side trip), from the second time on: the
     // trip is given up, and the run goes on from before he went in. The Mudomo vault's secret (path 15): its Fleeches
     // got him wherever he was, and each way back led into them again.
@@ -12878,6 +12923,11 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
     }
     // (hung from a ledge he is on no floor of theirs: GoToTask::HungBySlog says when to go up)
     if (mAbe.mMove == Move::eHang)
+    {
+        return nullptr;
+    }
+    // (nor on his run from one to a ledge, RunJumpUpTask: the run is the way off)
+    if (!mIsAe && mAbe.mFrame <= mSlogRunUntil && mPilotActive && mPilot.Current().mKind == Prim::Kind::eRunJump)
     {
         return nullptr;
     }

@@ -164,6 +164,12 @@ struct DomainStep final
     // (AO, eBurstSlig: a cell + 1 in the trigger zone of the Slog kennel whose Slig a spawner makes: walked into first, and back
     // up to the take-over cell mEdge at once by a running jump, LureKennelTask)
     s32 mLure = 0;
+    // (AO, eZone: a running jump + 1 that he runs to at once from where he stands and goes up by, through the anger zone of the
+    // Slog asleep mRunSlog, which comes after him: Domain's ZoneSlogRunIns)
+    s32 mRunIn = 0;
+    u32 mRunSlog = 0;
+    // (the cell + 1 the run starts from, short of the zone: gone to first)
+    s32 mRunFrom = 0;
     // (AE, eBurstSlig: the mine + 1 the Slig is walked onto, which blows it up with it: SligBursts' take-over onto a mine)
     u32 mOnto = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
@@ -781,6 +787,16 @@ struct Domain final
     // How near where a grenade goes off a Slig is sure to be in its blast (the blast is 60 to each side and a
     // Slig 24), and how far from it a cell has to be to throw from (ThrowArc::kGrenadeKillX)
     static const s32 kGrenadeSure = 60;
+    // AO, a Slog run from to a ledge (ZoneSlogRunIns), measured: Abe's run and a Slog's in pixels a frame (6.25; AO Slog.cpp's
+    // sSlogRunVelXTable 6.27), a Slog asleep up and running after its anger switch, from a take-off to hanging from the ledge,
+    // and the lead under him it has to leave him for the pull up
+    // Whether a plan has a run from a Slog it wakes in it (a step with mRunIn: ZoneSlogRunIns), which is one way
+    static bool PlanRunsFromSlog(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan);
+    static constexpr double kAoAbeRun = 6.25;
+    static constexpr double kAoSlogRun = 6.27;
+    static constexpr double kSlogWake = 11;
+    static constexpr double kRunJumpHang = 17;
+    static constexpr double kPullUpLead = 20;
     // How far up or down from such a Slig's floor a cell counts as on it
     static const s32 kGrenadeFloorY = 30;
     // A way through the air for a flying Slig (FartFlight::Route) that keeps to the screens the path has:

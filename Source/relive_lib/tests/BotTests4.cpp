@@ -695,6 +695,13 @@ TEST(BotAoSaves, ASligTakenOverSaysLookOutAndFiresOnlyWhileTheMudokonsInItsLineA
     EXPECT_FALSE(standing);
     EXPECT_FALSE(late);
     EXPECT_GT(ducked, 0);
+    // down from an earlier one as it is said, and up again before their duck for this one: not fired on the old duck
+    // (the Stock Yards' path 2: #8011 down at 781 as it was said, up at 739 nine frames on, shot)
+    LookOutRun(true, true, &spoke, &standing, &ducked, &late, true);
+    EXPECT_TRUE(spoke);
+    EXPECT_FALSE(standing);
+    EXPECT_FALSE(late);
+    EXPECT_GT(ducked, 0);
     // no Mudokon in the line: fired at once
     LookOutRun(true, false, &spoke, &standing, &ducked, &late);
     EXPECT_FALSE(spoke);
@@ -4174,6 +4181,21 @@ TEST(BotAoSaves, ACellUnderTheTrapDoorPastWhereItsCrossingLandsIsThroughIt)
     ASSERT_GE(far, 0);
     EXPECT_FALSE(TimedDoorTask::ThroughDoor(g, edge, far));
     EXPECT_FALSE(TimedDoorTask::ThroughDoor(g, -1, further));
+}
+
+// AO, saving them: stuck with no plan in the path where he ran from a Slog to a ledge (the Rupture Farms return's path 15 with no
+// grenade: the Slig taken over there spent, the Sligs of 5560 alive, he was shut in west of them): that run is not taken again there
+TEST(BotAoSaves, StuckWithNoPlanAfterARunFromASlogMakesTheRunADeadEnd)
+{
+    const std::pair<s32, s32> runIn{2015, 812};
+    const StuckWhy noPlan = StuckWhy::eNoPlan;
+    EXPECT_TRUE(BotTestAccess::RunInDeadEnd(false, true, 2015, runIn, noPlan));
+    // (not in another path, not with none taken, not stuck for another reason, not in AE or out of save_all)
+    EXPECT_FALSE(BotTestAccess::RunInDeadEnd(false, true, 2016, runIn, noPlan));
+    EXPECT_FALSE(BotTestAccess::RunInDeadEnd(false, true, 2015, {-1, 0}, noPlan));
+    EXPECT_FALSE(BotTestAccess::RunInDeadEnd(false, true, 2015, runIn, StuckWhy::eOther));
+    EXPECT_FALSE(BotTestAccess::RunInDeadEnd(true, true, 2015, runIn, noPlan));
+    EXPECT_FALSE(BotTestAccess::RunInDeadEnd(false, false, 2015, runIn, noPlan));
 }
 
 // AO, saving them: stuck with no plan down where a timed trap door let him in (RuptureFarms' path 15, the ledge of 694 under the

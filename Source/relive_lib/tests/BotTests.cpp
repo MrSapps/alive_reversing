@@ -3338,6 +3338,82 @@ TEST(BotTasks, ASligShootsOverAMudokonThatHasDucked)
     EXPECT_TRUE(ClearSligTask::LevelShotClear(world, me, 800, 0));
 }
 
+// AO: the bullet flies at some 19 over the Slig's feet and takes the nearest Mudokon meeting the band 15 over to 5 under that,
+// from the Slig's own x on (Bullet::ShootObject). A Mudokon ducked (top some 10 over its feet) is under it, one crouched scrubbing
+// (some 32) is in it; one ducked at top 300 by a Slig at 314 was shot (the Rupture Farms return's path 16). Judged from where the target and the Mudokon are now, and where the target will be as the shot goes off.
+TEST(BotTasks, AoASligShootsOverAMudokonThatHasDuckedNotOneCrouched)
+{
+    World world;
+    SligAt me;
+    me.mX = 5685;
+    me.mY = 316;
+    me.mPossessed = true;
+    me.mFacingLeft = true;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 4004, 5573, 296, 5597, 320);
+    mud.mLive = true;
+    mud.mLiveX = 5585;
+    mud.mLiveY = 316;
+    mud.mLiveTop = 284;
+    world.mEntities.push_back(mud);
+    // crouched scrubbing: in the band
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+    // ducked: under it (AE's band, by a gun 12 over the feet, has it in it)
+    world.mEntities[0].mLiveTop = 304;
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+    EXPECT_FALSE(ClearSligTask::LevelShotClear(world, me, 5560, 0));
+    // not as low as that: the band's foot is some 14 over the Slig's
+    world.mEntities[0].mLiveTop = 302;
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+    // the one to die, or the other way: clear
+    world.mEntities[0].mLiveTop = 284;
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5560, 4004, 5560));
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5900, 0, 5900));
+    // one stood at the Slig's own place is taken too, not once it has ducked
+    world.mEntities[0].mLiveTop = 304;
+    Entity at = MakeEntity(EntityKind::eMudokon, 4005, 5674, 296, 5698, 320);
+    at.mLive = true;
+    at.mLiveX = 5686;
+    at.mLiveY = 316;
+    at.mLiveTop = 258;
+    world.mEntities.push_back(at);
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+    world.mEntities[1].mLiveTop = 305;
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+}
+
+// AO: a target that walks past a crouched Mudokon in the line of the shot. Nearer than it by more than a cell, the shot takes the
+// target; once (or by the time the shot goes off) it is past the Mudokon, the shot would take the Mudokon. The Stock Yards' path
+// 2: the Slig taken over at 5710 fired at a target walking 5612..5657 by #8011 crouched at 5635, dead.
+TEST(BotTasks, AoAShotAtATargetWalkingPastAMudokonIsHeldWhileItIsInTheBand)
+{
+    World world;
+    SligAt me;
+    me.mX = 5450;
+    me.mY = 795;
+    me.mPossessed = true;
+    me.mFacingLeft = false;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 8011, 5624, 775, 5648, 799);
+    mud.mLive = true;
+    mud.mLiveX = 5636;
+    mud.mLiveY = 795;
+    mud.mLiveTop = 764;
+    world.mEntities.push_back(mud);
+    // the target well short of it, standing: the shot takes the target
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5560, 0, 5560));
+    // walking on toward it: where it is now is short of it, where it is when the shot goes off is not
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5600, 0, 5628));
+    // walked past it
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5657, 0, 5657));
+    // walked past it with the Mudokon ducked: under the shot
+    world.mEntities[0].mLiveTop = 782;
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5657, 0, 5680));
+    // and the other way, coming at the Slig past it: held till it is a cell nearer than the Mudokon
+    world.mEntities[0].mLiveTop = 764;
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5657, 0, 5640));
+    EXPECT_FALSE(ClearSligTask::AoLevelShotClear(world, me, 5620, 0, 5600));
+    EXPECT_TRUE(ClearSligTask::AoLevelShotClear(world, me, 5600, 0, 5580));
+}
+
 // AO, saving them: the Slig taken over stops on #4005 stood scrubbing at 5686 (the Rupture Farms return's path 15), which hardly
 // ever ducks: it walks on past it toward its target first, and stays where it is for one crouched
 TEST(BotTasks, AoASligWalksOnPastAMudokonStoodInTheLineOfItsShot)

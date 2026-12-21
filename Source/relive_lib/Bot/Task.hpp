@@ -3444,6 +3444,27 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
+// AO: at a run from where he stands to the take-off of the running jump mEdge, off it and up onto its ledge, pulled up, with no
+// stop (Domain's ZoneSlogRunIns): the Slog the run wakes comes after him all the way, and is no reason to turn off it
+class RunJumpUpTask final : public Task
+{
+public:
+    explicit RunJumpUpTask(s32 edge)
+        : mEdge(edge)
+    {
+    }
+    std::string Name() const override
+    {
+        return "Run to the ledge and up";
+    }
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    s32 mEdge;
+    // 0 the run and the jump, 1 up from hanging
+    s32 mPhase = 0;
+};
+
 class PressTask final : public Task
 {
 public:
@@ -3790,6 +3811,23 @@ public:
     // Nothing that is to live stands in the way of a shot along the floor at what is at targetX: a Mudokon that
     // has ducked is under it. toDie is the Mudokon that may be hit, or 0
     static bool LevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie);
+    // (AO) The same by AO's bullet: fired from some 19 over the Slig's feet (half that at half scale), it takes the nearest
+    // Mudokon, Slig, Slog or Abe whose box meets the band from 15 over that to 5 under it, along the screen that way from the
+    // Slig's x on (Bullet::ShootObject): one at the Slig's own place as well. A ducked Mudokon (its top some 10 over its feet) on
+    // the Slig's own floor is under it, one scrubbing crouched (some 32) is not. Measured: from the Slig at 590,314 #1003 ducked
+    // at top 300 was shot (the Rupture Farms return's path 16), from 795 #8011 at 781 (the Stock Yards' path 2, its floor 6
+    // lower); from 316 #4004 at 303..307 was not (path 15). Judged from where the Mudokons are now, out to the further of where the target is now
+    // (targetX) and where it will be when the shot goes off (aheadX), and a cell on: a target walking past a Mudokon leaves it
+    // nearer the Slig than the target.
+    static bool AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX);
+    // (AO, saving them) How often the Slig says "look out" to the Mudokons in the line of its shot, firing once all of them have
+    // been down at once kClearFrames running (AoLevelShotClear): they duck up to 60 frames after it and stay down 60; said again
+    // before they are up it keeps them crouched instead (measured: said every 30 frames, the two by the Rupture Farms return's
+    // path 15's Slig#4010 sat crouched, tops 282..285, for 300 frames; said every 60, #4004 was down at 303..307 between)
+    static constexpr s32 kLookOutWait = 90;
+    // (AO) Frames from the fire key to the shot (Slig::Motion_6_Shoot's bullet frame), with some to spare: how far on a walking
+    // target is judged
+    static constexpr s32 kShotLead = 10;
     // (AO, saving them) Where the Slig taken over walks on to before its "look out" to shoot at what is at targetX: a cell past the
     // furthest Mudokon that is to live and stands up (not crouched) in the line of the shot, so that only crouched ones (which duck
     // at each "look out", Brain_9_CrouchScrub) are left in it; one stood ducks only once in a while (Brain_8_StandScrub). Not to
@@ -3996,6 +4034,20 @@ private:
     s32 mDuckUntil = 0;
     // (AO, saving them: frames walked on past a Mudokon stood in the line of the shot, AoStandPastMud)
     s32 mWalkPastFrames = 0;
+    // (AO, saving them: the frame from which all the Mudokons in the line of the shot have been down, -1 while one is not; fired
+    // only kClearFrames on (a crouched one's scrub dips as low for a frame or two))
+    s32 mClearSince = -1;
+    static constexpr s32 kClearFrames = 4;
+    // (AO, saving them: the frame of the last "look out", and how long the fire key may be held once they are all down: a
+    // Mudokon's duck may end some 20 frames after it began (its timer is set as it hears it, the duck waits for its scrub to
+    // play out), and a shot already in the Slig's shoot animation goes off some 10 frames after the key is let go. The Stock
+    // Yards' path 2: #8011 down from 28 frames after it to 47, fired at from 38 to 48, its shot as it came up. One shot is a Slig.)
+    s32 mLookOutAt = -100000;
+    static constexpr s32 kDuckBurst = 8;
+    // (AO: the Slig the look-outs are for, and where its target was last frame, for where it will be when the shot goes off)
+    u32 mLookOutSlig = 0;
+    s32 mShotTargetX = 0;
+    s32 mShotTargetFrame = -1;
     static bool KennelGoing(const World& world, const SligAt& me, s32* kennelX, s32 side = 0);
     u32 mLever = 0;
     u32 mLever2 = 0;

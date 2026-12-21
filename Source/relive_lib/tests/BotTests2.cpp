@@ -6146,6 +6146,83 @@ TEST(BotDomain, AnAoSligAZoneLetsOutUnderHimIsTakenOverAsItComesToShootTheOthers
     EXPECT_FALSE(build(290, 320, 313));
 }
 
+// AO, the Rupture Farms return's path 15 with no grenade: Slog#7006 asleep on the floor of 313 that the zone of switch 180 wakes
+// it from, and on the screen before, the ledge of 214 whose zone of 181 lets out Slig#5008 onto the floor under it. He runs
+// from the Slog through its zone to the running jump up onto that ledge, takes over the Slig and has it shoot the Slog (and
+// Slig#4003 on the screen past). One action, with the Slog dead among what it gives. Not where the Slog sleeps so near the
+// zone that it is under the ledge before he is up.
+TEST(BotAoSlogs, AZoneSlogIsRunThroughToASpawnZonesLedgeWithNoGrenade)
+{
+    const auto build = [](s32 slogX, Domain* out, s32* fromX)
+    {
+        NavInput in = AoInput();
+        in.mSaves = true;
+        in.mLines.push_back(Line(5165, 313, 5895, 313, 0));
+        in.mLines.push_back(Line(6179, 313, 6909, 313, 0));
+        in.mLines.push_back(Line(6264, 214, 6522, 214, 0));
+        in.mLines.push_back(Line(7203, 313, 7933, 313, 0));
+        // (the ledge's hoist, as the map has it)
+        NavFeature hoist = Feature(FeatureKind::eHoist, 6498, 217, 6522, 322);
+        hoist.mDir = 0;
+        in.mFeatures.push_back(hoist);
+        NavFeature spawnZone = Feature(FeatureKind::eSwitchZone, 6428, 209, 6521, 233);
+        spawnZone.mSwitch = 181;
+        spawnZone.mA = 0;
+        in.mFeatures.push_back(spawnZone);
+        NavFeature slogZone = Feature(FeatureKind::eSwitchZone, 7424, 290, 7523, 330);
+        slogZone.mSwitch = 180;
+        slogZone.mA = 0;
+        in.mFeatures.push_back(slogZone);
+        NavGraph g;
+        g.Build(in);
+        static relive::Path_SligSpawner tlv;
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5008, 6351, 291, 6375, 315));
+        world.mEntities.back().mSwitch = 181;
+        world.mEntities.back().mInputs[0] = 1;
+        world.mTlvs.push_back(&tlv);
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 4003, 5588, 290, 5612, 314));
+        world.mTlvs.push_back(nullptr);
+        Entity slog = MakeEntity(EntityKind::eSlog, 7006, slogX - 12, 295, slogX + 12, 315);
+        slog.mInputs[5] = 180;
+        world.mAoSlogsAsleep.push_back(slog);
+        const Domain d = Domain::Build(g, world, g.NodeAt(7558, 313, false), nullptr, false, true);
+        EXPECT_FALSE(d.mStart.Has({Key::kRocks, 1}));
+        const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Switch(World::HazardSwitch(7006)), 1}}, d.mActions);
+        *out = d;
+        for (const DomainStep& st : d.mSteps)
+        {
+            *fromX = st.mRunFrom > 0 ? g.Nodes()[static_cast<std::size_t>(st.mRunFrom - 1)].mX : *fromX;
+        }
+        return plan;
+    };
+    Domain d;
+    s32 fromX = -1;
+    const Goap::Plan plan = build(7758, &d, &fromX);
+    ASSERT_TRUE(plan.mFound) << d.Text();
+    ASSERT_EQ(plan.mSteps.size(), 1u) << d.Text();
+    const Goap::Action& run = d.mActions[static_cast<std::size_t>(plan.mSteps[0])];
+    const DomainStep& step = d.mSteps[static_cast<std::size_t>(run.mTag)];
+    EXPECT_EQ(step.mKind, StepKind::eZone) << run.mName;
+    EXPECT_EQ(step.mOther, 181u);
+    EXPECT_EQ(step.mRunSlog, 7006u);
+    // (from the last cell short of the zone, 7533)
+    ASSERT_GT(step.mRunFrom, 0);
+    EXPECT_EQ(fromX, 7533);
+    EXPECT_EQ(step.mTarget, 4004u);
+    ASSERT_GT(step.mRunIn, 0);
+    EXPECT_TRUE(HasFact(run.mEffects, Key::Mud(5008), 2));
+    EXPECT_TRUE(HasFact(run.mEffects, Key::Mud(4003), 2));
+    EXPECT_TRUE(HasFact(run.mEffects, Key::Switch(181), 1));
+    // (a way one way: not for a hedge, Bot's stocking up before leaving)
+    EXPECT_TRUE(Domain::PlanRunsFromSlog(d, d.mActions, plan));
+    EXPECT_FALSE(Domain::PlanRunsFromSlog(d, d.mActions, Goap::Plan{}));
+    // (the Slog woken 3 cells off the zone: no lead, no plan)
+    Domain near;
+    s32 nearFrom = -1;
+    EXPECT_FALSE(build(7633, &near, &nearFrom).mFound) << near.Text();
+}
+
 // AO, the Rupture Farms return's path 2: the zone of switch 200 lies on four mines, so each cell of it has a hazard. It is
 // still set off from a cell with a hazard once that has a region of its own; a cell without one comes first.
 TEST(BotDomain, AnAoSwitchZoneOnMinesIsSetOffFromACellWithAHazard)

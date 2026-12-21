@@ -5225,6 +5225,8 @@ struct Domain::Builder final
     void SligRollPasts();
     void DoorDraws();
     void ZoneSlogs();
+    // (AO) A zone's Slog run from to a ledge whose spawn zone lets out a Slig to take over: ZoneSlogs' way with no grenade
+    void ZoneSlogRunIns(const Entity& slog, const NavFeature& zone);
     void TimedMines();
     void SligSmashes();
     void SligsDeadBeforeRescues();
@@ -18606,6 +18608,7 @@ void Domain::Builder::ZoneSlogs()
             {
                 continue;
             }
+            ZoneSlogRunIns(slog, z);
             // (the cell of its floor nearest the zone on the Slog's side of it, 75..150 from the Slog)
             const s32 toZone = z.mX1 > sx ? 1 : -1;
             s32 best = -1;
@@ -18681,6 +18684,202 @@ void Domain::Builder::ZoneSlogs()
             {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 400, step);
         d.mActions.back().mSpend = {Key::kRocks, 1};
     }
+}
+
+// AO: ZoneSlogs' Slog with no grenade to roll at it: run from. From the last cell short of its zone, through the zone at a run
+// with no stop, along the floor to the take-off of a running jump up onto a ledge the Slog's floor doesn't walk to, whose zone
+// (SpawnedSligTakeOvers' zone take-over) lets out a Slig onto the floor the Slog comes along; that Slig taken over from the
+// ledge shoots the Slog first (ClearSligTask's ambush: "Slogs on the Slig's level: shot first"), then the take-over's own
+// targets. The Rupture Farms return's path 15: "Take the elevator up and run left to avoid the fangs of the Slog who starts
+// chasing you. Run and jump to the first ledge and possess the Slig who arrives on the scene. Have him shoot the slog". One
+// action, so that no state with the Slog loose is planned from. Only where the lead holds: measured there by hand (rfr15w/m1),
+// run from 8582 through the zone of 8448..8547, the Slog asleep at 8769 ran 11 frames after he was in the zone, at 6.27 a
+// frame (AO's sSlogRunVelXTable) to his 6.25, over the two screen edges after him; he took off at 6609 and hung from 6509,214
+// 17 frames later, the Slog under him 56 frames after that.
+void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    Domain& d = mD;
+    const s32 sx = slog.CentreX();
+    const s32 slogNode = nav.NodeAt(sx, slog.mY2, slog.mHalf, 30);
+    if (slogNode < 0)
+    {
+        return;
+    }
+    const s32 hazard = World::HazardSwitch(slog.mId);
+    const auto inZone = [&z](const NavNode& c) { return c.mX >= z.mX1 && c.mX <= z.mX2 && c.mY - 5 >= z.mY1 - 30 && c.mY - 5 <= z.mY2 + 30; };
+    // (the last cell short of the zone between it and the Slog: the run starts there, and the Slog wakes as he is past it)
+    const s32 toZone = z.mX1 > sx ? 1 : -1;
+    const s32 zoneNear = toZone > 0 ? z.mX1 : z.mX2;
+    s32 from = -1;
+    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+    {
+        const NavNode& c = nav.Nodes()[n];
+        if (c.mRide || c.mHazard || c.mHalf != slog.mHalf || std::abs(c.mY - slog.mY2) > 20 || inZone(c) || (c.mX - sx) * toZone <= 0 || (zoneNear - c.mX) * toZone <= 0 ||
+            d.mRegions[n] < 0 || (from >= 0 && (c.mX - sx) * toZone <= (nav.Nodes()[from].mX - sx) * toZone))
+        {
+            continue;
+        }
+        from = static_cast<s32>(n);
+    }
+    if (from < 0)
+    {
+        return;
+    }
+    // (the run, and the Slog's after him: plain walks along floors and over screen edges, a cell an edge)
+    const NavGraph::EdgeCost walks = [](const NavEdge& e) -> s32 { return e.mKind == EdgeKind::eWalk ? 1 : -1; };
+    // (awake Sligs: none on a floor of the run)
+    std::vector<s32> sligLines;
+    for (const SligAt& s : world.mSligs)
+    {
+        const s32 at = !s.mAsleep && !s.mPossessed ? nav.NodeAt(s.mX, s.mY, s.mHalf, 30) : -1;
+        if (at >= 0)
+        {
+            sligLines.push_back(nav.Nodes()[at].mLine);
+        }
+    }
+    const s32 cell = NavGraph::GridStep(slog.mHalf);
+    const std::size_t count = d.mActions.size();
+    for (std::size_t a = 0; a < count; a++)
+    {
+        // (a copy: add() grows the list)
+        const Goap::Action take = d.mActions[a];
+        if (take.mTag < 0 || take.mTag >= static_cast<s32>(d.mSteps.size()))
+        {
+            continue;
+        }
+        const DomainStep zoneStep = d.mSteps[static_cast<std::size_t>(take.mTag)];
+        if (zoneStep.mKind != StepKind::eZone || zoneStep.mTarget == 0 || zoneStep.mEntity != 0 || zoneStep.mRunIn != 0 || zoneStep.mEdge < 0)
+        {
+            continue;
+        }
+        const s32 region = d.mRegions[static_cast<std::size_t>(zoneStep.mEdge)];
+        // (where the Slig it lets out comes down: the floor the run is along, for the Slog to come to it)
+        s32 landing = -1;
+        for (const Entity& spawner : world.mEntities)
+        {
+            if (spawner.mKind != EntityKind::eSlig || spawner.mGone || spawner.mLive || spawner.mSwitch != static_cast<s32>(zoneStep.mOther))
+            {
+                continue;
+            }
+            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
+            {
+                const NavNode& c = nav.Nodes()[n];
+                if (c.mHalf == spawner.mHalf && std::abs(c.mY - spawner.mY2) <= 30 && std::abs(c.mX - spawner.CentreX()) <= 2 * NavGraph::GridStep(c.mHalf) &&
+                    (landing < 0 || std::abs(c.mX - spawner.CentreX()) < std::abs(nav.Nodes()[landing].mX - spawner.CentreX())))
+                {
+                    landing = static_cast<s32>(n);
+                }
+            }
+        }
+        if (region < 0 || landing < 0)
+        {
+            continue;
+        }
+        // (the running jump up into the take-over's region: the first along the run)
+        s32 jump = -1;
+        std::vector<s32> run;
+        s32 runCells = 0;
+        for (std::size_t i = 0; i < nav.Edges().size(); i++)
+        {
+            const NavEdge& e = nav.Edges()[i];
+            const NavNode& t = nav.Nodes()[e.mFrom];
+            const NavNode& l = nav.Nodes()[e.mTo];
+            if (e.mKind != EdgeKind::eRunJump || l.mY > t.mY - 40 || l.mHazard || l.mLow || d.mRegions[e.mTo] != region)
+            {
+                continue;
+            }
+            std::vector<s32> way;
+            s32 cells = 0;
+            std::vector<s32> none;
+            // (a ledge the Slog's floor doesn't walk to, and a Slig that comes down where the Slog comes)
+            if (!nav.FindPath(from, e.mFrom, walks, way, &cells) || (jump >= 0 && cells >= runCells) || nav.FindPath(e.mFrom, e.mTo, walks, none) ||
+                !nav.FindPath(e.mFrom, landing, walks, none))
+            {
+                continue;
+            }
+            jump = static_cast<s32>(i);
+            run = way;
+            runCells = cells;
+        }
+        if (jump < 0)
+        {
+            continue;
+        }
+        const NavEdge& up = nav.Edges()[static_cast<std::size_t>(jump)];
+        std::vector<s32> slogWay;
+        s32 slogCells = 0;
+        if (!nav.FindPath(slogNode, up.mFrom, walks, slogWay, &slogCells))
+        {
+            continue;
+        }
+        // (through the zone, with nothing on the way: no awake Slig's floor, no hazard; what its edges wait on (a trap door shut)
+        // wanted, but for the Slog's own zone)
+        std::vector<Goap::Fact> pre{regionFact(from), {Key::Switch(slog.mInputs[5]), 0}};
+        bool through = false;
+        bool clear = true;
+        for (const s32 i : run)
+        {
+            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(i)];
+            const NavNode& c = nav.Nodes()[e.mTo];
+            through = through || inZone(c);
+            clear = clear && !c.mHazard && std::find(sligLines.begin(), sligLines.end(), c.mLine) == sligLines.end();
+            s32 sw = 0;
+            s32 value = 0;
+            if (nav.Condition(e, &sw, &value) && sw != hazard && sw != slog.mInputs[5])
+            {
+                const Goap::Fact want{Key::Switch(sw), value};
+                if (std::find(pre.begin(), pre.end(), want) == pre.end())
+                {
+                    pre.push_back(want);
+                }
+            }
+        }
+        // (the lead: the Slog's frames to the take-off, woken, against his there and up to hanging; the pull up is what it has to
+        // leave him)
+        const double abeFrames = runCells * cell / kAoAbeRun + kRunJumpHang;
+        const double slogFrames = slogCells * cell / kAoSlogRun + kSlogWake;
+        if (!through || !clear || slogFrames - abeFrames < kPullUpLead)
+        {
+            continue;
+        }
+        for (const Goap::Fact& f : take.mPre)
+        {
+            if (f.mKey != Key::kRegion && std::find(pre.begin(), pre.end(), f) == pre.end())
+            {
+                pre.push_back(f);
+            }
+        }
+        std::vector<Goap::Fact> gives{{Key::kRegion, region + 1}, {Key::Switch(hazard), 1}, {Key::Switch(slog.mInputs[5]), 1}};
+        for (const Goap::Fact& f : take.mEffects)
+        {
+            if (f.mKey != Key::kRegion && std::find(gives.begin(), gives.end(), f) == gives.end())
+            {
+                gives.push_back(f);
+            }
+        }
+        DomainStep step = zoneStep;
+        step.mRunIn = jump + 1;
+        step.mRunSlog = slog.mId;
+        step.mRunFrom = from + 1;
+        add("Run from Slog#" + std::to_string(slog.mId) + " through its zone to " + std::to_string(nav.Nodes()[up.mFrom].mX) + "," + std::to_string(nav.Nodes()[up.mFrom].mY) + ", up to " +
+                std::to_string(nav.Nodes()[up.mTo].mX) + "," + std::to_string(nav.Nodes()[up.mTo].mY) + "; " + take.mName,
+            pre, gives, take.mCost + 300, step);
+    }
+}
+
+bool Domain::PlanRunsFromSlog(const Domain& domain, const std::vector<Goap::Action>& actions, const Goap::Plan& plan)
+{
+    for (const s32 a : plan.mSteps)
+    {
+        const s32 tag = a >= 0 && a < static_cast<s32>(actions.size()) ? actions[static_cast<std::size_t>(a)].mTag : -1;
+        if (tag >= 0 && tag < static_cast<s32>(domain.mSteps.size()) && domain.mSteps[static_cast<std::size_t>(tag)].mRunIn > 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 const Entity* Domain::TimedMineFor(const NavGraph& nav, const World& world, const Entity& slig, s32* arm, s32* retreat)

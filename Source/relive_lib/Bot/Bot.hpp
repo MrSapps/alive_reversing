@@ -572,6 +572,11 @@ public:
     }
     // On his way into the stretch of a flying Slig to take it over: until that frame the edges that wait for
     // that Slig to be gone (its switch) are open to him
+    // AO: running from a Slog to a ledge (RunJumpUpTask): until that frame, while the running jump's Prim is on, no flight from it
+    void SlogRun(u32 untilFrame)
+    {
+        mSlogRunUntil = untilFrame;
+    }
     void LetDanger(s32 sw, u32 untilFrame)
     {
         mDangerLet = sw;
@@ -1532,6 +1537,8 @@ private:
     // The next task by the profile's goals. False with mState set when there's nothing more to do or no way to.
     bool Replan(BaseMap& map);
     std::unique_ptr<Task> MakeTask(const Domain& domain, const Goap::Action& action);
+    // (a zone's step, eZone: its switch set by walking into it, and the Slig it lets out taken over)
+    std::unique_ptr<Task> ZoneTask(const Goap::Action& action, const DomainStep& step);
 
     AbeState mAbe;
     BotRng mRng;
@@ -1624,6 +1631,10 @@ private:
     // the ban back, and he went in again 12 times (RuptureFarms' path 15).
     std::tuple<s32, std::string, s32> mTimedThrough{-1, std::string(), 0};
     std::set<std::pair<s32, std::string>> mTimedDeadEnds;
+    // AO, saving them: the run from a Slog to a ledge taken last ({path key, its running jump + 1}, Domain's ZoneSlogRunIns), and those
+    // after which there was no plan: not taken again in that path (RewindStuck; kept over rewinds, as mTimedDeadEnds)
+    std::pair<s32, s32> mRunInTaken{-1, 0};
+    std::set<std::pair<s32, s32>> mRunInDeadEnds;
     // AO, saving them: each bird portal feature on his screen: 0 open, 1 waiting, 2 gone (told once on the change)
     std::map<s32, s32> mPortalState;
     // AO, saving them: the one-way step he took last (path key, edge; -1: none) and the ones kept ruled out after a stuck
@@ -1846,6 +1857,7 @@ private:
     bool mFlierRun = false;
     s32 mDangerLet = 0;
     u32 mDangerLetUntil = 0;
+    u32 mSlogRunUntil = 0;
     s32 mRunUntil = 0;
     // (the frame RunFor was last asked at: a rewind to before it lets that hurry go, ForgetTimedRun)
     s32 mRunSetAt = 0;
@@ -2008,6 +2020,8 @@ private:
     // AO, saving them: stuck with no plan (why) in the path (key) he went into through a timed trap door (through: the path, the
     // thing pulled, the y he came down at), and still down there (abeY): that door led into a dead end
     static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why);
+    // AO, saving them: stuck with no plan in the path where a run from a Slog to a ledge was taken: that run is a dead end
+    static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, StuckWhy why);
     static bool TimedPullOf(const std::string& action, const std::string& thing);
     static constexpr s32 kTimedMissesMax = 2;
     static bool GoalsPingPong(const std::vector<GoalStart>& starts);
