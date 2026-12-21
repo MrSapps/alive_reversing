@@ -28283,8 +28283,23 @@ bool ClearSligTask::DropStep(Bot& bot, const SligAt& me, TaskStep& out)
         return false;
     }
     const s32 dx = (door->mX1 + door->mX2) / 2;
+    mDropFrames += 2;
+    mDropSincePull += 2;
+    const bool open = world.Switch(lever->mSwitch, true) != 0;
+    // (the frames from a press to the pull, measured: what the Slig walks in them is how far ahead of the door one is
+    // pulled for. A press not taken (none in 80 frames) is let go of.)
+    if (mDropPressAt >= 0 && open)
+    {
+        mDropLead = std::clamp(mDropFrames - mDropPressAt, 6, 60);
+        mDropPressAt = -1;
+    }
+    else if (mDropPressAt >= 0 && mDropFrames - mDropPressAt > 80)
+    {
+        mDropPressAt = -1;
+    }
     bool awake = false;
     bool asleep = false;
+    s32 over = 0;
     const SligAt* next = nullptr;
     for (const SligAt& s : world.mSligs)
     {
@@ -28294,14 +28309,35 @@ bool ClearSligTask::DropStep(Bot& bot, const SligAt& me, TaskStep& out)
         }
         awake = awake || !s.mAsleep;
         asleep = asleep || s.mAsleep;
-        if (!s.mAsleep && DropPullNow(s.mX, s.mFacingLeft, door->mX1, door->mX2, 4 * NavGraph::GridStep(s.mHalf)))
+        over++;
+        // (one that stands: pulled for as it stands on the door; one walking (AO's motions 1, 2): for where it will be when
+        // the door opens; one turning or running: not yet)
+        const bool walks = s.mMotion == 1 || s.mMotion == 2;
+        if (!s.mAsleep && (walks || s.mMotion == 0) && DropPullNow(s.mX, s.mFacingLeft, door->mX1, door->mX2, walks ? SligWalkPixels(mDropLead) : 0))
         {
             next = &s;
         }
     }
+    // (each time the door shuts again: a pull that dropped none of those over it is a miss; three in a row, and the Sligs
+    // left over it never come onto it as it opens: failed, for a plan another way, not done with them still there)
+    if (open && !mDropOpen)
+    {
+        mDropOpen = true;
+    }
+    else if (!open && mDropOpen)
+    {
+        mDropOpen = false;
+        mDropMisses = over > 0 && over >= mDropOver ? mDropMisses + 1 : 0;
+        mDropOver = over;
+        if (mDropMisses >= 3)
+        {
+            bot.Log("the Slig's pulls of Lever#" + std::to_string(lever->mId) + " drop none of the Sligs over the trap door");
+            mDropLever = 0;
+            out = TaskStep::Failed("the Slig's pulls drop none of the Sligs over the trap door");
+            return true;
+        }
+    }
     // (one left asleep over it is waited on a while: the shots and the lever's noise wake it)
-    mDropFrames += 2;
-    mDropSincePull += 2;
     // (and none down yet while one may still be on its way down: the door open, or a pull lately)
     // (and each one that comes down is shot with a fresh go at it: the Rupture Farms return's path 12, the shots spent on
     // the first ones, the third walked up and down under the door by the Slig 2000 frames)
@@ -28338,12 +28374,26 @@ bool ClearSligTask::DropStep(Bot& bot, const SligAt& me, TaskStep& out)
         mDropLever = 0;
         return false;
     }
-    if (next && world.Switch(lever->mSwitch, true) == 0)
+    // (where it pulled the lever from, facing the other way: turned back while it waits, so that a press pulls it at once)
+    const bool inPlace = std::abs(me.mX - mDropAtX) <= 6;
+    if (inPlace && !open && mDropPressAt < 0 && me.mMotion == 0 && me.mFacingLeft != mDropFaceLeft)
+    {
+        out = TaskStep::Do(Prim::Wait(2, mDropFaceLeft ? Btn::eLeft : Btn::eRight));
+        return true;
+    }
+    if (next && !open && mDropPressAt < 0)
     {
         bot.Log("the Slig pulls Lever#" + std::to_string(lever->mId) + " again for the Slig at " + std::to_string(next->mX) + "," + std::to_string(next->mY));
+        mDropSincePull = 0;
+        if (inPlace && me.mMotion == 0)
+        {
+            // (pressed afresh here: a pull through LeverStep is some frames later, more for each step of its presses)
+            mDropPressAt = mDropFrames;
+            out = TaskStep::Do(Prim::Wait(4, Btn::eAction));
+            return true;
+        }
         mLever = mDropLever;
         mLeverFrames = 0;
-        mDropSincePull = 0;
     }
     out = TaskStep::Do(Prim::Wait(2));
     return true;
@@ -28393,7 +28443,10 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         // (AO: one that drops Sligs: kept for the next pull, DropStep)
         if (mDropSligs && lever && world.Switch(lever->mSwitch, true) != 0)
         {
+            mDropOver = mDropLever == 0 ? 1000 : mDropOver;
             mDropLever = mLever;
+            mDropAtX = me.mX;
+            mDropFaceLeft = me.mFacingLeft;
         }
         mLever = 0;
         return TaskStep::Do(Prim::Wait(2));

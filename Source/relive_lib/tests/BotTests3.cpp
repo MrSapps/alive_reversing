@@ -5547,13 +5547,34 @@ TEST(BotAoSaves, SligsATrapDoorDropsAliveOntoTheLeversFloorAreForATakenOverSligT
         }
         EXPECT_EQ(drops > 0, deep);
     }
-    // (the lever pulled for one walking onto the door from up to four cells off, or on it; not one walking away)
-    EXPECT_TRUE(::Bot::ClearSligTask::DropPullNow(1514, false, 1552, 1576, 100));
-    EXPECT_TRUE(::Bot::ClearSligTask::DropPullNow(1560, true, 1552, 1576, 100));
-    EXPECT_TRUE(::Bot::ClearSligTask::DropPullNow(1650, true, 1552, 1576, 100));
-    EXPECT_FALSE(::Bot::ClearSligTask::DropPullNow(1514, true, 1552, 1576, 100));
-    EXPECT_FALSE(::Bot::ClearSligTask::DropPullNow(1400, false, 1552, 1576, 100));
-    EXPECT_FALSE(::Bot::ClearSligTask::DropPullNow(1620, false, 1552, 1576, 100));
+}
+
+// AO save_all: the lever of a self-closing trap door is pressed for a Slig walking onto it so that the door opens with the Slig
+// over it: the lever's noise as it is pulled stops a walking Slig where it is (AO Lever::VUpdate, Slig::Brain_Walking), so
+// one pulled for too far off stops short and turns back. RuptureFarms return's path 12: pressed for #2012 at 1452 walking
+// right, four cells off the door of 1552..1576, it stopped at 1514 each time, 22 pulls, and #1003 was given up.
+TEST(BotAoSaves, ATrapDoorLeverIsPulledForASligSoItOpensWithTheSligOverIt)
+{
+    using ::Bot::ClearSligTask;
+    const s32 lead = ClearSligTask::SligWalkPixels(18);
+    EXPECT_EQ(lead, 49);
+    // (four cells off, walking onto it: the door opens with it at 1501, short of it)
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1452, false, 1552, 1576, lead));
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1480, false, 1552, 1576, lead));
+    // (two cells off: it is at the door's edge or on it as it opens)
+    EXPECT_TRUE(ClearSligTask::DropPullNow(1505, false, 1552, 1576, lead));
+    EXPECT_TRUE(ClearSligTask::DropPullNow(1520, false, 1552, 1576, lead));
+    // (on the door already, walking on: off it by the time it opens)
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1560, false, 1552, 1576, lead));
+    // (the same from the right)
+    EXPECT_TRUE(ClearSligTask::DropPullNow(1614, true, 1552, 1576, lead));
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1676, true, 1552, 1576, lead));
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1560, true, 1552, 1576, lead));
+    // (walking away: never)
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1505, true, 1552, 1576, lead));
+    // (one that stands: on the door only)
+    EXPECT_TRUE(ClearSligTask::DropPullNow(1564, false, 1552, 1576, 0));
+    EXPECT_FALSE(ClearSligTask::DropPullNow(1520, false, 1552, 1576, 0));
 }
 
 // AO save_all: a lever whose self-closing trap door drops Sligs alive onto the floor it is pulled from is not pulled by him with them

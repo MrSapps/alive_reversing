@@ -3939,15 +3939,22 @@ public:
     {
         mZoneCell = cellPlusOne;
     }
-    // AO: a Slig at x over a trap door of doorX1..doorX2 on its level, facing left or not, is where a pull of the lever now
-    // drops it: on the door, or walking onto it within reach cells (the pull and the door's opening take that long)
-    static bool DropPullNow(s32 x, bool facingLeft, s32 doorX1, s32 doorX2, s32 reach)
+    // AO: a Slig at x over a trap door of doorX1..doorX2 on its level, facing left or not, is where a press of the lever now
+    // drops it: where it will be the moment the door opens, lead pixels on from x the way it faces (the walk while the
+    // pull goes on; 0 for one that stands), is on the door, or a little short of it. The lever's noise as it is pulled
+    // stops a Slig walking there (AO Lever::VUpdate, the suspicious noise; Slig::Brain_Walking, Brain_GetAlertedTurn):
+    // on the door then, it falls; short of it, it stands there or turns back and the door shuts again for nothing. The
+    // Rupture Farms return's path 12: pulled for the Slig at 1452 four cells off, it stopped at 1514 short of the door
+    // of 1552..1576 and went back, 22 times.
+    static bool DropPullNow(s32 x, bool facingLeft, s32 doorX1, s32 doorX2, s32 lead)
     {
-        if (x >= doorX1 - 4 && x <= doorX2 + 4)
-        {
-            return true;
-        }
-        return facingLeft ? x > doorX2 && x - doorX2 <= reach : x < doorX1 && doorX1 - x <= reach;
+        const s32 at = facingLeft ? x - lead : x + lead;
+        return facingLeft ? at >= doorX1 + 2 && at <= doorX2 + 4 : at >= doorX1 - 4 && at <= doorX2 - 2;
+    }
+    // AO: the pixels a Slig walks in that many frames (BeatWay's walk: 2.75 a frame)
+    static s32 SligWalkPixels(s32 frames)
+    {
+        return frames * 275 / 100;
     }
 private:
     friend struct BotTestAccess;
@@ -3961,6 +3968,16 @@ private:
     // (the words said to wake one asleep over the door, and when the last was)
     s32 mDropWakes = 0;
     s32 mDropWokeAt = -1000;
+    // (where it stood and the way it faced as it pulled the lever first: back there and that way, a press now pulls it after
+    // mDropLead frames, measured each time; when the last press was (-1: none waiting), the Sligs over the door then, and
+    // the pulls in a row that dropped none of them)
+    s32 mDropAtX = 0;
+    bool mDropFaceLeft = false;
+    s32 mDropLead = 18;
+    s32 mDropPressAt = -1;
+    bool mDropOpen = false;
+    s32 mDropOver = 0;
+    s32 mDropMisses = 0;
     bool DropStep(Bot& bot, const SligAt& me, TaskStep& out);
     bool mOwnFloor = false;
     s32 mBackWaits = 0;
