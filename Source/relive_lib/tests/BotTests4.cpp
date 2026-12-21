@@ -7218,3 +7218,248 @@ TEST(BotTasks, AoASligsLookOutIsHeldThroughItsSpeakMotion)
     EXPECT_FALSE(ClearSligTask::LookOutHeld(18, 87674, -100000));
     EXPECT_FALSE(ClearSligTask::LookOutHeld(18, 87774, 87672));
 }
+
+// The world view reads what the game had said (its GameSpeak buffer), not what the bot pressed: each word once, with the frame
+// it was read at; a restore to an earlier frame lets go of what was read after it, so the list is as on a run that never went on.
+TEST(BotEffects, TheWorldReadsTheWordsSaidAndARestoreLetsGoOfLaterOnes)
+{
+    World world;
+    Word events[32] = {};
+    for (Word& w : events)
+    {
+        w = Word::eNone;
+    }
+    world.NoteSpeech(100, 3, events);
+    EXPECT_TRUE(world.mSaid.empty());
+    // a look-out pushed at 4, then the game's "nothing" after 60 frames at 5
+    events[4] = Word::eSligLookOut;
+    world.NoteSpeech(101, 4, events);
+    ASSERT_EQ(world.mSaid.size(), 1u);
+    EXPECT_EQ(world.mSaid[0].mWord, Word::eSligLookOut);
+    EXPECT_EQ(world.mSaid[0].mFrame, 101u);
+    world.NoteSpeech(161, 5, events);
+    EXPECT_EQ(world.mSaid.size(), 1u);
+    EXPECT_TRUE(world.SaidSince(100, Word::eSligLookOut));
+    EXPECT_FALSE(world.SaidSince(102, Word::eSligLookOut));
+    EXPECT_TRUE(world.SaidSince(100, Word::eNone, Speaker::eSlig));
+    EXPECT_FALSE(world.SaidSince(100, Word::eNone, Speaker::eAbe));
+    // two in one frame, round the end of the buffer
+    events[31] = Word::eHello;
+    events[0] = Word::eFollowMe;
+    world.mSpeechIndex = 30;
+    world.NoteSpeech(170, 0, events);
+    ASSERT_EQ(world.mSaid.size(), 3u);
+    EXPECT_EQ(world.mSaid[1].mWord, Word::eHello);
+    EXPECT_EQ(world.mSaid[2].mWord, Word::eFollowMe);
+    // back to frame 120 (a restore): what was read after it is gone, and nothing is taken as said by the jump of the index
+    world.NoteSpeech(120, 4, events);
+    ASSERT_EQ(world.mSaid.size(), 1u);
+    EXPECT_EQ(world.mSaid[0].mFrame, 101u);
+    world.NoteSpeech(121, 4, events);
+    EXPECT_EQ(world.mSaid.size(), 1u);
+}
+
+// Both games' buffers as words, and who says each
+TEST(BotEffects, TheGamesWordsAndWhoSaysThem)
+{
+    EXPECT_EQ(GameView::WordOf(false, 6), Word::eSligLookOut);
+    EXPECT_EQ(GameView::WordOf(false, 24), Word::eSligHereBoy);
+    EXPECT_EQ(GameView::WordOf(false, 9), Word::eHello);
+    EXPECT_EQ(GameView::WordOf(false, 10), Word::eFollowMe);
+    EXPECT_EQ(GameView::WordOf(false, -1), Word::eNone);
+    EXPECT_EQ(GameView::WordOf(true, 28), Word::eSligHereBoy);
+    EXPECT_EQ(GameView::WordOf(true, 21), Word::eWork);
+    EXPECT_EQ(GameView::WordOf(true, 36), Word::eGlukkonHey);
+    EXPECT_EQ(GameView::WordOf(true, 50), Word::eParamite);
+    EXPECT_EQ(SpeakerOf(Word::eSligLookOut), Speaker::eSlig);
+    EXPECT_EQ(SpeakerOf(Word::eSorry), Speaker::eAbe);
+    EXPECT_EQ(SpeakerOf(Word::eGlukkonWhat), Speaker::eGlukkon);
+    EXPECT_EQ(SpeakerOf(Word::eOther), Speaker::eNone);
+    // the keys: 3 is wait in both games (AO's by its shoulder button and crouch, Input.cpp), 4 AO's anger and AE's work; AE's
+    // Abe's 5 is a slap. A full run's 34 "anger" failures were all Bot::SpeakWait's key 3, which AO says as wait.
+    Word w = Word::eNone;
+    EXPECT_TRUE(EffectCheck::KeyWord(false, Speaker::eAbe, Btn::eSpeak3, w));
+    EXPECT_EQ(w, Word::eWait);
+    EXPECT_TRUE(EffectCheck::KeyWord(false, Speaker::eAbe, Btn::eSpeak4, w));
+    EXPECT_EQ(w, Word::eAnger);
+    EXPECT_TRUE(EffectCheck::KeyWord(true, Speaker::eAbe, Btn::eSpeak3, w));
+    EXPECT_EQ(w, Word::eWait);
+    EXPECT_TRUE(EffectCheck::KeyWord(true, Speaker::eAbe, Btn::eSpeak4, w));
+    EXPECT_EQ(w, Word::eWork);
+    // AO's Slig: 3 "get 'im", 4 "freeze"; AE's the other way round
+    EXPECT_TRUE(EffectCheck::KeyWord(false, Speaker::eSlig, Btn::eSpeak3, w));
+    EXPECT_EQ(w, Word::eSligGetEm);
+    EXPECT_TRUE(EffectCheck::KeyWord(true, Speaker::eSlig, Btn::eSpeak3, w));
+    EXPECT_EQ(w, Word::eSligFreeze);
+    EXPECT_FALSE(EffectCheck::KeyWord(true, Speaker::eAbe, Btn::eSpeak5, w));
+    EXPECT_TRUE(EffectCheck::KeyWord(false, Speaker::eSlig, Btn::eSpeak7, w));
+    EXPECT_EQ(w, Word::eSligLookOut);
+    EXPECT_TRUE(EffectCheck::KeyWord(true, Speaker::eGlukkon, Btn::eSpeak4, w));
+    EXPECT_EQ(w, Word::eGlukkonDoIt);
+    EXPECT_FALSE(EffectCheck::KeyWord(false, Speaker::eNone, Btn::eSpeak1, w));
+    EXPECT_FALSE(EffectCheck::KeyWord(false, Speaker::eAbe, Btn::eRun, w));
+}
+
+// AO: a Slig taken over says "look out" only with the key held at the end of its speak motion. Held 2 frames and let go,
+// nothing is said: that press is a failed effect once its time is up, not a look-out (the Stock Yards' path 2, where
+// helpers tuned the shot round a duck that never happened). Held through it, the word comes and the press is met.
+TEST(BotEffects, ASpeakKeyLetGoTooSoonIsAFailedEffectAndOneThatSpeaksIsMet)
+{
+    World world;
+    world.mControlled = Speaker::eSlig;
+    Word events[32] = {};
+    for (Word& w : events)
+    {
+        w = Word::eNone;
+    }
+    world.NoteSpeech(1000, 0, events);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mMove = Move::eIdle;
+    EffectCheck check;
+    std::vector<Expect> failed;
+    // two frames held, then nothing: no word in the buffer
+    for (u32 f = 1000; f <= 1000 + 2 + EffectCheck::kSayFrames + 1; f++)
+    {
+        abe.mFrame = f;
+        world.NoteSpeech(f, 0, events);
+        check.Frame(false, abe, world, f < 1002 ? static_cast<u32>(Btn::eSpeak7) : 0u, failed);
+    }
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eSay);
+    EXPECT_EQ(failed[0].mWord, Word::eSligLookOut);
+    EXPECT_EQ(failed[0].mSpeaker, Speaker::eSlig);
+    EXPECT_EQ(failed[0].mPressed, 1000u);
+    EXPECT_EQ(failed[0].mHeld, 1001u);
+    EXPECT_EQ(check.mFailed, 1);
+    // held again and again (a frame at a time, as a task asks each frame) and the Slig says it at the end of its motion
+    failed.clear();
+    for (u32 f = 2000; f < 2030; f++)
+    {
+        abe.mFrame = f;
+        if (f == 2012)
+        {
+            events[1] = Word::eSligLookOut;
+        }
+        world.NoteSpeech(f, f >= 2012 ? 1 : 0, events);
+        check.Frame(false, abe, world, f < 2011 && f % 2 == 0 ? static_cast<u32>(Btn::eSpeak7) : 0u, failed);
+    }
+    EXPECT_TRUE(failed.empty());
+    EXPECT_EQ(check.mMet, 1);
+    EXPECT_TRUE(check.Open().empty());
+    // a press undone by a restore (the frame goes back) is not a failure
+    abe.mFrame = 3000;
+    check.Frame(false, abe, world, Btn::eSpeak7, failed);
+    abe.mFrame = 2500;
+    check.Frame(false, abe, world, 0, failed);
+    EXPECT_TRUE(check.Open().empty());
+    EXPECT_TRUE(failed.empty());
+}
+
+// A lever pull is seen by its switch: action at a lever whose switch stays as it was is a failed effect, one that changes it met
+TEST(BotEffects, ALeverPullIsSeenByItsSwitch)
+{
+    World world;
+    world.mControlled = Speaker::eAbe;
+    Entity lever;
+    lever.mKind = EntityKind::eLever;
+    lever.mId = 3004;
+    lever.mX1 = 500;
+    lever.mX2 = 525;
+    lever.mY1 = 80;
+    lever.mY2 = 100;
+    lever.mSwitch = 12;
+    lever.mOp = 2;
+    world.mEntities.push_back(lever);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 490;
+    abe.mY = 100;
+    abe.mFacingLeft = false;
+    ASSERT_NE(EffectCheck::LeverAt(world, abe.mX, abe.mY, false, false), nullptr);
+    // facing away from it, two cells off: not at it
+    EXPECT_EQ(EffectCheck::LeverAt(world, 440, 100, true, false), nullptr);
+    EffectCheck check;
+    std::vector<Expect> failed;
+    for (u32 f = 10; f < 10 + EffectCheck::kLeverFrames + 3; f++)
+    {
+        abe.mFrame = f;
+        check.Frame(false, abe, world, f == 10 ? static_cast<u32>(Btn::eAction) : 0u, failed);
+    }
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eLever);
+    EXPECT_EQ(failed[0].mEntity, 3004u);
+    failed.clear();
+    for (u32 f = 200; f < 200 + EffectCheck::kLeverFrames + 3; f++)
+    {
+        abe.mFrame = f;
+        world.mSwitches[12] = f >= 220 ? 1 : 0;
+        check.Frame(false, abe, world, f == 200 ? static_cast<u32>(Btn::eAction) : 0u, failed);
+    }
+    EXPECT_TRUE(failed.empty());
+    EXPECT_EQ(check.mMet, 1);
+}
+
+class EffectSayHelloTask final : public Task
+{
+public:
+    std::string Name() const override
+    {
+        return "say hello";
+    }
+    TaskStep Next(::Bot::Bot&, const std::string&) override
+    {
+        return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+    }
+};
+
+// Hellos that the game never had said, three running, fail the task that pressed them, typed (FailWhy::eNoEffect), once: its
+// next step is that failure, so what it was for is tried again or planned anew instead of waited for. One or two misses are
+// left to the task (it may press again by itself), and one that is said in between starts the count again.
+TEST(BotEffects, WordsNotSaidThreeTimesRunningFailTheTaskThatPressedThem)
+{
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    BotTestAccess::Set(bot, in, true, 400, 100);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mControlled = Speaker::eAbe;
+    std::unique_ptr<Task> task = std::make_unique<EffectSayHelloTask>();
+    TaskStep step;
+    Word events[32] = {};
+    for (Word& w : events)
+    {
+        w = Word::eNone;
+    }
+    world.NoteSpeech(400, 0, events);
+    // a hello every 100 frames (said: the second); the effect counted from frame 500
+    s32 index = 0;
+    auto run = [&](u32 from, u32 to, bool saySecond)
+    {
+        for (u32 f = from; f < to; f++)
+        {
+            if (saySecond && f == 610)
+            {
+                index = (index + 1) % 32;
+                events[index] = Word::eHello;
+            }
+            world.NoteSpeech(f, index, events);
+            BotTestAccess::PressFor(bot, task, f, f % 100 < 3 ? static_cast<u32>(Btn::eSpeak1) : 0u);
+        }
+    };
+    run(500, 800, true);
+    // missed at 500 and 700, said at 600 between: one running, no failure
+    EXPECT_FALSE(BotTestAccess::TakeEffectFailure(bot, step));
+    EXPECT_EQ(bot.Effects().mFailed, 2);
+    run(800, 900, false);
+    // 700 and 800 missed: two running
+    EXPECT_FALSE(BotTestAccess::TakeEffectFailure(bot, step));
+    run(900, 900 + 3 + EffectCheck::kSayFrames + 2, false);
+    EXPECT_EQ(bot.Effects().mFailed, 4);
+    ASSERT_TRUE(BotTestAccess::TakeEffectFailure(bot, step));
+    EXPECT_EQ(step.mKind, TaskStep::Kind::eFailed);
+    EXPECT_EQ(step.mFail, FailWhy::eNoEffect);
+    EXPECT_FALSE(BotTestAccess::TakeEffectFailure(bot, step));
+}

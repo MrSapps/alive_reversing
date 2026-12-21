@@ -3221,6 +3221,24 @@ struct BotTestAccess
     {
         return bot.mWorld;
     }
+    // A frame of the bot's effect check with task (owned by the bot) pressing bits, Abe's frame frame
+    static void PressFor(::Bot::Bot& bot, std::unique_ptr<Task>& task, u32 frame, u32 bits)
+    {
+        if (task)
+        {
+            bot.mTask = std::move(task);
+        }
+        bot.mState = BotState::eRunning;
+        bot.mPilotActive = true;
+        bot.mPilotForTask = true;
+        bot.mAbe.mFrame = frame;
+        bot.mBits = bits;
+        bot.CheckEffects();
+    }
+    static bool TakeEffectFailure(::Bot::Bot& bot, TaskStep& out)
+    {
+        return bot.TakeEffectFailure(bot.mTask.get(), out);
+    }
     static BombCycle& Bombs(::Bot::Bot& bot)
     {
         return bot.mBombCycle;

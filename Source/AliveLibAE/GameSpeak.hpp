@@ -107,6 +107,11 @@ public:
     GameSpeakEvents mLastEvent = GameSpeakEvents::eNone;
 
     s32 mLastEventIndex = 0;
+    // (read by the bot's world view: what was said)
+    GameSpeakEvents EventAt(s32 idx) const
+    {
+        return mEventBuffer[idx];
+    }
 private:
     GameSpeakEvents mEventBuffer[32] = {};
 };

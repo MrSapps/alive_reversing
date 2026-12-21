@@ -145,6 +145,97 @@ enum class MudMood : u8
     eSick,
 };
 
+// What a live Mudokon is doing, by its motion (both games' Mudokon motions map to these, GameView::MudAct): what an order or a
+// "look out" is seen to have done, not what was meant
+enum class MudDoing : u8
+{
+    eOther,
+    eSpeaking, // in one of its speak motions
+    eDucking,  // down for a "look out": into its duck, in it, or out of it
+    eCrouched, // crouched: still, turning or scrubbing
+    eBeaten,   // knocked down, or getting up from it
+    eDead,
+};
+
+// Whose words a word of GameSpeak is (each word is one kind's only), and who the pad drives (World::mControlled; eNone: one
+// that says nothing the bot checks, as AO's Elum)
+enum class Speaker : u8
+{
+    eNone,
+    eAbe,
+    eSlig, // a Slig on foot or a flying one
+    eGlukkon,
+    eParamite,
+    eScrab,
+};
+
+// A word of GameSpeak as the game's event buffer has it (GameSpeak::PushEvent), both games' words by name. Paramites' and
+// Scrabs' are one word each here.
+enum class Word : u8
+{
+    eNone,
+    eHello,
+    eFollowMe,
+    eWait,
+    eAnger,
+    eWork,
+    eAllYa,
+    eStopIt,
+    eSorry,
+    eWhistleHigh,
+    eWhistleLow,
+    eLaugh,
+    eFart,
+    eSligHi,
+    eSligHereBoy,
+    eSligFreeze,
+    eSligGetEm,
+    eSligLaugh,
+    eSligBS,
+    eSligBS2,
+    eSligLookOut,
+    eGlukkonHey,
+    eGlukkonDoIt,
+    eGlukkonStayHere,
+    eGlukkonCommere,
+    eGlukkonAllOYa,
+    eGlukkonHeh,
+    eGlukkonHelp,
+    eGlukkonLaugh,
+    eGlukkonKillEm,
+    eGlukkonWhat,
+    eParamite,
+    eScrab,
+    eOther, // an event that is no one's word (AE's codes 0 and 1)
+};
+
+inline Speaker SpeakerOf(Word word)
+{
+    if (word >= Word::eHello && word <= Word::eFart)
+    {
+        return Speaker::eAbe;
+    }
+    if (word >= Word::eSligHi && word <= Word::eSligLookOut)
+    {
+        return Speaker::eSlig;
+    }
+    if (word >= Word::eGlukkonHey && word <= Word::eGlukkonWhat)
+    {
+        return Speaker::eGlukkon;
+    }
+    return word == Word::eParamite ? Speaker::eParamite : word == Word::eScrab ? Speaker::eScrab : Speaker::eNone;
+}
+
+const char* WordName(Word word);
+const char* SpeakerName(Speaker who);
+
+// A word the game has had said, and the frame it was read at (the frame after it was said)
+struct Said final
+{
+    u32 mFrame = 0;
+    Word mWord = Word::eNone;
+};
+
 // Something in the path the bot acts on or has to mind. The first part is from the path's TLVs and never changes,
 // the second is how it is now.
 struct Entity final
@@ -209,6 +300,8 @@ struct Entity final
     bool mRingGiver = false;
     // A Mudokon the map makes sad (its TLV): it wants a sorry before it listens
     bool mSad = false;
+    // A live Mudokon: what it is doing now, by its motion (observed)
+    MudDoing mAct = MudDoing::eOther;
 
     s32 CentreX() const
     {
@@ -1883,6 +1976,58 @@ struct World final
             }
         }
         return nullptr;
+    }
+
+    // Observed, not meant: the words of GameSpeak the game has had said lately (its event buffer, read each frame), oldest
+    // first, the last kSaidKept of them. Back at an earlier frame (a restore), those read after it are let go, so the list
+    // is the same as on a run that never went on past it.
+    std::vector<Said> mSaid;
+    static const std::size_t kSaidKept = 16;
+    // (where in the game's buffer the last read had got to, and at what frame; -1: not read yet)
+    s32 mSpeechIndex = -1;
+    u32 mSpeechFrame = 0;
+    // Who the pad drives now (sControlledCharacter): Abe, or what he has taken over
+    Speaker mControlled = Speaker::eAbe;
+    // The game's buffer as read at frame (its last event's place, and its 32 events as words): what was said since the last
+    // read goes into mSaid
+    void NoteSpeech(u32 frame, s32 index, const Word (&events)[32])
+    {
+        if (mSpeechIndex < 0 || frame < mSpeechFrame)
+        {
+            while (!mSaid.empty() && mSaid.back().mFrame > frame)
+            {
+                mSaid.pop_back();
+            }
+            mSpeechIndex = index;
+            mSpeechFrame = frame;
+            return;
+        }
+        for (s32 i = mSpeechIndex, n = 0; i != index && n < 32; n++)
+        {
+            i = (i + 1) % 32;
+            if (events[i] != Word::eNone)
+            {
+                mSaid.push_back({frame, events[i]});
+            }
+        }
+        if (mSaid.size() > kSaidKept)
+        {
+            mSaid.erase(mSaid.begin(), mSaid.end() - kSaidKept);
+        }
+        mSpeechIndex = index;
+        mSpeechFrame = frame;
+    }
+    // Whether word was said at frame or after it (Word::eNone: any word of who's)
+    bool SaidSince(u32 frame, Word word, Speaker who = Speaker::eNone) const
+    {
+        for (const Said& s : mSaid)
+        {
+            if (s.mFrame >= frame && (word != Word::eNone ? s.mWord == word : SpeakerOf(s.mWord) == who))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 };
 

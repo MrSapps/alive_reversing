@@ -744,6 +744,8 @@ SET(relive_lib_src
     Bot/FlierFlight.hpp
     Bot/FlierFlight.cpp
     Bot/Pilot.cpp
+    Bot/Effect.hpp
+    Bot/Effect.cpp
     Bot/ThrowArc.hpp
     Bot/ThrowArc.cpp
     WorldStatic.hpp

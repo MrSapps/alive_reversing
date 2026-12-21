@@ -45,6 +45,7 @@
 #include "../../AliveLibAE/SlapLock.hpp"
 #include "../../AliveLibAE/SecurityDoor.hpp"
 #include "../../AliveLibAE/GameSpeak.hpp"
+#include "../../AliveLibAO/GameSpeak.hpp"
 #include "../../AliveLibAE/DDCheat.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include "../../AliveLibAO/DDCheat.hpp"
@@ -288,6 +289,143 @@ std::string GameView::LevelName(s32 level)
     return nlohmann::json(static_cast<EReliveLevelIds>(level)).get<std::string>();
 }
 
+bool GameView::ChantMotion(bool isAe, s16 motion)
+{
+    // (with the Shrykull's power the chant turns him into it: that is the chant's doing too)
+    return isAe ? motion == static_cast<s16>(eAbeMotions::Motion_112_Chant) || motion == static_cast<s16>(eAbeMotions::Motion_113_ChantEnd) ||
+                      motion == static_cast<s16>(eAbeMotions::Motion_119_ToShrykull) || motion == static_cast<s16>(eAbeMotions::Motion_120_EndShrykull) :
+                  motion == static_cast<s16>(AO::eAbeMotions::Motion_150_Chant) || motion == static_cast<s16>(AO::eAbeMotions::Motion_151_ChantEnd) ||
+                      motion == static_cast<s16>(AO::eAbeMotions::Motion_162_ToShrykull) || motion == static_cast<s16>(AO::eAbeMotions::Motion_163_ShrykullEnd);
+}
+
+Word GameView::WordOf(bool isAe, s32 event)
+{
+    if (event < 0)
+    {
+        return Word::eNone;
+    }
+    if (!isAe)
+    {
+        switch (static_cast<AO::GameSpeakEvents>(event))
+        {
+            case AO::GameSpeakEvents::eAbe_WhistleHigh: return Word::eWhistleHigh;
+            case AO::GameSpeakEvents::eAbe_WhistleLow: return Word::eWhistleLow;
+            case AO::GameSpeakEvents::eAbe_Fart: return Word::eFart;
+            case AO::GameSpeakEvents::eAbe_Laugh: return Word::eLaugh;
+            case AO::GameSpeakEvents::eSlig_BS: return Word::eSligBS;
+            case AO::GameSpeakEvents::eSlig_LookOut: return Word::eSligLookOut;
+            case AO::GameSpeakEvents::eSlig_BS2: return Word::eSligBS2;
+            case AO::GameSpeakEvents::eSlig_Laugh: return Word::eSligLaugh;
+            case AO::GameSpeakEvents::eAbe_Hello: return Word::eHello;
+            case AO::GameSpeakEvents::eAbe_FollowMe: return Word::eFollowMe;
+            case AO::GameSpeakEvents::eAbe_Anger: return Word::eAnger;
+            case AO::GameSpeakEvents::eAbe_Wait: return Word::eWait;
+            case AO::GameSpeakEvents::eSlig_Hi: return Word::eSligHi;
+            case AO::GameSpeakEvents::eSlig_HereBoy: return Word::eSligHereBoy;
+            case AO::GameSpeakEvents::eSlig_GetEm: return Word::eSligGetEm;
+            case AO::GameSpeakEvents::eSlig_Freeze: return Word::eSligFreeze;
+            default: return Word::eOther;
+        }
+    }
+    switch (static_cast<GameSpeakEvents>(event))
+    {
+        case GameSpeakEvents::eAbe_Fart: return Word::eFart;
+        case GameSpeakEvents::eSlig_BS: return Word::eSligBS;
+        case GameSpeakEvents::eSlig_LookOut: return Word::eSligLookOut;
+        case GameSpeakEvents::eSlig_BS2: return Word::eSligBS2;
+        case GameSpeakEvents::eSlig_Laugh: return Word::eSligLaugh;
+        case GameSpeakEvents::eAbe_Hello: return Word::eHello;
+        case GameSpeakEvents::eAbe_FollowMe: return Word::eFollowMe;
+        case GameSpeakEvents::eAbe_Anger: return Word::eAnger;
+        case GameSpeakEvents::eAbe_Wait: return Word::eWait;
+        case GameSpeakEvents::eAbe_Work: return Word::eWork;
+        case GameSpeakEvents::eAbe_StopIt: return Word::eStopIt;
+        case GameSpeakEvents::eAbe_AllYa: return Word::eAllYa;
+        case GameSpeakEvents::eAbe_Sorry: return Word::eSorry;
+        case GameSpeakEvents::eSlig_Hi: return Word::eSligHi;
+        case GameSpeakEvents::eSlig_HereBoy: return Word::eSligHereBoy;
+        case GameSpeakEvents::eSlig_GetEm: return Word::eSligGetEm;
+        case GameSpeakEvents::eSlig_Freeze: return Word::eSligFreeze;
+        case GameSpeakEvents::eGlukkon_Hey: return Word::eGlukkonHey;
+        case GameSpeakEvents::eGlukkon_DoIt: return Word::eGlukkonDoIt;
+        case GameSpeakEvents::eGlukkon_StayHere: return Word::eGlukkonStayHere;
+        case GameSpeakEvents::eGlukkon_Commere: return Word::eGlukkonCommere;
+        case GameSpeakEvents::eGlukkon_AllOYa: return Word::eGlukkonAllOYa;
+        case GameSpeakEvents::eGlukkon_Heh: return Word::eGlukkonHeh;
+        case GameSpeakEvents::eGlukkon_Help: return Word::eGlukkonHelp;
+        case GameSpeakEvents::eGlukkon_Laugh: return Word::eGlukkonLaugh;
+        case GameSpeakEvents::eGlukkon_KillEm: return Word::eGlukkonKillEm;
+        case GameSpeakEvents::eGlukkon_What: return Word::eGlukkonWhat;
+        case GameSpeakEvents::eParamite_Howdy:
+        case GameSpeakEvents::eParamite_Stay:
+        case GameSpeakEvents::eParamite_CMon_or_Attack:
+        case GameSpeakEvents::eParamite_DoIt:
+        case GameSpeakEvents::eParamite_AllYa:
+            return Word::eParamite;
+        case GameSpeakEvents::eScrab_Howl:
+        case GameSpeakEvents::eScrab_Shriek:
+            return Word::eScrab;
+        default: return Word::eOther;
+    }
+}
+
+MudDoing GameView::MudAct(bool isAe, s32 motion)
+{
+    if (isAe)
+    {
+        switch (static_cast<eMudMotions>(motion))
+        {
+            case eMudMotions::M_Speak_3_472FA0:
+            case eMudMotions::M_Speak_4_472FA0:
+            case eMudMotions::M_Speak_5_472FA0:
+            case eMudMotions::M_Speak_6_472FA0:
+                return MudDoing::eSpeaking;
+            case eMudMotions::Motion_52_ToDuck:
+            case eMudMotions::Motion_53_Duck:
+            case eMudMotions::Motion_54_DuckToCrouch:
+            case eMudMotions::Motion_55_DuckKnockback:
+                return MudDoing::eDucking;
+            case eMudMotions::Motion_14_CrouchScrub:
+            case eMudMotions::Motion_15_CrouchIdle:
+            case eMudMotions::Motion_16_CrouchTurn:
+            case eMudMotions::Motion_17_StandToCrouch:
+                return MudDoing::eCrouched;
+            case eMudMotions::Motion_45_KnockForward:
+            case eMudMotions::Motion_46_Knockback:
+            case eMudMotions::Motion_47_KnockbackGetUp:
+                return MudDoing::eBeaten;
+            default:
+                return MudDoing::eOther;
+        }
+    }
+    switch (static_cast<AO::eMudMotions>(motion))
+    {
+        case AO::eMudMotions::Motion_3_Speak:
+        case AO::eMudMotions::Motion_4_Speak:
+        case AO::eMudMotions::Motion_5_Speak:
+        case AO::eMudMotions::Motion_6_Speak:
+            return MudDoing::eSpeaking;
+        case AO::eMudMotions::Motion_54_ToDuck:
+        case AO::eMudMotions::Motion_55_Duck:
+        case AO::eMudMotions::Motion_56_DuckToCrouch:
+        case AO::eMudMotions::Motion_61_DuckKnockback:
+            return MudDoing::eDucking;
+        case AO::eMudMotions::Motion_22_CrouchScrub:
+        case AO::eMudMotions::Motion_23_CrouchIdle:
+        case AO::eMudMotions::Motion_24_CrouchTurn:
+        case AO::eMudMotions::Motion_25_StandToCrouch:
+            return MudDoing::eCrouched;
+        case AO::eMudMotions::Motion_47_Knockback:
+        case AO::eMudMotions::Motion_48_KnockbackGetUp:
+            return MudDoing::eBeaten;
+        case AO::eMudMotions::Motion_46_FallLandDie:
+        case AO::eMudMotions::Motion_62_PoisonGasDeath:
+            return MudDoing::eDead;
+        default:
+            return MudDoing::eOther;
+    }
+}
+
 AbeState GameView::ReadAbe(BaseMap& map)
 {
     AbeState s;
@@ -318,6 +456,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
     s.mMove = ClassifyMotion(isAe, s.mMotion);
+    s.mChanting = ChantMotion(isAe, s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;
     if (!(pAbe->mHealth > FP_FromInteger(0)))
     {
@@ -3498,6 +3637,38 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     {
         world.mSwitches[i] = gSwitchStates.mData[i];
     }
+    // Who the pad drives, and the words of GameSpeak said since the last read (the game's event buffer: GameSpeak::PushEvent)
+    {
+        const ReliveTypes driven = sControlledCharacter ? sControlledCharacter->Type() : ReliveTypes::eNone;
+        world.mControlled = driven == ReliveTypes::eAbe                                     ? Speaker::eAbe :
+                            driven == ReliveTypes::eSlig || driven == ReliveTypes::eFlyingSlig ? Speaker::eSlig :
+                            driven == ReliveTypes::eGlukkon                                 ? Speaker::eGlukkon :
+                            driven == ReliveTypes::eParamite                                ? Speaker::eParamite :
+                            driven == ReliveTypes::eScrab                                   ? Speaker::eScrab :
+                                                                                              Speaker::eNone;
+        Word events[32] = {};
+        s32 index = -1;
+        if (isAe && gEventSystem)
+        {
+            index = gEventSystem->mLastEventIndex;
+            for (s32 i = 0; i < 32; i++)
+            {
+                events[i] = WordOf(true, static_cast<s32>(gEventSystem->EventAt(i)));
+            }
+        }
+        else if (!isAe && AO::gEventSystem)
+        {
+            index = AO::gEventSystem->mLastEventIndex;
+            for (s32 i = 0; i < 32; i++)
+            {
+                events[i] = WordOf(false, static_cast<s32>(AO::gEventSystem->mEventBuffer[i]));
+            }
+        }
+        if (index >= 0 && index < 32)
+        {
+            world.NoteSpeech(sGnFrame, index, events);
+        }
+    }
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
@@ -5037,6 +5208,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         match->mLiveY = y;
         match->mLiveTop = pObj->VGetBoundingRect().y;
         match->mLiveFacingLeft = pObj->GetAnimation().GetFlipX();
+        match->mAct = pObj->mHealth > FP_FromInteger(0) ? MudAct(isAe, pObj->VGetMotion(eMotionType::eCurrentMotion)) : MudDoing::eDead;
         if (isAe)
         {
             match->mLiveMoving = pObj->mVelX != FP_FromInteger(0);

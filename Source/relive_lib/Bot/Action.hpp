@@ -260,6 +260,7 @@ enum class FailWhy : u8
     ePortalShut,   // exactly "the bird portal did not open"
     eMapFlierLost, // exactly "the map's flying Slig was lost"
     eSackEmpty,    // exactly "nothing came out of the sack"
+    eNoEffect,     // a press the game did not act on (EffectCheck: a word not said, a chant not begun, a lever's switch as it was)
 };
 
 // What a failure's text says anywhere in it (TaskStep::mFlags): kept when another failure's text is built round it

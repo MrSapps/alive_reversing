@@ -13,6 +13,7 @@
 #include "LevelGraph.hpp"
 #include "NavGraph.hpp"
 #include "Pilot.hpp"
+#include "Effect.hpp"
 #include "SligCycle.hpp"
 #include "BombCycle.hpp"
 #include "Task.hpp"
@@ -1248,6 +1249,11 @@ public:
     static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear = nullptr);
     static bool BeatEndsBy(const NavGraph& nav, const World& world, s32 node);
     void Log(const std::string& text);
+    // What the presses of the pad were seen to do (EffectCheck): fed each frame with the buttons that go in
+    const EffectCheck& Effects() const
+    {
+        return mEffects;
+    }
     // AE, saving them: a save let be made over the next frames with a Slog awake near and Sligs on the screen, a task's
     // that has just got its Mudokon through from where they always are (SlogPenTask: the pen's Slog under him, the
     // Sligs of the background over it; with no save after it, a death on the next goal went back to before the pen)
@@ -1580,6 +1586,22 @@ private:
     AbeState mAbe;
     BotRng mRng;
     Pilot mPilot;
+    // The presses whose effect is still to be seen (not in BotMemory: back at an earlier frame it lets them all go itself)
+    EffectCheck mEffects;
+    // Each frame, once the buttons are known: what earlier presses were to do and did not is logged (without counting as
+    // something new said: the log's own clocks are left as they were)
+    void CheckEffects();
+    // Presses of t's whose effect did not come (CheckEffects), kEffectMisses of them running with none that did between:
+    // taken, as the failure t's next step is instead (true), so that what it meant is tried again or planned anew; pressing
+    // the key is not its success. (One miss is let be: a task that presses again by itself, as a Glukkon's "help" called
+    // till a Slig comes, gets its own retry. Three is a task pressing into nothing: AO's look-out let go too soon, said
+    // every 90 frames and never heard, fails at the third, some 220 frames on, before it would fire through the Mudokons.)
+    bool TakeEffectFailure(const Task* t, TaskStep& out);
+    static constexpr s32 kEffectMisses = 3;
+    Expect mEffectFail;
+    bool mEffectFailed = false;
+    s32 mEffectMisses = 0;
+    std::uintptr_t mEffectMissBy = 0;
     Prim mPendingPrim;
     bool mPilotPending = false;
     bool mPilotActive = false;

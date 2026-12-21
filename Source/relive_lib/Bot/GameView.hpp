@@ -91,6 +91,8 @@ struct AbeState final
     bool mTransition = false;
     // He rides a beast (AO's Elum): the pad steers it, his place and move are its, and he does nothing on foot
     bool mRiding = false;
+    // He chants (both games' chant motion and its end, or turns into the Shrykull by it; observed, as a chant held may not start one)
+    bool mChanting = false;
 
     // Twice the width of a grid cell in pixels (cells are 12.5 pixels at half scale)
     s32 Grid2() const
@@ -110,6 +112,12 @@ class GameView final
 public:
     static AbeState ReadAbe(BaseMap& map);
     static Move ClassifyMotion(bool isAe, s16 motion);
+    // Whether that is his chant motion or its end (or the Shrykull's coming and going)
+    static bool ChantMotion(bool isAe, s16 motion);
+    // A word of the game's GameSpeak buffer (AO's or AE's GameSpeakEvents, as a number) as a Word
+    static Word WordOf(bool isAe, s32 event);
+    // What a live Mudokon with that motion is doing
+    static MudDoing MudAct(bool isAe, s32 motion);
     static std::string LevelName(s32 level);
     // What the nav graph is built from: a path's floors and walls and the TLVs that change where Abe can go.
     // level and pathId are the path's own, to tell a door within it from one that leaves it.

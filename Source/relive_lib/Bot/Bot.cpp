@@ -5241,6 +5241,7 @@ std::string Bot::Report() const
         out += "why " + mWhy + "\n";
     }
     out += "task " + (mTask ? mTask->Name() : std::string("none")) + " plan=[" + mPlanText + "]\n";
+    out += "effects met=" + std::to_string(mEffects.mMet) + " failed=" + std::to_string(mEffects.mFailed) + "\n";
     out += "abe x=" + std::to_string(mAbe.mX) + " y=" + std::to_string(mAbe.mY) + " " + MoveName(mAbe.mMove) + " face=" + (mAbe.mFacingLeft ? "L" : "R") + " node=" + std::to_string(AbeNode()) + "\n";
     for (const Entity& e : mWorld.mEntities)
     {
@@ -5306,6 +5307,64 @@ void Bot::Log(const std::string& text)
     {
         mLastRealLog = mAbe.mFrame;
     }
+}
+
+void Bot::CheckEffects()
+{
+    if (!mAbe.mValid || mState != BotState::eRunning)
+    {
+        return;
+    }
+    std::vector<Expect> failed;
+    std::vector<Expect> met;
+    const Task* by = mPilotActive && mPilotForTask ? (mReflex ? mReflex.get() : mTask.get()) : nullptr;
+    mEffects.Frame(mIsAe, mAbe, mWorld, mBits, failed, reinterpret_cast<std::uintptr_t>(by), &met);
+    const std::uintptr_t current = reinterpret_cast<std::uintptr_t>(mReflex ? mReflex.get() : mTask.get());
+    // (gone back past it, that press never happened; its task over, there is nothing to fail)
+    if (mEffectFailed && (mAbe.mFrame < mEffectFail.mHeld || mEffectFail.mBy != current))
+    {
+        mEffectFailed = false;
+    }
+    if (mEffectMissBy != current || (mEffectMisses > 0 && mAbe.mFrame < mEffectFail.mHeld))
+    {
+        mEffectMisses = 0;
+        mEffectMissBy = current;
+    }
+    for (const Expect& e : met)
+    {
+        if (e.mBy == current)
+        {
+            mEffectMisses = 0;
+        }
+    }
+    for (const Expect& e : failed)
+    {
+        if (e.mBy != 0 && e.mBy == current)
+        {
+            mEffectFail = e;
+            mEffectFailed = ++mEffectMisses >= kEffectMisses;
+        }
+        const u32 lastLog = mLastLogFrame;
+        const u32 lastReal = mLastRealLog;
+        const bool quiet = mQuietLogging;
+        mQuietLogging = true;
+        Log(std::string("effect failed: ") + EffectName(e.mKind) + ": " + e.Text() + (mTask ? ", task " + mTask->Name() : "") + (mReflex ? ", reflex " + mReflex->Name() : ""));
+        mQuietLogging = quiet;
+        mLastLogFrame = lastLog;
+        mLastRealLog = lastReal;
+    }
+}
+
+bool Bot::TakeEffectFailure(const Task* t, TaskStep& out)
+{
+    if (!mEffectFailed || !t || mEffectFail.mBy != reinterpret_cast<std::uintptr_t>(t))
+    {
+        return false;
+    }
+    mEffectFailed = false;
+    mEffectMisses = 0;
+    out = TaskStep::Failed(std::string("the game did not act on the keys ") + std::to_string(kEffectMisses) + " times running, the last: " + mEffectFail.Text(), FailWhy::eNoEffect);
+    return true;
 }
 
 std::string Bot::InputsText() const
@@ -14903,7 +14962,11 @@ void Bot::Think(BaseMap& map)
         }
         if (mReflex)
         {
-            const TaskStep step = mReflex->Next(*this, mLastPrimFailed);
+            TaskStep step;
+            if (!TakeEffectFailure(mReflex.get(), step))
+            {
+                step = mReflex->Next(*this, mLastPrimFailed);
+            }
             mLastPrimFailed.clear();
             mLastPrimNoReaction = false;
             if (step.mKind == TaskStep::Kind::ePrim)
@@ -14998,7 +15061,10 @@ void Bot::Think(BaseMap& map)
         {
             Log("still in a flying Slig with nothing left for it: bursting it");
         }
-        const TaskStep step = mAbe.mFrame - mTask->mBegan > kTaskFrames ? TaskStep::Failed("ran " + std::to_string(kTaskFrames) + " frames without an end") :
+        TaskStep noEffect;
+        const bool effectFailed = TakeEffectFailure(mTask.get(), noEffect);
+        const TaskStep step = effectFailed                                ? noEffect :
+                              mAbe.mFrame - mTask->mBegan > kTaskFrames ? TaskStep::Failed("ran " + std::to_string(kTaskFrames) + " frames without an end") :
                               tryStill                                   ? TaskStep::Failed("5000 frames on one cell, trying a switch", FailWhy::eStuckOnCell) :
                               stalled                                    ? TaskStep::Failed("2000 frames with nothing new") :
                               flierLeft                                  ? TaskStep::Do(Prim::Wait(1, Btn::eChant)) :
@@ -16267,6 +16333,7 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         }
     }
 
+    CheckEffects();
     // Only while it is playing (and once more to let go), so a script's own hold isn't overwritten
     const bool driving = mPilotActive || mState == BotState::eRunning;
     if (driving || mWasDriving)
