@@ -589,6 +589,10 @@ struct Domain final
     // overEdge (AO): a walk over a screen's edge onto a screen where such a Slig faces where he comes in from its height,
     // no wall between, counts too (the Slig of that screen not seen from the one before)
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr, bool overEdge = false);
+    // AO: the Slig of the map sligId, awake, is placed on the screen the walk e comes in onto, facing the edge it comes in by. An AO
+    // Slig is put back where and as the map has it as he comes onto its screen (Slig::ShouldStillBeAlive), so it faces him each time
+    // he comes in that way, whichever way it was last seen to look.
+    static bool FacesEdgeAsPlaced(const NavGraph& nav, const World& world, const NavEdge& e, u32 sligId);
     // AO: the cell a lever is pulled from that the chasing Slig its spawner lets out comes down onto (it shoots the way it
     // faces as it lands), with a cell beside it behind the Slig; or -1. side: the lever's side that is (UseTask::FixSide),
     // aside: that cell behind.
@@ -1265,6 +1269,10 @@ struct Domain final
     // By the planner's estimate, which leaves out what is used up and what is undone: no way by that is no way at all.
     // ... nor to anything else still to be tried (others): there, trying goes on, and what it changes may be the way.
     static bool Strands(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<Goap::Fact>& others);
+    // Whether a plan leaves one of the other goals (others), which has a plan from start, with no way by the planner's estimate after
+    // it, not reached by it, and with a way again once the switches it sets are put back: a door its own rescue shuts across the way
+    // back to them.
+    static bool StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others);
     // AE, saving them, the Brewery: the stretches no Slog starts on (World::mSlogFloors) of a floor with no slam door, with
     // the awake Slogs of the screen next to them on that floor, that come along onto them after him: {stretch's switch,
     // those Slogs}

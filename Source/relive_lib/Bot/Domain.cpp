@@ -8870,10 +8870,14 @@ void Domain::Builder::Crossings()
                               (e.mKind == EdgeKind::eDismount && (InZSight(nav, mZSights, e.mTo) || ZShotScreen(nav, world, e.mTo)) ? 3000 : 0);
         const std::string crossName = "Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);
         // (AO, saving them: not down in front of a Slig that faced where he lands and never turned: with it dead, above)
+        // (nor in over a screen's edge in front of one the map puts there facing that edge, FacesEdgeAsPlaced: it faces him each
+        // time he comes in, and shoots before any wait for it to turn is over. The Rupture Farms return's path 15: in at 5735,214
+        // by the walk from 6384 in front of Slig#4008 at 5485 facing right, shot some 80 frames later, 121 times in a run. The
+        // guide goes by the floor under it.)
         bool neverTurns = false;
         for (const u32 id : mSaves && !nav.Input().mIsAe && !sligFloor ? facing : std::vector<u32>())
         {
-            neverTurns = neverTurns || world.mSligNeverTurns.count(id) != 0;
+            neverTurns = neverTurns || world.mSligNeverTurns.count(id) != 0 || (overEdge && FacesEdgeAsPlaced(nav, world, e, id));
         }
         if (!neverTurns)
         {
@@ -11077,6 +11081,38 @@ bool Domain::Strands(const Goap::State& start, const Goap::Plan& plan, const std
         }
     }
     return true;
+}
+
+bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others)
+{
+    if (!plan.mFound || plan.mSteps.empty())
+    {
+        return false;
+    }
+    const Goap::State then = Goap::Planner::Apply(start, plan, actions);
+    // (the switches the plan sets, put back as they were: what a door it shuts takes away comes back with them)
+    Goap::State unswitched = then;
+    for (const Goap::Fact& f : then.Facts())
+    {
+        if (f.mKey >= Key::Switch(0) && f.mKey < Key::Mud(0) && start.Get(f.mKey) != f.mValue)
+        {
+            unswitched.Set(f.mKey, start.Get(f.mKey));
+        }
+    }
+    for (const std::vector<Goap::Fact>& other : others)
+    {
+        // (by the estimate first, then a plan for it found from start: one the estimate reaches but no plan does strands nothing.
+        // The Rupture Farms return's path 16: #10000 had an estimate and no plan.)
+        // (and only by a switch it sets: with them as they were there is a way again. A way that is one way only, or a Slig it kills,
+        // is the planner's to weigh: the Rupture Farms return's path 16, #1003's plan that the estimate said left #4005 none,
+        // and #4005 was rescued after it all the same.)
+        if (!other.empty() && !then.HasAll(other) && !start.HasAll(other) && Goap::Planner::Short(start, other, actions) >= 0 && Goap::Planner::Short(then, other, actions) < 0 &&
+            Goap::Planner::Short(unswitched, other, actions) >= 0 && Goap::Planner::Find(start, other, actions).mFound)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Domain::Builder::RockSackThing(const Entity& entity, const std::string& name, DomainStep& step)
@@ -15485,6 +15521,33 @@ static s32 AoSleeperWakeX(const World& world, u32 id, bool half)
         }
     }
     return 0;
+}
+
+bool Domain::FacesEdgeAsPlaced(const NavGraph& nav, const World& world, const NavEdge& e, u32 sligId)
+{
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    const NavNode& to = nav.Nodes()[e.mTo];
+    if (nav.Input().mIsAe || nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(from.mX, from.mY - 5))
+    {
+        return false;
+    }
+    for (const Entity& ent : world.mEntities)
+    {
+        // (of the map, awake as it is put there: not a spawner's, which is made where it is let out, nor one asleep)
+        if (ent.mKind != EntityKind::eSlig || ent.mId != sligId || ent.mGone || ent.mSwitch > 1 || ent.mState == 1 || ent.mHalf != to.mHalf)
+        {
+            continue;
+        }
+        // (one that comes after him off its screen once it has seen him is lured by just that walk, Lure Slig: Paramonian Temple's
+        // path 1, Slig#3001 from 1639 to 2288)
+        if (ent.mInputs[1] == 1)
+        {
+            return false;
+        }
+        const s32 x = ent.CentreX();
+        return nav.CameraOf(x, ent.mY2 - 5) == nav.CameraOf(to.mX, to.mY - 5) && (to.mX < x) == (ent.mOp == 1);
+    }
+    return false;
 }
 
 bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs, bool overEdge)

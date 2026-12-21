@@ -1018,6 +1018,10 @@ add_executable(relive_lib_tests
     tests/CommandLineOptionsTests.cpp
     tests/AutomationTests.cpp
     tests/BotTests.cpp
+    tests/BotTests2.cpp
+    tests/BotTests3.cpp
+    tests/BotTests4.cpp
+    tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
     tests/PlacementTests.cpp

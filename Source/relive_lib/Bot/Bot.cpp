@@ -2795,6 +2795,7 @@ bool Bot::Replan(BaseMap& map)
     bool bestLetsOut = false;
     bool bestWastesRing = false;
     bool bestGainsShrykull = false;
+    bool bestStrandsSaves = false;
     std::string bestGoal = best.mFound ? mKeptGoalName : std::string();
     GoalId bestGoalId = best.mFound ? mKeptGoalId : GoalId{};
     bool missedSave = false;
@@ -3211,10 +3212,26 @@ bool Bot::Replan(BaseMap& map)
         // for what only it does. The Rupture Farms return's path 16: brought in for Mine#6022 by #6002, it went on the take-over of
         // Slig#7012 on the way west, and #6002 and #8005's Shrykull were never had.)
         const bool wastesRing = !mIsAe && SavesMudokons() && plan.mFound && PlanWastesRing(plan, actions, domain);
+        // (AO, saving them: and a plan after which another save goal with a plan now has none comes after every plan that strands
+        // nothing: what is left behind it can't be come back for. The Rupture Farms return's path 15: #1003's rescue in the far
+        // west sets the switch of door 9001, the only way back east, and HEAD's first goal there was that one, with ten to save
+        // behind the door. Domain::StrandsSaves)
+        std::vector<std::vector<Goap::Fact>> otherSaves;
+        for (const auto& g : !mIsAe && SavesMudokons() && plan.mFound && goal.mId.Is(GoalKind::eSaveMud) ? goals : NoneOf<GoalSpec>())
+        {
+            if (&g != &goal && g.mId.Is(GoalKind::eSaveMud))
+            {
+                otherSaves.push_back(g.second);
+            }
+        }
+        const bool strandsSaves = !otherSaves.empty() && Domain::StrandsSaves(domain.mStart, plan, actions, otherSaves);
+        if (strandsSaves)
+        {
+            Log(goal.first + ": its plan leaves another save with no way to it: after the others");
+        }
         if (plan.mFound && !plan.mSteps.empty() &&
-            (!best.mFound || (bestWastesRing && !wastesRing) ||
-             (wastesRing == bestWastesRing && ((gainsShrykull && !bestGainsShrykull) || (gainsShrykull == bestGainsShrykull &&
-              ((bestLetsOut && !letsOut) || (letsOut == bestLetsOut && ((freedGoal && !tookFreed) || (freedGoal == tookFreed && plan.mCost < best.mCost)))))))))
+            (!best.mFound || SaveGoalBefore({strandsSaves, wastesRing, gainsShrykull, letsOut, freedGoal, plan.mCost},
+                                            {bestStrandsSaves, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
         {
             if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
@@ -3242,7 +3259,9 @@ bool Bot::Replan(BaseMap& map)
             bestLetsOut = letsOut;
             bestWastesRing = wastesRing;
             bestGainsShrykull = gainsShrykull;
-            plansFound++;
+            bestStrandsSaves = strandsSaves;
+            // (one that strands other saves does not count towards the plans looked for: the looking goes on past it)
+            plansFound += strandsSaves ? 0 : 1;
         }
         else if (!plan.mFound)
         {
@@ -10853,6 +10872,31 @@ bool Bot::PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>
         }
     }
     return Goap::Planner::Apply(domain.mStart, plan, actions).Get(Key::kRing) == 0;
+}
+
+bool Bot::SaveGoalBefore(const SaveGoalTiers& a, const SaveGoalTiers& b)
+{
+    if (a.mStrandsSaves != b.mStrandsSaves)
+    {
+        return !a.mStrandsSaves;
+    }
+    if (a.mWastesRing != b.mWastesRing)
+    {
+        return !a.mWastesRing;
+    }
+    if (a.mGainsShrykull != b.mGainsShrykull)
+    {
+        return a.mGainsShrykull;
+    }
+    if (a.mLetsOut != b.mLetsOut)
+    {
+        return !a.mLetsOut;
+    }
+    if (a.mFreed != b.mFreed)
+    {
+        return a.mFreed;
+    }
+    return a.mCost < b.mCost;
 }
 
 bool Bot::PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world)

@@ -374,6 +374,19 @@ public:
     // (AO) The lift stops the plan's steps want their lifts kept at (a lift's Key::LiftAt wanted, a crossing onto a stop)
     static std::vector<s32> PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool isAe, bool saves);
     static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
+    // Saving them: what a save goal's plan is weighed by against another's, tier by tier (SaveGoalBefore)
+    struct SaveGoalTiers final
+    {
+        // (AO) its plan leaves another save goal that has a plan now with none (Domain::StrandsSaves)
+        bool mStrandsSaves = false;
+        bool mWastesRing = false;
+        bool mGainsShrykull = false;
+        bool mLetsOut = false;
+        bool mFreed = false;
+        s32 mCost = 0;
+    };
+    // Whether a save goal's plan of tiers a is taken before one of tiers b
+    static bool SaveGoalBefore(const SaveGoalTiers& a, const SaveGoalTiers& b);
     // AO, saving them: a take-over by the chant (StepKind::eBurstSlig) by what it is, whatever else its name says it does after:
     // the Slig chanted at and the cell chanted from (0: not one). Each such death counts for all the actions of that take-over,
     // and after kTakeOverDeaths they are all given up in this path: the chant there is what kills him, not what comes after.
