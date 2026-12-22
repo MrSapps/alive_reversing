@@ -9214,3 +9214,27 @@ TEST(BotSligs, AWayFromTheFloorOfASpawnersSligOutAfterHimWaitsOnItDead)
     EXPECT_FALSE(guarded(Kind::eNotSeen));
     EXPECT_FALSE(guarded(Kind::ePlaced));
 }
+
+// AO: what sets switch 70 ends the game, and that is the way out of the path too (as AE's Final Exit wheel is): with only the
+// lever of switch 70 in reach, a plan for the way out is had. The Boardroom: #6003's rescue at the portal past the 3 UXBs,
+// below falls with no way back to the door, was "no way out after 11 steps", and he was left.
+TEST(BotDomain, AnAoLeverThatEndsTheGameIsAWayOut)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 520, 100, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 8013, 400, 80, 474, 104);
+    lever.mSwitch = 70;
+    lever.mOp = 2;
+    world.mEntities.push_back(lever);
+    const Domain d = Domain::Build(g, world, NodeNear(g, 262, 100), nullptr, false, true);
+    const Goap::Plan ended = Goap::Planner::Find(d.mStart, {{Key::kGameEnded, 1}}, d.mActions);
+    ASSERT_TRUE(ended.mFound) << g.Text() + d.Text();
+    EXPECT_TRUE(Goap::Planner::Find(d.mStart, {{Key::kExited, 1}}, d.mActions).mFound) << g.Text() + d.Text();
+}

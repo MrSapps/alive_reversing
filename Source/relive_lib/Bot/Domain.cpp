@@ -5966,6 +5966,13 @@ Domain Domain::Builder::Run()
             if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(kAoEndingSwitch), 1}) != a.mEffects.end())
             {
                 a.mEffects.push_back({Key::kGameEnded, 1});
+                // (and it is the way out of the path, as AE's Final Exit wheel is: a rescue whose way out is the ending, not the
+                // door back, is one with a way out after it. The Boardroom: #6003 led to the portal past the 3 UXBs, below
+                // falls with no way back to the door, was "no way out after 11 steps" and the game ended without him.)
+                if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kExited, 1}) == a.mEffects.end())
+                {
+                    a.mEffects.push_back({Key::kExited, 1});
+                }
             }
         }
     }
