@@ -1,0 +1,23 @@
+# AO: save_world / load_world keep the whole world in a file, the Sligs too. AO's save_game keeps only Abe, the switches and the
+# flags, so on load_game every enemy starts over; load_world is AO's quicksave (as the bot's checkpoints restore it), so a Slig is back
+# where it was and doing what it did: the hash of the world (every object, with its position and state) is the one that was saved.
+# RuptureFarms return path 13 camera 1 has a Slig.
+timeout 300
+start rupture_farms_return 13 1
+wait_until in_game
+wait_frames 200
+save_world ao_world_save_file.json
+hash_mark saved
+# The world goes on (the Slig acts, Abe walks), then comes back
+hold right+run 120
+wait_frames 300
+load_world ao_world_save_file.json
+expect_hash saved
+# ...and goes on the same way from there
+hold right+run 120
+hash_mark later
+load_world ao_world_save_file.json
+expect_hash saved
+hold right+run 120
+expect_hash later
+quit

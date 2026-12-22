@@ -336,6 +336,13 @@ add_test(NAME automation_ao_death_keeps_checkpoint_switches
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_keeps_checkpoint_switches.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: save_world / load_world put the whole world back from a file, the Sligs too (AO's save_game keeps only Abe, switches and flags)
+add_test(NAME automation_ao_world_save_file
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_world_save_file.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # AO: a death after a checkpoint taken riding Elum gives Abe the controls back
 add_test(NAME automation_ao_death_after_riding_checkpoint
     COMMAND ${CMAKE_COMMAND}

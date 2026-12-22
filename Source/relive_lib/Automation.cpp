@@ -47,6 +47,7 @@
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/QuikSaveJson.hpp"
 #include "../AliveLibAO/SaveGame.hpp"
 #include <SDL3/SDL_timer.h>
 #include <sstream>
@@ -284,6 +285,22 @@ static const char_type* TypeName(ReliveTypes type)
 static std::string LevelName(EReliveLevelIds level)
 {
     return nlohmann::json(level).get<std::string>();
+}
+
+// AO's quicksave of now as save_world's file: its json, and the level, path and camera by the names a "start" takes (the keys
+// AO's own save has them under, so a script can start where the save is before it loads it). The game's own quicksave is put back
+// as it was, so a later death goes back to the game's own last save.
+static std::string AoWorldText(BaseMap& map)
+{
+    auto active = std::make_unique<AO::Quicksave>(AO::QuikSave::gActiveQuicksaveData);
+    AO::QuikSave::DoQuicksave(map);
+    nlohmann::json j;
+    AO::to_json(j, AO::QuikSave::gActiveQuicksaveData);
+    AO::QuikSave::gActiveQuicksaveData = *active;
+    j["current_level"] = LevelName(map.mCurrentLevel);
+    j["current_path"] = map.mCurrentPath;
+    j["current_camera"] = map.mCurrentCamera;
+    return j.dump();
 }
 
 // eNone if name isn't a level of the game or of a mod (a typo is not made a level here)
@@ -630,6 +647,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, name == "save_game" ? "save_game <file.json>" : "load_game <file.json>");
     }
 
+    if (name == "save_world" || name == "load_world")
+    {
+        return expectArgs(1, name == "save_world" ? "save_world <file.json>" : "load_world <file.json>");
+    }
+
     if (name == "quickload")
     {
         return expectArgs(0, "quickload");
@@ -672,7 +694,12 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "save_paths")
     {
-        return expectArgs(2, "save_paths <dir> <settle frames>") && expectNumber(command.mArgs[1], 0);
+        // (a third argument, "world", makes AO write the whole world as save_world does, not AO's own save)
+        if (argCount == 3 && command.mArgs[2] == "world")
+        {
+            return expectNumber(command.mArgs[1], 0);
+        }
+        return expectArgs(2, "save_paths <dir> <settle frames> [world]") && expectNumber(command.mArgs[1], 0);
     }
 
     if (name == "bot_stop")
@@ -1781,6 +1808,34 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return SaveText(args[0], j.dump());
     }
 
+    if (name == "save_world")
+    {
+        // The whole world as a file (AE: the same as save_game). AO's own save keeps only Abe, the switches and flags, so the
+        // enemies start over on load_game; this is AO's quicksave, which the bot's checkpoints restore exactly.
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (GetGameType() == GameType::eAe)
+        {
+            if (!gAbe)
+            {
+                LOG_WARNING("[automation] save_world %s: no Abe (the game is ending), nothing saved", args[0].c_str());
+                return true;
+            }
+            QuikSave::DoQuicksave(map);
+            nlohmann::json j;
+            to_json(j, QuikSave::gActiveQuicksaveData);
+            return SaveText(args[0], j.dump());
+        }
+        if (!AO::gAbe)
+        {
+            LOG_WARNING("[automation] save_world %s: no Abe (the game is ending), nothing saved", args[0].c_str());
+            return true;
+        }
+        return SaveText(args[0], AoWorldText(map));
+    }
+
     if (name == "restore_check")
     {
         return RestoreCheck(command, map, betweenFrames);
@@ -1899,6 +1954,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     {
         mSavePathsDir = command.mArgs[0];
         mSavePathsSettle = static_cast<u32>(std::stoi(command.mArgs[1]));
+        mSavePathsWorld = command.mArgs.size() > 2;
         mSavePathsLevel = static_cast<s32>(map.mCurrentLevel);
         mSavePathsPath = map.mCurrentPath;
         mSavePathsDue = 0;
@@ -2076,7 +2132,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
-    if (name == "quickload" || name == "load_game")
+    if (name == "quickload" || name == "load_game" || name == "load_world")
     {
         // The restore loads in the background and changes camera, so wait for the next quiet frame
         if (mStep == 0)
@@ -2086,7 +2142,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                 return false;
             }
             // (load_game: the quicksave from a file save_game wrote, then the same as quickload)
-            if (name == "load_game")
+            if (name == "load_game" || name == "load_world")
             {
                 const std::string text = mFs.LoadToString(args[0].c_str());
                 if (text.empty())
@@ -2094,7 +2150,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                     Fail(command, "can't read " + args[0]);
                     return false;
                 }
-                if (GetGameType() != GameType::eAe)
+                if (GetGameType() != GameType::eAe && name == "load_world")
+                {
+                    // AO: the quicksave save_world wrote, restored as the bot's checkpoints are
+                    AO::QuikSave::gActiveQuicksaveData = {};
+                    AO::from_json(nlohmann::json::parse(text), AO::QuikSave::gActiveQuicksaveData);
+                }
+                else if (GetGameType() != GameType::eAe)
                 {
                     // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
                     AO::SaveGame::LoadFromJson(text, map);
@@ -2102,8 +2164,11 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                     mStep = 1;
                     return false;
                 }
-                QuikSave::gActiveQuicksaveData = {};
-                from_json(nlohmann::json::parse(text), QuikSave::gActiveQuicksaveData);
+                if (GetGameType() == GameType::eAe)
+                {
+                    QuikSave::gActiveQuicksaveData = {};
+                    from_json(nlohmann::json::parse(text), QuikSave::gActiveQuicksaveData);
+                }
             }
             map.mRestoreKeepsInput = true;
             if (GetGameType() == GameType::eAe)
@@ -2540,7 +2605,16 @@ void Automation::SavePathEntry(BaseMap& map)
     const std::string file = mSavePathsDir + "/" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_f" + std::to_string(mFrames) + ".json";
     if (GetGameType() != GameType::eAe)
     {
-        SaveText(file, AO::SaveGame::SaveToJson(map));
+        if (!mSavePathsWorld)
+        {
+            SaveText(file, AO::SaveGame::SaveToJson(map));
+            return;
+        }
+        if (!AO::gAbe)
+        {
+            return;
+        }
+        SaveText(file, AoWorldText(map));
         return;
     }
     if (!gAbe)

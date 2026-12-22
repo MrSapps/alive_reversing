@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 #include "Automation.hpp"
+#include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/QuikSaveJson.hpp"
+#include <nlohmann/json.hpp>
 
 static bool Parse(const std::string& script, std::vector<Automation::Command>& commands, std::string& error)
 {
@@ -118,4 +121,53 @@ TEST(Automation, ParsesStateHashAndQuicksaveCommands)
     EXPECT_FALSE(ParseError("hash_log a.txt everything\n").empty());
     EXPECT_FALSE(ParseError("quicksave now\n").empty());
     EXPECT_FALSE(ParseError("quickload now\n").empty());
+}
+
+// AO's quicksave as a file (save_world / load_world): through json and back it is the same bytes, so a restore from the file is the restore from memory
+TEST(Automation, AoQuicksaveSurvivesItsJson)
+{
+    auto saved = std::make_unique<AO::Quicksave>();
+    saved->mWorldInfo.mGnFrame = 12345;
+    saved->mWorldInfo.mLevel = EReliveLevelIds::eRuptureFarms;
+    saved->mWorldInfo.mPath = 13;
+    saved->mWorldInfo.mCam = 2;
+    saved->mWorldInfo.mControlledCharX = -77;
+    saved->mWorldInfo.mRandomSeed = 201;
+    saved->mWorldInfo.mGuidCounter = 99000;
+    saved->mWorldInfo.mAbeInvincible = true;
+    saved->mRestartPathWorldInfo.mRescuedMudokons = 5;
+    saved->mSwitchStates.mData[3] = 1;
+    saved->mSwitchStates.mData[255] = -2;
+    saved->mRestartPathSwitchStates.mGlobal[7] = 4;
+    for (u32 i = 0; i < 3000; i++)
+    {
+        saved->mObjectsStateData.WriteU8(static_cast<u8>(i * 7));
+        saved->mRestartPathObjectData.mObjectBlyData.WriteU8(static_cast<u8>(i * 3));
+    }
+    saved->mObjectBlyData.WriteU32(0xDEADBEEF);
+    saved->mRestartPathAbeState.mXPos = FP_FromInteger(1234);
+    saved->mRestartPathAbeState.mCurrentPath = 9;
+
+    nlohmann::json j;
+    AO::to_json(j, *saved);
+    auto loaded = std::make_unique<AO::Quicksave>();
+    AO::from_json(nlohmann::json::parse(j.dump()), *loaded);
+
+    EXPECT_EQ(loaded->mWorldInfo.mGnFrame, 12345);
+    EXPECT_EQ(loaded->mWorldInfo.mLevel, EReliveLevelIds::eRuptureFarms);
+    EXPECT_EQ(loaded->mWorldInfo.mPath, 13);
+    EXPECT_EQ(loaded->mWorldInfo.mControlledCharX, -77);
+    EXPECT_EQ(loaded->mWorldInfo.mRandomSeed, 201);
+    EXPECT_EQ(loaded->mWorldInfo.mGuidCounter, 99000u);
+    EXPECT_TRUE(loaded->mWorldInfo.mAbeInvincible);
+    EXPECT_EQ(loaded->mRestartPathWorldInfo.mRescuedMudokons, 5);
+    EXPECT_EQ(loaded->mSwitchStates.mData[3], 1);
+    EXPECT_EQ(loaded->mSwitchStates.mData[255], -2);
+    EXPECT_EQ(loaded->mRestartPathSwitchStates.mGlobal[7], 4);
+    ASSERT_EQ(loaded->mObjectsStateData.Size(), saved->mObjectsStateData.Size());
+    EXPECT_EQ(0, std::memcmp(loaded->mObjectsStateData.Data(), saved->mObjectsStateData.Data(), saved->mObjectsStateData.Size()));
+    ASSERT_EQ(loaded->mObjectBlyData.Size(), 4u);
+    EXPECT_EQ(0, std::memcmp(loaded->mObjectBlyData.Data(), saved->mObjectBlyData.Data(), 4));
+    ASSERT_EQ(loaded->mRestartPathObjectData.mObjectBlyData.Size(), 3000u);
+    EXPECT_EQ(0, std::memcmp(&loaded->mRestartPathAbeState, &saved->mRestartPathAbeState, sizeof(saved->mRestartPathAbeState)));
 }

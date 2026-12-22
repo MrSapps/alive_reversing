@@ -14,6 +14,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/SaveGame.cpp
    ../AliveLibAO/QuikSave.hpp
    ../AliveLibAO/QuikSave.cpp
+   ../AliveLibAO/QuikSaveJson.hpp
+   ../AliveLibAO/QuikSaveJson.cpp
    ../AliveLibAO/CameraSwapper.hpp
    ../AliveLibAO/CameraSwapper.cpp
    ../AliveLibAO/Input.hpp

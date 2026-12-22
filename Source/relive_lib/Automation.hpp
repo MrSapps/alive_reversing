@@ -122,6 +122,14 @@ class Bot;
 //   save_game <file.json> / load_game <file.json>
 //       Write the game as a file the way the pause menu saves (AE: the quicksave; AO: the game's save file, AO::SaveData) and start from one
 //       (what the menu's load does). A save of a mod level carries the level's name.
+//   save_world <file.json> / load_world <file.json>
+//       The whole world as a file: every object, not only what the game's own save keeps. AE: the same as save_game / load_game.
+//       AO: AO's quicksave (AO::Quicksave, written as its json, AliveLibAO/QuikSaveJson.hpp), which the bot's checkpoints restore
+//       exactly, so a Slig is where it was and doing what it did. (AO's save_game keeps only Abe, the switches and the flags, so the
+//       enemies start over on load_game.) load_world restores like quickload, from a file; the file is for the build that wrote it.
+//   save_paths <dir> <settle frames> [world]
+//       A save at each path's entry, <settle frames> in, as <dir>/<level>_<path>_f<frame>.json (what the path suite's harvests make).
+//       With "world", AO writes save_world's file for each, not its own save.
 //   quicksave
 //       Take a quicksave (AE's DoQuicksave, AO's quicksave) into memory.
 //   quickload
@@ -284,6 +292,7 @@ private:
     // save_paths: where the saves go, the frames after a path's entry, the path Abe is on and the frame its save is due (0: none due)
     std::string mSavePathsDir;
     u32 mSavePathsSettle = 0;
+    bool mSavePathsWorld = false;
     s32 mSavePathsLevel = -1;
     s32 mSavePathsPath = -1;
     u32 mSavePathsDue = 0;
