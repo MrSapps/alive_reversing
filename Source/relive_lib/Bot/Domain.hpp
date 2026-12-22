@@ -478,8 +478,19 @@ struct Domain final
         // AO: one asleep with no orb, thrown at from the screen over its own only (Domain::Builder::Grenades keeps it only where a
         // landing wakes it, LandsBySlig)
         bool mAsleepAo = false;
+        // AO, saving them: a spawner's Slig that walks no chase, which a trigger zone's switch lets out and which then stays on its
+        // floor (ZoneLetsOut, or out already and seen there): thrown at from the screen over it where it walks, he staying up
+        // there. The switch that lets it out while that is still off (the throw wants it on first), 0 otherwise.
+        s32 mLetOut = 0;
+        bool mStays = false;
         std::vector<GrenadeShot> mShots;
     };
+    // AO, saving them: the spawner at i (not one that comes out chasing) is not out yet and the zone of an invisible switch sets
+    // its switch: a character walked into the zone lets its Slig out
+    static bool ZoneLetsOut(const NavInput& in, const World& world, std::size_t i);
+    // AO, saving them: a cell of zone (an invisible switch's, whose switch lets out spawners' Sligs, ZoneLetsOut) that a Slig taken
+    // over at the cell from gets to by its ways (SligWays); -1 if none
+    static s32 SpawnZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone);
     // AO: a lift stop on the screen of a Slig, within the cells its sleep is broken at (mInputs[2]): the lift's stopping there
     // wakes it (LiftPoint: a noise as it stops; Slig::Brain_Sleeping)
     static bool LiftStopWakes(const NavInput& in, const Entity& slig);
@@ -501,7 +512,10 @@ struct Domain final
     // at, on its screen: a chant from there for a Mudokon wants them dead first, as each is made as he comes down onto its screen
     // and shoots along that floor. The Rupture Farms return's path 15: the one left of the four of 60 shot him at 5621,1174 each
     // time he dropped in to chant for #18022 from 5635,1175.
-    static std::vector<u32> SpawnedSligsLevel(const NavGraph& nav, const World& world, const NavNode& at);
+    // (AO, saving them) The spawners' Sligs that walk no chase which an edge down onto their floor, or along it in among them,
+    // comes to (SpawnedSligsLevel of where it lands, not of where it starts): a way of its own, with them dead first
+    static std::vector<u32> SpawnGuards(const NavGraph& nav, const World& world, const NavEdge& e);
+    static std::vector<u32> SpawnedSligsLevel(const NavGraph& nav, const World& world, const NavNode& at, bool seenToo = false);
     // AO, a grenade thrown at a Slig from off its screen (GrenadeShot::mOffScreen): the edge he goes in after it by from the cell
     // cur (a walk in from it or a cell or two along, or a fall from the screen over it that does not come down in the blast at
     // landX), -1: none (GrenadeSligTask)

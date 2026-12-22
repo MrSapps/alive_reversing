@@ -1499,6 +1499,45 @@ static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& b
     }
 }
 
+// AO: the ends of the beat of a spawner's Slig that walks: it is made at the top of the spawner's TLV (tlvY) and drops onto the
+// floor under it, so the bounds of its number are the nearest pair around it below that, within a screen's height (both left as
+// they are when there are none)
+static void SpawnerBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 tlvY, s32& beatMin, s32& beatMax)
+{
+    const relive::Path_TLV* pLeft = nullptr;
+    const relive::Path_TLV* pRight = nullptr;
+    const auto under = [tlvY](const relive::Path_TLV* t)
+    {
+        return t->mBottomRightY > tlvY && t->mBottomRightY - tlvY <= 240;
+    };
+    for (auto& cam : path.GetCameras())
+    {
+        if (!cam)
+        {
+            continue;
+        }
+        for (auto& upTlv : cam->mTlvs.mTlvs)
+        {
+            const relive::Path_TLV* pOther = upTlv.get();
+            if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && under(pOther) && pOther->mTopLeftX <= sligX &&
+                (!pLeft || pOther->mTopLeftX > pLeft->mTopLeftX))
+            {
+                pLeft = pOther;
+            }
+            if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && under(pOther) && pOther->mBottomRightX >= sligX &&
+                (!pRight || pOther->mBottomRightX < pRight->mBottomRightX))
+            {
+                pRight = pOther;
+            }
+        }
+    }
+    if (pLeft && pRight && pLeft->mTopLeftX < pRight->mBottomRightX)
+    {
+        beatMin = pLeft->mTopLeftX;
+        beatMax = pRight->mBottomRightX;
+    }
+}
+
 // The switches a Glukkon's call for help sets go on through timers (TimerTrigger) to what they set: the spawners of
 // those come at the call as well. FeeCo's Executive Offices: Aslik's help switch 18 goes to 27 and 28, the two
 // spawners over the floor of the lever of 17, "Call "Help" to get a Slig, then put him next to the lever".
@@ -2240,6 +2279,13 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // (one that starts out after him shoots as it comes, whether it sees him or not:
                     // Slig::Brain_18_StartChasing)
                     e.mInputs[0] = t.mStartState == relive::Path_Slig::StartState::Chase ? 1 : 0;
+                    // (AO: one that comes out to walk, not to chase, keeps between the bounds of its number on the floor it drops
+                    // onto, under where it is made: its beat, as a Slig of the map has. The Rupture Farms return's path 15: the four
+                    // of switch 60 made at 1056 over the floor of 1175, two between 5561 and 5610, two between 5660 and 5710.)
+                    if (!isAe && e.mInputs[0] == 0)
+                    {
+                        SpawnerBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mTopLeftY, e.mBeatMin, e.mBeatMax);
+                    }
                     break;
                 }
                 case ReliveTypes::eSecurityDoor:

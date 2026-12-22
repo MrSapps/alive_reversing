@@ -673,7 +673,10 @@ public:
     static bool WiredInReach(const NavGraph& nav, s32 from, s32 mudX, s32 mudY, bool half, const NavGraph::EdgeCost& cost);
     // Not waiting to stand for the first save (there is nothing to go back to before it) with an awake Slig on his screen:
     // no save is made with one near, and standing he is shot.
-    static bool NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 x, s32 y, bool half);
+    // Nor with an awake Slog as near as holds a save off (SlogHoldsSaveOff): the wait can't end in a save, and it comes for him.
+    static bool NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, const std::vector<SlogAt>& slogs, s32 x, s32 y, bool half);
+    // An awake Slog this near him: no save is made (MaybeCheckpoint), one from there would be gone back to with it at him
+    static bool SlogHoldsSaveOff(const SlogAt& slog, s32 x, s32 y);
     // (saving them: nothing to do with no task and no plan is stuck at once, other timings change nothing)
     static bool TryLadderHelps(bool saves, bool hasTask, StuckWhy why);
     // (saving them: an action that failed twice the same way from the same cell is not planned a third time)
@@ -1629,6 +1632,14 @@ private:
     bool mTaskOptional = false;
     // Deaths while at each action
     std::map<std::string, s32> mActionDeaths;
+    // AO, saving them: where and when the last death at each action was (frame, x, y), and how often a death at that very frame
+    // and place again was left uncounted (SameDeathAgain)
+    std::map<std::string, std::array<s32, 3>> mActionDeathAt;
+    std::map<std::string, s32> mActionSameDeaths;
+    // AO, saving them: a death at the very frame and place of the last one at that action: the save gone back to was too late to
+    // change anything, and the next is an earlier one. It is no further try of the action, up to kSameDeathsFree times.
+    static constexpr s32 kSameDeathsFree = 2;
+    static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted);
     // AO, saving them: the rescues and kills given up for killing Abe three times or for the reflex off a floor turning him back
     // from them three times, by path (level * 1000 + path), and the ones tried again on a later visit (DeathGiveUpsAgain)
     std::map<s32, std::set<std::string>> mDeathGiveUps;
@@ -1712,6 +1723,8 @@ private:
     // that led into a dead end (the path, the thing): Bot::TimedThroughDeadEnd. Outside BotMemory: the stuck's rewind would put
     // the ban back, and he went in again 12 times (RuptureFarms' path 15).
     std::tuple<s32, std::string, s32> mTimedThrough{-1, std::string(), 0};
+    // and the frame he was first seen back up above where he came down since (-1: not yet), TimedThroughLeftAt
+    s32 mTimedLeftAt = -1;
     std::set<std::pair<s32, std::string>> mTimedDeadEnds;
     // AO, saving them: the run from a Slog to a ledge taken last ({path key, its running jump + 1}, Domain's ZoneSlogRunIns), and those
     // after which there was no plan: not taken again in that path (RewindStuck; kept over rewinds, as mTimedDeadEnds)
@@ -2117,7 +2130,13 @@ private:
     static std::string TimedPullThing(const std::string& task);
     // AO, saving them: stuck with no plan (why) in the path (key) he went into through a timed trap door (through: the path, the
     // thing pulled, the y he came down at), and still down there (abeY): that door led into a dead end
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why);
+    // (and not seen back up above where he came down since, leftAt, TimedThroughLeftAt: out of there again, what he is stuck in
+    // now is not where that door let him in)
+    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt = -1, s32 now = 0);
+    // The frame he was first seen back up above where a timed trap door let him down (through) in that path (key), given the one
+    // known (leftAt; -1: not yet) and where he is now (abeY) at the frame now. A rewind to before it has him down there again:
+    // TimedThroughDeadEnd counts it only once the frame is reached.
+    static s32 TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt);
     // AO, saving them: stuck with no plan in the path where a run from a Slog to a ledge was taken: that run is a dead end
     static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, StuckWhy why);
     static bool TimedPullOf(const std::string& action, const std::string& thing);

@@ -7847,8 +7847,20 @@ static bool SlogCantReach(const NavGraph& nav, const World& world, const SlogAt&
     return true;
 }
 
-bool Bot::NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 x, s32 y, bool half)
+bool Bot::SlogHoldsSaveOff(const SlogAt& slog, s32 x, s32 y)
 {
+    return !slog.mAsleep && std::abs(slog.mX - x) < 400 && std::abs(slog.mY - y) < 200;
+}
+
+bool Bot::NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, const std::vector<SlogAt>& slogs, s32 x, s32 y, bool half)
+{
+    for (const SlogAt& slog : slogs)
+    {
+        if (SlogHoldsSaveOff(slog, x, y))
+        {
+            return true;
+        }
+    }
     const s32 cam = nav.CameraOf(x, y - 5);
     for (const SligAt& slig : sligs)
     {
@@ -8096,7 +8108,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     const bool saveSoon = mIsAe && SavesMudokons() && mAbe.mFrame <= mSaveSoonUntil;
     for (const SlogAt& slog : mWorld.mSlogs)
     {
-        if (!saveSoon && !slog.mAsleep && std::abs(slog.mX - mAbe.mX) < 400 && std::abs(slog.mY - mAbe.mY) < 200 &&
+        if (!saveSoon && SlogHoldsSaveOff(slog, mAbe.mX, mAbe.mY) &&
             !(mIsAe && SavesMudokons() && mKnow && SlogCantReach(mKnow->mNav, mWorld, slog, mAbe.mX, mAbe.mY, mAbe.mHalfScale)))
         {
             return;
@@ -9263,7 +9275,22 @@ void Bot::OnDeath(BaseMap& map)
         mActionMudDeaths[mTaskAction]++;
     }
     // Three deaths at a rescue or a kill: not worth a fourth, the run goes on without it
-    if (mTask && mTaskOptional && !mTaskAction.empty() && ++mActionDeaths[mTaskAction] >= 3 && mFailedActions[mTaskAction] < 2)
+    // (AO, saving them: not one at the very frame and place of the last, SameDeathAgain. The Rupture Farms return's path 15: #11005
+    // led under the saw of 5493..5519 died at f=7393 with the save gone back to at 7386, the Mudokon under the saw already; the same
+    // death again made three with one at 6586, and the rescue was given up with the save of 7268 never tried.)
+    bool sameDeath = false;
+    if (mTask && mTaskOptional && !mTaskAction.empty())
+    {
+        const auto last = mActionDeathAt.find(mTaskAction);
+        sameDeath = last != mActionDeathAt.end() && SameDeathAgain(mIsAe, SavesMudokons(), last->second, static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY, mActionSameDeaths[mTaskAction]);
+        mActionDeathAt[mTaskAction] = {static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY};
+        if (sameDeath)
+        {
+            mActionSameDeaths[mTaskAction]++;
+            Log("died at " + mTaskAction + " at the frame and place of the last death: not counted as another try");
+        }
+    }
+    if (mTask && mTaskOptional && !mTaskAction.empty() && !sameDeath && ++mActionDeaths[mTaskAction] >= 3 && mFailedActions[mTaskAction] < 2)
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": it killed Abe " + std::to_string(mActionDeaths[mTaskAction]) + " times");
@@ -12079,9 +12106,22 @@ bool Bot::RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& 
     return !ae && saves && why == StuckWhy::eNoPlan && runIn.first == key && runIn.second > 0;
 }
 
-bool Bot::TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why)
+bool Bot::TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt, s32 now)
 {
-    return !ae && saves && why == StuckWhy::eNoPlan && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10;
+    // (seen out of there since: the Rupture Farms return's path 15, down through ring #6000's door to 8757,694, #14000 rescued under
+    // it, up and out to 7758,312 and through the door of 4686 to the far end of the path; stuck there at 1564,797 some 13,000 frames
+    // on, lower than the ledge of 694, the ring's door was taken for the dead end and #14000 could not be had again)
+    const bool left = leftAt >= 0 && leftAt <= now;
+    return !ae && saves && why == StuckWhy::eNoPlan && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10 && !left;
+}
+
+s32 Bot::TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt)
+{
+    if (std::get<0>(through) != key || std::get<1>(through).empty() || abeY >= std::get<2>(through) - 10)
+    {
+        return leftAt;
+    }
+    return leftAt < 0 || now < leftAt ? now : leftAt;
 }
 
 // An action that pulls that thing and goes through at once ("Use PullRing#6000 sw5 on and at once Cross fall ...")
@@ -12590,6 +12630,12 @@ bool Bot::AoSlogStandsOff(bool ae, const SlogAt& slog, s32 abeX, bool otherScree
 }
 
 // (Bot.hpp)
+bool Bot::SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
+{
+    return !ae && saves && uncounted < kSameDeathsFree && last[0] == frame && last[1] == x && last[2] == y;
+}
+
+// (Bot.hpp)
 bool Bot::IsPocket(s32 regions, s32 cellsInReach, s32 cells, s32 abeX, s32 abeY, s32 arrivedX, s32 arrivedY)
 {
     return regions <= 1 && cellsInReach * 4 < cells && std::abs(abeX - arrivedX) <= 150 && std::abs(abeY - arrivedY) <= 40;
@@ -12625,7 +12671,7 @@ void Bot::RewindStuck(BaseMap& map)
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
     BanTheWayIn(whyKind);
     // (AO, saving them: down through a timed trap door into where there is no plan: that door not again in this path)
-    if (TimedThroughDeadEnd(mIsAe, SavesMudokons(), key, mTimedThrough, mAbe.mY, whyKind))
+    if (TimedThroughDeadEnd(mIsAe, SavesMudokons(), key, mTimedThrough, mAbe.mY, whyKind, mTimedLeftAt, static_cast<s32>(mAbe.mFrame)))
     {
         const std::string thing = std::get<1>(mTimedThrough);
         mTimedDeadEnds.insert({key, thing});
@@ -12633,6 +12679,7 @@ void Bot::RewindStuck(BaseMap& map)
         Log("through the door " + thing + " opens there was no plan: not through it again in this path");
     }
     mTimedThrough = {-1, std::string(), 0};
+    mTimedLeftAt = -1;
     // (AO, saving them: a run from a Slog to a ledge after which there was no plan: not again in this path. The Rupture Farms return's
     // path 15 with no grenade: its Slig taken over was spent with the Sligs of 5560 alive, and he was shut in west of them; the run
     // was taken again after each rewind, twelve times, and the run ended stuck.)
@@ -15062,9 +15109,11 @@ void Bot::Think(BaseMap& map)
         // Nothing before there is something to go back to: the first checkpoint, once he stands
         // (but not with an awake Slig on his screen: AO Rupture Farms' path 20, come in at 1364,1274 with the Slig of
         // 1589,1172 on the ledge over him, it came down to 1489 and shot him as he stood waiting at 80 frames)
-        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow && NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mAbe.mX, mAbe.mY, mAbe.mHalfScale))
+        // (nor with an awake Slog as near as holds a save off: the Rupture Farms return's path 18, begun at 5560,314 with the
+        // Slog of 5793 after him, he stood the wait out and was bitten 108 frames in)
+        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow && NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mWorld.mSlogs, mAbe.mX, mAbe.mY, mAbe.mHalfScale))
         {
-            Log("an awake Slig on his screen: not waiting to stand for the first save");
+            Log("an awake Slig on his screen or an awake Slog near him: not waiting to stand for the first save");
             mStartWaits = 150;
         }
         if (mAuto && mCheckpoints.empty() && mStartWaits < 150)
@@ -15215,6 +15264,7 @@ void Bot::Think(BaseMap& map)
         {
             Log("still in a flying Slig with nothing left for it: bursting it");
         }
+        mTimedLeftAt = TimedThroughLeftAt(mAbe.mLevel * 1000 + mAbe.mPath, mTimedThrough, mAbe.mY, static_cast<s32>(mAbe.mFrame), mTimedLeftAt);
         TaskStep noEffect;
         const bool effectFailed = TakeEffectFailure(mTask.get(), noEffect);
         const TaskStep step = effectFailed                                ? noEffect :
@@ -15238,6 +15288,7 @@ void Bot::Think(BaseMap& map)
                 if (!mIsAe && SavesMudokons() && !TimedPullThing(mTask->Name()).empty())
                 {
                     mTimedThrough = {mAbe.mLevel * 1000 + mAbe.mPath, TimedPullThing(mTask->Name()), mAbe.mY};
+                    mTimedLeftAt = -1;
                 }
                 // (AO: the same done at once in the same frames, over and over, with nothing moving: given up as failed, so
                 // that it is not planned again for good. The Stock Yards' path 4, camera 6: "Cross hop 1314,215->615,218"

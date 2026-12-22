@@ -4217,6 +4217,35 @@ TEST(BotAoSaves, StuckWithNoPlanUnderATimedTrapDoorMakesItADeadEnd)
     EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, {-1, std::string(), 0}, 694, noPlan));
 }
 
+// AO, saving them: stuck with no plan lower than where a timed trap door let him down, but seen back up above it since: he got
+// out of there, and what he is stuck in is not that door's dead end. The Rupture Farms return's path 15, seed 2: through ring
+// #6000's door to 8757,694 at f=17403, #14000 rescued, up at 7758,312 at f=19624, stuck at 1564,797 at f=32287: the ring was
+// ruled out and #14000 written off after the rewind to the path's start.
+TEST(BotAoSaves, StuckAfterComingBackUpFromUnderATimedTrapDoorIsNotItsDeadEnd)
+{
+    const std::tuple<s32, std::string, s32> through{2015, "#6000", 694};
+    const StuckWhy noPlan = StuckWhy::eNoPlan;
+    // (down there he has not left: on the ledge, and on the floors under it)
+    s32 leftAt = BotTestAccess::TimedThroughLeftAt(2015, through, 694, 17403, -1);
+    EXPECT_EQ(leftAt, -1);
+    leftAt = BotTestAccess::TimedThroughLeftAt(2015, through, 1273, 19187, leftAt);
+    EXPECT_EQ(leftAt, -1);
+    EXPECT_TRUE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 797, noPlan, leftAt, 19200));
+    // (seen up above it: left then, and no later sighting moves it on)
+    leftAt = BotTestAccess::TimedThroughLeftAt(2015, through, 312, 19624, leftAt);
+    EXPECT_EQ(leftAt, 19624);
+    EXPECT_EQ(BotTestAccess::TimedThroughLeftAt(2015, through, 213, 20557, leftAt), 19624);
+    EXPECT_EQ(BotTestAccess::TimedThroughLeftAt(2015, through, 797, 32287, leftAt), 19624);
+    EXPECT_FALSE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 797, noPlan, leftAt, 32287));
+    // (a rewind to before he left has him down there again: the dead end is the door's until that frame comes round)
+    EXPECT_TRUE(BotTestAccess::TimedThroughDeadEnd(false, true, 2015, through, 794, noPlan, leftAt, 18021));
+    // (and leaving earlier on the new try is taken from then)
+    EXPECT_EQ(BotTestAccess::TimedThroughLeftAt(2015, through, 312, 18900, leftAt), 18900);
+    // (another path's door, or none, is not left by being high up here)
+    EXPECT_EQ(BotTestAccess::TimedThroughLeftAt(2016, through, 312, 19624, -1), -1);
+    EXPECT_EQ(BotTestAccess::TimedThroughLeftAt(2015, {-1, std::string(), 0}, 312, 19624, -1), -1);
+}
+
 TEST(BotDomain, AnAoShrykullPortalsGroupIsLedInAtOneChantForThePower)
 {
     const NavGraph g = AoShrykullGraph();
@@ -5280,7 +5309,7 @@ TEST(BotStart, AnAwakeSligOnHisScreenIsNoTimeToStandForTheFirstSave)
     SligAt slig;
     slig.mX = 1589;
     slig.mY = 1172;
-    EXPECT_TRUE(::Bot::Bot::NoWaitForFirstSave(g, {slig}, 1364, 1274, false));
+    EXPECT_TRUE(::Bot::Bot::NoWaitForFirstSave(g, {slig}, {}, 1364, 1274, false));
     SligAt asleep = slig;
     asleep.mAsleep = true;
     SligAt possessed = slig;
@@ -5289,8 +5318,8 @@ TEST(BotStart, AnAwakeSligOnHisScreenIsNoTimeToStandForTheFirstSave)
     half.mHalf = true;
     SligAt away = slig;
     away.mX = 2200;
-    EXPECT_FALSE(::Bot::Bot::NoWaitForFirstSave(g, {asleep, possessed, half, away}, 1364, 1274, false));
-    EXPECT_FALSE(::Bot::Bot::NoWaitForFirstSave(g, {}, 1364, 1274, false));
+    EXPECT_FALSE(::Bot::Bot::NoWaitForFirstSave(g, {asleep, possessed, half, away}, {}, 1364, 1274, false));
+    EXPECT_FALSE(::Bot::Bot::NoWaitForFirstSave(g, {}, {}, 1364, 1274, false));
 }
 
 TEST(BotAoSaves, ATrapDoorOverAFallTooLongIsNoWayDown)
@@ -7466,9 +7495,8 @@ TEST(BotEffects, WordsNotSaidThreeTimesRunningFailTheTaskThatPressedThem)
 
 // AO, saving them: with "look out" said for real (its key held, LookOutHeld) a Mudokon in the line of the shot is under it from some 45
 // to 108 frames after the press (the Rupture Farms return's path 15, #13011). The Slig fires just after they all went down for the
-// last look-out and only while the shot still goes off inside the duck; not by a clear spell that began before the look-out, nor
-// once they have been down long after it (the old fallback, tuned while nothing was said). One never in the band through two
-// look-outs' time is just low: fired at.
+// last look-out; not by a clear spell that began before the look-out, nor once they have been down long after it, nor by frames
+// alone for one that is just low.
 TEST(BotTasks, AoAShotOverADuckedMudokonWaitsForTheDuck)
 {
     const s32 said = 10000;
@@ -7481,15 +7509,13 @@ TEST(BotTasks, AoAShotOverADuckedMudokonWaitsForTheDuck)
     EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + kClear - 1, said, said + 50));
     EXPECT_TRUE(ClearSligTask::AoFireOverDuck(said + 50 + kClear, said, said + 50));
     EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + kClear + kBurst, said, said + 50));
-    // down so late that the shot would go off as it comes up: no shot
-    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + ClearSligTask::kDuckEnd - 4, said, said + ClearSligTask::kDuckEnd - 4 - kClear));
     // a duck that began before the look-out (the end of an earlier one): no shot in the window
     EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 10, said, said - 20));
-    // down for the look-out and still down long after it: not the old fallback (clear 240 frames)
+    // down for the look-out and still down long after it: no shot
     EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + 240, said, said + 50));
-    // out of the band since before the look-out, through two more look-outs' time: just low, fired at
+    // low since before the look-out, however long: never fired at by frames alone (the duck has to be seen, AoLineDucking)
     EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 100, said, said - 50));
-    EXPECT_TRUE(ClearSligTask::AoFireOverDuck(said - 50 + 2 * ClearSligTask::kLookOutWait + ClearSligTask::kDuckEnd, said, said - 50));
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said - 50 + 2 * ClearSligTask::kLookOutWait + ClearSligTask::kDuckEnd, said, said - 50));
     // the next look-out comes only once they are up again
     EXPECT_GT(ClearSligTask::kLookOutWait, ClearSligTask::kDuckEnd);
     // and the key is held through the speak motion after it (AO's is 18)
@@ -8098,4 +8124,584 @@ TEST(BotAoSaves, ARescueAWatcherKeepsHimFromIsTakenBackToBeforeItsGoal)
     EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, true, false, never, 2, 5, 0));
     EXPECT_FALSE(::Bot::Bot::StrandTakeBack(true, true, true, never, 2, 5, 0));
     EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, false, true, never, 2, 5, 0));
+}
+
+// AO: a Slig taken over walks on over a trap door that is shut; it is not sent down through it (Domain::SligWays). The Rupture
+// Farms return's path 15: the Slig at 7555,315 sent down through the shut trap door of 7619..7643 to the lever under it.
+TEST(BotSligs, ATakenOverSligsWayDoesNotFallThroughAShutTrapDoor)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(3312, 314, 3512, 314, 0));
+    in.mLines.push_back(Line(3562, 314, 3687, 314, 0));
+    in.mLines.push_back(Line(3462, 695, 3687, 695, 0));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 3525, 314, 3549, 334);
+    trap.mSwitch = 161;
+    trap.mStartClosed = true;
+    trap.mB = 20;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    s32 down = -1;
+    for (const NavEdge& e : g.Edges())
+    {
+        down = down < 0 && e.mKind == EdgeKind::eFall && e.mFeature >= 0 && in.mFeatures[static_cast<std::size_t>(e.mFeature)].mKind == FeatureKind::eTrapDoor ? static_cast<s32>(&e - g.Edges().data()) : down;
+    }
+    ASSERT_GE(down, 0);
+    s32 sw = 0;
+    s32 open = 0;
+    ASSERT_TRUE(g.Condition(g.Edges()[down], &sw, &open));
+    World world;
+    world.mSwitches[sw] = open == 0 ? 1 : 0;
+    EXPECT_LT(Domain::SligWays(g, world, false)(g.Edges()[down]), 0);
+    EXPECT_LT(Domain::SligWays(g, world, true)(g.Edges()[down]), 0);
+    // open: down through it, as before
+    world.mSwitches[sw] = open;
+    EXPECT_GE(Domain::SligWays(g, world, false)(g.Edges()[down]), 0);
+    // AE: as before
+    in.mIsAe = true;
+    NavGraph ae;
+    ae.Build(in);
+    s32 downAe = -1;
+    for (const NavEdge& e : ae.Edges())
+    {
+        downAe = downAe < 0 && e.mKind == EdgeKind::eFall && e.mFeature >= 0 && in.mFeatures[static_cast<std::size_t>(e.mFeature)].mKind == FeatureKind::eTrapDoor ? static_cast<s32>(&e - ae.Edges().data()) : downAe;
+    }
+    ASSERT_GE(downAe, 0);
+    world.mSwitches[sw] = open == 0 ? 1 : 0;
+    EXPECT_GE(Domain::SligWays(ae, world, false)(ae.Edges()[downAe]), 0);
+}
+
+// AO, saving them: the shot over the Mudokons in its line waits for each of them to be seen ducking (its motion, Entity::mAct), not
+// just low: with the timing 12 frames on, the Stock Yards' path 2's #8013 was low but not ducking for the look-out and was shot
+// after one. Knocked down or dead is no matter; one out of the line is none.
+TEST(BotTasks, AoAShotWaitsForEachMudokonInItsLineToBeSeenDucking)
+{
+    World world;
+    SligAt me;
+    me.mX = 5710;
+    me.mY = 795;
+    me.mPossessed = true;
+    me.mFacingLeft = true;
+    for (const auto& [id, x] : {std::pair<u32, s32>{8011, 5636}, std::pair<u32, s32>{8013, 5512}})
+    {
+        Entity mud = MakeEntity(EntityKind::eMudokon, id, x - 12, 775, x + 12, 799);
+        mud.mLive = true;
+        mud.mLiveX = x;
+        mud.mLiveY = 795;
+        mud.mLiveTop = 785;
+        world.mEntities.push_back(mud);
+    }
+    // both low, neither seen ducking: no
+    EXPECT_FALSE(ClearSligTask::AoLineDucking(world, me, 5435, 0, 5435));
+    world.mEntities[0].mAct = MudDoing::eDucking;
+    EXPECT_FALSE(ClearSligTask::AoLineDucking(world, me, 5435, 0, 5435));
+    world.mEntities[1].mAct = MudDoing::eDucking;
+    EXPECT_TRUE(ClearSligTask::AoLineDucking(world, me, 5435, 0, 5435));
+    // crouched is not ducking
+    world.mEntities[1].mAct = MudDoing::eCrouched;
+    EXPECT_FALSE(ClearSligTask::AoLineDucking(world, me, 5435, 0, 5435));
+    // knocked down: no matter
+    world.mEntities[1].mAct = MudDoing::eBeaten;
+    EXPECT_TRUE(ClearSligTask::AoLineDucking(world, me, 5435, 0, 5435));
+    // out of the line (a target short of it, or the other way): no matter
+    world.mEntities[1].mAct = MudDoing::eOther;
+    EXPECT_TRUE(ClearSligTask::AoLineDucking(world, me, 5600, 0, 5600));
+    EXPECT_TRUE(ClearSligTask::AoLineDucking(world, me, 5900, 0, 5900));
+    // the one to die: no matter
+    EXPECT_TRUE(ClearSligTask::AoLineDucking(world, me, 5435, 8013, 5435));
+}
+
+// AO: a ring pulled from the cell a run into its trap door starts from (NavGraph::RunIntoTrap) is landed into that run, as one with
+// the door's edge further along: the Rupture Farms return's path 15, ring #6000 pulled at 7508 with its door at 7619..7643; stood
+// up first, he set off 38 frames after the grab and ran over the shut door
+TEST(BotAoSaves, ARingPulledWhereARunIntoItsDoorStartsIsLandedIntoThatRun)
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(7287, 316, 7618, 316, 0));
+    in.mLines.push_back(Line(7644, 316, 7927, 316, 0));
+    in.mLines.push_back(Line(7640, 695, 7672, 695, 0));
+    in.mLines.push_back(Line(7698, 695, 7899, 695, 0));
+    in.mLines.push_back(Line(7546, 793, 7920, 793, 0));
+    in.mLines.push_back(Line(7314, 793, 7519, 793, 0));
+    in.mLines.push_back(Line(7646, 576, 7646, 705, 1));
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 7619, 316, 7643, 340);
+    trap.mSwitch = 5;
+    trap.mStartClosed = true;
+    trap.mB = 20;
+    in.mFeatures.push_back(trap);
+    NavGraph g;
+    g.Build(in);
+    const s32 back = g.NodeAt(7508, 316, false, 12);
+    const s32 ledge = g.NodeAt(7708, 695, false, 12);
+    ASSERT_GE(back, 0);
+    ASSERT_GE(ledge, 0);
+    s32 run = -1;
+    s32 walk = -1;
+    for (std::size_t i = 0; i < g.Edges().size(); i++)
+    {
+        const NavEdge& e = g.Edges()[i];
+        if (e.mFrom == back && e.mTo == ledge && e.mKind == EdgeKind::eFall && e.mRunIn)
+        {
+            run = static_cast<s32>(i);
+        }
+        if (e.mFrom == back && e.mKind == EdgeKind::eWalk)
+        {
+            walk = static_cast<s32>(i);
+        }
+    }
+    ASSERT_GE(run, 0);
+    ASSERT_GE(walk, 0);
+    EXPECT_EQ(TimedDoorTask::LandRunWay(g, back, run), 1);
+    // (any other way from his own cell: no run to make)
+    EXPECT_EQ(TimedDoorTask::LandRunWay(g, back, walk), 0);
+}
+
+// AO, the Rupture Farms return's path 15, camera column 5: the floor of 792 with Slig#17008 on it and the hole at its right end,
+// the ledge of 690 over it with the boom machine, and under them the floor of 1175 with the zone of switch 60 at the hole's foot,
+// which lets out the four Sligs of the spawners over that floor (two that keep to 5549..5623, two to 5648..5722).
+static NavInput SpawnTrapInput()
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(5249, 690, 5523, 690, 0));
+    in.mLines.push_back(Line(5598, 690, 5872, 690, 0));
+    in.mLines.push_back(Line(5219, 792, 5623, 792, 0));
+    in.mLines.push_back(Line(5224, 1175, 5970, 1175, 0));
+    in.mLines.push_back(Line(5224, 1274, 5952, 1274, 0));
+    in.mLines.push_back(Line(5399, 574, 5399, 889, 1));
+    in.mLines.push_back(Line(5398, 1053, 5398, 1317, 1));
+    in.mLines.push_back(Line(5724, 526, 5724, 1354, 2));
+    // (the hoists as the map has them: up to the ledges from the floor of 792, and the one at its end over the hole)
+    NavFeature up = Feature(FeatureKind::eHoist, 5599, 698, 5623, 800);
+    up.mDir = 1;
+    in.mFeatures.push_back(up);
+    NavFeature upLeft = Feature(FeatureKind::eHoist, 5497, 696, 5521, 798);
+    upLeft.mDir = 0;
+    in.mFeatures.push_back(upLeft);
+    NavFeature hole = Feature(FeatureKind::eHoist, 5599, 793, 5623, 895);
+    hole.mDir = 0;
+    in.mFeatures.push_back(hole);
+    // (the hole's foot is a soft landing)
+    in.mFeatures.push_back(Feature(FeatureKind::eSoftLanding, 5573, 1150, 5745, 1182));
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 5573, 1129, 5745, 1181);
+    zone.mSwitch = 60;
+    zone.mA = 0;
+    zone.mAnyScale = true;
+    in.mFeatures.push_back(zone);
+    return in;
+}
+
+static World SpawnTrapWorld(bool chasers = false)
+{
+    static relive::Path_TLV none;
+    static relive::Path_SligSpawner spawnerTlv;
+    spawnerTlv.mTlvType = ReliveTypes::eSligSpawner;
+    World world;
+    // (the boom machine on the ledge)
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 17013, 5473, 663, 5498, 696));
+    world.mEntities.back().mInputs[1] = 2;
+    world.mTlvs.push_back(&none);
+    Entity guard = MakeEntity(EntityKind::eSlig, 17008, 5474, 775, 5498, 799);
+    guard.mBeatMin = 5425;
+    guard.mBeatMax = 5573;
+    world.mEntities.push_back(guard);
+    world.mTlvs.push_back(&none);
+    // (the one that stands on the floor of 1175, left of the zone)
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 18002, 5449, 1156, 5473, 1180));
+    world.mTlvs.push_back(&none);
+    const s32 xs[4] = {5599, 5574, 5699, 5674};
+    for (s32 k = 0; k < 4; k++)
+    {
+        Entity spawner = MakeEntity(EntityKind::eSlig, 18009 + static_cast<u32>(k), xs[k], 1058, xs[k] + 24, 1082);
+        spawner.mSwitch = 60;
+        spawner.mInputs[0] = chasers ? 1 : 0;
+        spawner.mBeatMin = k < 2 ? 5549 : 5648;
+        spawner.mBeatMax = k < 2 ? 5623 : 5722;
+        world.mEntities.push_back(spawner);
+        world.mTlvs.push_back(&spawnerTlv);
+    }
+    world.mRocks = 1;
+    return world;
+}
+
+// AO, saving them: a spawner's Slig that walks no chase, not out yet, whose switch the zone of an invisible switch sets, is thrown
+// at as if it were out, from the screen over its floor only, anywhere it will walk, he staying up there, and with that switch on
+// first (GrenadeTarget::mLetOut, mStays). Out and seen on its floor with him on the screen over it, the same with no switch
+// wanted. One that comes out chasing is none of these. The Rupture Farms return's path 15, the four of switch 60: "Four other
+// Sligs fall from the sky and kill you. Now drop down and stand about in the middle of the ledge and start throwing grenades
+// down the hole until the remaining Sligs are dead".
+TEST(BotGrenadeTargets, AnAoSpawnersSligAZoneLetsOutIsThrownAtFromTheScreenOverItWithTheZonesSwitchOn)
+{
+    const NavInput in = SpawnTrapInput();
+    World world = SpawnTrapWorld();
+    NavGraph g;
+    g.Build(in);
+    for (std::size_t i = 3; i < 7; i++)
+    {
+        EXPECT_TRUE(Domain::ZoneLetsOut(in, world, i)) << i;
+    }
+    EXPECT_FALSE(Domain::ZoneLetsOut(in, world, 1));
+    std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world, &g);
+    std::set<u32> thrownAt;
+    for (const Domain::GrenadeTarget& t : targets)
+    {
+        if (t.mSlig < 18009)
+        {
+            continue;
+        }
+        thrownAt.insert(t.mSlig);
+        EXPECT_EQ(t.mLetOut, 60) << t.mSlig;
+        EXPECT_TRUE(t.mStays) << t.mSlig;
+        EXPECT_EQ(t.mFloorY, 1175);
+        ASSERT_FALSE(t.mShots.empty());
+        for (const Domain::GrenadeShot& shot : t.mShots)
+        {
+            // (from the floor or the ledge over the hole, not gone in after, and it goes off where that one walks or by it)
+            EXPECT_TRUE(shot.mY == 792 || shot.mY == 690) << t.mSlig << " " << shot.mY;
+            EXPECT_FALSE(shot.mOffScreen) << t.mSlig;
+            const bool left = t.mSlig < 18011;
+            EXPECT_GE(shot.mLandX, (left ? 5549 : 5648) - 45) << t.mSlig;
+            EXPECT_LE(shot.mLandX, (left ? 5623 : 5722) + 45) << t.mSlig;
+        }
+    }
+    EXPECT_EQ(thrownAt, (std::set<u32>{18009, 18010, 18011, 18012}));
+    // out, and seen on their floor from the screen over it: the same throws, no switch wanted
+    world.mSwitches[60] = 1;
+    world.mAbeX = 5560;
+    world.mAbeY = 792;
+    SligAt out;
+    out.mX = 5686;
+    out.mY = 1174;
+    world.mSligs.push_back(out);
+    targets = Domain::GrenadeTargets(in, world, &g);
+    s32 stay = 0;
+    for (const Domain::GrenadeTarget& t : targets)
+    {
+        if (t.mSlig >= 18009)
+        {
+            stay++;
+            EXPECT_EQ(t.mLetOut, 0);
+            EXPECT_TRUE(t.mStays);
+            for (const Domain::GrenadeShot& shot : t.mShots)
+            {
+                EXPECT_FALSE(shot.mOffScreen);
+            }
+        }
+    }
+    EXPECT_EQ(stay, 4);
+    // he on their own screen: not thrown at as ones that stay under him
+    world.mAbeY = 1175;
+    for (const Domain::GrenadeTarget& t : Domain::GrenadeTargets(in, world, &g))
+    {
+        EXPECT_FALSE(t.mStays) << t.mSlig;
+    }
+    // ones that come out chasing, or a run that saves none: none of these
+    World chasers = SpawnTrapWorld(true);
+    EXPECT_FALSE(Domain::ZoneLetsOut(in, chasers, 3));
+    for (const Domain::GrenadeTarget& t : Domain::GrenadeTargets(in, chasers, &g))
+    {
+        EXPECT_LT(t.mSlig, 18009u);
+    }
+    NavInput kills = in;
+    kills.mSaves = false;
+    world = SpawnTrapWorld();
+    EXPECT_FALSE(Domain::ZoneLetsOut(kills, world, 3));
+}
+
+// AO, saving them: a Slig taken over is walked into the zone that lets out spawners' Sligs which walk no chase (SpawnZoneWalk): the
+// take-over gives the zone's switch, the throws at the Sligs it lets out want that switch, and the way down into the zone wants
+// them dead. So the plan for them is: the Slig taken over and walked in, then a grenade from over the hole. The Rupture Farms
+// return's path 15: "Possess the Slig below you and have him drop down one level ... Four other Sligs fall from the sky and kill
+// you. Now ... start throwing grenades down the hole".
+TEST(BotDomain, AnAoSligTakenOverIsWalkedIntoTheZoneThatLetsOutSligsToBeThrownAt)
+{
+    const NavInput in = SpawnTrapInput();
+    World world = SpawnTrapWorld();
+    NavGraph g;
+    g.Build(in);
+    const s32 from = g.NodeAt(5485, 792, false, 12);
+    ASSERT_GE(from, 0);
+    const NavFeature& zone = in.mFeatures.back();
+    ASSERT_EQ(zone.mKind, FeatureKind::eSwitchZone);
+    const s32 into = Domain::SpawnZoneWalk(g, world, from, zone);
+    std::string downs;
+    for (const NavEdge& e : g.Edges())
+    {
+        if (g.Nodes()[e.mFrom].mY == 792 && g.Nodes()[e.mTo].mY != 792)
+        {
+            downs += std::string(EdgeKindName(e.mKind)) + " " + std::to_string(g.Nodes()[e.mFrom].mX) + "->" + std::to_string(g.Nodes()[e.mTo].mX) + "," + std::to_string(g.Nodes()[e.mTo].mY) + "; ";
+        }
+    }
+    ASSERT_GE(into, 0) << downs;
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(into)].mY, 1175);
+    EXPECT_GE(g.Nodes()[static_cast<std::size_t>(into)].mX, 5573);
+    EXPECT_LE(g.Nodes()[static_cast<std::size_t>(into)].mX, 5745);
+    const s32 abe = g.NodeAt(5635, 690, false, 12);
+    ASSERT_GE(abe, 0);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    s32 walkIn = -1;
+    std::set<u32> thrown;
+    bool downNeedsThemDead = false;
+    s32 inAfter = 0;
+    for (std::size_t i = 0; i < d.mActions.size(); i++)
+    {
+        const Goap::Action& a = d.mActions[i];
+        const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
+        if (st.mKind == StepKind::eBurstSlig && st.mEntity == 17008 && st.mZone != 0 && HasFact(a.mEffects, Key::Switch(60), 1))
+        {
+            walkIn = static_cast<s32>(i);
+            EXPECT_TRUE(HasFact(a.mEffects, Key::Mud(17008), 2));
+            EXPECT_EQ(st.mZone - 1, into);
+        }
+        // (a grenade for the one that stands on that floor is gone in after, down the hole into the zone: with the four dead first)
+        if (st.mKind == StepKind::eGrenade && st.mEntity == 18002 && g.Nodes()[static_cast<std::size_t>(st.mEdge)].mY < 1000)
+        {
+            inAfter++;
+            for (u32 id = 18009; id <= 18012; id++)
+            {
+                EXPECT_TRUE(HasFact(a.mPre, Key::Mud(id), 2)) << a.mName << " " << id;
+            }
+        }
+        if (st.mKind == StepKind::eGrenade && st.mEntity >= 18009)
+        {
+            EXPECT_TRUE(HasFact(a.mPre, Key::Switch(60), 1)) << a.mName;
+            EXPECT_TRUE(HasFact(a.mEffects, Key::Mud(st.mEntity), 2)) << a.mName;
+            thrown.insert(st.mEntity);
+        }
+        if (st.mKind == StepKind::eCross && st.mEdge >= 0 && g.Edges()[static_cast<std::size_t>(st.mEdge)].mKind == EdgeKind::eFall)
+        {
+            const NavNode& to = g.Nodes()[g.Edges()[static_cast<std::size_t>(st.mEdge)].mTo];
+            const NavNode& off = g.Nodes()[g.Edges()[static_cast<std::size_t>(st.mEdge)].mFrom];
+            if (off.mY == 792 && to.mY == 1175 && to.mX >= 5573 && to.mX <= 5745 && !HasFact(a.mPre, Key::kInvisNow, 1))
+            {
+                downNeedsThemDead = true;
+                for (u32 id = 18009; id <= 18012; id++)
+                {
+                    EXPECT_TRUE(HasFact(a.mPre, Key::Mud(id), 2)) << a.mName << " " << id;
+                }
+            }
+        }
+    }
+    ASSERT_GE(walkIn, 0) << d.Text();
+    EXPECT_EQ(thrown, (std::set<u32>{18009, 18010, 18011, 18012})) << d.Text();
+    EXPECT_TRUE(downNeedsThemDead) << d.Text();
+    EXPECT_GT(inAfter, 0) << d.Text();
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(18011), 2}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << d.Text();
+    bool sprung = false;
+    std::string steps;
+    for (const s32 step : plan.mSteps)
+    {
+        const Goap::Action& a = d.mActions[static_cast<std::size_t>(step)];
+        sprung = sprung || (d.mSteps[static_cast<std::size_t>(a.mTag)].mKind == StepKind::eBurstSlig && d.mSteps[static_cast<std::size_t>(a.mTag)].mZone != 0 && HasFact(a.mEffects, Key::Switch(60), 1));
+        steps += d.mActions[static_cast<std::size_t>(step)].mName + "; ";
+    }
+    EXPECT_TRUE(sprung) << steps;
+    EXPECT_EQ(d.mSteps[static_cast<std::size_t>(d.mActions[static_cast<std::size_t>(plan.mSteps.back())].mTag)].mKind, StepKind::eGrenade);
+    // sprung already: nothing to walk a Slig into
+    world.mSwitches[60] = 1;
+    EXPECT_LT(Domain::SpawnZoneWalk(g, world, from, zone), 0);
+    // ones that come out chasing: not walked into
+    const World chasers = SpawnTrapWorld(true);
+    EXPECT_LT(Domain::SpawnZoneWalk(g, chasers, from, zone), 0);
+}
+
+// AO, saving them: which spawner's each of the Sligs a zone let out is can't be told from over them: the grenade thrown at one has
+// done its work when one fewer of them is about (GrenadeSligTask::GotOneLetOut), not only when its own spawner's is the one dead
+TEST(BotTasks, AGrenadeForASligAZoneLetOutIsDoneWhenOneFewerIsAbout)
+{
+    EXPECT_TRUE(GrenadeSligTask::GotOneLetOut(true, true, 3, 4));
+    EXPECT_TRUE(GrenadeSligTask::GotOneLetOut(true, true, 0, 2));
+    // none fewer, not thrown yet, or not one of those: no
+    EXPECT_FALSE(GrenadeSligTask::GotOneLetOut(true, true, 4, 4));
+    EXPECT_FALSE(GrenadeSligTask::GotOneLetOut(true, false, 3, 4));
+    EXPECT_FALSE(GrenadeSligTask::GotOneLetOut(false, true, 3, 4));
+}
+
+// AO, saving them: after the Slig taken over was walked in and shot some of them, the ones left are out on their floor (seen there,
+// each its spawner's own) with the zone's switch on: thrown at from the screen over them, and planned so. The Rupture Farms
+// return's path 15: Slig#17008 shot #18002, #18009 and #18012 before it died; #18010 at 5585 and #18011 at 5660 were left with
+// him on the ledge of 690, and no throw was planned for them.
+TEST(BotDomain, AnAoSpawnersSligsLeftAfterTheWalkInAreThrownAtFromOverThem)
+{
+    const NavInput in = SpawnTrapInput();
+    World world = SpawnTrapWorld();
+    NavGraph g;
+    g.Build(in);
+    world.mSwitches[60] = 1;
+    world.mAbeX = 5410;
+    world.mAbeY = 690;
+    for (Entity& e : world.mEntities)
+    {
+        if (e.mId == 17008 || e.mId == 18002 || e.mId == 18009 || e.mId == 18012)
+        {
+            e.mGone = true;
+        }
+        if (e.mId == 18010 || e.mId == 18011)
+        {
+            e.mLive = true;
+            // (each with its back to where the way down lands, 5685: no Slig faces it)
+            e.mLiveX = e.mId == 18010 ? 5585 : 5710;
+            e.mLiveY = 1174;
+            SligAt at;
+            at.mX = e.mLiveX;
+            at.mY = 1174;
+            at.mFacingLeft = e.mId == 18010;
+            at.mId = e.mId;
+            at.mBeatMin = e.mBeatMin;
+            at.mBeatMax = e.mBeatMax;
+            world.mSligs.push_back(at);
+        }
+    }
+    std::set<u32> targets;
+    for (const Domain::GrenadeTarget& t : Domain::GrenadeTargets(in, world, &g))
+    {
+        if (t.mSlig >= 18009)
+        {
+            targets.insert(t.mSlig);
+            EXPECT_TRUE(t.mStays) << t.mSlig;
+            EXPECT_EQ(t.mLetOut, 0) << t.mSlig;
+        }
+    }
+    EXPECT_EQ(targets, (std::set<u32>{18010, 18011}));
+    const s32 abe = g.NodeAt(5410, 690, false, 12);
+    ASSERT_GE(abe, 0);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(18010), 2}, {Key::Mud(18011), 2}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << d.Text();
+    s32 throws = 0;
+    for (const s32 step : plan.mSteps)
+    {
+        const Goap::Action& a = d.mActions[static_cast<std::size_t>(step)];
+        const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
+        if (st.mKind == StepKind::eGrenade)
+        {
+            throws++;
+            // (from up over them, not from their floor)
+            EXPECT_LT(g.Nodes()[static_cast<std::size_t>(st.mEdge)].mY, 1000) << a.mName;
+        }
+    }
+    EXPECT_EQ(throws, 2);
+    // (and the way down to their floor is there still, with the two dead first)
+    s32 downs = 0;
+    std::string falls;
+    for (const Goap::Action& a : d.mActions)
+    {
+        const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
+        if (st.mKind != StepKind::eCross || st.mEdge < 0)
+        {
+            continue;
+        }
+        const NavEdge& e = g.Edges()[static_cast<std::size_t>(st.mEdge)];
+        // (seen: unseen is another matter)
+        if (g.Nodes()[e.mFrom].mY < 1000 && g.Nodes()[e.mTo].mY == 1175 && !HasFact(a.mPre, Key::kInvisNow, 1))
+        {
+            downs++;
+            falls += a.mName + "; ";
+            std::string needs;
+            for (const Goap::Fact& f : a.mPre)
+            {
+                needs += std::to_string(f.mKey) + "=" + std::to_string(f.mValue) + " ";
+            }
+            EXPECT_TRUE(HasFact(a.mPre, Key::Mud(18010), 2) && HasFact(a.mPre, Key::Mud(18011), 2)) << a.mName << " needs " << needs;
+        }
+    }
+    EXPECT_GT(downs, 0) << d.Text();
+    // (with the power to go unseen in hand, the same: they are watchers known by name, and the way down seen is there with them dead)
+    world.mInvisCharge = true;
+    const Domain withPower = Domain::Build(g, world, abe, nullptr, false, true);
+    s32 seenDowns = 0;
+    for (const Goap::Action& a : withPower.mActions)
+    {
+        const DomainStep& st = withPower.mSteps[static_cast<std::size_t>(a.mTag)];
+        if (st.mKind != StepKind::eCross || st.mEdge < 0)
+        {
+            continue;
+        }
+        const NavEdge& e = g.Edges()[static_cast<std::size_t>(st.mEdge)];
+        if (g.Nodes()[e.mFrom].mY < 1000 && g.Nodes()[e.mTo].mY == 1175 && !HasFact(a.mPre, Key::kInvisNow, 1))
+        {
+            seenDowns++;
+            EXPECT_TRUE(HasFact(a.mPre, Key::Mud(18010), 2) && HasFact(a.mPre, Key::Mud(18011), 2)) << a.mName;
+        }
+    }
+    EXPECT_GT(seenDowns, 0) << withPower.Text();
+}
+
+// AO, saving them: a death at the very frame and place of the last one at that action is no further try of it: the save gone back
+// to was too late to change anything. The Rupture Farms return's path 15: #11005's rescue died at f=6586, then at 7393 and, from
+// the save of 7386, at 7393 again: three, and the rescue was given up with the earlier save never tried. Not for ever: twice.
+TEST(BotAoSaves, ADeathAtTheFrameAndPlaceOfTheLastIsNotAnotherTryOfTheAction)
+{
+    const std::array<s32, 3> last{7393, 5560, 793};
+    EXPECT_TRUE(BotTestAccess::SameDeathAgain(false, true, last, 7393, 5560, 793, 0));
+    EXPECT_TRUE(BotTestAccess::SameDeathAgain(false, true, last, 7393, 5560, 793, 1));
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, true, last, 7393, 5560, 793, 2));
+    // (another frame or place is another try)
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, true, last, 7394, 5560, 793, 0));
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, true, last, 7393, 5535, 793, 0));
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, true, {6586, 5510, 793}, 7393, 5560, 793, 0));
+    // (AO's save_all only)
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(true, true, last, 7393, 5560, 793, 0));
+    EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, false, last, 7393, 5560, 793, 0));
+}
+
+// AO: nor is an awake Slog as near as holds a save off time to stand for the first save: no save comes of the wait, and the
+// Slog comes for him. The Rupture Farms return's path 18, begun at 5560,314 with the Slog of 5793,315 after him: bitten 108
+// frames into the wait, with nothing to go back to.
+TEST(BotStart, AnAwakeSlogNearHimIsNoTimeToStandForTheFirstSave)
+{
+    NavInput in = AoInput();
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(5200, 314, 6100, 314, 0));
+    NavGraph g;
+    g.Build(in);
+    SlogAt slog;
+    slog.mX = 5793;
+    slog.mY = 315;
+    slog.mChasing = true;
+    EXPECT_TRUE(::Bot::Bot::SlogHoldsSaveOff(slog, 5560, 314));
+    EXPECT_TRUE(::Bot::Bot::NoWaitForFirstSave(g, {}, {slog}, 5560, 314, false));
+    // (one on a ledge over him, awake and not after him yet, as well: the save is held off all the same)
+    SlogAt over = slog;
+    over.mChasing = false;
+    over.mX = 5549;
+    over.mY = 208;
+    EXPECT_TRUE(::Bot::Bot::NoWaitForFirstSave(g, {}, {over}, 5560, 314, false));
+    // (not one asleep, nor one too far off to hold a save off)
+    SlogAt asleep = slog;
+    asleep.mAsleep = true;
+    SlogAt away = slog;
+    away.mX = 5960;
+    SlogAt below = slog;
+    below.mY = 520;
+    EXPECT_FALSE(::Bot::Bot::SlogHoldsSaveOff(asleep, 5560, 314));
+    EXPECT_FALSE(::Bot::Bot::SlogHoldsSaveOff(away, 5560, 314));
+    EXPECT_FALSE(::Bot::Bot::NoWaitForFirstSave(g, {}, {asleep, away, below}, 5560, 314, false));
+}
+
+// A Slog after him as he runs for a running jump at a ledge: the jump is taken out of the run while its take-off is still
+// ahead, a cell or less too. The Rupture Farms return's path 10, the ledge of 1464,216, take-offs at 1389 and 1414: seen at
+// 1357 he jumped; seen a frame later, at 1364, a cell short, or at 1370, the run was let go of, slid out under the ledge to
+// 1464, and the Slig of 1539 shot him as he came back for a run-up.
+TEST(BotFlee, TheRunningJumpOffASlogsFloorIsTakenFromTheRunACellShortOfItsTakeOff)
+{
+    // (seen from well short of it, as before)
+    EXPECT_TRUE(SlogFleeTask::JumpsFromRun(Move::eRun, 32));
+    // (a cell short, and less: the hop is still looked for as the run reaches the take-off)
+    EXPECT_TRUE(SlogFleeTask::JumpsFromRun(Move::eRun, 25));
+    EXPECT_TRUE(SlogFleeTask::JumpsFromRun(Move::eRun, 19));
+    EXPECT_TRUE(SlogFleeTask::JumpsFromRun(Move::eRun, 7));
+    // (at the take-off or past it the run has looked already: from a stand)
+    EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eRun, 0));
+    EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eRun, -6));
+    // (and only out of a run)
+    EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eWalk, 25));
+    EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eIdle, 25));
 }

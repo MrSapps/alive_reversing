@@ -3398,6 +3398,10 @@ struct BotTestAccess
         const s32 gone = ::Bot::Bot::ForgetSpotFailsOf(fails, 12005);
         return {gone, fails.size()};
     }
+    static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
+    {
+        return ::Bot::Bot::SameDeathAgain(ae, saves, last, frame, x, y, uncounted);
+    }
     static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)
     {
         return ::Bot::Bot::FleeTurnsGiveUp(ae, action, turns, failed);
@@ -3414,9 +3418,13 @@ struct BotTestAccess
     {
         return ::Bot::Bot::TimedPullThing(task);
     }
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, ::Bot::StuckWhy why)
+    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, ::Bot::StuckWhy why, s32 leftAt = -1, s32 now = 0)
     {
-        return ::Bot::Bot::TimedThroughDeadEnd(ae, saves, key, through, abeY, why);
+        return ::Bot::Bot::TimedThroughDeadEnd(ae, saves, key, through, abeY, why, leftAt, now);
+    }
+    static s32 TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt)
+    {
+        return ::Bot::Bot::TimedThroughLeftAt(key, through, abeY, now, leftAt);
     }
     static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, ::Bot::StuckWhy why)
     {
@@ -3949,6 +3957,8 @@ inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStandi
         for (Entity& e : world.mEntities)
         {
             e.mLiveTop = e.mKind == EntityKind::eMudokon ? (up ? 738 : 795) : e.mLiveTop;
+            // (and seen in its duck motion while down: Entity::mAct, which the shot waits for, AoLineDucking)
+            e.mAct = up ? MudDoing::eOther : MudDoing::eDucking;
         }
         const TaskStep step = task->Next(bot, "");
         const s32 now = static_cast<s32>(bot.Abe().mFrame);

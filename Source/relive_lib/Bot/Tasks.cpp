@@ -18662,9 +18662,17 @@ s32 TimedDoorTask::LandRunWay(const NavGraph& nav, s32 useNode, s32 edge)
     const NavNode& at = nav.Nodes()[useNode];
     const NavNode& start = nav.Nodes()[nav.Edges()[edge].mFrom];
     // (at his own floor's height, a cell or more off: the ring's trap door is ahead of him along it)
-    if (start.mHalf != at.mHalf || std::abs(start.mY - at.mY) > 10 || std::abs(start.mX - at.mX) < NavGraph::GridStep(at.mHalf))
+    if (start.mHalf != at.mHalf || std::abs(start.mY - at.mY) > 10)
     {
         return 0;
+    }
+    // (or a run into the door from the ring's own cell, NavGraph::RunIntoTrap: run its way as he lands. The Rupture Farms
+    // return's path 15, ring #6000 at 7508 with its door at 7619: let to land and stand first, he set off 38 frames after the
+    // grab, ran over the shut door and on to 8782; landed into the run, he was through)
+    if (std::abs(start.mX - at.mX) < NavGraph::GridStep(at.mHalf))
+    {
+        const NavEdge& e = nav.Edges()[edge];
+        return e.mRunIn ? (e.mLeft ? -1 : 1) : 0;
     }
     return start.mX < at.mX ? -1 : 1;
 }
@@ -19885,7 +19893,10 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         if (s.mSeen && !s.mPossessed && s.mHalf == slig->mHalf && std::abs(s.mY - liveY) <= 40 && std::abs(s.mX - slig->CentreX()) <= (locker ? 600 : 300))
         {
             about++;
-            if (!live || std::abs(s.mX - slig->CentreX()) < std::abs(live->mX - slig->CentreX()))
+            // (a spawner's: its own, where the game says which it is: AO's spawner's Slig keeps its spawner's TLV, GameView; several
+            // spawners' drop side by side)
+            const bool own = s.mId == mSlig && mSlig != 0 && slig->mSwitch > 1 && !locker;
+            if (!live || own || (live->mId != mSlig && std::abs(s.mX - slig->CentreX()) < std::abs(live->mX - slig->CentreX())))
             {
                 live = &s;
             }
@@ -19895,7 +19906,10 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     {
         mAbout = about;
     }
-    if (locker ? (about < mAbout && mPhase == 2) || about == 0 : slig->mGone)
+    // (AO, saving them: one of those a zone let out that stay on their floor, Domain::GrenadeTarget::mStays: which spawner's each is
+    // can't be told, so one fewer of them about after the throw is this grenade's work, as with a locker's)
+    const bool oneFewer = GotOneLetOut(mStays, mPhase == 2, about, mAboutThrown);
+    if (locker ? (about < mAbout && mPhase == 2) || about == 0 : slig->mGone || oneFewer)
     {
         // Let the blast die down, and up off his knees
         // (AO: and until the grenade is gone from the game's throwables, which keeps a boom machine from giving (World::
@@ -19909,7 +19923,9 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
-        bot.Log(locker ? "the grenade got a Slig by Locker#" + std::to_string(mSlig) + ": " + std::to_string(about) + " left" : "the grenade got Slig#" + std::to_string(mSlig));
+        bot.Log(locker ? "the grenade got a Slig by Locker#" + std::to_string(mSlig) + ": " + std::to_string(about) + " left"
+                       : !slig->mGone ? "the grenade got a Slig let out with Slig#" + std::to_string(mSlig) + ": " + std::to_string(about) + " left about"
+                                      : "the grenade got Slig#" + std::to_string(mSlig));
         return TaskStep::Done();
     }
     if (mPhase == 2)
@@ -20241,6 +20257,8 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         mKind = meet->mKind;
         mLandX = meet->mLandX;
         mOffScreen = false;
+        mStays = target->mStays;
+        mAboutThrown = about;
         bot.Log("a grenade for Slig#" + std::to_string(mSlig) + " (walking at " + std::to_string(live->mX) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + ", held " + std::to_string(meetCook) + " frames to land at " + std::to_string(mLandX) + " as it comes there");
         return TaskStep::Do(Prim::Wait(meetCook, Btn::eThrow));
     }
@@ -20304,6 +20322,8 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     mKind = shot->mKind;
     mLandX = shot->mLandX;
     mOffScreen = shot->mOffScreen;
+    mStays = target->mStays;
+    mAboutThrown = about;
     // (AO: one asleep wakes as it lands and shoots him before the fuse is out: held, the grenade's fuse runs in his hand
     // from the press (Abe.cpp: Make_Throwable, 90 frames), so that it goes off a frame or two after it lands, whatever
     // the 0..15 taken off as it leaves the hand. It leaves the hand some 6 frames after the second press.)
@@ -26759,11 +26779,27 @@ bool ClearSligTask::AoFireOverDuck(s32 now, s32 lookOutAt, s32 clearSince)
         return false;
     }
     const s32 clearFor = now - clearSince;
-    if (clearSince > lookOutAt)
+    return clearSince > lookOutAt && clearFor >= kClearFrames && clearFor < kClearFrames + kDuckBurst;
+}
+
+bool ClearSligTask::AoLineDucking(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX)
+{
+    const s32 scale = me.mHalf ? 2 : 1;
+    const s32 dir = targetX < me.mX ? -1 : 1;
+    const s32 reach = (aheadX - me.mX) * dir > 0 ? std::max(std::abs(targetX - me.mX), std::abs(aheadX - me.mX)) : std::abs(targetX - me.mX);
+    for (const Entity& e : world.mEntities)
     {
-        return clearFor >= kClearFrames && clearFor < kClearFrames + kDuckBurst && now + kShotLead <= lookOutAt + kDuckEnd;
+        if (e.mKind != EntityKind::eMudokon || !e.mLive || e.mGone || e.mHalf != me.mHalf || e.mId == toDie || std::abs(e.mLiveY - me.mY) > 45)
+        {
+            continue;
+        }
+        const s32 off = (e.mLiveX - me.mX) * dir;
+        if (off >= -12 / scale && off < reach + 25 / scale && e.mAct != MudDoing::eDucking && e.mAct != MudDoing::eBeaten && e.mAct != MudDoing::eDead)
+        {
+            return false;
+        }
     }
-    return clearFor >= 2 * kLookOutWait + kDuckEnd;
+    return true;
 }
 
 bool ClearSligTask::AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX)
@@ -29153,7 +29189,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                     // this frame. Only in the 45 frames after the look-out with AE's band (a ducked one in
                     // it), it never fired: the Rupture Farms return's path 15, #4004 crouched at 5585 down at 303..307 from 60
                     // frames after each look-out, by the Slig at 5635 shooting Slig#4010 at 5560.)
-                    const bool clear = AoLevelShotClear(world, me, x, 0, ahead);
+                    const bool clear = AoLevelShotClear(world, me, x, 0, ahead) && AoLineDucking(world, me, x, 0, ahead);
                     mClearSince = clear ? (mClearSince < 0 ? now : mClearSince) : -1;
                     // (and only just after they went down for the last look-out: one down as it is said may be at the end of an
                     // earlier duck, up again some frames on before its own (the Stock Yards' path 2, #8011 down at 781 as it was
@@ -29245,7 +29281,7 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         const NavNode& in = nav.Nodes()[static_cast<std::size_t>(use)];
         if (at == use || (std::abs(me.mX - in.mX) <= NavGraph::GridStep(me.mHalf) / 2 && std::abs(me.mY - in.mY) <= 12) || mLeverFrames > 3000)
         {
-            bot.Log(std::string("the Slig ") + (mLeverFrames > 3000 ? "can't get into" : "is in") + " the zone of the Slog kennels at " + std::to_string(in.mX) + "," + std::to_string(in.mY) + ": on as an ambush");
+            bot.Log(std::string("the Slig ") + (mLeverFrames > 3000 ? "can't get into" : "is in") + " the zone at " + std::to_string(in.mX) + "," + std::to_string(in.mY) + ": on as an ambush");
             mZoneCell = 0;
             return TaskStep::Do(Prim::Wait(2));
         }
@@ -48380,7 +48416,7 @@ TaskStep SlogFleeTask::Next(Bot& bot, const std::string& lastFailed)
                 plain = n >= 0 && nav.Nodes()[n].mSweep < 0 && nav.Nodes()[n].mSweepHigh < 0 && !nav.Nodes()[n].mHazard && !nav.Nodes()[n].mLow;
             }
         }
-        if (plain && abe.mOnGround && abe.mMove == Move::eRun && abe.mFacingLeft == jump.mLeft && toTakeoff > abe.Grid2() / 2)
+        if (plain && abe.mOnGround && abe.mFacingLeft == jump.mLeft && JumpsFromRun(abe.mMove, toTakeoff))
         {
             mJumped = true;
             bot.Log("the running jump at the ledge from the run");
@@ -48412,6 +48448,11 @@ TaskStep SlogFleeTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Do(Prim::Wait(1));
     }
     return step;
+}
+
+bool SlogFleeTask::JumpsFromRun(Move move, s32 toTakeoff)
+{
+    return move == Move::eRun && toTakeoff > 0;
 }
 
 TaskStep HideTask::Next(Bot& bot, const std::string& lastFailed)

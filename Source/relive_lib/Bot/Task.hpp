@@ -946,6 +946,12 @@ public:
         const bool facing = left ? landX < abeX : landX > abeX;
         return facing && std::abs(landX - abeX) * scale <= 60 + 28 + 9 && std::abs(landX - abeX) * scale > 60 + 17;
     }
+    // AO, saving them: the grenade thrown at one of the Sligs a zone let out that stay on their floor (Domain::GrenadeTarget::mStays)
+    // has done its work when one fewer of them is about than as it was thrown: which spawner's each is can't be told from above
+    static bool GotOneLetOut(bool stays, bool thrown, s32 about, s32 aboutThrown)
+    {
+        return stays && thrown && about < aboutThrown;
+    }
     // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
     // walks there (nor is it thrown at from there)
     static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
@@ -969,6 +975,9 @@ private:
     s32 mStoodX = -1;
     s32 mStood = 0;
     u32 mStoodFrame = 0;
+    // (Domain::GrenadeTarget::mStays as it was thrown, and the Sligs about then: one fewer after is the grenade's work)
+    bool mStays = false;
+    s32 mAboutThrown = 0;
     s32 mFrom;
     std::unique_ptr<GoToTask> mGo;
     s32 mGoNode = -1;
@@ -3866,6 +3875,9 @@ public:
     // (targetX) and where it will be when the shot goes off (aheadX), and a cell on: a target walking past a Mudokon leaves it
     // nearer the Slig than the target.
     static bool AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX);
+    // (AO) Whether every Mudokon in the line of the shot (the stretch AoLevelShotClear judges) is seen ducking for a "look out"
+    // (Entity::mAct), or knocked down or dead: one low for any other reason may be up again as the shot goes off
+    static bool AoLineDucking(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX);
     // (AO) Whether the "look out" keys are still to be held: the Slig taken over says it at the end of its speak motion
     // (Slig::Motion_18_GameSpeak, then GetNextMotionIncGameSpeak), and only with the speak key still held then; let go after 2
     // frames it said nothing and stood (Motion_18 -> stand, never Motion_27_SpeakLookOut). The Stock Yards' path 2: none of
@@ -3883,10 +3895,11 @@ public:
     // are said before the Mudokons in the line are taken not to duck)
     static constexpr s32 kDuckEnd = 108;
     static constexpr s32 kLookOutTries = 10;
-    // (AO, saving them) Whether to fire over the Mudokons in the line of the shot: all of them down (AoLevelShotClear) from clearSince
-    // (-1: one is not), the frame of the last "look out" lookOutAt. Fired just after they went down for that look-out, kClearFrames
-    // on and within kDuckBurst, with the shot (kShotLead on) still inside their duck (kDuckEnd); or once they have been out of the
-    // band since before it and through two more look-outs' time: then they don't duck, they are just low.
+    // (AO, saving them) Whether to fire over the Mudokons in the line of the shot: all of them down (AoLevelShotClear) and seen
+    // ducking (AoLineDucking) from clearSince (-1: one is not), the frame of the last "look out" lookOutAt. Fired only from a
+    // duck seen to begin after that look-out, kClearFrames on and within kDuckBurst: not by how many look-outs were said or how
+    // many frames went by. The Stock Yards' path 2: with the timing 12 frames on, #8013 was shot after one look-out, low but not
+    // ducking for it.
     static bool AoFireOverDuck(s32 now, s32 lookOutAt, s32 clearSince);
     // (AO) Frames from the fire key to the shot (Slig::Motion_6_Shoot's bullet frame), with some to spare: how far on a walking
     // target is judged
@@ -6969,6 +6982,11 @@ public:
         return "Off the Slog's floor";
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    // The running jump at a ledge is taken out of the run he is in while its take-off is still ahead, however little: the
+    // pilot asks for the hop over the last stretch, and the run looks for it at each cell it reaches (Abe's run loop, both
+    // games). Past the take-off it is the way there from a stand. (Only from more than a cell short of it, a Slog that
+    // was seen a frame or two later had him stop under the ledge: let go of, the run slid out past the take-off.)
+    static bool JumpsFromRun(Move move, s32 toTakeoff);
 
 private:
     s32 mRefuge = -1;
