@@ -1996,6 +1996,8 @@ public:
     // AO: a hop or a running jump over a gap that lands him stood on the floor of a Slig awake that faces the landing, or asleep near
     // enough to wake at it (its mWake), where a jump from the same floor catches the ledge of that cell instead
     static bool LandsBySligWithCatch(const NavGraph& nav, const World& world, const NavEdge& e);
+    // Whether one of these Sligs, awake on the screen of `at` and at its level, sees him chant there
+    static bool ChantSeenBy(const NavGraph& nav, const std::vector<SligAt>& sligs, const NavNode& at);
     // AE, saving them, FeeCo: wait before the step out of a shadow to a hoist because of this Slig (topSlig: of the floor it comes up on)
     static bool HoistSortieWaits(const SligAt& slig, bool topSlig, bool hoistTopHidden, s32 hoistTopX, s32 hereX);
     // The wait for the Sligs of a ledge to turn away goes on for 1500 frames at most, then he goes up
@@ -3873,7 +3875,19 @@ public:
     // been down at once kClearFrames running (AoLevelShotClear): they duck up to 60 frames after it and stay down 60; said again
     // before they are up it keeps them crouched instead (measured: said every 30 frames, the two by the Rupture Farms return's
     // path 15's Slig#4010 sat crouched, tops 282..285, for 300 frames; said every 60, #4004 was down at 303..307 between)
-    static constexpr s32 kLookOutWait = 90;
+    // (AO, saving them; measured once the key was held through the speak motion (LookOutHeld): the stand scrubber of the Rupture Farms
+    // return's path 15, #13011, went down at "look out" and was under the shot from some 45 to 108 frames after the press. Said
+    // again only once they are up.)
+    static constexpr s32 kLookOutWait = 120;
+    // (AO, saving them: the frames after the press to which a Mudokon that heard "look out" is under the shot, and how many look-outs
+    // are said before the Mudokons in the line are taken not to duck)
+    static constexpr s32 kDuckEnd = 108;
+    static constexpr s32 kLookOutTries = 10;
+    // (AO, saving them) Whether to fire over the Mudokons in the line of the shot: all of them down (AoLevelShotClear) from clearSince
+    // (-1: one is not), the frame of the last "look out" lookOutAt. Fired just after they went down for that look-out, kClearFrames
+    // on and within kDuckBurst, with the shot (kShotLead on) still inside their duck (kDuckEnd); or once they have been out of the
+    // band since before it and through two more look-outs' time: then they don't duck, they are just low.
+    static bool AoFireOverDuck(s32 now, s32 lookOutAt, s32 clearSince);
     // (AO) Frames from the fire key to the shot (Slig::Motion_6_Shoot's bullet frame), with some to spare: how far on a walking
     // target is judged
     static constexpr s32 kShotLead = 10;
@@ -5548,6 +5562,8 @@ private:
     s32 mLookOuts = 0;
     s32 mLookOutWait = 0;
     bool mWarned = false;
+    // (AO: the frame of the last "look out", its key held through the speak motion: ClearSligTask::LookOutHeld)
+    s32 mLookOutAt = -100000;
 
 public:
     // (how far up a Slig's gun is, Slig_Shoot: its bullet shells start 24 up, z18/runs/pd2)

@@ -258,6 +258,9 @@ struct Domain final
     std::vector<s32> mRegions;
     // Mudokons a rescue action exists for
     std::vector<u32> mRescuable;
+    // AO, saving them: a pair of Sligs that spare each other as the map has them face was refused only for his being further off
+    // than a screen from them (SligBursts): planned with World::mFarGuess, there may be take-overs this domain hasn't
+    bool mFarGuessed = false;
 
     // edgeUsable: false for edges that turned out not to work. abeNode: where Abe is.
     // kills: with the actions that kill a Mudokon
@@ -609,6 +612,13 @@ struct Domain final
     // overEdge (AO): a walk over a screen's edge onto a screen where such a Slig faces where he comes in from its height,
     // no wall between, counts too (the Slig of that screen not seen from the one before)
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr, bool overEdge = false);
+    // AO, saving them: the zones that set a switch as he walks into them (an invisible switch, set true, mA 0) while it is off, where that
+    // switch shuts a way of the map (an edge whose condition needs it off: a door that starts open). Their feature indices. The Rupture
+    // Farms return's path 15: zone 2002 (switch 155) on the only walk from door 9001 to the hoist of 2000, which shuts that door.
+    static std::vector<s32> ShuttingZones(const NavGraph& nav, const World& world);
+    // The switch an edge sets by coming into one of those zones (from a cell out of it), or 0. As a crossing of its own (Start's
+    // regions), it gives that switch: a plan that goes that way shuts the door, and is weighed as one that does (StrandsSaves).
+    static s32 IntoShuttingZone(const NavGraph& nav, const std::vector<s32>& zones, const NavEdge& e);
     // AO: a hoist up from another screen onto a floor, out of a shadow, where a Slig awake the map has on that floor faces where he
     // comes up: an AO Slig is put back where and as the map has it as he comes onto its screen, so it faces him every time, and
     // shoots him as he stands up (sligs: their ids)
@@ -1310,7 +1320,13 @@ struct Domain final
     // Whether a plan leaves one of the other goals (others), which has a plan from start, with no way by the planner's estimate after
     // it, not reached by it, and with a way again once the switches it sets are put back: a door its own rescue shuts across the way
     // back to them.
-    static bool StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others);
+    // AO, saving them: where a plan made by a guess (World::mFarGuess, guessActions) goes by actions there are in this domain too (the same
+    // name, needs and gives) before the first that is only in the guess: the region it is in then, as a goal ({} where that is none
+    // of its steps, or all of them)
+    static std::vector<Goap::Fact> GuessedWay(const Goap::State& start, const Goap::Plan& guessed, const std::vector<Goap::Action>& guessActions, const std::vector<Goap::Action>& actions);
+    // (reach: the actions the others are got to by, for saves planned only by a guess (Bot's guessed plans); null: actions)
+    static bool StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others,
+                             const std::vector<Goap::Action>* reach = nullptr);
     // Whether a plan leaves one of the other goals (others) with no way by the planner's estimate after it, not reached by it, where
     // that goal is at hand from start: one action whose needs start has gives it. By a switch or by a way that is one way only: a
     // save that is one step now is not walked away from for good.

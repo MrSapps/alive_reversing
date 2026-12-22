@@ -349,6 +349,20 @@ bool GoToTask::LandsBySligWithCatch(const NavGraph& nav, const World& world, con
     return false;
 }
 
+bool GoToTask::ChantSeenBy(const NavGraph& nav, const std::vector<SligAt>& sligs, const NavNode& at)
+{
+    const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
+    const s32 scale = at.mHalf ? 2 : 1;
+    for (const SligAt& s : sligs)
+    {
+        if (!s.mAsleep && !s.mPossessed && s.mHalf == at.mHalf && std::abs(s.mY - at.mY) * scale <= 45 && nav.CameraOf(s.mX, s.mY - 5) == cam)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool GoToTask::UpBehind(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why)
 {
     const NavNode& at = nav.Nodes()[ledge];
@@ -26738,6 +26752,20 @@ bool ClearSligTask::LookOutHeld(s32 motion, s32 now, s32 lookOutAt)
     return motion == 18 && now >= lookOutAt && now - lookOutAt <= 20;
 }
 
+bool ClearSligTask::AoFireOverDuck(s32 now, s32 lookOutAt, s32 clearSince)
+{
+    if (clearSince < 0)
+    {
+        return false;
+    }
+    const s32 clearFor = now - clearSince;
+    if (clearSince > lookOutAt)
+    {
+        return clearFor >= kClearFrames && clearFor < kClearFrames + kDuckBurst && now + kShotLead <= lookOutAt + kDuckEnd;
+    }
+    return clearFor >= 2 * kLookOutWait + kDuckEnd;
+}
+
 bool ClearSligTask::AoLevelShotClear(const World& world, const SligAt& me, s32 targetX, u32 toDie, s32 aheadX)
 {
     const s32 scale = me.mHalf ? 2 : 1;
@@ -27891,10 +27919,21 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
         const s32 sligY = slig->mY;
         const bool half = slig->mHalf;
         const NavGraph* graph = &nav;
-        const auto spot = [graph, cam, sligY, half](s32 n)
+        // (AO, saving them: nor on the level of another Slig awake on that screen, ChantSeenBy: it shoots him as he chants. The
+        // Stock Yards' path 1, Secret B: down off the Mudokons' floor to 5722,1276 to chant at the Slig of 1174, shot there by the
+        // one of the floor of 1276 across the pit, every try.)
+        std::vector<SligAt> others;
+        for (const SligAt& o : !bot.IsAe() && bot.SavesMudokons() ? world.mSligs : NoneOf<SligAt>())
+        {
+            if (&o != slig)
+            {
+                others.push_back(o);
+            }
+        }
+        const auto spot = [graph, cam, sligY, half, others](s32 n)
         {
             const NavNode& node = graph->Nodes()[n];
-            return node.mHalf == half && std::abs(node.mY - sligY) > 45 && graph->CameraOf(node.mX, node.mY - 5) == cam;
+            return node.mHalf == half && std::abs(node.mY - sligY) > 45 && graph->CameraOf(node.mX, node.mY - 5) == cam && !GoToTask::ChantSeenBy(*graph, others, node);
         };
         // Only a spot close by: a long way round leads past whatever else is about
         // (and not with the power to go unseen in hand: the chant would spend that and take no Slig)
@@ -29116,20 +29155,17 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
                     // frames after each look-out, by the Slig at 5635 shooting Slig#4010 at 5560.)
                     const bool clear = AoLevelShotClear(world, me, x, 0, ahead);
                     mClearSince = clear ? (mClearSince < 0 ? now : mClearSince) : -1;
-                    const s32 clearFor = clear && mLookOuts > 0 ? now - mClearSince : -1;
                     // (and only just after they went down for the last look-out: one down as it is said may be at the end of an
                     // earlier duck, up again some frames on before its own (the Stock Yards' path 2, #8011 down at 781 as it was
-                    // said, up at 739 nine frames on, shot), and a duck may be short (kDuckBurst). Or once they have been out of the
-                    // band longer than two look-outs: then they are not ducking at all.)
-                    if ((mClearSince > mLookOutAt && clearFor >= kClearFrames && clearFor < kClearFrames + kDuckBurst) || clearFor >= 2 * kLookOutWait + 60)
+                    // said, up at 739 nine frames on, shot), and a duck may be short (kDuckBurst): AoFireOverDuck)
+                    if (mLookOuts > 0 && AoFireOverDuck(now, mLookOutAt, mClearSince))
                     {
                         return TaskStep::Do(Fire(world, me));
                     }
                     mFireFrames = 0;
                     if (me.mMotion == 0 && now >= mDuckUntil)
                     {
-                        // (some 1800 frames of them)
-                        if (++mLookOuts > 1800 / kLookOutWait)
+                        if (++mLookOuts > kLookOutTries)
                         {
                             return TaskStep::Failed("the Mudokons in the line of the Slig's shot don't duck");
                         }
@@ -50323,6 +50359,14 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
     }
     const bool hanging = abe.mMove == Move::eHang;
     const bool onTop = abe.mMove == Move::eIdle && std::abs(abe.mY - top.mY) <= 5 && std::abs(abe.mX - top.mX) <= 8;
+    // (AO: a "look out" is said only with its key held to the end of the Slig's speak motion: held while it is in it, the waits
+    // after it counted down meanwhile)
+    if (me && !bot.IsAe() && ClearSligTask::LookOutHeld(me->mMotion, static_cast<s32>(abe.mFrame), mLookOutAt))
+    {
+        mPullWait = std::max(0, mPullWait - 1);
+        mLookOutWait = std::max(0, mLookOutWait - 1);
+        return TaskStep::Do(Prim::Wait(1, Btn::eSpeak7));
+    }
     switch (mPhase)
     {
         case 0:
@@ -50622,6 +50666,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
                 // is some 60 frames, and the Slogs are by it 40 after the pull: said 30 before, it was up again, and a Slog
                 // ate it, z18/runs/k6)
                 mPullWait = slogsRight ? 4 : 30;
+                mLookOutAt = static_cast<s32>(abe.mFrame);
                 bot.Log("the Slig says look out before the lever");
                 return TaskStep::Do(Prim::Wait(2, Btn::eSpeak7));
             }
@@ -50683,6 +50728,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     mLookOuts++;
                     mLookOutWait = 8;
+                    mLookOutAt = static_cast<s32>(abe.mFrame);
                     bot.Log("a Mudokon in the Slig's line of fire: look out");
                     return TaskStep::Do(Prim::Wait(2, Btn::eSpeak7));
                 }
@@ -50699,6 +50745,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     mLookOuts++;
                     mLookOutWait = 50;
+                    mLookOutAt = static_cast<s32>(abe.mFrame);
                     return TaskStep::Do(Prim::Wait(2, Btn::eSpeak7));
                 }
             }

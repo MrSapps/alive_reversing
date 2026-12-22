@@ -1352,6 +1352,9 @@ struct World final
     // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
     // no plan without it, Bot::NoPlanAtAll)
     bool mTakeOverAcross = false;
+    // AO, saving them: a pair of Sligs that spare each other as the map has them face is planned for from any screen, not only
+    // from theirs or one next to it (the bot's, for the planner: Domain::mFarGuessed, Bot's guessed plans)
+    bool mFarGuess = false;
     // AE: a lift a lever's mover sends away, its switch on with the lift ridden off (or sent back by a rewind), may be called back with
     // that lever (switch off and on again, Domain's LiftCalls): the bot's, for the planner, a last resort once Abe has been killed
     // into giving something up in the path and there is no way out without it (Bot::Replan)

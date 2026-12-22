@@ -3039,6 +3039,46 @@ bool Bot::Replan(BaseMap& map)
             }
         }
     }
+    // (AO, saving them: a save with no plan from here where a pair of Sligs that spare each other as the map has them face was refused
+    // only for being further than a screen off (Domain::mFarGuessed): planned again with those facings trusted (World::mFarGuess).
+    // The way there of that plan, as far as it goes by this domain's actions, is its plan from here: once there, it is planned
+    // again from what is seen. And it counts for the plans that would strand it (StrandsSaves). The Rupture Farms return's path
+    // 15: #13011 and #14006, under the pairs of Sligs of cams 13 and 14, had no plan from cam 4, and the one-way trip west went
+    // first.)
+    std::map<u32, std::vector<Goap::Fact>> guessedWays;
+    std::vector<std::vector<Goap::Fact>> guessedSaves;
+    std::vector<Goap::Action> guessActions;
+    if (!keptOn && !mIsAe && SavesMudokons() && mKnow && domain.mFarGuessed)
+    {
+        mWorld.mFarGuess = true;
+        const Domain guess = BuildDomain(know, abeNode);
+        mWorld.mFarGuess = false;
+        const std::set<std::string> sideTrips = mSideTripExits;
+        guessActions = UsableActions(map, guess);
+        mSideTripExits = sideTrips;
+        for (std::size_t i = 0; i < goals.size(); i++)
+        {
+            const auto& g = goals[i];
+            if (!g.mId.Is(GoalKind::eSaveMud) || Goap::Planner::Short(domain.mStart, g.second, actions) >= 0)
+            {
+                continue;
+            }
+            const Goap::Plan gp = Goap::Planner::Find(guess.mStart, g.second, guessActions);
+            const std::vector<Goap::Fact> way = gp.mFound ? Domain::GuessedWay(domain.mStart, gp, guessActions, actions) : std::vector<Goap::Fact>{};
+            // (with a way out after it all, by the guess: the way there alone may have none in this domain, which knows no way on
+            // past the Sligs it can't plan for)
+            const bool out = gp.mFound && !way.empty() && Goap::Planner::Find(Goap::Planner::Apply(guess.mStart, gp, guessActions), {{Key::kExited, 1}}, guessActions).mFound;
+            const s32 est = !out ? -1 : Goap::Planner::Short(domain.mStart, way, actions);
+            if (est >= 0)
+            {
+                guessedWays[g.second[0].mKey] = way;
+                guessedSaves.push_back(g.second);
+                // (looked at with the others: the "can't be had from here" left it out)
+                order.push_back({est + gp.mCost + kGuessedWayCost, i});
+            }
+        }
+        std::stable_sort(order.begin(), order.end());
+    }
     // (AE, saving them, the Brewery: what a Mudokon is wanted for is had another way, once it is saved, only by actions that
     // haven't failed yet. Zulag 10's wheels of sw205 (the only way out, door 2037,1180) take #16003 and #16004, or #16005 and #11000
     // with sw62 off, and Lever#4000 of 62 is under its own drill ("the drill leaves no time to get through"): #16003 and
@@ -3101,10 +3141,21 @@ bool Bot::Replan(BaseMap& map)
             continue;
         }
         Goap::Plan plan = Goap::Planner::Find(domain.mStart, goal.second, actions);
+        // (AO, saving them: none, and a guessed one: its way there, above)
+        const auto guessedWay = plan.mFound ? guessedWays.end() : guessedWays.find(goal.second[0].mKey);
+        if (guessedWay != guessedWays.end())
+        {
+            plan = Goap::Planner::Find(domain.mStart, guessedWay->second, actions);
+            // (after any save with a plan of its own that strands nothing: a guess is for when the rest would leave it behind. The
+            // Stock Yards' path 2: #10007's guessed way, cheaper than #8011's real plan, went first and he was shot past the portal)
+            plan.mCost += kGuessedWayCost;
+            Log(goal.first + ": no plan from here; by its guess, as the map has the Sligs there face, first to region " + std::to_string(guessedWay->second[0].mValue - 1) +
+                (plan.mFound ? " (" + std::to_string(plan.mSteps.size()) + " steps)" : ": no way"));
+        }
         if (!mIsAe && SavesMudokons() && plan.mFound)
         {
             std::string why;
-            plan = PlanSparingWantedSligs(domain.mStart, goal.second, actions, plan, aloneGoals, sligKeys, &why);
+            plan = PlanSparingWantedSligs(domain.mStart, guessedWay != guessedWays.end() ? guessedWay->second : goal.second, actions, plan, aloneGoals, sligKeys, &why);
             if (!why.empty())
             {
                 Log(goal.first + ": " + why);
@@ -3137,7 +3188,7 @@ bool Bot::Replan(BaseMap& map)
         // The Mines' path 4: off 1612,460 into Secret 6 by the hop that hangs and lets go (NavInput::mSaves), whose way back
         // is the well up to the mine of 1812,460, there still: shut in. ("Blow up the mines ... then jump across the gap so
         // that you hang from the far edge.") Back to where the hop was from, with the rest of the goal.
-        std::vector<Goap::Fact> facts = goal.second;
+        std::vector<Goap::Fact> facts = guessedWay != guessedWays.end() ? guessedWay->second : goal.second;
         for (std::size_t k = 0; mIsAe && SavesMudokons() && mKnow && plan.mFound && k < plan.mSteps.size(); k++)
         {
             const Goap::Action& a = actions[plan.mSteps[k]];
@@ -3196,7 +3247,9 @@ bool Bot::Replan(BaseMap& map)
         // no way back up, and the way on from there, 912,1240, needs Lever#2016 (sw154), up at 2162,460: pulled first, as
         // the run from the Mines did, the rescue has a way out; planned alone it was dropped, "no way out after 11 steps".)
         // (AO too: the Rupture Farms return's and Stock Yards' rescues that "the way out needs as it is", 8 of them)
-        if (SavesMudokons() && wayOut && plan.mFound && !plan.mSteps.empty() &&
+        // (a guessed one's way out is the guess's, above)
+        const bool byGuess = guessedWay != guessedWays.end();
+        if (SavesMudokons() && wayOut && !byGuess && plan.mFound && !plan.mSteps.empty() &&
             !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
         {
             const Goap::Plan upTo = PlanWithWayOut(domain.mStart, facts, actions, !mIsAe);
@@ -3249,7 +3302,17 @@ bool Bot::Replan(BaseMap& map)
                 otherSaves.push_back(g.second);
             }
         }
-        const bool strandsSaves = !otherSaves.empty() && Domain::StrandsSaves(domain.mStart, plan, actions, otherSaves);
+        // (and the saves planned only by a guess, by the guessed domain's actions)
+        std::vector<std::vector<Goap::Fact>> otherGuessed;
+        for (const std::vector<Goap::Fact>& g : !otherSaves.empty() ? guessedSaves : NoneOf<std::vector<Goap::Fact>>())
+        {
+            if (g != goal.second)
+            {
+                otherGuessed.push_back(g);
+            }
+        }
+        const bool strandsSaves = !otherSaves.empty() && (Domain::StrandsSaves(domain.mStart, plan, actions, otherSaves) ||
+                                                          (!otherGuessed.empty() && Domain::StrandsSaves(domain.mStart, plan, actions, otherGuessed, &guessActions)));
         if (strandsSaves)
         {
             Log(goal.first + ": its plan leaves another save with no way to it: after the others");
@@ -3268,7 +3331,7 @@ bool Bot::Replan(BaseMap& map)
             (!best.mFound || SaveGoalBefore({strandsSaves, leavesAtHand, wastesRing, gainsShrykull, letsOut, freedGoal, plan.mCost},
                                             {bestStrandsSaves, bestLeavesAtHand, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
         {
-            if (wayOut && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
+            if (wayOut && !byGuess && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
             {
                 misses += goal.first + ": the way out needs it as it is; ";
                 missedSave = missedSave || goal.mId.Is(GoalKind::eSaveMud);
@@ -7333,11 +7396,9 @@ void Bot::EnsureKnowledge(BaseMap& map)
         // what killed him, a Slig walking the floor the lead goes down onto, is elsewhere by now. The Rupture Farms return's path
         // 4 on seed 1: the lead of #5006 down off 2588,675 shot three times by the Slig of 2363..2538 turning back, given up,
         // and on the next visit "can't be had from here", c105t3_s1; on seed 2 the next visit's lead went through.)
-        for (const std::string& again : !mIsAe && SavesMudokons() && mErrandPath >= 0 ? DeathGiveUpsAgain(mDeathGiveUps, mDeathRetried, mAbe.mLevel * 1000 + mAbe.mPath) : std::vector<std::string>())
+        if (!mIsAe && SavesMudokons() && mErrandPath >= 0)
         {
-            Log("back in path " + std::to_string(mAbe.mPath) + ": " + again + ", given up for killing him, is tried once more");
-            mFailedActions.erase(again);
-            mActionDeaths.erase(again);
+            RetryGiveUpsHere();
         }
         mErrandPath = mAbe.mPath;
         mErrandLevel = mAbe.mLevel;
@@ -9447,6 +9508,18 @@ bool Bot::DeathsMayBan(s32 edge) const
     const bool theirs = kind == EdgeKind::eWalk || kind == EdgeKind::eFall || kind == EdgeKind::eLift;
     const bool hisOther = OtherWayThan(edge);
     return DeathsMayBanBy(mIsAe, SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
+}
+
+void Bot::RetryGiveUpsHere()
+{
+    const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
+    for (const std::string& again : DeathGiveUpsAgain(mDeathGiveUps, mDeathRetried, key))
+    {
+        Log("back in path " + std::to_string(mAbe.mPath) + ": " + again + ", given up for a Slig of then, is tried once more");
+        mFailedActions.erase(again);
+        mActionDeaths.erase(again);
+        mFleeTurns.erase({key, again});
+    }
 }
 
 std::vector<std::string> Bot::DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key)
@@ -13607,6 +13680,13 @@ void Bot::NoteFleeTurn()
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": the reflex off a floor turned him back from it " + std::to_string(turns) + " times");
+        // (a rescue or a kill so given up is tried once more back in this path from another, RetryGiveUpsHere: the Slig he ran from
+        // is elsewhere by then. The Rupture Farms return's path 4: #5006's lead down off 2588,675 turned back three times by the Slig
+        // of 2363..2538, and on the next visit "can't be had from here"; a few frames off, it failed with no give-up and went through.)
+        if (SavesMudokons() && mTaskOptional)
+        {
+            mDeathGiveUps[mAbe.mLevel * 1000 + mAbe.mPath].insert(mTaskAction);
+        }
     }
 }
 

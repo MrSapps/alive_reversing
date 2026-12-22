@@ -1567,6 +1567,8 @@ private:
     // The stages of Replan before the planning itself
     void NoteGrenadeTargets(const PathKnowledge* know, s32 abeNode);
     Domain BuildDomain(const PathKnowledge* know, s32 abeNode);
+    // (AO, saving them: what a save planned only by a guess (World::mFarGuess) costs on top, Replan: after every plan of its own)
+    static constexpr s32 kGuessedWayCost = 100000;
     std::vector<Goap::Action> UsableActions(BaseMap& map, const Domain& domain);
     // AO: the way out into a path of the level not yet been in, with mines and no sack of rocks, made to keep a rock for it
     // where the plan out would leave him none and there is a plan that keeps one. True: wait for a rock out of his hands
@@ -1623,12 +1625,14 @@ private:
     bool mTaskOptional = false;
     // Deaths while at each action
     std::map<std::string, s32> mActionDeaths;
-    // AO, saving them: the rescues and kills given up for killing Abe three times, by path (level * 1000 + path), and the ones
-    // tried again on a later visit (DeathGiveUpsAgain)
+    // AO, saving them: the rescues and kills given up for killing Abe three times or for the reflex off a floor turning him back
+    // from them three times, by path (level * 1000 + path), and the ones tried again on a later visit (DeathGiveUpsAgain)
     std::map<s32, std::set<std::string>> mDeathGiveUps;
     std::set<std::string> mDeathRetried;
     // The ones given up in path key for killing Abe that are tried once more on coming back into it from another path, marked tried
     static std::vector<std::string> DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key);
+    // Back in this path from another: the rescues and kills given up here for what a Slig did then (mDeathGiveUps) are tried once more
+    void RetryGiveUpsHere();
     // AO, saving them: deaths by take-over (TakeOverKey), per path (level * 1000 + path), and the one the task is
     std::map<std::pair<s32, u64>, s32> mTakeOverDeaths;
     u64 mTaskTakeOver = 0;

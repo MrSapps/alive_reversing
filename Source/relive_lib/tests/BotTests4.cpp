@@ -7463,3 +7463,251 @@ TEST(BotEffects, WordsNotSaidThreeTimesRunningFailTheTaskThatPressedThem)
     EXPECT_EQ(step.mFail, FailWhy::eNoEffect);
     EXPECT_FALSE(BotTestAccess::TakeEffectFailure(bot, step));
 }
+
+// AO, saving them: with "look out" said for real (its key held, LookOutHeld) a Mudokon in the line of the shot is under it from some 45
+// to 108 frames after the press (the Rupture Farms return's path 15, #13011). The Slig fires just after they all went down for the
+// last look-out and only while the shot still goes off inside the duck; not by a clear spell that began before the look-out, nor
+// once they have been down long after it (the old fallback, tuned while nothing was said). One never in the band through two
+// look-outs' time is just low: fired at.
+TEST(BotTasks, AoAShotOverADuckedMudokonWaitsForTheDuck)
+{
+    const s32 said = 10000;
+    // (ClearSligTask's kClearFrames and kDuckBurst)
+    const s32 kClear = 4;
+    const s32 kBurst = 8;
+    // nobody down: no shot
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 60, said, -1));
+    // down at +50: fired from kClearFrames on, within kDuckBurst
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + kClear - 1, said, said + 50));
+    EXPECT_TRUE(ClearSligTask::AoFireOverDuck(said + 50 + kClear, said, said + 50));
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + kClear + kBurst, said, said + 50));
+    // down so late that the shot would go off as it comes up: no shot
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + ClearSligTask::kDuckEnd - 4, said, said + ClearSligTask::kDuckEnd - 4 - kClear));
+    // a duck that began before the look-out (the end of an earlier one): no shot in the window
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 10, said, said - 20));
+    // down for the look-out and still down long after it: not the old fallback (clear 240 frames)
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 50 + 240, said, said + 50));
+    // out of the band since before the look-out, through two more look-outs' time: just low, fired at
+    EXPECT_FALSE(ClearSligTask::AoFireOverDuck(said + 100, said, said - 50));
+    EXPECT_TRUE(ClearSligTask::AoFireOverDuck(said - 50 + 2 * ClearSligTask::kLookOutWait + ClearSligTask::kDuckEnd, said, said - 50));
+    // the next look-out comes only once they are up again
+    EXPECT_GT(ClearSligTask::kLookOutWait, ClearSligTask::kDuckEnd);
+    // and the key is held through the speak motion after it (AO's is 18)
+    EXPECT_TRUE(ClearSligTask::LookOutHeld(18, said + 3, said));
+}
+
+// AO, saving them: a walk into a zone that sets a switch shutting a door (one that starts open) is a crossing of its own that gives
+// that switch, so a plan that goes that way shuts the door and is weighed as one that strands what is behind it. The Rupture Farms
+// return's path 15: zone 2002 (switch 155) on the only walk from door 9001 to the hoist of 2000; #1005's plan went that way with no
+// switch in it, was not put after the others, and #4005, #12009 and #12010 behind the door were left with no way.
+TEST(BotPlan, AWalkThroughAZoneThatShutsADoorGivesItsSwitch)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 949, 100, 0));
+    NavFeature door = Feature(FeatureKind::eBarrier, 560, 40, 570, 100);
+    door.mSolid = true;
+    door.mSwitch = 50;
+    door.mStartClosed = false;
+    in.mFeatures.push_back(door);
+    NavFeature zone = Feature(FeatureKind::eSwitchZone, 250, 80, 300, 104);
+    zone.mSwitch = 50;
+    zone.mA = 0;
+    in.mFeatures.push_back(zone);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    // (the cell of the floor nearest x)
+    const auto cell = [&g](s32 x)
+    {
+        s32 best = -1;
+        for (std::size_t n = 0; n < g.Nodes().size(); n++)
+        {
+            const NavNode& node = g.Nodes()[n];
+            if (!node.mHalf && std::abs(node.mY - 100) <= 5 && (best < 0 || std::abs(node.mX - x) < std::abs(g.Nodes()[static_cast<std::size_t>(best)].mX - x)))
+            {
+                best = static_cast<s32>(n);
+            }
+        }
+        return best;
+    };
+    const s32 abe = cell(450);
+    const s32 west = cell(150);
+    const s32 east = cell(800);
+    if (west < 0 || g.Nodes()[static_cast<std::size_t>(west)].mX > 240)
+    {
+        std::cerr << g.Text() << std::endl;
+    }
+    ASSERT_GE(abe, 0);
+    ASSERT_GE(west, 0);
+    ASSERT_GE(east, 0);
+    ASSERT_EQ(Domain::ShuttingZones(g, world).size(), 1u);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    const Goap::Fact toWest{Key::kRegion, d.mRegions[west] + 1};
+    const Goap::Fact toEast{Key::kRegion, d.mRegions[east] + 1};
+    ASSERT_NE(d.mRegions[west], d.mRegions[abe]);
+    // the walk west goes into the zone: the plan sets the switch
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {toWest}, d.mActions);
+    ASSERT_TRUE(plan.mFound);
+    EXPECT_EQ(Goap::Planner::Apply(d.mStart, plan, d.mActions).Get(Key::Switch(50)), 1);
+    // and so it strands the way east past the door
+    EXPECT_TRUE(Domain::StrandsSaves(d.mStart, plan, d.mActions, {{toEast}}));
+    // the switch on already, or a zone that sets it off: nothing to split
+    World on;
+    on.mSwitches[50] = 1;
+    EXPECT_TRUE(Domain::ShuttingZones(g, on).empty());
+    in.mFeatures.back().mA = 1;
+    NavGraph off;
+    off.Build(in);
+    EXPECT_TRUE(Domain::ShuttingZones(off, world).empty());
+    // a door that starts shut (opened by the switch): the zone shuts nothing
+    in.mFeatures.back().mA = 0;
+    in.mFeatures.front().mStartClosed = true;
+    NavGraph opens;
+    opens.Build(in);
+    EXPECT_TRUE(Domain::ShuttingZones(opens, world).empty());
+}
+
+// AO, saving them: a pair of Sligs that spare each other as the map has them face, not seen yet and two screens off, has no take-over
+// in the domain (a guess from that far may be wrong: RuptureFarms' path 16), but the domain says it refused one only for that, and
+// built as a guess (World::mFarGuess) it has it. A save with no plan from here gets the way there of that guessed plan as far as it
+// goes by this domain's actions: a region to go to, and planned again from there. The Rupture Farms return's path 15: #13011 and
+// #14006 had no plan from cam 4, and the one-way trip west went first.
+TEST(BotPlan, APairOfSligsTwoScreensOffStillHasAGuessedPlan)
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    // (his floor, two screens off, is over the end of the ledge over their floor, which he drops onto; a hoist down from that)
+    in.mLines.push_back(Line(1300, 594, 2615, 594, 0));
+    in.mLines.push_back(Line(465, 694, 1400, 694, 0));
+    in.mLines.push_back(Line(240, 796, 615, 796, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 465, 694, 489, 790));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    for (const s32 x : {300, 500})
+    {
+        Entity s = MakeEntity(EntityKind::eSlig, static_cast<u32>(13000 + x / 100), x - 12, 756, x + 12, 796);
+        s.mBeatMin = x - 50;
+        s.mBeatMax = x + 50;
+        s.mInputs[3] = 60;
+        s.mOp = x < 400 ? 1 : 0;
+        world.mEntities.push_back(s);
+    }
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 13011, 388, 756, 412, 796));
+    const s32 abe = g.NodeAt(2515, 594, false);
+    ASSERT_GE(abe, 0);
+    const auto takeOvers = [](const Domain& d)
+    {
+        s32 n = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            n += a.mName.rfind("Take over Slig#", 0) == 0 ? 1 : 0;
+        }
+        return n;
+    };
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    EXPECT_EQ(takeOvers(d), 0);
+    EXPECT_TRUE(d.mFarGuessed);
+    world.mFarGuess = true;
+    const Domain guess = Domain::Build(g, world, abe, nullptr, false, true);
+    world.mFarGuess = false;
+    EXPECT_GT(takeOvers(guess), 0);
+    // a Slig of the pair dead: no plan here, one by the guess, and its way there is a region of this domain nearer them
+    const std::vector<Goap::Fact> dead{{Key::Mud(13003), 2}};
+    EXPECT_LT(Goap::Planner::Short(d.mStart, dead, d.mActions), 0);
+    const Goap::Plan guessed = Goap::Planner::Find(guess.mStart, dead, guess.mActions);
+    ASSERT_TRUE(guessed.mFound);
+    const std::vector<Goap::Fact> way = Domain::GuessedWay(d.mStart, guessed, guess.mActions, d.mActions);
+    if (way.size() != 1u)
+    {
+        for (const s32 k : guessed.mSteps)
+        {
+            std::cerr << "GUESSED " << guess.mActions[static_cast<std::size_t>(k)].mName << std::endl;
+        }
+    }
+    ASSERT_EQ(way.size(), 1u);
+    EXPECT_EQ(way[0].mKey, static_cast<u32>(Key::kRegion));
+    EXPECT_NE(way[0].mValue, d.mStart.Get(Key::kRegion));
+    EXPECT_TRUE(Goap::Planner::Find(d.mStart, way, d.mActions).mFound);
+    // a guess by this domain's actions all the way: nothing to go by
+    const Goap::Plan own = Goap::Planner::Find(guess.mStart, way, guess.mActions);
+    ASSERT_TRUE(own.mFound);
+    EXPECT_TRUE(Domain::GuessedWay(d.mStart, own, guess.mActions, d.mActions).empty());
+    // and a plan by this domain that shuts the way there strands the guessed save, by the guess's actions only
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    std::vector<Goap::Action> mine;
+    mine.push_back(Goap::Action{});
+    mine.back().mName = "Walk into the zone";
+    mine.back().mPre = {{Key::kRegion, 1}, {Key::Switch(9), 0}};
+    mine.back().mEffects = {{Key::kRegion, 2}, {Key::Switch(9), 1}};
+    mine.back().mCost = 10;
+    mine.push_back(Goap::Action{});
+    mine.back().mName = "Back through the door";
+    mine.back().mPre = {{Key::kRegion, 2}, {Key::Switch(9), 0}};
+    mine.back().mEffects = {{Key::kRegion, 1}};
+    mine.back().mCost = 10;
+    std::vector<Goap::Action> guessedActions = mine;
+    guessedActions.push_back(Goap::Action{});
+    guessedActions.back().mName = "Through the door and take over";
+    guessedActions.back().mPre = {{Key::kRegion, 1}, {Key::Switch(9), 0}};
+    guessedActions.back().mEffects = {{Key::Mud(13003), 2}};
+    guessedActions.back().mCost = 10;
+    const Goap::Plan west = Goap::Planner::Find(start, {{Key::kRegion, 2}}, mine);
+    ASSERT_TRUE(west.mFound);
+    EXPECT_FALSE(Domain::StrandsSaves(start, west, mine, {dead}));
+    EXPECT_TRUE(Domain::StrandsSaves(start, west, mine, {dead}, &guessedActions));
+}
+
+// SY1: a place to chant at a Slig from is not one on the level of another Slig awake on that screen: that one shoots him as he
+// chants (the Stock Yards' path 1, 5722,1276 under the Slig of 1174, in the sight of the one of 1276 across the pit)
+TEST(BotAoSligs, AChantSpotOnTheLevelOfAnotherAwakeSligOfThatScreenIsSeen)
+{
+    NavGraph g;
+    g.Build(AoSligPit());
+    const s32 at = g.NodeAt(2513, 800, false);
+    ASSERT_GE(at, 0);
+    std::vector<SligAt> sligs;
+    EXPECT_FALSE(GoToTask::ChantSeenBy(g, sligs, g.Nodes()[at]));
+    sligs.push_back(GuardAt(2400, 800, true, 0));
+    EXPECT_TRUE(GoToTask::ChantSeenBy(g, sligs, g.Nodes()[at]));
+    // (asleep, on another level, or on another screen: not)
+    sligs[0].mAsleep = true;
+    EXPECT_FALSE(GoToTask::ChantSeenBy(g, sligs, g.Nodes()[at]));
+    sligs[0].mAsleep = false;
+    sligs[0].mY = 700;
+    EXPECT_FALSE(GoToTask::ChantSeenBy(g, sligs, g.Nodes()[at]));
+    sligs[0].mY = 800;
+    sligs[0].mX = 3200;
+    EXPECT_FALSE(GoToTask::ChantSeenBy(g, sligs, g.Nodes()[at]));
+}
+
+// RFR4: a rescue given up because the reflex off a floor turned him back from it three times is tried once more on coming back
+// into the path, as one given up for killing him is (Bot::RetryGiveUpsHere): what turned him back, a Slig walking the floor the
+// lead goes down onto, is elsewhere by then. The Rupture Farms return's path 4: #5006's lead down off 2588,675 run from the
+// Slig of 2363..2538 three times, given up, and on the next visit from path 8 "can't be had from here"; a few frames
+// earlier or later the same lead failed without the give-up and went through on that visit.
+TEST(BotAoSaves, ARescueTheFleeTurnedHimBackFromIsTriedAgainBackInThePath)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 437, 100);
+    const auto rescue = BotTestAccess::FleeTurnsThenBackIn(bot, "Rescue Mudokon#5006 via BirdPortal#3006", true, 3);
+    EXPECT_TRUE(rescue.first);
+    EXPECT_FALSE(rescue.second);
+    // (a step of the way, not a rescue or a kill: given up, and kept given up)
+    ::Bot::Bot other;
+    BotTestAccess::Set(other, in, true, 437, 100);
+    const auto step = BotTestAccess::FleeTurnsThenBackIn(other, "Cross walk 2363,316->2338,316", false, 3);
+    EXPECT_TRUE(step.first);
+    EXPECT_TRUE(step.second);
+}

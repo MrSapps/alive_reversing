@@ -3275,6 +3275,21 @@ struct BotTestAccess
     {
         return bot.OtherWayThan(edge, theirs);
     }
+    // The reflex off a floor turns him back `times` times from `action` (optional: a rescue or a kill), then he comes back into
+    // the path from another: whether it is given up after the turns, and whether it is still given up on coming back
+    static std::pair<bool, bool> FleeTurnsThenBackIn(::Bot::Bot& bot, const std::string& action, bool optional, s32 times)
+    {
+        bot.mTaskAction = action;
+        bot.mTaskOptional = optional;
+        for (s32 i = 0; i < times; i++)
+        {
+            bot.NoteFleeTurn();
+        }
+        const bool given = bot.mFailedActions[action] >= 2;
+        bot.RetryGiveUpsHere();
+        const auto it = bot.mFailedActions.find(action);
+        return {given, it != bot.mFailedActions.end() && it->second >= 2};
+    }
     static std::vector<std::string> DeathGiveUpsAgain(const std::map<s32, std::set<std::string>>& giveUps, std::set<std::string>& retried, s32 key)
     {
         return ::Bot::Bot::DeathGiveUpsAgain(giveUps, retried, key);

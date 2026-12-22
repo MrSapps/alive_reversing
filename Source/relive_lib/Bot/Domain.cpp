@@ -5452,6 +5452,8 @@ struct Domain::Builder final
     std::set<std::pair<s32, s32>> mIdleAoSlogs;
     // Domain::ZSights
     std::vector<ZSight> mZSights;
+    // Domain::ShuttingZones
+    std::vector<s32> mShutZones;
     std::map<s32, std::vector<u32>> mZapLines;
     std::map<u32, FleechLure> mLures;
     std::set<s32> mLetOut;
@@ -7817,6 +7819,8 @@ void Domain::Builder::Start()
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     mZSights = ZSights(nav, world);
+    mShutZones = mSaves && !nav.Input().mIsAe ? ShuttingZones(nav, world) : std::vector<s32>{};
+    const std::vector<s32>& shutZones = mShutZones;
     const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
     mDoorDraws = nav.Input().mIsAe && mSaves ? FindDoorDraws(nav, world) : std::vector<DoorDraw>{};
     const std::vector<DoorDraw>& doorDraws = mDoorDraws;
@@ -7834,6 +7838,7 @@ void Domain::Builder::Start()
                                       // (NavGraph::BatHung): taken as part of a walk about a region, it was never weighed. The
                                       // Stock Yards' way back, path 3: up past the bats to 3687,216 before the portal past the mines.)
                                       (nav.Edges()[edge].mKind == EdgeKind::eHoistUp && nav.BatHung(nav.Edges()[edge].mTo)) ||
+                                      IntoShuttingZone(nav, shutZones, nav.Edges()[edge]) != 0 ||
                                       LiftPastSligs(nav, world, nav.Edges()[edge], nullptr); },
                              // (AO: and the way onto a chase spawner's floor from its side with its Slig dead, its switch off or the
                              // Shrykull's power in hand (GameView::MarkChaseSpawnEntries): nothing in a plan turns that back, and
@@ -8980,6 +8985,11 @@ void Domain::Builder::Crossings()
         // a way that is got off for and back on after has no plan: Scrabania's path 8, off for the Slig taken over from the
         // background and back on to ride by where it slept.)
         std::vector<Goap::Fact> gives{regionFact(e.mTo)};
+        // (AO, saving them: into a zone that shuts a way, its switch set, ShuttingZones)
+        if (const s32 zoneSwitch = IntoShuttingZone(nav, mShutZones, e))
+        {
+            gives.push_back({Key::Switch(zoneSwitch), 1});
+        }
         // (AE, a run that saves Mudokons: off a lift at a stop its mover brings it to, the lift is there, for the walk back
         // onto it (Key::LiftAt). The Mines' path 4: up the lift of 161 from 1920 and off at 462,1500 for the portal at
         // 1812,1500; the way out after is back onto that stop, and as the lift was planned it stayed at 1920: "the way out
@@ -11255,8 +11265,80 @@ bool Domain::Strands(const Goap::State& start, const Goap::Plan& plan, const std
     return true;
 }
 
-bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others)
+static bool InSwitchZone(const NavFeature& f, const NavNode& node)
 {
+    return (f.mAnyScale || f.mHalf == node.mHalf) && node.mX >= f.mX1 && node.mX <= f.mX2 && node.mY - 5 >= f.mY1 && node.mY - 5 <= f.mY2;
+}
+
+std::vector<s32> Domain::ShuttingZones(const NavGraph& nav, const World& world)
+{
+    std::set<s32> shuts;
+    for (const NavEdge& e : nav.Edges())
+    {
+        s32 sw = 0;
+        s32 value = 0;
+        if (nav.Condition(e, &sw, &value) && value == 0 && sw > 1)
+        {
+            shuts.insert(sw);
+        }
+    }
+    std::vector<s32> out;
+    for (s32 i = 0; i < static_cast<s32>(nav.Input().mFeatures.size()); i++)
+    {
+        const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(i)];
+        if (f.mKind == FeatureKind::eSwitchZone && f.mA == 0 && f.mSwitch > 1 && world.Switch(f.mSwitch) == 0 && shuts.count(f.mSwitch) != 0)
+        {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+s32 Domain::IntoShuttingZone(const NavGraph& nav, const std::vector<s32>& zones, const NavEdge& e)
+{
+    for (const s32 i : zones)
+    {
+        const NavFeature& f = nav.Input().mFeatures[static_cast<std::size_t>(i)];
+        if (InSwitchZone(f, nav.Nodes()[e.mTo]) && !InSwitchZone(f, nav.Nodes()[e.mFrom]))
+        {
+            return f.mSwitch;
+        }
+    }
+    return 0;
+}
+
+std::vector<Goap::Fact> Domain::GuessedWay(const Goap::State& start, const Goap::Plan& guessed, const std::vector<Goap::Action>& guessActions, const std::vector<Goap::Action>& actions)
+{
+    Goap::State at = start;
+    std::size_t k = 0;
+    for (; k < guessed.mSteps.size(); k++)
+    {
+        const Goap::Action& g = guessActions[static_cast<std::size_t>(guessed.mSteps[k])];
+        bool here = false;
+        for (const Goap::Action& a : actions)
+        {
+            here = here || (a.mName == g.mName && a.mPre == g.mPre && a.mEffects == g.mEffects);
+        }
+        if (!here)
+        {
+            break;
+        }
+        for (const Goap::Fact& f : g.mEffects)
+        {
+            at.Set(f.mKey, f.mValue);
+        }
+    }
+    if (k == 0 || k == guessed.mSteps.size() || at.Get(Key::kRegion) == start.Get(Key::kRegion))
+    {
+        return {};
+    }
+    return {{Key::kRegion, at.Get(Key::kRegion)}};
+}
+
+bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others,
+                          const std::vector<Goap::Action>* reach)
+{
+    const std::vector<Goap::Action>& by = reach ? *reach : actions;
     if (!plan.mFound || plan.mSteps.empty())
     {
         return false;
@@ -11278,8 +11360,8 @@ bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, cons
         // (and only by a switch it sets: with them as they were there is a way again. A way that is one way only, or a Slig it kills,
         // is the planner's to weigh: the Rupture Farms return's path 16, #1003's plan that the estimate said left #4005 none,
         // and #4005 was rescued after it all the same.)
-        if (!other.empty() && !then.HasAll(other) && !start.HasAll(other) && Goap::Planner::Short(start, other, actions) >= 0 && Goap::Planner::Short(then, other, actions) < 0 &&
-            Goap::Planner::Short(unswitched, other, actions) >= 0 && Goap::Planner::Find(start, other, actions).mFound)
+        if (!other.empty() && !then.HasAll(other) && !start.HasAll(other) && Goap::Planner::Short(start, other, by) >= 0 && Goap::Planner::Short(then, other, by) < 0 &&
+            Goap::Planner::Short(unswitched, other, by) >= 0 && Goap::Planner::Find(start, other, by).mFound)
         {
             return true;
         }
@@ -16684,7 +16766,9 @@ void Domain::Builder::SligBursts()
         }
         const bool abeNear = nav.Input().mCamW > 0 && nav.Input().mCamH > 0 &&
                              std::abs(sx / nav.Input().mCamW - abeCamX) <= 1 && std::abs((sy - 5) / nav.Input().mCamH - abeCamY) <= 1;
-        const auto spares = [&nav, &world, sx, abeNear](const Entity& other)
+        const bool farGuess = world.mFarGuess;
+        bool& farGuessed = d.mFarGuessed;
+        const auto spares = [&nav, &world, sx, abeNear, farGuess, &farGuessed](const Entity& other)
         {
             if (nav.Input().mIsAe || !nav.Input().mSaves || other.mInputs[kSligShootsPossessed] != 0 || other.mInputs[3] <= 0)
             {
@@ -16700,7 +16784,10 @@ void Domain::Builder::SligBursts()
             // (not seen: as the map has it face, for a plan from off its screen; looked at again there. The Rupture Farms
             // return's path 15: the pair of 7597 and 7696 by #13011, under the trap door of 7631, refused as a pair from the
             // floor above, so neither Mudokon under it could be had from the way in, and he never went down there.)
-            return abeNear && !other.mLive && other.CentreX() != sx && (other.mOp == 1) == (other.CentreX() < sx);
+            // (from further off: only when planned as a guess, World::mFarGuess; said so in the domain, for the bot to ask for that)
+            const bool mapSpares = !other.mLive && other.CentreX() != sx && (other.mOp == 1) == (other.CentreX() < sx);
+            farGuessed = farGuessed || (mapSpares && !abeNear);
+            return (abeNear || farGuess) && mapSpares;
         };
         bool alone = true;
         // (one not seen that spares it as the map has it face: a guess, so the take-over costs more than any other way there. The
