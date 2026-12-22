@@ -1012,6 +1012,26 @@ std::unique_ptr<Task> Bot::ZoneTask(const Goap::Action& action, const DomainStep
 
 std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& action)
 {
+    std::unique_ptr<Task> task = MakeStepTask(domain, action);
+    // (AO, saving them: a take-over with floors swapped with the Slig first, Domain::SwapSpotOf)
+    const DomainStep& step = domain.mSteps[action.mTag];
+    if (task && step.mKind == StepKind::eBurstSlig && step.mSwap != 0)
+    {
+        // (its way to the run's start past Sligs whose beats go from screen to screen, as the take-over's own way to its
+        // cell, below: BeatWayTask)
+        const s32 start = SwapFloorsTask::StartOf(mKnow->mNav, step.mSwap - 1);
+        std::unique_ptr<Task> way;
+        if (!mIsAe && BeatWayTask::Wanted(*this, start))
+        {
+            way = std::make_unique<BeatWayTask>(action.mName, start);
+        }
+        return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwapFloorsTask>(step.mEntity, step.mSwap - 1, std::move(way)), std::move(task));
+    }
+    return task;
+}
+
+std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action& action)
+{
     const DomainStep& step = domain.mSteps[action.mTag];
     switch (step.mKind)
     {
@@ -3152,6 +3172,7 @@ bool Bot::Replan(BaseMap& map)
             Log(goal.first + ": no plan from here; by its guess, as the map has the Sligs there face, first to region " + std::to_string(guessedWay->second[0].mValue - 1) +
                 (plan.mFound ? " (" + std::to_string(plan.mSteps.size()) + " steps)" : ": no way"));
         }
+        bool leftNoPlan = false;
         if (!mIsAe && SavesMudokons() && plan.mFound)
         {
             std::string why;
@@ -3159,6 +3180,7 @@ bool Bot::Replan(BaseMap& map)
             if (!why.empty())
             {
                 Log(goal.first + ": " + why);
+                leftNoPlan = true;
             }
         }
         // (AE, saving them, the Brewery's path 20, Zulag 13: a Mudokon's rescue that 5,000 states don't find is looked for
@@ -3311,11 +3333,46 @@ bool Bot::Replan(BaseMap& map)
                 otherGuessed.push_back(g);
             }
         }
-        const bool strandsSaves = !otherSaves.empty() && (Domain::StrandsSaves(domain.mStart, plan, actions, otherSaves) ||
-                                                          (!otherGuessed.empty() && Domain::StrandsSaves(domain.mStart, plan, actions, otherGuessed, &guessActions)));
+        bool strandsSaves = !otherSaves.empty() && (Domain::StrandsSaves(domain.mStart, plan, actions, otherSaves) ||
+                                                    (!otherGuessed.empty() && Domain::StrandsSaves(domain.mStart, plan, actions, otherGuessed, &guessActions)));
         if (strandsSaves)
         {
             Log(goal.first + ": its plan leaves another save with no way to it: after the others");
+        }
+        // (and a plan of its own after which the way a guessed save starts by, there now, is gone: the guess has no plan to
+        // lose, only that way. The Rupture Farms return's path 15, #12009 and #12010 rescued and Slig#3009 dead: #1003's plan
+        // west sets the switch that shuts door 9001 behind him, the guess for #13011 and #14006 in the east was "first to
+        // region 21", and both were left: 42 of 44.)
+        if (!strandsSaves && !byGuess && !otherSaves.empty())
+        {
+            const Goap::State then = Goap::Planner::Apply(domain.mStart, plan, actions);
+            for (const std::pair<const u32, std::vector<Goap::Fact>>& way : guessedWays)
+            {
+                if (way.first != goal.second[0].mKey && !way.second.empty() && !then.HasAll(way.second) && Goap::Planner::Short(then, way.second, actions) < 0 &&
+                    Goap::Planner::Short(domain.mStart, way.second, actions) >= 0)
+                {
+                    strandsSaves = true;
+                    Log(goal.first + ": its plan leaves a guessed save's way with no way to it: after the others");
+                    break;
+                }
+            }
+        }
+        // (and one that kills a Slig and after which another save's plan from here is gone all the same, by a search and not
+        // the estimate, whatever took it: the Slig-sparing plan could not spare it. The Rupture Farms return's path 15, seed 1
+        // with Slig#3009 out and seen: #1003's plan west has to take Slig#3009 over to get by it and shuts door 9001 behind
+        // him; #18022 and #18023, which had a plan, "can't be had from here" from then on, 80 of 82.)
+        if (!strandsSaves && leftNoPlan && !byGuess && !otherSaves.empty())
+        {
+            const Goap::State then = Goap::Planner::Apply(domain.mStart, plan, actions);
+            for (const std::vector<Goap::Fact>& other : otherSaves)
+            {
+                if (!other.empty() && !then.HasAll(other) && Goap::Planner::Find(domain.mStart, other, actions).mFound && !Goap::Planner::Find(then, other, actions).mFound)
+                {
+                    strandsSaves = true;
+                    Log(goal.first + ": its plan kills a Slig and leaves another save no plan: after the others");
+                    break;
+                }
+            }
         }
         // (AO, saving them: and below that, a plan that goes one way only away from a save that is one step from here now, after the
         // plans that don't: that save first. The Rupture Farms return's path 15: past the way in, #4004 and #4005 free to be led to
@@ -9971,6 +10028,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
             mWorld.mRingPaths.insert(next->mPath);
         }
     }
+    mWorld.mLevelWants = mLevel.AllWants();
     // (AO, saving them, with no grenade: the paths this one leads into from which a boom machine is had, for Domain's grenade
     // fetches. Not on an errand already, nor with one given up from here with nothing changed: RingErrandSpent.)
     mWorld.mGrenadePaths.clear();
@@ -13870,6 +13928,19 @@ std::unique_ptr<Task> Bot::MakeFlee()
                 continue;
             }
             if (node < 0 || hidden || slig.mAsleep || slig.mPossessed || slig.mHalf != mAbe.mHalfScale || (std::abs(slig.mY - mAbe.mY) > (mAbe.mHalfScale ? 25 : 45) && !coming) || std::abs(slig.mX - mAbe.mX) >= near || nav.CameraOf(slig.mX, slig.mY - 5) != cam)
+            {
+                continue;
+            }
+            // (AO, saving them: nor one across a gap, farther off than one of his own floor is run from, while he is on his way
+            // to swap floors with a Slig, SwapFloorsTask: that way goes down off its level a few cells on, and run from, the
+            // way there waits on this one dead for the rest of the visit, Domain's crossings onto the floor of a Slig he has
+            // run from. The Rupture Farms return's path 15, the Slig of 4354,212 across the gap from 4661,213 on the way down
+            // to Slig#11006's ledge: gone on past it for the grenade (a task this is not for), 16 times of 16, it never shot.)
+            // (nor the Slig he swaps floors with: it is to come after him, off its ledge. Come down onto the ledge beside it at
+            // 4636,693, he was sent back up to 315 by this, and the way was shut for the visit.)
+            const SequenceTask* sequence = dynamic_cast<const SequenceTask*>(mTask.get());
+            const SwapFloorsTask* swapping = sequence ? dynamic_cast<const SwapFloorsTask*>(sequence->First()) : nullptr;
+            if (!mIsAe && swapping && ((across && std::abs(slig.mX - mAbe.mX) >= near / 2) || (slig.mId != 0 && slig.mId == swapping->Slig())))
             {
                 continue;
             }

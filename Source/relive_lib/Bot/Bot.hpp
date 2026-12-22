@@ -1589,6 +1589,8 @@ private:
     // The next task by the profile's goals. False with mState set when there's nothing more to do or no way to.
     bool Replan(BaseMap& map);
     std::unique_ptr<Task> MakeTask(const Domain& domain, const Goap::Action& action);
+    // (the task of the action's step itself: MakeTask puts what goes before it in front)
+    std::unique_ptr<Task> MakeStepTask(const Domain& domain, const Goap::Action& action);
     // (a zone's step, eZone: its switch set by walking into it, and the Slig it lets out taken over)
     std::unique_ptr<Task> ZoneTask(const Goap::Action& action, const DomainStep& step);
 

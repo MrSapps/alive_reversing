@@ -2871,6 +2871,8 @@ TEST(BotAoSaves, ASligTakenOverForOneLeverPullsTheOneOnlyItGetsToAsWell)
     g.Build(in);
     relive::Path_TLV none;
     World world;
+    // (doors of the level want both switches: Domain::SwitchIsRead)
+    world.mLevelWants = {85, 46};
     world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 288, 275, 312, 315));
     world.mTlvs.push_back(&none);
     Entity a = MakeEntity(EntityKind::eLever, 2, 415, 285, 490, 315);
@@ -2972,6 +2974,8 @@ TEST(BotAoSaves, AKennelIsSetGoingByASligTakenOverOnlyWhereItsWayToTheLeverGoesO
     g.Build(in);
     relive::Path_TLV none;
     World world;
+    // (doors of the level want both switches: Domain::SwitchIsRead)
+    world.mLevelWants = {85, 46};
     world.mSlogSpawners.push_back(std::array<s32, 4>{250, 213, 81, 18});
     world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 438, 173, 462, 213));
     world.mTlvs.push_back(&none);
@@ -8704,4 +8708,509 @@ TEST(BotFlee, TheRunningJumpOffASlogsFloorIsTakenFromTheRunACellShortOfItsTakeOf
     // (and only out of a run)
     EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eWalk, 25));
     EXPECT_FALSE(SlogFleeTask::JumpsFromRun(Move::eIdle, 25));
+}
+
+// AO save_all: a way down onto another screen in front of a Slig the map has face the landing is planned only with that Slig
+// dead: its screen is not loaded while he stands at the take-off, so the map's facing is all there is to see, and the wait
+// for it to turn (GoToTask) never ends. And the way with it dead is an action of its own name, which a failure of the plain
+// way does not rule out. The Rupture Farms return's path 15: "Cross fall 4536,795->4611,1172" in front of Slig#12004,
+// planned plain, refused where it was planned, and given up with its dead-first twin.
+TEST(BotPlan, AWayDownInFrontOfASligOnTheScreenBelowIsOnlyWithItDead)
+{
+    std::string all;
+    const auto ways = [&all](s32 topY, s32 ledgeY, bool facesLanding, std::vector<std::string>& plain, std::vector<std::string>& dead)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(240, topY, 500, topY, 0));
+        in.mLines.push_back(Line(240, ledgeY, 900, ledgeY, 0));
+        in.mFeatures.push_back(Feature(FeatureKind::eSoftLanding, 0, ledgeY - 30, 2000, ledgeY + 20));
+        in.mFeatures.back().mAnyScale = true;
+        NavGraph g;
+        g.Build(in);
+        World world;
+        Entity slig = MakeEntity(EntityKind::eSlig, 7000, 687, ledgeY - 40, 712, ledgeY);
+        slig.mOp = facesLanding ? 1 : 0;
+        world.mEntities.push_back(slig);
+        const s32 abe = g.NodeAt(300, topY, false);
+        EXPECT_GE(abe, 0);
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        plain.clear();
+        dead.clear();
+        all = std::to_string(g.Nodes().size()) + " nodes, " + std::to_string(g.Edges().size()) + " edges, abe " + std::to_string(abe) + ": ";
+        for (const Goap::Action& a : d.mActions)
+        {
+            all += a.mName + "; ";
+            if (a.mName.find("Cross fall ") != 0 && a.mName.find("Cross hoist_down ") != 0 && a.mName.find("Cross hop ") != 0)
+            {
+                continue;
+            }
+            const bool needsDead = std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(7000), 2}) != a.mPre.end();
+            (needsDead ? dead : plain).push_back(a.mName);
+        }
+    };
+    std::vector<std::string> plain;
+    std::vector<std::string> dead;
+    // (the ledge on the screen below, the Slig facing the landing: only with it dead)
+    ways(400, 800, true, plain, dead);
+    EXPECT_TRUE(plain.empty()) << all;
+    EXPECT_FALSE(dead.empty()) << all;
+    // (with its back to the landing: no Slig to mind)
+    ways(400, 800, false, plain, dead);
+    EXPECT_FALSE(plain.empty()) << all;
+    EXPECT_TRUE(dead.empty());
+    // (on the take-off's own screen it is seen from up there, and the wait for it to turn is a way: both, as before, and under
+    // two names: the plain way given up does not take the way with it dead along)
+    ways(100, 250, true, plain, dead);
+    EXPECT_FALSE(plain.empty()) << all;
+    ASSERT_FALSE(dead.empty()) << all;
+    for (const std::string& name : dead)
+    {
+        EXPECT_EQ(std::find(plain.begin(), plain.end(), name), plain.end()) << name;
+    }
+}
+
+// AO: a running jump at a hoist over a gap past his floor's end takes off from a cell from which the jump is in the hoist's
+// box while it still rises or flies level: two or three cells short of it, not three and a half with floor still under the
+// flight. The Rupture Farms return's path 15: "GoTo 4611,694" from 4386,795 took the jump
+// at hoist 11000 from 4486, four cells short of it, went through the hoist's box at its bottom, falling, and caught the
+// floor's rim beyond; from 4511 and from 4536 it catches the ledge (measured).
+TEST(BotNav, AoARunJumpAtAHoistFromAStandTakesOffAtItsTakeOffCell)
+{
+    NavInput in = AoInput();
+    in.mLines.push_back(Line(4124, 795, 4550, 795, 0));
+    in.mLines.push_back(Line(4600, 795, 4898, 795, 0));
+    in.mLines.push_back(Line(4574, 694, 4848, 694, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 4574, 698, 4598, 795);
+    hoist.mDir = 1;
+    in.mFeatures.push_back(hoist);
+    NavGraph g;
+    g.Build(in);
+    const s32 top = g.NodeAt(4586, 694, false);
+    ASSERT_GE(top, 0);
+    s32 jumps = 0;
+    for (const NavEdge& e : g.Edges())
+    {
+        const NavNode& from = g.Nodes()[e.mFrom];
+        if (e.mKind != EdgeKind::eRunJump || e.mTo != top || from.mY != 795 || from.mX > 4550)
+        {
+            continue;
+        }
+        jumps++;
+        // (two or three cells short of the hoist)
+        EXPECT_TRUE(e.mX == 4511 || e.mX == 4536) << "from " << from.mX << " takes off at " << e.mX << " cost " << e.mCost;
+        // (and never behind where the edge starts: from the take-off cell itself GoToTask steps a cell back for the run)
+        EXPECT_GE(e.mX, from.mX) << "from " << from.mX << " takes off at " << e.mX << " cost " << e.mCost;
+    }
+    EXPECT_GT(jumps, 0);
+}
+
+// AO save_all: a Slig that comes after him, on a ledge it walks off the end of onto a floor it can't come back up from, is
+// not taken over from a floor it comes down on (the chant brings it down onto it long before it takes), but from the end of
+// its ledge, floors swapped with it first: one action, the swap and the take-over. The Rupture Farms return's path 15: "Take
+// over Slig#11006 from 4386,795", dead 66 frames into the chant each time.
+TEST(BotSligs, AChasersTakeOverIsNotFromAFloorItDropsTo)
+{
+    struct Seen final
+    {
+        s32 mFromBelow = 0;
+        s32 mFromLedge = 0;
+        s32 mSwapFirst = 0;
+        bool mDead = false;
+        std::string mAll;
+    };
+    const auto build = [](bool chases, bool down)
+    {
+        const NavInput in = SwapLedge();
+        NavGraph g;
+        g.Build(in);
+        World world;
+        world.mEntities.push_back(SwapLedgeSlig(chases));
+        if (down)
+        {
+            world.mEntities.back().mLive = true;
+            world.mEntities.back().mLiveX = 4511;
+            world.mEntities.back().mLiveY = 795;
+            world.mSligs.push_back(SwapSligAt(4511, 795));
+        }
+        const s32 abe = g.NodeAt(down ? 4586 : 4386, down ? 694 : 795, false);
+        EXPECT_GE(abe, 0);
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        Seen seen;
+        seen.mDead = d.mStart.Get(Key::Mud(11006)) == 2;
+        for (const Goap::Action& a : d.mActions)
+        {
+            seen.mAll += a.mName + "; ";
+            const DomainStep& step = d.mSteps[static_cast<std::size_t>(a.mTag)];
+            if (step.mKind != StepKind::eBurstSlig || step.mEntity != 11006)
+            {
+                continue;
+            }
+            const NavNode& at = g.Nodes()[static_cast<std::size_t>(step.mEdge)];
+            if (at.mY == 795)
+            {
+                seen.mFromBelow++;
+                EXPECT_EQ(step.mSwap, 0) << a.mName;
+            }
+            else if (at.mY == 694)
+            {
+                seen.mFromLedge++;
+                EXPECT_EQ(at.mX, 4586) << a.mName;
+                seen.mSwapFirst += step.mSwap != 0 ? 1 : 0;
+                // (the swap's jump is one at the hoist under that cell)
+                if (step.mSwap != 0)
+                {
+                    const NavEdge& jump = g.Edges()[static_cast<std::size_t>(step.mSwap - 1)];
+                    EXPECT_EQ(jump.mKind, EdgeKind::eRunJump);
+                    EXPECT_EQ(jump.mTo, step.mEdge);
+                }
+            }
+        }
+        return seen;
+    };
+    // (it comes after him: only from its ledge's end, floors swapped first)
+    const Seen chaser = build(true, false);
+    EXPECT_EQ(chaser.mFromBelow, 0) << chaser.mAll;
+    EXPECT_GT(chaser.mFromLedge, 0) << chaser.mAll;
+    EXPECT_EQ(chaser.mFromLedge, chaser.mSwapFirst);
+    // (one that doesn't: from below, as ever, and nothing to swap)
+    const Seen stays = build(false, false);
+    EXPECT_GT(stays.mFromBelow, 0);
+    EXPECT_EQ(stays.mFromLedge, 0);
+    // (seen down on the floor under its ledge: alive, not one let down a trap door, and taken over from the ledge)
+    const Seen swapped = build(true, true);
+    EXPECT_FALSE(swapped.mDead);
+    EXPECT_EQ(swapped.mFromBelow, 0) << swapped.mAll;
+    EXPECT_GT(swapped.mFromLedge, 0) << swapped.mAll;
+}
+
+// ... where floors are swapped: the last cell of its ledge, the floor it comes down on two cells out from it, and a running
+// jump that catches the hoist under that end with a run before its take-off
+TEST(BotSligs, TheSwapSpotOfAChaserOnALedgeIsItsEndOverAHoist)
+{
+    const NavInput in = SwapLedge();
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(SwapLedgeSlig(true));
+    Domain::SwapSpot spot;
+    ASSERT_TRUE(Domain::SwapSpotOf(g, world, world.mEntities[0], spot));
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(spot.mTop)].mX, 4586);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(spot.mTop)].mY, 694);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(spot.mLand)].mX, 4536);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(spot.mLand)].mY, 795);
+    const NavEdge& jump = g.Edges()[static_cast<std::size_t>(spot.mEdge)];
+    EXPECT_EQ(jump.mKind, EdgeKind::eRunJump);
+    EXPECT_FALSE(jump.mLeft);
+    EXPECT_TRUE(jump.mX == 4511 || jump.mX == 4536) << jump.mX;
+    EXPECT_GE(jump.mX - g.Nodes()[static_cast<std::size_t>(jump.mFrom)].mX, 25);
+    // (both floors it can come down on: under either end, cells there or not)
+    EXPECT_EQ(spot.mDrops.size(), 2u);
+    // (and what is done from either waits on it: it comes down there after him; not from its ledge, nor once it is seen down)
+    EXPECT_EQ(Domain::ChasersOver(g, world, g.NodeAt(4511, 795, false)), std::vector<u32>{11006});
+    EXPECT_EQ(Domain::ChasersOver(g, world, g.NodeAt(4636, 795, false)), std::vector<u32>{11006});
+    EXPECT_TRUE(Domain::ChasersOver(g, world, g.NodeAt(4636, 694, false)).empty());
+    world.mSligs.push_back(SwapSligAt(4511, 795));
+    EXPECT_TRUE(Domain::ChasersOver(g, world, g.NodeAt(4511, 795, false)).empty());
+    world.mSligs.clear();
+    // (asleep, or with a beat to walk, or not one that comes after him: none)
+    world.mEntities[0].mState = 1;
+    EXPECT_FALSE(Domain::SwapSpotOf(g, world, world.mEntities[0], spot));
+    world.mEntities[0].mState = 0;
+    world.mEntities[0].mBeatMin = 4600;
+    world.mEntities[0].mBeatMax = 4800;
+    EXPECT_FALSE(Domain::SwapSpotOf(g, world, world.mEntities[0], spot));
+    // (no hoist under the ledge's end to hang from: none)
+    world.mEntities[0].mBeatMin = 0;
+    world.mEntities[0].mBeatMax = 0;
+    NavInput bare = SwapLedge();
+    bare.mFeatures.clear();
+    NavGraph noHoist;
+    noHoist.Build(bare);
+    EXPECT_FALSE(Domain::SwapSpotOf(noHoist, world, world.mEntities[0], spot));
+}
+
+// The swap itself: hung under the ledge's end he stays hung while the Slig is seen up on its ledge, is up the moment it is
+// seen lower than the ledge, and is done stood on the ledge with it down; up there with it still on the ledge is a failure
+TEST(BotSligs, HungUnderAChasersLedgeHeComesUpOnceItHasWalkedOffIt)
+{
+    const NavInput in = SwapLedge();
+    const auto task = [&in](::Bot::Bot& bot, s32& edge)
+    {
+        BotTestAccess::Set(bot, in, true, 4586, 694);
+        World& world = BotTestAccess::TheWorld(bot);
+        world.mEntities.push_back(SwapLedgeSlig(true));
+        world.mSligs.push_back(SwapSligAt(4661, 694));
+        Domain::SwapSpot spot;
+        EXPECT_TRUE(Domain::SwapSpotOf(bot.Nav(), world, world.mEntities[0], spot));
+        edge = spot.mEdge;
+    };
+    {
+        ::Bot::Bot bot;
+        s32 edge = -1;
+        task(bot, edge);
+        World& world = BotTestAccess::TheWorld(bot);
+        SwapFloorsTask swap(11006, edge);
+        // (hung, the Slig up on its ledge: kept hung, nothing pressed, for as long as it is there)
+        BotTestAccess::Hang(bot, true);
+        for (s32 k = 0; k < 300; k++)
+        {
+            const TaskStep step = swap.Next(bot, "");
+            ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim);
+            ASSERT_EQ(step.mPrim.mKind, Prim::Kind::eWait);
+            ASSERT_EQ(step.mPrim.mBits, 0u);
+        }
+        // (walked along it towards the end: still hung)
+        world.mSligs[0].mX = 4600;
+        EXPECT_EQ(swap.Next(bot, "").mPrim.mKind, Prim::Kind::eWait);
+        // (off the end and falling: up at once)
+        world.mSligs[0].mX = 4560;
+        world.mSligs[0].mY = 730;
+        const TaskStep up = swap.Next(bot, "");
+        ASSERT_EQ(up.mKind, TaskStep::Kind::ePrim);
+        EXPECT_EQ(up.mPrim.mKind, Prim::Kind::ePress);
+        EXPECT_EQ(up.mPrim.mBits, static_cast<u32>(Btn::eUp));
+        // (stood on the ledge, the Slig down: done)
+        world.mSligs[0].mX = 4511;
+        world.mSligs[0].mY = 795;
+        BotTestAccess::Put(bot, 4586, 694);
+        BotTestAccess::Hang(bot, false);
+        EXPECT_EQ(swap.Next(bot, "").mKind, TaskStep::Kind::eDone);
+    }
+    {
+        // (up on the ledge after the hang with the Slig still on it: failed)
+        ::Bot::Bot bot;
+        s32 edge = -1;
+        task(bot, edge);
+        SwapFloorsTask swap(11006, edge);
+        BotTestAccess::Hang(bot, true);
+        EXPECT_EQ(swap.Next(bot, "").mKind, TaskStep::Kind::ePrim);
+        BotTestAccess::Put(bot, 4586, 694);
+        BotTestAccess::Hang(bot, false);
+        EXPECT_EQ(swap.Next(bot, "").mKind, TaskStep::Kind::eFailed);
+    }
+    {
+        // (the Slig down already: nothing to swap, and the take-over goes on to the ledge its own way)
+        ::Bot::Bot bot;
+        s32 edge = -1;
+        task(bot, edge);
+        World& world = BotTestAccess::TheWorld(bot);
+        world.mSligs[0].mX = 4511;
+        world.mSligs[0].mY = 795;
+        SwapFloorsTask swap(11006, edge);
+        BotTestAccess::Put(bot, 4386, 795);
+        EXPECT_EQ(swap.Next(bot, "").mKind, TaskStep::Kind::eDone);
+    }
+    {
+        // (hung from a hoist somewhere else on the way: that is no hang under the ledge, and he goes on)
+        ::Bot::Bot bot;
+        s32 edge = -1;
+        task(bot, edge);
+        SwapFloorsTask swap(11006, edge);
+        BotTestAccess::Put(bot, 4200, 795);
+        BotTestAccess::Hang(bot, true);
+        const TaskStep step = swap.Next(bot, "");
+        EXPECT_FALSE(step.mKind == TaskStep::Kind::ePrim && step.mPrim.mKind == Prim::Kind::eWait && step.mPrim.mFrames == 1 && step.mPrim.mBits == 0) << "waits hung at the wrong place";
+    }
+    {
+        // (stood at the run's start facing the hoist: the running jump from the take-off of the swap's edge)
+        ::Bot::Bot bot;
+        s32 edge = -1;
+        task(bot, edge);
+        const NavEdge& jump = bot.Nav().Edges()[static_cast<std::size_t>(edge)];
+        SwapFloorsTask swap(11006, edge);
+        BotTestAccess::Put(bot, jump.mX - 75, 795);
+        BotTestAccess::FaceLeft(bot, false);
+        const TaskStep step = swap.Next(bot, "");
+        ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim);
+        EXPECT_EQ(step.mPrim.mKind, Prim::Kind::eRunJump);
+        EXPECT_EQ(step.mPrim.mX, jump.mX);
+        EXPECT_FALSE(step.mPrim.mFaceLeft);
+    }
+}
+
+// The plan for that Slig dead: the take-over from its ledge's end with the swap in it, and the task that does it begins with
+// the swap
+TEST(BotPlan, TheSwapComesBeforeTheTakeOver)
+{
+    const NavInput in = SwapLedge();
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 4386, 795);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mEntities.push_back(SwapLedgeSlig(true));
+    world.mSligs.push_back(SwapSligAt(4661, 694));
+    const NavGraph& g = bot.Nav();
+    const s32 abe = g.NodeAt(4386, 795, false);
+    ASSERT_GE(abe, 0);
+    const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+    const Goap::Plan plan = Goap::Planner::Find(d.mStart, {{Key::Mud(11006), 2}}, d.mActions);
+    ASSERT_TRUE(plan.mFound) << plan.mMiss;
+    ASSERT_EQ(plan.mSteps.size(), 1u);
+    const Goap::Action& action = d.mActions[static_cast<std::size_t>(plan.mSteps[0])];
+    const DomainStep& take = d.mSteps[static_cast<std::size_t>(action.mTag)];
+    EXPECT_EQ(take.mKind, StepKind::eBurstSlig);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(take.mEdge)].mX, 4586);
+    EXPECT_EQ(g.Nodes()[static_cast<std::size_t>(take.mEdge)].mY, 694);
+    ASSERT_NE(take.mSwap, 0);
+    // (its task: first to the run's start for the jump at the hoist, not to the ledge to chant)
+    std::unique_ptr<Task> task = BotTestAccess::Make(bot, d, action);
+    ASSERT_TRUE(task);
+    const NavEdge& jump = g.Edges()[static_cast<std::size_t>(take.mSwap - 1)];
+    BotTestAccess::Put(bot, jump.mX - 75, 795);
+    BotTestAccess::FaceLeft(bot, false);
+    const TaskStep step = task->Next(bot, "");
+    ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim);
+    EXPECT_EQ(step.mPrim.mKind, Prim::Kind::eRunJump);
+    EXPECT_EQ(step.mPrim.mX, jump.mX);
+}
+
+// AO save_all: a Slig taken over is walked to a lever whose switch nothing known reads (no feature of the path, no entity,
+// no door of the level) only as a last resort, at twice the cost. The Rupture Farms return's path 15, Lever#12011 of switch 61: "Take over Slig#11006 ... and pull
+// Lever#12011 sw61 with it, then shoot Slig#12013" (890) outbid every take-over that shoots at once (900).
+TEST(BotSligs, NoLeverPulledThatNothingReads)
+{
+    enum class Reader
+    {
+        eNone,
+        eFeature,
+        eEntity,
+        eLevelDoor,
+    };
+    const auto pulls = [](Reader reader)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mSligsPullLevers = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(240, 315, 615, 315, 0));
+        in.mLines.push_back(Line(240, 200, 340, 200, 0));
+        if (reader == Reader::eFeature)
+        {
+            NavFeature door = Feature(FeatureKind::eTrapDoor, 800, 315, 850, 320);
+            door.mSwitch = 61;
+            in.mFeatures.push_back(door);
+        }
+        NavGraph g;
+        g.Build(in);
+        relive::Path_TLV none;
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 288, 275, 312, 315));
+        world.mTlvs.push_back(&none);
+        Entity lever = MakeEntity(EntityKind::eLever, 2, 415, 285, 490, 315);
+        lever.mSwitch = 61;
+        world.mEntities.push_back(lever);
+        world.mTlvs.push_back(&none);
+        if (reader == Reader::eEntity)
+        {
+            Entity drill = MakeEntity(EntityKind::eDrill, 3, 900, 100, 950, 200);
+            drill.mSwitch = 61;
+            world.mEntities.push_back(drill);
+            world.mTlvs.push_back(&none);
+        }
+        if (reader == Reader::eLevelDoor)
+        {
+            world.mLevelWants.insert(61);
+        }
+        EXPECT_EQ(Domain::SwitchIsRead(g, world, 61), reader != Reader::eNone);
+        const s32 abe = g.NodeAt(290, 200, false);
+        EXPECT_GE(abe, 0);
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        s32 with = 0;
+        s32 plain = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            const DomainStep& step = d.mSteps[static_cast<std::size_t>(a.mTag)];
+            if (step.mKind == StepKind::eBurstSlig && step.mEntity == 1)
+            {
+                with = step.mOther != 0 ? std::max(with, a.mCost) : with;
+                plain = step.mOther == 0 ? std::max(plain, a.mCost) : plain;
+            }
+        }
+        EXPECT_GT(plain, 0);
+        EXPECT_GT(with, 0);
+        return with;
+    };
+    // (unread: twice what it costs read)
+    const s32 read = pulls(Reader::eFeature);
+    EXPECT_EQ(pulls(Reader::eNone), 2 * read);
+    EXPECT_EQ(pulls(Reader::eEntity), read);
+    EXPECT_EQ(pulls(Reader::eLevelDoor), read);
+}
+
+// AO save_all: a way that starts on the floor a spawner's Slig stands awake on, out after him, or on one level with it on its
+// screen with nothing between, waits on it dead: there is no getting by it there, and it shoots across. The Rupture Farms
+// return's path 15, the walk west from 4336,213 over the platform of Slig#3009.
+TEST(BotSligs, AWayFromTheFloorOfASpawnersSligOutAfterHimWaitsOnItDead)
+{
+    enum class Kind
+    {
+        eSpawnedAwake,
+        eSpawnedAsleep,
+        eNotSeen,
+        ePlaced,
+    };
+    const auto guarded = [](Kind kind)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        // (a floor, and a ledge over it he falls off the end of onto it: the way)
+        in.mLines.push_back(Line(1264, 315, 1440, 315, 0));
+        in.mLines.push_back(Line(1264, 200, 1364, 200, 0));
+        NavGraph g;
+        g.Build(in);
+        relive::Path_TLV none;
+        World world;
+        Entity slig = MakeEntity(EntityKind::eSlig, 2, 1302, 160, 1326, 200);
+        if (kind != Kind::ePlaced)
+        {
+            slig.mSwitch = 60;
+            slig.mInputs[0] = 1;
+            world.mSwitches[60] = 1;
+        }
+        else
+        {
+            slig.mInputs[1] = 1;
+        }
+        world.mEntities.push_back(slig);
+        world.mTlvs.push_back(&none);
+        if (kind != Kind::eNotSeen)
+        {
+            SligAt at;
+            at.mId = 2;
+            at.mX = 1314;
+            at.mY = 200;
+            at.mAsleep = kind == Kind::eSpawnedAsleep;
+            world.mSligs.push_back(at);
+        }
+        const s32 abe = g.NodeAt(1414, 315, false);
+        EXPECT_GE(abe, 0) << g.Text();
+        const Domain d = Domain::Build(g, world, abe, nullptr, false, true);
+        s32 falls = 0;
+        s32 wait = 0;
+        for (const Goap::Action& a : d.mActions)
+        {
+            const DomainStep& step = d.mSteps[static_cast<std::size_t>(a.mTag)];
+            if (step.mKind == StepKind::eCross && g.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eFall && g.Nodes()[static_cast<std::size_t>(g.Edges()[static_cast<std::size_t>(step.mEdge)].mFrom)].mY == 200)
+            {
+                falls++;
+                // (or unseen, the crossing guards' other way)
+                wait += Wants(a, Key::Mud(2), 2) || Wants(a, Key::kInvisNow, 1) ? 1 : 0;
+            }
+        }
+        EXPECT_GT(falls, 0) << d.Text();
+        return falls > 0 && wait == falls;
+    };
+    EXPECT_TRUE(guarded(Kind::eSpawnedAwake));
+    // (asleep, not seen, or one the map put there: as before)
+    EXPECT_FALSE(guarded(Kind::eSpawnedAsleep));
+    EXPECT_FALSE(guarded(Kind::eNotSeen));
+    EXPECT_FALSE(guarded(Kind::ePlaced));
 }

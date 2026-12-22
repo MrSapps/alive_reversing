@@ -796,6 +796,9 @@ struct World final
     // that machine is (1: in that path), filled by Bot while he has no grenade (LevelGraph::GrenadeHops): grenades fetched
     // from there and brought back (Domain's eGrenadeFetch)
     std::map<s32, s32> mGrenadePaths;
+    // The switches the shut doors of the level's paths want on, this path's and the others', filled by Bot
+    // (LevelGraph::AllWants): a lever of this path may be for one of them (Domain::SwitchIsRead)
+    std::set<s32> mLevelWants;
     // AO: and for each, the cameras of this path he comes back in on (LevelGraph::GrenadeBackCameras; none: not known)
     std::map<s32, std::set<s32>> mGrenadeBackCameras;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives

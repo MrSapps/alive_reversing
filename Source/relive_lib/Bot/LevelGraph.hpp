@@ -93,6 +93,8 @@ public:
     // The paths `from` leads straight into through which such a switch can be got at, without going through the
     // path whose door wants it. open: whether a switch is still to be set in a path (off, and not given up there)
     std::set<s32> ErrandExits(s32 from, const std::function<bool(s32 path, s32 sw)>& open) const;
+    // Every switch a shut door of any of the level's paths wants on, whichever way it leads
+    std::set<s32> AllWants() const;
     // The switches of `path` that Wanted is about for some other path
     std::vector<s32> Errands(s32 path) const;
     // Whether `path` has a shut door into `dest` (of this level) and every switch it wants is on

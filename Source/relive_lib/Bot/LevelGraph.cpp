@@ -431,6 +431,19 @@ const PathSummary* LevelGraph::Summary(s32 path) const
     return nullptr;
 }
 
+std::set<s32> LevelGraph::AllWants() const
+{
+    std::set<s32> out;
+    for (const PathSummary& p : mPaths)
+    {
+        for (const PathSummary::Want& want : p.mWants)
+        {
+            out.insert(want.mSwitch);
+        }
+    }
+    return out;
+}
+
 std::set<s32> LevelGraph::Wanters(s32 sw) const
 {
     std::set<s32> out;

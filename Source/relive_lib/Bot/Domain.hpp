@@ -172,6 +172,9 @@ struct DomainStep final
     s32 mRunFrom = 0;
     // (AE, eBurstSlig: the mine + 1 the Slig is walked onto, which blows it up with it: SligBursts' take-over onto a mine)
     u32 mOnto = 0;
+    // (AO, saving them, eBurstSlig: floors swapped with the Slig first, Domain::SwapSpotOf: the running jump + 1 (a nav edge)
+    // that catches the hoist under the end of its ledge, hung from until it has walked off that end; mEdge is that end's cell)
+    s32 mSwap = 0;
     // eSligLock: the Sligs the Slig kills after the lock, before it is burst
     std::vector<u32> mKill;
     // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
@@ -626,6 +629,9 @@ struct Domain final
     // overEdge (AO): a walk over a screen's edge onto a screen where such a Slig faces where he comes in from its height,
     // no wall between, counts too (the Slig of that screen not seen from the one before)
     static bool LandsBySlig(const NavGraph& nav, const World& world, const NavEdge& e, std::vector<u32>* sligs = nullptr, bool overEdge = false);
+    // AO: the way down e lands on another screen than it leaves, in front of the Slig slig, which the map puts on that screen
+    // awake and facing the landing: from the take-off it is never seen to turn (its screen is not loaded there)
+    static bool FacesLandingBelowAsPlaced(const NavGraph& nav, const World& world, const NavEdge& e, u32 slig);
     // AO, saving them: the zones that set a switch as he walks into them (an invisible switch, set true, mA 0) while it is off, where that
     // switch shuts a way of the map (an edge whose condition needs it off: a door that starts open). Their feature indices. The Rupture
     // Farms return's path 15: zone 2002 (switch 155) on the only walk from door 9001 to the hoist of 2000, which shuts that door.
@@ -981,6 +987,26 @@ struct Domain final
     // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
     static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);
     static bool SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e);
+    // AO: where floors are swapped with a Slig that comes after him and walks no set beat (the guide's "switched places"): the
+    // last cell of its ledge at an end it walks off (mTop), the cell of the floor below it comes down on there, on that screen,
+    // with no way of its own back up (mLand), and the running jump that catches a hoist under that end, from which he hangs
+    // unseen by it (mEdge, a nav edge). Hung there until it is down, then up: it is taken over from mTop.
+    struct SwapSpot final
+    {
+        s32 mTop = -1;
+        s32 mLand = -1;
+        s32 mEdge = -1;
+        // The floors (their lines) it comes down on off either end of its ledge
+        std::vector<s32> mDrops;
+    };
+    static bool SwapSpotOf(const NavGraph& nav, const World& world, const Entity& slig, SwapSpot& spot);
+    // (AO) The Sligs up on a ledge of theirs that come down onto the floor of a cell after him, SwapSpotOf's drops: what is
+    // done from that floor waits on them dead
+    static std::vector<u32> ChasersOver(const NavGraph& nav, const World& world, s32 node);
+    // Whether anything is known to read a switch: a feature of the path it opens, shuts, starts or brings, an entity it wakes,
+    // lets out or stops, or a door somewhere in the level that wants it (World::mLevelWants). One nothing reads is not worth a
+    // step to set.
+    static bool SwitchIsRead(const NavGraph& nav, const World& world, s32 sw);
     static s32 SligOffLedgeEnd(const NavGraph& nav, const World& world, const NavEdge& e);
     // Some Mudokon of the path is not yet saved or dead
     static bool MudokonLeft(const World& world);

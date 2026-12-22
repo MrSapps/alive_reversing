@@ -1912,6 +1912,15 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             {
                 continue;
             }
+            // (AO: but not from the far end of that reach where the floor goes on under the flight, off no lift: a hoist is caught
+            // while he rises and flies level (Abe::Motion_33_RunJumpMid, the point a frame behind him inside the hoist's box),
+            // some 86 on from the take-off cell with a cell of run before it, and three and a half cells is 88. The Rupture
+            // Farms return's path 15: off 4486,795 at the hoist of 4574..4598 he was two pixels short of its box as the fall
+            // began, went through it falling and caught the rim of the floor beyond; off 4511 and 4536 he hangs from it.)
+            if (!mInput.mIsAe && beyond >= 0 && n.mLiftStop < 0 && f.mKind == FeatureKind::eHoist && (dir > 0 ? f.mX1 - takeoff : takeoff - f.mX2) * (n.mHalf ? 2 : 1) > 3 * GridStep(false) + 4)
+            {
+                continue;
+            }
             s32 ly = 0;
             const s32 lx = (f.mX1 + f.mX2) / 2;
             const s32 line = FloorNear(lx, f.mY1, n.mHalf, 12, &ly);

@@ -2874,6 +2874,8 @@ inline ArmedChaserResult ArmedChaserRescue(const ArmedChaserCase& c)
     world.mTlvs.push_back(&none);
     Entity lever = MakeEntity(EntityKind::eLever, 1030, 404, 294, 476, 316);
     lever.mSwitch = 84;
+    // (a door of the level wants it: Domain::SwitchIsRead)
+    world.mLevelWants.insert(84);
     world.mEntities.push_back(lever);
     world.mTlvs.push_back(&none);
     Entity spawner = MakeEntity(EntityKind::eSlig, 1040, 548, 296, 572, 316);
@@ -3250,6 +3252,16 @@ struct BotTestAccess
     static void FaceLeft(::Bot::Bot& bot, bool left)
     {
         bot.mAbe.mFacingLeft = left;
+    }
+    static std::unique_ptr<Task> Make(::Bot::Bot& bot, const Domain& domain, const Goap::Action& action)
+    {
+        return bot.MakeTask(domain, action);
+    }
+    // (hung from a ledge, or back on his feet)
+    static void Hang(::Bot::Bot& bot, bool hung)
+    {
+        bot.mAbe.mMove = hung ? Move::eHang : Move::eIdle;
+        bot.mAbe.mOnGround = !hung;
     }
     static s32 LegEnd(const BeatWayTask& task)
     {
@@ -4395,4 +4407,38 @@ inline bool HasRunPastDoor(const Domain& d)
         }
     }
     return false;
+}
+
+// ---- r15a: floors swapped with a Slig that comes after him (the Rupture Farms return's path 15, Slig#11006) ----
+
+// A ledge with a Slig on it over a floor that ends short of a gap, a hoist over the gap under the ledge's end, and a floor
+// beyond the gap under the ledge's other end
+inline NavInput SwapLedge()
+{
+    NavInput in = AoInput();
+    in.mSaves = true;
+    in.mLines.push_back(Line(4124, 795, 4550, 795, 0));
+    in.mLines.push_back(Line(4600, 795, 4898, 795, 0));
+    in.mLines.push_back(Line(4574, 694, 4848, 694, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 4574, 698, 4598, 795);
+    hoist.mDir = 1;
+    in.mFeatures.push_back(hoist);
+    return in;
+}
+
+inline Entity SwapLedgeSlig(bool chases)
+{
+    Entity slig = MakeEntity(EntityKind::eSlig, 11006, 4649, 654, 4673, 694);
+    slig.mOp = 0;
+    slig.mInputs[1] = chases ? 1 : 0;
+    return slig;
+}
+
+inline SligAt SwapSligAt(s32 x, s32 y)
+{
+    SligAt at;
+    at.mId = 11006;
+    at.mX = x;
+    at.mY = y;
+    return at;
 }
