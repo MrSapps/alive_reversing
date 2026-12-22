@@ -44,8 +44,9 @@ RollingBallStopper::RollingBallStopper(relive::Path_RollingBallStopper* pTlv, co
 
     mTlvInfo = tlvId;
 
-    // Check its enabled ?
-    if (pTlv->mTlvSpecificMeaning)
+    // Check its enabled ? (or the ball has been let go already: a world save keeps the switches but not this TLV's moved flag,
+    // so a stopper rebuilt after a load was shut again and cleared them, shutting the gate for good)
+    if (pTlv->mTlvSpecificMeaning || SwitchStates_Get(pTlv->mBallSwitchId))
     {
         mYPos += GetSpriteScale() * FP_FromInteger(70);
         if (GetAnimation().GetFlipX())

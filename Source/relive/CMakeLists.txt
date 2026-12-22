@@ -336,6 +336,16 @@ add_test(NAME automation_ao_death_keeps_checkpoint_switches
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_keeps_checkpoint_switches.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: a rolling ball stopper whose ball was let go before the save is built open after a load: switches 119/120 stay on
+add_test(NAME automation_ao_rolling_ball_gate_after_load
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_rolling_ball_gate_after_load.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/ao_rolling_ball_opened.json
+        -DLVL=paramonia_temple -DP=2 -DC=13 -DTYPE=none -DCOUNT=0
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/ao_rolling_ball_gate
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
 # AO: save_world / load_world put the whole world back from a file, the Sligs too (AO's save_game keeps only Abe, switches and flags)
 add_test(NAME automation_ao_world_save_file
     COMMAND ${CMAKE_COMMAND}

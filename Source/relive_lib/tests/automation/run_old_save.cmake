@@ -1,5 +1,5 @@
 # Loads a quicksave file (a fixture) in the game and runs the script with its placeholders replaced: SAVE, LVL, P, C, TYPE, COUNT. Skips if there is no game data.
-# Pass RELIVE, DATA_DIR, SCRIPT, WORK_DIR, SAVE, LVL, P, C, TYPE, COUNT.
+# Optional GAME_ARGS (e.g. -AO). Pass RELIVE, DATA_DIR, SCRIPT, WORK_DIR, SAVE, LVL, P, C, TYPE, COUNT.
 if (NOT DATA_DIR OR NOT EXISTS "${DATA_DIR}/relive_data")
     message("No converted game data in '${DATA_DIR}': skipping")
     return()
@@ -13,7 +13,7 @@ file(WRITE "${WORK_DIR}/script.txt" "${script}")
 set(ENV{SDL_VIDEO_DRIVER} offscreen)
 set(ENV{SDL_AUDIO_DRIVER} dummy)
 set(ENV{ASAN_OPTIONS} detect_leaks=0)
-execute_process(COMMAND "${RELIVE}" "-automation=${WORK_DIR}/script.txt"
+execute_process(COMMAND "${RELIVE}" ${GAME_ARGS} "-automation=${WORK_DIR}/script.txt"
     WORKING_DIRECTORY "${DATA_DIR}" RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE out)
 if (NOT result EQUAL 0)
     string(REGEX MATCHALL "[^\n]*\\[automation\\][^\n]*" lines "${out}")
