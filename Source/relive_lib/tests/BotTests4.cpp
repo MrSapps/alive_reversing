@@ -8079,3 +8079,23 @@ TEST(BotNav, AnAoWayThatLandsByABirdPortalsDovesIsNotDearWithNoMudokonLeft)
     world.mEntities.back().mGone = true;
     EXPECT_FALSE(Domain::LandsByDoves(g, world, *down));
 }
+
+// AO, saving them: a rescue or a kill given up where it was gone to because a Slig that can't be taken over watches it and never
+// leaves its screen, with its goal set out on from another screen, is taken back to before the goal was set out on, as a death
+// there would have been. The Stock Yards' path 3: #7010's, through the portal of 4561,795 to 290,314; left there, the way out
+// was past an awake Slig to the mines of 1364,214, 85 deaths.
+TEST(BotAoSaves, ARescueAWatcherKeepsHimFromIsTakenBackToBeforeItsGoal)
+{
+    const u32 never = ::Bot::FailFlag::kNeverLeavesItsScreen;
+    EXPECT_TRUE(::Bot::Bot::StrandTakeBack(false, true, true, never, 2, 5, 0));
+    EXPECT_TRUE(::Bot::Bot::StrandTakeBack(false, true, true, never, 2, 5, 1));
+    // twice in a path at most
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, true, true, never, 2, 5, 2));
+    // set out on from the same screen: nothing to take back
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, true, true, never, 2, 2, 0));
+    // another failure, not a rescue or a kill, AE, or not saving them: as before
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, true, true, ::Bot::FailFlag::kOtherMudNearer, 2, 5, 0));
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, true, false, never, 2, 5, 0));
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(true, true, true, never, 2, 5, 0));
+    EXPECT_FALSE(::Bot::Bot::StrandTakeBack(false, false, true, never, 2, 5, 0));
+}

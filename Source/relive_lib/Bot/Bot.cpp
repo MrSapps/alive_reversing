@@ -4594,6 +4594,12 @@ bool Bot::Replan(BaseMap& map)
     if (first.mName != mTaskAction)
     {
         Log("goal " + bestGoal + " plan=[" + mPlanText + "]" + (misses.empty() ? "" : " (no plan for: " + misses + ")"));
+        if (bestGoal != mGoalBegun)
+        {
+            mGoalBegun = bestGoal;
+            mGoalBegunFrame = mAbe.mFrame;
+            mGoalBegunScreen = ScreenKey();
+        }
         // (AE, saving them: a Mudokon goal set out on kGoalStartsMax times with not one Mudokon saved meanwhile is given
         // up on in this path, and the next is gone for: it does not come of what is done for it. The Mines' path 5: "Save
         // Mudokon#9000" set out on 943 times in 790,000 frames, each time cut off by the Slig at 3137 the alarm woke, and
@@ -8573,6 +8579,7 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     mPilotActive = false;
     mBits = 0;
     mMissRewind = false;
+    mStrandRewind = false;
     mHold = 0;
     if (mCheckpoints.empty())
     {
@@ -9271,6 +9278,7 @@ void Bot::OnDeath(BaseMap& map)
         }
     }
     mMissRewind = false;
+    mStrandRewind = false;
     // AE, saving them all: a side trip that has killed him 15 times is given up (the Mudomo vault's secret, path 15: its
     // Fleeches and drills had him 92 times in 20,000 frames, each rewind a new try from a save in it)
     if (ZulagOneTrying() && ZulagOneSpent(++mZulagOneTries, mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneTries) + " deaths"))
@@ -9514,6 +9522,30 @@ void Bot::RewindMiss(BaseMap& map)
     mMissRewinds++;
     Saved& saved = mCheckpoints.back();
     Log("taking the missed throw back: to f=" + std::to_string(saved.mCheckpoint.mFrame));
+    RewindTo(map, saved);
+}
+
+bool Bot::StrandTakeBack(bool isAe, bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries)
+{
+    return !isAe && saves && optional && (failFlags & FailFlag::kNeverLeavesItsScreen) != 0 && screenNow != screenAtGoal && tries < 2;
+}
+
+void Bot::RewindStrand(BaseMap& map)
+{
+    mStrandRewind = false;
+    while (mCheckpoints.size() > 1 && mCheckpoints.back().mCheckpoint.mFrame > mStrandFrame)
+    {
+        mCheckpoints.pop_back();
+    }
+    if (mCheckpoints.empty() || mCheckpoints.back().mCheckpoint.mFrame > mStrandFrame)
+    {
+        return;
+    }
+    Saved& saved = mCheckpoints.back();
+    Log(mStrandGoal + " can't be had where it was gone to: taken back to before it was set out on, f=" + std::to_string(saved.mCheckpoint.mFrame));
+    mPilotActive = false;
+    mBits = 0;
+    mCurrentEdge = -1;
     RewindTo(map, saved);
 }
 
@@ -14943,6 +14975,14 @@ void Bot::Think(BaseMap& map)
             return;
         }
     }
+    if (mStrandRewind)
+    {
+        RewindStrand(map);
+        if (mRestoring)
+        {
+            return;
+        }
+    }
     if (mLossRewind)
     {
         RewindLoss(map);
@@ -15327,6 +15367,21 @@ void Bot::Think(BaseMap& map)
                                 mKeptPlan.clear();
                             }
                         }
+                    }
+                    // (AO, saving them: a rescue or a kill a Slig that never leaves its screen keeps him from, gone to from another screen:
+                    // given up, and taken back to before its goal was set out on, as a death there would have been. The Stock Yards' path 3,
+                    // #7010: through the portal of 4561,795 to 290,314, the Slig of 565,214 watching the bird portal and no place to chant at
+                    // it from out of another's sight; left there, the way out was past the Slig awake at 365,313 to the mines of 1364,214,
+                    // and he died there 85 times. Dying at the rescue instead, the rewind had put him back by the portal and he left east.)
+                    if (StrandTakeBack(mIsAe, SavesMudokons(), mTaskOptional, step.mFlags, ScreenKey(), mGoalBegunScreen, mStrandRewinds[mAbe.mLevel * 1000 + mAbe.mPath]))
+                    {
+                        mStrandRewinds[mAbe.mLevel * 1000 + mAbe.mPath]++;
+                        mFailedActions[mTaskAction] = 2;
+                        // (for good: back where its goal was set out on he is far from where it failed, which lets a failure go)
+                        mFailedTotal[mTaskAction] = std::max(mFailedTotal[mTaskAction], 6);
+                        mStrandRewind = true;
+                        mStrandFrame = mGoalBegunFrame;
+                        mStrandGoal = mGoalBegun;
                     }
                     // (a switch tried for the sake of it under the eye of a Slig that never goes: tried, no more)
                     if (mExploring >= 1000 && (((step.mFlags & FailFlag::kNeverLeavesItsScreen) != 0) || ((step.mFlags & FailFlag::kOutOfTime) != 0)))

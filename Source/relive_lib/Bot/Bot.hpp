@@ -1526,6 +1526,10 @@ private:
     void Think(BaseMap& map);
     void OnDeath(BaseMap& map);
     void RewindMiss(BaseMap& map);
+    // AO, saving them: a rescue or a kill that failed for good where it was gone to (a Slig that can't be taken over watches it and
+    // never leaves its screen), not by a death, with the goal set out on from another screen: taken back to before the goal was set
+    // out on, as a death there would have been, so that the way gone for it is not paid for (StrandTakeBack)
+    void RewindStrand(BaseMap& map);
     void RewindLoss(BaseMap& map);
     // Stuck without looking ahead: back past the newest save of this path instead (see Stuck)
     void RewindStuck(BaseMap& map);
@@ -1679,6 +1683,15 @@ private:
     std::map<std::string, s32> mUsesDone;
     bool mQuietLogging = false;
     bool mMissRewind = false;
+    // (AO, saving them: RewindStrand wanted; the goal being gone for, the frame and the screen it was set out on from, and the take-backs
+    // by path)
+    bool mStrandRewind = false;
+    std::string mGoalBegun;
+    u32 mGoalBegunFrame = 0;
+    s32 mGoalBegunScreen = 0;
+    std::map<s32, s32> mStrandRewinds;
+    u32 mStrandFrame = 0;
+    std::string mStrandGoal;
     bool mLossRewind = false;
     // Stuck, and to go back past the newest save rather than stop (why it was stuck, and how often per path)
     std::string mStuckRewind;
@@ -1817,6 +1830,8 @@ public:
     // Whether a failure counts toward giving the action up for good (six of them). AO, saving them: not one where another Mudokon
     // is nearer to him wherever he can talk from, which holds only until that one is rescued; it is left alone from where he
     // is until something changes, as any failure is (SpotBanned). The Rupture Farms return's path 8: #5012 by #5003.
+    // (AO, saving them: whether a failed rescue or kill is taken back to before its goal was set out on, RewindStrand)
+    static bool StrandTakeBack(bool isAe, bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries);
     static bool CountsTowardGivingUp(bool isAe, bool saves, u32 flags)
     {
         return isAe || !saves || (flags & FailFlag::kOtherMudNearer) == 0;
