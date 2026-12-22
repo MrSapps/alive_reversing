@@ -43,3 +43,11 @@ left and why. `ao_rupture_farms.txt` is stuck near its start. See "How far the l
 
 `bot_log <file>` (before the `bot` line) writes the bot's decisions when the script ends: each goal and plan,
 each Mudokon talked to, what the Sligs on the screen do, each death and where it went back to.
+
+## Gate guard
+
+`gate_guard.py` (ctest `bot_gate_guard`, tests `bot_gate_guard_py`) stops rules that work only on a named level, path,
+object id or coordinate from entering `Source/relive_lib/Bot`. `Bot/gate_allow.tsv` lists today's ones per function and
+kind; a count may not rise, and may not stay above the real one: after removing a gate run
+`python3 Source/Tools/bot_runs/gate_guard.py --lower` and commit the list with the change. `--show` prints every gate with
+its line.
