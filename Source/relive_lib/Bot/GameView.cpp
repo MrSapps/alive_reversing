@@ -1624,6 +1624,8 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mScrabsKilled.clear();
     world.mLocksSlapped.clear();
     world.mSligsFled.clear();
+    world.mSligsInTheWay.clear();
+    world.mBeatWayAsked.clear();
     // (and where the lifts of the path before were last seen: one of them at the same x was taken for a lift of
     // this path, standing at a height it has no stop at, and there was no stepping onto this one. FeeCo's path 3
     // in the run from the Mines: no way from its door, by the lift at 2012.)
@@ -2020,6 +2022,8 @@ static void BuildEntities(BinaryPath& path, World& world)
                     // It is only there once the first is on, and gone for good once the second is
                     e.mInputs[0] = t.mCreatePortalSwitchId;
                     e.mInputs[1] = t.mDeletePortalSwitchId;
+                    // the side the Mudokons enter by: 1 right, 0 left (Domain::MinesOnPortalsWay)
+                    e.mInputs[2] = t.mEnterSide == relive::Path_BirdPortal::PortalSide::eRight ? 1 : 0;
                     break;
                 }
                 case ReliveTypes::eDoor:
@@ -2121,6 +2125,7 @@ static void BuildEntities(BinaryPath& path, World& world)
                 case ReliveTypes::eSlogSpawner:
                     world.mSlogSpawners.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY, static_cast<const relive::Path_SlogSpawner&>(tlv).mSpawnerSwitchId, static_cast<const relive::Path_SlogSpawner&>(tlv).mMaxSlogs});
                     world.mSlogSpawnerTlvs.push_back(&tlv);
+                    world.mSlogSpawnAt.push_back(GameView::KennelSpawn(static_cast<const relive::Path_SlogSpawner&>(tlv)));
                     world.mSlogSpawnersSpent.push_back(false);
                     break;
                 case ReliveTypes::eScrabBoundLeft:
@@ -2230,6 +2235,24 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     // mState 1: starts asleep. mOp 1: starts facing left.
                     e.mState = t.mStartState == relive::Path_Slig::StartState::Sleeping ? 1 : 0;
+                    switch (t.mStartState)
+                    {
+                        case relive::Path_Slig::StartState::Patrol:
+                            e.mSligStart = SligStart::ePatrol;
+                            break;
+                        case relive::Path_Slig::StartState::Sleeping:
+                            e.mSligStart = SligStart::eSleeping;
+                            break;
+                        case relive::Path_Slig::StartState::Listening:
+                            e.mSligStart = SligStart::eListening;
+                            break;
+                        case relive::Path_Slig::StartState::ChaseAndDisappear:
+                            e.mSligStart = SligStart::eChaseAndDisappear;
+                            break;
+                        default:
+                            e.mSligStart = SligStart::eOther;
+                            break;
+                    }
                     e.mOp = t.mFacing == relive::reliveXDirection::eLeft ? 1 : 0;
                     // (mInputs[2]: how many cells off a noise wakes it asleep, mInputs[3]: its wait to shoot at
                     // what it sees)
@@ -2247,9 +2270,15 @@ static void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[6] = t.mStartState == relive::Path_Slig::StartState::Listening ? 1 : 0;
                     // (mInputs[7]: 1 for one in the background that shoots into the foreground, whatever it starts as)
                     e.mInputs[7] = e.mHalf && t.mCanZShoot ? 1 : 0;
+                    // (mInputs[4]: its wait to shoot into the foreground * 100 + how many shots in a burst, up to 99: ZCrossing's, for one not made yet)
+                    e.mInputs[4] = t.mZShootDelay * 100 + std::min<s32>(99, t.mNumTimesToShoot);
                     // (mInputs[8]: its panic timeout, [9]: 1 when it shoots a Slig taken over: AO's, Domain::kSligPanicTimeout)
                     e.mInputs[8] = t.mPanicTimeout;
                     e.mInputs[9] = t.mShootPossessedSligs ? 1 : 0;
+                    // ([10]: the frames it waits before it begins its beat, [11] and [12]: the least it stands at the left end and at the right: ZCrossing's, for one not made yet)
+                    e.mInputs[10] = t.mPauseTime;
+                    e.mInputs[11] = t.mPauseLeftMin;
+                    e.mInputs[12] = t.mPauseRightMin;
                     SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax, &e.mBeatTurnMax);
                     break;
                 }
@@ -3740,6 +3769,12 @@ bool GameView::AoSligTlvSpent(bool created, bool destroyed, bool objectAbout)
     return created && destroyed && !objectAbout;
 }
 
+// (SlogSpawner's constructor: the Slog is made at the TLV's top left, faced left or right as the TLV says, at its scale)
+std::array<s32, 3> GameView::KennelSpawn(const relive::Path_SlogSpawner& tlv)
+{
+    return {tlv.mTopLeftX, tlv.mStartDirection == relive::Path_SlogSpawner::StartDirection::eLeft ? 1 : 0, tlv.mScale != relive::reliveScale::eFull ? 1 : 0};
+}
+
 s32 GameView::TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen)
 {
     return isAe ? std::max(1, tlvStayOpen) : 20;
@@ -4012,6 +4047,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             slig.mAsleep = motion == (isAe ? 32 : 33);
             slig.mMotion = motion;
             slig.mShooting = motion == 6 || motion == (isAe ? 42 : 43);
+            bool disappears = false;
             if (isAe)
             {
                 s32 wakeCells = 0;
@@ -4041,11 +4077,18 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                 static_cast<AO::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
                 static_cast<AO::Slig*>(pObj)->BeatPausesMax(slig.mPauseLeftMax, slig.mPauseRightMax);
                 slig.mWake = static_cast<AO::Slig*>(pObj)->WakeCells() * (slig.mHalf ? 13 : 25);
+                slig.mListening = static_cast<AO::Slig*>(pObj)->Listening();
+                slig.mStandLeftNow = static_cast<AO::Slig*>(pObj)->StandFramesLeft();
+                slig.mBrainCode = static_cast<AO::Slig*>(pObj)->BrainCode();
+                slig.mBrainSub = static_cast<AO::Slig*>(pObj)->BrainSub();
+                slig.mShootsPossessed = static_cast<AO::Slig*>(pObj)->ShootsPossessedSligs();
                 slig.mBeatsMud = static_cast<AO::Slig*>(pObj)->BeatsMudokons();
                 // (one in the background that shoots into the foreground: Scrabania's path 6, the one whose beat ends by
                 // the lever of 16, in front of the cover of 1304..1413)
-                slig.mZShoot = slig.mHalf && static_cast<AO::Slig*>(pObj)->CanZShoot();
+                disappears = static_cast<AO::Slig*>(pObj)->DisappearsAtOnce();
+                slig.mZShoot = slig.mHalf && !disappears && static_cast<AO::Slig*>(pObj)->CanZShoot();
                 slig.mZLooks = slig.mZShoot && static_cast<AO::Slig*>(pObj)->LooksToZShoot();
+                slig.mSelfCover = slig.mZShoot && static_cast<AO::Slig*>(pObj)->BehindCover();
                 static_cast<AO::Slig*>(pObj)->ZShootTiming(slig.mZShootDelay, slig.mZShots);
             }
             world.mSligs.push_back(slig);
@@ -4070,6 +4113,11 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                     world.mSligs.back().mId = e.mId;
                     break;
                 }
+            }
+            // (the game's ender: it looks at nothing and shoots nothing, and is gone in a few frames: no Sligs of the world to be waited for or stopped by)
+            if (disappears)
+            {
+                world.mSligs.pop_back();
             }
         }
     }

@@ -77,6 +77,11 @@ enum class StepKind : u8
     ePassword,  // at the cell mEdge, out of the reach of sentry mEntity, the password it gives said back to it
     eSlogMine,  // from the cell mEdge on the screen of Slog mEntity, a word to set it after him, then a running jump
                 // at the cell mNode over Mine mOther and on away from it: the Slog runs onto the mine
+    eGreetOff,  // AO: from the cell mEdge, on another floor on the screen of the end of Slig mEntity's beat, "hello" as it walks
+                // toward a drop past that end: it answers and walks on off the floor
+    eSlogPortalDash, // AO: into the bird portal of the edge mEdge, on the floor of Slog mEntity that keeps to it, from the ledge
+                // over it: the portal chanted open from the ledge's far end, the Slog waited for to park under him, then the
+                // hop mOther (an edge) down onto its floor and a run and running jump into the portal (SlogPortalDashTask)
     eSligLock,  // call Slig mOther with lever mEdge (an entity id), take it over, walk it to Slig lock mEntity
                 // and say the lock's code with it
     eFlierBomb, // from the cell mEdge take over the flying Slig that spawner mEntity makes and throw its grenades
@@ -273,6 +278,7 @@ static const u32 kSpawnerOff = 1u << 4;           // the flying Slig was lost an
 static const u32 kLiftAway = 1u << 5;             // a no route with a lift away from a stop on the frontier
 static const u32 kNoMoment = 1u << 6;             // no moment the Scrab leaves for a while
 static const u32 kExitLedNowhere = 1u << 7;       // the exit didn't lead out of the path
+static const u32 kNoZWindow = 1u << 9;           // AO: no window came in the longest wait for the Sligs in the background (ZCrossing)
 static const u32 kOtherMudNearer = 1u << 8;       // AO: another Mudokon is nearer to him wherever he can talk from (until it is gone)
 }
 

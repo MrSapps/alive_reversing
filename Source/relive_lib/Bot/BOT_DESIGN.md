@@ -895,7 +895,7 @@ Unit tests: `BotParamite.AWebLeadsFromTheFloorAtItsFootToTheOneByItsTop`,
 teleporter, the spawner count, the trap door lever or the lift wait.
 
 **Meat** (2026-11-15, the Mudomo vaults' path 10): a meat sack is a rock sack that gives meat
-(`Entity::mInputs[1]`, `World::CarriesMeat`, `Key::kMeat`). A lock or lever with one Paramite alone within 250 px
+(`Entity::mInputs[1]`, `World::ThrowablesAreMeat`, `Key::kMeat`). A lock or lever with one Paramite alone within 250 px
 on its floor is only used after meat is thrown (`StepKind::eMeatUse`, `MeatLureTask`): from five cells or more on
 the side he comes from, thrown on away from it so that it lands on its floor on the screen he is on
 (`Paramite::FindMeat` only sees meat on the current screen; its wall test is made at a height where there is no

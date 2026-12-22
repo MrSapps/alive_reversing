@@ -438,6 +438,47 @@ public:
     {
         return field_174_tlv && field_174_tlv->mPercentBeatMud > 0;
     }
+    // For the bot's trace only: which brain it runs (1 SpottedEnemy, 2 Paused, 3 EnemyDead, 4 KilledEnemy, 5 Sleeping, 6 WakingUp, 7 Inactive,
+    // 8 Possessed, 9 Death, 10 PanicTurning, 11 PanicRunning, 12 PanicYelling, 13 Chasing, 14 StopChasing, 15 StartChasing, 16 Idle, 17 Turning,
+    // 18 Walking, 19 GetAlertedTurn, 20 GetAlerted, 21 StoppingNextToMudokon, 22 BeatingUp, 23 Discussion, 24 ChaseAndDisappear, 25 Shooting,
+    // 26 ZSpottedEnemy, 27 ZShooting; 0 other) and its sub-state
+    s32 BrainCode()
+    {
+        const TBrainFn fns[] = {&Slig::Brain_SpottedEnemy, &Slig::Brain_Paused, &Slig::Brain_EnemyDead, &Slig::Brain_KilledEnemy, &Slig::Brain_Sleeping, &Slig::Brain_WakingUp,
+                                &Slig::Brain_Inactive, &Slig::Brain_Possessed, &Slig::Brain_Death, &Slig::Brain_PanicTurning, &Slig::Brain_PanicRunning, &Slig::Brain_PanicYelling,
+                                &Slig::Brain_Chasing, &Slig::Brain_StopChasing, &Slig::Brain_StartChasing, &Slig::Brain_Idle, &Slig::Brain_Turning, &Slig::Brain_Walking,
+                                &Slig::Brain_GetAlertedTurn, &Slig::Brain_GetAlerted, &Slig::Brain_StoppingNextToMudokon, &Slig::Brain_BeatingUp, &Slig::Brain_Discussion,
+                                &Slig::Brain_ChaseAndDisappear, &Slig::Brain_Shooting, &Slig::Brain_ZSpottedEnemy, &Slig::Brain_ZShooting};
+        for (s32 i = 0; i < static_cast<s32>(sizeof(fns) / sizeof(fns[0])); i++)
+        {
+            if (BrainIs(fns[i]))
+            {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+    // For the trace: whether it shoots a Slig the player has taken over even when it has a sight delay (Path_Slig::mShootPossessedSligs)
+    bool ShootsPossessedSligs() const
+    {
+        return field_174_tlv && field_174_tlv->mShootPossessedSligs;
+    }
+    s32 BrainSub() const
+    {
+        return mBrainSubState;
+    }
+    // For the bot: it has heard a noise and is turning to it or listening (Brain_GetAlertedTurn, Brain_GetAlerted): the next noise of
+    // Abe's on its level, on its screen, with it facing him, is the shot (Brain_GetAlerted), whether he is in an invisible zone or not
+    bool Listening()
+    {
+        return BrainIs(&Slig::Brain_GetAlertedTurn) || BrainIs(&Slig::Brain_GetAlerted);
+    }
+    // For the bot: the frames left of its stand where it is before it turns round (Brain_Idle's turn, or Brain_Walking's pause at the end of
+    // its beat: PauseALittle sets the timer, Brain_Idle and Brain_Walking turn it when it runs out), 0 when it is not in that
+    s32 StandFramesLeft()
+    {
+        return (BrainIs(&Slig::Brain_Idle) || BrainIs(&Slig::Brain_Walking)) && mCurrentMotion == eSligMotions::Motion_0_StandIdle && field_114_timer > static_cast<s32>(sGnFrame) ? field_114_timer - static_cast<s32>(sGnFrame) : 0;
+    }
     // For the bot: how many grid cells off a noise wakes it asleep (Brain_Sleeping)
     s32 WakeCells() const
     {
@@ -466,6 +507,16 @@ public:
     bool LooksToZShoot()
     {
         return (BrainIs(&Slig::Brain_Idle) || BrainIs(&Slig::Brain_Walking) || BrainIs(&Slig::Brain_Paused) || BrainIs(&Slig::Brain_ZSpottedEnemy) || BrainIs(&Slig::Brain_ZShooting)) && !IsInZCover(this);
+    }
+    // For the bot: it is itself behind a z cover (IsInZCover(this)): then it never shoots from the background
+    bool BehindCover()
+    {
+        return IsInZCover(this) != 0;
+    }
+    // For the bot: it stands out its pause, runs off and is gone (Brain_ChaseAndDisappear: the game's ender, one in AO): it looks at nothing and shoots nothing
+    bool DisappearsAtOnce()
+    {
+        return BrainIs(&Slig::Brain_ChaseAndDisappear);
     }
     // For the bot: the frames it waits before it shoots from the background at what it has seen, and how many times
     void ZShootTiming(s32& delay, s32& times) const

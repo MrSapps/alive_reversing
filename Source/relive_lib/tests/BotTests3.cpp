@@ -498,6 +498,19 @@ TEST(BotMines, TheWayIsGoneFromOnePlaceNoMineReachesToTheNextWhenAllOfItFitsInBe
         {
             EXPECT_TRUE(GoToTask::BombsClear(g, over, under, under.size(), true, 0, later)) << later;
         }
+        // (from a crouch under it, the frames before the roll are as crouched as the roll: not the standing 56 of one who gets up and goes. Stock Yards 6's
+        // walkway, rolled on from 4511 under the flying mines' round; stood for the two frames before, a pixel into it.)
+        std::vector<s32> from;
+        ASSERT_TRUE(g.FindPath(g.NodeAt(387, 100, false), g.NodeAt(412, 100, false), nullptr, from));
+        bool better = false;
+        for (s32 later = 0; later < 90; later++)
+        {
+            const bool stood = GoToTask::BombsClear(g, over, from, from.size(), true, 0, later);
+            const bool crouched = GoToTask::BombsClear(g, over, from, from.size(), true, 0, later, false, -1, 0, true);
+            EXPECT_TRUE(crouched || !stood) << later;
+            better = better || (crouched && !stood);
+        }
+        EXPECT_TRUE(better);
     }
 
     // Through: three cells at a walk and a moment at the end, 47 frames in which it has to be up out of the way
@@ -5807,6 +5820,7 @@ TEST(BotAoSaves, ASligIsWalkedIntoTheZoneBetweenTwoKennelsPastAUxbTurnedOffFirst
     ASSERT_GE(into, 0);
     EXPECT_GE(g.Nodes()[into].mX, 428);
     EXPECT_LE(g.Nodes()[into].mX, 625);
+    // (no spawn points in the world: the middle of the zone, as before)
     EXPECT_LE(std::abs(g.Nodes()[into].mX - 462), 25);
     EXPECT_EQ(clears, std::vector<s32>{8005});
     EXPECT_EQ(kennels, (std::vector<std::size_t>{0, 1}));
@@ -5816,6 +5830,51 @@ TEST(BotAoSaves, ASligIsWalkedIntoTheZoneBetweenTwoKennelsPastAUxbTurnedOffFirst
     world.mSlogSpawners[0][3] = 1;
     world.mSlogSpawners[1][3] = 1;
     EXPECT_LT(Domain::AoKennelZoneWalk(g, world, from, in.mFeatures[1], &clears, &kennels), 0);
+}
+
+// The same two kennels with their spawn points known (279 and 622, one facing each way): the Slig is walked to the mouth of the right one (615, 7 px in
+// front of 622), facing the left; a zone that ends at 590 has no such cell and keeps the middle one, "not certain".
+TEST(BotAoSaves, BetweenTwoKennelsTheSligStandsAtAKennelsMouth)
+{
+    const auto walk = [](s32 zoneEnd, bool* certain)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mSligsPullLevers = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(90, 319, 753, 319, 0));
+        in.mLines.push_back(Line(1126, 319, 1793, 319, 0));
+        for (const s32 sw : {52, 51})
+        {
+            NavFeature zone = Feature(FeatureKind::eSwitchZone, 428, 295, zoneEnd, 319);
+            zone.mSwitch = sw;
+            in.mFeatures.push_back(zone);
+        }
+        NavGraph g;
+        g.Build(in);
+        World world;
+        world.mSlogSpawners.push_back(std::array<s32, 4>{634, 319, 52, 10});
+        world.mSlogSpawners.push_back(std::array<s32, 4>{291, 319, 51, 10});
+        world.mSlogSpawnAt.push_back({622, 1, 0});
+        world.mSlogSpawnAt.push_back({279, 0, 0});
+        const s32 from = g.NodeAt(1514, 319, false);
+        std::vector<s32> clears;
+        std::vector<std::size_t> kennels;
+        const s32 into = Domain::AoKennelZoneWalk(g, world, from, in.mFeatures[0], &clears, &kennels, certain);
+        return into < 0 ? -1 : g.Nodes()[static_cast<std::size_t>(into)].mX;
+    };
+    bool certain = false;
+    const s32 x = walk(625, &certain);
+    EXPECT_GE(x, 600);
+    EXPECT_LE(x, 625);
+    EXPECT_TRUE(certain);
+    certain = true;
+    const s32 shortZone = walk(590, &certain);
+    EXPECT_GE(shortZone, 428);
+    EXPECT_LE(shortZone, 590);
+    EXPECT_FALSE(certain);
 }
 
 TEST(BotFlierSpawner, ASpawnerOffAfterALossIsWaitedForAsLongWithNoFlyingSligAboutAsWithAnother)
@@ -6272,4 +6331,24 @@ TEST(BotAoSneak, ALegThatEndsOnTheLedgeOverASleepingSligInItsWakeDistanceIsSneak
         }
         EXPECT_GT(moves, 0) << "wake " << wake;
     }
+}
+
+// AO: a mine a switch has set going, not yet seen round its track: it may be anywhere on the track, and the track is its line, not the box about it. A box
+// inside the round that its line doesn't come near is clear. Stock Yards 6's walkway, #4360: the rolled Abe's top was 1 px into the box about its track.
+TEST(BotMines, AMineASwitchHasSetGoingMayBeAnywhereOnItsTrackNotInTheBoxAboutIt)
+{
+    BombCycle cycle;
+    cycle.SetTracks(5, BombCycle::Tracks(LassoTrack()));
+    BombCycle::Seen s;
+    s.mId = 7;
+    s.mX = 1020 * 256;
+    s.mY = 100 * 256;
+    s.mLeft = -11;
+    s.mTop = -26;
+    s.mRight = 13;
+    s.mBottom = -2;
+    cycle.Observe(1, 5, {s}, true);
+    cycle.SetSwitch(35, true);
+    EXPECT_TRUE(cycle.Hits(false, 50, BombCycle::Box{1295, 140, 1305, 160}));
+    EXPECT_FALSE(cycle.Hits(false, 50, BombCycle::Box{1240, 140, 1250, 160}));
 }

@@ -6,6 +6,10 @@
 #include "NavGraph.hpp"
 #include "World.hpp"
 
+namespace relive
+{
+struct Path_SlogSpawner;
+}
 class BaseMap;
 class BaseAliveGameObject;
 class BinaryPath;
@@ -161,6 +165,8 @@ public:
     static void ReadWorld(BaseMap& map, World& world);
     // The frames a trap door that shuts by itself stays open once its opening animation is done: its TLV's stay-open
     // time in AE, and always 20 in AO, whatever its TLV says (TrapDoor's constructor)
+    // AO: where a kennel makes its Slog, which way it comes out facing, and at what scale: {x, 1 if left, 1 if half}
+    static std::array<s32, 3> KennelSpawn(const relive::Path_SlogSpawner& tlv);
     static s32 TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen);
     // AO: a Slig's TLV left marked made (created and destroyed both set) with no Slig object of it about is gone for this
     // visit. Its Slig died and its destructor marked another TLV: it looks its own up by its top left corner, and the

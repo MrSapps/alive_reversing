@@ -1154,6 +1154,23 @@ bool BombCycle::TrackMeets(std::size_t track, bool half, const Box& box, bool lo
     return false;
 }
 
+bool BombCycle::AllKnown() const
+{
+    bool any = false;
+    for (const Bomb& b : mBombs)
+    {
+        if (b.mSeen)
+        {
+            any = true;
+            if (!Ready(b))
+            {
+                return false;
+            }
+        }
+    }
+    return any;
+}
+
 bool BombCycle::Watching(bool half, const Box& box) const
 {
     for (const Bomb& b : mBombs)
@@ -1214,6 +1231,13 @@ bool BombCycle::Hits(bool half, s32 frames, const Box& box) const
     return HitsAnyWait(half, frames, box);
 }
 
+bool BombCycle::OnTrackMeets(const Bomb& bomb, const Box& box) const
+{
+    // (as Watching has it: its box about each place on the track as it mostly is. The box it was last seen in is a pixel or two taller, and that
+    // is not a reason to say he is hit where he is not waited for.)
+    return bomb.mTrackAt < 0 || bomb.mTrackAt >= static_cast<s32>(mAlong.size()) || TrackMeets(static_cast<std::size_t>(bomb.mTrackAt), bomb.mNow.mHalf, box);
+}
+
 bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box, u32* who, Box* where) const
 {
     for (const Bomb& b : mBombs)
@@ -1237,7 +1261,9 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box, u32* who, Box
         {
             Box area{*std::min_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mLeft, *std::min_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mTop,
                      *std::max_element(track->mXs.begin(), track->mXs.end()) + b.mNow.mRight, *std::max_element(track->mYs.begin(), track->mYs.end()) + b.mNow.mBottom};
-            if (area.Meets(box))
+            // (not the whole box about its track: anywhere along the track itself, its box about each place on it. A track that is not a
+            // square leaves most of its box free: the rolled Abe's 1 px under the lowest corner of the round was not the whole box's)
+            if (area.Meets(box) && OnTrackMeets(b, box))
             {
                 if (who)
                 {
@@ -1262,6 +1288,34 @@ bool BombCycle::HitsAnyWait(bool half, s32 frames, const Box& box, u32* who, Box
                 }
                 return true;
             }
+        }
+    }
+    return false;
+}
+
+bool BombCycle::HitsExact(bool half, s32 frames, const Box& box, s32 grow) const
+{
+    for (const Bomb& b : mBombs)
+    {
+        if (!b.mSeen || b.mNow.mHalf != half)
+        {
+            continue;
+        }
+        const Track* track = b.mTrackAt >= 0 && b.mTrackAt < static_cast<s32>(mTracks.size()) ? &mTracks[static_cast<std::size_t>(b.mTrackAt)] : nullptr;
+        if (!track || track->mStops || track->mWakeSwitch > 1)
+        {
+            if (HitsAnyWait(half, frames, Box{box.mX1 - grow, box.mY1 - grow, box.mX2 + grow, box.mY2 + grow}))
+            {
+                return true;
+            }
+            continue;
+        }
+        const Pt p = Place(b, frames);
+        Box at = b.mBoxPeriod > 0 ? BoxAt(b, p, frames) : Box{p.mX / 256 + b.mNow.mLeft, p.mY / 256 + b.mNow.mTop, p.mX / 256 + b.mNow.mRight, p.mY / 256 + b.mNow.mBottom};
+        at = Box{at.mX1 - grow, at.mY1 - grow, at.mX2 + grow, at.mY2 + grow};
+        if (at.Meets(box))
+        {
+            return true;
         }
     }
     return false;
@@ -1318,6 +1372,35 @@ s32 BombCycle::Next(bool half, const Box& box, s32 from, s32 within) const
         }
     }
     return -1;
+}
+
+// Whether a mine going round one of the tracks comes within reach of a standing Abe at x,y (his box about 32 to a side, 55 tall)
+bool BombCycle::TrackReaches(const std::vector<BombCycle::Track>& tracks, bool half, s32 x, s32 y, s32 side)
+{
+    const s32 scale = half ? 2 : 1;
+    const BombCycle::Box him{x - side / scale, y - 55 / scale, x + side / scale, y};
+    for (const BombCycle::Track& track : tracks)
+    {
+        // (the round of one whose lines lead into one: those it goes along once, as it sets off)
+        const std::vector<s32> xs = BombCycle::Track::Round(track.mXs, track.mLoopFrom);
+        const std::vector<s32> ys = BombCycle::Track::Round(track.mYs, track.mLoopFrom);
+        for (std::size_t i = 0; track.mHalf == half && i < xs.size(); i++)
+        {
+            const std::size_t j = i + 1 < xs.size() ? i + 1 : i;
+            const s32 steps = std::max(1, std::max(std::abs(xs[j] - xs[i]), std::abs(ys[j] - ys[i])) / 2);
+            for (s32 k = 0; k <= steps; k++)
+            {
+                const s32 mx = xs[i] + (xs[j] - xs[i]) * k / steps;
+                const s32 my = ys[i] + (ys[j] - ys[i]) * k / steps;
+                // (its box about where it is, as BombCycle's WokenWay has it)
+                if (BombCycle::Box{mx - 13 / scale, my - 26 / scale, mx + 13 / scale, my - 2 / scale}.Meets(him))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace Bot

@@ -100,6 +100,11 @@ struct Kinematics final
     s32 mSneakStop2 = 2;
     // A run is left for a walk this many cells x2 before the target
     s32 mRunLeave2 = 8;
+    // The distance in px (cell kCell) from which a Prim by run really runs: Pilot::StepMoveTo walks a shorter one (dist2 > mRunLeave2*grid2/2 + grid2)
+    s32 RunFromPx(s32 cell) const
+    {
+        return (mRunLeave2 / 2 + 1) * cell;
+    }
 };
 
 // Turns a Prim into pad buttons, a frame at a time

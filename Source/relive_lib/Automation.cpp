@@ -759,6 +759,10 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
             }
             return true;
         }
+        if (what == "runroll" && argCount == 3 && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], -100000))
+        {
+            return true;
+        }
         if (what == "face" && argCount == 2 && (command.mArgs[1] == "left" || command.mArgs[1] == "right"))
         {
             return true;
@@ -1940,8 +1944,9 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             mLeavePath = map.mCurrentPath;
             mStep = 1;
         }
+        // (not while he is out of the path on an errand that brings him back to it: a ring or grenades for what is left there)
         const bool left = betweenFrames && sControlledCharacter && map.mCamState == BaseMap::CamChangeStates::eInactive_0 &&
-            (static_cast<s32>(map.mCurrentLevel) != mLeaveLevel || map.mCurrentPath != mLeavePath);
+            (static_cast<s32>(map.mCurrentLevel) != mLeaveLevel || map.mCurrentPath != mLeavePath) && !bot.OnErrandBackTo(mLeaveLevel, mLeavePath);
         if (bot.State() == Bot::BotState::eRunning && mFrames < mWaitUntilFrame && !left)
         {
             return false;
@@ -2086,6 +2091,10 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                     gait = command.mArgs[2] == "run" ? Bot::Gait::eRun : command.mArgs[2] == "sneak" ? Bot::Gait::eSneak : command.mArgs[2] == "roll" ? Bot::Gait::eRoll : Bot::Gait::eWalk;
                 }
                 bot.Do(Bot::Prim::MoveTo(std::stoi(command.mArgs[1]), gait));
+            }
+            else if (what == "runroll")
+            {
+                bot.Do(Bot::Prim::RunRoll(std::stoi(command.mArgs[1]), std::stoi(command.mArgs[2])));
             }
             else if (what == "face")
             {

@@ -2589,6 +2589,50 @@ inline Domain PairOnScreens(bool saves, bool shootsPossessed, bool gap)
     return Domain::Build(g, world, abe, nullptr, false, saves);
 }
 
+// AO, saving them, the Stock Yards' path 3 (Secret D): the pair on the top floor of the one screen (2402, 2426 at 214), the screen
+// of 240..615 beyond with the top floor 214 over the lower 314 and on it a Slig that shoots at one taken over (4004, 515,214) and
+// two that don't on the lower floor (4005 at 464, 4006 at 564), as the host comes onto it from the top floor: "Head left with it,
+// kill the Slig up there, 'look out', shoot the two below".
+inline Domain PairOnTwoFloors(bool saves, s32 sps, bool chasers = false)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = saves;
+    in.mSligsPullLevers = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(440, 214, 2663, 214, 0));
+    in.mLines.push_back(Line(240, 314, 2663, 314, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 2000, 2402, 190, 2426, 214));
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 2001, 2426, 190, 2450, 214));
+    Entity top = MakeEntity(EntityKind::eSlig, 4004, 503, 190, 527, 214);
+    top.mInputs[Domain::kSligShootsPossessed] = 1;
+    world.mEntities.push_back(top);
+    Entity a = MakeEntity(EntityKind::eSlig, 4005, 452, 290, 476, 314);
+    a.mInputs[Domain::kSligShootsPossessed] = sps > 1 ? 1 : 0;
+    Entity b = MakeEntity(EntityKind::eSlig, 4006, 552, 290, 576, 314);
+    // (the two of the lower floor come from spawners that were set off, and are out and after him)
+    for (Entity* chaser : chasers ? std::vector<Entity*>{&a, &b} : std::vector<Entity*>{})
+    {
+        chaser->mSwitch = 66;
+        chaser->mInputs[0] = 1;
+        // (put where the spawner is, 120 over the floor it is out on)
+        chaser->mY1 = 168;
+        chaser->mY2 = 192;
+        chaser->mLive = true;
+        chaser->mLiveX = chaser->CentreX();
+        chaser->mLiveY = 314;
+    }
+    world.mEntities.push_back(a);
+    world.mEntities.push_back(b);
+    const s32 abe = g.NodeAt(2538, 314, false);
+    EXPECT_GE(abe, 0);
+    return Domain::Build(g, world, abe, nullptr, false, saves);
+}
+
 // AO, the Rupture Farms return's path 16: the spawner of 3276,213 whose Slig starts out after him, its switch (172) on. Back
 // from the west along 213 to the lever of 3387, its Slig was made behind him as he came onto the screen and shot him at
 // 3475, 76 times. Not onto that floor of its screen along it from another screen until the Slig is dead or the switch is
@@ -2896,7 +2940,9 @@ inline ArmedChaserResult ArmedChaserRescue(const ArmedChaserCase& c)
         {
             r.pullKills = r.pullKills || std::find(a.mEffects.begin(), a.mEffects.end(), dead) != a.mEffects.end();
         }
-        if (a.mName.rfind("Rescue Mudokon#1007", 0) == 0 && a.mName.find(" dead first") != std::string::npos)
+        // (the lead's rescue: a chant alone from a floor of its own, which a Mudokon on its portal's floor within reach gets as well, has the
+        // preconditions of that floor (SpawnedSligsLevel), not the lead's)
+        if (a.mName.rfind("Rescue Mudokon#1007", 0) == 0 && a.mName.find(" dead first") != std::string::npos && a.mName.find(" by a chant from ") == std::string::npos)
         {
             r.rescueWants = r.rescueWants || std::find(a.mPre.begin(), a.mPre.end(), dead) != a.mPre.end();
         }
@@ -3198,6 +3244,18 @@ namespace Bot {
 // Sets a bot up by hand, with no game behind it, to drive one task a step at a time
 struct BotTestAccess
 {
+    static std::vector<s32> StintPathOf(const ::Bot::Bot& bot, s32 cur, s32 target, const std::vector<char>& hot)
+    {
+        return ScrabWaryTask::PlanOnce(bot, cur, target, false, 0, -1, hot, true, std::set<s32>()).mPath;
+    }
+    static u32 LandRunAfterOf(const NavGraph& nav, const World& world, const std::vector<s32>& path)
+    {
+        return GoToTask::LandRunAfter(nav, world, path);
+    }
+    static Prim TurnPressOf(const SligAt& me, bool left)
+    {
+        return ClearSligTask::TurnPress(me, left);
+    }
     static void Set(::Bot::Bot& bot, const NavInput& in, bool saves, s32 x, s32 y)
     {
         bot.mIsAe = in.mIsAe;
@@ -3219,9 +3277,23 @@ struct BotTestAccess
         abe.mTransition = false;
         abe.mFrame += 2;
     }
+    static void SetFrame(::Bot::Bot& bot, u32 frame)
+    {
+        bot.mAbe.mFrame = frame;
+    }
     static World& TheWorld(::Bot::Bot& bot)
     {
         return bot.mWorld;
+    }
+    // A run from a chaser to the edge: the way the flee rule prices (Bot::MakeSlogFlee)
+    static void FleeBy(::Bot::Bot& bot, s32 edge)
+    {
+        bot.mFleeEdge = edge;
+        bot.mFleeFrame = bot.mAbe.mFrame;
+    }
+    static NavGraph::EdgeCost CostOf(::Bot::Bot& bot)
+    {
+        return bot.EdgeCostFn();
     }
     // A frame of the bot's effect check with task (owned by the bot) pressing bits, Abe's frame frame
     static void PressFor(::Bot::Bot& bot, std::unique_ptr<Task>& task, u32 frame, u32 bits)
@@ -3248,6 +3320,22 @@ struct BotTestAccess
     static bool MineNearSave(const ::Bot::Bot& bot)
     {
         return bot.MineNearSave();
+    }
+    static s32 RunOnAfterOf(const NavGraph& nav, const std::vector<s32>& path, s32 land, bool left)
+    {
+        return ScrabWaryTask::RunOnAfter(nav, path, land, left);
+    }
+    static s32 RunOnCells()
+    {
+        return ScrabWaryTask::kRunOnCells;
+    }
+    static bool OpenPortalStepOf(ScrabWaryTask& task, ::Bot::Bot& bot, const std::vector<char>& hot, TaskStep& out)
+    {
+        return task.OpenPortalStep(bot, hot, out);
+    }
+    static void Busy(::Bot::Bot& bot)
+    {
+        bot.mAbe.mMove = Move::eTurn;
     }
     static void FaceLeft(::Bot::Bot& bot, bool left)
     {
@@ -3322,6 +3410,10 @@ struct BotTestAccess
     {
         bot.mWorld.mSligs = sligs;
     }
+    static void SetSlogs(::Bot::Bot& bot, const std::vector<SlogAt>& slogs)
+    {
+        bot.mWorld.mSlogs = slogs;
+    }
     static s32 PutStuckCountsBack(::Bot::Bot& bot, s32 killed, s32 rescued, s32 lastKilled)
     {
         ::Bot::Bot::Saved saved;
@@ -3388,6 +3480,26 @@ struct BotTestAccess
     {
         return ::Bot::Bot::PlanSparingWantedSligs(start, facts, actions, plan, others, sligKeys, nullptr);
     }
+    static Goap::Plan PlanSparingWhy(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, const Goap::Plan& plan,
+                                     const std::vector<std::vector<Goap::Fact>>& others, const std::set<u32>& sligKeys, std::string& why)
+    {
+        return ::Bot::Bot::PlanSparingWantedSligs(start, facts, actions, plan, others, sligKeys, &why);
+    }
+    static std::set<s32> BeenPaths(const ::Bot::Profile& profile, const std::string& level)
+    {
+        return ::Bot::Bot::BeenPaths(profile, level);
+    }
+    static std::set<s32> GrenadeNoStock(const std::set<s32>& withMudokons, const std::set<s32>& been, s32 here, s32 back)
+    {
+        return ::Bot::Bot::GrenadeNoStock(withMudokons, been, here, back);
+    }
+    static void SetErrands(::Bot::Bot& bot, s32 grenadeLevel, s32 grenadeBack, s32 ringLevel, s32 ringBack)
+    {
+        bot.mGrenadeErrand.mLevel = grenadeLevel;
+        bot.mGrenadeErrand.mBack = grenadeBack;
+        bot.mRingErrand.mLevel = ringLevel;
+        bot.mRingErrand.mBack = ringBack;
+    }
     static s32 PathEntryLimit(bool ae, bool saves)
     {
         return ::Bot::Bot::PathEntryLimit(ae, saves);
@@ -3413,6 +3525,10 @@ struct BotTestAccess
     static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
     {
         return ::Bot::Bot::SameDeathAgain(ae, saves, last, frame, x, y, uncounted);
+    }
+    static s32 AoSligFloorCost(const NavGraph& nav, const NavEdge& e, const std::vector<SligAt>& sligs)
+    {
+        return ::Bot::Bot::AoSligFloorCost(nav, e, sligs);
     }
     static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)
     {
@@ -3473,6 +3589,23 @@ struct BotTestAccess
     static u64 PathEntrySeen(const ::Bot::Bot& bot)
     {
         return bot.PathEntrySeen();
+    }
+    // NameRescued for a path with these Mudokons alive the pass before, now gone (the ids in `gone`), the count risen to `rescued`
+    static std::string NameRescued(::Bot::Bot& bot, const std::vector<u32>& alive, const std::vector<u32>& gone, s32 rescued, s32 killed)
+    {
+        bot.mMudsAlivePath = bot.mAbe.mLevel * 1000 + bot.mAbe.mPath;
+        bot.mMudsAlive = std::set<u32>(alive.begin(), alive.end());
+        for (const u32 id : gone)
+        {
+            for (Entity& e : bot.mWorld.mEntities)
+            {
+                e.mGone = e.mGone || (e.mKind == EntityKind::eMudokon && e.mId == id);
+            }
+        }
+        bot.mWorld.mRescued = rescued;
+        bot.mWorld.mKilled = killed;
+        bot.NameRescued();
+        return bot.LogText();
     }
     static std::string CantBeHadDiag(::Bot::Bot& bot, const std::string& goal, ::Bot::GoalId goalId)
     {

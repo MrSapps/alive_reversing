@@ -738,6 +738,10 @@ SET(relive_lib_src
     Bot/FollowBelow.cpp
     Bot/Pilot.hpp
     Bot/SligCycle.hpp
+    Bot/ZWindow.hpp
+    Bot/ZWindow.cpp
+    Bot/ZCrossing.hpp
+    Bot/ZCrossing.cpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
     Bot/SligCycle.cpp
@@ -1079,4 +1083,15 @@ if (RELIVE_PYTHON3)
     add_test(NAME placement_rules_py
         COMMAND "${RELIVE_PYTHON3}" -m unittest test_placement_rules
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/placement_baseline")
+endif()
+
+# The bot's gate guard: no new rule that works only on a named level, path, object id or coordinate (Source/Tools/bot_runs/gate_guard.py).
+# Skipped without Python, and on Windows (CI there has no Python on the path that we can count on).
+if (RELIVE_PYTHON3 AND NOT WIN32)
+    add_test(NAME bot_gate_guard
+        COMMAND "${RELIVE_PYTHON3}" gate_guard.py
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/bot_runs")
+    add_test(NAME bot_gate_guard_py
+        COMMAND "${RELIVE_PYTHON3}" -m unittest test_gate_guard
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/bot_runs")
 endif()

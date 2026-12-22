@@ -259,6 +259,9 @@ struct NavEdge final
     // A running jump whose run-up goes over a hazard that can be got rid of (its feature): the edge's mClear, when
     // neither end has one of its own
     s32 mRunUpClear = -1;
+    // AO: the other hazards (features) of different switches that the run of such a jump goes over: each must be gone as well. The first
+    // is mRunUpClear, the one the edge's condition carries (Domain adds the others as preconditions, Bot::EdgeCostFn refuses while one is there)
+    std::vector<s32> mMoreClear;
     // The lift stop (its feature) over whose shaft it jumps: only while the lift is away from it
     s32 mShaft = -1;
     // A fall off a floor's end under something too low to walk off under: crouched first, and rolled off
@@ -397,6 +400,12 @@ public:
     bool Walled(s32 xa, s32 xb, s32 y, bool half) const
     {
         return WallBetween(xa, xb, y, half);
+    }
+
+    // Whether a wall stands between two places of a floor at his standing height only (one a roll goes under is not)
+    bool WalledStanding(s32 xa, s32 xb, s32 y, bool half) const
+    {
+        return WallBetween(xa, xb, y, half, half ? 25 : 50);
     }
 
     // Edge cost in frames, or negative for one that can't be taken now

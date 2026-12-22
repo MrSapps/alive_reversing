@@ -1453,6 +1453,41 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
 {
     const NavNode& n = mNodes[from];
     const s32 step = GridStep(n.mHalf);
+    // (AO: a hazard cell, a mine, on his floor between his stand and the cell he takes off from: a running jump up a hoist is not made over one,
+    // he runs on it. Only the cells he runs on count, not the flight after the take-off: he is high over a floor's mines by then (the Rupture
+    // Farms return's path 15 runs up the hoists of 5435, 5510, 5585 and 5685 off the row of seven mines of 5447..5698, from before them). The plain
+    // running jumps look for one (mineAhead, the run-up); these were made without. The Stock Yards' path 3: from a stand at 1464,315 up the
+    // hoist of 1539 he runs one cell and is on Mine#8011 at 1489.)
+    // (what is on the way is told by the feature of the mine that has to be gone first: -1 none, -2 one that can't be got rid of, or two
+    // that need different switches. The edge is kept and marked with it (NavEdge::mRunUpClear, as for a mine in the run-up), so that
+    // Bot::EdgeCostFn and the Domain refuse it only while that mine is there: the Stock Yards' path 2 goes up that hoist over a mine
+    // that is gone by then.)
+    const auto mineBetween = [&](s32 x0, s32 x1, std::vector<s32>* more)
+    {
+        s32 found = -1;
+        for (s32 x = std::min(x0, x1); !mInput.mIsAe && x <= std::max(x0, x1); x += step)
+        {
+            const s32 cell = NodeOnLine(n.mLine, x);
+            if (cell >= 0 && std::abs(mNodes[cell].mX - x) <= step / 2 && mNodes[cell].mHazard)
+            {
+                if (mNodes[cell].mClear < 0)
+                {
+                    return -2;
+                }
+                // (a run over several mines with different switches is kept: the first is the edge's condition, the others are NavEdge::mMoreClear)
+                if (found >= 0 && found != mNodes[cell].mClear)
+                {
+                    if (more && std::find(more->begin(), more->end(), mNodes[cell].mClear) == more->end())
+                    {
+                        more->push_back(mNodes[cell].mClear);
+                    }
+                    continue;
+                }
+                found = mNodes[cell].mClear;
+            }
+        }
+        return found;
+    };
     // Up a hoist three cells on from a stand: with run held he runs at once, and the jump within the first six
     // frames catches the ledge. From here whether or not there are cells behind him to run up in (the jumps below
     // want those, and under a low ceiling or by a wall there are none). Measured in Bonewerkz' path 1: from
@@ -1475,10 +1510,14 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         if (hoist && (hoist->mDir == 2 || (hoist->mDir == 0) == (dir < 0)) && !WallBetween(n.mX, hx, n.mY, n.mHalf) && BarrierBetween(n.mX, hx, n.mY, n.mHalf) < 0)
         {
             const s32 top = NodeAt(hx, hoist->mY1, n.mHalf, 12);
-            if (top >= 0 && (n.mY - mNodes[top].mY) * (n.mHalf ? 2 : 1) <= 130)
+            std::vector<s32> more;
+            const s32 mine = mineBetween(n.mX, n.mX + dir * step, &more);
+            if (top >= 0 && (n.mY - mNodes[top].mY) * (n.mHalf ? 2 : 1) <= 130 && mine != -2)
             {
                 AddEdge(edges, from, top, EdgeKind::eRunJump, NavGraph::kStandJumpCost, hoistIdx, dir < 0);
                 edges.back().mX = n.mX + dir * step;
+                edges.back().mRunUpClear = mine;
+                edges.back().mMoreClear = more;
             }
         }
     }
@@ -1514,10 +1553,14 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     continue;
                 }
                 const s32 top = NodeAt(hx, hoist->mY1, n.mHalf, 12);
-                if (top >= 0 && (oy - mNodes[top].mY) * (n.mHalf ? 2 : 1) <= 130)
+                std::vector<s32> more;
+                const s32 mine = mineBetween(n.mX, off, &more);
+                if (top >= 0 && (oy - mNodes[top].mY) * (n.mHalf ? 2 : 1) <= 130 && mine != -2)
                 {
                     AddEdge(edges, from, top, EdgeKind::eRunJump, 400, hoistIdx, dir < 0);
                     edges.back().mX = off;
+                    edges.back().mRunUpClear = mine;
+                    edges.back().mMoreClear = more;
                     break;
                 }
             }
@@ -1621,6 +1664,14 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         const s32 top = NodeAt(hx, hoist->mY1, n.mHalf, 12);
         if (top >= 0 && (y - mNodes[top].mY) * (n.mHalf ? 2 : 1) <= 130)
         {
+            // (the cells from the start of the run to the hoist: the edges from nearer and from further back begin in that run too)
+            std::vector<s32> more;
+            const s32 mine = mineBetween(n.mX, takeoff, &more);
+            if (mine == -2 || (mine >= 0 && runUpClear >= 0 && mine != runUpClear))
+            {
+                continue;
+            }
+            const std::size_t firstOfThese = edges.size();
             AddEdge(edges, from, top, EdgeKind::eRunJump, 400, hoistIdx, dir < 0);
             edges.back().mX = takeoff;
             // (and from nearer, down to a cell before the take-off: from a stand with run held he runs at once.
@@ -1649,6 +1700,11 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 AddEdge(edges, behind, top, EdgeKind::eRunJump, 400 + back, hoistIdx, dir < 0);
                 edges.back().mX = takeoff;
                 bx = px;
+            }
+            for (std::size_t ei = firstOfThese; mine >= 0 && ei < edges.size(); ei++)
+            {
+                edges[ei].mRunUpClear = mine;
+                edges[ei].mMoreClear = more;
             }
             break;
         }
@@ -1732,6 +1788,50 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         };
         if (k == kRunJumpCells && gap && floor && !bars(node))
         {
+            // A rim with a grab edge facing him where the jump comes down. Measured (the Stock Yards' far pit, off a floor's
+            // cells before a rim): from five cells before the rim he hangs from it, from four he flies over and comes down two
+            // cells past it, from six or more he falls short. So the jump that lands here is one that ends two cells on, and
+            // the one that catches it takes off a cell sooner than the floor's end.
+            s32 rimFeature = -1;
+            for (std::size_t i = 0; !overLift && i < mInput.mFeatures.size() && rimFeature < 0; i++)
+            {
+                const NavFeature& f = mInput.mFeatures[i];
+                if (f.mKind == FeatureKind::eEdge && f.mA && (f.mAnyScale || f.mHalf == n.mHalf) && (f.mDir == 2 || (f.mDir == 0) == (dir < 0)) && x >= f.mX1 - 2 && x <= f.mX2 + 2 && std::abs(f.mY1 - y) <= 12)
+                {
+                    rimFeature = static_cast<s32>(i);
+                }
+            }
+            // (only where the floor he lands on begins: the cell before it, toward him, is none of its line)
+            const s32 before = rimFeature >= 0 ? NodeOnLine(mNodes[node].mLine, StepX(x, -dir, n.mHalf)) : -1;
+            if (rimFeature >= 0 && (before < 0 || before == node || std::abs(mNodes[before].mX - mNodes[node].mX) > step + step / 2))
+            {
+                const s32 rimNode = node;
+                const s32 first = NodeOnLine(mNodes[node].mLine, StepX(x, dir, n.mHalf));
+                const s32 second = first >= 0 ? NodeOnLine(mNodes[node].mLine, StepX(mNodes[first].mX, dir, n.mHalf)) : -1;
+                (void) first;
+                (void) second;
+                // (the catching jump: off the cell before the floor's end, from the same run-up and from further back)
+                const s32 takeoff2 = takeoff - dir * step;
+                const s32 off2 = NodeOnLine(runLine, takeoff2);
+                if (off2 >= 0 && std::abs(mNodes[off2].mX - takeoff2) <= step / 2 && !mNodes[off2].mHazard && !mNodes[off2].mLow && (takeoff2 - n.mX) * dir >= step)
+                {
+                    AddEdge(edges, from, rimNode, EdgeKind::eRunJump, kRunJumpCost + 150, rimFeature, dir < 0);
+                    edges.back().mX = takeoff2;
+                    s32 bx2 = n.mX;
+                    for (s32 back = 1; !mInput.mIsAe && back <= 14; back++)
+                    {
+                        const s32 px = StepX(bx2, -dir, n.mHalf);
+                        const s32 behind = NodeOnLine(n.mLine, px);
+                        if (behind < 0 || std::abs(mNodes[behind].mX - px) > step / 2 || mNodes[behind].mHazard || mNodes[behind].mLow || WallBetween(bx2, px, n.mY, n.mHalf) || BarrierBetween(bx2, px, n.mY, n.mHalf) >= 0)
+                        {
+                            break;
+                        }
+                        AddEdge(edges, behind, rimNode, EdgeKind::eRunJump, kRunBackCost + back + 150, rimFeature, dir < 0);
+                        edges.back().mX = takeoff2;
+                        bx2 = px;
+                    }
+                }
+            }
             // Lands and needs a cell or two to stop in
             const s32 after = NodeOnLine(mNodes[node].mLine, StepX(x, dir, n.mHalf));
             // (measured: he slides 50 on from where he comes down)
@@ -1892,6 +1992,35 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
         return;
     }
     const s32 y = mNodes[off].mY;
+    // (AO: no jump up to a hoist or an edge with a hazard cell, a mine, on his floor between his cell and it: the run is on it, or the flight
+    // begins over it too late. The plain running jumps keep clear of one (mineAhead); AddRunJumps' hoist jumps do the same, mineBetween.
+    // The Stock Yards' path 3, up the hoist of 1539 from a stand at 1464: one cell run and he is on Mine#8011.)
+    const auto mineTo = [&](s32 toX, std::vector<s32>* more)
+    {
+        s32 found = -1;
+        for (s32 mx = n.mX; !mInput.mIsAe && (dir > 0 ? mx <= toX : mx >= toX); mx += dir * step)
+        {
+            const s32 cell = NodeOnLine(n.mLine, mx);
+            if (cell >= 0 && std::abs(mNodes[cell].mX - mx) <= step / 2 && mNodes[cell].mHazard)
+            {
+                if (mNodes[cell].mClear < 0)
+                {
+                    return -2;
+                }
+                // (a run over several mines with different switches is kept: the first is the edge's condition, the others are NavEdge::mMoreClear)
+                if (found >= 0 && found != mNodes[cell].mClear)
+                {
+                    if (more && std::find(more->begin(), more->end(), mNodes[cell].mClear) == more->end())
+                    {
+                        more->push_back(mNodes[cell].mClear);
+                    }
+                    continue;
+                }
+                found = mNodes[cell].mClear;
+            }
+        }
+        return found;
+    };
     // Up to a ledge: off the last cell of a floor, the jump catches an edge (or a hoist) that faces him two and
     // a half to three and a half cells on and up to 100 higher (measured in the Mudomo trial: off 2462,720 to
     // hang from 2537,620, the walkthrough's "immediately jump to the ledge above")
@@ -1925,7 +2054,9 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             const s32 lx = (f.mX1 + f.mX2) / 2;
             const s32 line = FloorNear(lx, f.mY1, n.mHalf, 12, &ly);
             const s32 ledge = line >= 0 ? NodeOnLine(line, lx) : -1;
-            if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard)
+            std::vector<s32> more;
+            const s32 mine = f.mKind == FeatureKind::eHoist ? mineTo(takeoff, &more) : -1;
+            if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard && mine != -2)
             {
                 // (the one over a floor dear but off a lift's platform, where the way along the floor is what waits for him: it
                 // is the way off the nest's lift before its Paramites are down)
@@ -1936,6 +2067,8 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
                 const bool offLift = beyond >= 0 && n.mLiftStop >= 0;
                 AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kWalkCost - 1 : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
+                edges.back().mRunUpClear = mine;
+                edges.back().mMoreClear = more;
             }
         }
     }
@@ -1957,10 +2090,14 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
         const s32 lx = (f.mX1 + f.mX2) / 2;
         const s32 line = FloorNear(lx, f.mY1, n.mHalf, 12, &ly);
         const s32 ledge = line >= 0 ? NodeOnLine(line, lx) : -1;
-        if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard)
+        std::vector<s32> more;
+        const s32 mine = mineTo(takeoff, &more);
+        if (ledge >= 0 && std::abs(mNodes[ledge].mX - lx) <= step && !mNodes[ledge].mHazard && mine != -2)
         {
             AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 150, static_cast<s32>(fi), dir < 0);
             edges.back().mX = takeoff;
+            edges.back().mRunUpClear = mine;
+            edges.back().mMoreClear = more;
         }
     }
     s32 x = takeoff;
@@ -2938,14 +3075,21 @@ void NavGraph::Build(const NavInput& input)
                             continue;
                         }
                         const s32 drop = f.mY1 - n.mY;
-                        const s32 lo = std::min(nx + dir * step, nx + dir * 4 * step) - step / 2;
-                        const s32 hi = std::max(nx + dir * step, nx + dir * 4 * step) + step / 2;
+                        // (a long fall, 300..420: the roll's speed (6.2 px a frame) carries him on in the air for the whole fall, 1.3 px
+                        // a frame of gravity: the hoist he is to catch is where that puts him, not anywhere in the first cells. The
+                        // Scrabanian Temple's path 6, off the stub at 583,319 to the hoist at 429..453,693: 374 down in 24 frames, 143
+                        // out, caught hung at 440 with up held and pulled up; walked off, and rolled off, both measured)
+                        const s32 heightSeen = drop * scale;
+                        const bool longFall = heightSeen > 300 && heightSeen <= 420;
+                        const s32 drift = longFall ? static_cast<s32>(6.2 * std::floor(std::sqrt(2.0 * heightSeen / 1.3))) / scale : 0;
+                        const s32 lo = longFall ? std::min(nx + dir * (drift - 2 * step), nx + dir * (drift + step)) : std::min(nx + dir * step, nx + dir * 4 * step) - step / 2;
+                        const s32 hi = longFall ? std::max(nx + dir * (drift - 2 * step), nx + dir * (drift + step)) : std::max(nx + dir * step, nx + dir * 4 * step) + step / 2;
                         // (or at his own height a cell or two out, over a gap, from a low place where a roll is all there
                         // is: Zulag 1's tunnel at 1900..1975, off its end at 1950 to the ledge at 2000, "roll and hang
                         // from the lower ledges to avoid the patrolling Slig")
                         const s32 nearX = dir > 0 ? f.mX1 : f.mX2;
                         const bool level = n.mLow && f.mKind == FeatureKind::eEdge && std::abs(drop) <= 12 && (nearX - n.mX) * dir >= step / 2 && (nearX - n.mX) * dir <= 3 * step;
-                        if (!level && (drop * scale < 60 || drop * scale > 300 || f.mX2 < lo || f.mX1 > hi || (belowLine >= 0 && fy <= f.mY1 + 10)))
+                        if (!level && (drop * scale < 60 || drop * scale > 420 || f.mX2 < lo || f.mX1 > hi || (belowLine >= 0 && fy <= f.mY1 + 10)))
                         {
                             continue;
                         }

@@ -240,6 +240,17 @@ struct Said final
 
 // Something in the path the bot acts on or has to mind. The first part is from the path's TLVs and never changes,
 // the second is how it is now.
+// How a Slig of the map starts (Path_Slig::StartState): a patrol walks its beat from the first pause, a sleeping one does nothing till it is woken, a listening one stands where it
+// is and looks at once (AO's Brain_Unknown), one that chases and disappears runs off and is gone (it looks and shoots at nothing)
+enum class SligStart : u8
+{
+    ePatrol,
+    eSleeping,
+    eListening,
+    eChaseAndDisappear,
+    eOther,
+};
+
 struct Entity final
 {
     EntityKind mKind = EntityKind::eLever;
@@ -256,8 +267,10 @@ struct Entity final
     s32 mSwitch = 0;
     // 0 sets it, 1 clears it, 2 toggles it
     s32 mOp = 0;
-    // (eight for the doors of a hub, AO's hub door and AE's tasks door; a Slig keeps its panic timeout and whether it shoots a possessed Slig in the last two)
-    s32 mInputs[10] = {};
+    // (eight for the doors of a hub, AO's hub door and AE's tasks door; a Slig keeps its panic timeout and whether it shoots a possessed Slig in [8] and [9], and its TLV's first pause, least left pause and least right pause in [10] to [12])
+    s32 mInputs[13] = {};
+    // A Slig's start state in its TLV: what a Slig not made yet can do depends on it (Slig::Init's brain for it)
+    SligStart mSligStart = SligStart::ePatrol;
     // A wheel that only counts while it is being turned
     bool mHoldOnly = false;
     // A portal Mudokons can be sent through
@@ -332,6 +345,13 @@ struct SligAt final
     s32 mMotion = 0;
     // (observed) in its shoot motion, standing or into the screen (AO and AE Motion_6_Shoot, ShootZ)
     bool mShooting = false;
+    // For the trace only (AO): the brain it runs (AO::Slig::BrainCode) and its sub-state
+    s32 mBrainCode = 0;
+    s32 mBrainSub = 0;
+    bool mShootsPossessed = false;
+    // AO: it has heard a noise and is turning to it or listening to it (the brain is the alerted one): one more noise of his, on its level and
+    // screen with it facing him, is the shot, an invisible zone or not (Slig::Brain_GetAlerted)
+    bool mListening = false;
     // False for one known only from the path's data: its camera isn't loaded, so it is where it starts
     bool mSeen = true;
     // The Slig of the path's data it is (0: none known, as for one a spawner made)
@@ -343,7 +363,13 @@ struct SligAt final
     s32 mBeatPause = 0;
     // AE: the same for the left end of its beat and for the right one
     s32 mPauseLeft = 0;
+    // The frames a Slig the map has but the game has not made yet waits before it begins its beat (its TLV's pause time: Slig::Init's timer, Brain_Inactive)
+    s32 mFirstPause = 0;
+    // One the map has that stands where it is and looks at once (SligStart::eListening)
+    bool mListens = false;
     s32 mPauseRight = 0;
+    // The frames it has been seen stood at the same x (BeatWayTask::WindowOpen: how far into its pause at the end of its beat it is)
+    s32 mStood = 0;
     // AE: the longest those pauses can be (0 where not known)
     s32 mPauseLeftMax = 0;
     s32 mPauseRightMax = 0;
@@ -361,8 +387,12 @@ struct SligAt final
     bool mZShoot = false;
     // ... and what it does now looks for that: not in the pause at the end of its beat, nor in its turn
     bool mZLooks = false;
+    // AO: its own box is behind a z cover (Slig::IsInZCover(this)): it never shoots from the background then (Brain_Idle's test)
+    bool mSelfCover = false;
     // AE: the frames left of its pause at the end of its beat, 0 when it is not in it
     s32 mPauseLeftNow = 0;
+    // AO: the frames left of its stand where it is before it turns round (Slig::StandFramesLeft), 0 when it is not in that
+    s32 mStandLeftNow = 0;
     // AE: the frames left of its stand on the spot before it turns round (Slig::IdleFramesLeft), 0 when it is not in that
     s32 mIdleLeftNow = 0;
     // AE: it has been seen standing out a pause facing each way (the bot's own note, Bot::mSligsTurn): it turns where it stands by its
@@ -1338,6 +1368,9 @@ struct World final
     // marks it done with then)
     std::vector<const void*> mSlogSpawnerTlvs;
     std::vector<bool> mSlogSpawnersSpent;
+    // For each of those: where a Slog is made (the TLV's left edge, not the centre mSlogSpawners has: 12 px off at full scale), 1 if it comes out facing
+    // left, and 1 if at half scale (GameView::KennelSpawn). Empty in a world that has none of it: then no stand is worked out by the Slogs' reach.
+    std::vector<std::array<s32, 3>> mSlogSpawnAt;
     // The switch that where Abe stands is about to set (an invisible switch sets its own a few frames after he
     // is in it), or -1
     s32 mSoonOn = -1;
@@ -1345,6 +1378,10 @@ struct World final
     // AO: how often he has run from each Slig of the path's data that woke by him, this visit to the path (the bot's own
     // note, Bot's reflex): once he has, the ways onto its floor near it are with it dead (Domain)
     std::map<u32, s32> mSligsFled;
+    // AO: the Sligs he would have to wait for under a hoist (GoToTask, ClimbSortieWaits): in the way of the crossing as one he fled from is,
+    // BeatWayTask::Wanted. And the hoists (the cell under) the beat way was asked for from, once each: not asked again, the wait is.
+    std::set<u32> mSligsInTheWay;
+    std::set<s32> mBeatWayAsked;
     // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
     // planner (see the cost of an exit)
     std::map<s32, s32> mExitUses;
@@ -1460,8 +1497,9 @@ struct World final
     std::vector<const void*> mLiftTlvs;
     // Whether a lift is at one of its stops (a floor at y that x is on). One that isn't about, its screen not
     // being loaded, is where it was last seen, or failing that where it starts.
-    // Whether what he carries and throws on this path is meat: its sacks are meat sacks (eRockSack, mInputs[1])
-    bool CarriesMeat() const
+    // Whether what he carries and throws on this path is meat, not rocks: its sacks are meat sacks (eRockSack, mInputs[1]). Not whether he has any in
+    // hand: that is mRocks > 0.
+    bool ThrowablesAreMeat() const
     {
         for (const Entity& e : mEntities)
         {
@@ -1513,6 +1551,8 @@ struct World final
     std::vector<std::pair<s32, s32>> mShutDoors;
     s8 mSwitches[256] = {};
     s32 mRescued = 0;
+    // AO, saving them: frames since a rescue that Paramites were fed for was done, under 400 (they are at their meat); else false
+    bool mPackBusy = false;
     s32 mKilled = 0;
 
     // The switches of gates that are taken away for good the first time they open (SlamDoor's delete flag), once
@@ -1946,7 +1986,7 @@ struct World final
         std::vector<SligAt> out = mSligs;
         for (const Entity& e : mEntities)
         {
-            if (e.mKind != EntityKind::eSlig || e.mGone)
+            if (e.mKind != EntityKind::eSlig || e.mGone || e.mSligStart == SligStart::eChaseAndDisappear)
             {
                 continue;
             }
@@ -1971,6 +2011,18 @@ struct World final
                 s.mAsleep = e.mState == 1;
                 s.mFacingLeft = e.mOp == 1;
                 s.mSeen = false;
+                // (a Slig of the background that shoots into the foreground, from its TLV (inputs[7]), as it will be when its screen loads: the way over the screens
+                // beside it is planned with it. The Scrabanian Temple's path 3, #4006 on the next screen: not known when the leg to its screen was chosen.)
+                s.mZShoot = e.mHalf && e.mInputs[7] == 1;
+                s.mBeatMin = e.mBeatMin;
+                s.mBeatMax = e.mBeatMax;
+                s.mId = e.mId;
+                s.mZShootDelay = e.mInputs[4] / 100;
+                s.mZShots = e.mInputs[4] % 100;
+                s.mListens = e.mSligStart == SligStart::eListening;
+                s.mFirstPause = e.mInputs[10];
+                s.mPauseLeft = e.mInputs[11];
+                s.mPauseRight = e.mInputs[12];
                 out.push_back(s);
             }
         }

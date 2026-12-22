@@ -723,10 +723,87 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
-// AO: Paramites up webs set coming down and led onto the rocks of a foot switch (Domain's PlateAmbushes): to the cell back
-// (the rocks' far side), at a run to the cell past the webs and back, 40 frames there, two cells on at a walk, to the switch at
-// a roll, up, a cell off it the near way, and on again at a walk 44 frames after the roll ended. Each step as measured in
-// paramonia_temple path 5 (build-bot/t2/p5m.txt).
+// AO: the cells and the timings of PlateAmbushTask, from the switch, its droppers, the screen's edge and the barrier
+PlateAmbushRules::Cells PlateAmbushRules::CellsOf(const NavGraph& nav, const std::vector<Entity>& entities, s32 backNode, s32 pastNode, s32 onNode, s32 dir)
+{
+    Cells c;
+    const NavNode& past = nav.Nodes()[pastNode];
+    const NavNode& back = nav.Nodes()[backNode];
+    const NavNode& on = nav.Nodes()[onNode];
+    const s32 cell = NavGraph::GridStep(on.mHalf);
+    // (the last cell of the webs' screen on the way out: the one past the first from them whose walk goes over the screen's edge)
+    c.mEdgeX = back.mX;
+    for (s32 x = past.mX; (x - back.mX) * dir > 0; x -= dir * cell)
+    {
+        const s32 n = nav.NodeAt(x, past.mY, past.mHalf, 12);
+        if (n >= 0 && nav.AtScreenEdge(n))
+        {
+            // (the walk from the cell over the edge starts on the far side: the cell on the webs' side of it is the last of the screen)
+            c.mEdgeX = nav.Nodes()[n].mX + dir * cell;
+            break;
+        }
+    }
+    // (the rock nearest to the switch, its near edge: the cell before it, at a run, is where the barrier ends and the roll starts)
+    s32 nearEdge = 0;
+    for (const Entity& drop : entities)
+    {
+        const s32 off = (drop.CentreX() - on.mX) * dir;
+        if (drop.mKind == EntityKind::eDropper && !drop.mGone && drop.mHalf == on.mHalf && off >= 50 && off <= 220 && (c.mRockX == 0 || off < (c.mRockX - on.mX) * dir))
+        {
+            c.mRockX = drop.CentreX();
+            nearEdge = dir > 0 ? drop.mX1 : drop.mX2;
+        }
+    }
+    if (c.mRockX == 0)
+    {
+        c.mRockX = on.mX + dir * 6 * cell;
+        nearEdge = c.mRockX;
+    }
+    c.mRunX = on.mX + dir * (std::abs(nearEdge - on.mX) / cell) * cell;
+    c.mTunnelX = on.mX + dir * cell;
+    // (both in the rock's reach, 50 past its middle at most, when it lands: a runner is 7 a frame, a rock 16 frames, his roll over the
+    // switch 4 more, and a margin)
+    c.mRollAt = 50 + kRunnerStep * (kFall + kRoll) + 29;
+    return c;
+}
+
+// (the Paramite after him that is running and nearest to the first rock is within the reach of it by the time the rock lands)
+bool PlateAmbushRules::RollNow(const std::vector<ParamiteAt>& paramites, s32 abeY, const Cells& c, s32 dir)
+{
+    s32 best = 100000;
+    for (const ParamiteAt& p : paramites)
+    {
+        if (!p.mPossessed && !p.Hidden() && p.mBrain == 2 && p.mSub == 7 && std::abs(p.mY - abeY) < 40)
+        {
+            best = std::min(best, (p.mX - c.mRockX) * dir);
+        }
+    }
+    return best <= c.mRollAt;
+}
+
+// (one after him at the last motion of its hiss: its run is 40 frames after the hiss began)
+bool PlateAmbushRules::Cue(const std::vector<ParamiteAt>& paramites, s32 abeY)
+{
+    for (const ParamiteAt& p : paramites)
+    {
+        if (!p.mPossessed && !p.Hidden() && p.mBrain == 2 && p.mMotion == 17 && std::abs(p.mY - abeY) < 40)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// AO: Paramites up webs set coming down and led onto the rocks of a foot switch (Domain's PlateAmbushes). Made RUNNERS, as they
+// are by the guide ("run and jump down and to the left, drop and roll in mid-run to slip beneath the barrier and roll across the
+// plate just in time to crush the pursuing Paramites"), measured in paramonia_temple path 5 (research/ao_pt5_plan.md, the second
+// plan, 16 starts by hand): run past the webs to set them coming down, back to the last cell of their screen and stand there
+// facing out until two are after him (seen), and out at once, so that they are made a pack on that screen and come at a run, one
+// speed, 21 px apart; to the barrier at a run and rolled into its tunnel, crouched, until both will be in the first rock's reach as
+// it lands (16 frames after the switch, his roll onto it 4 more, a runner's 7 px a frame); rolled on over the switch, up and
+// turned to the rocks: the third hisses, and runs 40 frames after its hiss began, so he is on the switch again as its last
+// motion begins (the rocks come down on it as it runs by). Done when none is after him. No checkpoint from the run past the webs
+// on (a checkpoint taken in the race was where the old runs' hundreds of deaths came from).
 class PlateAmbushTask final : public Task
 {
 public:
@@ -749,12 +826,54 @@ public:
         const NavNode& on = nav.Nodes()[mOn];
         const s32 cell = NavGraph::GridStep(on.mHalf);
         const bool toWebs = nav.Nodes()[mPast].mX > back.mX;
-        if (++mSteps > 300)
+        const s32 dir = toWebs ? 1 : -1;
+        if (++mSteps > 600)
         {
             return TaskStep::Failed("never got through the ambush");
         }
+        if (mPhase > 0)
+        {
+            bot.HoldCheckpoints(abe.mFrame + 4);
+        }
+        if (!mReady)
+        {
+            mReady = true;
+            const PlateAmbushRules::Cells c = PlateAmbushRules::CellsOf(nav, bot.GetWorld().mEntities, mBack, mPast, mOn, dir);
+            mEdgeX = c.mEdgeX;
+            mRockX = c.mRockX;
+            mRunX = c.mRunX;
+            mTunnelX = c.mTunnelX;
+            mRollAt = c.mRollAt;
+        }
+        // (its phase is read from the world: Paramites already after him are not run past the webs to set off: the pack is down, to the
+        // cell off the switch at once, and the way on from there)
+        if (mPhase == 0 && !mGo && Pack(bot) > 0)
+        {
+            bot.Log("the Paramites are down already: not past the webs again, to the cell off the switch at " + std::to_string(nav.Nodes()[mOff].mX));
+            mPhase = 20;
+        }
         switch (mPhase)
         {
+            case 20:
+            {
+                if (bot.AbeNode() != mOff)
+                {
+                    if (!mGo)
+                    {
+                        const s32 at = mOff;
+                        mGo = std::make_unique<GoToTask>("to the cell off the switch", [at](s32 n)
+                                                         { return n == at; });
+                        mGo->SetChased(true);
+                    }
+                    const TaskStep step = mGo->Next(bot, lastFailed);
+                    if (step.mKind != TaskStep::Kind::eDone)
+                    {
+                        return step;
+                    }
+                }
+                mPhase = 10;
+                return TaskStep::Do(Prim::Wait(1));
+            }
             case 0:
             {
                 if (bot.AbeNode() != mBack)
@@ -771,7 +890,8 @@ public:
                         return step;
                     }
                 }
-                bot.Log("past the webs to " + std::to_string(nav.Nodes()[mPast].mX) + " and back, and their Paramites onto the rocks of the switch at " + std::to_string(on.mX));
+                bot.Log("past the webs to " + std::to_string(nav.Nodes()[mPast].mX) + ", back to the last cell of their screen at " + std::to_string(mEdgeX) +
+                        ", and their Paramites onto the rocks of the switch at " + std::to_string(on.mX));
                 mPhase = 1;
                 return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mPast].mX, Gait::eRun));
             }
@@ -780,52 +900,142 @@ public:
                 return TaskStep::Do(Prim::Face(toWebs));
             case 2:
                 mPhase = 3;
-                return TaskStep::Do(Prim::MoveTo(back.mX, Gait::eRun));
+                mWait = 0;
+                return TaskStep::Do(Prim::MoveTo(mEdgeX, Gait::eRun));
             case 3:
-                mPhase = 4;
-                return TaskStep::Do(Prim::Wait(40));
+            {
+                // (until two are after him, seen; out at once then, before the one nearest turns and hisses at him)
+                if (Pack(bot) >= 2 || ++mWait > 120)
+                {
+                    bot.Log(std::string(Pack(bot) >= 2 ? "two are after him" : "no two after him in 120 frames") + ": out at a run to " + std::to_string(mRunX) + ", rolled into the tunnel at " + std::to_string(mTunnelX) + " (the nearest rock at " + std::to_string(mRockX) + ")");
+                    mPhase = 4;
+                    mWait = 0;
+                    return TaskStep::Do(Prim::MoveTo(mRunX, Gait::eRun));
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
             case 4:
                 mPhase = 5;
-                return TaskStep::Do(Prim::MoveTo(back.mX + (toWebs ? -2 : 2) * cell, Gait::eWalk));
+                mWait = 0;
+                return TaskStep::Do(Prim::MoveTo(mTunnelX, Gait::eRoll));
             case 5:
-                mPhase = 6;
-                return TaskStep::Do(Prim::MoveTo(on.mX, Gait::eRoll));
-            case 6:
-                mRolled = abe.mFrame;
-                mPhase = 7;
-                return abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::Wait(1));
-            case 7:
-                mPhase = 8;
-                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mOff].mX, Gait::eWalk));
-            case 8:
-                mPhase = 9;
-                return TaskStep::Do(Prim::Face(!toWebs));
-            case 9:
-                if (abe.mFrame < mRolled + 44)
+            {
+                // (crouched in the tunnel, the switch before him: on over it when both will be in the first rock's reach as it lands)
+                if (++mWait > 150 || PlateAmbushRules::RollNow(bot.GetWorld().mParamites, abe.mY, PlateAmbushRules::Cells{mEdgeX, mRockX, mRunX, mTunnelX, mRollAt}, dir))
                 {
-                    mSteps--;
-                    return TaskStep::Do(Prim::Wait(1));
+                    mPhase = 6;
+                    return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mOff].mX, Gait::eRoll));
                 }
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            case 6:
                 mPhase = 10;
-                return TaskStep::Do(Prim::MoveTo(on.mX, Gait::eWalk));
+                return abe.mMove == Move::eCrouch ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Do(Prim::Wait(1));
+            case 10:
+                mPhase = 11;
+                mWait = 0;
+                return TaskStep::Do(Prim::Face(!toWebs));
+            case 11:
+            {
+                // (armed, facing the rocks: looked at every frame. Onto the switch as the last motion of the hiss of one that is not
+                // yet running begins, its run 40 frames after the hiss began; or when one stands or runs where a rock lands)
+                if (mWait >= 6 && Pack(bot) == 0)
+                {
+                    return TaskStep::Done();
+                }
+                const bool cue = PlateAmbushRules::Cue(bot.GetWorld().mParamites, abe.mY);
+                if (++mWait > 150 || cue || Under(bot, on.mX, PlateAmbushRules::kLook))
+                {
+                    mPhase = 12;
+                    mAfter = 0;
+                    return TaskStep::Do(Prim::MoveTo(on.mX, Gait::eWalk));
+                }
+                return TaskStep::Do(Prim::Wait(1));
+            }
             default:
-                if (++mWaits < 15)
+                // (done only when every Paramite that came down is seen gone; one left is led on again, from the cell off the switch)
+                if (++mAfter < 14)
                 {
                     return TaskStep::Do(Prim::Wait(2));
                 }
+                if (Pack(bot) > 0 && mTries < 4)
+                {
+                    mTries++;
+                    mPhase = 21;
+                    return TaskStep::Do(Prim::Wait(1));
+                }
                 return TaskStep::Done();
+            case 21:
+                mPhase = 10;
+                return TaskStep::Do(Prim::MoveTo(nav.Nodes()[mOff].mX, Gait::eWalk));
         }
     }
 
+
+    // The Paramites after him on his floor
+    static s32 Pack(const Bot& bot)
+    {
+        s32 n = 0;
+        for (const ParamiteAt& p : bot.GetWorld().mParamites)
+        {
+            n += !p.mPossessed && p.mBrain == 2 && std::abs(p.mY - bot.Abe().mY) < 40 ? 1 : 0;
+        }
+        return n;
+    }
+
 private:
+private:
+    // Whether a Paramite on his floor stands, or runs at him, where a rock lands in the frames ahead
+    static bool Under(const Bot& bot, s32 switchX, s32 ahead)
+    {
+        const World& world = bot.GetWorld();
+        s32 lo = 0;
+        s32 hi = 0;
+        for (const Entity& drop : world.mEntities)
+        {
+            if (drop.mKind == EntityKind::eDropper && !drop.mGone && std::abs(drop.CentreX() - switchX) <= 260 && std::abs(drop.CentreX() - switchX) >= 50)
+            {
+                lo = lo == 0 ? drop.CentreX() : std::min(lo, drop.CentreX());
+                hi = std::max(hi, drop.CentreX());
+            }
+        }
+        if (lo == 0)
+        {
+            return false;
+        }
+        lo -= 22;
+        hi += 50;
+        for (const ParamiteAt& p : world.mParamites)
+        {
+            if (p.mPossessed || p.Hidden() || std::abs(p.mY - bot.Abe().mY) >= 40)
+            {
+                continue;
+            }
+            const bool runs = p.mMotion == 3 && p.mBrain == 2 && p.mSub == 7;
+            const s32 at = runs ? p.mX + (p.mFacesLeft ? -1 : 1) * PlateAmbushRules::kRunnerStep * ahead : p.mX;
+            if (at >= lo && at <= hi)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     s32 mBack;
     s32 mPast;
     s32 mOn;
     s32 mOff;
     s32 mPhase = 0;
     s32 mSteps = 0;
-    s32 mWaits = 0;
-    u32 mRolled = 0;
+    s32 mWait = 0;
+    s32 mAfter = 0;
+    s32 mTries = 0;
+    bool mReady = false;
+    s32 mEdgeX = 0;
+    s32 mRockX = 0;
+    s32 mRunX = 0;
+    s32 mTunnelX = 0;
+    s32 mRollAt = 0;
     std::unique_ptr<GoToTask> mGo;
 };
 
@@ -1395,10 +1605,6 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             }
             // (AO: past Sligs whose beats go from screen to screen, once one of them has been run from: from shadow to shadow,
             // timed by their beats. The Rupture Farms return's hub, the walk 1264,316 -> 615,319 past the Slig of 1364.)
-            if (!mIsAe && step.mOther == 0 && BeatWayTask::Wanted(*this, to))
-            {
-                return std::make_unique<BeatWayTask>(action.mName, to);
-            }
             // (AO: not where the cell he stands in already meets the goal though it is of another region than where the
             // crossing ends: done at once, and planned again, over and over in the same frame for good. The Stock Yards'
             // path 4, camera 6: "Cross hop 1314,215->615,218", stood at 1314 by the screen's edge, 33,000 frames. Any cell of
@@ -1416,7 +1622,111 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                     return n >= 0 && n < static_cast<s32>(regions.size()) && regions[n] == region;
                 };
             }
-            return std::make_unique<GoToTask>(action.mName, goal);
+            // (AO: through a bird portal, any cell within two of where it is built to let him out on that floor: it lets him out 25 off the cell
+            // the graph has, and the walk on to that cell was a walk toward whatever he came in beside. The Stock Yards' path 4, in at 340,1276
+            // by the portal of 315 with the Slog of 279 about to wake: sneaked back to 315, bitten as he ran from there.)
+            // (only with a danger at the landing, an awake or waking Slog on its floor within reach (DangerAtLanding): that is what the walk back
+            // to the graph cell was bitten in. Otherwise the walk is made, and the next step starts from the cell the graph has: a doves round trip
+            // planned from a cell 76 off a bird portal killed him on the Scrabanian Temple's path 1.)
+            if (!mIsAe && step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && to >= 0 && DangerAtLanding(mKnow->mNav, mWorld.mSlogs, to))
+            {
+                const NavGraph* graph = &mKnow->mNav;
+                const s32 destNode = to;
+                const std::function<bool(s32)> inner = goal;
+                goal = [inner, destNode, graph](s32 n) { return inner(n) || Bot::NearPortalLanding(*graph, destNode, n); };
+            }
+            bool landing = false;
+            // (AO, saving them: through a bird portal, done where it lets him out where that is where the next crossing of the plan
+            // starts, or with an awake Slig on the landing's screen: PortalLandingGoal)
+            if (!mIsAe && SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && !mKeptPlan.empty() &&
+                mKeptPlan[0] == action.mName)
+            {
+                s32 nextEdge = -1;
+                for (const Goap::Action& other : domain.mActions)
+                {
+                    const DomainStep& st = domain.mSteps[other.mTag];
+                    if (mKeptPlan.size() >= 2 && other.mName == mKeptPlan[1] && st.mKind == StepKind::eCross && st.mOther == 0 && st.mEdge >= 0)
+                    {
+                        nextEdge = st.mEdge;
+                        break;
+                    }
+                    // (or a take-over from a rim he is hung under, waited for there: the hop that hangs him there starts the crossing)
+                    if (mKeptPlan.size() >= 2 && other.mName == mKeptPlan[1] && st.mKind == StepKind::eBurstSlig && st.mWindow && st.mEdge >= 0)
+                    {
+                        const NavGraph& nav = mKnow->mNav;
+                        for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()) && nextEdge < 0; i++)
+                        {
+                            const NavEdge& e = nav.Edges()[i];
+                            nextEdge = e.mTo == st.mEdge && e.mKind == EdgeKind::eHop && GoToTask::CatchesLedge(nav, e) ? i : -1;
+                        }
+                        break;
+                    }
+                }
+                const NavGraph& pnav = mKnow->mNav;
+                const NavNode& land = pnav.Nodes()[pnav.Edges()[step.mEdge].mTo];
+                const s32 landCam = pnav.CameraOf(land.mX, land.mY - 5);
+                bool watched = false;
+                // (a Slig on his screen that looks at the landing: on the landing's own floor, or one of the background that shoots into the foreground,
+                // which looks at any floor. One on a floor far under the ledge does not: the Scrabanian Temple's path 1, Slig#7000 on 318 under the
+                // portal's landing on 213, the walk on from 1539 to the cell of 1589 was cut short by it, and with it the doves' round trip)
+                for (const SligAt& s : mWorld.mSligs)
+                {
+                    watched = watched || (!s.mAsleep && !s.mPossessed && pnav.CameraOf(s.mX, s.mY - 5) == landCam && GoToTask::SligWatchesLanding(s.mZShoot, s.mY, land.mY, land.mHalf));
+                }
+                // (and one of the map's not seen yet, its screen not loaded: asleep or not by its TLV; not a spawner's, none there yet)
+                for (const Entity& ent : mWorld.mEntities)
+                {
+                    watched = watched || (ent.mKind == EntityKind::eSlig && !ent.mGone && ent.mSwitch <= 1 && ent.mState != 1 && pnav.CameraOf(ent.CentreX(), ent.mY2 - 5) == landCam &&
+                                          GoToTask::SligWatchesLanding(ent.mHalf && ent.mInputs[7] == 1, ent.mY2, land.mY, land.mHalf));
+                }
+                goal = GoToTask::PortalLandingGoal(pnav, step.mEdge, nextEdge, goal, watched);
+                landing = true;
+            }
+            // (the way past the Sligs' beats ends where the crossing does: where the portal lets him out and the next crossing starts as well,
+            // not back at the cell the portal is drawn to. The Stock Yards' path 1: out at 4436 and walked back to 4386, in line of Slig#8007,
+            // shot six times, then left for the path's end.)
+            // (AO, saving them: a hoist up that a greeting from its end follows: made as any crossing, and once he hangs at its start the greeting
+            // takes over from there, GreetOffTask: it times the climb and the way down by the Sligs' beats, which no crossing's hold does)
+            s32 errandHang = -1;
+            std::unique_ptr<Task> greeting;
+            mErrandHangNode = -1;
+            mErrandAction.clear();
+            mErrandHandedOver = false;
+            if (!mIsAe && SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKeptPlan.size() >= 2 && mKeptPlan[0] == action.mName)
+            {
+                for (const Goap::Action& other : domain.mActions)
+                {
+                    if (other.mName == mKeptPlan[1])
+                    {
+                        const DomainStep& next = domain.mSteps[other.mTag];
+                        errandHang = ErrandHangOf(mKnow->mNav, step.mEdge, &next);
+                        if (errandHang >= 0)
+                        {
+                            greeting = std::make_unique<GreetOffTask>(next.mEntity, next.mEdge, next.mOther != 0 ? 1 : -1);
+                            mErrandHangNode = errandHang;
+                            mErrandAction = other.mName;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (!mIsAe && step.mOther == 0 && BeatWayTask::Wanted(*this, to))
+            {
+                auto way = std::make_unique<BeatWayTask>(action.mName, to, std::move(greeting));
+                if (landing)
+                {
+                    way->AlsoDoneWhere(goal);
+                }
+                way->ErrandHang(errandHang);
+                return way;
+            }
+            auto go = std::make_unique<GoToTask>(action.mName, goal);
+            if (errandHang >= 0)
+            {
+                go->ErrandHang(errandHang);
+                return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(greeting));
+            }
+            return go;
         }
         case StepKind::eUse:
         {
@@ -1573,8 +1883,12 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
         }
         case StepKind::ePassword:
             return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
+        case StepKind::eGreetOff:
+            return std::make_unique<GreetOffTask>(step.mEntity, step.mEdge, step.mOther != 0 ? 1 : -1);
         case StepKind::eSlogMine:
             return std::make_unique<SlogMineTask>(step.mEntity, step.mOther, step.mEdge);
+        case StepKind::eSlogPortalDash:
+            return std::make_unique<SlogPortalDashTask>(action.mName, step.mEntity, step.mEdge, static_cast<s32>(step.mOther), static_cast<s32>(step.mTarget) - 1, step.mRunIn - 1, step.mRunFrom - 1);
         case StepKind::eTrapGrenade:
         {
             const s32 at = step.mEdge;
@@ -1643,6 +1957,12 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             take->PullFirst(step.mOther);
             take->PullNext(step.mLever2);
             take->ShootFirst(step.mTarget);
+            // (and on to the ones after it, of other floors of its screen: whichever of a pair the chant takes is his, Domain's PairShootsOn)
+            for (const u32 next : step.mTargetsAfter)
+            {
+                take->ShootNext(next);
+            }
+            Log("burst step: shoot first " + std::to_string(step.mTarget) + ", then " + std::to_string(step.mTargetsAfter.size()) + " more, pair " + std::to_string(step.mPair));
             take->SetSlog(step.mSetSlog);
             take->LockFirst(step.mLockFirst);
             take->WalkOnto(step.mOnto);
@@ -1650,7 +1970,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             take->OwnFloor(step.mOwnFloor);
             take->AllOfFloor(step.mAllOfFloor);
             take->DropSligs(step.mDropSligs, step.mDropSligs ? step.mGroup : std::vector<u32>{});
-            take->WalkInto(step.mZone);
+            take->WalkInto(step.mZone, step.mKennels);
             std::unique_ptr<Task> go = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                                   { return n == at; });
             // (AO: past Sligs whose beats go from screen to screen on the way to the cell, once one of them has been run from:
@@ -1661,13 +1981,21 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             {
                 go = std::make_unique<BeatWayTask>(action.mName, at);
             }
+            // (AO, from a rim he hangs under: hung there for the window, GoToTask::SetWindow)
+            if (!mIsAe && step.mWindow && at >= 0)
+            {
+                auto hung = std::make_unique<GoToTask>(action.mName, [at](s32 n)
+                                                       { return n == at; });
+                hung->SetWindow(step.mEntity, Domain::ChantLevelSligs(mKnow->mNav, mWorld, domain, at, step.mEntity, 0));
+                go = std::move(hung);
+            }
             // (AO: one asleep on another screen, taken over from a screen its beat comes onto: woken first, from the
             // nearest cell of its own screen and floor, walked to and back. Zulag 3's first path: "when you see the
             // sleeping Slig in the next room, turn and run to the right and jump to the ledge. Everyone is awake")
             const Entity* slig = mWorld.Find(step.mEntity);
             const NavGraph& nav = mKnow->mNav;
             std::unique_ptr<Task> hello;
-            if (!nav.Input().mIsAe && slig && slig->mState == 1 && at >= 0)
+            if (!nav.Input().mIsAe && slig && slig->mState == 1 && at >= 0 && SligAsleepNow(mWorld, step.mEntity))
             {
                 const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
                 const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
@@ -1731,6 +2059,10 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                 if (step.mTarget != 0)
                 {
                     second->ShootFirst(step.mTarget);
+                    for (const u32 next : step.mTargetsAfter)
+                    {
+                        second->ShootNext(next);
+                    }
                     second->AllOfFloor(step.mAllOfFloor);
                     return std::make_unique<SequenceTask>(action.mName, std::move(go),
                                                           std::make_unique<SequenceTask>(action.mName, std::make_unique<AnywayTask>(std::move(take)), std::make_unique<AnywayTask>(std::move(second))));
@@ -2130,6 +2462,19 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
         case StepKind::eZone:
         {
             // (AO: first at a run through a Slog's zone to the ledge of this one and up, Domain's ZoneSlogRunIns)
+            // (a refuge run, with no take-over after it: Domain's ZoneSlogRunIns, mEntity 0 and no mTarget)
+            if (step.mRunIn > 0 && step.mTarget == 0)
+            {
+                mRunInTaken = {mAbe.mLevel * 1000 + mAbe.mPath, step.mRunIn};
+                const s32 from = step.mRunFrom - 1;
+                // (any cell of that floor from there on to the take-off will do to set off from: in by a portal onto the zone he is on it already,
+                // and a walk back to where it begins is a walk toward the Slog. The Stock Yards' path 4, in at 340,1276 by portal 2006: sneaked
+                // back to 315 and bitten as he ran.)
+                const NavGraph* graph = &mKnow->mNav;
+                const s32 jump = step.mRunIn - 1;
+                auto go = std::make_unique<GoToTask>(action.mName, [from, jump, graph](s32 n) { return Bot::ZoneRunStartCell(*graph, from, jump, n); });
+                return std::make_unique<SequenceTask>(action.mName, std::move(go), std::make_unique<RunJumpUpTask>(step.mRunIn - 1));
+            }
             if (step.mRunIn > 0)
             {
                 mRunInTaken = {mAbe.mLevel * 1000 + mAbe.mPath, step.mRunIn};
@@ -2487,6 +2832,52 @@ bool Bot::Replan(BaseMap& map)
                 }
             }
             Log("the Mudokons left here were all given up on or their rescues ruled out:" + ids + ": tried again before leaving (" + std::to_string(round) + " of 3)");
+            actions = UsableActions(map, domain);
+        }
+    }
+    // (AO, saving them: none left here that can be gone for, but some whose rescue was tried and failed, with ways of the path
+    // ruled out: those ways allowed again and the rescues tried once more before the way out is gone for. RuptureFarms' path 15:
+    // walk 5535->5510 of the 794 floor ruled out after 900 frames' wait for the drill of 5493..5517 while #11012 was fetched,
+    // and #11005 beside it then had no way to it; left behind at the way out, killed 1 on all four seeds of sy3g1.)
+    if (!mIsAe && SavesMudokons() && mKnow && !mKnow->mBannedEdges.empty() && mGiveUpRetries[mAbe.mLevel * 1000 + mAbe.mPath] < kAoLeaveRetries &&
+        (mGiveUpRetryFrame.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0 || mAbe.mFrame > mGiveUpRetryFrame[mAbe.mLevel * 1000 + mAbe.mPath] + 5000))
+    {
+        const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
+        bool anyGoable = false;
+        const auto goable = [&](u32 id)
+        {
+            if (domain.mStart.Has({Key::Mud(id), 1}) || mSecretsGivenUp.count({here, id}) != 0)
+            {
+                return true;
+            }
+            const bool can = mGoalsGivenUp.count({here, "Save Mudokon#" + std::to_string(id)}) == 0 && Goap::Planner::Short(domain.mStart, {{Key::Mud(id), 1}}, actions) >= 0;
+            anyGoable = anyGoable || can;
+            return can;
+        };
+        const std::vector<u32> left = AoFailedRescuesLeft(mWorld, mFailedActions, goable);
+        if (!anyGoable && !left.empty())
+        {
+            const s32 round = ++mGiveUpRetries[here];
+            mGiveUpRetryFrame[here] = mAbe.mFrame;
+            std::string ids;
+            for (const u32 id : left)
+            {
+                const std::string tag = "Mudokon#" + std::to_string(id);
+                ids += " " + tag;
+                mGoalsGivenUp.erase({here, "Save " + tag});
+                for (auto it = mFailedActions.begin(); it != mFailedActions.end();)
+                {
+                    const std::size_t at = it->first.find(tag);
+                    const std::size_t end = at + tag.size();
+                    const bool his = at != std::string::npos && (end >= it->first.size() || !std::isdigit(static_cast<unsigned char>(it->first[end])));
+                    it = his ? mFailedActions.erase(it) : std::next(it);
+                }
+            }
+            Log("the Mudokons left here had their rescues fail:" + ids + ": tried again before leaving, with the " + std::to_string(mKnow->mBannedEdges.size()) + " ways ruled out here allowed again (" +
+                std::to_string(round) + " of " + std::to_string(kAoLeaveRetries) + ")");
+            mKnow->mBannedEdges.clear();
+            domain = BuildDomain(know, abeNode);
+            StuckGoalsAgain(domain);
             actions = UsableActions(map, domain);
         }
     }
@@ -3878,7 +4269,7 @@ bool Bot::Replan(BaseMap& map)
             {
                 Log("stocking up here has killed him " + std::to_string(mStockDeaths[pathKey]) + " times: on without it");
             }
-            for (std::size_t i = 0; !mIsAe && !mWorld.CarriesMeat() && !stockKills && i < actions.size(); i++)
+            for (std::size_t i = 0; !mIsAe && !mWorld.ThrowablesAreMeat() && !stockKills && i < actions.size(); i++)
             {
                 const DomainStep& st = domain.mSteps[actions[i].mTag];
                 // (a sack hopped into here, kept from giving by a rock in the air (Domain's RockSackThing offers no hop then):
@@ -4113,7 +4504,7 @@ bool Bot::Replan(BaseMap& map)
             // Zulag 3's Door #3: its two grenades went on the orbs of 2007 and 3000, the Slig asleep at 1453 by the boom
             // machine of 1404 was never taken over, and he left for Door #2, path 5, with none for its two moving bombs:
             // stuck there timing them, "throw a grenade to blow up a mine ... When both mines are gone, continue to the right")
-            for (std::size_t k = 0; !mIsAe && !stockKills && mWorld.mRocks == 0 && !mWorld.CarriesMeat() && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+            for (std::size_t k = 0; !mIsAe && !stockKills && mWorld.mRocks == 0 && !mWorld.ThrowablesAreMeat() && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
             {
                 const Entity& machine = mWorld.mEntities[k];
                 if (machine.mKind != EntityKind::eRockSack || machine.mGone || static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType != ReliveTypes::eBoomMachine)
@@ -4182,7 +4573,7 @@ bool Bot::Replan(BaseMap& map)
             // as far off it as that floor goes: Domain's FlyingMineRocks. The hops into the sack and the ways to and from it are
             // safe from then on. The Stock Yards' way back, path 4: timed against it, he died at the sack, at 3362 and 3512
             // again and again, gave the stock-up up and left with one rock: "throw the rock and take out the hovering mine")
-            for (std::size_t i = 0; !mIsAe && mWorld.mRocks > 0 && !mWorld.CarriesMeat() && i < actions.size(); i++)
+            for (std::size_t i = 0; !mIsAe && mWorld.mRocks > 0 && !mWorld.ThrowablesAreMeat() && i < actions.size(); i++)
             {
                 const DomainStep& st = domain.mSteps[actions[i].mTag];
                 if (st.mKind != StepKind::eRockBombs || st.mOther != 3)
@@ -5548,6 +5939,75 @@ bool Bot::Zulag2Chase() const
     return chase;
 }
 
+// (AO: a Slog that is awake, after him or waking, on the floor of the cell `to` and within eight cells of it: a danger at a bird portal's landing)
+bool Bot::DangerAtLanding(const NavGraph& nav, const std::vector<SlogAt>& slogs, s32 to)
+{
+    const NavNode& dest = nav.Nodes()[static_cast<std::size_t>(to)];
+    for (const SlogAt& slog : slogs)
+    {
+        if ((!slog.mAsleep || slog.mWaking || slog.mChasing) && slog.mHalf == (dest.mHalf != 0) && std::abs(slog.mY - dest.mY) <= 40 && std::abs(slog.mX - dest.mX) <= 8 * NavGraph::GridStep(dest.mHalf != 0))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// (AO: through a bird portal, any cell within two of where it is built to let him out on that floor (the cell `to`))
+bool Bot::NearPortalLanding(const NavGraph& nav, s32 to, s32 n)
+{
+    const NavNode& dest = nav.Nodes()[static_cast<std::size_t>(to)];
+    const NavNode& c = nav.Nodes()[static_cast<std::size_t>(n)];
+    return c.mLine == dest.mLine && std::abs(c.mX - dest.mX) <= 2 * NavGraph::GridStep(dest.mHalf != 0);
+}
+
+// (AO: a refuge run through a zone: the cell `from`, or any cell of its floor from there on to the take-off of the running jump `jump`)
+bool Bot::ZoneRunStartCell(const NavGraph& nav, s32 from, s32 jump, s32 n)
+{
+    const s32 nodes = static_cast<s32>(nav.Nodes().size());
+    const bool ok = from >= 0 && jump >= 0 && jump < static_cast<s32>(nav.Edges().size()) && from < nodes && n >= 0 && n < nodes;
+    if (n == from)
+    {
+        return true;
+    }
+    if (!ok)
+    {
+        return false;
+    }
+    const NavNode& c = nav.Nodes()[static_cast<std::size_t>(n)];
+    const s32 line = nav.Nodes()[static_cast<std::size_t>(from)].mLine;
+    const s32 x0 = nav.Nodes()[static_cast<std::size_t>(from)].mX;
+    const s32 x1 = nav.Nodes()[static_cast<std::size_t>(nav.Edges()[static_cast<std::size_t>(jump)].mFrom)].mX;
+    const s32 dir = x1 - x0 >= 0 ? 1 : -1;
+    return c.mLine == line && (c.mX - x0) * dir >= 0 && (c.mX - x1) * dir <= 0;
+}
+
+std::vector<u32> Bot::AoFailedRescuesLeft(const World& world, const std::map<std::string, s32>& failed, const std::function<bool(u32)>& goable)
+{
+    std::vector<u32> left;
+    for (const Entity& e : world.mEntities)
+    {
+        if (e.mKind != EntityKind::eMudokon || e.mGone || e.mRingGiver)
+        {
+            continue;
+        }
+        if (goable(e.mId))
+        {
+            continue;
+        }
+        const std::string tag = "Rescue Mudokon#" + std::to_string(e.mId) + " ";
+        for (const auto& f : failed)
+        {
+            if (f.first.rfind(tag, 0) == 0)
+            {
+                left.push_back(e.mId);
+                break;
+            }
+        }
+    }
+    return left;
+}
+
 void Bot::GiveUpMudokon(u32 id, const std::string& why)
 {
     if (mGoalsGivenUp.insert({mAbe.mLevel * 1000 + mAbe.mPath, "Save Mudokon#" + std::to_string(id)}).second)
@@ -6091,6 +6551,13 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             *refused = __LINE__;
             return -1;
         }
+        // AO: a running jump that catches a rim only where the plain jump to that cell lands by a Slig, before the rules below that
+        // make a way cheap or dear for what is after him (they overrode a price once and left c122 stuck)
+        if (!GoToTask::CatchingRunJumpWanted(know->mNav, *world, e))
+        {
+            *refused = __LINE__;
+            return -1;
+        }
         // AE, saving Mudokons: a running jump up to a ledge whose run-up goes along a floor awake Sligs walk, out in
         // the open on their screen for two cells or more (one, up onto the screen of a bird portal): not taken. The run
         // is heard and seen; the way is from shadow to shadow behind their backs and up from the last one (GoToTask). FeeCo's path 1, Secret 18: from the shadow
@@ -6378,7 +6845,8 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
         // switch as it was. Bonewerkz' path 3, lift 6 ridden down to 379 with sw5 off: the walk off it and back taken for
         // shut, and the runjump over its shaft for refused with it there, the way left cut off both ways.)
         if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
-            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !((callLifts || savesAe) && liftThere()))
+            !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !((callLifts || savesAe) && liftThere()) &&
+            !Domain::PackCornerLifts(know->mNav, *world, e, condSwitch))
         {
             if (condValue == 1 && sligPairs.count(condSwitch) != 0)
             {
@@ -6396,6 +6864,16 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
             // Door #2, path 5, #1006 off the far ledge by the wall at 580 once the lever of 329 is pulled)
             if (mine.mKind == FeatureKind::eHazard && mine.mSwitch != condSwitch && world->Switch(mine.mSwitch) == 0 &&
                 !(world->GoingFrom(mine.mSwitch) > 1 && world->Switch(world->GoingFrom(mine.mSwitch), true) != 0))
+            {
+                *refused = __LINE__;
+                return -1;
+            }
+        }
+        // (AO: nor a running jump over several mines of different switches while any of the others is still there: NavEdge::mMoreClear)
+        for (const s32 more : e.mMoreClear)
+        {
+            const s32 sw = know->mNav.Input().mFeatures[static_cast<std::size_t>(more)].mSwitch;
+            if (sw > 0 && sw != condSwitch && world->Switch(sw) == 0 && !(world->GoingFrom(sw) > 1 && world->Switch(world->GoingFrom(sw), true) != 0))
             {
                 *refused = __LINE__;
                 return -1;
@@ -7260,11 +7738,23 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     {
         zSligs = zSligs || (slig.mZShoot && !slig.mPossessed);
     }
+    // (AO, saving them: a step onto another floor with an awake Slig on it, on that floor's screen, is dear: AoSligFloorCost. The Stock Yards'
+    // path 3: from the landing at 340,313, the leap up the hoist of 440 and along the floor of 213 under the Slig of 565 to the next screen was
+    // the shortest way to the stand at 1614,214; the way is the floor he is on, rolled out.)
+    NavGraph::EdgeCost wrapped = base;
+    if (!mIsAe && SavesMudokons() && know && !mWorld.mSligs.empty())
+    {
+        wrapped = [know, world, base](const NavEdge& e) -> s32
+        {
+            const s32 cost = base(e);
+            return cost >= 0 ? cost + AoSligFloorCost(know->mNav, e, world->mSligs) : cost;
+        };
+    }
     if (!inTheOpen || !zSligs || mWorld.mInvisible)
     {
-        return base;
+        return wrapped;
     }
-    return [know, world, base](const NavEdge& e) -> s32
+    return [know, world, base = wrapped](const NavEdge& e) -> s32
     {
         s32 cost = base(e);
         const NavNode& to = know->mNav.Nodes()[e.mTo];
@@ -7620,7 +8110,57 @@ void Bot::EnsureKnowledge(BaseMap& map)
     {
         mKnow->mNav.DropGrenades();
     }
+    // (every entry into a path, the first one too, is a line of its own: the logs' readers take the path from it, as "nav graph for" is
+    // only written when the path is built the first time)
+    if (mKnow != &it->second)
+    {
+        Log("in path " + GameView::LevelName(mAbe.mLevel) + " " + std::to_string(mAbe.mPath));
+    }
     mKnow = &it->second;
+}
+
+// (AO, saving them: every Mudokon who is saved is named in the log, the led ones and those who go into an open bird portal by themselves: the count
+// alone made the rescue of a group read as one. The Mudokons of this path gone since the last pass, with none killed, are the ones saved when the
+// count rises; the count and the leaving may come in either order, so each waits for the other for a few hundred frames.)
+void Bot::NameRescued()
+{
+    const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;
+    if (mMudsAlivePath != path)
+    {
+        mMudsLeft.clear();
+        mRescuePending = 0;
+    }
+    if (mWorld.mKilled == mLastKilled && mMudsAlivePath == path)
+    {
+        for (const Entity& e : mWorld.mEntities)
+        {
+            if (e.mKind == EntityKind::eMudokon && e.mGone && mMudsAlive.count(e.mId) != 0)
+            {
+                mMudsLeft.push_back({e.mId, mAbe.mFrame});
+            }
+        }
+    }
+    // (not the count a save or a path comes in with: nothing of the path is known before the first pass has seen it)
+    if (mWorld.mRescued > mLastRescued && mMudsAlivePath == path)
+    {
+        mRescuePending += mWorld.mRescued - mLastRescued;
+        mRescuePendingSince = mAbe.mFrame;
+    }
+    while (mRescuePending > 0 && !mMudsLeft.empty())
+    {
+        Log("rescued: Mudokon#" + std::to_string(mMudsLeft.front().first));
+        mMudsLeft.erase(mMudsLeft.begin());
+        mRescuePending--;
+    }
+    // (one that left and was not counted, or counted and not seen leaving, is let go of after a while)
+    mMudsLeft.erase(std::remove_if(mMudsLeft.begin(), mMudsLeft.end(), [this](const std::pair<u32, s32>& m)
+                                   { return m.second > mAbe.mFrame || mAbe.mFrame - m.second > 400; }),
+                    mMudsLeft.end());
+    if (mRescuePending > 0 && (mRescuePendingSince > mAbe.mFrame || mAbe.mFrame - mRescuePendingSince > 400))
+    {
+        Log("rescued: " + std::to_string(mRescuePending) + " Mudokons not seen leaving");
+        mRescuePending = 0;
+    }
 }
 
 bool Bot::TakeLookBack(s32 key, s32 x, s32 y)
@@ -7922,6 +8462,23 @@ bool Bot::NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sli
     for (const SligAt& slig : sligs)
     {
         if (!slig.mAsleep && !slig.mPossessed && slig.mSeen && slig.mHalf == half && cam >= 0 && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Bot::NoWaitForFirstSaveForWhatMoves(bool riding, const std::vector<BombCycle::Seen>& bombs, s32 x, s32 y, bool half)
+{
+    if (riding)
+    {
+        return true;
+    }
+    for (const BombCycle::Seen& bomb : bombs)
+    {
+        // (on his screen: within a screen's width and a floor's height of him, at his scale)
+        if (bomb.mHalf == half && std::abs(bomb.mX / 256 - x) < 640 && std::abs(bomb.mY / 256 - y) < 260)
         {
             return true;
         }
@@ -9140,6 +9697,17 @@ std::unique_ptr<Task> Bot::SecretMudsStep()
 
 void Bot::OnDeath(BaseMap& map)
 {
+    // With no save of its own to go back to, the game puts him back at its continue point: waited for, then played on from there, not
+    // called stuck at once (AO's paths that begin with something after him: 30 "stayed" cases that the game's restart finished).
+    if (mAuto && WaitsForTheGamesRestart(!mCheckpoints.empty(), ++mNoSaveDeadLooks))
+    {
+        if (mNoSaveDeadLooks == 1)
+        {
+            mDeaths++;
+            Log("died with no save of its own: waiting for the game's restart");
+        }
+        return;
+    }
     const s32 secretPath = mIsAe && SavesMudokons() && mSecretPortal >= 0 && mSecretPortal != kSecretByWell && mSecretByWells ? mSecretPath : -1;
     SecretFailed();
     const bool look = mAuto && LookNow();
@@ -9172,7 +9740,12 @@ void Bot::OnDeath(BaseMap& map)
         mThrowPending = true;
         ThrowMissed();
     }
-    if (mSweepPending && mAbe.mFrame - mSweepFrame < 250)
+    if (OwnThrowAtDeath(mAbe.mFrame, mFlyingSeenAt))
+    {
+        // (what the bot saw: a thing of his in the air at the death, or just before it; not the drill, whatever he waited for)
+        Log("a rock or grenade of his own was in the air at f=" + std::to_string(mFlyingSeenAt) + ", last seen at " + std::to_string(mFlyingSeenX) + "," + std::to_string(mFlyingSeenY) + ": the death is put down to it");
+    }
+    else if (mSweepPending && mAbe.mFrame - mSweepFrame < 250)
     {
         const s32 deaths = ++mSweepDeaths[mSweepScreen];
         Log("the drill got Abe: next time on this screen as if he were " + std::to_string(kSweepLate[deaths % 8]) + " frames later than worked out");
@@ -10058,6 +10631,7 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
             }
         }
     }
+    mWorld.mPackBusy = static_cast<s32>(mAbe.mFrame) - mPackFedFrame >= 0 && static_cast<s32>(mAbe.mFrame) - mPackFedFrame < 400;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
     // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
     // that can be got flown at it: got by as it is after all. The Mines' path 2 has a Brew machine and a flying
@@ -10372,7 +10946,7 @@ bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
     // "make sure to go back and reload your rock supply. You'll want 2 rocks before you continue")
     // (not where stocking up has killed him over and over: done without, as the stock-up before leaving is)
     const s32 pathKey = mAbe.mLevel * 1000 + mAbe.mPath;
-    if (mIsAe || !mKnow || mWorld.CarriesMeat() || mLevel.Level() != mAbe.mLevel || mStockDeaths[pathKey] >= kStockDeaths)
+    if (mIsAe || !mKnow || mWorld.ThrowablesAreMeat() || mLevel.Level() != mAbe.mLevel || mStockDeaths[pathKey] >= kStockDeaths)
     {
         return false;
     }
@@ -11151,6 +11725,46 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     return -1;
 }
 
+s32 Bot::ErrandHangOf(const NavGraph& nav, s32 crossEdge, const DomainStep* next)
+{
+    if (crossEdge < 0 || crossEdge >= static_cast<s32>(nav.Edges().size()) || !next || next->mKind != StepKind::eGreetOff || next->mEdge < 0)
+    {
+        return -1;
+    }
+    const NavEdge& up = nav.Edges()[crossEdge];
+    if (up.mKind != EdgeKind::eHoistUp || next->mEdge != up.mTo)
+    {
+        return -1;
+    }
+    // (the greeting's home is where the hoist down from its cell ends: it must be where this one starts)
+    s32 home = -1;
+    for (const NavEdge& e : nav.Edges())
+    {
+        if (e.mFrom == next->mEdge && e.mKind == EdgeKind::eHoistDown)
+        {
+            home = e.mTo;
+        }
+    }
+    return home == up.mFrom ? up.mFrom : -1;
+}
+
+bool Bot::SligAsleepNow(const World& world, u32 id)
+{
+    const Entity* e = world.Find(id);
+    if (!e || e->mState != 1)
+    {
+        return false;
+    }
+    for (const SligAt& s : world.mSligs)
+    {
+        if (s.mId == id && !s.mAsleep && !s.mPossessed)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 s32 Bot::ZoneTakeOverAfterWalks(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph& nav)
 {
     bool walked = false;
@@ -11404,11 +12018,35 @@ std::set<s32> Bot::GrenadeDry() const
             been.insert(key % 1000);
         }
     }
+    // (the profile's been=<level>/<path>: paths of this level the run had been in before it was started here, as a path test's save is)
+    for (const s32 path : BeenPaths(mProfile, GameView::LevelName(mAbe.mLevel)))
+    {
+        been.insert(path);
+    }
     for (const s32 path : GrenadeNoStock(mLevel.WithMudokons(), been, mAbe.mPath, mGrenadeErrand.mBack))
     {
         dry.insert(path);
     }
     return dry;
+}
+
+std::set<s32> Bot::BeenPaths(const Profile& profile, const std::string& levelName)
+{
+    std::set<s32> out;
+    const std::string prefix = levelName + "/";
+    for (const std::string& word : profile.mBeen)
+    {
+        if (word.size() > prefix.size() && word.compare(0, prefix.size(), prefix) == 0 && word.find_first_not_of("0123456789", prefix.size()) == std::string::npos)
+        {
+            out.insert(std::stoi(word.substr(prefix.size())));
+        }
+    }
+    return out;
+}
+
+bool Bot::OnErrandBackTo(s32 level, s32 path) const
+{
+    return (mGrenadeErrand.mLevel == level && mGrenadeErrand.mBack == path) || (mRingErrand.mLevel == level && mRingErrand.mBack == path);
 }
 
 std::set<s32> Bot::GrenadeNoStock(const std::set<s32>& withMudokons, const std::set<s32>& been, s32 here, s32 back)
@@ -12233,6 +12871,28 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
     const Goap::State after = Goap::Planner::Apply(start, plan, actions);
     std::vector<Goap::Fact> wanted;
     std::vector<Goap::Fact> wantedFor;
+    bool ordered = false;
+    // (the actions with those that kill what the plan kills left out, a take-over's burst aside: it is what the other goal wants)
+    const auto withoutKills = [&actions](const std::vector<Goap::Fact>& gone)
+    {
+        std::vector<Goap::Action> blocked = actions;
+        for (Goap::Action& a : blocked)
+        {
+            if (a.mName.find("ake over") != std::string::npos || a.mName.find("ake it over") != std::string::npos)
+            {
+                continue;
+            }
+            for (const Goap::Fact& f : a.mEffects)
+            {
+                if (std::find(gone.begin(), gone.end(), f) != gone.end())
+                {
+                    a.mPre.push_back({Key::kRegion, -1});
+                    break;
+                }
+            }
+        }
+        return blocked;
+    };
     for (const std::vector<Goap::Fact>& other : others)
     {
         if (other == facts || after.HasAll(other))
@@ -12241,32 +12901,34 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
         }
         if (Goap::Planner::Find(start, other, actions).mFound && !Goap::Planner::Find(after, other, actions).mFound)
         {
-            wanted = kills;
-            wantedFor = other;
-            break;
+            // (a kill is blamed only when it is the cause: the other goal has its plan back with the plan's kills put back. If it has none
+            // either way something else of the plan took it, the way back along a floor it is one way along, say: the two are ordered, the
+            // goal's plan kept and the other goal's after it. The Rupture Farms return's path 16: #1003's plan west takes Slig#3005 over,
+            // which only that plan can do, and "not without killing a Slig another goal needs" refused it, and all three of the path's goals.)
+            Goap::State restored = after;
+            for (const Goap::Fact& k : kills)
+            {
+                restored.Set(k.mKey, start.Get(k.mKey));
+            }
+            const bool cause = restored.HasAll(other) || Goap::Planner::Find(restored, other, actions).mFound;
+            if (cause)
+            {
+                wanted = kills;
+                wantedFor = other;
+                break;
+            }
+            ordered = true;
         }
     }
     if (wanted.empty())
     {
+        if (ordered && spared)
+        {
+            *spared = "its plan kills a Slig and leaves another goal no plan, which giving the kill back would not give: ordered, not refused";
+        }
         return plan;
     }
-    std::vector<Goap::Action> blocked = actions;
-    for (Goap::Action& a : blocked)
-    {
-        // (a take-over's burst ends with the Slig dead too, and is what the other goal wants: only the kills that leave it no use)
-        if (a.mName.find("ake over") != std::string::npos || a.mName.find("ake it over") != std::string::npos)
-        {
-            continue;
-        }
-        for (const Goap::Fact& f : a.mEffects)
-        {
-            if (std::find(wanted.begin(), wanted.end(), f) != wanted.end())
-            {
-                a.mPre.push_back({Key::kRegion, -1});
-                break;
-            }
-        }
-    }
+    const std::vector<Goap::Action> blocked = withoutKills(wanted);
     Goap::Plan again = Goap::Planner::Find(start, facts, blocked);
     // (nor by a take-over that ends with it dead and gives nothing of what the other goal wants, when the plan without the other kills
     // is one of those: the take-over that does give it stays. The Rupture Farms return's path 10: Slig#5004 lured off its screen, the
@@ -12631,6 +13293,8 @@ void Bot::PutStuckCountsBack(const Saved& saved)
     {
         mLastKilled = saved.mKilled;
         mLastRescued = saved.mRescued;
+        mMudsLeft.clear();
+        mRescuePending = 0;
     }
 }
 
@@ -13605,6 +14269,11 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         {
             continue;
         }
+        // (nor while he dashes into a portal past one that keeps to its floor, SlogPortalDashTask: the dash is the way off)
+        if (!mIsAe && dynamic_cast<const SlogPortalDashTask*>(mTask.get()))
+        {
+            continue;
+        }
         const SlogMineTask* lure = !mIsAe ? dynamic_cast<const SlogMineTask*>(mTask.get()) : nullptr;
         const Entity* lureMine = lure ? mWorld.Find(lure->Mine()) : nullptr;
         if (lureMine && !lureMine->mGone && std::abs(lureMine->mY2 - slog.mY) <= 20)
@@ -13859,6 +14528,25 @@ void Bot::NoteFleeTurn()
     }
 }
 
+s32 Bot::AoSligFloorCost(const NavGraph& nav, const NavEdge& e, const std::vector<SligAt>& sligs)
+{
+    const NavNode& from = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
+    const NavNode& node = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+    if (from.mLine == node.mLine)
+    {
+        return 0;
+    }
+    const s32 cam = nav.CameraOf(node.mX, node.mY - 5);
+    for (const SligAt& slig : sligs)
+    {
+        if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == node.mHalf && std::abs(slig.mY - node.mY) <= (node.mHalf ? 25 : 45) && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
+        {
+            return kSligFloorCost;
+        }
+    }
+    return 0;
+}
+
 std::unique_ptr<Task> Bot::MakeFlee()
 {
     if (std::unique_ptr<Task> slog = MakeSlogFlee())
@@ -13868,6 +14556,11 @@ std::unique_ptr<Task> Bot::MakeFlee()
     if (std::unique_ptr<Task> scrab = MakeScrabFlee())
     {
         return scrab;
+    }
+    // (AO: out in a window timed against the Slig's beat: its facing is read by the task, which goes back by it)
+    if (InWindow())
+    {
+        return nullptr;
     }
     // A Slig awake right next to him on his floor, out in the open (he came down beside one that slept, and the
     // landing woke it): it takes a while to come round and shoot, enough to get off its floor if a way is at
@@ -13883,6 +14576,8 @@ std::unique_ptr<Task> Bot::MakeFlee()
         !dynamic_cast<const SligCallTask*>(mTask.get()) && !(dynamic_cast<const SligLockTask*>(mTask.get()) && static_cast<const SligLockTask*>(mTask.get())->Luring()) &&
         // (arming a bomb for the Slig: up on its floor behind its back, timed to it, DisarmTask)
         !(dynamic_cast<const DisarmTask*>(mTask.get()) && static_cast<const DisarmTask*>(mTask.get())->Arming()) &&
+        // (AO: on an errand to greet a Slig off its floor, timed by the Sligs' tracks: GreetOffTask::Exposed)
+        !(dynamic_cast<const GreetOffTask*>(mTask.get()) && static_cast<const GreetOffTask*>(mTask.get())->Exposed()) &&
         !(dynamic_cast<const RideCarTask*>(mTask.get()) && static_cast<const RideCarTask*>(mTask.get())->Luring()) &&
         // (AE, saving them: up behind a Slig on its own floor to pull the lever that drops its drill on it, timed to its back)
         !(dynamic_cast<const HangDrillSligTask*>(mTask.get()) && static_cast<const HangDrillSligTask*>(mTask.get())->Exposed()))
@@ -14138,8 +14833,17 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // it, and a step back off the floor is where he came from. The Barracks' path 1: up behind the Slig
             // at 1962,1400 and off the ledge again five times over, with the well three cells on past it.)
             const bool behind = mIsAe && past && slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX);
-            const auto drop = [behind](const NavEdge& e)
+            const bool aoSaves = !mIsAe && SavesMudokons();
+            const World& worldNow = mWorld;
+            const auto drop = [behind, aoSaves, &nav, &worldNow](const NavEdge& e)
             {
+                // (AO, saving them: nor one that lands level with another awake Slig, which shoots him as he comes down. The Stock Yards' path 1,
+                // Secret B: off the top floor at 5640 from the Slig that woke by him, and down in the line of the one on the floor below, shot at
+                // 5692.)
+                if (aoSaves && GoToTask::FallLandsInLine(nav, worldNow, e))
+                {
+                    return false;
+                }
                 // (nor one down a lift's shaft onto the lift below: that is past the Slig as often as not)
                 return e.mKind == EdgeKind::eFall && !e.mHung && e.mWell < 0 && e.mShaft < 0 && !behind;
             };
@@ -15060,12 +15764,12 @@ void Bot::Think(BaseMap& map)
         mBits = 0;
         return;
     }
-    // AE, saving them: Abe gone in the final Zulag is the end of the game, done. GameEnderController takes him away
+    // AE: Abe gone in the final Zulag is the end of the game, done (GameEndedWithAbeGone, every profile). GameEnderController takes him away
     // as he goes through the ending's bird portal (Exit to path -1) and shows the ending's first screen, all of whose
     // are in brewery_ender. Left running, the Exit "ran 20000 frames without an end", he was "off the nav graph at 0,0",
     // and the rewinds that followed put a save back with no Abe: the new one Abe::CreateFromSaveState makes zeroes the
     // tally (Engine::Init_GameStates). nec/p4full: GDENDING with 253 rescued, then "rescued 1" and STUCK, rescued=0.
-    if (mIsAe && SavesMudokons() && mAuto && mState == BotState::eRunning && !mRestoring && !mAbe.mValid && mWorld.mGameEnds)
+    if (GameEndedWithAbeGone(mIsAe, mProfile.mEnding, mAuto, mState == BotState::eRunning, mRestoring, mAbe.mValid, mWorld.mGameEnds))
     {
         Log("Abe is gone in the final Zulag: the game is ending, rescued " + std::to_string(mWorld.mRescued) + " killed " + std::to_string(mWorld.mKilled));
         mState = BotState::eDone;
@@ -15177,14 +15881,17 @@ void Bot::Think(BaseMap& map)
             return;
         }
         mDeadFrames = 0;
+        mNoSaveDeadLooks = 0;
         // Nothing before there is something to go back to: the first checkpoint, once he stands
         // (but not with an awake Slig on his screen: AO Rupture Farms' path 20, come in at 1364,1274 with the Slig of
         // 1589,1172 on the ledge over him, it came down to 1489 and shot him as he stood waiting at 80 frames)
         // (nor with an awake Slog as near as holds a save off: the Rupture Farms return's path 18, begun at 5560,314 with the
         // Slog of 5793 after him, he stood the wait out and was bitten 108 frames in)
-        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow && NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mWorld.mSlogs, mAbe.mX, mAbe.mY, mAbe.mHalfScale))
+        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow &&
+            (NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mWorld.mSlogs, mAbe.mX, mAbe.mY, mAbe.mHalfScale) ||
+             NoWaitForFirstSaveForWhatMoves(mAbe.mRiding, mWorld.mBombs, mAbe.mX, mAbe.mY, mAbe.mHalfScale)))
         {
-            Log("an awake Slig on his screen or an awake Slog near him: not waiting to stand for the first save");
+            Log("an awake Slig on his screen, an awake Slog near him, a mount or a mine that moves: not waiting to stand for the first save");
             mStartWaits = 150;
         }
         if (mAuto && mCheckpoints.empty() && mStartWaits < 150)
@@ -15336,6 +16043,11 @@ void Bot::Think(BaseMap& map)
             Log("still in a flying Slig with nothing left for it: bursting it");
         }
         mTimedLeftAt = TimedThroughLeftAt(mAbe.mLevel * 1000 + mAbe.mPath, mTimedThrough, mAbe.mY, static_cast<s32>(mAbe.mFrame), mTimedLeftAt);
+        // (hung where the greeting after the crossing starts: what fails from then on is the greeting's, not the hoist's the rescue needs later)
+        if (mErrandHangNode >= 0 && !mErrandHandedOver && mAbe.mMove == Move::eHang && AbeNode() == mErrandHangNode)
+        {
+            mErrandHandedOver = true;
+        }
         TaskStep noEffect;
         const bool effectFailed = TakeEffectFailure(mTask.get(), noEffect);
         const TaskStep step = effectFailed                                ? noEffect :
@@ -15422,6 +16134,12 @@ void Bot::Think(BaseMap& map)
                 {
                     // Another way, or the same again if it was a fluke: twice and the action is given up
                     Log("action_failed: " + mTask->Name() + ": " + step.mWhy);
+                    // (hung where the greeting starts: the failure is the greeting's, not the hoist's the rescue needs later)
+                    if (mErrandHandedOver && !mErrandAction.empty())
+                    {
+                        mTaskAction = mErrandAction;
+                        mErrandHandedOver = false;
+                    }
                     // (AO, saving them: a pull and through at once that ended with no route, the door shut before he was at it: the game's
                     // times do not change, so the second such miss is the last, for every way through that door by that pull in this path.
                     // RuptureFarms' path 15, ring #6000: the door of 8632..8682 is open some 35 frames from the pull, he is 45 from the pull
@@ -15953,6 +16671,12 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             }
         }
         mWorld.mInvisComing = mAbe.mFrame < mRingDueBy && !mWorld.mInvisCharge && !mWorld.mInvisible;
+        if (!mWorld.mRocksFlying.empty())
+        {
+            mFlyingSeenAt = mAbe.mFrame;
+            mFlyingSeenX = mWorld.mRocksFlying[0].mX;
+            mFlyingSeenY = mWorld.mRocksFlying[0].mY;
+        }
         // Where a thrown rock really went, to hold against where it was to go if it misses
         if (mThrowPending && !mWorld.mRocksFlying.empty() && mThrowSeen.size() < 60)
         {
@@ -16199,6 +16923,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
     // Scrab-bait") died at f=255820 from every checkpoint back to the landing, each death booked to Abe's cell on the
     // walkway over it, the cell given up and its edge shut for the "flying mines": STUCK with 23 cells in reach, aosa/a3.)
     bool fated = false;
+    if (!mIsAe && SavesMudokons())
+    {
+        NameRescued();
+    }
     if (!mIsAe && SavesMudokons() && mWorld.mKilled > mLastKilled && mMudsAlivePath == mAbe.mLevel * 1000 + mAbe.mPath)
     {
         bool any = false;
@@ -16214,9 +16942,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
             s32& deaths = mAoMudDeaths[{mMudsAlivePath, e.mId}];
             // (not one that died with the Slig he is in on its screen: that is his shot, and the try is what is wrong)
             const bool ownSlig = mKnow && SligHeIsInSees(mWorld, mKnow->mNav, e);
-            deaths += atIt || ownSlig ? 0 : 1;
+            const bool ownThrow = !mIsAe && OwnThrowAtDeath(mAbe.mFrame, mFlyingSeenAt);
+            deaths += AoMudDeathCount(atIt, ownSlig, ownThrow);
             Log("  (a Mudokon gone: " + std::to_string(e.mId) + " of " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + ", " + std::to_string(deaths) + " times with him at other things)");
-            other = other || ownSlig || !AoMudDeathIsFate(deaths);
+            other = other || ownSlig || ownThrow || !AoMudDeathIsFate(deaths);
         }
         fated = any && !other;
         if (fated)
@@ -16684,6 +17413,11 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         // The Paramites near him: where, doing what (motion, brain and its state), facing which way
         for (const ParamiteAt& paramite : mWorld.mParamites)
         {
+            if (std::abs(paramite.mX - mAbe.mX) >= 800 && std::abs(paramite.mX - mAbe.mX) < 4000)
+            {
+                mTrace.pop_back();
+                mTrace += " far=" + std::to_string(paramite.mX) + "," + std::to_string(paramite.mY) + ",m" + std::to_string(paramite.mMotion) + ",b" + std::to_string(paramite.mBrain) + "\n";
+            }
             if (std::abs(paramite.mX - mAbe.mX) < 800 && std::abs(paramite.mY - mAbe.mY) < 400)
             {
                 mTrace.pop_back();
@@ -16707,13 +17441,44 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
                 mTrace += " scrab=" + std::to_string(scrab.mX) + "," + std::to_string(scrab.mY) + ",m" + std::to_string(scrab.mMotion) + (scrab.mFacesLeft ? "L\n" : "R\n");
             }
         }
-        // The Sligs near him: where, doing what, facing which way
+        // The Sligs near him, or near the one he has taken over: its object id, where, the motion, the brain and its sub-state, P for the one
+        // he has taken over, which way it faces (L, R); then the map's Sligs gone (dead), by id
+        s32 viewX = mAbe.mX;
+        s32 viewY = mAbe.mY;
+        for (const SligAt& host : mWorld.mSligs)
+        {
+            if (host.mPossessed)
+            {
+                viewX = host.mX;
+                viewY = host.mY;
+            }
+        }
         for (const SligAt& slig : mWorld.mSligs)
         {
-            if (std::abs(slig.mX - mAbe.mX) < 700 && std::abs(slig.mY - mAbe.mY) < 400)
+            if ((std::abs(slig.mX - mAbe.mX) < 700 && std::abs(slig.mY - mAbe.mY) < 400) || (std::abs(slig.mX - viewX) < 700 && std::abs(slig.mY - viewY) < 400))
             {
                 mTrace.pop_back();
-                mTrace += " slig=" + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ",m" + std::to_string(slig.mMotion) + (slig.mFacingLeft ? "L\n" : "R\n");
+                mTrace += " slig=" + (slig.mId ? "#" + std::to_string(slig.mId) + " " : std::string()) + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ",m" + std::to_string(slig.mMotion) + ",b" +
+                          std::to_string(slig.mBrainCode) + "." + std::to_string(slig.mBrainSub) + (slig.mPossessed ? "P" : "") + (slig.mFacingLeft ? "L" : "R") + " beat" + std::to_string(slig.mBeatMin) + ".." + std::to_string(slig.mBeatMax) + " sd" + std::to_string(slig.mSightDelay) +
+                          (slig.mShootsPossessed ? "sp" : "") + " pz" + std::to_string(slig.mStandLeftNow) + "\n";
+            }
+        }
+        for (const Entity& gone : mWorld.mEntities)
+        {
+            if (gone.mKind == EntityKind::eSlig && gone.mGone && std::abs(gone.CentreX() - viewX) < 700)
+            {
+                mTrace.pop_back();
+                mTrace += " slig_gone=#" + std::to_string(gone.mId) + "\n";
+            }
+        }
+        // The Mudokons of the map near the view: id, where (live: where it is now), ducking when it is in its motion 'look out' is answered by
+        for (const Entity& mud : mWorld.mEntities)
+        {
+            const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
+            if (mud.mKind == EntityKind::eMudokon && !mud.mGone && std::abs(mx - viewX) < 400 && std::abs((mud.mLive ? mud.mLiveY : mud.mY2) - viewY) < 150)
+            {
+                mTrace.pop_back();
+                mTrace += " mud=#" + std::to_string(mud.mId) + " " + std::to_string(mx) + "," + std::to_string(mud.mLive ? mud.mLiveY : mud.mY2) + (mud.mLive ? "" : "u") + " top" + std::to_string(mud.mLiveTop) + " act" + std::to_string(static_cast<int>(mud.mAct)) + " st" + std::to_string(mud.mState) + "\n";
             }
         }
         // The Fleeches near him (a: awake, s: asleep), and the invisibility he has or can chant for

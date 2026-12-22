@@ -53,6 +53,12 @@ inline u32 PenSlogs(s32 stretch)
 {
     return 9500000 + static_cast<u32>(stretch);
 }
+// AO, saving them: he hangs under the cell at the top of a hoist up (1): the hoist up that ends in a cell a hello off a floor's end is made from gives it,
+// and that hello needs it (Domain::GreetOffs). A hello made stood in the open, off a floor he fell or walked to, is not planned.
+inline u32 Errand(s32 cell)
+{
+    return 9700000 + static_cast<u32>(cell);
+}
 // A Mudokon is saved (1) or dead (2)
 inline u32 Mud(u32 entityId)
 {
@@ -83,6 +89,9 @@ static const u32 kHealing = 15;
 // Never so: an action that needs it is one to spare a Slig another goal needs as it is, and only Bot::PlanSparingWantedSligs
 // plans with it (it takes the need away). AO's take-over that pulls a second lever, not a kennel's (Domain's take-overs).
 static const u32 kSparing = 16;
+// AO save_all: he has come in through a bird portal onto the floor of a pack that is up, with the meat spent that he feeds them at once as he lands
+// (what a rescue by the sack over their floor needs when he is on that floor now: out and in again, not on across it)
+static const u32 kPackArrival = 17;
 // A stretch of floor (Domain::ScrabZone) has no loose Scrab on it that could get at Abe there
 inline u32 ScrabClear(s32 zone)
 {
@@ -150,6 +159,9 @@ struct DomainStep final
     u32 mPair = 0;
     // (AO, saving them: a take-over from a shadow on the Slig's own floor, ClearSligTask waits for its back)
     bool mOwnFloor = false;
+    // (AO, saving them, eBurstSlig: a take-over from the rim a hop hangs from, waited for hung until the Sligs level with it that are off its
+    // screen on their beats stay off it for the chant, Domain::HangRimWindow)
+    bool mWindow = false;
     // (AO, saving them: a take-over that shoots every Slig of the floor it comes to, one after the other)
     bool mAllOfFloor = false;
     // (AO, saving them, eBurstSlig with a lever: pulled again as each Slig over the self-closing trap door it opens comes onto
@@ -158,6 +170,8 @@ struct DomainStep final
     // (AO, saving them, eBurstSlig: a cell + 1 in the trigger zone of Slog kennels the Slig is walked to first, and stood in to shoot
     // what they let out, Domain::AoKennelZoneWalk)
     s32 mZone = 0;
+    // (and the kennels (World::KennelSwitch indices) that walk is to have let out all their Slogs and had shot: not done till they are)
+    std::vector<s32> mKennels;
     // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
     // (AO, eLureSlig: the lever + 1 pulled from the cell mTarget - 1 as the Slig stops under what it drops)
     u32 mLever2 = 0;
@@ -297,11 +311,18 @@ struct Domain final
         const s32 reach = half ? 37 : 75;
         return (x - portalX1 < 0 ? portalX1 - x : x - portalX1) < reach && (y - portalY < 0 ? portalY - y : y - portalY) < 30;
     }
+    // (AO) Whether a hello can be said to the Mudokon at cell `mud` from a cell of its floor out of the doves' reach of that portal
+    static bool AoHelloFree(const NavGraph& nav, const World& world, u32 mudId, s32 mud, bool half, s32 portalX1, s32 portalY2);
     // (AO) The Sligs awake on the floor of a bird portal of Abe's, on its screen with no wall between, that walk within reach of its
     // doves (BirdPortal::IsScaredAway, as AoDovesScared, for a Slig too): while one of them is there it has no doves and no chant
     // opens it. Its beat if the map gives one; one the map has stand and listen, where it stands; else it walks its screen's floor.
     // The edge given is a portal crossing.
     static std::vector<u32> PortalScarers(const NavGraph& nav, const World& world, const NavEdge& e);
+    // (AO) Whether a Slig at x,y can walk or fall off its floor onto one of the cells `on` (a floor level with them on its screen)
+    static bool ChaserDropsOnto(const NavGraph& nav, s32 x, s32 y, bool half, const std::vector<s32>& on);
+    // (AO) The switches of the hazards (mines) still there in the cells he walks over from where a bird portal's edge starts to the
+    // portal itself (an edge from up to five cells before it, NavGraph): each wanted on (gone) before it is gone into
+    static std::vector<s32> PortalRunUpMines(const NavGraph& nav, const World& world, const NavEdge& e);
     // AO: a Mudokon of their floor between where two Sligs are (not their beats, as AoPairShotCrossesMud)
     static bool AoMudBetween(const World& world, const Entity& a, const Entity& b);
     // (AO) A Mudokon on the floor of a pair of Sligs, within the span their beats walk: the one not taken over shoots the
@@ -321,6 +342,8 @@ struct Domain final
     // (AO) The floor under a bird portal, as AoRunsToPortalAlone measures from (its mHitY): the cell under it within 30, else its
     // TLV's bottom. The Paramonian Temple's path 2: portal 207..231 over the ledge at 213.
     static s32 AoPortalFloorY(const NavGraph& nav, s32 portalCentreX, s32 portalY2, bool half);
+    // (AO) Whether a Mudokon at x,y is on the floor of a worker portal of the map, within reach of it: it runs in by itself when that opens
+    static bool AoMudOnItsPortalsFloor(const NavGraph& nav, const World& world, s32 mudX, s32 mudY, bool half);
     // (AO, saving them) The Mudokons a Shrykull portal's chant can take in at once: the unsaved ones with a rescue through it led
     // there (mRescueOf: the cheapest, by its place in mActions, of the first count), and the ones that run to it alone when it
     // opens (mThere). The ones the planned group rescue for the Shrykull is of (Builder::ShrykullGroups).
@@ -697,7 +720,7 @@ struct Domain final
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
-    static bool LureCellOk(const NavGraph& nav, const World& world, s32 node, bool saves);
+    static bool LureCellOk(const NavGraph& nav, const World& world, s32 node);
     static std::vector<s32> AoChantCells(const NavGraph& nav, s32 portalX1, s32 portalCentreX, s32 portalY2, bool half);
     // (AO) Where one that follows him ends up on its own floor with him at abeX on another: it walks toward his x, over the seams between
     // screens, and stops at its floor's end or two cells from his x (AO Mudokon's Brain_10: VIsObjNearby is x only)
@@ -723,7 +746,23 @@ struct Domain final
     // portalNode (by walks and lifts, and the ends of floors it steps off, AoFollowerStepsOff), when that edge lands on another
     // screen than the one it steps off from: there it is never called down from below, as it only hears him while it is on his
     // screen (Mudokon::LastGameSpeak). -1: none, or the edge stays on its screen.
-    static s32 AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode);
+    // (world: a step-off edge whose follower's landing (AoFollowerLandX) is on a live mine or UXB is taken only when no other way is:
+    // AoFollowerLandsOnBomb)
+    static s32 AoScreenDropEdge(const NavGraph& nav, s32 mudNode, s32 portalNode, const World* world = nullptr);
+    // The x a follower that steps off the end of its floor by the edge (AoFollowerStepsOff) lands at, or kNoLanding: it falls on
+    // at its walk, so further out than Abe's own fall of the edge lands
+    static constexpr s32 kNoLanding = -1000000;
+    static s32 AoFollowerLandX(const NavGraph& nav, const NavEdge& edge);
+    // How far off a mine's or UXB's middle a follower's landing sets it off (full scale; half at half scale)
+    static constexpr s32 kLandOnBomb = 14;
+    // (AO) Whether a follower stepping off its floor by the edge lands on a mine or UXB that is still there (AoFollowerLandX)
+    static bool AoFollowerLandsOnBomb(const NavGraph& nav, const World& world, const NavEdge& edge);
+    // What a way of a follower that steps off onto a live bomb costs more: another way, when there is one
+    static constexpr s32 kLandOnBombCost = 5000;
+    // (AO) How much further a way (edges) goes along x than from fromX straight to toX, when that is more than kWayDetourSlack;
+    // else 0
+    static s32 AoWayDetour(const NavGraph& nav, const std::vector<s32>& way, s32 fromX, s32 toX);
+    static constexpr s32 kWayDetourSlack = 200;
     // The cell he says "Follow me" from for such an edge: on the screen of the floor's end, past the end the way it steps off (so that
     // the Mudokon walks after his x to the end, stops there and faces the drop), off its floor, a cell he can stand and speak in, the
     // nearest that abeWay allows (null: any). With none such, the end itself (edge.mFrom), from which he faces back at it. -1: none.
@@ -731,7 +770,24 @@ struct Domain final
     // A way that stays near: no portal on it, and no more than kNearWayEdges edges
     static constexpr s32 kNearWayEdges = 24;
     static bool NearWay(const NavGraph& nav, const std::vector<s32>& way);
+    // (AO) No way at all from from to to, or none that stays near (NearWay): a Mudokon there is told from its screen
+    static bool AoFarOnto(const NavGraph& nav, s32 from, s32 to);
+    // (AO) The cells the walks lead to from node: the floor a Slog on it walks
+    static std::vector<bool> AoWalkedFrom(const NavGraph& nav, s32 node);
+    // (AO) The zone switch of the Slog the map has asleep that a zone wakes whose floor a cell is on, or 0
+    static s32 DashChantCell(const NavGraph& nav, const std::vector<s32>& regions, const std::vector<bool>& reached, const std::function<bool(s32)>& onFloor, s32 lip, s32 land, s32 portalX, s32 portalCam, s32 scale);
+    static bool DashSlogBehind(s32 landX, s32 portalX, s32 parkX);
+    static bool DrawSlogInTime(s32 landX, s32 upX, s32 hangX, s32 slogX);
+    static bool AwakeSlogHolds(bool chasing, bool abeKnown, s32 abeX, s32 slogX);
+    static constexpr s32 kNoParkX = -100000;
+    static s32 AoZoneSlogFloor(const NavGraph& nav, const World& world, s32 node);
+    // (AO) The cells a Mudokon at node gets to by walks and falls alone: where it can come to him as it follows
+    static std::vector<bool> AoMudReach(const NavGraph& nav, s32 node);
     // AO, saving them: the kennel switches (World::KennelSwitch) a Mudokon's way to its portal goes through (what the rescue needs first)
+    // AO, leading: the Sligs of the background that shoot into the foreground and have no certain leg against the way to the portal (any bullet
+    // of a burst begun at Abe kills a Mudokon at his x, and no state of the Slig lets the open stretch pass unseen: ZCrossing::LeadEverFits), as
+    // the facts that they are gone first
+    static std::vector<Goap::Fact> LeadWayShooters(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal);
     static std::vector<Goap::Fact> LeadWayKennels(const NavGraph& nav, const World& world, const Entity& mud, const Entity& portal);
     static NavGraph::EdgeCost SligWays(const NavGraph& nav, const World& world, bool liveLifts);
     // AO: SligWays, and not through an electric wall that is on, unless it is of openSwitch (one a lever pulled on the way
@@ -843,6 +899,15 @@ struct Domain final
     static constexpr double kAoAbeRun = 6.25;
     static constexpr double kAoSlogRun = 6.27;
     static constexpr double kSlogWake = 11;
+    // From a stand, to the Slog's first run (the zone entered by 23 frames, the Slog running 37 later)
+    static constexpr double kSlogWakeFromStand = 60;
+    // A Slog drawn from one perch to another (DrawSlog): gap at the landing at least, frames from landing to hanging, the Slog's start after it, lead
+    static constexpr s32 kDrawGap = 140;
+    // Where a running jump off a lip lands, px out (measured: 3387 to 3512)
+    static constexpr s32 kRunJumpOut = 125;
+    static constexpr double kDrawAbeFrames = 40;
+    static constexpr double kDrawSlogStart = 9;
+    static constexpr double kDrawLead = 8;
     static constexpr double kRunJumpHang = 17;
     static constexpr double kPullUpLead = 20;
     // How far up or down from such a Slig's floor a cell counts as on it
@@ -982,6 +1047,8 @@ struct Domain final
     // him (Brain_PanicRunning). A shadow is no cover meanwhile: IsInInvisibleZone is false for anyone while kEventAbeOhm is
     // out. Measured on the Rupture Farms return's path 16: Slig#9010 taken over from 3537,695 with Slig#9018 walking 3547..3651
     // of that floor, and #9018 from 3487,795 with #9010 walking 3351..3549 of that one, died on some 760 times in four runs.
+    // AO: whether node is the far rim a hop over a gap catches, and each of sligs walks a beat that leaves its screen
+    static bool HangRimWindow(const NavGraph& nav, const World& world, u32 target, s32 node, const std::vector<u32>& sligs, s32* hopFrom = nullptr);
     static std::vector<u32> ChantLevelSligs(const NavGraph& nav, const World& world, const Domain& d, s32 node, u32 target, u32 pair);
     // SligAt::FramesUntilSees with the ways measured along its floor (NavGraph::AlongX): in AO a beat over a screen's edge
     // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
@@ -1012,7 +1079,12 @@ struct Domain final
     static bool MudokonLeft(const World& world);
     static bool LandsByDoves(const NavGraph& nav, const World& world, const NavEdge& e);
     static constexpr s32 kLandsByDovesCost = 20000;
+    static std::vector<u32> AoSleepersNear(const World& world, s32 x, s32 y, bool half, s32 camW);
     static std::vector<u32> AoSleepersUnder(const World& world, s32 x, s32 y, bool half, s32 camW);
+    // (AO) Every action that leaves the Slig of a chase spawner dead gives its two switches (ChaseSpawnSwitch, ChaseZoneSwitch): its screen's floors wait on it
+    static void GiveChaseKillsTheirFloors(const World& world, bool isAe, std::vector<Goap::Action>& actions);
+    // (AO, saving them) The live mines and UXBs on the floor of a worker portal that lie on the way of the Mudokons that run to it when it opens
+    static std::vector<u32> MinesOnPortalsWay(const NavGraph& nav, const World& world, const Entity& portal);
     static bool BombsByTheChant(const World& world, s32 mudX, s32 mudY, bool half, s32 portalX);
     static std::vector<u32> MudokonsUnderTheDrop(const World& world, s32 dropX, s32 floorY, bool half);
     // Something else has a use for a Mudokon as it is (goal: the fact of its rescue or death): an action needs it so and
@@ -1082,10 +1154,29 @@ struct Domain final
     // Whether the ways of the graph (no portal) from one cell to another keep off the cells a Scrab gets at: false only when
     // there are such ways and all are past a Scrab
     static bool ClearOfScrabs(const NavGraph& nav, const World& world, s32 from, s32 to);
+    // A way between two cells no Scrab gets at that is run over a Scrab's floor as one timed stint
+    static bool ScrabStint(const NavGraph& nav, const World& world, s32 from, s32 to);
     // Whether a way of the graph (no portal) goes from one cell to another, off the cells a Scrab gets at if asked
     static bool Walks(const NavGraph& nav, const World& world, s32 from, s32 to, bool offScrabs);
-    static bool SackOverPack(const NavGraph& nav, const World& world, s32 node);
+    // (awake: only a pack that is up and about, PackAwakeLevel, counts)
+    static bool SackOverPack(const NavGraph& nav, const World& world, s32 node, bool awake = false);
     static bool PackLevel(const NavGraph& nav, const World& world, s32 node);
+    // AO: two or more Paramites that team up are up and about (objects in the world, not hidden up a web) on the node's screen, one on its level:
+    // a pack that is up, as it is left by a rescue that fed it, and not yet one that is still to be woken
+    static bool PackAwakeLevel(const NavGraph& nav, const World& world, s32 node);
+    // AO: two or more such Paramites on the node's level within 1536 px in x of it (as far as their brains run: AO::Paramite)
+    static bool PackAwakeNear(const NavGraph& nav, const World& world, s32 node);
+    // (and a switch that is the corner of one of that pack, which the arrival throw draws off with the rest)
+    static bool PackCornerOf(const NavGraph& nav, const World& world, s32 node, s32 sw);
+    // (AO, saving them: a portal crossing is not refused for the corner of a Paramite of the pack it lets him out on the floor of: the route costs, Bot::EdgeCostFn)
+    static bool PackCornerLifts(const NavGraph& nav, const World& world, const NavEdge& e, s32 condSwitch);
+    // (AO, saving them: a rescue by a sack over the pack is begun from a landing on its floor, not from standing on it, while what they were fed is not over, and only
+    // when the knock is where it is told from and the pack is up near him)
+    static bool NeedsLanding(bool pack, bool knock, bool tellAtKnock, bool packNear);
+    static s32 PackArrivalStart(bool packBusy);
+    // AO, saving them: a meat sack hanging over a floor a pack is up and about on, from its cell (under), where a jump up knocks the meat down
+    // for them; null with none
+    static const Entity* KnockSack(const NavGraph& nav, const World& world, s32* under, s32 abeNode = -1, bool* meal = nullptr, bool planning = false);
     // AO: a hoist up into the zone that drops web Paramites onto the ledge at its top (or with ones that have come
     // down off a web on that ledge): a way of its own, taken by hanging from the ledge until they have run off it
     // past him (ScrabLureTask). The Paramonian Temple's escape, cam 12: "climb down and hang and the Paramites will
@@ -1244,6 +1335,9 @@ struct Domain final
     // The switches that have to be on before a lever is pulled, where the order matters (Fleeches: see the .cpp)
     static std::vector<s32> PulledFirst(const NavGraph& nav, const World& world, const Entity& lever);
     static s32 UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s32 firstSide = -1);
+    // AO, saving them: whether a cell is where a greeting is made from: the top of a hoist up from a hang under it, the hoist down from it ending
+    // there too. He waits hung there, unseen, and picks the moment (GreetOffTask); from a floor cell he stood in the open, in the Sligs' sight.
+    static bool GreetFromAHang(const NavGraph& nav, s32 cell);
     // AO: the cell is the first one past the gap between two cameras (a walk of more than three cells comes into it): not one
     // to stop in, a step back to it goes back over the gap
     static bool AoGapCell(const NavGraph& nav, s32 node);
@@ -1251,7 +1345,22 @@ struct Domain final
     // at the cell from walks to, between those kennels, by SligWays with the hazards on the way that can be cleared let through
     // (clears: their clear switches, not on yet); kennels: every kennel (World::mSlogSpawners index) whose zone takes that cell in.
     // -1: none.
-    static s32 AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels);
+    // (certain: set when the cell is one a Slig stands in with every kennel's Slog needing more frames to leap at it than it takes to shoot them,
+    // AoKennelSpare; with more than one kennel only, by the Slogs' own spawn points (World::mSlogSpawnAt). Else the cell is the middle one.)
+    static s32 AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels, bool* certain = nullptr);
+    // AO: the frames from the first frame of a kennel's Slog until it can leap at a host that stands dx px ahead of where it comes out (behind it if
+    // negative; half: at half scale). Slog.cpp's run and stop-running tables, the leap only at run frames 4 and 7, and only if the brain asked for it at that
+    // frame: it faces the host and is within 3 cells. A Slog that has run past its host stops (13 frames, 53 px), turns and runs back: 23 frames in all
+    // for one let out up to 20 px behind it. -1: never.
+    static s32 AoSlogLeapFrames(s32 dx, bool half);
+    // AO: the frames to spare a Slig standing at hostX facing left or right has against the Slog of every kennel (World::mSlogSpawnAt): the leap of the
+    // Slog less the 12 frames a single shot takes from the press to the Slog's death, and with the Slig never turning, a Slog that comes out behind it is
+    // shot only when it has run past it: its cell is then less than 20 px (scaled) in front of the kennel's spawn point, else it leaps from behind. The least over
+    // the kennels (-1000 where one of them can't be met).
+    static s32 AoKennelSpare(const World& world, const std::vector<std::size_t>& kennels, s32 hostX, bool faceLeft);
+    // AO: the Slig at hostX is stood where it faces one way for all of the kennels and shoots whatever they let out as it is seen, without turning: faceLeft
+    // is the way, only with two kennels or more and a spare of more than 0 frames
+    static bool AoKennelFixedFacing(const World& world, const std::vector<s32>& kennels, s32 hostX, bool* faceLeft);
     // AO: the edge is the fall through a self-closing trap door (one that shuts itself again 20 frames on, TrapDoor.cpp): no way
     // for a Mudokon led to its portal while another is left, as the door can't be held open for it (RescueTask)
     static bool AoTimedTrapFall(const NavGraph& nav, const NavEdge& e);
@@ -1274,6 +1383,8 @@ struct Domain final
     // What a crossing onto such a floor from off it (or from another's) costs more than its move: a way that
     // keeps off it is taken where there is one about as short
     static const s32 kSligBeatCost = 400;
+    // AO, saving them: the price of a drop onto the floor of a Slog that is after him (what the base paid there: 1 to 2 deaths)
+    static constexpr s32 kChasedSlogDropCost = 3000;
     // What a way down in front of a Slig that faces it (LandsBySlig) costs more with the Slig alive: more than a Slig taken
     // over and burst, so that that is done where it can be, and the way is still there where it can't
     static const s32 kFacingLandCost = 700;
