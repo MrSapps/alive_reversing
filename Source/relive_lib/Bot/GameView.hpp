@@ -40,6 +40,27 @@ enum : u32
 };
 } // namespace Btn
 
+// What Abe is going into or through by his motion (observed, both games' motions map to these): what an up, a down or an
+// action press is seen to have done
+enum class Through : u8
+{
+    eNone,
+    eDoor,
+    eWell,
+    eHoist,  // up to or down from a ledge, hanging, or a pull ring
+    eLift,   // onto a lift's rope, or riding it
+    eLever,
+    eWheel,
+    ePickUp,
+    eThrow,
+    eMineCar,
+    eMachine,   // a boom machine or a Brew machine
+    eHandStone,
+    eMount,     // onto or off AO's Elum
+    eSlap,      // a slap at a UXB or a timed mine (AO: arms or disarms it)
+};
+
+
 // What Abe is doing, as far as steering him needs to know. Both games' motions map to these.
 enum class Move : u8
 {
@@ -91,6 +112,8 @@ struct AbeState final
     bool mTransition = false;
     // He rides a beast (AO's Elum): the pad steers it, his place and move are its, and he does nothing on foot
     bool mRiding = false;
+    // What his motion takes him into or through (observed)
+    Through mThrough = Through::eNone;
     // He chants (both games' chant motion and its end, or turns into the Shrykull by it; observed, as a chant held may not start one)
     bool mChanting = false;
 
@@ -114,6 +137,8 @@ public:
     static Move ClassifyMotion(bool isAe, s16 motion);
     // Whether that is his chant motion or its end (or the Shrykull's coming and going)
     static bool ChantMotion(bool isAe, s16 motion);
+    // What that motion of his goes into or through
+    static Through ThroughOf(bool isAe, s16 motion);
     // A word of the game's GameSpeak buffer (AO's or AE's GameSpeakEvents, as a number) as a Word
     static Word WordOf(bool isAe, s32 event);
     // What a live Mudokon with that motion is doing

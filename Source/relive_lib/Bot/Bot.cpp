@@ -5623,7 +5623,8 @@ bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdg
     // to 7558 he turned back every time.)
     if (!nav.Input().mIsAe && (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown))
     {
-        const auto scares = [&nav](const NavEdge& h)
+        // (a Mudokons' bird portal too, World's: the same doves. The Rupture Farms return's path 16, the portal of 3624.)
+        const auto scares = [&nav, &world](const NavEdge& h)
         {
             const NavNode& to = nav.Nodes()[h.mTo];
             const NavNode& from = nav.Nodes()[h.mFrom];
@@ -5636,11 +5637,35 @@ bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdg
                 }
                 return true;
             }
+            for (const Entity& portal : nav.Input().mSaves && Domain::MudokonLeft(world) ? world.mEntities : NoneOf<Entity>())
+            {
+                if (portal.mKind == EntityKind::eBirdPortal && !portal.mGone && portal.mHalf == to.mHalf && Domain::AoDovesScared(to.mX, to.mY, portal.mX1, portal.mY2, to.mHalf) &&
+                    !Domain::AoDovesScared(from.mX, from.mY, portal.mX1, portal.mY2, from.mHalf))
+                {
+                    return true;
+                }
+            }
             return false;
         };
         if (!scares(e))
         {
             return false;
+        }
+        // (or from a floor level with it on its screen that a way goes straight onto from it: the Rupture Farms return's path
+        // 16, down from 3562,1174 to 3562,1276, 62 off the portal of 3624: its doves flew off every time, and the way back down
+        // landed there again. The guide jumps the gap to the left floor and comes down by the hoist of 3462 out of their reach.)
+        const s32 fromLine = nav.Nodes()[e.mFrom].mLine;
+        const NavNode& eFrom = nav.Nodes()[e.mFrom];
+        std::set<s32> levelLines{fromLine};
+        for (const NavEdge& j : nav.Edges())
+        {
+            const NavNode& jFrom = nav.Nodes()[j.mFrom];
+            const NavNode& jTo = nav.Nodes()[j.mTo];
+            if (jFrom.mLine == fromLine && jTo.mLine != fromLine && jTo.mHalf == eFrom.mHalf && std::abs(jTo.mY - eFrom.mY) <= 5 &&
+                nav.CameraOf(jTo.mX, jTo.mY - 5) == nav.CameraOf(eFrom.mX, eFrom.mY - 5))
+            {
+                levelLines.insert(jTo.mLine);
+            }
         }
         for (const NavEdge& o : nav.Edges())
         {
@@ -5648,7 +5673,7 @@ bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdg
             // two floors either side of the hole, hopped between)
             const NavNode& oTo = nav.Nodes()[o.mTo];
             const NavNode& eTo = nav.Nodes()[e.mTo];
-            if (&o != &e && o.mKind == e.mKind && nav.Nodes()[o.mFrom].mLine == nav.Nodes()[e.mFrom].mLine && oTo.mHalf == eTo.mHalf && std::abs(oTo.mY - eTo.mY) <= 5 &&
+            if (&o != &e && o.mKind == e.mKind && levelLines.count(nav.Nodes()[o.mFrom].mLine) != 0 && oTo.mHalf == eTo.mHalf && std::abs(oTo.mY - eTo.mY) <= 5 &&
                 nav.CameraOf(oTo.mX, oTo.mY - 5) == nav.CameraOf(eTo.mX, eTo.mY - 5) && !scares(o))
             {
                 return true;
@@ -6998,10 +7023,17 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     // the open: the landing is heard, it turns to it and shoots before he is a cell away. Zulag 9, the Slig of level 3 at
     // 537,980 under the ledge of 462..512,880: the way down the left tunnel by the fall off 512 to 537 or the hoist to 512,
     // shot there again and again, s22/brew/z9_57. The guide comes there by the door of 487,980 and the roll.)
-    const Bot* self = this;
-    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00 : NavGraph::EdgeCost([know, world, base00, self](const NavEdge& e) -> s32
+    // (AO, saving them: a way that lands him within reach of the doves of a Mudokons' bird portal from out of it, not along a
+    // floor, dear: they fly off, and the way back for them may land him there again (LandsByDoves))
+    const NavGraph::EdgeCost base00d = !(!mIsAe && SavesMudokons() && know) ? base00 : NavGraph::EdgeCost([know, world, base00](const NavEdge& e) -> s32
                                                                                                          {
                                                                                                              const s32 cost = base00(e);
+                                                                                                             return cost >= 0 && Domain::LandsByDoves(know->mNav, *world, e) ? cost + Domain::kLandsByDovesCost : cost;
+                                                                                                         });
+    const Bot* self = this;
+    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00d : NavGraph::EdgeCost([know, world, base00d, self](const NavEdge& e) -> s32
+                                                                                                         {
+                                                                                                             const s32 cost = base00d(e);
                                                                                                              if (cost < 0 || (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHoistDown))
                                                                                                              {
                                                                                                                  return cost;
@@ -14355,7 +14387,9 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // the chant takes every one on the screen. The Rupture Farms return's path 16: the three Sligs switch 171 lets out come
     // running along the floor of 313 as he goes west from #8005's portal, "Three Sligs come running in from nowhere so quickly
     // chant to kill them all"; gone on, he was shot at 5648 every time.)
-    if (!mIsAe && SavesMudokons() && mWorld.mShrykull && AbeNode() >= 0 && mKnow && !dynamic_cast<const ShrykullTask*>(mTask.get()))
+    // (and while a chant as the Shrykull planned from a cell further on is on its way there: the same three, facing him at
+    // 5732 as he went on to chant from 5648 for the Zap of the screen of 4524, shot him six times; ShrykullTask::ZapCutsIn)
+    if (!mIsAe && SavesMudokons() && mWorld.mShrykull && AbeNode() >= 0 && mKnow && ShrykullTask::ZapCutsIn(mTask.get(), AbeNode()))
     {
         const NavGraph& nav = mKnow->mNav;
         for (const SligAt& slig : mWorld.mSligs)

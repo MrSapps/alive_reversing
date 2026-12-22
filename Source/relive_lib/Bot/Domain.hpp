@@ -967,6 +967,11 @@ struct Domain final
     // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
     static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);
     static bool SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e);
+    static s32 SligOffLedgeEnd(const NavGraph& nav, const World& world, const NavEdge& e);
+    // Some Mudokon of the path is not yet saved or dead
+    static bool MudokonLeft(const World& world);
+    static bool LandsByDoves(const NavGraph& nav, const World& world, const NavEdge& e);
+    static constexpr s32 kLandsByDovesCost = 20000;
     static std::vector<u32> AoSleepersUnder(const World& world, s32 x, s32 y, bool half, s32 camW);
     static bool BombsByTheChant(const World& world, s32 mudX, s32 mudY, bool half, s32 portalX);
     static std::vector<u32> MudokonsUnderTheDrop(const World& world, s32 dropX, s32 floorY, bool half);

@@ -167,6 +167,8 @@ enum class Speaker : u8
     eGlukkon,
     eParamite,
     eScrab,
+    eChimeLock, // AO's bells, taken over with a chant: says nothing, a chant held lets them go
+    eElum,      // AO's Elum, ridden
 };
 
 // A word of GameSpeak as the game's event buffer has it (GameSpeak::PushEvent), both games' words by name. Paramites' and
@@ -328,6 +330,8 @@ struct SligAt final
     bool mPossessed = false;
     // The game's motion number, for the trace
     s32 mMotion = 0;
+    // (observed) in its shoot motion, standing or into the screen (AO and AE Motion_6_Shoot, ShootZ)
+    bool mShooting = false;
     // False for one known only from the path's data: its camera isn't loaded, so it is where it starts
     bool mSeen = true;
     // The Slig of the path's data it is (0: none known, as for one a spawner made)

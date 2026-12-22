@@ -298,6 +298,136 @@ bool GameView::ChantMotion(bool isAe, s16 motion)
                       motion == static_cast<s16>(AO::eAbeMotions::Motion_162_ToShrykull) || motion == static_cast<s16>(AO::eAbeMotions::Motion_163_ShrykullEnd);
 }
 
+Through GameView::ThroughOf(bool isAe, s16 motion)
+{
+    if (isAe)
+    {
+        switch (static_cast<eAbeMotions>(motion))
+        {
+            case eAbeMotions::Motion_114_DoorEnter:
+            case eAbeMotions::Motion_115_DoorExit:
+                return Through::eDoor;
+            case eAbeMotions::Motion_75_JumpIntoWell_45C7B0:
+            case eAbeMotions::Motion_76_ToInsideOfAWellLocal_45CA40:
+            case eAbeMotions::Motion_77_ToWellShotOut_45D130:
+            case eAbeMotions::Motion_78_WellBegin_45C810:
+            case eAbeMotions::Motion_79_InsideWellLocal_45CA60:
+            case eAbeMotions::Motion_80_WellShotOut_45D150:
+            case eAbeMotions::jMotion_81_WellBegin_45C7F0:
+            case eAbeMotions::Motion_82_InsideWellExpress_45CC80:
+            case eAbeMotions::Motion_83_WellExpressShotOut_45CF70:
+                return Through::eWell;
+            case eAbeMotions::Motion_13_HoistBegin_452B20:
+            case eAbeMotions::Motion_14_HoistIdle_452440:
+            case eAbeMotions::Motion_15_HoistLand_452BA0:
+            case eAbeMotions::Motion_65_LedgeAscend_4548E0:
+            case eAbeMotions::Motion_66_LedgeDescend_454970:
+            case eAbeMotions::Motion_67_LedgeHang_454E20:
+            case eAbeMotions::Motion_68_ToOffScreenHoist_454B80:
+            case eAbeMotions::Motion_69_LedgeHangWobble_454EF0:
+            case eAbeMotions::Motion_70_RingRopePullHang_455AF0:
+            case eAbeMotions::Motion_92_ForceDownFromHoist:
+                return Through::eHoist;
+            case eAbeMotions::Motion_121_LiftGrabBegin:
+            case eAbeMotions::Motion_122_LiftGrabEnd:
+            case eAbeMotions::Motion_123_LiftGrabIdle:
+            case eAbeMotions::Motion_124_LiftUseUp:
+            case eAbeMotions::Motion_125_LiftUseDown:
+                return Through::eLift;
+            case eAbeMotions::Motion_99_LeverUse:
+                return Through::eLever;
+            case eAbeMotions::Motion_126_TurnWheelBegin:
+            case eAbeMotions::Motion_127_TurnWheelLoop:
+            case eAbeMotions::Motion_128_TurnWheelEnd:
+                return Through::eWheel;
+            case eAbeMotions::Motion_111_PickupItem:
+                return Through::ePickUp;
+            case eAbeMotions::Motion_104_RockThrowStandingHold:
+            case eAbeMotions::Motion_105_RockThrowStandingThrow:
+            case eAbeMotions::Motion_106_RockThrowStandingEnd:
+            case eAbeMotions::Motion_107_RockThrowCrouchingHold:
+            case eAbeMotions::Motion_108_RockThrowCrouchingThrow:
+                return Through::eThrow;
+            case eAbeMotions::Motion_116_MineCarEnter:
+            case eAbeMotions::Motion_117_InMineCar:
+            case eAbeMotions::Motion_118_MineCarExit:
+                return Through::eMineCar;
+            case eAbeMotions::Motion_88_GrenadeMachineUse:
+            case eAbeMotions::Motion_89_BrewMachineBegin:
+            case eAbeMotions::Motion_90_BrewMachineEnd:
+                return Through::eMachine;
+            case eAbeMotions::Motion_86_HandstoneBegin:
+            case eAbeMotions::Motion_87_HandstoneEnd:
+                return Through::eHandStone;
+            case eAbeMotions::Motion_100_SlapBomb:
+                return Through::eSlap;
+            default:
+                return Through::eNone;
+        }
+    }
+    switch (static_cast<AO::eAbeMotions>(motion))
+    {
+        case AO::eAbeMotions::Motion_156_DoorEnter:
+        case AO::eAbeMotions::Motion_157_DoorExit:
+            return Through::eDoor;
+        case AO::eAbeMotions::Motion_74_JumpIntoWell:
+        case AO::eAbeMotions::Motion_75_ToInsideOfAWellLocal:
+        case AO::eAbeMotions::Motion_76_ToWellShotOut:
+        case AO::eAbeMotions::Motion_77_WellBegin:
+        case AO::eAbeMotions::Motion_78_InsideWellLocal:
+        case AO::eAbeMotions::Motion_79_WellShotOut:
+        case AO::eAbeMotions::Motion_80_430EF0:
+        case AO::eAbeMotions::Motion_81_InsideWellExpress:
+        case AO::eAbeMotions::Motion_82_WellExpressShotOut:
+        case AO::eAbeMotions::Motion_83_430F00:
+        case AO::eAbeMotions::Motion_84_ToInsideWellLocal:
+        case AO::eAbeMotions::Motion_85_ToWellShotOut:
+            return Through::eWell;
+        case AO::eAbeMotions::Motion_16_HoistBegin:
+        case AO::eAbeMotions::Motion_17_HoistIdle:
+        case AO::eAbeMotions::Motion_18_HoistLand:
+        case AO::eAbeMotions::Motion_64_LedgeAscend:
+        case AO::eAbeMotions::Motion_65_LedgeDescend:
+        case AO::eAbeMotions::Motion_66_LedgeHang:
+        case AO::eAbeMotions::Motion_67_ToOffScreenHoist:
+        case AO::eAbeMotions::Motion_68_LedgeHangWobble:
+        case AO::eAbeMotions::Motion_69_RingRopePullHang:
+        case AO::eAbeMotions::Motion_92_ForceDownFromHoist:
+        case AO::eAbeMotions::Motion_99_HoistBeginLong:
+            return Through::eHoist;
+        case AO::eAbeMotions::Motion_131_LiftUseUp:
+        case AO::eAbeMotions::Motion_132_LiftUseDown:
+        case AO::eAbeMotions::Motion_133_LiftGrabBegin:
+        case AO::eAbeMotions::Motion_134_LiftGrabEnd:
+        case AO::eAbeMotions::Motion_135_LiftGrabIdle:
+            return Through::eLift;
+        case AO::eAbeMotions::Motion_101_LeverUse:
+            return Through::eLever;
+        case AO::eAbeMotions::Motion_149_PickupItem:
+            return Through::ePickUp;
+        case AO::eAbeMotions::Motion_142_RockThrowStandingHold:
+        case AO::eAbeMotions::Motion_143_RockThrowStandingThrow:
+        case AO::eAbeMotions::Motion_144_RockThrowStandingEnd:
+        case AO::eAbeMotions::Motion_145_RockThrowCrouchingHold:
+        case AO::eAbeMotions::Motion_146_RockThrowCrouchingThrow:
+            return Through::eThrow;
+        case AO::eAbeMotions::Motion_90_GrenadeMachineUse:
+            return Through::eMachine;
+        case AO::eAbeMotions::Motion_88_HandstoneBegin:
+        case AO::eAbeMotions::Motion_89_HandstoneEnd:
+            return Through::eHandStone;
+        case AO::eAbeMotions::Motion_127_SlapBomb:
+            return Through::eSlap;
+        case AO::eAbeMotions::Motion_136_ElumMountEnd:
+        case AO::eAbeMotions::Motion_137_ElumUnmountBegin:
+        case AO::eAbeMotions::Motion_138_ElumUnmountEnd:
+        case AO::eAbeMotions::Motion_139_ElumMountBegin:
+            return Through::eMount;
+        default:
+            return Through::eNone;
+    }
+}
+
 Word GameView::WordOf(bool isAe, s32 event)
 {
     if (event < 0)
@@ -457,6 +587,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
     s.mMove = ClassifyMotion(isAe, s.mMotion);
     s.mChanting = ChantMotion(isAe, s.mMotion);
+    s.mThrough = ThroughOf(isAe, s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;
     if (!(pAbe->mHealth > FP_FromInteger(0)))
     {
@@ -3645,6 +3776,8 @@ void GameView::ReadWorld(BaseMap& map, World& world)
                             driven == ReliveTypes::eGlukkon                                 ? Speaker::eGlukkon :
                             driven == ReliveTypes::eParamite                                ? Speaker::eParamite :
                             driven == ReliveTypes::eScrab                                   ? Speaker::eScrab :
+                            driven == ReliveTypes::eChimeLock                               ? Speaker::eChimeLock :
+                            driven == ReliveTypes::eElum                                    ? Speaker::eElum :
                                                                                               Speaker::eNone;
         Word events[32] = {};
         s32 index = -1;
@@ -3832,6 +3965,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             // Motion_32_Sleeping in AE, Motion_33_Sleeping in AO
             slig.mAsleep = motion == (isAe ? 32 : 33);
             slig.mMotion = motion;
+            slig.mShooting = motion == 6 || motion == (isAe ? 42 : 43);
             if (isAe)
             {
                 s32 wakeCells = 0;

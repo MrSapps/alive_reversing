@@ -7711,3 +7711,371 @@ TEST(BotAoSaves, ARescueTheFleeTurnedHimBackFromIsTriedAgainBackInThePath)
     EXPECT_TRUE(step.first);
     EXPECT_TRUE(step.second);
 }
+
+// Drives an EffectCheck frame by frame: bits(f) pressed, world/abe changed by step(f) before each frame. The failures.
+static std::vector<Expect> RunEffects(EffectCheck& check, bool isAe, World& world, AbeState& abe, u32 from, u32 to, const std::function<u32(u32)>& bits,
+                                      const std::function<void(u32)>& step)
+{
+    std::vector<Expect> failed;
+    for (u32 f = from; f < to; f++)
+    {
+        abe.mFrame = f;
+        step(f);
+        check.Frame(isAe, abe, world, bits(f), failed);
+    }
+    return failed;
+}
+
+static AbeState EffectAbe()
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 400;
+    abe.mY = 100;
+    abe.mOnGround = true;
+    return abe;
+}
+
+// Both games' motions: what Abe goes into
+TEST(BotEffects, AbesMotionsSayWhatHeGoesInto)
+{
+    EXPECT_EQ(GameView::ThroughOf(false, 156), Through::eDoor);
+    EXPECT_EQ(GameView::ThroughOf(true, 114), Through::eDoor);
+    EXPECT_EQ(GameView::ThroughOf(false, 77), Through::eWell);
+    EXPECT_EQ(GameView::ThroughOf(true, 126), Through::eWheel);
+    EXPECT_EQ(GameView::ThroughOf(false, 133), Through::eLift);
+    EXPECT_EQ(GameView::ThroughOf(true, 111), Through::ePickUp);
+    // AO: arming or disarming a UXB or a timed mine
+    EXPECT_EQ(GameView::ThroughOf(false, 127), Through::eSlap);
+    EXPECT_EQ(GameView::ThroughOf(false, 0), Through::eNone);
+    EXPECT_EQ(GameView::ThroughOf(true, 0), Through::eNone);
+}
+
+// A throw is seen by what is left in his hand: one fewer, or the throw failed
+TEST(BotEffects, AThrowIsSeenByOneFewerInHisHand)
+{
+    World world;
+    world.mRocks = 3;
+    AbeState abe = EffectAbe();
+    EffectCheck check;
+    const auto keys = [](u32 f) { return f < 108 ? static_cast<u32>(Btn::eThrow) : f < 114 ? static_cast<u32>(Btn::eThrow | Btn::eRight) : 0u; };
+    std::vector<Expect> failed = RunEffects(check, false, world, abe, 100, 114 + EffectCheck::kThrowFrames + 2, keys, [](u32) {});
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eThrow);
+    EXPECT_EQ(failed[0].mHeld, 113u);
+    failed = RunEffects(check, false, world, abe, 300, 400, [](u32 f) { return f < 314 ? static_cast<u32>(Btn::eThrow) : 0u; }, [&](u32 f) { world.mRocks = f >= 312 ? 2 : 3; });
+    EXPECT_TRUE(failed.empty());
+    EXPECT_EQ(check.mMet, 1);
+    // nothing in his hand: no throw to look for
+    world.mRocks = 0;
+    failed = RunEffects(check, false, world, abe, 500, 600, [](u32 f) { return f < 508 ? static_cast<u32>(Btn::eThrow) : 0u; }, [](u32) {});
+    EXPECT_TRUE(failed.empty());
+    EXPECT_TRUE(check.Open().empty());
+}
+
+// The Slig taken over fires with the throw key: seen by its shoot motion
+TEST(BotEffects, ASligsShotIsSeenByItsShootMotion)
+{
+    World world;
+    world.mControlled = Speaker::eSlig;
+    SligAt slig;
+    slig.mPossessed = true;
+    slig.mMotion = 0;
+    world.mSligs.push_back(slig);
+    AbeState abe = EffectAbe();
+    EffectCheck check;
+    std::vector<Expect> failed = RunEffects(check, false, world, abe, 10, 10 + EffectCheck::kShootFrames + 3, [](u32 f) { return f == 10 ? static_cast<u32>(Btn::eThrow) : 0u; }, [](u32) {});
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eShoot);
+    failed = RunEffects(check, false, world, abe, 100, 140, [](u32 f) { return f == 100 ? static_cast<u32>(Btn::eThrow) : 0u; },
+                        [&](u32 f) { world.mSligs[0].mShooting = f >= 104; world.mSligs[0].mMotion = f >= 104 ? 6 : 0; });
+    EXPECT_TRUE(failed.empty());
+}
+
+// Action: a rock at his feet is picked up (one more in hand); at nothing a use is looked for (his motion goes into one)
+TEST(BotEffects, AnActionIsSeenByWhatItPickedUpOrWentInto)
+{
+    World world;
+    world.mControlled = Speaker::eAbe;
+    RockAt rock;
+    rock.mX = 410;
+    rock.mY = 100;
+    world.mRocksDown.push_back(rock);
+    AbeState abe = EffectAbe();
+    abe.mMove = Move::eCrouch;
+    EffectCheck check;
+    std::vector<Expect> failed = RunEffects(check, false, world, abe, 10, 10 + EffectCheck::kUseFrames + 3, [](u32 f) { return f == 10 ? static_cast<u32>(Btn::eAction) : 0u; }, [](u32) {});
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::ePickUp);
+    failed = RunEffects(check, false, world, abe, 100, 160, [](u32 f) { return f == 100 ? static_cast<u32>(Btn::eAction) : 0u; }, [&](u32 f) { world.mRocks = f >= 115 ? 1 : 0; });
+    EXPECT_TRUE(failed.empty());
+    // nothing at his feet, stood: a use (a wheel turned) or nothing
+    world.mRocksDown.clear();
+    abe.mMove = Move::eIdle;
+    failed = RunEffects(check, true, world, abe, 200, 200 + EffectCheck::kUseFrames + 3, [](u32 f) { return f == 200 ? static_cast<u32>(Btn::eAction) : 0u; }, [](u32) {});
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eUse);
+    failed = RunEffects(check, true, world, abe, 300, 360, [](u32 f) { return f == 300 ? static_cast<u32>(Btn::eAction) : 0u; },
+                        [&](u32 f) { abe.mThrough = f >= 305 && f < 330 ? Through::eWheel : Through::eNone; });
+    EXPECT_TRUE(failed.empty());
+}
+
+// Up or down: a door, well, hoist or lift taken, a crouch, or the lift moving; up from standing at nothing is a failed effect
+TEST(BotEffects, UpOrDownIsSeenByWhereItTookHim)
+{
+    World world;
+    world.mControlled = Speaker::eAbe;
+    AbeState abe = EffectAbe();
+    EffectCheck check;
+    const auto up = [](u32 f) { return f % 100 < 3 ? static_cast<u32>(Btn::eUp) : 0u; };
+    std::vector<Expect> failed = RunEffects(check, false, world, abe, 100, 100 + 3 + EffectCheck::kEnterFrames + 2, up, [](u32) {});
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_EQ(failed[0].mKind, EffectKind::eEnter);
+    // into a door
+    failed = RunEffects(check, false, world, abe, 200, 260, up, [&](u32 f) { abe.mThrough = f >= 206 ? Through::eDoor : Through::eNone; });
+    EXPECT_TRUE(failed.empty());
+    abe.mThrough = Through::eNone;
+    // down: a crouch
+    failed = RunEffects(check, false, world, abe, 300, 360, [](u32 f) { return f == 300 ? static_cast<u32>(Btn::eDown) : 0u; }, [&](u32 f) { abe.mMove = f >= 304 ? Move::eCrouch : Move::eIdle; });
+    EXPECT_TRUE(failed.empty());
+    // on a lift's rope: it moves him
+    abe.mMove = Move::eLiftIdle;
+    failed = RunEffects(check, false, world, abe, 400, 460, [](u32 f) { return f == 400 ? static_cast<u32>(Btn::eDown) : 0u; }, [&](u32 f) { abe.mY = f >= 410 ? 110 : 100; });
+    EXPECT_TRUE(failed.empty());
+    abe.mY = 100;
+    failed = RunEffects(check, false, world, abe, 500, 500 + EffectCheck::kEnterFrames + 3, [](u32 f) { return f == 500 ? static_cast<u32>(Btn::eDown) : 0u; }, [](u32) {});
+    EXPECT_EQ(failed.size(), 1u);
+}
+
+// AO's bells taken over: the chant held lets them go, seen by the pad driving Abe again. A press cut short by his death is no
+// failed effect: the death answers for it (the 636 "did not chant" at the bells were all chants as a Scrab killed him).
+TEST(BotEffects, AChantInTheBellsIsSeenByAbeBackAndADeathEndsWhatWasOpen)
+{
+    World world;
+    world.mControlled = Speaker::eChimeLock;
+    AbeState abe = EffectAbe();
+    EffectCheck check;
+    std::vector<Expect> failed = RunEffects(check, false, world, abe, 10, 80, [](u32 f) { return f < 45 ? static_cast<u32>(Btn::eChant) : 0u; },
+                                            [&](u32 f) { world.mControlled = f >= 41 ? Speaker::eAbe : Speaker::eChimeLock; });
+    EXPECT_TRUE(failed.empty());
+    EXPECT_EQ(check.mMet, 1);
+    // Abe chants, and is killed before he can
+    world.mControlled = Speaker::eAbe;
+    failed = RunEffects(check, false, world, abe, 100, 200, [](u32 f) { return f < 110 ? static_cast<u32>(Btn::eChant) : 0u; }, [&](u32 f) { abe.mMove = f >= 120 ? Move::eDead : Move::eIdle; });
+    EXPECT_TRUE(failed.empty());
+    EXPECT_TRUE(check.Open().empty());
+}
+
+// A Slig taken over is not walked off a ledge's end where it comes down on a mine: it lands two cells out from the hoist's
+// bottom at a walk, so a mine there blows it up and those by it; at a run it lands three out, past it (the Rupture Farms
+// return's path 16: off 3562,1174 at a walk it came down at 3512 on the mine of 3501..3525, which killed it and Mudokon#10005)
+TEST(BotAoSaves, ASligIsRunOffALedgesEndPastAMineWhereItWouldLandWalking)
+{
+    const auto build = [](s32 floorEnd, std::vector<s32> mines)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 100, 374, 100, 0));
+        in.mLines.push_back(Line(250, 200, floorEnd, 200, 0));
+        in.mFeatures.push_back(Feature(FeatureKind::eHoist, 350, 100, 374, 195));
+        for (const s32 x : mines)
+        {
+            in.mFeatures.push_back(Feature(FeatureKind::eHazard, x, 180, x + 24, 204));
+        }
+        NavGraph g;
+        g.Build(in);
+        return g;
+    };
+    World world;
+    // no mine: walked off
+    const NavGraph none = build(500, {});
+    const s32 a = HoistDownAtAnEnd(none);
+    ASSERT_GE(a, 0);
+    EXPECT_EQ(Domain::SligOffLedgeEnd(none, world, none.Edges()[a]), 0);
+    // the mine where it lands walking, the floor going on past it: run off
+    const NavGraph run = build(500, {400});
+    const s32 b = HoistDownAtAnEnd(run);
+    ASSERT_GE(b, 0);
+    EXPECT_TRUE(Domain::SligLandsOffLedgeEnd(run, run.Edges()[b]));
+    EXPECT_EQ(Domain::SligOffLedgeEnd(run, world, run.Edges()[b]), 1);
+    EXPECT_GE(Domain::SligWays(run, world, false)(run.Edges()[b]), 0);
+    // the floor ends short of where it lands running: not that way at all
+    const NavGraph shortFloor = build(420, {400});
+    const s32 c = HoistDownAtAnEnd(shortFloor);
+    ASSERT_GE(c, 0);
+    EXPECT_EQ(Domain::SligOffLedgeEnd(shortFloor, world, shortFloor.Edges()[c]), -1);
+    EXPECT_LT(Domain::SligWays(shortFloor, world, false)(shortFloor.Edges()[c]), 0);
+    // another mine where it lands running: not that way
+    const NavGraph both = build(500, {400, 440});
+    const s32 d = HoistDownAtAnEnd(both);
+    ASSERT_GE(d, 0);
+    EXPECT_EQ(Domain::SligOffLedgeEnd(both, world, both.Edges()[d]), -1);
+    EXPECT_LT(Domain::SligWays(both, world, false)(both.Edges()[d]), 0);
+    // a mine only further on: walked off
+    const NavGraph past = build(500, {470});
+    const s32 f = HoistDownAtAnEnd(past);
+    ASSERT_GE(f, 0);
+    EXPECT_EQ(Domain::SligOffLedgeEnd(past, world, past.Edges()[f]), 0);
+}
+
+// AO: a hoist down that lands within reach of a bird portal's doves is not taken when one down from the floor across a gap,
+// level with his and jumped onto from it, doesn't (the Rupture Farms return's path 16: down from 3562,1174 to 3562,1276, 62
+// off the portal of 3624, its doves flew off every time; the guide jumps the gap left and comes down by the hoist of 3462)
+TEST(BotNav, AnAoHoistDownIntoAMudokonsBirdPortalsDovesIsNotTakenWhereOneFromAcrossAGapIsNot)
+{
+    const auto build = [](s32 leftEnd)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(3177, 1276, 3904, 1276, 0));
+        in.mLines.push_back(Line(3177, 1174, leftEnd, 1174, 0));
+        in.mLines.push_back(Line(3551, 1174, 3848, 1174, 0));
+        in.mFeatures.push_back(Feature(FeatureKind::eHoist, leftEnd - 23, 1175, leftEnd + 3, 1281));
+        in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3551, 1175, 3577, 1281));
+        NavGraph g;
+        g.Build(in);
+        return g;
+    };
+    // the Mudokons' portal (World's, not one of the map's features of his own)
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, 10012, 3624, 1256, 3648, 1280));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10000, 3250, 1256, 3274, 1280));
+    // the gap jumped across: the hoist by the portal not taken, the one across it taken
+    const NavGraph g = build(3474);
+    const NavEdge* nearDown = FindEdge(g, g.NodeAt(3562, 1174, false), g.NodeAt(3562, 1276, false), EdgeKind::eHoistDown);
+    const NavEdge* farDown = FindEdge(g, g.NodeAt(3462, 1174, false), g.NodeAt(3462, 1276, false), EdgeKind::eHoistDown);
+    ASSERT_NE(nearDown, nullptr);
+    ASSERT_NE(farDown, nullptr);
+    EXPECT_TRUE(::Bot::Bot::FallScaresPortal(g, world, *nearDown, nullptr));
+    EXPECT_FALSE(::Bot::Bot::FallScaresPortal(g, world, *farDown, nullptr));
+    // a floor across a gap too wide to jump: the hoist by the portal is the only way down from his, taken all the same
+    const NavGraph wide = build(3274);
+    const NavEdge* onlyDown = FindEdge(wide, wide.NodeAt(3562, 1174, false), wide.NodeAt(3562, 1276, false), EdgeKind::eHoistDown);
+    ASSERT_NE(onlyDown, nullptr);
+    EXPECT_FALSE(::Bot::Bot::FallScaresPortal(wide, world, *onlyDown, nullptr));
+    // with no Mudokon left to bring there, no matter
+    world.mEntities[1].mGone = true;
+    EXPECT_FALSE(::Bot::Bot::FallScaresPortal(g, world, *nearDown, nullptr));
+}
+
+// AO, saving them: a Mudokon's own lead out of a blast's reach (Key::Aside) doesn't make it wanted as it is: that is a step
+// on its own way to its portal (the Rupture Farms return's path 16, #10005 by Mine#10011 left for its own lead aside, and the
+// mine in the way of its portal never went)
+TEST(BotDomain, AMudokonLedOutOfABlastIsNotWantedAsItIsForThat)
+{
+    const u32 here = Key::kRegion;
+    const Goap::Fact saved{Key::Mud(10005), 1};
+    std::vector<Goap::Action> actions;
+    actions.push_back({"Lead Mudokon#10005 out of the blast", {{here, 1}, {Key::Mud(10005), 0}, {Key::Aside(10005), 0}}, {{Key::Aside(10005), 1}, {here, 1}}, 300});
+    actions.push_back({"Blow up the mine", {{here, 1}, {Key::Aside(10005), 1}}, {{Key::Switch(11), 1}}, 300});
+    actions.push_back({"Rescue", {{here, 1}, {Key::Mud(10005), 0}, {Key::Switch(11), 1}}, {saved}, 400});
+    Goap::State start;
+    start.Set(here, 1);
+    EXPECT_FALSE(Domain::WantedAsItIs(start, saved, actions, false));
+    // another Mudokon's lead aside is no step of its own
+    actions[0].mEffects.push_back({Key::Aside(10006), 1});
+    actions[0].mEffects.erase(actions[0].mEffects.begin());
+    EXPECT_TRUE(Domain::WantedAsItIs(start, saved, actions, false));
+}
+
+// AO, saving them: a way not along a floor that lands him within reach of a Mudokons' bird portal's doves from out of it,
+// where no walk from there goes off the portal's screen, is dear for the planner (the Rupture Farms return's path 16: the
+// hoist down to 3562 and the running jump to 3587 by the portal of 3624, between Mine#10011 and the wall of 3676; #10000 was
+// chanted for in vain for good). Where a walk goes off that screen and back, not (the Stock Yards' path 2, the fall to 5710).
+TEST(BotNav, AnAoWayThatLandsByAMudokonsBirdPortalsDovesIsDear)
+{
+    const auto build = [](bool walled)
+    {
+        NavInput in;
+        in.mIsAe = false;
+        in.mSaves = true;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(3177, 1276, walled ? 3904 : 4500, 1276, 0));
+        in.mLines.push_back(Line(3177, 1174, 3474, 1174, 0));
+        in.mLines.push_back(Line(3551, 1174, 3848, 1174, 0));
+        if (walled)
+        {
+            in.mLines.push_back(Line(3676, 1042, 3676, 1351, 2));
+        }
+        in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3451, 1175, 3477, 1281));
+        in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3551, 1175, 3577, 1281));
+        in.mFeatures.push_back(Feature(FeatureKind::eHazard, 3501, 1254, 3525, 1278));
+        NavGraph g;
+        g.Build(in);
+        return g;
+    };
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, 10012, 3624, 1256, 3648, 1280));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10000, 3250, 1256, 3274, 1280));
+    const NavGraph g = build(true);
+    const NavEdge* nearDown = FindEdge(g, g.NodeAt(3562, 1174, false), g.NodeAt(3562, 1276, false), EdgeKind::eHoistDown);
+    const NavEdge* farDown = FindEdge(g, g.NodeAt(3462, 1174, false), g.NodeAt(3462, 1276, false), EdgeKind::eHoistDown);
+    const NavEdge* walk = FindEdge(g, g.NodeAt(3537, 1276, false), g.NodeAt(3562, 1276, false), EdgeKind::eWalk);
+    ASSERT_NE(nearDown, nullptr);
+    ASSERT_NE(farDown, nullptr);
+    ASSERT_NE(walk, nullptr);
+    EXPECT_TRUE(Domain::LandsByDoves(g, world, *nearDown));
+    EXPECT_FALSE(Domain::LandsByDoves(g, world, *farDown));
+    EXPECT_FALSE(Domain::LandsByDoves(g, world, *walk));
+    // no wall, the floor going on into the next screen: walked off it to the right and back, not dear
+    const NavGraph open = build(false);
+    const NavEdge* openDown = FindEdge(open, open.NodeAt(3562, 1174, false), open.NodeAt(3562, 1276, false), EdgeKind::eHoistDown);
+    ASSERT_NE(openDown, nullptr);
+    EXPECT_FALSE(Domain::LandsByDoves(open, world, *openDown));
+    // the portal gone: no matter
+    world.mEntities[0].mGone = true;
+    EXPECT_FALSE(Domain::LandsByDoves(g, world, *nearDown));
+}
+
+// AO, saving them: the reflex that zaps a Slig facing him on his floor with the Shrykull's power cuts in on a chant as the
+// Shrykull still on its way to its cell, not on one where he stands nor one with the ring (the Rupture Farms return's path 16:
+// the three Sligs of switch 171 facing him at 5732 as he went on to chant from 5648, shot six times)
+TEST(BotAoSaves, TheShrykullZapReflexCutsInOnAChantStillOnItsWay)
+{
+    EXPECT_TRUE(ShrykullTask::ZapCutsIn(nullptr, 101));
+    const ShrykullTask further(82);
+    EXPECT_TRUE(ShrykullTask::ZapCutsIn(&further, 101));
+    const ShrykullTask here(101);
+    EXPECT_FALSE(ShrykullTask::ZapCutsIn(&here, 101));
+    const ShrykullTask ring(82, true);
+    EXPECT_FALSE(ShrykullTask::ZapCutsIn(&ring, 101));
+}
+
+// AO, saving them: a way that lands by a bird portal's doves is dear only while a Mudokon is left to bring there. With all of
+// the path's Mudokons saved or dead, scaring them off costs nothing (the Stock Yards' return, path 3: the running jump over the
+// mines to 4636 by the portal of 4660, with no Mudokon there, made dear; he spent path 2's rock on the walk round instead and
+// was stuck there)
+TEST(BotNav, AnAoWayThatLandsByABirdPortalsDovesIsNotDearWithNoMudokonLeft)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(3177, 1276, 3904, 1276, 0));
+    in.mLines.push_back(Line(3177, 1174, 3474, 1174, 0));
+    in.mLines.push_back(Line(3551, 1174, 3848, 1174, 0));
+    in.mLines.push_back(Line(3676, 1042, 3676, 1351, 2));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3451, 1175, 3477, 1281));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 3551, 1175, 3577, 1281));
+    in.mFeatures.push_back(Feature(FeatureKind::eHazard, 3501, 1254, 3525, 1278));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, 10012, 3624, 1256, 3648, 1280));
+    const NavEdge* down = FindEdge(g, g.NodeAt(3562, 1174, false), g.NodeAt(3562, 1276, false), EdgeKind::eHoistDown);
+    ASSERT_NE(down, nullptr);
+    EXPECT_FALSE(Domain::LandsByDoves(g, world, *down));
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 10000, 3250, 1256, 3274, 1280));
+    EXPECT_TRUE(Domain::LandsByDoves(g, world, *down));
+    world.mEntities.back().mGone = true;
+    EXPECT_FALSE(Domain::LandsByDoves(g, world, *down));
+}

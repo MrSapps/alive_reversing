@@ -6151,6 +6151,13 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     bool CutsIn(Bot& bot) override;
+    // (AO, saving them) Whether the reflex that zaps a Slig facing him on his floor from where he is may cut in on task:
+    // not on a chant where he already is, nor one with the ring; on one still on its way to its cell, yes (Bot::Reflex)
+    static bool ZapCutsIn(const Task* task, s32 abeNode)
+    {
+        const ShrykullTask* shrykull = dynamic_cast<const ShrykullTask*>(task);
+        return !shrykull || (!shrykull->mRing && shrykull->mNode != abeNode);
+    }
 
 private:
     // Chanted, once he stands

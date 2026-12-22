@@ -4208,6 +4208,8 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
         {
             needs = needs || p == asItIs;
         }
+        // (nor led out of a blast's reach and left there, Key::Aside: the Rupture Farms return's path 16, #10005 by Mine#10011
+        // was "something else needs it as it is" for its own lead aside, and the mine in the way of its portal never went)
         // (not a step on its own way to its portal: led somewhere and left there for it, Key::LedDown, him with it. AO, saving
         // them: the Rupture Farms return's path 12, #1003 led onto the trap door of 123 and dropped (TrapGathers) was "something
         // else needs it as it is" for that very lead)
@@ -4216,7 +4218,7 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
         for (const Goap::Fact& e : a.mEffects)
         {
             same = same || e == goal;
-            more = more || (e.mKey != asItIs.mKey && !(isMud && (e.mKey == Key::kRegion || e.mKey == Key::LedDown(mud))));
+            more = more || (e.mKey != asItIs.mKey && !(isMud && (e.mKey == Key::kRegion || e.mKey == Key::LedDown(mud) || e.mKey == Key::Aside(mud))));
         }
         if (needs && !same && more)
         {
@@ -8272,6 +8274,7 @@ void Domain::Builder::Crossings()
             cheapest[key] = {cost, i};
         }
     }
+    const std::size_t crossFrom = d.mActions.size();
     for (std::size_t i = 0; i < edges.size(); i++)
     {
         const NavEdge& e = edges[i];
@@ -9225,6 +9228,20 @@ void Domain::Builder::Crossings()
                 timed.mOther = static_cast<u32>(through) + 1;
                 add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(landing.mX) + "," + std::to_string(landing.mY) + " and on to " + std::to_string(nav.Nodes()[through].mX) + " past the Scrab",
                     seenPre, {regionFact(through)}, 700 + e.mCost, timed);
+            }
+        }
+    }
+    // (AO, saving them: a crossing that lands him by the doves of a Mudokons' bird portal from out of their reach, dear:
+    // LandsByDoves)
+    for (std::size_t k = crossFrom; mSaves && !nav.Input().mIsAe && k < d.mActions.size(); k++)
+    {
+        const s32 tag = d.mActions[k].mTag;
+        if (tag >= 0 && tag < static_cast<s32>(d.mSteps.size()) && d.mSteps[static_cast<std::size_t>(tag)].mKind == StepKind::eCross)
+        {
+            const s32 edge = d.mSteps[static_cast<std::size_t>(tag)].mEdge;
+            if (edge >= 0 && edge < static_cast<s32>(edges.size()) && LandsByDoves(nav, world, edges[static_cast<std::size_t>(edge)]))
+            {
+                d.mActions[k].mCost += kLandsByDovesCost;
             }
         }
     }
@@ -19905,6 +19922,129 @@ bool Domain::SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e)
     return true;
 }
 
+// AO, saving them: a way not along a floor (a jump, a fall, a hoist) that lands him within reach of the doves of a Mudokons'
+// bird portal (AoDovesScared) from out of it. They fly off as he lands, and no chant opens it until he has been off its
+// screen and back, where the way back may land him there again. The Rupture Farms return's path 16: the floor right of
+// Mine#10011 by the portal of 3624, come onto by the hoist down to 3562 or the running jump over the mine to 3587, both
+// within reach: #10000 was led and chanted for in vain for good. The guide clears the mine and leads them from the left.
+bool Domain::MudokonLeft(const World& world)
+{
+    for (const Entity& mud : world.mEntities)
+    {
+        if (mud.mKind == EntityKind::eMudokon && !mud.mGone)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Domain::LandsByDoves(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    if (nav.Input().mIsAe || e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift)
+    {
+        return false;
+    }
+    // (only while a Mudokon is left to bring to a portal: with none, the doves scared off cost nothing. The Stock Yards' return,
+    // path 3: the running jump over the mines to 4636 by the portal of 4660 made dear with no Mudokon there, he spent path 2's
+    // rock on the walk round instead and was stuck there with none.)
+    if (!MudokonLeft(world))
+    {
+        return false;
+    }
+    const NavNode& to = nav.Nodes()[e.mTo];
+    const NavNode& from = nav.Nodes()[e.mFrom];
+    for (const Entity& portal : world.mEntities)
+    {
+        if (portal.mKind != EntityKind::eBirdPortal || portal.mGone || portal.mHalf != to.mHalf || !AoDovesScared(to.mX, to.mY, portal.mX1, portal.mY2, to.mHalf) ||
+            AoDovesScared(from.mX, from.mY, portal.mX1, portal.mY2, from.mHalf))
+        {
+            continue;
+        }
+        // (only where no walk from there goes off the portal's screen, past no live mine: off it and back along the floor
+        // brings the doves back without coming down by them again. The Stock Yards' path 2: the fall off 5660,694 to 5710,796
+        // by the portal of #8015, walked off and back from.)
+        const s32 cam = nav.CameraOf(portal.mX1, portal.mY2 - 5);
+        std::vector<s32> open{e.mTo};
+        std::set<s32> seen{e.mTo};
+        bool off = false;
+        while (!open.empty() && !off)
+        {
+            const s32 n = open.back();
+            open.pop_back();
+            const NavNode& c = nav.Nodes()[static_cast<std::size_t>(n)];
+            off = nav.CameraOf(c.mX, c.mY - 5) != cam;
+            for (s32 k = 0; k < c.mEdgeCount; k++)
+            {
+                const NavEdge& w = nav.Edges()[static_cast<std::size_t>(c.mFirstEdge + k)];
+                const NavNode& next = nav.Nodes()[static_cast<std::size_t>(w.mTo)];
+                const bool mine = next.mHazard && !(next.mClear >= 0 && world.Switch(nav.Input().mFeatures[static_cast<std::size_t>(next.mClear)].mSwitch) != 0);
+                if (w.mKind == EdgeKind::eWalk && !mine && seen.insert(w.mTo).second)
+                {
+                    open.push_back(w.mTo);
+                }
+            }
+        }
+        if (!off)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// How a Slig is walked off a ledge's end where a hoist goes down (SligLandsOffLedgeEnd): it comes down two cells out from the
+// hoist's bottom at a walk, not on it, and three at a run (Slig::MoveOnLine keeps its speed as it falls, a quarter of a cell
+// a frame running against a ninth walking). 0: walked off; 1: run off, a live mine where it would land walking and none where
+// it lands running; -1: neither. (The Rupture Farms return's path 16: off 3562,1174 at a walk it came down at 3512 on the
+// mine of 3501..3525, which killed it and Mudokon#10005 at 3462. The guide: "Have him drop down then drop down again until he
+// is on the floor with two other Sligs".)
+s32 Domain::SligOffLedgeEnd(const NavGraph& nav, const World& world, const NavEdge& e)
+{
+    if (e.mKind != EdgeKind::eHoistDown)
+    {
+        return 0;
+    }
+    const NavNode& onto = nav.Nodes()[static_cast<std::size_t>(e.mTo)];
+    const s32 dir = NavGraph::FloorEndsBy(nav, e.mFrom);
+    const s32 cell = NavGraph::GridStep(onto.mHalf);
+    const auto mineAt = [&nav, &world, &onto, dir, cell](s32 k, bool& floor)
+    {
+        const s32 under = nav.NodeAt(onto.mX + dir * k * cell, onto.mY, onto.mHalf, 8);
+        floor = under >= 0 && nav.Nodes()[static_cast<std::size_t>(under)].mLine == onto.mLine;
+        if (!floor)
+        {
+            return false;
+        }
+        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(under)];
+        return n.mHazard && !(n.mClear >= 0 && world.Switch(nav.Input().mFeatures[static_cast<std::size_t>(n.mClear)].mSwitch) != 0);
+    };
+    bool floor = false;
+    bool walkMine = false;
+    for (s32 k = 1; k <= 2; k++)
+    {
+        walkMine = walkMine || mineAt(k, floor);
+    }
+    if (!walkMine)
+    {
+        return 0;
+    }
+    // (run off: over the cells it walks onto, down three out; the floor goes on there, with no wall in between to stop it)
+    const NavNode& from = nav.Nodes()[static_cast<std::size_t>(e.mFrom)];
+    if (WallBetween(nav, from.mX, from.mX + dir * (4 * cell + 1), onto.mY, from.mHalf) || WallBetween(nav, from.mX, from.mX + dir * (4 * cell + 1), from.mY, from.mHalf))
+    {
+        return -1;
+    }
+    for (s32 k = 3; k <= 4; k++)
+    {
+        if (mineAt(k, floor) || !floor)
+        {
+            return -1;
+        }
+    }
+    return 1;
+}
+
 NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, bool liveLifts)
 {
     // (along floors, on lifts and down off ends: a Slig neither hops nor climbs. Not down onto a lift's stop: the lift is
@@ -19935,7 +20075,8 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         const bool ways = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || (e.mKind == EdgeKind::eFall && nav.Nodes()[e.mTo].mLiftStop < 0 && !lower) || ledgeEnd;
         // (a hazard gone for good is no bar: Scrabania's path 8, the mines the ring has blown up)
         const NavNode& onto = nav.Nodes()[e.mTo];
-        const bool hazard = onto.mHazard && !(onto.mClear >= 0 && world.Switch(nav.Input().mFeatures[static_cast<std::size_t>(onto.mClear)].mSwitch) != 0);
+        const bool hazard = (onto.mHazard && !(onto.mClear >= 0 && world.Switch(nav.Input().mFeatures[static_cast<std::size_t>(onto.mClear)].mSwitch) != 0)) ||
+                            (ledgeEnd && SligOffLedgeEnd(nav, world, e) < 0);
         if (!ways || nav.Nodes()[e.mFrom].mRide || onto.mRide || hazard || (liveLifts && OntoLiftAway(nav, world, e)))
         {
             return -1;

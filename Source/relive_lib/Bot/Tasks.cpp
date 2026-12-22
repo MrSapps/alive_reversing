@@ -29513,7 +29513,25 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
         mLeverStepWait = !mLeverStepWait;
         return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, left ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
     }
-    return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
+    // (AO, saving them: a ledge's end it is to be run off, a mine where it would come down at a walk (Domain::SligOffLedgeEnd):
+    // run there along the floor up to it and off it)
+    bool runOff = false;
+    if (!bot.IsAe() && nav.Input().mSaves)
+    {
+        std::size_t k = first;
+        while (k < way.size() && nav.Edges()[way[k]].mKind == EdgeKind::eWalk && nav.Edges()[way[k]].mLeft == left)
+        {
+            k++;
+        }
+        runOff = k < way.size() && nav.Edges()[way[k]].mKind == EdgeKind::eHoistDown && (NavGraph::FloorEndsBy(nav, nav.Edges()[way[k]].mFrom) < 0) == left &&
+                 Domain::SligOffLedgeEnd(nav, world, nav.Edges()[way[k]]) == 1;
+    }
+    if (runOff && mLeverShotAt != -300000 - me.mX / 25)
+    {
+        mLeverShotAt = -300000 - me.mX / 25;
+        bot.Log("the Slig runs off the ledge's end: a mine where it would come down at a walk");
+    }
+    return TaskStep::Do(Prim::Wait(2, static_cast<u32>(left ? Btn::eLeft : Btn::eRight) | (runOff ? static_cast<u32>(Btn::eRun) : 0u)));
 }
 
 static bool RaidShotClear(const NavGraph& nav, const World& world, const SligAt& me, s32 targetX, s32 aheadX)
