@@ -44,7 +44,7 @@ std::string Go::WhyNoLine(const View& view) const
     return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY);
 }
 
-Lines Go::Do(const View& view) const
+std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
     std::vector<std::pair<s32, Cell>> ways;
@@ -65,6 +65,7 @@ Lines Go::Do(const View& view) const
     if (mPlace.mKind == PlaceKind::eOffScreen)
     {
         ways.resize(std::min<std::size_t>(ways.size(), 1)); // the nearest by the way: the other side is another place
+        return ways;
     }
     // After a cell of the place that was no use (barred), the cells on ANOTHER floor come first, then the rest by frames: neighbours on the floor of a
     // barred cell mostly share its fate, and if they do not they come later (order only, none is left out)
@@ -77,7 +78,34 @@ Lines Go::Do(const View& view) const
             return node.mLine != last.mLine || node.mHalf != last.mHalf;
         });
     }
-    ways.resize(std::min<std::size_t>(ways.size(), kCellsOfAGo)); // (the first cells of the place's order: the others come when a cell is barred)
+    // The first cells of the place's order, and the nearest cell of each other floor too (a cell of another floor is another chance, not one more of the same)
+    std::vector<std::pair<s32, Cell>> chosen(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(std::min(ways.size(), kCellsOfAGo)));
+    for (std::size_t i = kCellsOfAGo; i < ways.size(); i++)
+    {
+        const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(ways[i].second)];
+        const bool seen = std::any_of(chosen.begin(), chosen.end(), [&](const std::pair<s32, Cell>& way) {
+            const Bot::NavNode& other = view.Map().Nodes()[static_cast<std::size_t>(way.second)];
+            return other.mLine == node.mLine && other.mHalf == node.mHalf;
+        });
+        if (!seen)
+        {
+            chosen.push_back(ways[i]);
+        }
+    }
+    return chosen;
+}
+
+Cell Go::EndCell(const View& view, std::size_t variant) const
+{
+    const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);
+    const std::size_t way = variant / GaitsPerWay();
+    return way < ways.size() ? ways[way].second : -1;
+}
+
+Lines Go::Do(const View& view) const
+{
+    const Cell from = view.CellOf(mWho);
+    const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);
     // Each cell the four ways, a run first (the fewest frames), then a walk, a sneak, a roll: a sneak may pass where a run is heard
     Lines lines;
     for (const auto& way : ways)
