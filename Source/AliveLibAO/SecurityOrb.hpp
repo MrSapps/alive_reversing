@@ -26,6 +26,11 @@ struct SecurityOrbSaveState final : public SaveStateBase
 class SecurityOrb final : public ::BaseAliveGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
     virtual std::vector<NotStateMemory> VNotStateMemory() override;
     SecurityOrb(relive::Path_SecurityOrb* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~SecurityOrb();

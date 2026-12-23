@@ -40,6 +40,11 @@ struct UXBSaveState final : public SaveStateBase
 class UXB final : public ::BaseAliveGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
     UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~UXB();
 
