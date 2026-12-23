@@ -1,0 +1,885 @@
+#include "stdafx_ao.h"
+#include "../relive_lib/Function.hpp"
+#include "MusicController.hpp"
+#include "../relive_lib/LevelRegistry.hpp"
+#include "Midi.hpp"
+#include "../AliveLibAE/stdlib.hpp"
+#include "Abe.hpp"
+#include "../relive_lib/Events.hpp"
+#include "Elum.hpp"
+#include "Math.hpp"
+#include "GameAutoPlayer.hpp"
+#include "Map.hpp"
+#include "../relive_lib/Sound/PsxSoundEngine.hpp"
+#include "../relive_lib/SoundDebug.hpp"
+
+namespace AO {
+
+static MusicController* sMusicController = nullptr;
+
+static s32 sMusicTime = 0;
+
+struct MusicController_Record2 final
+{
+    SeqId field_0_idx;
+    u16 field_2_duration;
+};
+ALIVE_ASSERT_SIZEOF(MusicController_Record2, 4);
+
+const MusicController_Record2 rec2s_4CD5A8[124] = {
+    {SeqId::Unknown_41, 320},
+    {SeqId::Unknown_42, 320},
+    {SeqId::Unknown_43, 320},
+    {SeqId::Unknown_44, 320},
+    {SeqId::eSaveTriggerMusic_45, 320},
+    {SeqId::eSecretMusic_46, 320},
+    {SeqId::Unknown_47, 640},
+    {SeqId::Unknown_48, 640},
+    {SeqId::Unknown_49, 640},
+    {SeqId::Unknown_50, 640},
+    {SeqId::Unknown_51, 640},
+    {SeqId::Unknown_52, 640},
+    {SeqId::Unknown_53, 640},
+    {SeqId::Unknown_54, 640},
+    {SeqId::Unknown_55, 640},
+    {SeqId::Unknown_56, 640},
+    {SeqId::Unknown_57, 640},
+    {SeqId::Unknown_58, 640},
+    {SeqId::Unknown_59, 640},
+    {SeqId::Unknown_60, 160},
+    {SeqId::Unknown_61, 256},
+    {SeqId::Unknown_62, 256},
+    {SeqId::Unknown_63, 512},
+    {SeqId::Unknown_64, 448},
+    {SeqId::Unknown_65, 448},
+    {SeqId::Unknown_66, 448},
+    {SeqId::Unknown_67, 448},
+    {SeqId::Unknown_68, 448},
+    {SeqId::Unknown_69, 448},
+    {SeqId::Unknown_70, 256},
+    {SeqId::Unknown_71, 256},
+    {SeqId::Unknown_72, 512},
+    {SeqId::Unknown_73, 512},
+    {SeqId::Unknown_74, 512},
+    {SeqId::Unknown_75, 1024},
+    {SeqId::Unknown_76, 640},
+    {SeqId::Unknown_77, 640},
+    {SeqId::Unknown_78, 640},
+    {SeqId::Unknown_79, 640},
+    {SeqId::Unknown_80, 640},
+    {SeqId::Unknown_81, 640},
+    {SeqId::Unknown_82, 640},
+    {SeqId::Unknown_83, 640},
+    {SeqId::Unknown_84, 640},
+    {SeqId::Unknown_85, 640},
+    {SeqId::Unknown_86, 256},
+    {SeqId::Unknown_87, 256},
+    {SeqId::Unknown_88, 512},
+    {SeqId::Unknown_89, 640},
+    {SeqId::Unknown_90, 640},
+    {SeqId::Unknown_91, 640},
+    {SeqId::Unknown_92, 640},
+    {SeqId::Unknown_93, 640},
+    {SeqId::Unknown_94, 640},
+    {SeqId::Unknown_95, 640},
+    {SeqId::Unknown_96, 640},
+    {SeqId::Unknown_97, 640},
+    {SeqId::Unknown_98, 640},
+    {SeqId::Unknown_99, 160},
+    {SeqId::Unknown_100, 320},
+    {SeqId::Unknown_101, 320},
+    {SeqId::Unknown_102, 320},
+    {SeqId::Unknown_103, 512},
+    {SeqId::Unknown_104, 512},
+    {SeqId::Unknown_105, 512},
+    {SeqId::Unknown_106, 256},
+    {SeqId::Unknown_107, 256},
+    {SeqId::Unknown_108, 512},
+    {SeqId::Unknown_109, 512},
+    {SeqId::Unknown_110, 256},
+    {SeqId::Unknown_111, 1024},
+    {SeqId::Unknown_112, 512},
+    {SeqId::Unknown_113, 512},
+    {SeqId::Unknown_114, 512},
+    {SeqId::Unknown_115, 512},
+    {SeqId::Unknown_116, 512},
+    {SeqId::Unknown_117, 512},
+    {SeqId::Unknown_118, 512},
+    {SeqId::Unknown_119, 512},
+    {SeqId::Unknown_120, 512},
+    {SeqId::Unknown_121, 512},
+    {SeqId::Unknown_122, 512},
+    {SeqId::Unknown_123, 512},
+    {SeqId::Unknown_124, 512},
+    {SeqId::Unknown_125, 512},
+    {SeqId::Unknown_126, 512},
+    {SeqId::Unknown_127, 256},
+    {SeqId::Unknown_128, 256},
+    {SeqId::Unknown_129, 256},
+    {SeqId::Unknown_130, 512},
+    {SeqId::Unknown_RF_131, 320},
+    {SeqId::Unknown_RF_132, 320},
+    {SeqId::Unknown_RF_133, 320},
+    {SeqId::Unknown_134, 320},
+    {SeqId::Unknown_135, 320},
+    {SeqId::Unknown_136, 320},
+    {SeqId::Unknown_RF_137, 320},
+    {SeqId::Unknown_138, 320},
+    {SeqId::Unknown_139, 320},
+    {SeqId::Unknown_RF_140, 320},
+    {SeqId::Unknown_141, 320},
+    {SeqId::Unknown_142, 320},
+    {SeqId::Unknown_143, 320},
+    {SeqId::Unknown_144, 320},
+    {SeqId::Unknown_145, 768},
+    {SeqId::Unknown_146, 384},
+    {SeqId::Unknown_147, 384},
+    {SeqId::Unknown_148, 640},
+    {SeqId::Unknown_149, 640},
+    {SeqId::Unknown_150, 640},
+    {SeqId::Unknown_151, 640},
+    {SeqId::Unknown_152, 640},
+    {SeqId::Unknown_153, 640},
+    {SeqId::Unknown_154, 640},
+    {SeqId::Unknown_155, 640},
+    {SeqId::Unknown_156, 640},
+    {SeqId::Unknown_157, 640},
+    {SeqId::Unknown_158, 176},
+    {SeqId::Unknown_159, 176},
+    {SeqId::Unknown_160, 176},
+    {SeqId::Unknown_161, 176},
+    {SeqId::Unknown_162, 176},
+    {SeqId::Unknown_163, 220},
+    {SeqId::Unknown_0, 0}};
+
+s16 MusicController::Create(ResourceManager& resMan, BaseMap& map)
+{
+    if (sMusicController)
+    {
+        return 0;
+    }
+
+    sMusicController = relive_new MusicController(resMan, map);
+    if (sMusicController)
+    {
+        MusicController::SetBaseTimeStamp();
+        SoundDebug::LogSeqCall("CREATE");
+        SoundDebug::MusicScope scope;
+
+        if (sMusicController->field_10_bEnableMusic)
+        {
+            sMusicController->field_10_bEnableMusic = 0;
+            if (sMusicController->field_4C_current_vol)
+            {
+                sMusicController->field_4A_starting_volume = sMusicController->field_4C_current_vol;
+                sMusicController->field_4E_vol = 0;
+                sMusicController->field_2C_music_start_time = GetMusicTime();
+                sMusicController->field_50_music_volume_change_time = GetMusicTime();
+                sMusicController->field_48_vol_state = 2;
+            }
+            sMusicController->UpdateVolumeState();
+        }
+    }
+
+    return 1;
+}
+
+static u32 sMusicControllerBaseTimeStamp = 0;
+
+// Not part of the world (it is not saved or compared): the music is driven by the clock, not the game
+static u8 sMusicRandomSeed = 0;
+
+// Logs the result, for replaying a run on the PS1's MusicController with the same choices
+static s32 MusicRandom(s32 min, s32 max)
+{
+    // The music has numbers of its own: it runs on the clock, so the game's can't depend on it
+    const s32 value = ::Math_RandomRangeSeeded(static_cast<s16>(min), static_cast<s16>(max), sMusicRandomSeed);
+    SoundDebug::LogSeqCall("RAND %d %d %d", min, max, value);
+    return value;
+}
+
+void MusicController::SetBaseTimeStamp()
+{
+    sMusicControllerBaseTimeStamp = SoundDebug::MusicTicks(GetGameAutoPlayer().SysGetTicks());
+}
+
+void MusicController::UpdateMusicTime()
+{
+    const u32 elapsedMs = SoundDebug::MusicTicks(GetGameAutoPlayer().SysGetTicks()) - sMusicControllerBaseTimeStamp;
+    // Half a unit per vblank (the PS1 reads its vblank counter shifted right by one)
+    sMusicTime = (PsxSoundEngine::kVblankHz * elapsedMs) / 2000;
+}
+
+s32 MusicController::GetMusicTime()
+{
+    return sMusicTime;
+}
+
+MusicController::MusicController(ResourceManager& resMan, BaseMap& map)
+    : BaseGameObject(true, 0, resMan, map)
+{
+    SetSurviveDeathReset(true);
+    SetType(ReliveTypes::eNone);
+
+    field_10_bEnableMusic = 1;
+    field_3A_type = MusicTypes::eType0;
+    field_16_bScreenChanged = 1;
+    field_1C_pObj = nullptr;
+    field_20 = 0;
+    field_28_amibent_seq_duration = 0;
+    field_22 = 1;
+    field_24_bAmbientMusicEnabled = 1;
+    field_2C_music_start_time = 0;
+    field_40_started_time = 0;
+    field_30_music_timer = 0;
+    field_34_sync_after_beats = 1;
+    field_48_vol_state = 0;
+    field_4A_starting_volume = 0;
+    field_4C_current_vol = 0;
+    field_4E_vol = 0;
+    field_50_music_volume_change_time = 0;
+    field_12_target_volume = 70;
+    field_14 = 100;
+    field_38_music_seq = SeqId::None_M1;
+    field_18_level = EReliveLevelIds::eNone;
+    field_26_ambient_seq = SeqId::None_M1;
+}
+
+MusicController::~MusicController()
+{
+    // Whatever is destroyed after this one (a movie stopping all sound as it goes) finds no controller
+    if (sMusicController == this)
+    {
+        sMusicController = nullptr;
+    }
+    if (field_38_music_seq != SeqId::None_M1)
+    {
+        SND_SEQ_Stop(field_38_music_seq);
+    }
+}
+
+void MusicController::VScreenChanged()
+{
+    field_16_bScreenChanged = 1;
+}
+
+void MusicController::VUpdate()
+{
+    MusicController::UpdateMusicTime();
+    SoundDebug::MusicScope scope;
+    SoundDebug::LogSeqCall("VUPDATE %d %d %d", (LevelRegistry::IsModLevel(mMap.mCurrentLevel) ? -1 : static_cast<s32>(MapWrapper::ToAO(mMap.mCurrentLevel))), field_16_bScreenChanged ? 1 : 0, EventGet(Event::kEventDeathReset) ? 1 : 0);
+
+    if (EventGet(Event::kEventDeathReset))
+    {
+        field_20 = 1;
+        field_1C_pObj = gAbe;
+    }
+
+    if (field_16_bScreenChanged)
+    {
+        field_16_bScreenChanged = false;
+
+        if (mMap.mCurrentLevel != field_18_level)
+        {
+            field_3C_music_seq_duration = 0;
+            field_34_sync_after_beats = 1;
+            field_40_started_time = GetMusicTime();
+            field_28_amibent_seq_duration = 0;
+            field_22 = 1;
+            field_1C_pObj = nullptr;
+            field_20 = 0;
+
+            if (field_26_ambient_seq > SeqId::None_M1)
+            {
+                SND_SEQ_Stop(field_26_ambient_seq);
+                field_26_ambient_seq = SeqId::None_M1;
+            }
+
+            if (field_38_music_seq > SeqId::None_M1)
+            {
+                SND_SEQ_Stop(field_38_music_seq);
+                field_38_music_seq = SeqId::None_M1;
+            }
+
+            field_18_level = mMap.mCurrentLevel;
+            // What this level plays (level_info.json), taken when the level is
+            mEnvironment = mMap.GetLevelInfo().mSound;
+
+            if (field_10_bEnableMusic)
+            {
+                SetMusicVolumeDelayed(field_12_target_volume, 0);
+                PlayMusic(MusicTypes::eType0, nullptr, 1, 0);
+            }
+        }
+    }
+
+    if (field_3A_type > MusicTypes::eAbeOnElum_1 && GetMusicTime() - field_40_started_time >= 160)
+    {
+        PlayMusic(MusicTypes::eType0, nullptr, 1, 0);
+    }
+
+    UpdateVolumeState();
+
+    if (field_10_bEnableMusic)
+    {
+        UpdateMusic();
+        UpdateAmbiance();
+    }
+}
+
+void MusicController::static_PlayMusic(MusicTypes musicType, BaseGameObject* pObj, s16 a3, s16 a4)
+{
+    SoundDebug::MusicScope scope;
+    SoundDebug::LogSeqCall("MUSIC %d %d %d %d", static_cast<s32>(musicType), SoundDebug::ObjectOrdinal(pObj), a3, a4);
+    if (sMusicController)
+    {
+        sMusicController->PlayMusic(musicType, pObj, a3, a4);
+    }
+}
+
+void MusicController::ClearObject(BaseGameObject* pObj)
+{
+    SoundDebug::MusicScope scope;
+    SoundDebug::LogSeqCall("CLEAR %d", SoundDebug::ObjectOrdinal(pObj));
+    if (sMusicController)
+    {
+        sMusicController->DoClearObject(pObj);
+    }
+}
+
+MusicController::MusicTypes MusicController::GetAbmientAndMusicInfo(SeqId* ambientSeq, SeqId* musicSeq, u16* ambientOrMusicDuration)
+{
+    MusicController::UpdateMusicTime();
+
+    if (!sMusicController)
+    {
+        return MusicTypes::eTypeNull;
+    }
+
+    if (ambientSeq)
+    {
+        *ambientSeq = sMusicController->field_26_ambient_seq;
+    }
+
+    if (musicSeq)
+    {
+        *musicSeq = sMusicController->field_38_music_seq;
+    }
+
+    if (ambientOrMusicDuration)
+    {
+        if (sMusicController->field_3A_type == MusicTypes::eType0)
+        {
+            *ambientOrMusicDuration = static_cast<u16>(sMusicController->field_28_amibent_seq_duration - GetMusicTime());
+        }
+        else
+        {
+            *ambientOrMusicDuration = static_cast<u16>(sMusicController->field_3C_music_seq_duration - GetMusicTime());
+        }
+    }
+    return sMusicController->field_3A_type;
+}
+
+void MusicController::UpdateVolumeState()
+{
+    switch (field_48_vol_state)
+    {
+        case 0:
+            field_28_amibent_seq_duration = 0;
+            field_2C_music_start_time = GetMusicTime();
+            field_40_started_time = GetMusicTime();
+            break;
+
+        case 1:
+            break;
+
+        case 2:
+            field_48_vol_state = 0;
+            field_4C_current_vol = 0;
+
+            if (field_26_ambient_seq > SeqId::None_M1)
+            {
+                SND_SEQ_Stop(field_26_ambient_seq);
+                field_26_ambient_seq = SeqId::None_M1;
+            }
+
+            if (field_38_music_seq > SeqId::None_M1)
+            {
+                SND_SEQ_Stop(field_38_music_seq);
+                field_38_music_seq = SeqId::None_M1;
+            }
+            break;
+
+        case 3:
+            field_4C_current_vol = field_4E_vol;
+            field_48_vol_state = 1;
+            if (field_26_ambient_seq > SeqId::None_M1)
+            {
+                SND_SEQ_SetVol(field_26_ambient_seq, field_4C_current_vol, field_4C_current_vol);
+            }
+
+            if (field_38_music_seq > SeqId::None_M1)
+            {
+                SND_SEQ_SetVol(field_38_music_seq, field_4C_current_vol, field_4C_current_vol);
+            }
+            break;
+
+        default:
+            break;
+    }
+}
+
+void MusicController::Shutdown()
+{
+    SoundDebug::MusicScope scope;
+    SoundDebug::LogSeqCall("SHUTDOWN");
+    if (sMusicController)
+    {
+        sMusicController->SetDead(true);
+        sMusicController = nullptr;
+    }
+}
+
+void MusicController::EnableMusic(s16 bEnable)
+{
+    SoundDebug::MusicScope scope;
+    SoundDebug::LogSeqCall("ENABLE %d", bEnable);
+    if (!sMusicController)
+    {
+        return;
+    }
+    MusicController::UpdateMusicTime();
+
+    if (sMusicController->field_10_bEnableMusic != bEnable)
+    {
+        sMusicController->field_10_bEnableMusic = bEnable;
+        if (bEnable)
+        {
+            sMusicController->SetMusicVolumeDelayed(sMusicController->field_12_target_volume, 0);
+
+            sMusicController->field_3C_music_seq_duration = 0;
+            sMusicController->field_28_amibent_seq_duration = 0;
+            sMusicController->field_40_started_time = GetMusicTime();
+
+            if (sMusicController->field_3A_type == MusicTypes::eType0 || sMusicController->field_3A_type == MusicTypes::eIntenseChase_8 || sMusicController->field_3A_type == MusicTypes::eType11)
+            {
+                sMusicController->field_44_bTypeChanged = 1;
+            }
+        }
+        else
+        {
+            sMusicController->SetMusicVolumeDelayed(0, 0);
+        }
+        sMusicController->UpdateVolumeState();
+    }
+}
+
+void MusicController::PlayMusic(MusicTypes musicType, BaseGameObject* pObj, s16 a4, s16 a5)
+{
+    MusicController::UpdateMusicTime();
+
+    if (musicType == MusicTypes::eType0 || musicType == MusicTypes::eAbeOnElum_1 || pObj)
+    {
+        if (musicType == MusicTypes::eType0)
+        {
+            if (gElum)
+            {
+                if (sControlledCharacter == gElum)
+                {
+                    musicType = MusicTypes::eAbeOnElum_1;
+                }
+            }
+        }
+
+        if (musicType == field_3A_type)
+        {
+            if (musicType != MusicTypes::eType0)
+            {
+                field_40_started_time = GetMusicTime();
+            }
+
+            if (field_1C_pObj)
+            {
+                if (field_1C_pObj == pObj) // Comparing a deleted ptr
+                {
+                    field_20 = a4;
+                }
+            }
+
+            if (!field_44_bTypeChanged)
+            {
+                field_44_bTypeChanged = a5;
+            }
+            return;
+        }
+
+        if (!pObj)
+        {
+            if (field_20)
+            {
+                return;
+            }
+
+            if (a4)
+            {
+                field_1C_pObj = nullptr;
+            }
+
+            field_3A_type = musicType;
+            field_40_started_time = GetMusicTime();
+            field_3C_music_seq_duration = 0;
+            field_44_bTypeChanged = 1;
+            return;
+        }
+
+        if (pObj == field_1C_pObj || !field_1C_pObj || (!field_20 && (a4 || musicType >= field_3A_type)))
+        {
+            field_1C_pObj = pObj;
+            field_20 = a4;
+            field_3A_type = musicType;
+            field_40_started_time = GetMusicTime();
+            field_3C_music_seq_duration = 0;
+            field_44_bTypeChanged = 1;
+            return;
+        }
+    }
+}
+
+void MusicController::DoClearObject(BaseGameObject* pObj)
+{
+    if (field_1C_pObj && field_1C_pObj == pObj)
+    {
+        // HACK: Here we want to clear a pointer to an object that has been deleted, this is because sometimes a new object
+        // can be allocated that has the same address as the deleted object leading to undeterminsitic behaviour.
+        // However the game logic also depends on the pointer value not being nullptr, hence we hack it to a value of 1.
+        field_1C_pObj = reinterpret_cast<BaseGameObject*>(0x1);
+    }
+}
+
+s16 MusicController::SetMusicVolumeDelayed(s16 vol, s16 delay)
+{
+    s16 ret = 0;
+    if (vol != field_4C_current_vol)
+    {
+        const s32 counterVal = GetMusicTime();
+
+        field_4A_starting_volume = field_4C_current_vol;
+        ret = (vol <= 0) ? 0 : vol;
+
+        // The PS1 stores the target itself, so the calls that don't use the result (a new level
+        // and EnableMusic) get their volume too
+        field_4E_vol = ret;
+
+        field_2C_music_start_time = counterVal;
+        field_50_music_volume_change_time = counterVal + delay;
+
+        if (vol)
+        {
+            // vol state on?
+            field_48_vol_state = 3;
+        }
+        else
+        {
+            // vol state off ?
+            field_48_vol_state = 2;
+        }
+    }
+    return ret;
+}
+
+void MusicController::UpdateMusic()
+{
+    const s32 counterVal = GetMusicTime();
+
+    if (counterVal >= field_3C_music_seq_duration && !((counterVal - field_30_music_timer) % field_34_sync_after_beats))
+    {
+        if (field_38_music_seq != SeqId::None_M1)
+        {
+            SND_SEQ_Stop(field_38_music_seq);
+        }
+
+        s32 idx = 0;
+        switch (field_3A_type)
+        {
+            case MusicTypes::eAbeOnElum_1:
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("abe_on_elum"))
+                {
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
+                }
+                else
+                {
+                    idx = -1;
+                    field_34_sync_after_beats = 20;
+                }
+                field_4E_vol = SetMusicVolumeDelayed(field_12_target_volume, 30);
+                field_24_bAmbientMusicEnabled = 1;
+                field_22 = 1;
+                break;
+
+            case MusicTypes::eChime_2:
+                field_34_sync_after_beats = 1;
+                idx = -1;
+                field_24_bAmbientMusicEnabled = 0;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+
+            case MusicTypes::eDrumAmbience_3:
+                idx = field_44_bTypeChanged ? MusicRandom(0, 1) : -1;
+                field_34_sync_after_beats = 1;
+                field_24_bAmbientMusicEnabled = 0;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+
+            case MusicTypes::eChase_4:
+                [[fallthrough]];
+            case MusicTypes::eSlogChase_5:
+            {
+                const SoundEnvironment::MusicRecord rec = mEnvironment.Record(field_3A_type == MusicTypes::eChase_4 ? "chase" : "slog_chase");
+                idx = rec.mSeq;
+                field_24_bAmbientMusicEnabled = rec.mAmbient ? 1 : 0;
+                field_34_sync_after_beats = rec.mBeat;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+            }
+
+            case MusicTypes::ePossessed_6:
+                if (field_44_bTypeChanged)
+                {
+                    const SoundEnvironment::MusicRecord rec = mEnvironment.Record("possessed");
+                    idx = rec.mSeq;
+                    field_34_sync_after_beats = rec.mBeat;
+                    field_24_bAmbientMusicEnabled = rec.mAmbient ? 1 : 0;
+                    field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                }
+                else
+                {
+                    idx = -1;
+                    field_34_sync_after_beats = 20;
+                    field_24_bAmbientMusicEnabled = 1;
+                    field_4E_vol = SetMusicVolumeDelayed(field_12_target_volume, 30);
+                    field_46_restart_track = 1;
+                }
+                break;
+
+            case MusicTypes::eSlogTension:
+                idx = 117;
+                field_34_sync_after_beats = 22;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 30);
+                field_24_bAmbientMusicEnabled = 0;
+                break;
+
+            case MusicTypes::eIntenseChase_8:
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("intense_chase"))
+                {
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
+                }
+                else
+                {
+                    if (field_44_bTypeChanged)
+                    {
+                        idx = 122;
+                    }
+                    else
+                    {
+                        idx = MusicRandom(118, 120);
+                    }
+                    field_34_sync_after_beats = 22;
+                }
+
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                field_24_bAmbientMusicEnabled = 0;
+                break;
+
+            case MusicTypes::eSlogChaseTension:
+                [[fallthrough]];
+
+            case MusicTypes::eType10:
+                idx = field_3A_type == MusicTypes::eSlogChaseTension ? 121 : 122;
+                field_34_sync_after_beats = 22;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                field_24_bAmbientMusicEnabled = 0;
+                break;
+
+            case MusicTypes::eType11:
+                if (field_44_bTypeChanged)
+                {
+                    if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("type11"))
+                    {
+                        idx = pOverride->mSeq;
+                        field_34_sync_after_beats = pOverride->mSync;
+                    }
+                    else
+                    {
+                        idx = 117;
+                        field_34_sync_after_beats = 22;
+                    }
+
+                    field_46_restart_track = 1;
+                    field_24_bAmbientMusicEnabled = 0;
+                    field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                }
+                else
+                {
+                    idx = -1;
+                    field_34_sync_after_beats = 16;
+                    field_24_bAmbientMusicEnabled = 1;
+                    field_4E_vol = SetMusicVolumeDelayed(field_12_target_volume, 30);
+                    field_46_restart_track = 1;
+                }
+                break;
+
+            case MusicTypes::eType12:
+                if (const SoundEnvironment::Override* pOverride = mEnvironment.FindOverride("type12"))
+                {
+                    idx = pOverride->mSeq;
+                    field_34_sync_after_beats = pOverride->mSync;
+                }
+                else
+                {
+                    idx = 122;
+                    field_34_sync_after_beats = 22;
+                }
+                field_24_bAmbientMusicEnabled = 0;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+
+            case MusicTypes::eDeathDrumShort_13:
+                idx = field_44_bTypeChanged != 0 ? 2 : -1;
+                field_34_sync_after_beats = 1;
+                field_24_bAmbientMusicEnabled = 0;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+
+            case MusicTypes::eDeathLong_14:
+                field_34_sync_after_beats = 1;
+                field_24_bAmbientMusicEnabled = 0;
+                idx = field_44_bTypeChanged != 0 ? 3 : -1;
+                field_4E_vol = SetMusicVolumeDelayed(field_14, 0);
+                break;
+
+            case MusicTypes::eSecretAreaShort_15:
+                [[fallthrough]];
+
+            case MusicTypes::eSecretAreaLong_16:
+                if (field_3A_type == MusicTypes::eSecretAreaShort_15)
+                {
+                    idx = field_44_bTypeChanged != 0 ? 4 : -1;
+                }
+                else
+                {
+                    idx = field_44_bTypeChanged != 0 ? 5 : -1;
+                }
+
+                field_34_sync_after_beats = 1;
+                field_24_bAmbientMusicEnabled = 0;
+
+                if (field_4C_current_vol != 127)
+                {
+                    field_4A_starting_volume = field_4C_current_vol;
+                    field_4E_vol = 127;
+                    field_2C_music_start_time = counterVal;
+                    field_50_music_volume_change_time = counterVal;
+                    field_48_vol_state = 3;
+                }
+                break;
+
+            default:
+                idx = -1;
+                field_4E_vol = SetMusicVolumeDelayed(field_12_target_volume, 30);
+                field_34_sync_after_beats = 1;
+                field_24_bAmbientMusicEnabled = 1;
+                break;
+        }
+
+        if (idx >= 0)
+        {
+            field_38_music_seq = rec2s_4CD5A8[idx].field_0_idx;
+            field_3C_music_seq_duration = (counterVal) + rec2s_4CD5A8[idx].field_2_duration;
+            SND_SEQ_Play(field_38_music_seq, 1, field_4C_current_vol, field_4C_current_vol);
+        }
+        else
+        {
+            field_38_music_seq = SeqId::None_M1;
+            field_3C_music_seq_duration = 0;
+        }
+
+        field_30_music_timer = counterVal;
+
+        if (field_44_bTypeChanged)
+        {
+            field_44_bTypeChanged = 0;
+
+            if (field_46_restart_track)
+            {
+                field_46_restart_track = 0;
+            }
+            else
+            {
+                field_22 = 1;
+            }
+        }
+    }
+}
+
+void MusicController::UpdateAmbiance()
+{
+    if (field_24_bAmbientMusicEnabled || field_26_ambient_seq == SeqId::None_M1)
+    {
+        if (field_22)
+        {
+            field_22 = 0;
+            field_28_amibent_seq_duration = 0;
+            field_2C_music_start_time = GetMusicTime();
+        }
+
+        if (GetMusicTime() >= field_28_amibent_seq_duration && field_24_bAmbientMusicEnabled)
+        {
+            // Stop current if there is one
+            if (field_26_ambient_seq != SeqId::None_M1)
+            {
+                SND_SEQ_Stop(field_26_ambient_seq);
+            }
+
+            s16 random = -1;
+            if (field_3A_type == MusicTypes::eType0)
+            {
+                for (const SoundEnvironment::Ambient& rec : mEnvironment.mAmbient)
+                {
+                    const auto diff = GetMusicTime() - field_2C_music_start_time;
+                    if (rec.mCount < 0 || diff < rec.mCount)
+                    {
+                        random = MusicRandom(rec.mMin, rec.mMax);
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                random = MusicRandom(mEnvironment.mAmbient[0].mMin, mEnvironment.mAmbient[0].mMax);
+            }
+
+            if (random < 0)
+            {
+                // Nothing to play
+                field_26_ambient_seq = SeqId::None_M1;
+                field_28_amibent_seq_duration = GetMusicTime();
+            }
+            else
+            {
+                // Play new track
+                field_26_ambient_seq = rec2s_4CD5A8[random].field_0_idx;
+                SND_SEQ_Play(field_26_ambient_seq, mEnvironment.mAmbientRepeat, field_4C_current_vol, field_4C_current_vol);
+                field_28_amibent_seq_duration = GetMusicTime() + rec2s_4CD5A8[random].field_2_duration;
+            }
+        }
+    }
+    else
+    {
+        SND_SEQ_Stop(field_26_ambient_seq);
+        field_26_ambient_seq = SeqId::None_M1;
+    }
+}
+
+} // namespace AO

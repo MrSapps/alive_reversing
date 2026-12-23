@@ -1,0 +1,109 @@
+#pragma once
+
+#include "Line.hpp"
+#include "View.hpp"
+#include <memory>
+#include <string>
+#include <vector>
+
+// An action says what it needs, what it changes, which buttons, and where the level offers it. Nothing else: no frames, no pixels of
+// safety, no "wait until", no retry. The Runner (Runner.hpp) plays any action the same way.
+// May know: View, Facts, Line. About 120 lines (Action.cpp: Offers, the table, Cost, Text).
+namespace BotCore {
+
+static const s32 kRoughCost = 100; // search: orders the plans only, until the frames of an action are taken from the map or its last try
+
+class Action
+{
+public:
+    virtual ~Action() = default;
+    virtual Who WhoDoes() const = 0;                  // which body: Abe or a Slig he holds
+    virtual Facts Needs() const = 0;
+    virtual Facts Changes() const = 0;
+    virtual Lines Do(const View& view) const = 0;     // the variants, cheapest first, from where he stands now; the game's answer picks one and a start
+    virtual s32 Cost(const Bot::NavGraph& map) const = 0; // frames from the map: it orders the search; no creature in reach of it
+    virtual std::string Text() const = 0;             // for the log and the plan's name
+    // What a try keeps true that is the action's own (Following, Holds). "No Mudokon dies" is not here: the Runner watches them in EVERY ask, tail included
+    // How many variants of one way there are (a gait each): the variants of a way are next to each other
+    virtual std::size_t GaitsPerWay() const
+    {
+        return 1;
+    }
+    // Facts that end what it keeps: once one is true the line has done what the keeps were for (the Mudokon the portal took is no longer with him,
+    // and the portal that took him is gone)
+    virtual Facts Ends(const View& /*view*/) const
+    {
+        return {};
+    }
+    // What the action knows about its cells and ways from here (for the log: the first ask of each step, and when there is no line)
+    virtual std::string WhyNoLine(const View& /*view*/) const
+    {
+        return {};
+    }
+    // What it leaves when it is done, besides what it changes: the places he is no more in after a Go. They are false in the search's state after it.
+    virtual Facts Leaves(const View& /*view*/) const
+    {
+        return {};
+    }
+    // (from the view as it is when the ask is made: the birds of every portal that has them are the Go's to keep, whichever way it goes)
+    virtual Facts Keeps(const View& /*view*/) const
+    {
+        return {};
+    }
+    // The line itself ends the possession of the Slig it drives (Leave): that Slig dying in it is no failure of the try
+    virtual bool EndsPossession() const
+    {
+        return false;
+    }
+    // The Slig (its id) this action takes over: taking it ends its own calm (the game's Brain_Possessed), so it is not in the wish that the calm Sligs stay so
+    virtual u32 TakesSlig() const
+    {
+        return 0;
+    }
+    // The place the line ends in, for what moves Abe: where he is when it is done (the search counts the zones it crosses)
+    virtual bool Destination(Place& /*place*/) const
+    {
+        return false;
+    }
+};
+
+// What the level offers right now: every action Find makes, filled by the actions' static Find functions (one table, in Action.cpp)
+class Offers final
+{
+public:
+    template <class T, class... Args>
+    void Add(Args&&... args)
+    {
+        mActions.push_back(std::make_unique<T>(std::forward<Args>(args)...));
+    }
+    void Adopt(std::unique_ptr<Action> action)
+    {
+        mActions.push_back(std::move(action));
+    }
+    // Without the actions of that text (what has no line from where he stands)
+    void Drop(const std::string& text)
+    {
+        for (std::size_t i = mActions.size(); i-- > 0;)
+        {
+            if (mActions[i]->Text() == text)
+            {
+                mActions.erase(mActions.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+        }
+    }
+    const std::vector<std::unique_ptr<Action>>& All() const
+    {
+        return mActions;
+    }
+    // the search's view of them
+    // A never of an action (its text) is a need of it: Changed(stopper), which only an action that does something to the stopper makes true
+    std::vector<Bot::Goap::Action> ForSearch(const View& view, const std::vector<struct Never>& nevers) const;
+
+private:
+    std::vector<std::unique_ptr<Action>> mActions;
+};
+
+// Every action kind's Find, in the table: Go, Rescue, PullLever, Exit (TakeOver, Shoot, DropOn: stage 2)
+void FindAll(const View& view, Offers& offers);
+
+} // namespace BotCore

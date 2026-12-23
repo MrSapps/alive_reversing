@@ -1,0 +1,16 @@
+# AO: a rolling ball stopper whose ball was let go before the save is built open after a load. Its TLV's moved flag is not in the
+# world save, so it was rebuilt shut and cleared switches 119/120, closing the gate west of it for good (Paramonian Temple path 2).
+# The save: Abe just east of the gate (5571,319), the ball gone, switches 119 and 120 on. Run left to 5435, past the stopper's screen.
+timeout 300
+start paramonia_temple 2 13
+wait_until in_game
+draw 0
+wait_frames 5
+load_world ${SAVE}
+wait_frames 5
+expect_switch 120 1
+hold left+run 260
+wait_frames 260
+expect_switch 120 1
+expect_switch 119 1
+quit

@@ -1,0 +1,232 @@
+#include "stdafx.h"
+#include "HoistRocksEffect.hpp"
+#include "Engine.hpp"
+#include "stdlib.hpp"
+#include "Map.hpp"
+#include "../relive_lib/GameObjects/ScreenManager.hpp"
+#include "Path.hpp"
+#include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "../relive_lib/Collisions.hpp"
+#include "Math.hpp"
+#include "../relive_lib/FixedPoint.hpp"
+#include "../relive_lib/ObjectIds.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
+
+const static s16 sRndValues[12] = {5, 0, 10, 0, 30, 0, 5, 0, 0, 0, 0, 0};
+
+void HoistRocksEffect::LoadAnimations()
+{
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::HoistRock1));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::HoistRock2));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::HoistRock3));
+}
+
+HoistRocksEffect::HoistRocksEffect(relive::Path_Hoist* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseGameObject(true, 0, resMan, map)
+{
+    SetType(ReliveTypes::eHoist);
+    mTlvId = tlvId;
+
+    LoadAnimations();
+
+    mTlvXPos = (pTlv->mTopLeftX + pTlv->mBottomRightX) / 2;
+    mTlvYPos = pTlv->mTopLeftY;
+    mTimer = 0;
+
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        mSpriteScale = FP_FromDouble(0.5);
+    }
+    else
+    {
+        mSpriteScale = FP_FromDouble(1.0);
+    }
+
+    gObjListDrawables->Push_Back(this);
+    SetDrawable(true);
+
+    for (HoistRockParticle& particle : mRocks)
+    {
+        particle.mAnim.Init(GetAnimRes(AnimId::HoistRock1), this);
+
+        particle.mAnim.SetRGB(255, 255, 255);
+
+        if (pTlv->mScale == relive::reliveScale::eHalf)
+        {
+            particle.mAnim.SetRenderLayer(Layer::eLayer_BeforeShadow_Half_6);
+        }
+        else
+        {
+            particle.mAnim.SetRenderLayer(Layer::eLayer_BeforeShadow_25);
+        }
+
+        particle.mAnim.SetBlendMode(relive::TBlendModes::eBlend_0);
+        particle.mAnim.SetBlending(false);
+        particle.mAnim.SetSemiTrans(true);
+        particle.mAnim.SetSpriteScale(mSpriteScale);
+
+        particle.mState = 0;
+    }
+}
+
+HoistRocksEffect::~HoistRocksEffect()
+{
+    gObjListDrawables->Remove_Item(this);
+
+    for (HoistRockParticle& particle : mRocks)
+    {
+        particle.mAnim.VCleanUp();
+    }
+
+    mMap.TLV_Reset(mTlvId);
+}
+
+void HoistRocksEffect::VUpdate()
+{
+    if (mTimer <= static_cast<s32>(sGnFrame))
+    {
+        s32 idx = 0;
+        while (mRocks[idx].mState != 0)
+        {
+            if (++idx >= 4)
+            {
+                break;
+            }
+        }
+
+        if (idx < 4)
+        {
+            s32 randomXScaled = 0;
+            if (mSpriteScale == FP_FromDouble(1.0))
+            {
+                randomXScaled = Math_RandomRange(-8, 8);
+            }
+            else
+            {
+                randomXScaled = Math_RandomRange(-4, 4);
+            }
+
+            mRocks[idx].mXPos = FP_FromInteger(mTlvXPos + randomXScaled);
+            mRocks[idx].mYPos = FP_FromInteger(mTlvYPos + Math_RandomRange(-4, 4));
+
+            mRocks[idx].mVelY = FP_FromInteger(0);
+            mRocks[idx].mState = 1;
+
+            const s32 randomAnimAndUpdate = 2 * Math_RandomRange(0, 3);
+            size_t rndAnimIdx = randomAnimAndUpdate / 2;
+            if (rndAnimIdx >= mLoadedAnims.size())
+            {
+                rndAnimIdx = 0;
+            }
+            mRocks[idx].mAnim.Set_Animation_Data(mLoadedAnims[rndAnimIdx]);
+            mTimer = sGnFrame + Math_RandomRange(sRndValues[randomAnimAndUpdate], 2 * sRndValues[randomAnimAndUpdate]);
+        }
+    }
+
+    for (HoistRockParticle& particle : mRocks)
+    {
+        if (particle.mState)
+        {
+            if (particle.mVelY >= FP_FromInteger(10))
+            {
+                if (!mMap.Is_Point_In_Current_Camera(
+                        mMap.mCurrentLevel,
+                        mMap.mCurrentPath,
+                        particle.mXPos,
+                        particle.mYPos,
+                        0))
+                {
+                    particle.mState = 0;
+                }
+            }
+            else
+            {
+                particle.mVelY += FP_FromDouble(0.6);
+            }
+
+            particle.mYPos += particle.mVelY;
+
+            if (particle.mState == 1)
+            {
+                PathLine* pLine = nullptr;
+                FP hitX = {};
+                FP hitY = {};
+                if (gCollisions->Raycast(
+                        particle.mXPos,
+                        particle.mYPos - particle.mVelY,
+                        particle.mXPos,
+                        particle.mYPos,
+                        &pLine,
+                        &hitX,
+                        &hitY,
+                        mSpriteScale > FP_FromDouble(0.5) ? kFgFloor : kBgFloor))
+                {
+                    particle.mYPos = hitY;
+                    particle.mVelY = particle.mVelY * FP_FromDouble(-0.3);
+                    particle.mState = 2;
+                }
+            }
+        }
+    }
+}
+
+void HoistRocksEffect::VRender(OrderingTable& ot)
+{
+    for (HoistRockParticle& particle : mRocks)
+    {
+        if (particle.mState)
+        {
+            particle.mAnim.VRender(
+                FP_GetExponent(particle.mXPos - gScreenManager->CamXPos()),
+                FP_GetExponent(particle.mYPos - gScreenManager->CamYPos()),
+                ot,
+                0,
+                0);
+        }
+    }
+}
+
+void HoistRocksEffect::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    HoistRocksEffectSaveState data = {};
+    data.mTimer = mTimer;
+    for (s32 i = 0; i < 4; i++)
+    {
+        data.mRocks[i].mState = mRocks[i].mState;
+        data.mRocks[i].mXPos = mRocks[i].mXPos;
+        data.mRocks[i].mYPos = mRocks[i].mYPos;
+        data.mRocks[i].mVelY = mRocks[i].mVelY;
+        data.mRocks[i].mAnimId = mRocks[i].mAnim.mAnimRes.mId;
+        data.mRocks[i].mAnim = mRocks[i].mAnim.GetSaveState();
+    }
+    pSaveBuffer.Write(data);
+}
+
+void HoistRocksEffect::RestoreSaveState(const HoistRocksEffectSaveState& state)
+{
+    BaseGameObject* pObj = sObjectIds.Find_Impl(state.mObjectId);
+    if (!pObj || pObj->Type() != ReliveTypes::eHoist)
+    {
+        return;
+    }
+    HoistRocksEffect* pEffect = static_cast<HoistRocksEffect*>(pObj);
+    pEffect->mTimer = state.mTimer;
+    for (s32 i = 0; i < 4; i++)
+    {
+        HoistRockParticle& rock = pEffect->mRocks[i];
+        rock.mState = state.mRocks[i].mState;
+        rock.mXPos = state.mRocks[i].mXPos;
+        rock.mYPos = state.mRocks[i].mYPos;
+        rock.mVelY = state.mRocks[i].mVelY;
+        if (rock.mAnim.mAnimRes.mId != state.mRocks[i].mAnimId)
+        {
+            rock.mAnim.Set_Animation_Data(pEffect->GetAnimRes(state.mRocks[i].mAnimId));
+        }
+        rock.mAnim.RestoreSaveState(state.mRocks[i].mAnim);
+    }
+}
+
+void HoistRocksEffect::VScreenChanged()
+{
+    SetDead(true);
+}

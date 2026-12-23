@@ -1,0 +1,298 @@
+#include "View.hpp"
+#include "ViewPlaces.hpp"
+#include "Line.hpp"
+#include "../Bot/GameView.hpp"
+#include "../Bot/World.hpp"
+#include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/BirdPortal.hpp"
+#include "../../AliveLibAO/Math.hpp"
+#include "../../AliveLibAO/MudokonListens.hpp"
+#include "../Grid.hpp"
+#include <algorithm>
+#include <set>
+#include <cstdlib>
+
+namespace BotCore {
+
+static const Bot::Entity* Find(const Bot::World& world, Bot::EntityKind kind, u32 id)
+{
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == kind && e.mId == id)
+        {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map)
+{
+    return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+}
+
+static bool LiveMudokon(const Bot::World& world, const Fact& fact)
+{
+    if (fact.mKey == NobodyListens().mKey)
+    {
+        return std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) == (fact.mValue != 0);
+    }
+    const Bot::Entity* mud = Find(world, Bot::EntityKind::eMudokon, IdOf(fact));
+    if (!mud)
+    {
+        return false;
+    }
+    switch (KindOf(fact))
+    {
+        case FactKind::eAnswered:
+            return mud->mAlerted;
+        case FactKind::eWaitsForAWord:
+            return mud->mWaitsForAWord;
+        case FactKind::eFollowing:
+            // (while the game changes its screen a Mudokon with no object is being made again: not there is not gone)
+            return mud->mLive ? Follows(*mud) : world.mScreenChanges && !mud->mGone;
+        case FactKind::eRescued:
+            return mud->mGone;
+        default:
+        {
+            const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, static_cast<u32>(fact.mValue));
+            return portal && StandsByPortal(*mud, *portal);
+        }
+    }
+}
+
+bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+{
+    switch (KindOf(fact))
+    {
+        case FactKind::eAt:
+        {
+            Who who;
+            Cell cell = -1;
+            AsAt(fact, who, cell);
+            if (who.mKind == Who::Kind::eSlig)
+            {
+                return LiveSlig(world, map, fact);
+            }
+            return AbeCell(abe, map) == cell && abe.mOnGround;
+        }
+        case FactKind::eSwitch:
+            return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
+        case FactKind::eCalm:
+            // (a Slig the game has no object of is no Slig that knows of him: dead, or its screen is not loaded)
+            for (std::size_t i = 0; i < world.mSligs.size(); i++)
+            {
+                if (View::SligNumber(world.mSligs[i], i) == IdOf(fact))
+                {
+                    return !world.mSligs[i].mKnowsOfAbe;
+                }
+            }
+            return true;
+        case FactKind::eBirdsAt:
+        {
+            const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, IdOf(fact));
+            return portal && BirdsThere(world, abe, *portal);
+        }
+        case FactKind::eAnswered:
+        case FactKind::eWaitsForAWord:
+        case FactKind::eFollowing:
+        case FactKind::eRescued:
+        case FactKind::eStandsBy:
+            return LiveMudokon(world, fact);
+        case FactKind::eHolds:
+        case FactKind::eDead:
+            return LiveSlig(world, map, fact);
+        default:
+            return false;
+    }
+}
+
+// The View is filled once: a key set twice with another value is a fact read two ways (the class of bug this names at the first start)
+void View::Put(u32 key, s32 value)
+{
+    const auto at = mPut.find(key);
+    if (at != mPut.end() && at->second != value)
+    {
+        mConflict += " " + std::to_string(key) + ": " + std::to_string(at->second) + " then " + std::to_string(value) + ";";
+    }
+    mPut[key] = value;
+    mState.Set(key, value);
+}
+
+View::View(const Bot::NavGraph& map) : mMap(map)
+{
+    Put(HoldsNobody().mKey, 1);
+    Put(NobodyListens().mKey, 1);
+}
+
+void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    Mudokon mud;
+    mud.mId = e.mId;
+    mud.mAlive = !e.mGone;
+    mud.mRescuedNow = e.mGone;
+    mud.mTalkCells = HelloCells(map, world, e);
+    mMuds.push_back(mud);
+    Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
+    Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
+    Put(Following(e.mId).mKey, Follows(e) ? 1 : 0);
+    Put(Rescued(e.mId).mKey, e.mGone ? 1 : 0);
+}
+
+void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    Lever lever;
+    lever.mId = e.mId;
+    lever.mSwitch = e.mSwitch;
+    lever.mX = e.CentreX();
+    lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
+    lever.mStands = LeverStands(map, e);
+    lever.mHangs = HangingOn(world, map, e.mSwitch);
+    for (const u32 thing : lever.mHangs)
+    {
+        mHangSwitch[thing] = e.mSwitch;
+    }
+    mLevers.push_back(lever);
+}
+
+View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
+{
+    Put(At(Who::Abe(), 0).mKey, abe.mValid && abe.mOnGround ? AbeCell(abe, map) + 1 : 0);
+    for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
+    {
+        Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));
+    }
+    for (std::size_t i = 0; i < world.mSligs.size(); i++)
+    {
+        const Bot::SligAt& slig = world.mSligs[i];
+        mSligNumbers[slig.mId] = View::SligNumber(slig, i);
+        if (!slig.mKnowsOfAbe && !slig.mPossessed)
+        {
+            mCalmSligs.push_back(View::SligNumber(slig, i));
+            Put(Calm(mCalmSligs.back()).mKey, 1);
+        }
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == Bot::EntityKind::eMudokon)
+        {
+            NoteMudokon(world, map, e);
+        }
+        else if (e.mKind == Bot::EntityKind::eBirdPortal && e.mRescuePortal)
+        {
+            mPortals.push_back({e.mId, ChantCells(map, e), OffScreenCells(map, e)});
+            Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
+        }
+        else if (e.mKind == Bot::EntityKind::eLever)
+        {
+            NoteLever(world, map, e);
+        }
+    }
+    Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
+    // (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is the first of them here, which it can not say)
+    for (const Mudokon& mud : mMuds)
+    {
+        s32 by = 0;
+        for (const Portal& portal : mPortals)
+        {
+            const Bot::Entity* p = Find(world, Bot::EntityKind::eBirdPortal, portal.mId);
+            const Bot::Entity* m = Find(world, Bot::EntityKind::eMudokon, mud.mId);
+            by = by != 0 ? by : (p && m && StandsByPortal(*m, *p) ? static_cast<s32>(portal.mId) : 0);
+        }
+        Put(StandsBy(mud.mId, 0).mKey, by);
+    }
+    NoteSligs(world);
+    NotePlaces();
+}
+
+// The places there are now, each with whether Abe is in it
+void View::NotePlaces()
+{
+    const Cell here = CellOf(Who::Abe());
+    auto note = [&](PlaceKind kind, u32 id) {
+        const std::vector<Cell> cells = CellsOf({kind, id});
+        mPlaces.push_back({kind, id});
+        Put(In(Who::Abe(), {kind, id}).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
+        Put(In(Who::Slig(0), {kind, id}).mKey, mHeldCell >= 0 && std::find(cells.begin(), cells.end(), mHeldCell) != cells.end() ? 1 : 0);
+    };
+    for (const Mudokon& mud : mMuds)
+    {
+        note(PlaceKind::eHello, mud.mId);
+    }
+    for (const Portal& portal : mPortals)
+    {
+        note(PlaceKind::eChant, portal.mId);
+        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false));
+        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true));
+    }
+    for (const Lever& lever : mLevers)
+    {
+        note(PlaceKind::eLeverStand, lever.mId);
+    }
+    for (std::size_t i = 0; i < mMap.Exits().size(); i++)
+    {
+        note(PlaceKind::eExit, static_cast<u32>(i));
+    }
+    for (const Sligger& slig : mSligs)
+    {
+        // (the places hold what does not change by itself: its screen and floor, not whether it is awake or standing now)
+        if (slig.mAlive)
+        {
+            note(PlaceKind::eSligScreen, slig.mId);
+            note(PlaceKind::eShootFrom, slig.mId);
+        }
+    }
+}
+
+Cell View::CellOf(Who who) const
+{
+    return mState.Get(At(who, 0).mKey) - 1;
+}
+
+// The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
+static const s32 kNoLine = 100000; // search: a cost no way may reach
+
+// A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
+static Bot::NavGraph::EdgeCost LineCost(const Bot::NavGraph& map)
+{
+    std::set<std::pair<s32, s32>> walks;
+    for (const Bot::NavEdge& edge : map.Edges())
+    {
+        if (edge.mKind == Bot::EdgeKind::eWalk)
+        {
+            walks.insert({edge.mFrom, edge.mTo});
+        }
+    }
+    return [walks](const Bot::NavEdge& edge) {
+        if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
+        {
+            return kNoLine;
+        }
+        return EdgeKindInLines(edge.mKind) ? edge.mCost : kNoLine;
+    };
+}
+
+s32 View::WalkFrames(Cell from, Cell to) const
+{
+    s32 total = 0;
+    std::vector<s32> edges;
+    return mMap.FindPath(from, to, LineCost(mMap), edges, &total) && total < kNoLine ? total : -1;
+}
+
+std::vector<s32> View::WayEdges(Cell from, Cell to) const
+{
+    std::vector<s32> edges;
+    s32 total = 0;
+    if (!mMap.FindPath(from, to, LineCost(mMap), edges, &total) || total >= kNoLine)
+    {
+        edges.clear();
+    }
+    return edges;
+}
+
+bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+{
+    return mMap.Condition(edge, &switchId, &value);
+}
+
+} // namespace BotCore

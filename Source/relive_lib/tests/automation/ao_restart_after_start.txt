@@ -1,0 +1,10 @@
+# AO: Abe dies after a start (the automation's start is a mod config start's new game, see NewGame.hpp) and respawns where the start was, not at x 0 with a
+# y that grows. The checkpoint the start takes has to name the start as the continue point (NewGame::Finish): AO's respawn puts Abe at the continue point
+# of the checkpoint it restores. Before the fix he came back at x 0, y 12604 in camera 8.
+timeout 300
+start rupture_farms 15 7
+wait_frames 100
+electrocute
+wait_frames 900
+expect_abe_near 9656 312 400
+quit

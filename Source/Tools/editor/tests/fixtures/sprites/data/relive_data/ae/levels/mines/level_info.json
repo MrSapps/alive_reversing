@@ -1,0 +1,10 @@
+{
+    "background_music": 7,
+    "files_in": "mines_other",
+    "future_key": {"kept": true},
+    "mudokons": {"bad_ending": 21, "good_ending": 33, "in_level": 12, "total": 40},
+    "palettes": {"slig": "stock_yards_slig.pal"},
+    "paths": [{"path_id": "1"}, {"path_id": "2"}],
+    "reverb": 5,
+    "tints": {"abe": [100, 100, 100], "mudokon": [90, 80, 70]}
+}

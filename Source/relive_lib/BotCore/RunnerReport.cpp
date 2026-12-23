@@ -1,0 +1,120 @@
+#include "Runner.hpp"
+#include "Widen.hpp"
+#include "../Bot/Ask/Oracle.hpp"
+
+// What the Runner says of itself: the nevers in force and the report line.
+namespace BotCore {
+
+static const std::size_t kStopsLogged = 3; // search: the log shows the first stops of an answer
+
+static const double kMicrosPerSecond = 1000000.0; // search: unit of the report
+static const s64 kMicrosPerMilli = 1000;          // search: unit of the report
+
+static const char* StopKindName(Bot::StopKind kind)
+{
+    switch (kind)
+    {
+        case Bot::StopKind::eNone: return "none";
+        case Bot::StopKind::eAbeHurt: return "Abe hurt";
+        case Bot::StopKind::eAbeDead: return "Abe dead";
+        case Bot::StopKind::eMudokonKilled: return "Mudokon killed";
+        case Bot::StopKind::ePilotFailed: return "pilot failed";
+        case Bot::StopKind::eGoalNotReached: return "goal not reached";
+        case Bot::StopKind::eHorizon: return "horizon";
+        case Bot::StopKind::eMudokonGone: return "Mudokon gone";
+        case Bot::StopKind::eDrivenDead: return "driven body dead";
+        case Bot::StopKind::eFactNotTrue: return "a wait ran out";
+        case Bot::StopKind::eKeepBroken: return "keep broken";
+        case Bot::StopKind::eLeftPath: return "left the path";
+    }
+    return "?";
+}
+
+// Every kind of stop of the step's tries with its count, those that name nobody too: shows whether some start got past, and what stopped it then
+std::string Runner::KindsText() const
+{
+    std::string out;
+    for (const auto& kind : mKinds)
+    {
+        out += std::string(out.empty() ? "" : ", ") + StopKindName(kind.first) + " x" + std::to_string(kind.second);
+    }
+    return out.empty() ? "no stops" : out;
+}
+
+static std::string Stoppers(const Never& never)
+{
+    std::string out;
+    for (const Never::Stopper& stopper : never.mStoppers)
+    {
+        out += std::string(out.empty() ? "" : ", ") + Bot::Oracle::TypeName(stopper.mType) + " tlv " + stopper.mTlv.ToString() + " live " + stopper.mGuid.ToString() + " switch " + std::to_string(stopper.mSwitch) + " x" + std::to_string(stopper.mCount);
+    }
+    return out.empty() ? "nothing named" : out;
+}
+
+std::string Runner::NeverText(const Never& never)
+{
+    return never.mAction + ": stopped by " + Stoppers(never) + ", starts " + std::to_string(never.mFirstTried) + ".." + std::to_string(never.mLastTried) + ", " +
+           std::to_string(never.mTries) + " tried";
+}
+
+std::string Runner::NeversInForce() const
+{
+    std::string out = "nevers in force " + std::to_string(mNevers.size());
+    for (const Never& never : mNevers)
+    {
+        out += "; " + NeverText(never);
+    }
+    return out;
+}
+
+std::string Runner::Report() const
+{
+    const Counts& c = mCount;
+    const double steps = c.mSteps > 0 ? c.mSteps : 1;
+    return NeversInForce() + " | " + mAsk.Costs() + " | steps " + std::to_string(c.mSteps) + " asks " + std::to_string(c.mAsks) + " tries " + std::to_string(c.mTries) + " (" + std::to_string(c.mTries / steps) + " a step) nevers " +
+           std::to_string(c.mNevers) + " no_lines " + std::to_string(c.mNoLines) + " cant_ask " + std::to_string(c.mCantAsk) + " prediction_diffs " + std::to_string(c.mPredictionDiffs) + " untried_frames " + std::to_string(c.mUntriedFrames) + " deaths " + std::to_string(c.mDeaths) + " ask_s " +
+           std::to_string(static_cast<double>(c.mAskMicros) / kMicrosPerSecond) + " offers " + std::to_string(c.mOffers) + " plans " + std::to_string(c.mPlans) + " plan_ms " + std::to_string(c.mPlanMicros / kMicrosPerMilli);
+}
+
+// One line of the log for each ask: where in the schedule, the way it takes, the starts asked
+void Runner::LogAsk(const View& view, const Action& action)
+{
+    const std::size_t gaits = action.GaitsPerWay();
+    const Bot::Starts starts = Widen::StartsOf(mStage);
+    mAsk.Log("[core] ask " + action.Text() + " way " + std::to_string(mVariant / gaits) + " gait " + std::to_string(mVariant % gaits) + " first step '" + (mLastLine.empty() ? std::string() : mLastLine[0].mPrim.Text()) +
+             "' stage " + std::to_string(mStage) + " starts " + std::to_string(starts.mFirst) + ".." + std::to_string(starts.mLast) + " every " + std::to_string(starts.mCoarse) + " at cell " + std::to_string(view.CellOf(Who::Abe())) + (mVariant == 0 && mStage == 0 ? " | " + action.WhyNoLine(view) : std::string()));
+}
+
+// The first failed try of each action step, one line a change of step, move or motion: how far a try got, and what he did there
+void Runner::LogTrace(const Bot::Answer& answer)
+{
+    if (mTraceShown || answer.mTrace.empty())
+    {
+        return;
+    }
+    mTraceShown = true;
+    for (const Bot::Answer::TraceRow& row : answer.mTrace)
+    {
+        mAsk.Log("[core] try trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + row.mMove + " motion " + std::to_string(row.mMotion) + " | " + row.mNote);
+    }
+}
+
+// One line for each answer: what was tried, and what stopped it, with the step of the line he was in (how far the deepest stop was)
+void Runner::LogAnswer(const Bot::Answer& answer)
+{
+    std::string stops;
+    std::size_t shown = 0;
+    for (const Bot::Answer::Stop& stop : answer.mStops)
+    {
+        if (shown++ < kStopsLogged)
+        {
+            stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + Bot::Oracle::TypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : " " + stop.mFact) +
+                     (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepNames.size() ? " broke " + mKeepNames[static_cast<std::size_t>(stop.mKeep)] : std::string()) + "]";
+        }
+    }
+    LogTrace(answer);
+    mAsk.Log("[core] answer verdict " + std::to_string(static_cast<s32>(answer.mVerdict)) + " tried " + std::to_string(answer.mTried.size()) + " stops " + std::to_string(answer.mStops.size()) +
+             " deepest_prefix " + std::to_string(Widen::FailedPrefix(mLastLine, answer).size()) + stops);
+}
+
+} // namespace BotCore

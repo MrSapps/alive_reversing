@@ -1,0 +1,96 @@
+#include "stdafx_ao.h"
+#include "../relive_lib/ObjectIds.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
+#include "../relive_lib/Function.hpp"
+#include "SlogSpawner.hpp"
+#include "../AliveLibAE/stdlib.hpp"
+#include "Engine.hpp"
+#include "../relive_lib/SwitchStates.hpp"
+#include "Slog.hpp"
+#include "../relive_lib/Events.hpp"
+#include "Math.hpp"
+#include "Path.hpp"
+#include "Map.hpp"
+
+namespace AO {
+
+
+SlogSpawner::SlogSpawner(relive::Path_SlogSpawner* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseGameObject(true, 0, resMan, map)
+{
+    mTlvInfo = tlvId;
+    mScale = pTlv->mScale;
+    mMaxSlogs = pTlv->mMaxSlogs;
+    mMaxSlogsAtATime = pTlv->mMaxSlogsAtATime;
+    mStartDirection = pTlv->mStartDirection;
+    mSlogSpawnInterval = pTlv->mSlogSpawnInterval;
+    mSpawnerSwitchId = pTlv->mSpawnerSwitchId;
+
+    mSpawnedSlogsCount = pTlv->mTlvSpecificMeaning;
+
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mSpawnTimer = 0;
+}
+
+void SlogSpawner::VScreenChanged()
+{
+    mMap.TLV_Reset(mTlvInfo, mSpawnedSlogsCount);
+    SetDead(true);
+}
+
+void SlogSpawner::VUpdate()
+{
+    if (EventGet(Event::kEventDeathReset))
+    {
+        SetDead(true);
+    }
+
+    if (static_cast<s32>(sGnFrame) > mSpawnTimer && sSlogCount < mMaxSlogsAtATime)
+    {
+        if (SwitchStates_Get(mSpawnerSwitchId))
+        {
+            mSpawnTimer = (sGnFrame + mSlogSpawnInterval) + Math_NextRandom() % 8;
+
+            auto pSlog = relive_new Slog(
+                    mXPos,
+                    mYPos,
+                    mScale != relive::reliveScale::eFull ? FP_FromDouble(0.5) : FP_FromInteger(1),
+                    mResMan, mMap);
+            if (pSlog)
+            {
+                pSlog->GetAnimation().SetFlipX(mStartDirection == relive::Path_SlogSpawner::StartDirection::eLeft);
+            }
+
+            mSpawnedSlogsCount++;
+
+            if (mSpawnedSlogsCount >= mMaxSlogs)
+            {
+                mMap.TLV_Delete(mTlvInfo, mSpawnedSlogsCount);
+                SetDead(true);
+            }
+        }
+    }
+}
+
+void SlogSpawner::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    SlogSpawnerSaveState data = {};
+    data.mSpawnedSlogsCount = mSpawnedSlogsCount;
+    data.mSpawnTimer = mSpawnTimer;
+    pSaveBuffer.Write(data);
+}
+
+void SlogSpawner::RestoreFromSaveState(const SlogSpawnerSaveState& state)
+{
+    BaseGameObject* pObj = sObjectIds.Find_Impl(state.mObjectId);
+    if (!pObj)
+    {
+        return;
+    }
+    SlogSpawner* p = static_cast<SlogSpawner*>(pObj);
+    p->mSpawnedSlogsCount = state.mSpawnedSlogsCount;
+    p->mSpawnTimer = state.mSpawnTimer;
+}
+
+} // namespace AO

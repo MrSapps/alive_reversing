@@ -1,0 +1,13 @@
+start paramonia_temple_escape 9 13 1500 250 half
+wait_frames 40
+story_flag paramonia_done 1
+story_flag scrabania_done 1
+hold chant 120
+wait_frames 100
+hold right 8
+wait_frames 30
+hold hop 3
+wait_frames 2000
+dump_objects OUT/h23_o_1_new.json
+dump_state OUT/h23_1_new.json
+quit

@@ -1,0 +1,13 @@
+start board_room 6 1 565 231
+wait_frames 40
+hold up 10
+screenshot OUT/pl_old_00.png
+wait_frames 2
+screenshot OUT/pl_old_01.png
+wait_frames 2
+screenshot OUT/pl_old_02.png
+wait_frames 2
+screenshot OUT/pl_old_03.png
+wait_frames 2
+screenshot OUT/pl_old_04.png
+quit

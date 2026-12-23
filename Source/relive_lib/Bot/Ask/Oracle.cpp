@@ -1,0 +1,342 @@
+#include "Oracle.hpp"
+#include "../../MudokonCounts.hpp"
+#include "../../BaseMap.hpp"
+#include "../../logger.hpp"
+#include "../../GameObjects/BaseGameObject.hpp"
+#include "../../../AliveLibAE/Input.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
+#include <algorithm>
+#include <cstdio>
+
+namespace Bot {
+
+static const std::size_t kFaultTextShown = 600; // search: the part of the difference text shown in the fault (the first objects)
+
+std::string Oracle::ReportLine() const
+{
+    char buf[512] = {};
+    snprintf(buf, sizeof(buf), "oracle asks=%u tries=%u restores=%u restore_diffs=%u prediction_diffs=%u cant_ask=%u over_budget=%u frames=%llu watchdog=%u inferred_fails=%u restore_ms=%llu hash_ms=%llu ask_ms=%llu", mCount.mAsks, mCount.mTries, mCount.mRestores, mCount.mRestoreDiffs, mCount.mPredictionDiffs, mCount.mCantAsk, mCount.mOverBudget,
+             static_cast<unsigned long long>(mCount.mFrames), mCount.mWatchdog, mCount.mInferredFails,
+             static_cast<unsigned long long>(mCount.mRestoreUs / 1000), static_cast<unsigned long long>(mCount.mRestoreHashUs / 1000), static_cast<unsigned long long>(mCount.mAskUs / 1000));
+    return buf;
+}
+
+void Oracle::Begin(BaseMap& map, const Ask& ask)
+{
+    mAnswer = Answer();
+    mAsk = ask;
+    // The tail: as long as the span of starts the next ask may use (no number about creatures): in it he stands unhurt and no Mudokon dies
+    if (mAsk.mSafeAfter < 0)
+    {
+        mAsk.mSafeAfter = std::max(0, mAsk.mStarts.mLast - mAsk.mStarts.mFirst);
+    }
+    mCount.mAsks++;
+    mBase.mT0 = std::chrono::steady_clock::now();
+    mPhase = Phase::eDone;
+    if (mAsk.mLine.empty() || mAsk.mStarts.mLast < mAsk.mStarts.mFirst)
+    {
+        mAnswer.mVerdict = Verdict::eNoWay;
+        return;
+    }
+    const s32 reason = Checkpoint::CantSaveReason(map);
+    if (reason != 0)
+    {
+        mAnswer.mVerdict = Verdict::eCantAsk;
+        mAnswer.mCantAskReason = reason;
+        mCount.mCantAsk++;
+        return;
+    }
+    mBase.mCheckpoint.Save(map);
+    mBase.mFrame = sGnFrame;
+    mAnswer.mAtFrame = sGnFrame;
+    const AbeState abe = GameView::ReadAbe(map);
+    const MudokonCounts counts = MudokonCounts::Read();
+    mBase.mHealth = abe.mHealthFp;
+    mBase.mCamera = abe.mCamera;
+    mBase.mLevel = abe.mLevel;
+    mBase.mPath = abe.mPath;
+    mBase.mKilled = counts.mKilled;
+    mBase.mRescued = counts.mRescued;
+    mBase.mMudokons = counts.mLive;
+    mBase.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+    if (mBasePartsFrame != sGnFrame || mBasePartsHash != mBase.mHash)
+    {
+        // (once per decision: the asks of one decision start from the same world)
+        mBaseParts = StateHash::Compute(map, true);
+        mBasePartsFrame = sGnFrame;
+        mBasePartsHash = mBase.mHash;
+    }
+    mSearch.Begin(mAsk.mStarts.mFirst, mAsk.mStarts.mLast, mAsk.mStarts.mStep, mAsk.mStarts.mCoarse, mAsk.mStarts.mAll, mAsk.mGoNow);
+    mChain.mStart = -1;
+    mState = AskState();
+    mState.mWorldAtBase = true;
+    mWatch.mPhaseTurns = 0;
+    mRec.mOn = false;
+    mPhase = Phase::eTryStart;
+    // This turn is the first of the first try: the world is as saved
+    Step(map, true);
+}
+
+void Oracle::StartRestore(BaseMap& map, bool toBase, bool final)
+{
+    mState.mToBase = toBase;
+    mState.mFinalRestore = final;
+    Input().mAutomationInput = 0;
+    mBase.mRestoreT0 = std::chrono::steady_clock::now();
+    (toBase ? mBase.mCheckpoint : mChain.mCheckpoint).Load(map);
+    mPhase = Phase::eRestoring;
+}
+
+// A no-way names what stopped most of its tries (the world is the ask's again here, so the key is the one it is asked again by)
+void Oracle::NameTheStopper()
+{
+    if (mAnswer.mVerdict != Verdict::eNoWay && mAnswer.mVerdict != Verdict::eCantStay)
+    {
+        return;
+    }
+    // (a can't-stay names what hurt him in the tail: the stops of the line itself are not what keeps him from staying)
+    const bool tailOnly = mAnswer.mVerdict == Verdict::eCantStay;
+    for (const auto& t : mSearch.Tried())
+    {
+        mAnswer.mNever.mFirstTried = mAnswer.mNever.mFirstTried < 0 ? t.first : std::min(mAnswer.mNever.mFirstTried, t.first);
+        mAnswer.mNever.mLastTried = std::max(mAnswer.mNever.mLastTried, t.first);
+        mAnswer.mNever.mTries++;
+    }
+    mAnswer.mNever.mStepTried = mAsk.mStarts.mCoarse * std::max(1, mAsk.mStarts.mStep);
+    s32 best = 0;
+    for (const Answer::Stop& a : mAnswer.mStops)
+    {
+        if ((a.mBy == ReliveTypes::eNone && a.mHow[0] == '\0') || (tailOnly && !a.mInTail))
+        {
+            continue;
+        }
+        s32 n = 0;
+        for (const Answer::Stop& b : mAnswer.mStops)
+        {
+            n += b.mBy == a.mBy && b.mById == a.mById && std::string(b.mHow) == a.mHow && (!tailOnly || b.mInTail) ? 1 : 0;
+        }
+        if (n > best)
+        {
+            best = n;
+            mAnswer.mNever.mType = a.mBy;
+            mAnswer.mNever.mId = a.mById;
+            mAnswer.mNever.mHow = a.mHow;
+        }
+    }
+    if (best > 0)
+    {
+        mAnswer.mNever.mKey = KeyOfStopper(mAnswer.mNever.mType, mAnswer.mNever.mId, mAnswer.mNever.mHow);
+    }
+}
+
+void Oracle::Finish(BaseMap& map)
+{
+    mAnswer.mTried = mSearch.Tried();
+    const s32 chosen = mSearch.Chosen();
+    if (chosen < 0)
+    {
+        mAnswer.mVerdict = NoStartVerdict(mState.mOverBudget, !mAnswer.mReached.empty());
+        mCount.mOverBudget += mState.mOverBudget ? 1 : 0;
+        StartRestore(map, true, true);
+        return;
+    }
+    // The chosen start once more from the ask's world, with the hash of each frame kept (and the buttons)
+    mAnswer.mVerdict = Verdict::ePass;
+    mAnswer.mStart = chosen;
+    mAnswer.mRunLen = mSearch.ChosenRun(&mAnswer.mRunCoarse);
+    mTry.mStart = chosen;
+    mRec.mOn = true;
+    StartRestore(map, true, false);
+}
+
+void Oracle::PlayTurn(BaseMap& map, bool betweenFrames)
+{
+    if (!betweenFrames || (mTry.mHaveLastFrame && sGnFrame == mTry.mLastFrame))
+    {
+        return;
+    }
+    mTry.mHaveLastFrame = true;
+    mTry.mLastFrame = sGnFrame;
+    const std::size_t i = static_cast<std::size_t>(mPlay.mIdx);
+    if (i < mAnswer.mHashes.size())
+    {
+        if (StateHash::Compute(map, false).mTotalNoAnimOrder != mAnswer.mHashes[i])
+        {
+            mCount.mPredictionDiffs++;
+            if (mRewindFault.empty())
+            {
+                mRewindFault = "frame " + std::to_string(i) + " of the chosen start " + std::to_string(mAnswer.mStart) + " played for real is not what the try saw";
+            }
+            LOG_ERROR("[oracle] frame %zu of the chosen start %d played for real is not what the try saw", i, mAnswer.mStart);
+            Input().mAutomationInput = 0;
+            mPhase = Phase::eDone;
+            return;
+        }
+    }
+    if (i >= mAnswer.mButtons.size())
+    {
+        Input().mAutomationInput = 0;
+        mPhase = Phase::eDone;
+        return;
+    }
+    Input().mAutomationInput = mAnswer.mButtons[i];
+    mPlay.mNow = true;
+    mPlay.mBits = mAnswer.mButtons[i];
+    mPlay.mIdx++;
+    mCount.mFrames++;
+}
+
+// A try that goes on for ever, or a restore that never comes back, is let go. True when it was (the turn is over).
+bool Oracle::Watchdog(BaseMap& map)
+{
+    if (mPhase != mWatch.mPhaseSeen)
+    {
+        mWatch.mPhaseSeen = mPhase;
+        mWatch.mPhaseTurns = 0;
+        return false;
+    }
+    if (!Active())
+    {
+        return false;
+    }
+    mWatch.mPhaseTurns++;
+    if (mWatch.mPhaseTurns % 2000 == 0)
+    {
+        LOG_ERROR("[oracle] phase %d for %d turns at frame %u, start %d, base frame %u", static_cast<s32>(mPhase), mWatch.mPhaseTurns, sGnFrame, mTry.mStart, mBase.mFrame);
+    }
+    // (a try is a few hundred frames, a restore some 50 turns: far past that, the game is not going on)
+    const s32 limit = mPhase == Phase::eRestoring ? 3000 : 30 * mAsk.mHorizon + 5000;
+    if (mWatch.mPhaseTurns <= limit)
+    {
+        return false;
+    }
+    mCount.mWatchdog++;
+    LOG_ERROR("[oracle] phase %d for %d turns at frame %u, start %d: let go", static_cast<s32>(mPhase), mWatch.mPhaseTurns, sGnFrame, mTry.mStart);
+    Input().mAutomationInput = 0;
+    mAnswer.mVerdict = Verdict::eCantAsk;
+    mAnswer.mCantAskReason = 9;
+    if (mPhase == Phase::eRestoring)
+    {
+        // The world is not coming back: nothing more is asked
+        mWatch.mBroken = true;
+        mPhase = Phase::eDone;
+        return true;
+    }
+    mRec.mOn = false;
+    mAsk.mPlay = false;
+    StartRestore(map, true, true);
+    return true;
+}
+
+void Oracle::StepTryStart(BaseMap& map, bool betweenFrames)
+{
+    if (!betweenFrames)
+    {
+        return;
+    }
+    s32 start = -1;
+    if (mState.mTries >= mAsk.mMaxTries)
+    {
+        mState.mOverBudget = true;
+    }
+    else
+    {
+        start = mSearch.Next();
+    }
+    if (start < 0)
+    {
+        Finish(map);
+        return;
+    }
+    mTry.mStart = start;
+    mRec.mOn = false;
+    if (mState.mWorldAtBase)
+    {
+        mState.mWorldAtBase = false;
+        BeginRun(0);
+        RunTurn(map);
+        return;
+    }
+    StartRestore(map, !(mChain.mStart >= 0 && mChain.mStart <= start), false);
+}
+
+void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
+{
+    Checkpoint& ck = mState.mToBase ? mBase.mCheckpoint : mChain.mCheckpoint;
+    if (ck.Loading(map, betweenFrames))
+    {
+        return;
+    }
+    mCount.mRestores++;
+    const auto hashT0 = std::chrono::steady_clock::now();
+    mCount.mRestoreUs += std::chrono::duration_cast<std::chrono::microseconds>(hashT0 - mBase.mRestoreT0).count();
+    const u64 hashNow = StateHash::Compute(map, false).mTotalNoAnimOrder;
+    mCount.mRestoreHashUs += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - hashT0).count();
+    if (hashNow != (mState.mToBase ? mBase.mHash : mChain.mHash))
+    {
+        mCount.mRestoreDiffs++;
+        if (mRewindFault.empty())
+        {
+            std::string what = std::string("the restored world is not the one saved (") + (mState.mToBase ? "base" : "chain") + " checkpoint, frame " + std::to_string(sGnFrame) + ")";
+            if (mState.mToBase)
+            {
+                const std::string diff = StateHash::Compute(map, true).Differences(mBaseParts, {});
+                what += "; differs: " + diff.substr(0, kFaultTextShown);
+            }
+            mRewindFault = what;
+        }
+        LOG_ERROR("[oracle] the restored world is not the one saved (%s checkpoint, frame %u)", mState.mToBase ? "base" : "chain", sGnFrame);
+    }
+    if (!mState.mFinalRestore)
+    {
+        BeginRun(mState.mToBase ? 0 : mChain.mStart);
+        RunTurn(map);
+        return;
+    }
+    NameTheStopper();
+    mAnswer.mWallUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - mBase.mT0).count();
+    mCount.mAskUs += static_cast<u64>(mAnswer.mWallUs);
+    mRec.mOn = false;
+    if (mAsk.mPlay && mAnswer.mVerdict == Verdict::ePass)
+    {
+        mPlay.mIdx = 0;
+        mTry.mHaveLastFrame = false;
+        mPhase = Phase::ePlay;
+        // This turn is the first of the play: the world is the one the try began from
+        PlayTurn(map, true);
+        return;
+    }
+    mPhase = Phase::eDone;
+}
+
+void Oracle::Step(BaseMap& map, bool betweenFrames)
+{
+    if (Watchdog(map))
+    {
+        return;
+    }
+    switch (mPhase)
+    {
+        case Phase::eIdle:
+        case Phase::eDone:
+        case Phase::eRecordStart:
+            return;
+        case Phase::eTryStart:
+            StepTryStart(map, betweenFrames);
+            return;
+        case Phase::eRestoring:
+            StepRestoring(map, betweenFrames);
+            return;
+        case Phase::eRun:
+            if (betweenFrames)
+            {
+                RunTurn(map);
+            }
+            return;
+        case Phase::ePlay:
+            PlayTurn(map, betweenFrames);
+            return;
+    }
+}
+
+} // namespace Bot

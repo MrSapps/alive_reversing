@@ -1,0 +1,28 @@
+#pragma once
+
+#include "../Action.hpp"
+
+// The held Slig shoots another Slig: from a cell of its floor (the place eShootFrom, every cell of it: what a shot reaches is the game's, asked
+// at each start, never reckoned), facing it, the throw key until it is dead (Dead(id) is the proof). Offered for each Slig the view sees on its feet.
+// May know: the target's cell (View). About 40 lines (Shoot.cpp).
+namespace BotCore {
+
+class Shoot final : public Action
+{
+public:
+    Shoot(u32 sligId, u32 targetId, u32 targetStopKey) : mSligId(sligId), mTarget(targetId), mTargetStopKey(targetStopKey) {}
+    Who WhoDoes() const override { return Who::Slig(mSligId); }
+    Facts Needs() const override { return {Holds(mSligId), In(Who::Slig(mSligId), {PlaceKind::eShootFrom, mTarget})}; }
+    Facts Changes() const override { return {Dead(mTarget), Changed(mTargetStopKey)}; }
+    Lines Do(const View& view) const override; // {Face(target), Press(throw key), Until(Dead(id))}
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    std::string Text() const override;
+    static void Find(const View& view, Offers& offers);
+
+private:
+    u32 mSligId;
+    u32 mTarget;
+    u32 mTargetStopKey;
+};
+
+} // namespace BotCore

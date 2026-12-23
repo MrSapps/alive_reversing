@@ -1,0 +1,53 @@
+#pragma once
+
+#include "../Action.hpp"
+
+// Into a place: one variant for each cell of it, the nearest by the map's way first, each the whole way as ONE line (a MoveTo for the first
+// floor, an Edge for each edge after it) so that the game is asked once for the way and he does not stop at every cell. No cell is thrown out;
+// they come in order, and the game says which works. It needs nothing: the line is made from where he stands when it is asked.
+// May know: the map's way (View::WayEdges), the place's cells. About 70 lines in all (Go.cpp).
+namespace BotCore {
+
+class Go final : public Action
+{
+public:
+    Go(Who who, Place place) : mWho(who), mPlace(place) {}
+
+    Who WhoDoes() const override
+    {
+        return mWho;
+    }
+    Facts Needs() const override
+    {
+        // (the Slig's is the pad's while he holds it)
+        return mWho.mKind == Who::Kind::eSlig ? Facts{Holds(mWho.mId)} : Facts{};
+    }
+    Facts Changes() const override
+    {
+        // (off the portal's screen its object is gone and the game makes it anew: its birds are back)
+        return mPlace.mKind == PlaceKind::eOffScreen ? Facts{In(mWho, mPlace), BirdsAt(PortalOfOffScreen(mPlace.mId))} : Facts{In(mWho, mPlace)};
+    }
+    bool Destination(Place& place) const override
+    {
+        place = mPlace;
+        return true;
+    }
+    Lines Do(const View& view) const override;
+    std::size_t GaitsPerWay() const override;
+    std::string WhyNoLine(const View& view) const override;
+    Facts Leaves(const View& view) const override;
+    s32 Cost(const Bot::NavGraph&) const override
+    {
+        return kRoughCost;
+    }
+    std::string Text() const override;
+
+    // One for each place the view has
+    static void Find(const View& view, Offers& offers);
+
+private:
+    Who mWho;
+    Place mPlace;
+};
+
+} // namespace BotCore

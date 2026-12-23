@@ -1,0 +1,164 @@
+#include "stdafx.h"
+#include "../ShadowZoneColour.hpp"
+#include "../SpriteDrawOffset.hpp"
+#include "../SerializedObjectData.hpp"
+#include "BoomMachine.hpp"
+#include "../Function.hpp"
+#include "../ObjectIds.hpp"
+#include "ThrowableArray.hpp"
+#include "../Events.hpp"
+#include "Sfx.hpp"
+#include "Grenade.hpp"
+#include "../Grid.hpp"
+#include "../FixedPoint.hpp"
+#include "BoomMachinePipe.hpp"
+#include "BaseMap.hpp"
+
+void BoomMachine::LoadAnimations()
+{
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::BoomMachine_Button_Off));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::BoomMachine_Button_On));
+}
+
+BoomMachine::BoomMachine(relive::Path_BoomMachine* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
+    mTlvId(tlvId)
+{
+    SetType(ReliveTypes::eBoomMachine);
+
+    LoadAnimations();
+
+    Animation_Init(GetAnimRes(AnimId::BoomMachine_Button_Off));
+
+    SetApplyShadowZoneColour(ShadowZoneColour::ObjectApplies(ReliveTypes::eBoomMachine, GetGameType() == GameType::eAe));
+    GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
+
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        SetSpriteScale(FP_FromDouble(0.5));
+    }
+    else
+    {
+        SetSpriteScale(FP_FromInteger(1));
+    }
+
+    mXPos = FP_FromInteger(pTlv->mTopLeftX) + (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
+    FP directedScale = GetSpriteScale();
+    if (pTlv->mPipeSide == relive::Path_BoomMachine::PipeSide::eLeft)
+    {
+        directedScale = -directedScale;
+    }
+
+    // A restore makes the pipe from its own save, and RestoreFromSaveState gives this its id
+    auto pPipe = mMap.mLoadingFromSave ? nullptr : relive_new BoomMachinePipe(
+        directedScale * FP_FromInteger(30) + mXPos,
+        (GetSpriteScale() * FP_FromInteger(-30)) + mYPos,
+        GetSpriteScale(),
+        pTlv->mGrenadeAmount,
+        mResMan, mMap);
+    if (pPipe)
+    {
+        pPipe->GetAnimation().SetFlipX(pTlv->mPipeSide == relive::Path_BoomMachine::PipeSide::eLeft);
+        mPipeId = pPipe->mBaseGameObjectId;
+    }
+
+    if (gThrowableArray && gThrowableArray->mCount)
+    {
+        mIsButtonOn = true;
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoomMachine_Button_On));
+    }
+    else
+    {
+        mIsButtonOn = false;
+    }
+
+    mYOffset = static_cast<s16>(SpriteDrawOffset::AoY(ReliveTypes::eBoomMachine));
+}
+
+void BoomMachine::VUpdate()
+{
+    if (EventGet(Event::kEventDeathReset))
+    {
+        SetDead(true);
+    }
+
+    if (!mIsButtonOn)
+    {
+        if (!gThrowableArray || gThrowableArray->mCount == 0)
+        {
+            mIsButtonOn = true;
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoomMachine_Button_On));
+        }
+    }
+    else if (mIsButtonOn)
+    {
+        if (gThrowableArray && gThrowableArray->mCount > 0)
+        {
+            mIsButtonOn = false;
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::BoomMachine_Button_Off));
+        }
+
+        if (GetAnimation().GetCurrentFrame() == 3)
+        {
+            SFX_Play_Pitch(relive::SoundEffects::RedTick, 25, -1200);
+        }
+    }
+}
+
+void BoomMachine::VScreenChanged()
+{
+    SetDead(true);
+}
+
+bool BoomMachine::VIsButtonOn()
+{
+    return mIsButtonOn;
+}
+
+void BoomMachine::VHandleButton()
+{
+    auto pPipe = static_cast<BoomMachinePipe*>(sObjectIds.Find_Impl(mPipeId));
+    if (pPipe)
+    {
+        if (VIsButtonOn())
+        {
+            pPipe->DropGrenadeAnimation();
+        }
+        else
+        {
+            pPipe->AlreadyUsed();
+        }
+    }
+}
+
+BoomMachine::~BoomMachine()
+{
+    BaseGameObject* pObj = sObjectIds.Find_Impl(mPipeId);
+    if (pObj)
+    {
+        pObj->SetDead(true);
+    }
+    mMap.TLV_Reset(mTlvId);
+}
+
+void BoomMachine::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    BoomMachineSaveState data = {};
+    data.mPipeId = mPipeId;
+    data.mIsButtonOn = mIsButtonOn;
+    pSaveBuffer.Write(data);
+}
+
+void BoomMachine::RestoreFromSaveState(const BoomMachineSaveState& state)
+{
+    BaseGameObject* pObj = sObjectIds.Find_Impl(state.mObjectId);
+    if (!pObj || pObj->Type() != ReliveTypes::eBoomMachine)
+    {
+        return;
+    }
+    BoomMachine* p = static_cast<BoomMachine*>(pObj);
+    p->mPipeId = state.mPipeId;
+    p->mIsButtonOn = state.mIsButtonOn;
+}

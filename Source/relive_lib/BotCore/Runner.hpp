@@ -1,0 +1,184 @@
+#pragma once
+
+#include "AskPort.hpp"
+#include "Plan.hpp"
+#include "Zones.hpp"
+#include <set>
+#include <string>
+
+// Plays one plan, one action at a time, the same way for every action: ask the game for the first line of the action and the start at
+// which it passes; play exactly that try; see Changes true in the game or fail. A never is kept under its stopper's key and asked again
+// when the key changes; the action then needs Changed(stopper) and the search is run again from where the game is.
+// Every ask, the tail included, watches every Mudokon (mWatchMudokons): "0 killed" is the Runner's, not an action's. A try passes when after
+// its line he stands unhurt and none dies for W frames, W = the span of starts the next ask may use (Starts::mLast); the next ask is put in
+// the turn the line ends. Changes already true before an ask: the action is skipped (one chant can take two). A never nothing offered can
+// change: the action's other lines, the other way, the goal last; then eStuck with a sentence naming the stopper. Never wait-and-ask-again.
+// No wait, no margin, no retry counter, no flee: the played frames are the tried ones.
+// The Runner never rewrites or joins lines.
+// May know: Action, AskPort, View, Plan. About 330 lines (Runner.cpp), the one place that has a state machine.
+namespace BotCore {
+
+enum class Turn : u8
+{
+    eAsking,  // the game is being asked: Abe stands
+    ePlaying, // the passing try's buttons go in (the Ask plays them: AskPort)
+    eDone,    // every goal fact is true in the game
+    eStuck,   // no plan: Why() says which facts nothing makes true
+};
+
+struct Counts final
+{
+    s32 mSteps = 0;          // actions that were done
+    s32 mTries = 0;          // starts tried over all asks
+    s32 mAsks = 0;
+    s32 mNevers = 0;
+    s32 mNoLines = 0;        // actions that had no line from where he stood
+    s32 mCantAsk = 0;        // turns he stood because the game could not be asked
+    s32 mPredictionDiffs = 0; // frames of a chosen try played for real that came out differently than tried (the Oracle's count): must stay 0
+    s32 mUntriedFrames = 0;  // turns in which the core gave buttons outside a passed line: 0 by construction (Step gives none, the Ask plays the line), counted if that changes
+    s32 mDeaths = 0;         // must stay 0: each is a hole in the tail
+    s32 mPlans = 0;
+    s32 mOffers = 0;         // actions offered to the last search (Go and Rescue multiply: watch it)
+    s64 mAskMicros = 0;
+    s64 mPlanMicros = 0;     // the search's time over all plans
+};
+
+class Runner final
+{
+public:
+    // find: what the level offers (FindAll); a test gives its own
+    using Finder = std::function<void(const View&, Offers&)>;
+    Runner(AskPort& ask, Offers& offers, Finder find = FindAll);
+    // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
+    void Begin(const View& view, const Facts& goal);
+    // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
+    Turn Step(const View& view);
+    const Counts& Count() const
+    {
+        return mCount;
+    }
+    const std::string& Why() const
+    {
+        return mWhy;
+    }
+    // The reason without the view of the world (the part that names what is missing)
+    const std::string& WhyShort() const
+    {
+        return mWhyShort.empty() ? mWhy : mWhyShort;
+    }
+    // The first never said, for the report
+    const std::string& FirstNever() const
+    {
+        return mFirstNever;
+    }
+    // A cell of a place where an action was asked and the game said no from there: out of the place for the search until that action is done
+    struct Bar final
+    {
+        std::string mAction;
+        Place mPlace;
+        Cell mCell = -1;
+    };
+    const std::vector<Bar>& Barred() const
+    {
+        return mBarred;
+    }
+    // "tries a step" and seconds asking, for the end of a path
+    std::string Report() const;
+
+private:
+    bool BarThisCell(const Action& action, const View& view);
+    static bool StopsAreOfThisCell(const Bot::Answer& answer);
+    void Replan(const View& view);
+    void Put(const View& view, const Action& action);
+    void Absorb(const Bot::Answer& answer, const View& view);
+    void GiveUpLine(const View& view, const Bot::Answer& answer);
+    void NoLine(const Action& action, const View& view);
+    bool VerifyPassedLine(const View& view, Turn& turn);
+    void GiveWhatIsLearned(const View& view) const;
+    bool NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer);
+    void SayNever(const Action& action, const Bot::Answer& answer, bool early);
+    bool NextVariant(std::size_t from, std::size_t variants);
+    void BeginStep();
+public:
+    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed) and the zones
+    void TakeLearnedFrom(const Runner& from);
+private:
+    void CheckBudget(const View& view);
+    bool OnlyKeepsStopped() const;
+    bool ViewIsWhole(const View& view);
+    Turn VerifyFailed(const View& view, const Action& done);
+    std::string WhatIsNotDone(const View& view, const Facts& changes);
+    bool AnswerIsFault(const Bot::Answer& answer) const;
+    void NoteStepStart(const View& view);
+    void LearnLosses(const Action& done, const View& view);
+    std::string PlansText() const;
+    std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
+    void LogAsk(const View& view, const Action& action);
+    void LogAnswer(const Bot::Answer& answer);
+    void LogTrace(const Bot::Answer& answer);
+    Facts KeepsOf(const View& view, const Action& action) const;
+    Facts WishesOf(const View& view, const Action& action) const;
+    bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
+    void MakePlan(const View& view);
+    void AskOrPlanAgain(const View& view, const Action& action);
+    bool LiftEarlyNevers();
+    void NoteStoppers(const Bot::Answer& answer, const View& view);
+    void LearnFromStops(const Bot::Answer& answer, const View& view);
+    u64 KeyOf(const Never::Stopper& stopper) const;
+    std::string KindsText() const;
+    std::vector<u32> NewChangeableStoppers(const Action& action) const;
+    Never MakeNever(const Action& action, const Bot::Answer& answer) const;
+    void AskFor(const View& view, const Action& action);
+    std::function<bool()> LiveOf(const View& view, const Fact& fact);
+    static std::string NeverText(const Never& never);
+    static Facts Observable(const Facts& facts);
+    std::string NeversInForce() const;
+    // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
+    bool NeverIsOver(const Never& never) const;
+    AskPort& mAsk;
+    Offers& mOffers;
+    Finder mFind;
+    Facts mGoal;
+    Bot::Goap::Plan mPlan;
+    bool mHavePlan = false;
+    std::size_t mAt = 0;
+    std::size_t mVariant = 0;
+    std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
+    std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
+    std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
+    std::set<std::pair<std::string, u32>> mLeverTried; // (action, stopper): the stoppers of the action that were planned around once already
+    std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
+    bool mVaryingShown = false; // the facts that made a search give up are in the log once
+    bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
+    bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
+    s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
+    u64 mStepMicros = 0;
+    std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
+    Zones mZones;                    // where facts were seen lost, in tries and in played steps: the search counts the zones a step crosses
+    Facts mStartNeeds;               // the facts any offered action needs that were true then
+    std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
+    s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
+    std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
+    bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
+    bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
+    bool mCalmBroke = false; // a Slig that did not know of him noticed him in a try of this step of the plan
+    std::vector<std::string> mNotDone; // the steps whose line passed and left a Changes fact false in the game: the same one twice is stuck
+    std::vector<std::string> mPlans; // the last plans made, for the sentence when the search goes round in a circle
+    bool mWishes = true; // this step of the plan keeps what the next one needs (a wish): the first round with it, then without
+    bool mOverBudget = false; // an ask of this action ended because it ran out of tries, not because every start failed
+    s32 mStage = 0; // the width of the starts (Widen)
+    std::vector<Bot::LineStep> mLastLine;
+
+    u32 mTicket = 0;
+    bool mVerify = false;
+    std::vector<Never> mNevers;
+    Counts mCount;
+    std::string mWhy;
+    std::string mWhyShort;
+    std::string mFirstNever;
+    s32 mReplans = 0;
+    Cell mAtCell = -1;
+    std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
+};
+
+} // namespace BotCore

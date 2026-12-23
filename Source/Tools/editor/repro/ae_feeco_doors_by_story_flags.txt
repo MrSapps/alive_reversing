@@ -1,0 +1,81 @@
+start mines 1 1
+wait_frames 10
+hash_log g4_hash_old.txt full
+story_flag visited_bonewerkz 0
+story_flag visited_barracks 0
+story_flag visited_feeco_ender 0
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 1
+story_flag visited_barracks 0
+story_flag visited_feeco_ender 0
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 0
+story_flag visited_barracks 1
+story_flag visited_feeco_ender 0
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 0
+story_flag visited_barracks 0
+story_flag visited_feeco_ender 1
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 1
+story_flag visited_barracks 1
+story_flag visited_feeco_ender 0
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 1
+story_flag visited_barracks 1
+story_flag visited_feeco_ender 1
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+story_flag visited_bonewerkz 1
+story_flag visited_barracks 0
+story_flag visited_feeco_ender 1
+start feeco_depot 2 3
+wait_frames 25
+start feeco_depot 2 4
+wait_frames 25
+start feeco_depot 2 9
+wait_frames 25
+start feeco_depot 2 24
+wait_frames 25
+quit

@@ -1,0 +1,209 @@
+#include "View.hpp"
+#include "SligBody.hpp"
+#include "../Bot/World.hpp"
+#include "../GameObjects/BaseAliveGameObject.hpp"
+#include <algorithm>
+#include "../data_conversion/relive_tlvs.hpp"
+#include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/Slig.hpp"
+
+namespace BotCore {
+
+// The Slig of the map that is about now, if any
+static const Bot::SligAt* SligNow(const Bot::World& world, u32 id)
+{
+    for (const Bot::SligAt& s : world.mSligs)
+    {
+        if (s.mId == id)
+        {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+// Dead for good: the world says so, and the pad is not its (a Slig taken over has no health for about 70 frames, and the world takes it for dead then)
+static bool DeadForGood(const Bot::Entity& e)
+{
+    if (!e.mGone)
+    {
+        return false;
+    }
+    const Guid object = SligBody::ObjectOf(e.mGuid);
+    return object == Guid{} || !SligBody::Controlled(object);
+}
+
+static bool Standing(const Bot::SligAt& slig)
+{
+    return SligBody::DoingOf(static_cast<s16>(slig.mMotion)) == SligBody::Doing::eStanding;
+}
+
+// The facts of a Slig, read from the world as it is (an Until step calls this each turn): the pad is its (Holds), it is gone (Dead), it stands in a cell
+bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
+{
+    switch (KindOf(fact))
+    {
+        case FactKind::eHolds:
+        {
+            // (the pad is the Slig's once it is up to it: the world lists a Slig only while it is alive, and Brain_Possessed gives it its health when it is)
+            if (IdOf(fact) == IdOf(HoldsNobody()))
+            {
+                const bool nobody = std::none_of(world.mSligs.begin(), world.mSligs.end(), [](const Bot::SligAt& s) { return s.mPossessed; });
+                return nobody == (fact.mValue != 0);
+            }
+            const Bot::SligAt* slig = SligNow(world, IdOf(fact));
+            return (slig && slig->mPossessed) == (fact.mValue != 0);
+        }
+        case FactKind::eDead:
+            for (const Bot::Entity& e : world.mEntities)
+            {
+                if (e.mKind == Bot::EntityKind::eSlig && e.mId == IdOf(fact))
+                {
+                    return DeadForGood(e);
+                }
+            }
+            return false;
+        case FactKind::eAt:
+        {
+            const Bot::SligAt* slig = SligNow(world, IdOf(fact));
+            return slig && Standing(*slig) && map.NodeAt(slig->mX, slig->mY, slig->mHalf) == fact.mValue - 1;
+        }
+        default:
+            return false;
+    }
+}
+
+// The number a Slig has in facts: its place in the path's data (the same in every run), else (a Slig a spawner made) its place in the list the game
+// keeps in order. Never a number made from the live object's Guid: that is drawn anew in every process and would decide ties between equal plans.
+static const u32 kSpawnedSligs = 0x4000000; // packing: the numbers of Sligs of no TLV start here (inside the 27 bits of an id)
+u32 View::SligNumber(const Bot::SligAt& slig, std::size_t index)
+{
+    return slig.mId != 0 ? slig.mId : kSpawnedSligs + static_cast<u32>(index);
+}
+
+u32 View::SligNumberOf(u32 sligId) const
+{
+    const auto found = mSligNumbers.find(sligId);
+    return found == mSligNumbers.end() ? 0 : found->second;
+}
+
+u32 Sligger::StopperKey() const
+{
+    return NumberOfGuid(mGuid);
+}
+
+Guid View::SligObject(u32 id) const
+{
+    for (const Sligger& s : mSligs)
+    {
+        if (s.mId == id)
+        {
+            return SligBody::ObjectOf(s.mGuid);
+        }
+    }
+    return Guid{};
+}
+
+// The Sligs of the map, who is held, and the one the game would take over if he chanted now
+// Which Sligs come first on their screens in the game's list, and which the game's chant would take
+void View::NoteTakeOverOrder()
+{
+    // (the game's own order: Abe::FindObjectToPossess takes the first of the object list that can be taken over, a Slig only on his screen and alive;
+    // on any one screen that is the first of its Sligs in the list. The list is read now, as it is.)
+    std::vector<u32> order;
+    const s32 objects = gBaseAliveGameObjects ? gBaseAliveGameObjects->Size() : 0; // (a table world has no game)
+    for (s32 i = 0; i < objects; i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->GetCanBePossessed() && pObj->mHealth > FP_FromInteger(0))
+        {
+            const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
+            const Guid& tlv = pSlig->field_174_tlv ? pSlig->field_174_tlv->mId : pSlig->field_134_tlvInfo;
+            for (const Sligger& sl : mSligs)
+            {
+                if (sl.mGuid == tlv && sl.mAlive)
+                {
+                    order.push_back(sl.mId);
+                }
+            }
+        }
+    }
+    for (const Sligger& sl : mSligs)
+    {
+        if (sl.mAlive && std::find(order.begin(), order.end(), sl.mId) == order.end())
+        {
+            order.push_back(sl.mId); // (not made yet: after the ones that are)
+        }
+    }
+    auto sligOf = [&](u32 id) -> Sligger& {
+        return *std::find_if(mSligs.begin(), mSligs.end(), [id](const Sligger& sl) { return sl.mId == id; });
+    };
+    for (std::size_t i = 0; i < order.size(); i++)
+    {
+        Sligger& sl = sligOf(order[i]);
+        bool first = true;
+        for (std::size_t j = 0; j < i; j++)
+        {
+            if (sligOf(order[j]).mCamera == sl.mCamera)
+            {
+                first = false;
+                sligOf(order[j]).mBehind.push_back(sl.mId);
+            }
+        }
+        Put(First(sl.mId).mKey, first ? 1 : 0);
+    }
+    const BaseAliveGameObject* pTake = gBaseAliveGameObjects ? AO::Abe::FindObjectToPossess() : nullptr;
+    if (pTake && pTake->Type() == ReliveTypes::eSlig)
+    {
+        const AO::Slig* pSlig = static_cast<const AO::Slig*>(pTake);
+        const Guid& tlv = pSlig->field_174_tlv ? pSlig->field_174_tlv->mId : pSlig->field_134_tlvInfo;
+        for (const Sligger& s : mSligs)
+        {
+            if (s.mGuid == tlv)
+            {
+                mTakeOver = s.mId;
+            }
+        }
+    }
+}
+
+void View::NoteSligs(const Bot::World& world)
+{
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind != Bot::EntityKind::eSlig)
+        {
+            continue;
+        }
+        Sligger slig;
+        slig.mId = e.mId;
+        slig.mGuid = e.mGuid;
+        slig.mAlive = !DeadForGood(e);
+        const Bot::SligAt* now = SligNow(world, e.mId);
+        slig.mAwake = !now || !now->mAsleep;
+        slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : mMap.NodeAt((e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        slig.mCamera = now ? mMap.CameraOf(now->mX, now->mY) : mMap.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+        mSligs.push_back(slig);
+        Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);
+        Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);
+        if (now)
+        {
+            const Cell cell = mMap.NodeAt(now->mX, now->mY, now->mHalf);
+            mSligs.back().mCell = Standing(*now) ? cell : -1;
+            mSligs.back().mHeld = now->mPossessed;
+            Put(At(Who::Slig(e.mId), 0).mKey, Standing(*now) && cell >= 0 ? cell + 1 : 0);
+            if (now->mPossessed)
+            {
+                mHeldCell = cell;
+            }
+        }
+    }
+    NoteTakeOverOrder();
+    Put(HoldsNobody().mKey, std::any_of(mSligs.begin(), mSligs.end(), [](const Sligger& sl) { return sl.mHeld; }) ? 0 : 1);
+    for (Sligger& s : mSligs)
+    {
+        s.mDrivable = s.mHeld || (s.mAlive && s.mAwake);
+    }
+}
+
+} // namespace BotCore

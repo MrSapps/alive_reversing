@@ -1,0 +1,13 @@
+# AO: asking the game (Bot/Ask/Oracle). A line (walk right, wait) is tried from each of 25 start frames, every one from a checkpoint of the
+# world as it is: after each restore the world is the one saved (counted in the oracle's report), and the chosen start, played for real, is
+# frame for frame what the try saw. RuptureFarms return path 13 camera 1 has a Slig.
+timeout 300
+start rupture_farms_return 13 1
+wait_until in_game
+draw 0
+wait_frames 100
+oracle_line hold right+run 20
+oracle_line wait_frames 10
+bot_ask - 0 24 1 oracle_ask.tab all play done=line safe=0
+expect_oracle_clean pass
+quit

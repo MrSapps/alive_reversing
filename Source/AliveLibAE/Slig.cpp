@@ -1,0 +1,6596 @@
+#include "stdafx.h"
+#include "../relive_lib/WorldStatic.hpp"
+#include "Slig.hpp"
+#include "../relive_lib/SligWalk.hpp"
+#include "../relive_lib/ObjectInit/SligInit.hpp"
+#include "../relive_lib/Function.hpp"
+#include "../relive_lib/Collisions.hpp"
+#include "../relive_lib/Shadow.hpp"
+#include "../relive_lib/GameObjects/ShadowZone.hpp"
+#include "stdlib.hpp"
+#include "Map.hpp"
+#include "Abe.hpp"
+#include "MusicController.hpp"
+#include "DDCheat.hpp"
+#include "../relive_lib/GameObjects/BaseGameObject.hpp"
+#include "CrawlingSlig.hpp" // TODO: SFX playing only
+#include "../relive_lib/GameObjects/SnoozeParticle.hpp"
+#include "../relive_lib/Events.hpp"
+#include "Sfx.hpp"
+#include "../relive_lib/GameObjects/Blood.hpp"
+#include "../relive_lib/GameObjects/Gibs.hpp"
+#include "../relive_lib/GameObjects/Particle.hpp"
+#include "../relive_lib/Sound/Midi.hpp"
+#include "../relive_lib/ObjectIds.hpp"
+#include "../relive_lib/GameObjects/PlatformBase.hpp"
+#include "../relive_lib/GameObjects/ScreenShake.hpp"
+#include "../relive_lib/GameObjects/ScreenManager.hpp"
+#include "LiftPoint.hpp"
+#include "Lever.hpp"
+#include "Bullet.hpp"
+#include "../relive_lib/GameObjects/Dove.hpp"
+#include "../relive_lib/GameObjects/BulletShell.hpp"
+#include "GameSpeak.hpp"
+#include "AmbientSound.hpp"
+#include "../relive_lib/GameObjects/Electrocute.hpp"
+#include "../relive_lib/Grid.hpp"
+#include "AnimationCallBacks.hpp"
+#include "../relive_lib/FatalError.hpp"
+#include <algorithm>
+#include "../relive_lib/FixedPoint.hpp"
+#include "Input.hpp"
+#include "Path.hpp"
+#include "../relive_lib/SwitchStates.hpp"
+#include "Engine.hpp"
+#include "QuikSave.hpp"
+#include "Glukkon.hpp"
+
+static const relive::SfxDefinition kSfxInfoTable[17] = {
+    {0u, 1u, 58u, 40u, -256, -256},
+    {0u, 1u, 58u, 35u, 0, 0},
+    {0u, 1u, 59u, 55u, 0, 0},
+    {0u, 1u, 59u, 55u, 127, 127},
+    {0u, 1u, 60u, 60u, 0, 0},
+    {0u, 1u, 61u, 60u, 0, 0},
+    {0u, 1u, 54u, 60u, 0, 0},
+    {0u, 1u, 55u, 60u, 0, 0},
+    {0u, 2u, 60u, 110u, -1000, -950}, // The grenade throw: the PC moved it to program 39, the PS1 has it in 2 (the same as the slig shot)
+    {0u, 1u, 48u, 90u, 0, 0},
+    {0u, 1u, 49u, 90u, 0, 0},
+    {0u, 1u, 50u, 90u, 0, 0},
+    {0u, 0u, 66u, 50u, -512, -384},
+    {0u, 0u, 67u, 50u, -512, -384},
+    {0u, 3u, 36u, 60u, 0, 0},
+    {0u, 3u, 37u, 60u, 0, 0},
+    {0u, 3u, 38u, 60u, 0, 0}};
+
+void Slig_SoundEffect(SligSfx effect, BaseAliveGameObject* pObj)
+{
+    const relive::SfxDefinition& pEffect = kSfxInfoTable[static_cast<s32>(effect)];
+    s16 vLeft = 0;
+    s16 vRight = 0;
+    if (Calc_Slig_Sound_Direction(pObj, 0, pEffect, &vLeft, &vRight, pObj->GetMap()))
+    {
+        s16 pitch = 0;
+        if (effect == SligSfx::ePropeller1_9 || effect == SligSfx::ePropeller2_10 || effect == SligSfx::ePropeller3_11)
+        {
+            FP sndDistance = FP_FromInteger(abs(Math_Distance(0, 0, FP_GetExponent(pObj->mVelX), FP_GetExponent(pObj->mVelY))));
+            if (sndDistance > FP_FromInteger(8))
+            {
+                sndDistance = FP_FromInteger(8);
+            }
+
+            pitch = Math_RandomRange(-127, 127) + FP_GetExponent((sndDistance / FP_FromInteger(8)) * FP_FromInteger(768)) + 512;
+        }
+        else
+        {
+            pitch = Math_RandomRange(pEffect.mPitchMin, pEffect.mPitchMax);
+        }
+        SFX_SfxDefinition_Play_Stereo(pEffect, vLeft, vRight, pitch, pitch);
+    }
+}
+
+void Animation_OnFrame_Slig(BaseGameObject* pObj, u32&, const IndexedPoint& point, ResourceManager& resMan, BaseMap& /*map*/)
+{
+    auto pSlig = reinterpret_cast<Slig*>(pObj);
+
+    if (pSlig->UpdateDelay())
+    {
+        return;
+    }
+
+    BulletType bulletType = BulletType::eSligPossessedOrUnderGlukkonCommand_0;
+    if (pSlig->GetPossessed() || pSlig->vUnderGlukkonCommand_4B1760())
+    {
+        bulletType = BulletType::eSligPossessedOrUnderGlukkonCommand_0;
+    }
+    else
+    {
+        bulletType = BulletType::eNormalBullet_2;
+    }
+
+    const FP xOff = (pSlig->GetSpriteScale() * FP_FromInteger(point.mPoint.x));
+    const FP yOff = (pSlig->GetSpriteScale() * FP_FromInteger(point.mPoint.y));
+
+    Bullet* pBullet = nullptr;
+
+    FP bullet_xDist = FP_FromInteger(0);
+    s8 fireDirection = 0;
+    FP fireXpos = FP_FromInteger(0);
+    s16 shellDirection = 0;
+    if (pSlig->GetAnimation().GetFlipX())
+    {
+        bullet_xDist = FP_FromInteger(-640);
+        fireDirection = 1;
+        fireXpos = pSlig->mXPos - xOff;
+        shellDirection = 0;
+    }
+    else
+    {
+        bullet_xDist = FP_FromInteger(640);
+        fireDirection = 0;
+        fireXpos = xOff + pSlig->mXPos;
+        shellDirection = 1;
+    }
+
+    pBullet = relive_new Bullet(pSlig, bulletType, pSlig->mXPos, yOff + pSlig->mYPos, bullet_xDist, pSlig->GetSpriteScale(), 0, resMan, pObj->GetMap());
+    if (pBullet)
+    {
+        pBullet->SetUpdateDelay(1);
+    }
+
+    New_ShootingFire_Particle(fireXpos, yOff + pSlig->mYPos, fireDirection, pSlig->GetSpriteScale(), resMan, pObj->GetMap());
+
+    if (pSlig->GetSpriteScale() == FP_FromDouble(0.5))
+    {
+        SfxPlayMono(relive::SoundEffects::SligShoot, 85);
+    }
+    else
+    {
+        relive_new BulletShell(pSlig->mXPos, yOff + pSlig->mYPos, shellDirection, pSlig->GetSpriteScale(), resMan, pObj->GetMap());
+        SfxPlayMono(relive::SoundEffects::SligShoot, 0);
+    }
+
+    EventBroadcast(Event::kEventShooting, pSlig);
+    EventBroadcast(Event::kEventLoudNoise, pSlig);
+
+    Dove::All_FlyAway(false);
+    return;
+}
+
+
+WorldStatic<s16> sSligsUnderControlCount_BAF7E8("AE.Slig.sSligsUnderControlCount_BAF7E8", 0);
+
+const TSligMotionFn sSligMotionTable[52] = {
+    &Slig::Motion_0_StandIdle,
+    &Slig::Motion_1_StandToWalk,
+    &Slig::Motion_2_Walking,
+    &Slig::Motion_3_StandToRun,
+    &Slig::Motion_4_Running,
+    &Slig::Motion_5_TurnAroundStanding,
+    &Slig::Motion_6_Shoot,
+    &Slig::Motion_7_Falling,
+    &Slig::Motion_8_SlidingToStand,
+    &Slig::Motion_9_SlidingTurn,
+    &Slig::Motion_10_SlidingTurnToWalk,
+    &Slig::Motion_11_SlidingTurnToRun,
+    &Slig::Motion_12_ReloadGun,
+    &Slig::Motion_13_ShootToStand,
+    &Slig::Motion_14_SteppingToStand,
+    &Slig::Motion_15_StandingToStep,
+    &Slig::Motion_16_DepossessingAbort,
+    &Slig::Motion_17_GameSpeak,
+    &Slig::Motion_18_WalkToStand,
+    &Slig::Motion_19_Recoil,
+    &Slig::Motion_20_SpeakHereBoy,
+    &Slig::Motion_21_SpeakHi,
+    &Slig::Motion_22_SpeakFreeze,
+    &Slig::Motion_23_SpeakGetHim,
+    &Slig::Motion_24_SpeakLaugh,
+    &Slig::Motion_25_SpeakBullshit1,
+    &Slig::Motion_26_SpeakLookOut,
+    &Slig::Motion_27_SpeakBullshit2,
+    &Slig::Motion_28_SpeakPanic,
+    &Slig::Motion_29_SpeakWhat,
+    &Slig::Motion_30_SpeakAIFreeze,
+    &Slig::Motion_31_Blurgh,
+    &Slig::Motion_32_Sleeping,
+    &Slig::Motion_33_SleepingToStand,
+    &Slig::Motion_34_Knockback,
+    &Slig::Motion_35_KnockbackToStand,
+    &Slig::Motion_36_Depossessing,
+    &Slig::Motion_37_Possess,
+    &Slig::Motion_38_OutToFall,
+    &Slig::Motion_39_FallingInitiate,
+    &Slig::Motion_40_LandingSoft,
+    &Slig::Motion_41_LandingFatal,
+    &Slig::Motion_42_ShootZ,
+    &Slig::Motion_43_ShootZtoStand,
+    &Slig::Motion_44_Smash,
+    &Slig::Motion_45_PullLever,
+    &Slig::Motion_46_LiftGrip,
+    &Slig::Motion_47_LiftUngrip,
+    &Slig::Motion_48_LiftGripping,
+    &Slig::Motion_49_LiftUp,
+    &Slig::Motion_50_LiftDown,
+    &Slig::Motion_51_Beat};
+
+const TSligBrainFn sSligBrainTable[36] = {
+    &Slig::Brain_0_Death,
+    &Slig::Brain_1_ReturnControlToAbeAndDie,
+    &Slig::Brain_2_Possessed,
+    &Slig::Brain_3_DeathDropDeath,
+    &Slig::Brain_4_ListeningToGlukkon,
+    &Slig::Brain_Empty,
+    &Slig::Brain_Empty,
+    &Slig::Brain_7_SpottedEnemy,
+    &Slig::Brain_Empty,
+    &Slig::Brain_Empty,
+    &Slig::Brain_10_EnemyDead,
+    &Slig::Brain_11_KilledEnemy,
+    &Slig::Brain_12_PanicTurning,
+    &Slig::Brain_13_PanicRunning,
+    &Slig::Brain_14_PanicYelling,
+    &Slig::Brain_15_Idle,
+    &Slig::Brain_16_StopChasing,
+    &Slig::Brain_17_Chasing,
+    &Slig::Brain_18_StartChasing,
+    &Slig::Brain_19_Turning,
+    &Slig::Brain_20_StoppingNextToMudokon,
+    &Slig::Brain_21_Walking,
+    &Slig::Brain_22_GetAlertedTurn,
+    &Slig::Brain_23_GetAlerted,
+    &Slig::Brain_24_BeatingUp,
+    &Slig::Brain_25_DiscussionWhat,
+    &Slig::Brain_Empty,
+    &Slig::Brain_Empty,
+    &Slig::Brain_28_ZShooting,
+    &Slig::Brain_29_Shooting,
+    &Slig::Brain_30_ZSpottedEnemy,
+    &Slig::Brain_31_WakingUp,
+    &Slig::Brain_32_Inactive,
+    &Slig::Brain_33_Paused,
+    &Slig::Brain_34_Sleeping,
+    &Slig::Brain_35_ChaseAndDisappear};
+
+AnimId Slig::MotionToAnimId(eSligMotions motion)
+{
+    const u32 motionU32 = static_cast<u32>(motion);
+    if (motionU32 > ALIVE_COUNTOF(sSligAnimIdTable))
+    {
+        ALIVE_FATAL("Motion out of bounds");
+    }
+
+    if (motion == eSligMotions::Motion_44_Smash && mSligTlv.mDeathMode == relive::Path_Slig::DeathMode::StandIdle)
+    {
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        return AnimId::Slig_Idle;
+    }
+    else if (motion == eSligMotions::Motion_51_Beat && !mSligTlv.mCanBeat)
+    {
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        return AnimId::Slig_Idle;
+    }
+    else if (motion == eSligMotions::Motion_42_ShootZ && !mSligTlv.mCanZShoot)
+    {
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        return AnimId::Slig_Idle;
+    }
+
+    return sSligAnimIdTable[motionU32];
+}
+
+void Slig::SetBrain(TSligBrainFn fn)
+{
+    mBrainState = fn;
+}
+
+bool Slig::BrainIs(TSligBrainFn fn)
+{
+    return mBrainState == fn;
+}
+
+void Slig::LoadAnimations()
+{
+    for (auto& animId : sSligAnimIdTable)
+    {
+        mLoadedAnims.push_back(mResMan.LoadAnimation(animId));
+    }
+}
+
+Slig::Slig(relive::Path_Slig* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseAliveGameObject(17, resMan, map)
+{
+    if (tlvId.IsValid())
+    {
+        mBaseGameObjectTlvInfo = tlvId;
+    }
+
+    LoadAnimations();
+    Animation_Init(GetAnimRes(AnimId::Slig_Idle));
+
+
+    SetType(ReliveTypes::eSlig);
+
+    SetPossessed(false);
+    SetCanBePossessed(true);
+    SetCanSetOffExplosives(true);
+
+    mPreventDepossession &= ~1u;
+
+    mFollowGlukkon = false;
+    mGlukkonCalledAllOYa = false;
+    mHeardGlukkon = false;
+
+
+    field_120_timer = 0;
+    field_11E_pitch_min = 45 * (Math_NextRandom() % 5 - 2);
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    mReturnToPreviousMotion = false;
+    field_150_explode_timer = 0;
+    field_14C_death_by_being_shot_timer = 0;
+
+    // TODO: doesn't seem to be used without being overwritten
+    //BaseAliveGameObjectPathTLV = pTlv;
+
+    mSligTlv = *pTlv;
+
+    BaseAliveGameObject_PlatformId = Guid{};
+
+    mCurrentMotion = eSligMotions::Motion_7_Falling;
+
+    mXPos = FP_FromInteger(pTlv->mTopLeftX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+    mFallingVelxScaleFactor = FP_FromInteger(0);
+    field_118_tlvInfo = tlvId;
+    mInput = 0;
+    field_158_num_times_to_shoot = 0;
+    field_15C_force_alive_state = 0;
+    field_136_shot_motion = eSligMotions::eNone_m1;
+    field_208_glukkon_obj_id = Guid{};
+    field_20C_state_after_speak = -1;
+    field_20E_attention_timeout = 0;
+    
+    GetAnimation().SetFnPtrArray(gSlig_Anim_Frame_Fns);
+
+    // What the TLV and the level's lines make of a Slig is the shared SligInit's (the editor calls the same); this applies it to the object
+    const SligInit::Result init = SligInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+
+    if (init.mScale == relive::reliveScale::eHalf)
+    {
+        SetSpriteScale(FP_FromDouble(0.5));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        SetScale(Scale::Bg);
+    }
+    else
+    {
+        SetSpriteScale(FP_FromInteger(1));
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
+        SetScale(Scale::Fg);
+    }
+
+    SetBaseAnimPaletteTint("slig");
+
+    if (init.mStanding.mFound)
+    {
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
+        BaseAliveGameObjectCollisionLine = &gCollisions->mCollisionArray[init.mStanding.mLineIndex];
+    }
+    // x is on the grid already (the snap is SligInit's); this is the camera edge handling of MapFollowMe
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    MapFollowMe(false);
+
+    Init(init);
+
+    VStackOnObjectsOfType(ReliveTypes::eSlig);
+
+    if (pTlv->mNoEyesXOffset)
+    {
+        mXOffset = 0;
+    }
+
+    SetDoPurpleLightEffect(true);
+
+    CreateShadow();
+}
+
+void renderWithGlowingEyes(OrderingTable& ot, BaseAliveGameObject* actor)
+{
+    if (actor->GetAnimation().GetRender())
+    {
+        if (actor->GetMap().mCurrentPath == actor->mCurrentPath && actor->GetMap().mCurrentLevel == actor->mCurrentLevel && actor->Is_In_Current_Camera() == CameraPos::eCamCurrent_0)
+        {
+            actor->GetAnimation().SetSpriteScale(actor->GetSpriteScale());
+            const PSX_RECT boundingRect = actor->VGetBoundingRect();
+            s16 rShade = actor->mRGB.r;
+            s16 gShade = actor->mRGB.g;
+            s16 bShade = actor->mRGB.b;
+            ShadowZone::ShadowZones_Calculate_Colour(
+                FP_GetExponent(actor->mXPos),
+                (boundingRect.h + boundingRect.y) / 2,
+                actor->GetScale(),
+                &rShade,
+                &gShade,
+                &bShade);
+            if (!actor->GetElectrocuted())
+            {
+                // The light the creature is in tints it, but not its eyes (those texels glow, see
+                // SpriteMask.hpp). The original did that by lighting the palette's entries
+                // except the eyes' and drawing with no tint.
+                actor->GetAnimation().SetRGB(rShade, gShade, bShade);
+            }
+
+            actor->GetAnimation().VRender(
+                FP_GetExponent(FP_FromInteger(actor->mXOffset) + actor->mXPos - gScreenManager->CamXPos()),
+                FP_GetExponent(FP_FromInteger(actor->mYOffset) + actor->mYPos - gScreenManager->CamYPos()),
+                ot,
+                0,
+                0);
+
+            PSX_RECT rectToInvalidate = {};
+            actor->GetAnimation().Get_Frame_Rect(&rectToInvalidate);
+
+
+            if (actor->GetShadow())
+            {
+                actor->GetShadow()->Calculate_Position(actor->mXPos, actor->mYPos, &rectToInvalidate, actor->GetSpriteScale(), actor->GetScale(), actor->GetAnimation().GetRenderLayer());
+                actor->GetShadow()->Render(ot);
+            }
+        }
+    }
+}
+
+void Slig::VRender(OrderingTable& ot)
+{
+    renderWithGlowingEyes(ot, this);
+}
+
+void Slig::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    // An electrocuted one is saved too: the original left it out, as the electrocution holds a pointer to it
+    SligSaveState data = {};
+
+    data.mType = ReliveTypes::eSlig;
+
+    data.field_4_xpos = mXPos;
+    data.field_8_ypos = mYPos;
+
+    data.field_C_velx = mVelX;
+    data.field_10_vely = mVelY;
+
+    data.mFallingVelxScaleFactor = mFallingVelxScaleFactor;
+
+    data.field_14_path_number = mCurrentPath;
+    data.field_16_lvl_number = mCurrentLevel;
+    data.field_18_sprite_scale = GetSpriteScale();
+
+    data.field_1C_scale = GetScale();
+
+    data.field_1E_r = mRGB.r;
+    data.field_20_g = mRGB.g;
+    data.field_22_b = mRGB.b;
+    data.mTintSaved = true;
+    data.mTint[0] = field_200_red;
+    data.mTint[1] = field_202_green;
+    data.mTint[2] = field_204_blue;
+    data.mListenerLastEventIdx = mListener.LastEventIdx();
+
+    if (GetElectrocuting())
+    {
+        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+        {
+            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+
+            if (pObj->Type() == ReliveTypes::eElectrocute)
+            {
+                auto pElectrocute = static_cast<Electrocute*>(pObj);
+                if (pElectrocute->mTargetObjId == mBaseGameObjectId)
+                {
+                    data.field_1E_r = pElectrocute->mTargetRed;
+                    data.field_20_g = pElectrocute->mTargetGreen;
+                    data.field_22_b = pElectrocute->mTargetBlue;
+                    break;
+                }
+            }
+        }
+    }
+    data.field_24_bFlipX = GetAnimation().GetFlipX();
+    data.field_26_current_motion = mCurrentMotion;
+    data.field_28_current_frame = static_cast<s16>(GetAnimation().GetCurrentFrame());
+    data.field_2A_frame_change_counter = static_cast<s16>(GetAnimation().GetFrameChangeCounter());
+    data.field_2D_bDrawable = GetDrawable();
+    data.field_2C_bRender = GetAnimation().GetRender();
+    data.field_30_health = mHealth;
+    data.field_34_current_motion = mCurrentMotion;
+    data.field_36_next_motion = mNextMotion;
+    data.field_38_last_line_ypos = FP_GetExponent(BaseAliveGameObjectLastLineYPos);
+    data.field_3A_collision_line_type = eLineTypes::eNone_m1;
+
+    if (BaseAliveGameObjectCollisionLine)
+    {
+        data.field_3A_collision_line_type = BaseAliveGameObjectCollisionLine->mLineType;
+    }
+
+    data.field_40_bActiveChar = this == sControlledCharacter;
+    data.field_42_brain_sub_state = mBrainSubState;
+    data.field_44_pitch_min = field_11E_pitch_min;
+    data.field_48_timer = field_120_timer;
+    data.mReturnToPreviousMotion = mReturnToPreviousMotion;
+    data.mCheckedIfOffScreen = mCheckedIfOffScreen;
+    data.field_50_input = InputObject::KeyboardInputToPsxButtons_45EF70(mInput);
+    data.field_54_timer = field_12C_timer;
+    data.mFallingVelxScaleFactor = mFallingVelxScaleFactor;
+    data.field_5C_tlvInfo = field_118_tlvInfo;
+    //data.field_60_res_idx = field_134_res_idx;
+    data.field_62_shot_motion = field_136_shot_motion;
+    data.field_64_zone_rect = field_138_zone_rect;
+    data.field_72_return_level = mAbeLevel;
+    data.field_74_return_path = mAbePath;
+    data.field_76_return_camera = mAbeCamera;
+    data.field_78_death_by_being_shot_timer = field_14C_death_by_being_shot_timer;
+    data.field_7C_explode_timer = field_150_explode_timer;
+    data.field_80_brain_state_idx = 0;
+
+    s32 idx = 0;
+    for (const auto& fn : sSligBrainTable)
+    {
+        if (BrainIs(fn))
+        {
+            data.field_80_brain_state_idx = idx;
+        }
+        idx++;
+    }
+
+    data.field_8C_num_times_to_shoot = field_158_num_times_to_shoot;
+    data.field_90_force_alive_state = field_15C_force_alive_state;
+    data.field_92_spotted_possessed_slig = field_15E_spotted_possessed_slig;
+    data.field_94_glukkon_id = Guid{};
+
+    if (field_208_glukkon_obj_id != Guid{})
+    {
+        BaseGameObject* pGlukkon = sObjectIds.Find_Impl(field_208_glukkon_obj_id);
+        if (pGlukkon)
+        {
+            data.field_94_glukkon_id = pGlukkon->mBaseGameObjectTlvInfo;
+        }
+    }
+    data.field_98_state_after_speak = field_20C_state_after_speak;
+    data.field_9A_attention_timeout = field_20E_attention_timeout;
+
+    data.field_9E_next_command_arg1 = field_212_next_command_arg1;
+    data.field_A0_cmd_idx = field_214_cmd_idx;
+
+    data.mFollowGlukkon = mFollowGlukkon;
+    data.mStoppedForLeverOrLift = mStoppedForLeverOrLift;
+    data.mGlukkonCalledAllOYa = mGlukkonCalledAllOYa;
+    data.mHeardGlukkon = mHeardGlukkon;
+
+        data.mPreviousMotionSaved = true;
+    data.mPreviousMotion = static_cast<s32>(mPreviousMotion);
+    data.mbMotionChanged = mbMotionChanged;
+    data.mPreventDepossession = mPreventDepossession;
+    data.mNextGameSpeakMotion = static_cast<s32>(field_294_next_gamespeak_motion);
+    data.mInput = mInput;
+    data.mPointsCount = field_290_points_count;
+    for (s32 i = 0; i < ALIVE_COUNTOF(field_268_points); i++)
+    {
+        data.mPointsX[i] = field_268_points[i].x;
+        data.mPointsY[i] = field_268_points[i].y;
+    }
+pSaveBuffer.Write(data);
+}
+
+void Slig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
+{
+    const auto pState = pBuffer.ReadTmpPtr<SligSaveState>();
+    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->field_5C_tlvInfo).GetTlv<relive::Path_Slig>();
+
+    auto pSlig = relive_new Slig(pTlv, pState->field_5C_tlvInfo, resMan, map);
+    if (pSlig)
+    {
+        if (pState->field_40_bActiveChar)
+        {
+            sControlledCharacter = pSlig;
+            pSlig->SetPossessed(true);
+        }
+
+        pSlig->BaseAliveGameObjectPathTLV = TlvIterator::Invalid();
+        pSlig->BaseAliveGameObjectCollisionLine = nullptr;
+        pSlig->mXPos = pState->field_4_xpos;
+        pSlig->mYPos = pState->field_8_ypos;
+        pSlig->mVelX = pState->field_C_velx;
+        pSlig->mVelY = pState->field_10_vely;
+        pSlig->mCurrentPath = pState->field_14_path_number;
+        pSlig->mCurrentLevel = pState->field_16_lvl_number;
+        pSlig->SetSpriteScale(pState->field_18_sprite_scale);
+
+        if (pSlig->GetSpriteScale() == FP_FromInteger(1))
+        {
+            pSlig->GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
+        }
+        else
+        {
+            pSlig->GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        }
+
+        pSlig->SetScale(pState->field_1C_scale);
+
+        if (pState->mTintSaved)
+        {
+            pSlig->field_200_red = pState->mTint[0];
+            pSlig->field_202_green = pState->mTint[1];
+            pSlig->field_204_blue = pState->mTint[2];
+            pSlig->mListener.SetLastEventIdx(pState->mListenerLastEventIdx);
+        }
+        else
+        {
+            pSlig->field_200_red = pState->field_1E_r;
+            pSlig->field_202_green = pState->field_20_g;
+            pSlig->field_204_blue = pState->field_22_b;
+        }
+
+        pSlig->mRGB.SetRGB(pState->field_1E_r, pState->field_20_g, pState->field_22_b);
+
+        pSlig->mCurrentMotion = pState->field_26_current_motion;
+        if (pState->mPreviousMotionSaved)
+        {
+            pSlig->mPreviousMotion = static_cast<eSligMotions>(pState->mPreviousMotion);
+            pSlig->mbMotionChanged = pState->mbMotionChanged;
+            pSlig->mPreventDepossession = pState->mPreventDepossession;
+            pSlig->field_294_next_gamespeak_motion = static_cast<eSligMotions>(pState->mNextGameSpeakMotion);
+            pSlig->field_290_points_count = pState->mPointsCount;
+            for (s32 i = 0; i < ALIVE_COUNTOF(pSlig->field_268_points); i++)
+            {
+                pSlig->field_268_points[i].x = pState->mPointsX[i];
+                pSlig->field_268_points[i].y = pState->mPointsY[i];
+            }
+        }
+        pSlig->GetAnimation().Set_Animation_Data(pSlig->GetAnimRes(pSlig->MotionToAnimId(pState->field_26_current_motion)));
+
+
+        pSlig->GetAnimation().SetCurrentFrame(pState->field_28_current_frame);
+        pSlig->GetAnimation().SetFrameChangeCounter(pState->field_2A_frame_change_counter);
+
+        pSlig->SetDrawable(pState->field_2D_bDrawable & 1);
+
+        pSlig->GetAnimation().SetFlipX(pState->field_24_bFlipX & 1);
+        pSlig->GetAnimation().SetRender(pState->field_2C_bRender & 1);
+
+        if (IsLastFrame(&pSlig->GetAnimation()))
+        {
+            pSlig->GetAnimation().SetIsLastFrame(true);
+        }
+
+        pSlig->mHealth = pState->field_30_health;
+        pSlig->mCurrentMotion = pState->field_34_current_motion;
+        pSlig->mNextMotion = pState->field_36_next_motion;
+        pSlig->BaseAliveGameObjectLastLineYPos = FP_FromInteger(pState->field_38_last_line_ypos);
+
+        pSlig->BaseAliveGameObjectCollisionLineType = pState->field_3A_collision_line_type;
+        pSlig->mBrainSubState = pState->field_42_brain_sub_state;
+        pSlig->field_11E_pitch_min = pState->field_44_pitch_min;
+        pSlig->field_120_timer = pState->field_48_timer;
+        pSlig->mReturnToPreviousMotion = pState->mReturnToPreviousMotion;
+        pSlig->mCheckedIfOffScreen = pState->mCheckedIfOffScreen;
+
+        pSlig->mInput = pState->mPreviousMotionSaved ? pState->mInput : InputObject::PsxButtonsToKeyboardInput(pState->field_50_input);
+
+        pSlig->field_12C_timer = pState->field_54_timer;
+        pSlig->mFallingVelxScaleFactor = pState->mFallingVelxScaleFactor;
+        pSlig->field_118_tlvInfo = pState->field_5C_tlvInfo;
+        //pSlig->field_134_res_idx = pState->field_60_res_idx;
+        pSlig->field_136_shot_motion = pState->field_62_shot_motion;
+
+        pSlig->field_138_zone_rect = pState->field_64_zone_rect;
+
+        pSlig->mAbeLevel = pState->field_72_return_level;
+        pSlig->mAbePath = pState->field_74_return_path;
+        pSlig->mAbeCamera = pState->field_76_return_camera;
+
+        pSlig->field_14C_death_by_being_shot_timer = pState->field_78_death_by_being_shot_timer;
+        pSlig->field_150_explode_timer = pState->field_7C_explode_timer;
+
+        pSlig->SetBrain(sSligBrainTable[pState->field_80_brain_state_idx]);
+
+        pSlig->field_158_num_times_to_shoot = static_cast<s16>(pState->field_8C_num_times_to_shoot); // TODO: Wrong type ??
+        pSlig->field_15C_force_alive_state = pState->field_90_force_alive_state;
+        pSlig->field_15E_spotted_possessed_slig = pState->field_92_spotted_possessed_slig;
+        pSlig->field_208_glukkon_obj_id = pState->field_94_glukkon_id;
+        pSlig->field_20C_state_after_speak = pState->field_98_state_after_speak;
+        pSlig->field_20E_attention_timeout = pState->field_9A_attention_timeout;
+
+        pSlig->field_212_next_command_arg1 = pState->field_9E_next_command_arg1;
+
+        pSlig->field_214_cmd_idx = pState->field_A0_cmd_idx;
+
+        pSlig->mFollowGlukkon = pState->mFollowGlukkon;
+        pSlig->mStoppedForLeverOrLift = pState->mStoppedForLeverOrLift;
+        pSlig->mGlukkonCalledAllOYa = pState->mGlukkonCalledAllOYa;
+        pSlig->mHeardGlukkon = pState->mHeardGlukkon;
+
+        sSligsUnderControlCount_BAF7E8 = 0;
+    }
+}
+
+void Slig::Motion_0_StandIdle()
+{
+    FP xOff = {};
+    if (GetAnimation().GetFlipX())
+    {
+        xOff = FP_FromInteger(10) * GetSpriteScale();
+    }
+    else
+    {
+        xOff = FP_FromInteger(-10) * GetSpriteScale();
+    }
+
+    PathLine* pLine = nullptr;
+    FP hitX = {};
+    FP hitY = {};
+    if (!gCollisions->Raycast(
+            xOff + mXPos,
+            mYPos - FP_FromInteger(10),
+            xOff + mXPos,
+            mYPos + FP_FromInteger(10),
+            &pLine,
+            &hitX,
+            &hitY,
+            GetScale() == Scale::Fg ? kFgFloor : kBgFloor))
+    {
+        VOnTrapDoorOpen();
+        mCurrentMotion = eSligMotions::Motion_39_FallingInitiate;
+        BaseAliveGameObjectLastLineYPos = mYPos;
+        mFallingVelxScaleFactor = FP_FromDouble(0.3);
+        return;
+    }
+
+    if (!MainMovement())
+    {
+        if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+        {
+            if (Input_IsChanting())
+            {
+                if (!(mPreventDepossession & 1))
+                {
+                    mCurrentMotion = eSligMotions::Motion_36_Depossessing;
+                    field_12C_timer = MakeTimer(30);
+                    SfxPlayMono(relive::SoundEffects::PossessEffect, 0);
+                    return;
+                }
+            }
+            else
+            {
+                const auto pressed = Input().GetPressed();
+                const auto gameSpeakCmds = InputCommands::eChant | InputCommands::eGameSpeak8 | InputCommands::eGameSpeak7 | InputCommands::eGameSpeak6 | InputCommands::eGameSpeak5 | InputCommands::eGameSpeak4 | InputCommands::eGameSpeak3 | InputCommands::eGameSpeak2 | InputCommands::eGameSpeak1;
+
+                if (pressed & gameSpeakCmds)
+                {
+                    mInput = pressed;
+                    mCurrentMotion = eSligMotions::Motion_17_GameSpeak;
+                    return;
+                }
+            }
+        }
+
+        if (static_cast<s32>(sGnFrame) >= field_12C_timer)
+        {
+            mCurrentMotion = eSligMotions::Motion_12_ReloadGun;
+        }
+    }
+}
+
+void Slig::Motion_1_StandToWalk()
+{
+    mInput |= Input().GetPressed();
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = eSligMotions::Motion_2_Walking;
+    }
+    MoveOnLine();
+}
+
+void Slig::Motion_2_Walking()
+{
+    if (mMap.GetDirection(
+            mCurrentLevel,
+            mCurrentPath,
+            mXPos,
+            mYPos)
+            >= CameraPos::eCamCurrent_0
+        && MusicController::static_GetMusicType(0, 0, 0) <= MusicController::MusicTypes::eTension_4)
+    {
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+    }
+
+    mInput |= Input().mPads[sCurrentControllerIndex].mPressed;
+
+    if (GetAnimation().GetFlipX())
+    {
+        mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+    else
+    {
+        mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX * FP_FromInteger(2)))
+    {
+        ToStand();
+        return;
+    }
+
+    MoveOnLine();
+
+    if (mCurrentMotion == eSligMotions::Motion_2_Walking)
+    {
+        if (GetAnimation().GetCurrentFrame() == 5 || GetAnimation().GetCurrentFrame() == 14)
+        {
+            Slig_SoundEffect(SligSfx::eWalkingStep_2, this);
+
+            if (!mCheckedIfOffScreen)
+            {
+                mCheckedIfOffScreen = true;
+                MapFollowMe(true);
+            }
+
+            if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+            {
+                if (Input().IsAnyHeld(InputCommands::eRun))
+                {
+                    mReturnToPreviousMotion = true;
+                    mPreviousMotion = eSligMotions::Motion_4_Running;
+                    mBaseAliveGameObjectLastAnimFrame = (GetAnimation().GetCurrentFrame() - 5) != 0 ? 13 : 5;
+                    if (GetAnimation().GetFlipX())
+                    {
+                        mInput = 0;
+                        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                        return;
+                    }
+                    mVelX = ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4);
+                }
+                mInput = 0;
+            }
+        }
+        else if (GetAnimation().GetCurrentFrame() == SligWalk::kWalkFrameItMayStopAt)
+        {
+            FP gridSize = {};
+            if (GetAnimation().GetFlipX())
+            {
+                gridSize = -ScaleToGridSize(GetSpriteScale());
+            }
+            else
+            {
+                gridSize = ScaleToGridSize(GetSpriteScale());
+            }
+
+            if (WallHit(GetSpriteScale() * FP_FromInteger(45), gridSize * FP_FromDouble(2.5)))
+            {
+                mCurrentMotion = eSligMotions::Motion_18_WalkToStand;
+            }
+            else if (sControlledCharacter != this || mHealth <= FP_FromInteger(0))
+            {
+                if (mNextMotion == eSligMotions::Motion_6_Shoot)
+                {
+                    mCurrentMotion = eSligMotions::Motion_18_WalkToStand;
+                    field_12C_timer = MakeTimer(60);
+                }
+                else if (mNextMotion != eSligMotions::eNone_m1)
+                {
+                    mCurrentMotion = eSligMotions::Motion_18_WalkToStand;
+                }
+            }
+            else
+            {
+                PlayerControlStopWalkingIfRequired();
+            }
+        }
+        else
+        {
+            mCheckedIfOffScreen = false;
+        }
+    }
+}
+
+void Slig::Motion_3_StandToRun()
+{
+    mInput |= Input().mPads[sCurrentControllerIndex].mPressed;
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = eSligMotions::Motion_4_Running;
+    }
+
+    EventBroadcast(Event::kEventNoise, this);
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX))
+    {
+        ToKnockBack();
+    }
+    else
+    {
+        MoveOnLine();
+    }
+}
+
+void Slig::Motion_4_Running()
+{
+    if (GetAnimation().GetFlipX())
+    {
+        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+    }
+    else
+    {
+        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+    }
+
+    if (mMap.GetDirection(mCurrentLevel, mCurrentPath, mXPos, mYPos) >= CameraPos::eCamCurrent_0 && MusicController::static_GetMusicType(0, 0, 0) != MusicController::MusicTypes::ePossessed_9)
+    {
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
+    }
+
+    mInput |= Input().mPads[sCurrentControllerIndex].mPressed;
+
+    EventBroadcast(Event::kEventNoise, this);
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX))
+    {
+        ToKnockBack();
+    }
+    else
+    {
+        MoveOnLine();
+
+        if (mCurrentMotion == eSligMotions::Motion_4_Running)
+        {
+            if (GetAnimation().GetCurrentFrame() == 4 || GetAnimation().GetCurrentFrame() == 12)
+            {
+                Slig_SoundEffect(SligSfx::eRunningStep_3, this);
+
+                if (!mCheckedIfOffScreen)
+                {
+                    mCheckedIfOffScreen = true;
+                    MapFollowMe(true);
+                }
+
+                if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+                {
+                    if (GetAnimation().GetCurrentFrame() == 4)
+                    {
+                        PlayerControlRunningSlideStopOrTurnFrame4();
+                    }
+                    else
+                    {
+                        PlayerControlRunningSlideStopOrTurnFrame12();
+                    }
+                }
+                else
+                {
+                    if (mNextMotion == eSligMotions::Motion_2_Walking)
+                    {
+                        mCurrentMotion = eSligMotions::Motion_2_Walking;
+                        mNextMotion = eSligMotions::eNone_m1;
+                        if (GetAnimation().GetFlipX())
+                        {
+                            mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+                        }
+                        else
+                        {
+                            mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+                        }
+                    }
+                    else if (mNextMotion == eSligMotions::Motion_6_Shoot)
+                    {
+                        mCurrentMotion = eSligMotions::Motion_6_Shoot;
+                        mNextMotion = eSligMotions::eNone_m1;
+                        field_12C_timer = MakeTimer(60);
+                    }
+                    else if (mNextMotion != eSligMotions::eNone_m1)
+                    {
+                        if (mVelX >= FP_FromInteger(0))
+                        {
+                            mVelX = (GetSpriteScale() * FP_FromDouble(13.2));
+                        }
+                        else
+                        {
+                            mVelX = (GetSpriteScale() * FP_FromDouble(-13.2));
+                        }
+
+                        mCurrentMotion = eSligMotions::Motion_8_SlidingToStand;
+                    }
+                }
+            }
+            else
+            {
+                mCheckedIfOffScreen = false;
+            }
+        }
+    }
+}
+
+void Slig::Motion_5_TurnAroundStanding()
+{
+    if (mMap.GetDirection(
+            mCurrentLevel,
+            mCurrentPath,
+            mXPos,
+            mYPos)
+            >= CameraPos::eCamCurrent_0
+        && MusicController::static_GetMusicType(0, 0, 0) <= MusicController::MusicTypes::eTension_4)
+    {
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+    }
+
+    Slig_SoundEffect(SligSfx::eStandingTurn_1, this);
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        GetAnimation().ToggleFlipX();
+        ToStand();
+    }
+}
+
+void Slig::Motion_6_Shoot()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+        {
+            if (Input().IsAnyHeld(InputCommands::eThrowItem))
+            {
+                const FP k45Scaled = GetSpriteScale() * FP_FromInteger(45);
+                const FP kGridSize = ScaleToGridSize(GetSpriteScale());
+                const FP k8 = FP_FromInteger(8);
+
+                // Recoil right
+                if (GetAnimation().GetFlipX() && Input().IsAnyHeld(InputCommands::eRight))
+                {
+                    PathLine* pLine = nullptr;
+                    FP hitX = {};
+                    FP hitY = {};
+                    if (gCollisions->Raycast(
+                            mXPos,
+                            mYPos,
+                            mXPos + (k8 * (kGridSize / k8)),
+                            mYPos,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls)
+                        || gCollisions->Raycast(
+                            mXPos,
+                            mYPos - k45Scaled,
+                            mXPos + (k8 * (kGridSize / k8)),
+                            mYPos - k45Scaled,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls))
+                    {
+                        return;
+                    }
+                    mVelX = (kGridSize / k8);
+                    mCurrentMotion = eSligMotions::Motion_19_Recoil;
+                    return;
+                }
+
+                // Recoil left
+                if (!GetAnimation().GetFlipX() && Input().IsAnyHeld(InputCommands::eLeft))
+                {
+                    PathLine* pLine = nullptr;
+                    FP hitX = {};
+                    FP hitY = {};
+                    if (gCollisions->Raycast(
+                            mXPos,
+                            mYPos,
+                            mXPos - (k8 * (kGridSize / k8)),
+                            mYPos,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls)
+                        || gCollisions->Raycast(
+                            mXPos,
+                            mYPos - k45Scaled,
+                            mXPos - (k8 * (kGridSize / k8)),
+                            mYPos - k45Scaled,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls))
+                    {
+                        return;
+                    }
+                    mVelX = -(kGridSize / k8);
+                    mCurrentMotion = eSligMotions::Motion_19_Recoil;
+                    return;
+                }
+
+                // General recoil
+                if (!Input().IsAnyHeld(InputCommands::eDown) || GetSpriteScale() != FP_FromDouble(0.5))
+                {
+                    if (field_12C_timer > static_cast<s32>(sGnFrame))
+                    {
+                        return;
+                    }
+
+                    if (GetAnimation().GetFlipX())
+                    {
+                        mVelX = (kGridSize / k8);
+                    }
+                    else
+                    {
+                        mVelX = -(kGridSize / k8);
+                    }
+
+                    PathLine* pLine = nullptr;
+                    FP hitX = {};
+                    FP hitY = {};
+                    if (gCollisions->Raycast(
+                            mXPos,
+                            mYPos,
+                            mXPos + (k8 * mVelX),
+                            mYPos,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls)
+                        || gCollisions->Raycast(
+                            mXPos, mYPos - k45Scaled,
+                            mXPos + (k8 * mVelX),
+                            mYPos - k45Scaled,
+                            &pLine,
+                            &hitX,
+                            &hitY,
+                            GetScale() == Scale::Fg ? kFgWalls : kBgWalls))
+                    {
+                        mVelX = FP_FromInteger(0);
+                    }
+                    else
+                    {
+                        mCurrentMotion = eSligMotions::Motion_19_Recoil;
+                    }
+                    return;
+                }
+            }
+            else
+            {
+                SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+                mCurrentMotion = eSligMotions::Motion_13_ShootToStand;
+                return;
+            }
+        }
+
+        if (mNextMotion == eSligMotions::Motion_0_StandIdle)
+        {
+            SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+            mCurrentMotion = eSligMotions::Motion_13_ShootToStand;
+            mNextMotion = eSligMotions::eNone_m1;
+            return;
+        }
+
+        if (mNextMotion != eSligMotions::eNone_m1 && mNextMotion != eSligMotions::Motion_6_Shoot)
+        {
+            SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+            mCurrentMotion = eSligMotions::Motion_13_ShootToStand;
+            return;
+        }
+    }
+}
+
+void Slig::Motion_7_Falling()
+{
+    if (mVelX <= FP_FromInteger(0))
+    {
+        if (mVelX < FP_FromInteger(0))
+        {
+            mVelX += (GetSpriteScale() * mFallingVelxScaleFactor);
+            if (mVelX < (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4)))
+            {
+                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            }
+
+            if (mVelX > FP_FromInteger(0))
+            {
+                mVelX = FP_FromInteger(0);
+            }
+        }
+    }
+    else
+    {
+        mVelX -= (GetSpriteScale() * mFallingVelxScaleFactor);
+        if (mVelX > (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4)))
+        {
+            mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        }
+
+        if (mVelX < FP_FromInteger(0))
+        {
+            mVelX = FP_FromInteger(0);
+        }
+    }
+
+    PathLine* ppPathLine = nullptr;
+    FP hitX = {};
+    FP hitY = {};
+    const auto bCollision = InAirCollision(&ppPathLine, &hitX, &hitY, FP_FromDouble(1.8));
+    SetActiveCameraDelayedFromDir();
+    if (bCollision)
+    {
+        switch (ppPathLine->mLineType)
+        {
+            case eLineTypes::eFloor_0:
+            case eLineTypes::eBackgroundFloor_4:
+            case eLineTypes::eDynamicCollision_32:
+            case eLineTypes::eBackgroundDynamicCollision_36:
+                BaseAliveGameObjectCollisionLine = ppPathLine;
+                mYPos = hitY;
+                mXPos = hitX;
+                MapFollowMe(true);
+                ToStand();
+                PlatformCollide();
+                mCurrentMotion = eSligMotions::Motion_40_LandingSoft;
+                break;
+            case eLineTypes::eWallLeft_1:
+            case eLineTypes::eWallRight_2:
+            case eLineTypes::eBackgroundWallLeft_5:
+            case eLineTypes::eBackgroundWallRight_6:
+                mXPos = hitX;
+                mYPos = hitY;
+                ToKnockBack();
+                break;
+            default:
+                return;
+        }
+    }
+}
+
+void Slig::Motion_8_SlidingToStand()
+{
+    EventBroadcast(Event::kEventNoise, this);
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX))
+    {
+        ToKnockBack();
+    }
+    else
+    {
+        SlowDown(FP_FromDouble(2.125));
+        if (mCurrentMotion == eSligMotions::Motion_8_SlidingToStand)
+        {
+            if (GetAnimation().GetCurrentFrame() < 6 && sControlledCharacter == this && mHealth > FP_FromInteger(0))
+            {
+                if ((GetAnimation().GetFlipX() && Input().IsAnyHeld(InputCommands::eRight)) || ((!(GetAnimation().GetFlipX()) && Input().IsAnyHeld(InputCommands::eLeft))))
+                {
+                    mBaseAliveGameObjectLastAnimFrame = GetAnimation().GetCurrentFrame();
+                    mPreviousMotion = eSligMotions::Motion_9_SlidingTurn;
+                    mReturnToPreviousMotion = true;
+                }
+            }
+            else if (GetAnimation().GetIsLastFrame())
+            {
+                Environment_SFX(EnvironmentSfx::eSlideStop_0, 0, 0x7FFF, this, mMap);
+                MapFollowMe(true);
+                MainMovement();
+            }
+        }
+    }
+}
+
+void Slig::Motion_9_SlidingTurn()
+{
+    EventBroadcast(Event::kEventNoise, this);
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX))
+    {
+        ToKnockBack();
+    }
+    else
+    {
+        SlowDown(FP_FromDouble(2.125));
+
+        if (mCurrentMotion == eSligMotions::Motion_9_SlidingTurn)
+        {
+            if (GetAnimation().GetIsLastFrame())
+            {
+                MapFollowMe(true);
+
+                if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+                {
+                    if (Input().IsAnyHeld(InputCommands::eRun))
+                    {
+                        mNextMotion = eSligMotions::Motion_4_Running;
+                    }
+                    else
+                    {
+                        mNextMotion = eSligMotions::Motion_2_Walking;
+                    }
+                }
+
+                if (mNextMotion == eSligMotions::Motion_4_Running)
+                {
+                    mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                    mCurrentMotion = eSligMotions::Motion_11_SlidingTurnToRun;
+                }
+                else
+                {
+                    mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+                    mCurrentMotion = eSligMotions::Motion_10_SlidingTurnToWalk;
+                }
+
+                if (GetAnimation().GetFlipX())
+                {
+                    mVelX = -mVelX;
+                }
+            }
+        }
+    }
+}
+
+void Slig::Motion_10_SlidingTurnToWalk()
+{
+    EventBroadcast(Event::kEventNoise, this);
+    MoveOnLine();
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        GetAnimation().ToggleFlipX();
+        mCurrentMotion = eSligMotions::Motion_2_Walking;
+    }
+}
+
+void Slig::Motion_11_SlidingTurnToRun()
+{
+    EventBroadcast(Event::kEventNoise, this);
+    MoveOnLine();
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        GetAnimation().ToggleFlipX();
+        mCurrentMotion = eSligMotions::Motion_4_Running;
+    }
+}
+
+void Slig::Motion_12_ReloadGun()
+{
+    if (GetAnimation().GetCurrentFrame() == 1)
+    {
+        Slig_SoundEffect(SligSfx::eReload1_6, this);
+    }
+    else if (GetAnimation().GetCurrentFrame() == 4)
+    {
+        Slig_SoundEffect(SligSfx::eReload2_7, this);
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_13_ShootToStand()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        MainMovement();
+    }
+}
+
+void Slig::Motion_14_SteppingToStand()
+{
+    if (GetAnimation().GetCurrentFrame() == 0)
+    {
+        Slig_SoundEffect(SligSfx::eWalkingStep_2, this);
+    }
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), mVelX))
+    {
+        ToKnockBack();
+    }
+    else
+    {
+        MoveOnLine();
+        if (mCurrentMotion == eSligMotions::Motion_14_SteppingToStand)
+        {
+            if (GetAnimation().GetIsLastFrame())
+            {
+                MapFollowMe(true);
+                ToStand();
+            }
+        }
+    }
+}
+
+void Slig::Motion_15_StandingToStep()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        if (Input().IsAnyHeld(InputCommands::eLeft | InputCommands::eRight))
+        {
+            mCurrentMotion = eSligMotions::Motion_1_StandToWalk;
+        }
+        else if (GetAnimation().GetFlipX())
+        {
+            mCurrentMotion = eSligMotions::Motion_14_SteppingToStand;
+            mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+        }
+        else
+        {
+            mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+            mCurrentMotion = eSligMotions::Motion_14_SteppingToStand;
+        }
+    }
+}
+
+void Slig::Motion_16_DepossessingAbort()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_17_GameSpeak()
+{
+    mInput |= Input().mPads[sCurrentControllerIndex].mPressed;
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = GetNextMotionIncGameSpeak(mInput);
+        if (mCurrentMotion == eSligMotions::eNone_m1)
+        {
+            ToStand();
+            mInput = 0;
+        }
+        else
+        {
+            if (!BrainIs(&Slig::Brain_4_ListeningToGlukkon))
+            {
+                EventBroadcast(Event::kEventSpeaking, this);
+            }
+            mInput = 0;
+        }
+    }
+}
+
+void Slig::Motion_18_WalkToStand()
+{
+    MoveOnLine();
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        MapFollowMe(true);
+        if (!Slig::MainMovement())
+        {
+            ToStand();
+        }
+    }
+}
+
+void Slig::Motion_19_Recoil()
+{
+    MoveOnLine();
+
+    if (mCurrentMotion == eSligMotions::Motion_19_Recoil)
+    {
+        if (GetAnimation().GetIsLastFrame())
+        {
+            MapFollowMe(true);
+            if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+            {
+                if (Input().IsAnyHeld(InputCommands::eThrowItem))
+                {
+                    mVelX = FP_FromInteger(0);
+                    mPreviousMotion = eSligMotions::Motion_6_Shoot;
+                    field_12C_timer = MakeTimer(60);
+                    mBaseAliveGameObjectLastAnimFrame = 2;
+                    mReturnToPreviousMotion = true;
+                }
+                else
+                {
+                    SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+                    mCurrentMotion = eSligMotions::Motion_13_ShootToStand;
+                }
+            }
+            else if (mNextMotion != eSligMotions::eNone_m1)
+            {
+                SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+                mCurrentMotion = eSligMotions::Motion_13_ShootToStand;
+                mNextMotion = eSligMotions::eNone_m1;
+            }
+        }
+    }
+    else if (GetSpriteScale() == FP_FromDouble(0.5))
+    {
+        SfxPlayMono(relive::SoundEffects::SligShoot, 85);
+    }
+    else
+    {
+        SfxPlayMono(relive::SoundEffects::SligShoot, 0);
+    }
+}
+
+void Slig::Motion_20_SpeakHereBoy()
+{
+    mInput |= Input().mPads[sCurrentControllerIndex].mPressed;
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = GetNextMotionIncGameSpeak(mInput);
+        if (mCurrentMotion == eSligMotions::eNone_m1)
+        {
+            ToStand();
+            mInput = 0;
+        }
+        else
+        {
+            if (!BrainIs(&Slig::Brain_4_ListeningToGlukkon))
+            {
+                EventBroadcast(Event::kEventSpeaking, this);
+            }
+            mInput = 0;
+        }
+    }
+}
+
+void Slig::Motion_21_SpeakHi()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_22_SpeakFreeze()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_23_SpeakGetHim()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_24_SpeakLaugh()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_25_SpeakBullshit1()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_26_SpeakLookOut()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_27_SpeakBullshit2()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_28_SpeakPanic()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_29_SpeakWhat()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_30_SpeakAIFreeze()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_31_Blurgh()
+{
+    Motion_20_SpeakHereBoy();
+}
+
+void Slig::Motion_32_Sleeping()
+{
+    if (mNextMotion == eSligMotions::Motion_33_SleepingToStand)
+    {
+        // Out of sleep
+        mCurrentMotion = eSligMotions::Motion_33_SleepingToStand;
+        mNextMotion = eSligMotions::eNone_m1;
+    }
+    else if (static_cast<s32>(sGnFrame % 60))
+    {
+        if (!(static_cast<s32>(sGnFrame - 20) % 60))
+        {
+            Slig_SoundEffect(SligSfx::eSnooze1_5, this);
+            if (mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+            {
+                FP xOff = {};
+                if (GetAnimation().GetFlipX())
+                {
+                    xOff = -(GetSpriteScale() * FP_FromInteger(-20));
+                }
+                else
+                {
+                    xOff = (GetSpriteScale() * FP_FromInteger(-20));
+                }
+                relive_new SnoozeParticle(
+                    xOff + mXPos,
+                    mYPos + (GetSpriteScale() * FP_FromInteger(-10)),
+                    GetAnimation().GetRenderLayer(),
+                    GetAnimation().GetSpriteScale(), mResMan, mMap);
+            }
+        }
+    }
+    else
+    {
+        Slig_SoundEffect(SligSfx::eSnooze2_4, this);
+
+        if (mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0))
+        {
+            FP xOff = {};
+            if (GetAnimation().GetFlipX())
+            {
+                xOff = -(GetSpriteScale() * FP_FromInteger(-20));
+            }
+            else
+            {
+                xOff = (GetSpriteScale() * FP_FromInteger(-20));
+            }
+
+            relive_new SnoozeParticle(
+                xOff + mXPos,
+                mYPos + (GetSpriteScale() * FP_FromInteger(-10)),
+                GetAnimation().GetRenderLayer(),
+                GetAnimation().GetSpriteScale(), mResMan, mMap);
+        }
+    }
+}
+
+void Slig::Motion_33_SleepingToStand()
+{
+    // OWI hack - kill all particles, even if they're not ours!
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        auto pObj = gBaseGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+
+        if (pObj->Type() == ReliveTypes::eSnoozeParticle)
+        {
+            static_cast<SnoozeParticle*>(pObj)->mState = SnoozeParticle::SnoozeParticleState::eBlowingUp_2;
+        }
+    }
+
+    if (GetAnimation().GetCurrentFrame() >= 2 && GetAnimation().GetCurrentFrame() <= 10)
+    {
+        Slig_SoundEffect(SligSfx::eToStand_0, this);
+    }
+
+    if (GetAnimation().GetCurrentFrame() == 9)
+    {
+        Slig_SoundEffect(SligSfx::eWalkingStep_2, this);
+    }
+
+    switch (GetAnimation().GetCurrentFrame())
+    {
+        case 9:
+            if (GetAnimation().GetFlipX())
+            {
+                mXPos -= (GetSpriteScale() * FP_FromInteger(7));
+                return;
+            }
+            else
+            {
+                mXPos += (GetSpriteScale() * FP_FromInteger(7));
+                return;
+            }
+            break;
+
+        case 10:
+            if (GetAnimation().GetFlipX())
+            {
+                mXPos -= (GetSpriteScale() * FP_FromInteger(12));
+                return;
+            }
+            else
+            {
+                mXPos += (GetSpriteScale() * FP_FromInteger(12));
+                return;
+            }
+            break;
+
+        case 11:
+            if (GetAnimation().GetFlipX())
+            {
+                mXPos -= (GetSpriteScale() * FP_FromInteger(6));
+                return;
+            }
+            else
+            {
+                mXPos += (GetSpriteScale() * FP_FromInteger(6));
+                return;
+            }
+            break;
+
+        default:
+            if (GetAnimation().GetIsLastFrame())
+            {
+                MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+                MainMovement();
+            }
+            break;
+    }
+}
+
+void Slig::Motion_34_Knockback()
+{
+    if (BaseAliveGameObjectCollisionLine)
+    {
+        SlowDown(FP_FromDouble(0.39));
+    }
+    else
+    {
+        Motion_7_Falling();
+
+        if (mCurrentMotion == eSligMotions::Motion_40_LandingSoft)
+        {
+            mCurrentMotion = eSligMotions::Motion_34_Knockback;
+            field_12C_timer = MakeTimer(10);
+            if (mYPos - BaseAliveGameObjectLastLineYPos > FP_FromInteger(180)
+                && !mMap.VTLV_Get_At_Of_Type(
+                    FP_GetExponent(mXPos),
+                    FP_GetExponent(mYPos),
+                    FP_GetExponent(mXPos),
+                    FP_GetExponent(mYPos),
+                    ReliveTypes::eSoftLanding).GetTlv())
+            {
+                mCurrentMotion = eSligMotions::Motion_41_LandingFatal;
+                field_12C_timer = MakeTimer(30);
+                mHealth = FP_FromInteger(0);
+                EventBroadcast(Event::kEventMudokonComfort, this);
+            }
+        }
+    }
+
+    EventBroadcast(Event::kEventNoise, this);
+    if (GetAnimation().GetCurrentFrame() == 4)
+    {
+        Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
+    }
+
+    if (GetAnimation().GetForwardLoopCompleted())
+    {
+        if (BaseAliveGameObjectCollisionLine)
+        {
+            mVelX = FP_FromInteger(0);
+
+            if (mHealth > FP_FromInteger(0) && field_12C_timer <= static_cast<s32>(sGnFrame) && gAbe->mHealth > FP_FromInteger(0))
+            {
+                mCurrentMotion = eSligMotions::Motion_35_KnockbackToStand;
+            }
+        }
+    }
+}
+
+void Slig::Motion_35_KnockbackToStand()
+{
+    EventBroadcast(Event::kEventNoise, this);
+
+    if (GetAnimation().GetCurrentFrame() >= 2 && GetAnimation().GetCurrentFrame() <= 10)
+    {
+        Slig_SoundEffect(SligSfx::eToStand_0, this);
+    }
+
+    if (GetAnimation().GetCurrentFrame() == 9)
+    {
+        Slig_SoundEffect(SligSfx::eWalkingStep_2, this);
+    }
+
+    FP gridSize = {};
+    if (GetAnimation().GetFlipX())
+    {
+        gridSize = -ScaleToGridSize(GetSpriteScale());
+    }
+    else
+    {
+        gridSize = ScaleToGridSize(GetSpriteScale());
+    }
+
+    if (!WallHit(GetSpriteScale() * FP_FromInteger(45), gridSize))
+    {
+        s32 xOff = 0;
+        switch (GetAnimation().GetCurrentFrame())
+        {
+            case 9:
+                xOff = 3;
+                break;
+            case 10:
+                xOff = 13;
+                break;
+            case 11:
+                xOff = 9;
+                break;
+        }
+
+        if (GetAnimation().GetFlipX())
+        {
+            xOff = -xOff;
+        }
+
+        mXPos += (GetSpriteScale() * GetSpriteScale()) * FP_FromInteger(xOff);
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_36_Depossessing()
+{
+    if (sControlledCharacter == this)
+    {
+        if (GetAnimation().GetIsLastFrame())
+        {
+            if (!Input_IsChanting())
+            {
+                mCurrentMotion = eSligMotions::Motion_16_DepossessingAbort;
+            }
+        }
+
+        if (!(static_cast<s32>(sGnFrame) % 4))
+        {
+            const FP xRand = FP_FromInteger(Math_RandomRange(-20, 20));
+            const FP yRand = FP_FromInteger(Math_RandomRange(20, 50));
+            New_TintChant_Particle(
+                (GetSpriteScale() * xRand) + mXPos,
+                mYPos - (GetSpriteScale() * yRand),
+                GetSpriteScale(),
+                Layer::eLayer_0, mResMan, mMap);
+        }
+
+        if (static_cast<s32>(sGnFrame) > field_12C_timer)
+        {
+            BlowToGibs();
+        }
+    }
+}
+
+void Slig::Motion_37_Possess()
+{
+    if (!BaseAliveGameObjectCollisionLine)
+    {
+        Motion_7_Falling();
+        if (mCurrentMotion != eSligMotions::Motion_37_Possess)
+        {
+            mCurrentMotion = eSligMotions::Motion_37_Possess;
+        }
+    }
+
+    if (static_cast<s32>(sGnFrame) >= field_150_explode_timer)
+    {
+        if (GetAnimation().GetRender())
+        {
+            FP xOff = (FP_FromInteger(20) * GetSpriteScale());
+            if (mVelX < FP_FromInteger(0))
+            {
+                xOff = -xOff;
+            }
+
+            relive_new Gibs(
+                GibType::eSlig,
+                mXPos,
+                mYPos,
+                xOff,
+                FP_FromInteger(0),
+                GetSpriteScale(),
+                0, mResMan, mMap);
+
+            New_Smoke_Particles(
+                mXPos,
+                mYPos - (FP_FromInteger(30) * GetSpriteScale()),
+                GetSpriteScale(),
+                3,
+                RGB16{128, 128, 128}, mResMan, mMap);
+
+            if (GetSpriteScale() == FP_FromDouble(0.5))
+            {
+                SfxPlayMono(relive::SoundEffects::KillEffect, 80);
+                SfxPlayMono(relive::SoundEffects::FallingItemHit, 60);
+            }
+            else
+            {
+                SfxPlayMono(relive::SoundEffects::KillEffect, 127);
+                SfxPlayMono(relive::SoundEffects::FallingItemHit, 90);
+            }
+
+            GetAnimation().SetRender(false);
+            mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+            mVelY = FP_FromInteger(0);
+            mVelX = FP_FromInteger(0);
+            mHealth = FP_FromInteger(0);
+            MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+            SetUpdateDelay(40);
+            field_120_timer = MakeTimer(60);
+            SetBrain(&Slig::Brain_0_Death);
+        }
+    }
+
+    if (static_cast<s32>(sGnFrame) > field_14C_death_by_being_shot_timer)
+    {
+        if (mVelX >= FP_FromInteger(0))
+        {
+            if (GetAnimation().GetFlipX())
+            {
+                mCurrentMotion = eSligMotions::Motion_34_Knockback;
+            }
+        }
+        else if (!GetAnimation().GetFlipX())
+        {
+            mCurrentMotion = eSligMotions::Motion_34_Knockback;
+        }
+        mCurrentMotion = eSligMotions::Motion_44_Smash;
+    }
+}
+
+// When slig is "air walking" in a death fall
+void Slig::Motion_38_OutToFall()
+{
+    Motion_7_Falling();
+
+    const FP fallDepth = mYPos - BaseAliveGameObjectLastLineYPos;
+    if (fallDepth > FP_FromInteger(16 * 640))
+    {
+        SetDead(true);
+    }
+
+    if (mCurrentMotion == eSligMotions::Motion_40_LandingSoft && fallDepth > FP_FromInteger(180) && !mMap.VTLV_Get_At_Of_Type(FP_GetExponent(mXPos), FP_GetExponent(mYPos), FP_GetExponent(mXPos), FP_GetExponent(mYPos), ReliveTypes::eSoftLanding).GetTlv())
+    {
+        mCurrentMotion = eSligMotions::Motion_41_LandingFatal;
+        field_12C_timer = MakeTimer(30);
+        mHealth = FP_FromInteger(0);
+        EventBroadcast(Event::kEventMudokonComfort, this);
+    }
+}
+
+void Slig::Motion_39_FallingInitiate()
+{
+    EventBroadcast(Event::kEventNoise, this);
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = eSligMotions::Motion_38_OutToFall;
+    }
+
+    Motion_7_Falling();
+}
+
+void Slig::Motion_40_LandingSoft()
+{
+    if (GetAnimation().GetCurrentFrame() == 0)
+    {
+        Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 0, 0x7FFF, 0, mMap);
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_41_LandingFatal()
+{
+    if (GetAnimation().GetCurrentFrame() == 0)
+    {
+        SND_SEQ_Play(SeqId::HitBottomOfDeathPit_9, 1, 65, 65);
+        SfxPlayMono(relive::SoundEffects::KillEffect, 80);
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        if (static_cast<s32>(sGnFrame) >= field_12C_timer && !BrainIs(&Slig::Brain_0_Death))
+        {
+            mHealth = FP_FromInteger(0);
+            SetBrain(&Slig::Brain_0_Death);
+            field_120_timer = MakeTimer(60);
+        }
+    }
+}
+
+void Slig::Motion_42_ShootZ()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        // Controlled by player and no longer pressing down or shoot
+        if (sControlledCharacter == this && (!Input().IsAnyHeld(InputCommands::eThrowItem) || !Input().IsAnyHeld(InputCommands::eDown)))
+        {
+            SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+            mCurrentMotion = eSligMotions::Motion_43_ShootZtoStand;
+        }
+        // Controlled by AI and need to leave Z-shoot motion
+        else if (mNextMotion != eSligMotions::eNone_m1)
+        {
+            SND_SEQ_PlaySeq(SeqId::HitBottomOfDeathPit_9, 1, 1);
+            mNextMotion = eSligMotions::eNone_m1;
+            mCurrentMotion = eSligMotions::Motion_43_ShootZtoStand;
+        }
+    }
+    else if (GetAnimation().GetCurrentFrame() == 7)
+    {
+        BulletType bulletType = BulletType::eSligPossessedOrUnderGlukkonCommand_0;
+        if (sControlledCharacter == this)
+        {
+            bulletType = BulletType::ePossessedSligZBullet_1;
+        }
+        else
+        {
+            bulletType = BulletType::eZBullet_3;
+        }
+
+        relive_new Bullet(
+            this,
+            bulletType,
+            mXPos,
+            mYPos - FP_FromInteger(12),
+            FP_FromInteger(640),
+            GetSpriteScale(),
+            mSligTlv.mNumTimesToShoot - field_158_num_times_to_shoot - 1,
+            mResMan, mMap);
+
+        New_ShootingZFire_Particle(mXPos, mYPos - FP_FromInteger(12), GetSpriteScale(), mResMan, mMap);
+
+        if (GetSpriteScale() == FP_FromDouble(0.5))
+        {
+            SfxPlayMono(relive::SoundEffects::SligShoot, 85);
+        }
+        else
+        {
+            SfxPlayMono(relive::SoundEffects::SligShoot, 0);
+        }
+
+        // The doves don't like bullets
+        Dove::All_FlyAway(false);
+
+        EventBroadcast(Event::kEventShooting, this);
+        EventBroadcast(Event::kEventLoudNoise, this);
+    }
+}
+
+void Slig::Motion_43_ShootZtoStand()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_44_Smash()
+{
+    if (BaseAliveGameObjectCollisionLine)
+    {
+        if (GetAnimation().GetCurrentFrame() == 4)
+        {
+            Environment_SFX(EnvironmentSfx::eHitGroundSoft_6, 80, -200, this, mMap);
+        }
+    }
+    else
+    {
+        Motion_7_Falling();
+
+        if (mCurrentMotion != eSligMotions::Motion_44_Smash)
+        {
+            mCurrentMotion = eSligMotions::Motion_44_Smash;
+        }
+    }
+}
+
+void Slig::Motion_45_PullLever()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        if (GetTeleporting())
+        {
+            Slig_GameSpeak_SFX(SligSpeak::eBlurgh_11, 0, field_11E_pitch_min, this, mMap);
+            mCurrentMotion = eSligMotions::Motion_31_Blurgh;
+        }
+        else
+        {
+            ToStand();
+        }
+    }
+}
+
+void Slig::Motion_46_LiftGrip()
+{
+    auto pLiftPoint = static_cast<LiftPoint*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+    if (pLiftPoint)
+    {
+        pLiftPoint->Move(FP_FromInteger(0), FP_FromInteger(0));
+        mVelY = FP_FromInteger(0);
+        if (GetAnimation().GetIsLastFrame())
+        {
+            if (sControlledCharacter == this)
+            {
+                if (Input().IsAnyHeld(InputCommands::eUp))
+                {
+                    if (pLiftPoint->OnTopFloor())
+                    {
+                        mCurrentMotion = eSligMotions::Motion_48_LiftGripping;
+                    }
+                    else
+                    {
+                        mCurrentMotion = eSligMotions::Motion_49_LiftUp;
+                    }
+                    return;
+                }
+
+                if (Input().IsAnyHeld(InputCommands::eDown))
+                {
+                    if (pLiftPoint->OnBottomFloor())
+                    {
+                        mCurrentMotion = eSligMotions::Motion_48_LiftGripping;
+                    }
+                    else
+                    {
+                        mCurrentMotion = eSligMotions::Motion_50_LiftDown;
+                    }
+                    return;
+                }
+
+                mCurrentMotion = eSligMotions::Motion_48_LiftGripping;
+            }
+            else
+            {
+                if (pLiftPoint->OnTopFloor())
+                {
+                    mCurrentMotion = eSligMotions::Motion_50_LiftDown;
+                }
+
+                if (pLiftPoint->OnBottomFloor())
+                {
+                    mCurrentMotion = eSligMotions::Motion_49_LiftUp;
+                }
+            }
+        }
+    }
+}
+
+void Slig::Motion_47_LiftUngrip()
+{
+    mVelY = FP_FromInteger(0);
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        ToStand();
+    }
+}
+
+void Slig::Motion_48_LiftGripping()
+{
+    auto pLiftPoint = static_cast<LiftPoint*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+    if (pLiftPoint)
+    {
+        CheckPlatformVanished();
+
+        pLiftPoint->Move(FP_FromInteger(0), FP_FromInteger(0));
+        mVelY = FP_FromInteger(0);
+
+        if (Input().IsAnyHeld(InputCommands::eUp))
+        {
+            if (!pLiftPoint->OnTopFloor())
+            {
+                mCurrentMotion = eSligMotions::Motion_49_LiftUp;
+            }
+        }
+        else if (Input().IsAnyHeld(InputCommands::eDown))
+        {
+            if (!pLiftPoint->OnBottomFloor())
+            {
+                mCurrentMotion = eSligMotions::Motion_50_LiftDown;
+            }
+        }
+        else if (pLiftPoint->OnAnyFloor())
+        {
+            mCurrentMotion = eSligMotions::Motion_47_LiftUngrip;
+        }
+    }
+}
+
+void Slig::Motion_49_LiftUp()
+{
+    mCurrentMotion = MoveLift(FP_FromInteger(-4));
+}
+
+void Slig::Motion_50_LiftDown()
+{
+    mCurrentMotion = MoveLift(FP_FromInteger(4));
+}
+
+
+inline PSX_RECT MakeRectFromFP(FP x, FP y, FP w, FP h)
+{
+    PSX_RECT r = {};
+    r.x = FP_GetExponent(x);
+    r.w = FP_GetExponent(w);
+    r.y = FP_GetExponent(y);
+    r.h = FP_GetExponent(h);
+    return r;
+}
+
+inline PSX_RECT MakeMinMaxRect(FP x, FP y, FP w, FP h, bool flipToMaxMin = false)
+{
+    if (flipToMaxMin)
+    {
+        return MakeRectFromFP(
+            std::max(x, w),
+            std::max(y, h),
+            std::min(x, w),
+            std::min(y, h));
+    }
+    else
+    {
+        return MakeRectFromFP(
+            std::min(x, w),
+            std::min(y, h),
+            std::max(x, w),
+            std::max(y, h));
+    }
+}
+
+void Slig::Motion_51_Beat()
+{
+    if (GetAnimation().GetCurrentFrame() == 5)
+    {
+        SFX_Play_Pitch(relive::SoundEffects::AirStream, 90, -300);
+    }
+
+    if (GetAnimation().GetCurrentFrame() == 8)
+    {
+        const FP kGridSize = ScaleToGridSize(GetSpriteScale());
+        const FP k2Scaled = FP_FromInteger(2) * kGridSize;
+
+        PSX_RECT hitRect = {};
+        hitRect = MakeMinMaxRect(
+            GetAnimation().GetFlipX() ? mXPos - kGridSize : mXPos + kGridSize,
+            mYPos,
+            mXPos,
+            mYPos - k2Scaled);
+
+        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+        {
+            BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+
+            if (pObj != this)
+            {
+                if (pObj->Type() == ReliveTypes::eMudokon || pObj->Type() == ReliveTypes::eCrawlingSlig)
+                {
+                    const PSX_RECT bRect = pObj->VGetBoundingRect();
+
+                    if (pObj->mHealth > FP_FromInteger(0) && pObj->GetScale() == GetScale() && hitRect.Overlaps(bRect))
+                    {
+                        pObj->VTakeDamage(this);
+                        EventBroadcast(Event::kEventNoise, this);
+                        SfxPlayMono(relive::SoundEffects::FallingItemHit, 60);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+    }
+}
+
+enum Brain_2_Possessed
+{
+    eBrain2_StartPossession_0 = 0,
+    eBrain2_PossessionShaking_1 = 1,
+    eBrain2_PossessionInactive_2 = 2,
+    eBrain2_PossessionSpeak_3 = 3,
+    eBrain2_ControlledByPlayer_4 = 4
+};
+
+enum Brain_35_ChaseAndDisappear
+{
+    eBrain35_Summoned_0 = 0,
+    eBrain35_Running_1 = 1,
+    eBrain35_ReachedDestination_2 = 2
+};
+
+
+s16 Slig::Brain_Empty()
+{
+    return 0;
+}
+
+s16 Slig::Brain_0_Death()
+{
+    if (GetAnimation().GetRender() && field_120_timer < (static_cast<s32>(sGnFrame) + 30))
+    {
+        SetSpriteScale(GetSpriteScale() - FP_FromDouble(0.01));
+        mRGB.r -= 2;
+        mRGB.g -= 2;
+        mRGB.b -= 2;
+
+        if (GetSpriteScale() >= FP_FromDouble(0.3))
+        {
+            DeathSmokeEffect(true);
+        }
+    }
+    else if (!GetAnimation().GetRender())
+    {
+        SetDead(true);
+    }
+
+    if (sControlledCharacter == this)
+    {
+        if (field_120_timer < static_cast<s32>(sGnFrame))
+        {
+            sControlledCharacter = gAbe;
+            MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+            mMap.SetActiveCam(mAbeLevel, mAbePath, mAbeCamera, CameraSwapEffects::eInstantChange_0, {}, 0);
+        }
+    }
+
+    if (sControlledCharacter != this)
+    {
+        if (!mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0))
+        {
+            SetDead(true);
+        }
+    }
+
+    if (GetSpriteScale() < FP_FromInteger(0))
+    {
+        SetDead(true);
+    }
+
+    return 116;
+}
+
+s16 Slig::Brain_1_ReturnControlToAbeAndDie()
+{
+    if (sControlledCharacter == this)
+    {
+        sControlledCharacter = gAbe;
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+        mMap.SetActiveCam(mAbeLevel, mAbePath, mAbeCamera, CameraSwapEffects::eInstantChange_0, {}, 0);
+    }
+
+    SetDead(true);
+    return 117;
+}
+
+s16 Slig::Brain_2_Possessed()
+{
+    switch (mBrainSubState)
+    {
+        case Brain_2_Possessed::eBrain2_StartPossession_0:
+            Slig_GameSpeak_SFX(SligSpeak::eHelp_10, 0, field_11E_pitch_min, this, mMap);
+            mBrainSubState = 1;
+            mHealth = FP_FromInteger(0);
+            mCurrentMotion = eSligMotions::Motion_37_Possess;
+            field_120_timer = MakeTimer(30);
+            field_150_explode_timer = MakeTimer(1000);
+            if (field_14C_death_by_being_shot_timer == 0)
+            {
+                field_14C_death_by_being_shot_timer = MakeTimer(1000);
+            }
+            return mBrainSubState;
+
+        case Brain_2_Possessed::eBrain2_PossessionShaking_1:
+            if (static_cast<s32>(sGnFrame) >= field_120_timer)
+            {
+                mBrainSubState = Brain_2_Possessed::eBrain2_PossessionInactive_2;
+                field_120_timer = MakeTimer(20);
+                mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+                return mBrainSubState;
+            }
+            break;
+
+        case Brain_2_Possessed::eBrain2_PossessionInactive_2:
+            if (static_cast<s32>(sGnFrame) >= field_120_timer)
+            {
+                if (Math_NextRandom() & 1)
+                {
+                    field_120_timer = MakeTimer(20);
+                    mCurrentMotion = eSligMotions::Motion_21_SpeakHi;
+                    Slig_GameSpeak_SFX(SligSpeak::eHi_0, 0, field_11E_pitch_min, this, mMap);
+                }
+                else
+                {
+                    field_120_timer = MakeTimer(20);
+                    mCurrentMotion = eSligMotions::Motion_24_SpeakLaugh;
+                    Slig_GameSpeak_SFX(SligSpeak::eLaugh_3, 0, field_11E_pitch_min, this, mMap);
+                }
+                mBrainSubState = Brain_2_Possessed::eBrain2_PossessionSpeak_3;
+                return mBrainSubState;
+            }
+            break;
+
+        case Brain_2_Possessed::eBrain2_PossessionSpeak_3:
+            if (EventGet(Event::kEventDeathReset))
+            {
+                if (sControlledCharacter != this)
+                {
+                    SetDead(true);
+                }
+            }
+
+            if (static_cast<s32>(sGnFrame) >= field_120_timer)
+            {
+                mBrainSubState = Brain_2_Possessed::eBrain2_ControlledByPlayer_4;
+                mHealth = FP_FromInteger(1);
+                return mBrainSubState;
+            }
+            break;
+
+        case Brain_2_Possessed::eBrain2_ControlledByPlayer_4:
+            if (EventGet(Event::kEventDeathReset))
+            {
+                if (sControlledCharacter != this)
+                {
+                    SetDead(true);
+                }
+            }
+            if (mHealth <= FP_FromInteger(0))
+            {
+                SetBrain(&Slig::Brain_0_Death);
+                field_120_timer = MakeTimer(60);
+                return mBrainSubState;
+            }
+            break;
+
+        default:
+            return mBrainSubState;
+    }
+
+    if (static_cast<s32>(sGnFrame) < field_120_timer)
+    {
+        if (mbGotShot)
+        {
+            BlowToGibs();
+        }
+    }
+
+    return mBrainSubState;
+}
+
+enum Brain_3_DeathDropDeath
+{
+    eBrain3_SayHelpOnce_0 = 0,
+    eBrain3_SayHelpAndDie_1 = 1,
+    eBrain3_SwitchCamToAbe_2 = 2
+};
+
+s16 Slig::Brain_3_DeathDropDeath()
+{
+    switch (mBrainSubState)
+    {
+        case Brain_3_DeathDropDeath::eBrain3_SayHelpOnce_0:
+            Slig_GameSpeak_SFX(SligSpeak::eHelp_10, 0, field_11E_pitch_min, this, mMap);
+            field_120_timer = MakeTimer(60);
+            return Brain_3_DeathDropDeath::eBrain3_SayHelpAndDie_1;
+
+        case Brain_3_DeathDropDeath::eBrain3_SayHelpAndDie_1:
+        {
+            if (static_cast<s32>(sGnFrame) < field_120_timer)
+            {
+                if (!((field_120_timer - sGnFrame) % 15))
+                {
+                    Slig_GameSpeak_SFX(
+                        SligSpeak::eHelp_10,
+                        static_cast<s16>(2 * ((field_120_timer & 0xFFFF) - sGnFrame)),
+                        field_11E_pitch_min,
+                        this, mMap);
+                }
+
+                if (static_cast<s32>(sGnFrame) == field_120_timer - 6)
+                {
+                    SND_SEQ_Play(SeqId::HitBottomOfDeathPit_9, 1, 65, 65);
+                }
+
+                return mBrainSubState;
+            }
+
+            Environment_SFX(EnvironmentSfx::eFallingDeathScreamHitGround_15, 0, 0x7FFF, this, mMap);
+
+            relive_new ScreenShake(false, false, mResMan, mMap);
+
+            field_120_timer = MakeTimer(30);
+            return Brain_3_DeathDropDeath::eBrain3_SwitchCamToAbe_2;
+        }
+
+        case Brain_3_DeathDropDeath::eBrain3_SwitchCamToAbe_2:
+            if (static_cast<s32>(sGnFrame) > field_120_timer)
+            {
+                if (sControlledCharacter == this)
+                {
+                    MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+                    sControlledCharacter = gAbe;
+                    mMap.SetActiveCam(mAbeLevel, mAbePath, mAbeCamera, CameraSwapEffects::eInstantChange_0, {}, 0);
+                }
+                SetDead(true);
+            }
+            return mBrainSubState;
+
+        default:
+            return mBrainSubState;
+    }
+}
+
+static const eSligMotions sGlukkonResponseTable_560768[8][6] = {
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_21_SpeakHi, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_29_SpeakWhat, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_25_SpeakBullshit1, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_27_SpeakBullshit2, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_2_Walking, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_4_Running, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_24_SpeakLaugh, eSligMotions::eNone_m1, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_0_StandIdle},
+    {eSligMotions::Motion_0_StandIdle, eSligMotions::Motion_12_ReloadGun, eSligMotions::Motion_12_ReloadGun, eSligMotions::Motion_12_ReloadGun, eSligMotions::Motion_12_ReloadGun, eSligMotions::eNone_m1}};
+
+
+enum Brain_ListeningToGlukkon_States
+{
+    GettingAttention_0 = 0,
+    IdleListening_1 = 1,
+    Moving_2 = 2,
+    NextToLeverThroughComeHere_3 = 3,
+    Speaking_4 = 4,
+    StoppingNextToLever_5 = 5,
+    PullingLever_6 = 6,
+    StoppingOnLift_7 = 7,
+    Shooting_8 = 8,
+    LostAttention_9 = 9,
+};
+
+enum Brain_ListeningToGlukkon_GlukkonCommands
+{
+    HeyOrAllYa_0 = 0,
+    What_1 = 1,
+    Stay_2 = 2,
+    Bs_3 = 3,
+    Walk_4 = 4,
+    Run_5 = 5,
+    AfterShootOrLaugh_6 = 6,
+    DoitGunReload_7 = 7,
+};
+
+s16 Slig::Brain_4_ListeningToGlukkon()
+{
+    auto pGlukkonObj = static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(field_208_glukkon_obj_id));
+    auto pPlatformObj = static_cast<PlatformBase*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+
+    mHeardGlukkon = false;
+
+    if (!pGlukkonObj || !pGlukkonObj->GetDrawable())
+    {
+        PauseALittle();
+        mNextMotion = eSligMotions::Motion_24_SpeakLaugh;
+        mFollowGlukkon = false;
+        --sSligsUnderControlCount_BAF7E8;
+        return Brain_ListeningToGlukkon_States::GettingAttention_0;
+    }
+
+    switch (mBrainSubState)
+    {
+        case Brain_ListeningToGlukkon_States::GettingAttention_0:
+            return Brain_ListenToGlukkon_GettingAttention(pGlukkonObj);
+        case Brain_ListeningToGlukkon_States::IdleListening_1:
+            return Brain_ListenToGlukkon_IdleListen(pGlukkonObj, pPlatformObj);
+        case Brain_ListeningToGlukkon_States::Moving_2:
+            return Brain_ListenToGlukkon_Moving(pGlukkonObj);
+        case Brain_ListeningToGlukkon_States::NextToLeverThroughComeHere_3:
+            return Brain_ListenToGlukkon_NextLever(pGlukkonObj);
+        case Brain_ListeningToGlukkon_States::Speaking_4:
+            return Brain_ListenToGlukkon_Speaking();
+        case Brain_ListeningToGlukkon_States::StoppingNextToLever_5:
+            return Brain_ListenToGlukkon_StoppingNextToLever();
+        case Brain_ListeningToGlukkon_States::PullingLever_6:
+            return Brain_ListeningToGlukkon_PullingLever();
+        case Brain_ListeningToGlukkon_States::StoppingOnLift_7:
+            return Brain_ListeningToGlukkon_StoppingOnLift(pPlatformObj);
+        case Brain_ListeningToGlukkon_States::Shooting_8:
+            return Brain_ListeningToGlukkon_Shooting();
+        case Brain_ListeningToGlukkon_States::LostAttention_9:
+            return Brain_ListeningToGlukkon_LostAttention();
+        default:
+            mBrainSubState = Brain_ListeningToGlukkon_States::GettingAttention_0;
+            return mBrainSubState;
+    }
+}
+
+s16 Slig::Brain_ListeningToGlukkon_LostAttention()
+{
+    SetBrain(&Slig::Brain_33_Paused);
+    return mBrainSubState;
+}
+
+s16 Slig::Brain_ListeningToGlukkon_Shooting()
+{
+    LastGlukkonSpeak();
+    if (static_cast<s32>(sGnFrame) == field_120_timer - 15)
+    {
+        mNextMotion = eSligMotions::Motion_6_Shoot;
+    }
+
+    if (static_cast<s32>(sGnFrame) <= field_120_timer)
+    {
+        return mBrainSubState;
+    }
+    NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::AfterShootOrLaugh_6, Brain_ListeningToGlukkon_States::IdleListening_1);
+    return Brain_ListeningToGlukkon_States::Speaking_4;
+}
+
+s16 Slig::Brain_ListeningToGlukkon_StoppingOnLift(PlatformBase* pPlatformObj)
+{
+    const FP gridSize = ScaleToGridSize(GetSpriteScale());
+
+    if (mCurrentMotion == eSligMotions::Motion_34_Knockback)
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        return mBrainSubState;
+    }
+
+    if (GetAnimation().GetFlipX())
+    {
+        if (!pPlatformObj)
+        {
+            return Brain_ListeningToGlukkon_States::IdleListening_1;
+        }
+
+        if (pPlatformObj->Type() != ReliveTypes::eLiftPoint)
+        {
+            return Brain_ListeningToGlukkon_States::IdleListening_1;
+        }
+
+        const FP gridSizeHalved = (gridSize / FP_FromInteger(2));
+        const FP v84 = mXPos - gridSize - FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2) >= FP_FromInteger(0) ? mXPos - gridSize - FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2) : FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2) - (mXPos - gridSize);
+        if (v84 >= gridSizeHalved)
+        {
+            return Brain_ListeningToGlukkon_States::IdleListening_1;
+        }
+        mNextMotion = eSligMotions::Motion_14_SteppingToStand;
+        mVelX = -(gridSize / FP_FromInteger(6));
+        return mBrainSubState;
+    }
+
+    if (!pPlatformObj)
+    {
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (pPlatformObj->Type() != ReliveTypes::eLiftPoint)
+    {
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    const FP v90 = mXPos + gridSize - FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2) >= FP_FromInteger(0) ? mXPos + gridSize
+                                                                                                                                                                                   - FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2)
+                                                                                                                                                                             : FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2)
+                                                                                                                                                                                   - (mXPos + gridSize);
+    if (v90 >= gridSize / FP_FromInteger(2))
+    {
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+    mVelX = (gridSize / FP_FromInteger(6));
+    mNextMotion = eSligMotions::Motion_14_SteppingToStand;
+    return mBrainSubState;
+}
+
+s16 Slig::Brain_ListeningToGlukkon_PullingLever()
+{
+    const FP gridSize = ScaleToGridSize(GetSpriteScale());
+
+    Lever* pLever = nullptr;
+    if (GetAnimation().GetFlipX())
+    {
+        pLever = static_cast<Lever*>(FindObjectOfType(ReliveTypes::eLever, mXPos - gridSize, mYPos - FP_FromInteger(5)));
+    }
+    else
+    {
+        pLever = static_cast<Lever*>(FindObjectOfType(ReliveTypes::eLever, mXPos + gridSize, mYPos - FP_FromInteger(5)));
+    }
+
+    if (pLever)
+    {
+        if (mCurrentMotion == eSligMotions::Motion_45_PullLever)
+        {
+            pLever->VPull(mXPos < pLever->mXPos);
+            mNextMotion = eSligMotions::Motion_0_StandIdle;
+            return Brain_ListeningToGlukkon_States::IdleListening_1;
+        }
+        else
+        {
+            mNextMotion = eSligMotions::Motion_45_PullLever;
+            return mBrainSubState;
+        }
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+        return mBrainSubState;
+    }
+}
+
+s16 Slig::Brain_ListenToGlukkon_StoppingNextToLever()
+{
+    const FP gridSize = ScaleToGridSize(GetSpriteScale());
+
+    if (mCurrentMotion == eSligMotions::Motion_34_Knockback)
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        return mBrainSubState;
+    }
+
+    if (!FindObjectOfType(ReliveTypes::eLever, gridSize + mXPos, mYPos - FP_FromInteger(5)))
+    {
+        if (!FindObjectOfType(ReliveTypes::eLever, mXPos - gridSize, mYPos - FP_FromInteger(5)))
+        {
+            if (GetAnimation().GetFlipX())
+            {
+                mNextMotion = eSligMotions::Motion_14_SteppingToStand;
+                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+                return mBrainSubState;
+            }
+            mVelX = (gridSize / FP_FromInteger(6));
+            mNextMotion = eSligMotions::Motion_14_SteppingToStand;
+            return mBrainSubState;
+        }
+    }
+
+    if ((!FindObjectOfType(ReliveTypes::eLever, gridSize + mXPos, mYPos - FP_FromInteger(5)) || !(GetAnimation().GetFlipX())) && (!FindObjectOfType(ReliveTypes::eLever, mXPos - gridSize, mYPos - FP_FromInteger(5)) || GetAnimation().GetFlipX()))
+    {
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    return mBrainSubState;
+}
+
+s16 Slig::Brain_ListenToGlukkon_Speaking()
+{
+    if (static_cast<s32>(sGnFrame) <= field_120_timer)
+    {
+        return mBrainSubState;
+    }
+
+    if (mNextMotion == eSligMotions::Motion_5_TurnAroundStanding)
+    {
+        return mBrainSubState;
+    }
+
+    field_120_timer = MakeTimer(8);
+
+    mNextMotion = sGlukkonResponseTable_560768[field_212_next_command_arg1][field_214_cmd_idx];
+
+    // keeps going till it hits -1
+    field_214_cmd_idx++;
+
+    if (sGlukkonResponseTable_560768[field_212_next_command_arg1][field_214_cmd_idx] != eSligMotions::eNone_m1)
+    {
+        return mBrainSubState;
+    }
+
+    return field_20C_state_after_speak;
+}
+
+s16 Slig::Brain_ListenToGlukkon_NextLever(BaseAliveGameObject* pGlukkonObj)
+{
+    if (!VIsFacingMe(pGlukkonObj))
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+        return mBrainSubState;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        return mBrainSubState;
+    }
+
+    if (GetAnimation().GetFlipX())
+    {
+        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+    }
+    else
+    {
+        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+    }
+
+    mNextMotion = eSligMotions::Motion_14_SteppingToStand;
+    return Brain_ListeningToGlukkon_States::IdleListening_1;
+}
+
+s16 Slig::Brain_ListenToGlukkon_Moving(BaseAliveGameObject* pGlukkonObj)
+{
+    FP xOffset = (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(mCurrentMotion != eSligMotions::Motion_4_Running ? 1 : 3));
+    if (GetAnimation().GetFlipX())
+    {
+        xOffset = -xOffset;
+    }
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), xOffset))
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (mCurrentMotion == eSligMotions::Motion_0_StandIdle)
+    {
+        if (mNextMotion != eSligMotions::Motion_2_Walking && mNextMotion != eSligMotions::Motion_4_Running)
+        {
+            return Brain_ListeningToGlukkon_States::IdleListening_1;
+        }
+    }
+
+    if (mCurrentMotion == eSligMotions::Motion_34_Knockback)
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_2_Walking && mCurrentMotion != eSligMotions::Motion_4_Running)
+    {
+        return mBrainSubState;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_4_Running && FindLever())
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        mFollowGlukkon = false;
+        mStoppedForLeverOrLift = true;
+        return Brain_ListeningToGlukkon_States::StoppingNextToLever_5;
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_4_Running && FindLiftPoint())
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        mFollowGlukkon = false;
+        mStoppedForLeverOrLift = true;
+        return Brain_ListeningToGlukkon_States::StoppingOnLift_7;
+    }
+
+    if (!VIsFacingMe(pGlukkonObj))
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (VIsObjNearby(ScaleToGridSize(GetSpriteScale()), pGlukkonObj))
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        return Brain_ListeningToGlukkon_States::IdleListening_1;
+    }
+
+    if (mListener.LastEventChanged(*gEventSystem))
+    {
+        if (gEventSystem->mLastEvent == GameSpeakEvents::eGlukkon_StayHere && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+        {
+            mFollowGlukkon = false;
+            NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Stay_2, Brain_ListeningToGlukkon_States::IdleListening_1);
+            return Brain_ListeningToGlukkon_States::Speaking_4;
+        }
+    }
+
+    if (!VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(5), pGlukkonObj))
+    {
+        if (mCurrentMotion == eSligMotions::Motion_2_Walking)
+        {
+            mNextMotion = eSligMotions::Motion_4_Running;
+            return Brain_ListeningToGlukkon_States::Moving_2;
+        }
+    }
+
+    if (!VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(5), pGlukkonObj) || mCurrentMotion != eSligMotions::Motion_4_Running)
+    {
+        return mBrainSubState;
+    }
+
+    mNextMotion = eSligMotions::Motion_2_Walking;
+    return Brain_ListeningToGlukkon_States::Moving_2;
+}
+
+s16 Slig::Brain_ListenToGlukkon_IdleListen(BaseAliveGameObject* pGlukkonObj, PlatformBase* pPlatformObj)
+{
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        field_20E_attention_timeout = 0;
+        return mBrainSubState;
+    }
+
+    if (mFollowGlukkon)
+    {
+        field_20E_attention_timeout++;
+    }
+
+    mStoppedForLeverOrLift = false;
+
+    FP directedGridSize = {};
+    if (GetAnimation().GetFlipX())
+    {
+        directedGridSize = -ScaleToGridSize(GetSpriteScale());
+    }
+    else
+    {
+        directedGridSize = ScaleToGridSize(GetSpriteScale());
+    }
+
+    const FP gridSize = ScaleToGridSize(GetSpriteScale());
+
+    const s32 bWallHit = WallHit(GetSpriteScale() * FP_FromInteger(45), directedGridSize);
+    if (field_20E_attention_timeout <= 450 && (mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 1) || mFollowGlukkon))
+    {
+        if (mFollowGlukkon)
+        {
+            if (!VIsObjNearby(gridSize, pGlukkonObj))
+            {
+                if (!VIsFacingMe(pGlukkonObj))
+                {
+                    mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+                    return mBrainSubState;
+                }
+
+                if (VIsObjNearby(gridSize * FP_FromInteger(5), pGlukkonObj) && static_cast<Glukkon*>(pGlukkonObj)->mCurrentMotion != eGlukkonMotions::Motion_4_Jump)
+                {
+                    if (!bWallHit)
+                    {
+                        if (FindLiftPoint())
+                        {
+                            mFollowGlukkon = false;
+                            return Brain_ListeningToGlukkon_States::StoppingOnLift_7;
+                        }
+                        else
+                        {
+                            NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Walk_4, Brain_ListeningToGlukkon_States::Moving_2);
+                            return Brain_ListeningToGlukkon_States::Speaking_4;
+                        }
+                    }
+                }
+                else
+                {
+                    if (GetAnimation().GetFlipX())
+                    {
+                        directedGridSize = -ScaleToGridSize(GetSpriteScale());
+                    }
+                    else
+                    {
+                        directedGridSize = ScaleToGridSize(GetSpriteScale());
+                    }
+
+                    if (!WallHit(GetSpriteScale() * FP_FromInteger(45), directedGridSize * FP_FromInteger(3)))
+                    {
+                        NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Run_5, Brain_ListeningToGlukkon_States::Moving_2);
+                        return Brain_ListeningToGlukkon_States::Speaking_4;
+                    }
+                }
+            }
+
+            if (sSligsUnderControlCount_BAF7E8 > 1)
+            {
+                auto pOtherSlig = static_cast<Slig*>(FindObjectOfType(ReliveTypes::eSlig, mXPos, mYPos - FP_FromInteger(5)));
+                if (pOtherSlig)
+                {
+                    if (pOtherSlig != this && !VIsFacingMe(pOtherSlig) && pOtherSlig->mCurrentMotion != eSligMotions::Motion_5_TurnAroundStanding)
+                    {
+                        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+                        return mBrainSubState;
+                    }
+                }
+            }
+        }
+
+        const GameSpeakEvents glukkonSpeak = LastGlukkonSpeak();
+        if (glukkonSpeak == GameSpeakEvents::eNone || glukkonSpeak == GameSpeakEvents::eSameAsLast)
+        {
+            return mBrainSubState;
+        }
+
+        if (glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa)
+        {
+            NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::HeyOrAllYa_0, Brain_ListeningToGlukkon_States::IdleListening_1);
+        }
+        else
+        {
+            if (glukkonSpeak == GameSpeakEvents::eGlukkon_Laugh)
+            {
+                NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::AfterShootOrLaugh_6, Brain_ListeningToGlukkon_States::IdleListening_1);
+            }
+            else
+            {
+                if (!mGlukkonCalledAllOYa || glukkonSpeak == GameSpeakEvents::eGlukkon_Hey)
+                {
+                    if (!HeardGlukkonToListenTo(glukkonSpeak))
+                    {
+                        mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                        return mBrainSubState;
+                    }
+                }
+
+                switch (glukkonSpeak)
+                {
+                    case GameSpeakEvents::eGlukkon_Hey:
+                        if (!VIsFacingMe(pGlukkonObj))
+                        {
+                            mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+                        }
+                        NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::HeyOrAllYa_0, Brain_ListeningToGlukkon_States::IdleListening_1);
+                        break;
+
+                    case GameSpeakEvents::eGlukkon_DoIt:
+                        if (pPlatformObj && pPlatformObj->Type() == ReliveTypes::eLiftPoint)
+                        {
+                            const FP scaled_2 = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
+                            const FP lineMidX = FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2);
+                            const FP v33 = mXPos - lineMidX >= FP_FromInteger(0) ? mXPos - lineMidX : lineMidX - mXPos;
+                            if (v33 < scaled_2 && (static_cast<LiftPoint*>(pPlatformObj)->OnTopFloor() || static_cast<LiftPoint*>(pPlatformObj)->OnBottomFloor()))
+                            {
+                                mNextMotion = eSligMotions::Motion_46_LiftGrip;
+
+                                for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+                                {
+                                    BaseAliveGameObject* pFoundSlig = gBaseAliveGameObjects->ItemAt(i);
+                                    if (!pFoundSlig)
+                                    {
+                                        break;
+                                    }
+
+                                    if (pFoundSlig->Type() == ReliveTypes::eSlig && pFoundSlig != this && static_cast<Slig*>(pFoundSlig)->mNextMotion == eSligMotions::Motion_46_LiftGrip)
+                                    {
+                                        mNextMotion = eSligMotions::Motion_0_StandIdle;
+                                    }
+                                }
+
+                                mBrainSubState = Brain_ListeningToGlukkon_States::IdleListening_1;
+                                mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                                return mBrainSubState;
+                            }
+                        }
+
+                        if (FindObjectOfType(ReliveTypes::eLever, ScaleToGridSize(GetSpriteScale()) + mXPos, mYPos - FP_FromInteger(5)) || FindObjectOfType(ReliveTypes::eLever, mXPos - ScaleToGridSize(GetSpriteScale()), mYPos - FP_FromInteger(5)))
+                        {
+                            mBrainSubState = Brain_ListeningToGlukkon_States::PullingLever_6;
+                            mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                            return mBrainSubState;
+                        }
+
+                        if (!FindObjectOfType(ReliveTypes::eMudokon, mXPos, mYPos - FP_FromInteger(5)))
+                        {
+                            const FP scaled = GetAnimation().GetFlipX() ? -ScaleToGridSize(GetSpriteScale()) : ScaleToGridSize(GetSpriteScale());
+
+                            if (!FindObjectOfType(ReliveTypes::eMudokon, scaled + mXPos, mYPos - FP_FromInteger(5)))
+                            {
+                                NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::DoitGunReload_7, Brain_ListeningToGlukkon_States::LostAttention_9);
+                                mBrainSubState = Brain_ListeningToGlukkon_States::Speaking_4;
+                                --sSligsUnderControlCount_BAF7E8;
+                                mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                                return mBrainSubState;
+                            }
+                        }
+
+                        mNextMotion = eSligMotions::Motion_51_Beat;
+
+                        mBrainSubState = Brain_ListeningToGlukkon_States::IdleListening_1;
+                        mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                        return mBrainSubState;
+
+                    case GameSpeakEvents::eGlukkon_StayHere:
+                        mFollowGlukkon = false;
+                        NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Stay_2, Brain_ListeningToGlukkon_States::IdleListening_1);
+                        break;
+
+                    case GameSpeakEvents::eGlukkon_Commere:
+                        mFollowGlukkon = true;
+                        if (VIsObjNearby(gridSize, pGlukkonObj))
+                        {
+                            if (!VIsObjNearby(gridSize * FP_FromDouble(0.5), pGlukkonObj))
+                            {
+                                mBrainSubState = Brain_ListeningToGlukkon_States::NextToLeverThroughComeHere_3;
+                                mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                                return mBrainSubState;
+                            }
+                        }
+
+                        if (FindLiftPoint())
+                        {
+                            mFollowGlukkon = false;
+                            mBrainSubState = Brain_ListeningToGlukkon_States::StoppingOnLift_7;
+                            mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                            return mBrainSubState;
+                        }
+
+                        if (bWallHit)
+                        {
+                            NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Bs_3, Brain_ListeningToGlukkon_States::IdleListening_1);
+                        }
+                        else
+                        {
+                            if (!VIsFacingMe(pGlukkonObj))
+                            {
+                                mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+                            }
+                            NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::Stay_2, Brain_ListeningToGlukkon_States::IdleListening_1);
+                        }
+                        break;
+
+                    case GameSpeakEvents::eGlukkon_KillEm:
+                        mBrainSubState = Brain_ListeningToGlukkon_States::Shooting_8;
+                        field_120_timer = MakeTimer(25);
+                        mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                        return mBrainSubState;
+
+                    default:
+                        mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+                        return mBrainSubState;
+                }
+            }
+        }
+        mBrainSubState = Brain_ListeningToGlukkon_States::Speaking_4;
+        mGlukkonCalledAllOYa = glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa ? true : false;
+        return mBrainSubState;
+    }
+
+    PauseALittle();
+    mFollowGlukkon = false;
+    --sSligsUnderControlCount_BAF7E8;
+    return Brain_ListeningToGlukkon_States::GettingAttention_0;
+}
+
+s16 Slig::Brain_ListenToGlukkon_GettingAttention(BaseAliveGameObject* pGlukkonObj)
+{
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    field_20E_attention_timeout = 0;
+    mFollowGlukkon = false;
+    mStoppedForLeverOrLift = false;
+    if (!VIsFacingMe(pGlukkonObj))
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    }
+    NextGlukkonCommand(Brain_ListeningToGlukkon_GlukkonCommands::HeyOrAllYa_0, Brain_ListeningToGlukkon_States::IdleListening_1);
+    return Brain_ListeningToGlukkon_States::Speaking_4;
+}
+
+s16 Slig::Brain_7_SpottedEnemy()
+{
+    if (mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) || !mSligTlv.mChaseAbeWhenSpotted)
+    {
+        if (VOnSameYLevel(sControlledCharacter) && VIsObj_GettingNear_On_X(sControlledCharacter) && VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(3), sControlledCharacter) && !EventGet(Event::kEventResetting) && !sControlledCharacter->GetInvisible())
+        {
+            ToShoot();
+        }
+        else if (
+            VOnSameYLevel(sControlledCharacter) && EventGet(Event::kEventAbeOhm) && VIsFacingMe(sControlledCharacter))
+        {
+            ToShoot();
+        }
+        else if (field_120_timer > static_cast<s32>(sGnFrame))
+        {
+            if (gAbe->mHealth <= FP_FromInteger(0))
+            {
+                ToAbeDead();
+            }
+            else
+            {
+                ShouldStillBeAlive();
+            }
+        }
+        else if (VIsFacingMe(sControlledCharacter) && !sControlledCharacter->GetInvisible())
+        {
+            ToShoot();
+        }
+        else
+        {
+            ToTurn();
+        }
+    }
+    else
+    {
+        ToChase();
+    }
+
+    return 302;
+}
+
+s16 Slig::Brain_10_EnemyDead()
+{
+    if (EventGet(Event::kEventDeathReset) && !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+    {
+        SetDead(true);
+        return 113;
+    }
+
+    if (field_120_timer >= static_cast<s32>(sGnFrame))
+    {
+        ShouldStillBeAlive();
+    }
+    else
+    {
+        const auto rnd = Math_NextRandom();
+
+        // Say this often
+        if (rnd < 25)
+        {
+            mNextMotion = eSligMotions::Motion_25_SpeakBullshit1;
+            field_120_timer = MakeTimer(15);
+            return 113;
+        }
+
+        // Say this less often
+        if (rnd < 50)
+        {
+            mNextMotion = eSligMotions::Motion_27_SpeakBullshit2;
+            field_120_timer = MakeTimer(15);
+            return 113;
+        }
+
+        // And turn even less often
+        if (gAbe->mHealth > FP_FromInteger(0))
+        {
+            TurnOrWalk();
+        }
+    }
+    return 113;
+}
+
+s16 Slig::Brain_11_KilledEnemy()
+{
+    if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        ShouldStillBeAlive();
+    }
+    else
+    {
+        ToAbeDead();
+    }
+    return 114;
+}
+
+s16 Slig::Brain_12_PanicTurning()
+{
+    if (EventGet(Event::kEventDeathReset) && !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+    {
+        SetDead(true);
+        return 107;
+    }
+
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+        return 107;
+    }
+
+    bool checkTurn = false;
+    if (mCurrentMotion != eSligMotions::Motion_5_TurnAroundStanding)
+    {
+        if (GetAnimation().GetIsLastFrame())
+        {
+            mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+            return 107;
+        }
+        checkTurn = true;
+    }
+    else if (mCurrentMotion == eSligMotions::Motion_5_TurnAroundStanding)
+    {
+        if (!GetAnimation().GetIsLastFrame())
+        {
+            checkTurn = true;
+        }
+    }
+
+    if (checkTurn)
+    {
+        if (GetAnimation().GetCurrentFrame() == 4)
+        {
+            if (GetAnimation().GetFlipX())
+            {
+                if (sControlledCharacter->mVelX >= FP_FromInteger(0) && (sControlledCharacter->mVelX != FP_FromInteger(0) || sControlledCharacter->mXPos >= mXPos))
+                {
+                    ShouldStillBeAlive();
+                    return 107;
+                }
+            }
+            else
+            {
+                if (sControlledCharacter->mVelX <= FP_FromInteger(0) && (sControlledCharacter->mVelX != FP_FromInteger(0) || sControlledCharacter->mXPos <= mXPos))
+                {
+                    ShouldStillBeAlive();
+                    return 107;
+                }
+            }
+
+            const PSX_RECT bRect = VGetBoundingRect();
+            const PSX_RECT charRect = sControlledCharacter->VGetBoundingRect();
+
+            if (sControlledCharacter->Type() != ReliveTypes::eGlukkon && sControlledCharacter->Type() != ReliveTypes::eSlig && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible())
+            {
+                if (charRect.x <= bRect.w && charRect.w >= bRect.x && charRect.h >= bRect.y && charRect.y <= bRect.h)
+                {
+                    GetAnimation().ToggleFlipX();
+                    return 107;
+                }
+            }
+        }
+        ShouldStillBeAlive();
+        return 107;
+    }
+
+    if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        ToPanicRunning();
+    }
+    else
+    {
+        WaitOrWalk();
+    }
+    return 107;
+}
+
+s16 Slig::Brain_13_PanicRunning()
+{
+    if (mVelX > FP_FromInteger(4) && ((ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4)) + mXPos) > FP_FromInteger(field_138_zone_rect.w))
+    {
+        ToPanicTurn();
+    }
+    else if (mVelX < FP_FromInteger(-4) && (mXPos - (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4))) < FP_FromInteger(field_138_zone_rect.x))
+    {
+        ToPanicTurn();
+    }
+    else if (HandleEnemyStopper(4))
+    {
+        ToPanicTurn();
+    }
+    else if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+    }
+    else if (mCurrentMotion == eSligMotions::Motion_0_StandIdle && mNextMotion == eSligMotions::eNone_m1)
+    {
+        ToPanicRunning();
+    }
+    else if (VOnSameYLevel(sControlledCharacter) && sControlledCharacter->Type() != ReliveTypes::eGlukkon && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && !IsWallBetween(this, sControlledCharacter) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+    {
+        ToShoot();
+    }
+    else if (gAbe->mHealth <= FP_FromInteger(0))
+    {
+        ToAbeDead();
+    }
+    else
+    {
+        if (field_120_timer <= static_cast<s32>(sGnFrame))
+        {
+            WaitOrWalk();
+        }
+        else
+        {
+            ShouldStillBeAlive();
+        }
+    }
+    return 109;
+}
+
+s16 Slig::Brain_14_PanicYelling()
+{
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_28_SpeakPanic)
+    {
+        if (mNextMotion != eSligMotions::Motion_28_SpeakPanic)
+        {
+            mNextMotion = eSligMotions::Motion_28_SpeakPanic;
+        }
+
+        if (mCurrentMotion != eSligMotions::Motion_28_SpeakPanic)
+        {
+            ShouldStillBeAlive();
+            return 115;
+        }
+    }
+
+    if (GetAnimation().GetIsLastFrame())
+    {
+        EventBroadcast(Event::kEventAlarm, this);
+
+        const bool kFlipX = GetAnimation().GetFlipX();
+        field_120_timer = sGnFrame + mSligTlv.mPanicTimeout;
+        if ((!kFlipX || mXPos >= FP_FromInteger((field_138_zone_rect.x + field_138_zone_rect.w) / 2)) && (kFlipX || mXPos <= FP_FromInteger((field_138_zone_rect.x + field_138_zone_rect.w) / 2)))
+        {
+            ToPanicRunning();
+        }
+        else
+        {
+            ToPanicTurn();
+        }
+    }
+    else
+    {
+        ShouldStillBeAlive();
+    }
+    return 115;
+}
+
+s16 Slig::Brain_15_Idle()
+{
+    if ((EventGet(Event::kEventAbeOhm) || EventGet(Event::kEventAlarm)) && !EventGet(Event::kEventResetting) && mSligTlv.mPanicTimeout)
+    {
+        ToPanic();
+        return 104;
+    }
+
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+        return 104;
+    }
+
+    if (VOnSameYLevel(sControlledCharacter) && 
+        VIsFacingMe(sControlledCharacter) && 
+        !IsInInvisibleZone(sControlledCharacter) &&
+        !sControlledCharacter->GetInvisible() &&
+        !IsWallBetween(this, sControlledCharacter) && (!field_15E_spotted_possessed_slig || sControlledCharacter->Type() != ReliveTypes::eSlig) &&
+        !IsAbeEnteringDoor(sControlledCharacter) &&
+        !EventGet(Event::kEventResetting) &&
+        mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        RespondToEnemyOrPatrol();
+        return 104;
+    }
+
+    if (gAbe->mHealth <= FP_FromInteger(0))
+    {
+        ToAbeDead();
+        return 104;
+    }
+
+    auto pShooter = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventShooting));
+    if (pShooter && pShooter->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pShooter->mCurrentLevel, pShooter->mCurrentPath, pShooter->mXPos, pShooter->mYPos, 0) && pShooter == sControlledCharacter && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+    {
+        if (VIsFacingMe(pShooter))
+        {
+            RespondToEnemyOrPatrol();
+            return 104;
+        }
+        else
+        {
+            ToTurn();
+            return 104;
+        }
+    }
+
+    auto pNoiseOrSpeaking = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSuspiciousNoise));
+    if (!pNoiseOrSpeaking)
+    {
+        pNoiseOrSpeaking = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
+    }
+
+    if (pNoiseOrSpeaking && pNoiseOrSpeaking->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pNoiseOrSpeaking->mCurrentLevel, pNoiseOrSpeaking->mCurrentPath, pNoiseOrSpeaking->mXPos, pNoiseOrSpeaking->mYPos, 0) && pNoiseOrSpeaking != this && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+    {
+        if (pNoiseOrSpeaking != sControlledCharacter)
+        {
+            if (Math_NextRandom() >= 192u)
+            {
+                return 104;
+            }
+        }
+
+        if (VIsFacingMe(sControlledCharacter))
+        {
+            GoAlertedOrSayWhat();
+        }
+        else
+        {
+            TurnOrSayWhat();
+        }
+        return 104;
+    }
+    else
+    {
+        if (sControlledCharacter->GetSpriteScale() > GetSpriteScale() && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !IsInZCover(sControlledCharacter) && !IsInZCover(this) && !EventGet(Event::kEventResetting))
+        {
+            ToZShoot();
+            return 104;
+        }
+
+        if (mCurrentMotion == eSligMotions::Motion_0_StandIdle && field_120_timer <= static_cast<s32>(sGnFrame))
+        {
+            ToTurn();
+            return 104;
+        }
+        else
+        {
+            ShouldStillBeAlive();
+            return 104;
+        }
+    }
+}
+
+s16 Slig::Brain_16_StopChasing()
+{
+    if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        if (HandleEnemyStopper(4))
+        {
+            mNextMotion = eSligMotions::Motion_0_StandIdle;
+            SetBrain(&Slig::Brain_15_Idle);
+            field_120_timer = MakeTimer(1);
+        }
+    }
+    else
+    {
+        field_15C_force_alive_state = 0;
+        ToTurn();
+    }
+    return 119;
+}
+
+s16 Slig::Brain_17_Chasing()
+{
+    if (mMap.Is_Point_In_Current_Camera(
+        mCurrentLevel,
+        mCurrentPath,
+        mXPos, mYPos,
+        0) 
+        && VOnSameYLevel(sControlledCharacter) 
+        && VIsFacingMe(sControlledCharacter) 
+        && !IsInInvisibleZone(sControlledCharacter) 
+        && !sControlledCharacter->GetInvisible() 
+        && !IsWallBetween(this, sControlledCharacter) 
+        && !InAnyWellRenderLayer(sControlledCharacter) 
+        && !EventGet(Event::kEventResetting)
+        && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        field_15C_force_alive_state = 0;
+        RespondToEnemyOrPatrol();
+        return 118;
+    }
+
+    if (HandleEnemyStopper(4))
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        SetBrain(&Slig::Brain_15_Idle);
+        field_120_timer = MakeTimer(1);
+        return 118;
+    }
+
+    if (mCurrentPath != mMap.mCurrentPath || mCurrentLevel != mMap.mCurrentLevel || (EventGet(Event::kEventDeathReset) && !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0)))
+    {
+        SetDead(true);
+    }
+    else if (mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+    {
+        SetBrain(&Slig::Brain_16_StopChasing);
+        field_120_timer = sGnFrame + mSligTlv.mStopChaseDelay;
+        return 118;
+    }
+    return 118;
+}
+
+s16 Slig::Brain_18_StartChasing()
+{
+    if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        if (mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0)
+            && !sControlledCharacter->GetInvisible() && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+        {
+            field_15C_force_alive_state = 0;
+            ToShoot();
+        }
+    }
+    else
+    {
+        if (mCurrentPath != mMap.mCurrentPath || mCurrentLevel != mMap.mCurrentLevel)
+        {
+            SetDead(true);
+        }
+
+        if (!VIsFacingMe(sControlledCharacter))
+        {
+            GetAnimation().ToggleFlipX();
+        }
+
+        field_15C_force_alive_state = 1;
+        mNextMotion = eSligMotions::Motion_4_Running;
+        SetBrain(&Slig::Brain_17_Chasing);
+        field_120_timer = mSligTlv.mPauseTime;
+    }
+    return 122;
+}
+
+s16 Slig::Brain_19_Turning()
+{
+    if (EventGet(Event::kEventDeathReset) && !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+    {
+        SetDead(true);
+        return 106;
+    }
+
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+        return 106;
+    }
+
+    if ((mCurrentMotion == eSligMotions::Motion_5_TurnAroundStanding && GetAnimation().GetIsLastFrame()) || (mCurrentMotion == eSligMotions::Motion_0_StandIdle && mNextMotion == eSligMotions::eNone_m1))
+    {
+        WaitOrWalk();
+        return 106;
+    }
+
+    if (GetAnimation().GetCurrentFrame() != 4)
+    {
+        ShouldStillBeAlive();
+        return 106;
+    }
+
+    if (GetAnimation().GetFlipX())
+    {
+        if (sControlledCharacter->mVelX >= FP_FromInteger(0) && (sControlledCharacter->mVelX > FP_FromInteger(0) || sControlledCharacter->mXPos >= mXPos))
+        {
+            ShouldStillBeAlive();
+            return 106;
+        }
+    }
+    else
+    {
+        if (sControlledCharacter->mVelX <= FP_FromInteger(0) && (sControlledCharacter->mVelX != FP_FromInteger(0) || sControlledCharacter->mXPos <= mXPos))
+        {
+            ShouldStillBeAlive();
+            return 106;
+        }
+    }
+
+    const PSX_RECT bRect = VGetBoundingRect();
+    const PSX_RECT charRect = sControlledCharacter->VGetBoundingRect();
+
+
+    if (sControlledCharacter->Type() != ReliveTypes::eGlukkon && sControlledCharacter->GetScale() == GetScale() && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && !IsWallBetween(this, sControlledCharacter) && charRect.Overlaps(bRect) && sControlledCharacter->Type() != ReliveTypes::eSlig)
+    {
+        GetAnimation().ToggleFlipX();
+        return 106;
+    }
+
+    ShouldStillBeAlive();
+    return 106;
+}
+
+s16 Slig::Brain_20_StoppingNextToMudokon()
+{
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        return 128;
+    }
+
+    BaseAliveGameObject* pBeatTarget = FindBeatTarget(1);
+    if (!pBeatTarget || pBeatTarget->mHealth <= FP_FromInteger(0))
+    {
+        WaitOrWalk();
+        return 128;
+    }
+
+    if (Math_NextRandom() >= 100)
+    {
+        if (Math_NextRandom() & 1)
+        {
+            mNextMotion = eSligMotions::Motion_25_SpeakBullshit1;
+        }
+        else
+        {
+            mNextMotion = eSligMotions::Motion_27_SpeakBullshit2;
+        }
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_51_Beat;
+        SetBrain(&Slig::Brain_24_BeatingUp);
+    }
+
+    return 128;
+}
+
+s16 Slig::Brain_21_Walking()
+{
+    if (EventGet(Event::kEventAlarm) && mSligTlv.mPanicTimeout)
+    {
+        ToPanic();
+        return 108;
+    }
+
+    if (mVelX > FP_FromInteger(0))
+    {
+        if (SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), false, field_138_zone_rect.x, field_138_zone_rect.w))
+        {
+            PauseALittle();
+            return 108;
+        }
+    }
+
+    if (mVelX < FP_FromInteger(0))
+    {
+        if (SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), true, field_138_zone_rect.x, field_138_zone_rect.w))
+        {
+            PauseALittle();
+            return 108;
+        }
+    }
+
+    if (mVelX == FP_FromInteger(0) && mCurrentMotion == eSligMotions::Motion_0_StandIdle && mNextMotion != eSligMotions::Motion_2_Walking)
+    {
+        PauseALittle();
+    }
+    else if (HandleEnemyStopper(2))
+    {
+        PauseALittle();
+    }
+    else if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+    }
+    else if (VOnSameYLevel(sControlledCharacter) &&
+        VIsFacingMe(sControlledCharacter) &&
+        !IsInInvisibleZone(sControlledCharacter) &&
+        !sControlledCharacter->GetInvisible() &&
+        !IsWallBetween(this, sControlledCharacter) &&
+        mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) &&
+        mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && (!field_15E_spotted_possessed_slig || sControlledCharacter->Type() != ReliveTypes::eSlig) &&
+        !IsAbeEnteringDoor(sControlledCharacter) && !EventGet(Event::kEventResetting) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        RespondToEnemyOrPatrol();
+    }
+    else
+    {
+        auto pShooter = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventShooting));
+        if (pShooter && pShooter->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pShooter->mCurrentLevel, pShooter->mCurrentPath, pShooter->mXPos, pShooter->mYPos, 0) && pShooter == sControlledCharacter && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        {
+            if (VIsFacingMe(pShooter))
+            {
+                RespondToEnemyOrPatrol();
+            }
+            else
+            {
+                ToTurn();
+            }
+        }
+        else if (VOnSameYLevel(sControlledCharacter) && VIsFacingMe(sControlledCharacter) && !IsWallBetween(this, sControlledCharacter) && EventGet(Event::kEventAbeOhm) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        {
+            ToShoot();
+        }
+        else if (EventGet(Event::kEventAbeOhm) && !EventGet(Event::kEventResetting) && mSligTlv.mPanicTimeout)
+        {
+            ToPanic();
+        }
+        else if (gAbe->mHealth <= FP_FromInteger(0))
+        {
+            ToAbeDead();
+        }
+        else
+        {
+            auto pNoiseOrSpeaker = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSuspiciousNoise));
+            if (!pNoiseOrSpeaker)
+            {
+                pNoiseOrSpeaker = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
+            }
+
+            if (pNoiseOrSpeaker && pNoiseOrSpeaker->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pNoiseOrSpeaker->mCurrentLevel, pNoiseOrSpeaker->mCurrentPath, pNoiseOrSpeaker->mXPos, pNoiseOrSpeaker->mYPos, 0) && pNoiseOrSpeaker != this && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+            {
+                if (VIsFacingMe(sControlledCharacter))
+                {
+                    GoAlertedOrSayWhat();
+                }
+                else
+                {
+                    TurnOrSayWhat();
+                }
+            }
+            else if (sControlledCharacter->GetSpriteScale() > GetSpriteScale() && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !IsInZCover(sControlledCharacter) && !IsInZCover(this) && !EventGet(Event::kEventResetting))
+            {
+                ToZShoot();
+            }
+            else
+            {
+                if (Math_NextRandom() < mSligTlv.mPercentBeatMud && FindBeatTarget(2) && mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+                {
+                    mNextMotion = eSligMotions::Motion_0_StandIdle;
+                    SetBrain(&Slig::Brain_20_StoppingNextToMudokon);
+                    field_120_timer = MakeTimer(30);
+                }
+                else
+                {
+                    ShouldStillBeAlive();
+                }
+            }
+        }
+    }
+    return 108;
+}
+
+s16 Slig::Brain_22_GetAlertedTurn()
+{
+    if (mCurrentMotion == eSligMotions::Motion_5_TurnAroundStanding && GetAnimation().GetIsLastFrame())
+    {
+        GoAlertedOrSayWhat();
+        return 123;
+    }
+
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+        return 123;
+    }
+
+    if (GetAnimation().GetCurrentFrame() == 4)
+    {
+        bool tryTurningToPlayer = true;
+        if (GetAnimation().GetFlipX())
+        {
+            if (sControlledCharacter->mVelX >= FP_FromInteger(0) && (sControlledCharacter->mVelX > FP_FromInteger(0) || sControlledCharacter->mXPos >= mXPos))
+            {
+                tryTurningToPlayer = false;
+            }
+        }
+        else if (sControlledCharacter->mVelX <= FP_FromInteger(0) && (sControlledCharacter->mVelX > FP_FromInteger(0) || sControlledCharacter->mXPos <= mXPos))
+        {
+            tryTurningToPlayer = false;
+        }
+
+        if (tryTurningToPlayer)
+        {
+            if (sControlledCharacter->Type() != ReliveTypes::eGlukkon && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible())
+            {
+                const PSX_RECT bRect = VGetBoundingRect();
+                const PSX_RECT bRectChar = sControlledCharacter->VGetBoundingRect();
+
+                if (bRectChar.Overlaps(bRect))
+                {
+                    GetAnimation().ToggleFlipX();
+                    return 123;
+                }
+            }
+        }
+    }
+
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle)
+    {
+        ShouldStillBeAlive();
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    }
+    return 123;
+}
+
+s16 Slig::Brain_23_GetAlerted()
+{
+    if (field_120_timer != (mSligTlv.mAlertedListenTime + static_cast<s32>(sGnFrame) - 2) || Math_RandomRange(0, 100) >= mSligTlv.mPercentSayWhat)
+    {
+        if (ListenToGlukkonCommands())
+        {
+            ToUnderGlukkonCommand();
+        }
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_29_SpeakWhat;
+    }
+
+    // Check if we should be killing Abe
+    if (VOnSameYLevel(sControlledCharacter) &&
+        VIsFacingMe(sControlledCharacter) &&
+        !IsInInvisibleZone(sControlledCharacter) &&
+        !sControlledCharacter->GetInvisible() &&
+        !IsWallBetween(this, sControlledCharacter) &&
+        mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && (sControlledCharacter->Type() != ReliveTypes::eSlig && !field_15E_spotted_possessed_slig) &&
+        !IsAbeEnteringDoor(sControlledCharacter) && !EventGet(Event::kEventResetting) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        RespondToEnemyOrPatrol();
+    }
+    // Panic?
+    else if ((EventGet(Event::kEventAbeOhm) || EventGet(Event::kEventAlarm)) && !EventGet(Event::kEventResetting) && mSligTlv.mPanicTimeout)
+    {
+        ToPanic();
+    }
+    else
+    {
+        // If some fool is trying to shoot us then shoot back
+        auto pShootingSlig = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventShooting));
+        if (pShootingSlig && pShootingSlig->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pShootingSlig->mCurrentLevel, pShootingSlig->mCurrentPath, pShootingSlig->mXPos, pShootingSlig->mYPos, 0) && pShootingSlig == sControlledCharacter && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        {
+            if (VIsFacingMe(pShootingSlig))
+            {
+                RespondToEnemyOrPatrol();
+            }
+            else
+            {
+                ToTurn();
+            }
+        }
+        else
+        {
+            // Is a mud being noisy?
+            auto pNoisyMud = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSuspiciousNoise));
+            if (!pNoisyMud)
+            {
+                pNoisyMud = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
+            }
+
+            // Then kill them
+            if (pNoisyMud && mMap.Is_Point_In_Current_Camera(pNoisyMud->mCurrentLevel, pNoisyMud->mCurrentPath, pNoisyMud->mXPos, pNoisyMud->mYPos, 0) && (pNoisyMud == sControlledCharacter || pNoisyMud->Type() == ReliveTypes::eMudokon) && VOnSameYLevel(pNoisyMud) && VIsFacingMe(pNoisyMud) && (pNoisyMud != sControlledCharacter || (!sControlledCharacter->GetInvisible() && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))))
+            {
+                ToShoot();
+            }
+            else
+            {
+                // Is a slig being noisy?
+                auto pNoisySlig = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSuspiciousNoise));
+                if (!pNoisySlig)
+                {
+                    pNoisySlig = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
+                }
+
+                // Then mSay what, stop walking to respond or try to kill them.
+                if (pNoisySlig && mMap.Is_Point_In_Current_Camera(pNoisySlig->mCurrentLevel, pNoisySlig->mCurrentPath, pNoisySlig->mXPos, pNoisySlig->mYPos, 0) && (pNoisySlig == sControlledCharacter || pNoisySlig->Type() != ReliveTypes::eSlig) && !VIsFacingMe(pNoisySlig) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+                {
+                    TurnOrSayWhat();
+                }
+                else
+                {
+                    if (field_120_timer > static_cast<s32>(sGnFrame))
+                    {
+                        ShouldStillBeAlive();
+                    }
+                    else
+                    {
+                        WaitOrWalk();
+                    }
+                }
+            }
+        }
+    }
+    return 124;
+}
+
+s16 Slig::Brain_24_BeatingUp()
+{
+    if (mCurrentMotion != eSligMotions::Motion_0_StandIdle || field_120_timer >= static_cast<s32>(sGnFrame))
+    {
+        return 129;
+    }
+
+    if (Math_NextRandom() < 100)
+    {
+        mNextMotion = eSligMotions::Motion_51_Beat;
+        return 129;
+    }
+
+    if (Math_NextRandom() < 64)
+    {
+        mNextMotion = eSligMotions::Motion_25_SpeakBullshit1;
+        return 129;
+    }
+
+    if (Math_NextRandom() < 64)
+    {
+        mNextMotion = eSligMotions::Motion_27_SpeakBullshit2;
+        return 129;
+    }
+
+    WaitOrWalk();
+    return 129;
+}
+
+s16 Slig::Brain_25_DiscussionWhat()
+{
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+    }
+
+    if (mCurrentMotion == eSligMotions::Motion_0_StandIdle && field_120_timer == static_cast<s32>(sGnFrame))
+    {
+        mNextMotion = field_294_next_gamespeak_motion;
+    }
+
+    if (field_120_timer < static_cast<s32>(sGnFrame - 5))
+    {
+        WaitOrWalk();
+    }
+
+    return 128;
+}
+
+s16 Slig::Brain_28_ZShooting()
+{
+    if (mCurrentMotion != eSligMotions::Motion_42_ShootZ || !GetAnimation().GetIsLastFrame())
+    {
+        ShouldStillBeAlive();
+        return 127;
+    }
+
+    field_158_num_times_to_shoot++;
+
+    if (field_158_num_times_to_shoot < mSligTlv.mNumTimesToShoot)
+    {
+        return 127;
+    }
+
+    field_158_num_times_to_shoot = 0;
+
+    if (gAbe->mHealth <= FP_FromInteger(0))
+    {
+        ToAbeDead();
+    }
+    else
+    {
+        if (sControlledCharacter->mHealth > FP_FromInteger(0))
+        {
+            WaitOrWalk();
+        }
+        else
+        {
+            ToKilledAbe();
+        }
+    }
+    return 127;
+}
+
+s16 Slig::Brain_29_Shooting()
+{
+    if (mCurrentMotion == eSligMotions::Motion_6_Shoot && GetAnimation().GetIsLastFrame())
+    {
+        field_158_num_times_to_shoot++;
+
+        if (field_158_num_times_to_shoot < mSligTlv.mNumTimesToShoot)
+        {
+            mNextMotion = eSligMotions::Motion_6_Shoot;
+            return 111;
+        }
+
+        if (gAbe->mHealth <= FP_FromInteger(0))
+        {
+            ToKilledAbe();
+            return 111;
+        }
+
+        if (sControlledCharacter->mHealth <= FP_FromInteger(0))
+        {
+            ToKilledAbe();
+            return 111;
+        }
+        if (!VOnSameYLevel(sControlledCharacter) || !VIsFacingMe(sControlledCharacter) || IsInInvisibleZone(sControlledCharacter) || sControlledCharacter->GetInvisible() || IsWallBetween(this, sControlledCharacter) || !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) || !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) || EventGet(Event::kEventResetting))
+        {
+            PauseALittle();
+            return 111;
+        }
+
+        if (!VIsFacingMe(sControlledCharacter))
+        {
+            ToTurn();
+            return 111;
+        }
+
+        if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && mSligTlv.mChaseAbeWhenSpotted)
+        {
+            ToChase();
+            return 111;
+        }
+    }
+
+    ShouldStillBeAlive();
+    return 111;
+}
+
+s16 Slig::Brain_30_ZSpottedEnemy()
+{
+    if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        return 126;
+    }
+    mNextMotion = eSligMotions::Motion_42_ShootZ;
+    SetBrain(&Slig::Brain_28_ZShooting);
+    return 126;
+}
+
+s16 Slig::Brain_31_WakingUp()
+{
+    if (GetAnimation().GetIsLastFrame())
+    {
+        WaitOrWalk();
+    }
+    return 0;
+}
+
+s16 Slig::Brain_32_Inactive()
+{
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+    }
+    else if (field_120_timer > static_cast<s32>(sGnFrame))
+    {
+        if (gAbe->mHealth <= FP_FromInteger(0))
+        {
+            ToAbeDead();
+        }
+        else if (VOnSameYLevel(sControlledCharacter) && VIsFacingMe(sControlledCharacter) && VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(1), sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && !IsWallBetween(this, sControlledCharacter) && !EventGet(Event::kEventResetting) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+        {
+            ToShoot();
+        }
+        else
+        {
+            ShouldStillBeAlive();
+        }
+    }
+    else
+    {
+        WaitOrWalk();
+    }
+    return 103;
+}
+
+s16 Slig::Brain_33_Paused()
+{
+    if (ListenToGlukkonCommands())
+    {
+        ToUnderGlukkonCommand();
+        return 101;
+    }
+
+    if (VOnSameYLevel(sControlledCharacter) && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && !IsWallBetween(this, sControlledCharacter) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && (!field_15E_spotted_possessed_slig || sControlledCharacter->Type() != ReliveTypes::eSlig) && !EventGet(Event::kEventResetting) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        RespondToEnemyOrPatrol();
+        return 101;
+    }
+
+    if (VOnSameYLevel(sControlledCharacter) && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && !IsWallBetween(this, sControlledCharacter) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting) && sControlledCharacter->Type() != ReliveTypes::eGlukkon)
+    {
+        ToShoot();
+    }
+    else if (gAbe->mHealth <= FP_FromInteger(0))
+    {
+        ToAbeDead();
+    }
+    else
+    {
+        auto pNoiseOrSpeaking = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSuspiciousNoise));
+        if (!pNoiseOrSpeaking)
+        {
+            pNoiseOrSpeaking = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
+        }
+
+        if (pNoiseOrSpeaking && pNoiseOrSpeaking->GetSpriteScale() == GetSpriteScale() && pNoiseOrSpeaking != this && field_120_timer <= static_cast<s32>(sGnFrame) && !EventGet(Event::kEventResetting))
+        {
+            ToTurn();
+        }
+        else if (sControlledCharacter->GetSpriteScale() > GetSpriteScale() && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible() && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !IsInZCover(sControlledCharacter) && !IsInZCover(this) && !EventGet(Event::kEventResetting))
+        {
+            ToZShoot();
+        }
+        else
+        {
+            ShouldStillBeAlive();
+        }
+    }
+    return 101;
+}
+
+s16 Slig::Brain_34_Sleeping()
+{
+    auto pEvent = IsEventInRange(Event::kEventSuspiciousNoise, mXPos, mYPos, AsEventScale(GetScale()));
+    if (pEvent)
+    {
+        auto pNoise = IsEventInRange(Event::kEventNoise, mXPos, mYPos, AsEventScale(GetScale()));
+        if (pNoise)
+        {
+            pEvent = pNoise;
+        }
+
+        const FP wakeUpDistance = ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(mSligTlv.mNoiseWakeUpDistance);
+        if (VIsObjNearby(wakeUpDistance, static_cast<BaseAnimatedWithPhysicsGameObject*>(pEvent)) && field_120_timer <= static_cast<s32>(sGnFrame) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        {
+            WakeUp();
+            return 102;
+        }
+    }
+
+    if (EventGet(Event::kEventSpeaking) || EventGet(Event::kEventLoudNoise))
+    {
+        if (pEvent != this && field_120_timer <= static_cast<s32>(sGnFrame) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        {
+            WakeUp();
+            return 102;
+        }
+    }
+
+    if (EventGet(Event::kEventAlarm) && !EventGet(Event::kEventResetting))
+    {
+        WakeUp();
+        return 102;
+    }
+
+    ShouldStillBeAlive();
+
+    if (GetDead())
+    {
+        const CameraPos direction = mMap.GetDirection(mCurrentLevel, mCurrentPath, mXPos, mYPos);
+        Start_Slig_sounds(direction);
+    }
+    return 102;
+}
+
+// A leftover function from Abe's Oddysee.
+s16 Slig::Brain_35_ChaseAndDisappear()
+{
+    if (EventGet(Event::kEventDeathReset))
+    {
+        SetDead(true);
+    }
+
+    if (mBrainSubState == Brain_35_ChaseAndDisappear::eBrain35_Summoned_0)
+    {
+        if (gNumCamSwappers > 0 || gAbe->mShrivel)
+        {
+            return mBrainSubState;
+        }
+
+        mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+        field_120_timer = sGnFrame + mSligTlv.mPauseTime;
+        return Brain_35_ChaseAndDisappear::eBrain35_Running_1;
+    }
+    else if (mBrainSubState == Brain_35_ChaseAndDisappear::eBrain35_Running_1)
+    {
+        if (static_cast<s32>(sGnFrame) < field_120_timer)
+        {
+            return mBrainSubState;
+        }
+
+        mNextMotion = eSligMotions::Motion_4_Running;
+        return Brain_35_ChaseAndDisappear::eBrain35_ReachedDestination_2;
+    }
+    else
+    {
+        if (mBrainSubState == Brain_35_ChaseAndDisappear::eBrain35_ReachedDestination_2 
+            && mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0))
+        {
+            return mBrainSubState;
+        }
+        SetDead(true);
+        mHealth = FP_FromInteger(0);
+        return mBrainSubState;
+    }
+}
+
+void Slig::Init(const SligInit::Result& init)
+{
+    field_15E_spotted_possessed_slig = 0;
+    field_120_timer = mSligTlv.mPauseTime + sGnFrame;
+
+    switch (mSligTlv.mStartState)
+    {
+        case relive::Path_Slig::StartState::Patrol:
+            SetBrain(&Slig::Brain_32_Inactive);
+            break;
+
+        case relive::Path_Slig::StartState::Sleeping:
+            if (!init.mAsleep)
+            {
+                SetBrain(&Slig::Brain_32_Inactive);
+            }
+            else
+            {
+                SetBrain(&Slig::Brain_34_Sleeping);
+                mCurrentMotion = eSligMotions::Motion_32_Sleeping;
+                VUpdateAnimData();
+            }
+            break;
+
+        case relive::Path_Slig::StartState::Chase:
+            SetBrain(&Slig::Brain_18_StartChasing);
+            field_120_timer = sGnFrame + mSligTlv.mTimeToWaitBeforeChase;
+            break;
+
+        case relive::Path_Slig::StartState::ChaseAndDisappear:
+            SetBrain(&Slig::Brain_35_ChaseAndDisappear);
+            field_120_timer = sGnFrame + mSligTlv.mPauseTime;
+            break;;
+
+        case relive::Path_Slig::StartState::ListeningToGlukkon:
+            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+                if (!pObj)
+                {
+                    break;
+                }
+
+                if (pObj->Type() == ReliveTypes::eGlukkon)
+                {
+                    auto pGlukkon = static_cast<BaseAliveGameObject*>(pObj);
+                    if (mMap.Is_Point_In_Current_Camera(
+                            pGlukkon->mCurrentLevel,
+                            pGlukkon->mCurrentPath,
+                            pGlukkon->mXPos,
+                            pGlukkon->mYPos,
+                            0))
+                    {
+                        field_208_glukkon_obj_id = pGlukkon->mBaseGameObjectId;
+                        sSligsUnderControlCount_BAF7E8++;
+                        mFollowGlukkon = true;
+                        SetBrain(&Slig::Brain_4_ListeningToGlukkon);
+                        mBrainSubState = Brain_ListeningToGlukkon_States::IdleListening_1;
+                        break;
+                    }
+                }
+            }
+
+            if (field_208_glukkon_obj_id == Guid{})
+            {
+                SetBrain(&Slig::Brain_32_Inactive);
+            }
+            break;
+
+        default:
+            SetBrain(&Slig::Brain_33_Paused);
+            break;
+    }
+
+    if (init.mFacingLeft)
+    {
+        GetAnimation().SetFlipX(true);
+    }
+
+    field_290_points_count = 0;
+
+    field_268_points[field_290_points_count].x = FP_GetExponent(mXPos);
+    field_268_points[field_290_points_count].y = FP_GetExponent(mYPos);
+    field_290_points_count++;
+
+    for (s16 yCam = -3; yCam < 4; yCam++)
+    {
+        for (s16 xCam = -3; xCam < 4; xCam++)
+        {
+            TlvIterator pTlvIter = mMap.Get_First_TLV_For_Offsetted_Camera(xCam, yCam);
+            while (pTlvIter.GetTlv())
+            {
+                bool addPoint = false;
+                if (pTlvIter.GetTlv()->mTlvType == ReliveTypes::eSligBoundLeft)
+                {
+                    if (pTlvIter.GetTlv<relive::Path_SligBoundLeft>()->mSligBoundId == mSligTlv.mSligBoundId)
+                    {
+                        field_138_zone_rect.x = pTlvIter.GetTlv()->mTopLeftX;
+                        addPoint = true;
+                    }
+                }
+                else if (pTlvIter.GetTlv()->mTlvType == ReliveTypes::eSligBoundRight)
+                {
+                    if (pTlvIter.GetTlv<relive::Path_SligBoundRight>()->mSligBoundId == mSligTlv.mSligBoundId)
+                    {
+                        field_138_zone_rect.w = pTlvIter.GetTlv()->mTopLeftX;
+                        addPoint = true;
+                    }
+                }
+                else if (pTlvIter.GetTlv()->mTlvType == ReliveTypes::eSligPersist)
+                {
+                    if (pTlvIter.GetTlv<relive::Path_SligPersist>()->mSligBoundId == mSligTlv.mSligBoundId)
+                    {
+                        addPoint = true;
+                    }
+                }
+
+                if (addPoint)
+                {
+                    if (field_290_points_count < ALIVE_COUNTOF(field_268_points))
+                    {
+                        field_268_points[field_290_points_count].x = pTlvIter.GetTlv()->mTopLeftX;
+                        field_268_points[field_290_points_count].y = pTlvIter.GetTlv()->mTopLeftY;
+                        field_290_points_count++;
+                    }
+                }
+
+                pTlvIter = pTlvIter.Next_TLV();
+            }
+        }
+    }
+}
+
+Slig::~Slig()
+{
+    if (sControlledCharacter == this)
+    {
+        sControlledCharacter = gAbe;
+
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+
+        if (!mMap.IsMenuLevel(mMap.mNextLevel))
+        {
+            mMap.SetActiveCam(
+                mAbeLevel,
+                mAbePath,
+                mAbeCamera,
+                CameraSwapEffects::eInstantChange_0,{},
+                0);
+        }
+    }
+
+    relive::Path_TLV* pTlv = mMap.TLV_From_Offset_Lvl_Cam(field_118_tlvInfo).GetTlv();
+    if (pTlv)
+    {
+        if (pTlv->mTlvType != ReliveTypes::eSligGetPants && pTlv->mTlvType != ReliveTypes::eSligSpawner)
+        {
+            if (mHealth <= FP_FromInteger(0))
+            {
+                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
+                pTlv->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
+            }
+            else
+            {
+                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
+                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
+            }
+        }
+    }
+}
+
+const FP dword_5473E8[8] = {
+    FP_FromInteger(4),
+    FP_FromInteger(4),
+    FP_FromInteger(0),
+    FP_FromInteger(-4),
+    FP_FromInteger(-4),
+    FP_FromInteger(-4),
+    FP_FromInteger(0),
+    FP_FromInteger(4)};
+
+// TODO: Size 8 ??
+const FP dword_547408[22] = {
+    FP_FromInteger(0),
+    FP_FromInteger(-4),
+    FP_FromInteger(-4),
+    FP_FromInteger(-4),
+    FP_FromInteger(0),
+    FP_FromInteger(4),
+    FP_FromInteger(4),
+    FP_FromInteger(4),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0),
+    FP_FromInteger(0)};
+
+void Slig::HandleDDCheat()
+{
+    BaseAliveGameObjectCollisionLine = nullptr;
+
+    if (Input().IsAnyHeld(
+        InputCommands::eUp |
+        InputCommands::eDown |
+        InputCommands::eLeft |
+        InputCommands::eRight
+    ))
+    {
+        mVelX = dword_5473E8[Input().mPads[sCurrentControllerIndex].mDir >> 5];
+        mVelY = dword_547408[Input().mPads[sCurrentControllerIndex].mDir >> 5];
+
+        if (Input().IsAnyHeld(InputCommands::eRun))
+        {
+            mVelX += dword_5473E8[Input().mPads[sCurrentControllerIndex].mDir >> 5];
+            mVelX += dword_5473E8[Input().mPads[sCurrentControllerIndex].mDir >> 5];
+            mVelY += dword_547408[Input().mPads[sCurrentControllerIndex].mDir >> 5];
+        }
+
+        mXPos += mVelX;
+        mYPos += mVelY;
+
+        // Keep in the map bounds
+        PSX_Point mapBounds = {};
+        mMap.Get_map_size(&mapBounds);
+
+        if (mXPos < FP_FromInteger(0))
+        {
+            mXPos = FP_FromInteger(0);
+        }
+
+        if (mXPos >= FP_FromInteger(mapBounds.x))
+        {
+            mXPos = FP_FromInteger(mapBounds.x) - FP_FromInteger(1);
+        }
+
+        if (mYPos < FP_FromInteger(0))
+        {
+            mYPos = FP_FromInteger(0);
+        }
+
+        if (mYPos >= FP_FromInteger(mapBounds.y))
+        {
+            mYPos = FP_FromInteger(mapBounds.y) - FP_FromInteger(1);
+        }
+    }
+    else
+    {
+        mVelX = FP_FromInteger(0);
+        mVelY = FP_FromInteger(0);
+    }
+
+    SetActiveCameraDelayedFromDir();
+
+    BaseAliveGameObjectLastLineYPos = mYPos;
+}
+
+void Slig::VPostRestore()
+{
+    if (BaseAliveGameObjectCollisionLineType != -1)
+    {
+        // Where it was saved is kept: the line is only looked for
+        FP restoreHitX = {};
+        FP restoreHitY = {};
+        gCollisions->Raycast(
+            mXPos,
+            mYPos - FP_FromInteger(20),
+            mXPos,
+            mYPos + FP_FromInteger(20),
+            &BaseAliveGameObjectCollisionLine,
+            &restoreHitX,
+            &restoreHitY,
+            CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
+
+        if (BaseAliveGameObjectCollisionLine)
+        {
+            if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
+            {
+                const PSX_RECT bRect = VGetBoundingRect();
+                CheckPlatformCollision(
+                    {bRect.x, static_cast<s16>(bRect.y + 5)},
+                    {bRect.w, static_cast<s16>(bRect.h + 5)},
+                    PlatformBase::Platforms());
+            }
+        }
+    }
+    BaseGameObject::ResolveLink(field_208_glukkon_obj_id, this, "field_208_glukkon_obj_id");
+    if (BrainIs(&Slig::Brain_4_ListeningToGlukkon))
+    {
+        sSligsUnderControlCount_BAF7E8++;
+    }
+
+
+    // Only holds the line type between a save and its restore (it is 0 in a running game)
+    BaseAliveGameObjectCollisionLineType = 0;
+}
+
+void Slig::VUpdate()
+{
+    if (!Input_IsChanting())
+    {
+        mPreventDepossession &= ~1u;
+    }
+
+    if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+    {
+        MusicController::static_PlayMusic(MusicController::MusicTypes::ePossessed_9, this, 0, 0);
+    }
+
+    if (gDDCheat_FlyingEnabled && sControlledCharacter == this)
+    {
+        HandleDDCheat();
+    }
+    else
+    {
+        const auto oldMotion = mCurrentMotion;
+        mBrainSubState = (this->*mBrainState)();
+
+        if (mbGotShot)
+        {
+            VShot();
+        }
+
+        if (gDDCheat_ShowAI_Info)
+        {
+            DDCheat::DebugStr("Slig %d %d %d %d\n", mBrainSubState, field_120_timer, static_cast<s32>(mCurrentMotion), static_cast<s32>(mNextMotion));
+        }
+
+        const FP oldXPos = mXPos;
+        const FP oldYPos = mYPos;
+
+        InvokeMemberFunction(this, sSligMotionTable, mCurrentMotion);
+
+        if (oldXPos != mXPos || oldYPos != mYPos)
+        {
+            BaseAliveGameObjectPathTLV = mMap.TLV_Get_At(
+                TlvIterator::Invalid(),
+                mXPos,
+                mYPos,
+                mXPos,
+                mYPos);
+            VOnTlvCollision(BaseAliveGameObjectPathTLV);
+        }
+
+        if (oldMotion != mCurrentMotion || mbMotionChanged)
+        {
+            mbMotionChanged = false;
+            VUpdateAnimData();
+        }
+        else if (mReturnToPreviousMotion)
+        {
+            mCurrentMotion = mPreviousMotion;
+            VUpdateAnimData();
+            GetAnimation().SetFrame(mBaseAliveGameObjectLastAnimFrame);
+            mReturnToPreviousMotion = false;
+        }
+    }
+}
+
+void Slig::VScreenChanged()
+{
+    if (mMap.LevelChanged() || (mMap.PathChanged() && this != sControlledCharacter))
+    {
+        SetDead(true);
+    }
+}
+
+void Slig::VPossessed()
+{
+    SetPossessed(true);
+    mPreventDepossession |= 1u;
+    if (mNextMotion != eSligMotions::Motion_35_KnockbackToStand && mNextMotion != eSligMotions::Motion_34_Knockback)
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+    }
+    SetBrain(&Slig::Brain_2_Possessed);
+    mBrainSubState = Brain_2_Possessed::eBrain2_StartPossession_0;
+
+    mAbeLevel = mMap.mCurrentLevel;
+    mAbePath = mMap.mCurrentPath;
+    mAbeCamera = mMap.mCurrentCamera;
+
+    MusicController::static_PlayMusic(MusicController::MusicTypes::ePossessed_9, this, 1, 0);
+}
+
+void Slig::VUnPosses()
+{
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    field_120_timer = MakeTimer(180);
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+}
+
+void Slig::VOnTlvCollision(TlvIterator tlvIterator)
+{
+    while (tlvIterator.GetTlv())
+    {
+        if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eDeathDrop)
+        {
+            if (mHealth > FP_FromInteger(0))
+            {
+                mHealth = FP_FromInteger(0);
+                mBrainSubState = 0;
+                SetBrain(&Slig::Brain_3_DeathDropDeath);
+                mVelY = FP_FromInteger(0);
+                mVelX = FP_FromInteger(0);
+                mCurrentMotion = eSligMotions::Motion_7_Falling;
+                mbMotionChanged = true;
+                EventBroadcast(Event::kEventMudokonComfort, this);
+                break;
+            }
+        }
+        tlvIterator = mMap.TLV_Get_At(tlvIterator, mXPos, mYPos, mXPos, mYPos);
+    }
+}
+
+void Slig::VShot()
+{
+    if (field_136_shot_motion != eSligMotions::eNone_m1)
+    {
+        mCurrentMotion = field_136_shot_motion;
+    }
+
+    mbGotShot = false;
+    mNextMotion = eSligMotions::eNone_m1;
+    field_136_shot_motion = eSligMotions::eNone_m1;
+    SetBrain(&Slig::Brain_0_Death);
+    field_120_timer = MakeTimer(60);
+}
+
+void Slig::VUpdateAnimData()
+{
+    // note: OG was falling back to eSligMotions::Motion_0_StandIdle if 
+    // ResForMotion_4B1E90 didnt return a resource (which can happen depending on disabled resources value)
+    GetAnimation().Set_Animation_Data(GetAnimRes(MotionToAnimId(mCurrentMotion)));
+}
+
+bool Slig::vUnderGlukkonCommand_4B1760()
+{
+    return BrainIs(&Slig::Brain_4_ListeningToGlukkon);
+}
+
+void Slig::WakeUp()
+{
+    mNextMotion = eSligMotions::Motion_33_SleepingToStand;
+    SetBrain(&Slig::Brain_31_WakingUp);
+
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+    relive::Path_TLV* pTlv = mMap.VTLV_Get_At_Of_Type(
+        mSligTlv.mTopLeftX,
+        mSligTlv.mTopLeftY,
+        mSligTlv.mTopLeftX,
+        mSligTlv.mTopLeftY,
+        ReliveTypes::eSlig).GetTlv();
+    if (pTlv)
+    {
+        pTlv->mTlvSpecificMeaning = 1; // TODO: Keep track of these, 1 must keep slig awake ??
+    }
+}
+
+void Slig::ShouldStillBeAlive()
+{
+    if (!field_15C_force_alive_state)
+    {
+        // Check not falling and not in the current screen
+        if (mCurrentMotion != eSligMotions::Motion_7_Falling
+            && mCurrentMotion != eSligMotions::Motion_38_OutToFall
+            && !mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0))
+        {
+            if (field_290_points_count <= 0)
+            {
+                // No patrol points, die
+                SetDead(true);
+            }
+            else
+            {
+                bool anyPointInCamera = false;
+                for (s32 i = 0; i < field_290_points_count; i++)
+                {
+                    if (mMap.Is_Point_In_Current_Camera(
+                            mCurrentLevel,
+                            mCurrentPath,
+                            FP_FromInteger(field_268_points[i].x),
+                            FP_FromInteger(field_268_points[i].y),
+                            0))
+
+                    {
+                        anyPointInCamera = true;
+                        break;
+                    }
+                }
+
+                if (!anyPointInCamera)
+                {
+                    // No patrol points in current camera
+                    SetDead(true);
+                }
+            }
+        }
+    }
+}
+
+void Slig::ToTurn()
+{
+    mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    SetBrain(&Slig::Brain_19_Turning);
+}
+
+void Slig::RespondWithWhat()
+{
+    field_120_timer = MakeTimer(20);
+    if (VIsFacingMe(sControlledCharacter))
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    }
+    SetBrain(&Slig::Brain_25_DiscussionWhat);
+}
+
+void Slig::ToShoot()
+{
+    mNextMotion = eSligMotions::Motion_6_Shoot;
+    SetBrain(&Slig::Brain_29_Shooting);
+    field_158_num_times_to_shoot = 0;
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
+}
+
+void Slig::ToZShoot()
+{
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    field_120_timer = sGnFrame + mSligTlv.mZShootDelay;
+    SetBrain(&Slig::Brain_30_ZSpottedEnemy);
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
+}
+
+void Slig::PauseALittle()
+{
+    const bool facingLeft = GetAnimation().GetFlipX();
+    const s32 least = facingLeft ? mSligTlv.mPauseLeftMin : mSligTlv.mPauseRightMin;
+    const s32 most = facingLeft ? mSligTlv.mPauseLeftMax : mSligTlv.mPauseRightMax;
+    // (the game's draw is only taken where there is a range to draw from)
+    const s32 draw = SligWalk::PauseHasARange(least, most) ? Math_NextRandom() : 0;
+    field_120_timer = SligWalk::FramesOfPause(least, most, draw) + sGnFrame;
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    SetBrain(&Slig::Brain_15_Idle);
+}
+
+void Slig::ToStand()
+{
+    mFallingVelxScaleFactor = FP_FromInteger(0);
+    mVelX = FP_FromInteger(0);
+    mVelY = FP_FromInteger(0);
+    mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+    mInput = 0;
+    field_12C_timer = Math_RandomRange(0, 60) + MakeTimer(120);
+    MapFollowMe(true);
+}
+
+void Slig::BlowToGibs()
+{
+    relive_new Gibs(
+        GibType::eSlig,
+        mXPos,
+        mYPos,
+        mVelX,
+        mVelY,
+        GetSpriteScale(),
+        0, mResMan, mMap);
+
+    relive_new Blood(
+        mXPos,
+        mYPos - (FP_FromInteger(30) * GetSpriteScale()),
+        FP_FromInteger(0),
+        FP_FromInteger(0),
+        GetSpriteScale(),
+        20, mResMan, mMap);
+
+    New_Smoke_Particles(
+        mXPos,
+        mYPos - (FP_FromInteger(30) * GetSpriteScale()),
+        GetSpriteScale(),
+        3,
+        RGB16{128, 128, 128}, mResMan, mMap);
+
+    if (GetSpriteScale() == FP_FromDouble(0.5))
+    {
+        SfxPlayMono(relive::SoundEffects::KillEffect, 80);
+        SfxPlayMono(relive::SoundEffects::FallingItemHit, 60);
+    }
+    else
+    {
+        SfxPlayMono(relive::SoundEffects::KillEffect, 127);
+        SfxPlayMono(relive::SoundEffects::FallingItemHit, 90);
+    }
+
+    GetAnimation().SetRender(false);
+
+    mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+    mVelY = FP_FromInteger(0);
+    mVelX = FP_FromInteger(0);
+    mHealth = FP_FromInteger(0);
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eNone_0, this, 0, 0);
+    field_120_timer = MakeTimer(60);
+    SetUpdateDelay(40);
+    SetBrain(&Slig::Brain_0_Death);
+    EventBroadcast(Event::kEventMudokonComfort, this);
+}
+
+s16 Slig::MainMovement()
+{
+    if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+    {
+        return HandlePlayerControlled();
+    }
+
+    if (mNextMotion == eSligMotions::Motion_5_TurnAroundStanding)
+    {
+        mCurrentMotion = eSligMotions::Motion_5_TurnAroundStanding;
+        mNextMotion = eSligMotions::eNone_m1;
+        return 1;
+    }
+
+    if (mNextMotion != eSligMotions::Motion_2_Walking)
+    {
+        if (mNextMotion == eSligMotions::Motion_4_Running)
+        {
+            if (GetAnimation().GetFlipX())
+            {
+                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            }
+            else
+            {
+                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            }
+            mCurrentMotion = eSligMotions::Motion_3_StandToRun;
+            mNextMotion = eSligMotions::eNone_m1;
+            return 1;
+        }
+
+        if (mNextMotion == eSligMotions::Motion_6_Shoot || mNextMotion == eSligMotions::Motion_42_ShootZ)
+        {
+            mCurrentMotion = mNextMotion;
+            mNextMotion = eSligMotions::eNone_m1;
+            field_12C_timer = MakeTimer(60);
+            mFallingVelxScaleFactor = FP_FromInteger(0);
+            mVelX = FP_FromInteger(0);
+            mVelY = FP_FromInteger(0);
+        }
+        else
+        {
+            if (mNextMotion < eSligMotions::Motion_20_SpeakHereBoy || mNextMotion > eSligMotions::Motion_31_Blurgh)
+            {
+                if (mNextMotion == eSligMotions::Motion_12_ReloadGun || mNextMotion == eSligMotions::Motion_45_PullLever || mNextMotion == eSligMotions::Motion_14_SteppingToStand || mNextMotion == eSligMotions::Motion_46_LiftGrip || mNextMotion == eSligMotions::Motion_51_Beat)
+                {
+                    mCurrentMotion = mNextMotion;
+                    mNextMotion = eSligMotions::eNone_m1;
+                    return 1;
+                }
+                else
+                {
+                    ToStand();
+                    return 0;
+                }
+            }
+
+            mCurrentMotion = GetNextMotionIncGameSpeak(0);
+            if (mCurrentMotion == eSligMotions::eNone_m1)
+            {
+                ToStand();
+                return 0;
+            }
+
+            if (!BrainIs(&Slig::Brain_4_ListeningToGlukkon))
+            {
+                EventBroadcast(Event::kEventSpeaking, this);
+                return 1;
+            }
+        }
+        return 1;
+    }
+
+    if (GetAnimation().GetFlipX())
+    {
+        if (WallHit(GetSpriteScale() * FP_FromInteger(45), -ScaleToGridSize(GetSpriteScale())))
+        {
+            return 0;
+        }
+        mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+    else
+    {
+        if (WallHit(GetSpriteScale() * FP_FromInteger(45), ScaleToGridSize(GetSpriteScale())))
+        {
+            return 0;
+        }
+        mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+
+    mCurrentMotion = eSligMotions::Motion_1_StandToWalk;
+    mNextMotion = eSligMotions::eNone_m1;
+
+    return 1;
+}
+
+s16 Slig::LeftRigtMovement(MovementDirection direction)
+{
+    FP offX1 = {};
+    FP offX2 = {};
+    FP StandToRunVelX = {};
+    FP StandingToStepVelX = {};
+    FP SteppingToStandVelX = {};
+
+    switch (direction)
+    {
+        case MovementDirection::eLeft:
+            StandToRunVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            StandingToStepVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+            SteppingToStandVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+            offX1 = -(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2));
+            offX2 = -(ScaleToGridSize(GetSpriteScale()));
+            break;
+
+        case MovementDirection::eRight:
+            StandToRunVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            StandingToStepVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+            SteppingToStandVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(6));
+            offX1 = (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2));
+            offX2 = (ScaleToGridSize(GetSpriteScale()));
+            break;
+
+        default:
+            break;
+    }
+
+    if ((direction == MovementDirection::eLeft && !GetAnimation().GetFlipX()) || (direction == MovementDirection::eRight && GetAnimation().GetFlipX()))
+    {
+        mCurrentMotion = eSligMotions::Motion_5_TurnAroundStanding;
+        return 1;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eRun))
+    {
+        mVelX = StandToRunVelX;
+        mCurrentMotion = eSligMotions::Motion_3_StandToRun;
+        return 1;
+    }
+
+    if (!WallHit(GetSpriteScale() * FP_FromInteger(45), offX1))
+    {
+        mVelX = StandingToStepVelX;
+        mCurrentMotion = eSligMotions::Motion_15_StandingToStep;
+        return 1;
+    }
+
+    if (WallHit(GetSpriteScale() * FP_FromInteger(45), offX2))
+    {
+        return 0;
+    }
+
+    mVelX = SteppingToStandVelX;
+    mCurrentMotion = eSligMotions::Motion_14_SteppingToStand;
+    return 1;
+}
+
+void Slig::PullLever()
+{
+    FP switchXPos = {};
+    FP switchYPos = {};
+    if (GetAnimation().GetFlipX())
+    {
+        switchXPos = mYPos - FP_FromInteger(5);
+        switchYPos = mXPos - ScaleToGridSize(GetSpriteScale());
+    }
+    else
+    {
+        switchXPos = mYPos - FP_FromInteger(5);
+        switchYPos = ScaleToGridSize(GetSpriteScale()) + mXPos;
+    }
+
+    auto pSwitch = static_cast<Lever*>(FindObjectOfType(ReliveTypes::eLever, switchYPos, switchXPos));
+    if (pSwitch && !GetTeleporting())
+    {
+        pSwitch->VPull(mXPos < pSwitch->mXPos);
+        mCurrentMotion = eSligMotions::Motion_45_PullLever;
+        return;
+    }
+
+    Slig_GameSpeak_SFX(SligSpeak::eWhat_9, 0, field_11E_pitch_min, this, mMap);
+    mCurrentMotion = eSligMotions::Motion_29_SpeakWhat;
+}
+
+s16 Slig::ToShootZ()
+{
+    if (Input().IsAnyHeld(InputCommands::eThrowItem) && GetSpriteScale() == FP_FromDouble(0.5) && !GetTeleporting())
+    {
+        mCurrentMotion = eSligMotions::Motion_42_ShootZ;
+        mNextMotion = eSligMotions::eNone_m1;
+        field_12C_timer = MakeTimer(60);
+        return 1;
+    }
+    return 0;
+}
+
+void Slig::ShootOrShootZ()
+{
+    if (!Input().IsAnyHeld(InputCommands::eDown) || GetSpriteScale() != FP_FromDouble(0.5) || GetTeleporting())
+    {
+        mCurrentMotion = eSligMotions::Motion_6_Shoot;
+    }
+    else
+    {
+        mCurrentMotion = eSligMotions::Motion_42_ShootZ;
+    }
+
+    mNextMotion = eSligMotions::eNone_m1;
+    field_12C_timer = MakeTimer(60);
+}
+
+s16 Slig::GrabNearbyLift()
+{
+    auto pLiftPoint = static_cast<LiftPoint*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+    if (pLiftPoint && pLiftPoint->Type() == ReliveTypes::eLiftPoint)
+    {
+        const FP halfGrid = ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2);
+        const FP midSwitchX = FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2);
+        const FP distToSwitchMid = (mXPos - midSwitchX) >= FP_FromInteger(0) ? mXPos - midSwitchX : midSwitchX - mXPos;
+        if (distToSwitchMid < halfGrid)
+        {
+            mCurrentMotion = eSligMotions::Motion_46_LiftGrip;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+s16 Slig::HandlePlayerControlled()
+{
+    if (Input().IsAnyHeld(InputCommands::eRight))
+    {
+        return LeftRigtMovement(MovementDirection::eRight);
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eLeft))
+    {
+        return LeftRigtMovement(MovementDirection::eLeft);
+    }
+
+    if (Input().IsAnyPressed(InputCommands::eDoAction))
+    {
+        PullLever();
+        return 1;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eThrowItem))
+    {
+        ShootOrShootZ();
+        return 1;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eFartOrRoll))
+    {
+        mCurrentMotion = eSligMotions::Motion_51_Beat;
+        field_12C_timer = MakeTimer(60);
+        return 1;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eDown))
+    {
+        const auto ShouldGrabLift = GrabNearbyLift();
+        if (ShouldGrabLift)
+        {
+            return ShouldGrabLift;
+        }
+
+        const auto ShouldShootZ = ToShootZ();
+        if (ShouldShootZ)
+        {
+            return ShouldShootZ;
+        }
+    }
+    else if (Input().IsAnyHeld(InputCommands::eUp))
+    {
+        const auto GrabLift = GrabNearbyLift();
+        if (GrabLift)
+        {
+            return GrabLift;
+        }
+
+        if (Input().IsAnyPressed(InputCommands::eUp))
+        {
+            Slig_GameSpeak_SFX(SligSpeak::eWhat_9, 0, field_11E_pitch_min, this, mMap);
+            mCurrentMotion = eSligMotions::Motion_29_SpeakWhat;
+            return 1;
+        }
+    }
+    else if (Input().IsAnyPressed(InputCommands::eFartOrRoll | InputCommands::eHop))
+    {
+        Slig_GameSpeak_SFX(SligSpeak::eBlurgh_11, 0, field_11E_pitch_min, this, mMap);
+        mCurrentMotion = eSligMotions::Motion_31_Blurgh;
+        return 1;
+    }
+    ToStand();
+    return 0;
+}
+
+eSligMotions Slig::GetNextMotionIncGameSpeak(s32 input)
+{
+    if (sControlledCharacter == this && mHealth > FP_FromInteger(0))
+    {
+        if (Input_IsChanting())
+        {
+            if (mPreventDepossession & 1)
+            {
+                return eSligMotions::eNone_m1;
+            }
+            field_12C_timer = MakeTimer(30);
+            SfxPlayMono(relive::SoundEffects::PossessEffect, 0);
+            return eSligMotions::Motion_36_Depossessing;
+        }
+
+        if (InputCommands::eGameSpeak2 & input)
+        {
+            mNextMotion = eSligMotions::Motion_20_SpeakHereBoy;
+        }
+        else if (input & InputCommands::eGameSpeak1)
+        {
+            mNextMotion = eSligMotions::Motion_21_SpeakHi;
+        }
+        else if (input & InputCommands::eGameSpeak3)
+        {
+            if (Input().IsDemoPlaying() != 0)
+            {
+                mNextMotion = eSligMotions::Motion_23_SpeakGetHim;
+            }
+            else
+            {
+                mNextMotion = eSligMotions::Motion_22_SpeakFreeze;
+            }
+        }
+        else if (input & InputCommands::eGameSpeak4)
+        {
+            if (Input().IsDemoPlaying() != 0)
+            {
+                mNextMotion = eSligMotions::Motion_22_SpeakFreeze;
+            }
+            else
+            {
+                mNextMotion = eSligMotions::Motion_23_SpeakGetHim;
+            }
+        }
+        else if (input & InputCommands::eGameSpeak8)
+        {
+            mNextMotion = eSligMotions::Motion_24_SpeakLaugh;
+        }
+        else if (input & InputCommands::eGameSpeak6)
+        {
+            mNextMotion = eSligMotions::Motion_25_SpeakBullshit1;
+        }
+        else if (input & InputCommands::eGameSpeak7)
+        {
+            mNextMotion = eSligMotions::Motion_26_SpeakLookOut;
+        }
+        else if (input & InputCommands::eGameSpeak5)
+        {
+            mNextMotion = eSligMotions::Motion_27_SpeakBullshit2;
+        }
+        else
+        {
+            return eSligMotions::eNone_m1;
+        }
+
+        GameSpeakEvents event = GameSpeakEvents::eNone;
+        switch (mNextMotion)
+        {
+            case eSligMotions::Motion_20_SpeakHereBoy:
+                event = GameSpeakEvents::eSlig_HereBoy;
+                break;
+            case eSligMotions::Motion_21_SpeakHi:
+                event = GameSpeakEvents::eSlig_Hi;
+                break;
+            case eSligMotions::Motion_22_SpeakFreeze:
+                event = GameSpeakEvents::eSlig_Freeze;
+                break;
+            case eSligMotions::Motion_23_SpeakGetHim:
+                event = GameSpeakEvents::eSlig_GetEm;
+                break;
+            case eSligMotions::Motion_24_SpeakLaugh:
+                event = GameSpeakEvents::eSlig_Laugh;
+                break;
+            case eSligMotions::Motion_25_SpeakBullshit1:
+                event = GameSpeakEvents::eSlig_BS;
+                break;
+            case eSligMotions::Motion_26_SpeakLookOut:
+                event = GameSpeakEvents::eSlig_LookOut;
+                break;
+            case eSligMotions::Motion_27_SpeakBullshit2:
+                event = GameSpeakEvents::eSlig_BS2;
+                break;
+        }
+
+        gEventSystem->PushEvent(event);
+    }
+
+    // TODO: don't use >= and <= for the motion checks
+    if (mNextMotion >= eSligMotions::Motion_20_SpeakHereBoy && mNextMotion <= eSligMotions::Motion_31_Blurgh)
+    {
+        SligSpeak speak = SligSpeak::eNone;
+        switch (mNextMotion)
+        {
+            case eSligMotions::Motion_20_SpeakHereBoy:
+                speak = SligSpeak::eHereBoy_1;
+                break;
+            case eSligMotions::Motion_21_SpeakHi:
+                speak = SligSpeak::eHi_0;
+                break;
+            case eSligMotions::Motion_22_SpeakFreeze:
+                speak = SligSpeak::eFreeze_8;
+                break;
+            case eSligMotions::Motion_23_SpeakGetHim:
+                speak = SligSpeak::eGetHim_2;
+                break;
+            case eSligMotions::Motion_24_SpeakLaugh:
+                speak = SligSpeak::eLaugh_3;
+                break;
+            case eSligMotions::Motion_25_SpeakBullshit1:
+                speak = SligSpeak::eBullshit_5;
+                break;
+            case eSligMotions::Motion_26_SpeakLookOut:
+                speak = SligSpeak::eLookOut_6;
+                break;
+            case eSligMotions::Motion_27_SpeakBullshit2:
+                speak = SligSpeak::eBullshit2_7;
+                break;
+            case eSligMotions::Motion_28_SpeakPanic:
+                speak = SligSpeak::eHelp_10;
+                break;
+            case eSligMotions::Motion_29_SpeakWhat:
+                speak = SligSpeak::eWhat_9;
+                break;
+            case eSligMotions::Motion_30_SpeakAIFreeze:
+                speak = SligSpeak::eFreeze_8;
+                break;
+            case eSligMotions::Motion_31_Blurgh:
+                speak = SligSpeak::eBlurgh_11;
+                break;
+        }
+
+        Slig_GameSpeak_SFX(speak, 0, field_11E_pitch_min, this, mMap);
+        mCurrentMotion = mNextMotion;
+        mNextMotion = eSligMotions::eNone_m1;
+        return mCurrentMotion;
+    }
+
+    return eSligMotions::eNone_m1;
+}
+
+void Slig::WaitOrWalk()
+{
+    mNextMotion = eSligMotions::Motion_2_Walking;
+    SetBrain(&Slig::Brain_21_Walking);
+
+    // Right rect bound
+    if (!IsFacingEffectiveLeft(this) && SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), false, field_138_zone_rect.x, field_138_zone_rect.w))
+    {
+        PauseALittle();
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+        return;
+    }
+
+    // Left rect bound
+    if (IsFacingEffectiveLeft(this) && SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), true, field_138_zone_rect.x, field_138_zone_rect.w))
+    {
+        PauseALittle();
+        MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+        return;
+    }
+
+    Brain_21_Walking();
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eTension_4, this, 0, 0);
+}
+
+void Slig::ToAbeDead()
+{
+    mNextMotion = eSligMotions::Motion_24_SpeakLaugh;
+    SetBrain(&Slig::Brain_10_EnemyDead);
+    field_120_timer = MakeTimer(45);
+}
+
+void Slig::ToUnderGlukkonCommand()
+{
+    SetBrain(&Slig::Brain_4_ListeningToGlukkon);
+    mBrainSubState = Brain_ListeningToGlukkon_States::GettingAttention_0;
+}
+
+void Slig::ToKilledAbe()
+{
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    SetBrain(&Slig::Brain_11_KilledEnemy);
+    field_120_timer = MakeTimer(15);
+}
+
+bool Slig::IsWallBetween(BaseAliveGameObject* pLeft, BaseAliveGameObject* pRight)
+{
+    const PSX_RECT thisBRect =  VGetBoundingRect();
+    const PSX_RECT rightBRect = pRight->VGetBoundingRect();
+
+    PathLine* pLine = nullptr;
+    FP hitX = {};
+    FP hitY = {};
+    return gCollisions->Raycast(
+               pLeft->mXPos,
+               FP_FromInteger(thisBRect.h - 25),
+               pRight->mXPos,
+               FP_FromInteger(rightBRect.h - 25),
+               &pLine, &hitX, &hitY, pLeft->GetScale() == Scale::Fg ? kFgWalls : kBgWalls)
+        == 1;
+}
+
+GameSpeakEvents Slig::LastGlukkonSpeak()
+{
+    if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 1))
+    {
+        return GameSpeakEvents::eNone;
+    }
+
+    return mListener.Get(*gEventSystem);
+}
+
+s16 Slig::ListenToGlukkonCommands()
+{
+    const GameSpeakEvents glukkonSpeak = LastGlukkonSpeak();
+    if (sControlledCharacter->GetSpriteScale() != GetSpriteScale())
+    {
+        return 0;
+    }
+
+    if (glukkonSpeak == GameSpeakEvents::eGlukkon_Hey)
+    {
+        if (!HeardGlukkonToListenTo(GameSpeakEvents::eGlukkon_Hey))
+        {
+            return 0;
+        }
+    }
+    else if (glukkonSpeak != GameSpeakEvents::eGlukkon_AllOYa)
+    {
+        return 0;
+    }
+
+    sSligsUnderControlCount_BAF7E8++;
+
+    field_208_glukkon_obj_id = sControlledCharacter->mBaseGameObjectId;
+
+    if (glukkonSpeak == GameSpeakEvents::eGlukkon_AllOYa)
+    {
+        mGlukkonCalledAllOYa = true;
+    }
+
+    return 1;
+}
+
+void Slig::PlatformCollide()
+{
+    PSX_Point xy;
+    xy.x = FP_GetExponent(mXPos - FP_FromInteger(5));
+    xy.y = FP_GetExponent(mYPos - FP_FromInteger(5));
+
+    PSX_Point wh;
+    wh.x = FP_GetExponent(mXPos + FP_FromInteger(5));
+    wh.y = FP_GetExponent(mYPos + FP_FromInteger(5));
+
+    CheckPlatformCollision(xy, wh, PlatformBase::Platforms());
+}
+
+void Slig::ToKnockBack()
+{
+    Environment_SFX(EnvironmentSfx::eKnockback_13, 0, 0x7FFF, this, mMap);
+
+    mXPos -= mVelX;
+
+    if (BaseAliveGameObjectCollisionLine)
+    {
+        if (GetAnimation().GetFlipX())
+        {
+            if (!WallHit((GetSpriteScale() * FP_FromInteger(45)), (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2))))
+            {
+                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            }
+            else
+            {
+                mVelX = FP_FromInteger(0);
+            }
+        }
+        else
+        {
+            if (!WallHit((GetSpriteScale() * FP_FromInteger(45)), (-ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2))))
+            {
+                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+            }
+            else
+            {
+                mVelX = FP_FromInteger(0);
+            }
+        }
+    }
+    else
+    {
+        mVelX = FP_FromInteger(0);
+    }
+
+    if (mNextMotion == eSligMotions::Motion_44_Smash)
+    {
+        mVelX = -mVelX;
+    }
+
+    MapFollowMe(true);
+
+    if (mVelY < FP_FromInteger(0))
+    {
+        mVelY = FP_FromInteger(0);
+    }
+
+    mCurrentMotion = eSligMotions::Motion_34_Knockback;
+    field_12C_timer = MakeTimer(10);
+}
+
+void Slig::TurnOrSayWhat()
+{
+    if (EventGet(Event::kEventSpeaking) && !IsInInvisibleZone(sControlledCharacter) && !sControlledCharacter->GetInvisible())
+    {
+        GameSpeakResponse();
+        RespondWithWhat();
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+        SetBrain(&Slig::Brain_22_GetAlertedTurn);
+    }
+}
+
+void Slig::GameSpeakResponse()
+{
+    const GameSpeakEvents speak = mListener.Get(*gEventSystem);
+    switch (speak)
+    {
+        case GameSpeakEvents::eUnknown_1:
+            if (!(Math_NextRandom() & 4))
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_25_SpeakBullshit1;
+            }
+            else
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_27_SpeakBullshit2;
+            }
+            break;
+
+        case GameSpeakEvents::eAbe_Fart:
+        case GameSpeakEvents::eSlig_Laugh:
+        case GameSpeakEvents::eSlig_GetEm:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_31_Blurgh;
+            return;
+
+        case GameSpeakEvents::eSlig_BS:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_25_SpeakBullshit1;
+            break;
+
+        case GameSpeakEvents::eSlig_LookOut:
+            if (!(Math_NextRandom() & 4))
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_29_SpeakWhat;
+            }
+            else
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_28_SpeakPanic;
+            }
+            return;
+
+        case GameSpeakEvents::eSlig_BS2:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_27_SpeakBullshit2;
+            break;
+
+        case GameSpeakEvents::eAbe_Hello:
+        case GameSpeakEvents::eSlig_Hi:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_21_SpeakHi;
+            break;
+
+        case GameSpeakEvents::eAbe_FollowMe:
+        case GameSpeakEvents::eAbe_Wait:
+            if (Math_NextRandom() & 8)
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_25_SpeakBullshit1;
+            }
+            else
+            {
+                field_294_next_gamespeak_motion = eSligMotions::Motion_27_SpeakBullshit2;
+            }
+            break;
+
+        case GameSpeakEvents::eAbe_Anger:
+        case GameSpeakEvents::eSlig_Freeze:
+        case GameSpeakEvents::eGlukkon_None:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_24_SpeakLaugh;
+            break;
+
+        default:
+            field_294_next_gamespeak_motion = eSligMotions::Motion_29_SpeakWhat;
+            break;
+    }
+}
+
+void Slig::GoAlertedOrSayWhat()
+{
+    if (EventGet(Event::kEventSpeaking)
+        && !IsInInvisibleZone(sControlledCharacter)
+        && !sControlledCharacter->GetInvisible())
+    {
+        GameSpeakResponse();
+        RespondWithWhat();
+    }
+    else
+    {
+        mNextMotion = eSligMotions::Motion_0_StandIdle;
+        field_294_next_gamespeak_motion = eSligMotions::Motion_29_SpeakWhat;
+        SetBrain(&Slig::Brain_23_GetAlerted);
+        field_120_timer = sGnFrame + mSligTlv.mAlertedListenTime;
+    }
+}
+
+s32 Slig::IsFacingEffectiveLeft(Slig* pSlig)
+{
+    s32 flipX = pSlig->GetAnimation().GetFlipX();
+    if (pSlig->mCurrentMotion == eSligMotions::Motion_5_TurnAroundStanding && pSlig->GetAnimation().GetCurrentFrame() > 4)
+    {
+        // Flip the result
+        return flipX == 0;
+    }
+    else
+    {
+        return flipX;
+    }
+}
+
+void Slig::MoveOnLine()
+{
+    auto pPlatform = static_cast<PlatformBase*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+
+    const FP xpos = mXPos;
+    if (BaseAliveGameObjectCollisionLine)
+    {
+        BaseAliveGameObjectCollisionLine = BaseAliveGameObjectCollisionLine->MoveOnLine(
+            &mXPos,
+            &mYPos,
+            mVelX);
+        if (BaseAliveGameObjectCollisionLine)
+        {
+            if (pPlatform)
+            {
+                if (BaseAliveGameObjectCollisionLine->mLineType != eLineTypes::eDynamicCollision_32 && BaseAliveGameObjectCollisionLine->mLineType != eLineTypes::eBackgroundDynamicCollision_36)
+                {
+                    const auto oldMotion = mCurrentMotion;
+                    VOnTrapDoorOpen();
+                    mCurrentMotion = oldMotion;
+                }
+            }
+            else if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
+            {
+                PlatformCollide();
+            }
+        }
+        else
+        {
+            VOnTrapDoorOpen();
+            mXPos = xpos + mVelX;
+            BaseAliveGameObjectLastLineYPos = mYPos;
+            mCurrentMotion = eSligMotions::Motion_39_FallingInitiate;
+            mFallingVelxScaleFactor = FP_FromDouble(0.3);
+
+            if (mVelX > (FP_FromInteger(6) * GetSpriteScale()))
+            {
+                mVelX = (FP_FromInteger(6) * GetSpriteScale());
+            }
+
+            if (mVelX < (-FP_FromInteger(6) * GetSpriteScale()))
+            {
+                mVelX = (-FP_FromInteger(6) * GetSpriteScale());
+            }
+        }
+    }
+    else
+    {
+        VOnTrapDoorOpen();
+        mCurrentMotion = eSligMotions::Motion_38_OutToFall;
+        BaseAliveGameObjectLastLineYPos = mYPos;
+    }
+}
+
+void Slig::PlayerControlStopWalkingIfRequired()
+{
+    // Pressing other direction to facing or not pressing a direction at all?
+    if ((mVelX > FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eLeft)) || (mVelX < FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eRight)) || !Input().IsAnyHeld(InputCommands::eLeft | InputCommands::eRight))
+    {
+        // Then go to standing
+        mCurrentMotion = eSligMotions::Motion_18_WalkToStand;
+    }
+    mInput = 0;
+}
+
+void Slig::CheckPlatformVanished()
+{
+    BaseGameObject* pLiftPoint = sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId);
+    if (pLiftPoint)
+    {
+        if (pLiftPoint->GetDead())
+        {
+            // Platform is somehow gone, fall.
+            const auto savedMotion = mCurrentMotion;
+            VOnTrapDoorOpen();
+            mCurrentMotion = savedMotion;
+        }
+        SetActiveCameraDelayedFromDir();
+    }
+}
+
+void Slig::VOnTrapDoorOpen()
+{
+    auto pPlatform = static_cast<PlatformBase*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+    if (pPlatform)
+    {
+        pPlatform->VRemove(this);
+        BaseAliveGameObject_PlatformId = Guid{};
+        BaseAliveGameObjectLastLineYPos = mYPos;
+        mCurrentMotion = eSligMotions::Motion_38_OutToFall;
+        mbMotionChanged = true;
+    }
+}
+
+eSligMotions Slig::MoveLift(FP ySpeed)
+{
+    auto pLiftPoint = static_cast<LiftPoint*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
+    if (!pLiftPoint)
+    {
+        return eSligMotions::Motion_48_LiftGripping;
+    }
+
+    pLiftPoint->Move(FP_FromInteger(0), ySpeed);
+    CheckPlatformVanished();
+    mVelY = pLiftPoint->mVelY;
+
+    if (!GetAnimation().GetIsLastFrame() && GetAnimation().GetCurrentFrame() != 5)
+    {
+        return mCurrentMotion;
+    }
+
+    if (ySpeed < FP_FromInteger(0))
+    {
+        if (pLiftPoint->OnTopFloor())
+        {
+            return eSligMotions::Motion_48_LiftGripping;
+        }
+
+        if (sControlledCharacter != this)
+        {
+            return mCurrentMotion;
+        }
+
+        if (Input().IsAnyHeld(InputCommands::eUp))
+        {
+            return eSligMotions::Motion_49_LiftUp;
+        }
+
+        if (Input().IsAnyHeld(InputCommands::eDown))
+        {
+            return eSligMotions::Motion_50_LiftDown;
+        }
+    }
+    else if (ySpeed > FP_FromInteger(0))
+    {
+        if (pLiftPoint->OnBottomFloor())
+        {
+            return eSligMotions::Motion_48_LiftGripping;
+        }
+
+        if (sControlledCharacter != this)
+        {
+            return mCurrentMotion;
+        }
+
+        if (Input().IsAnyHeld(InputCommands::eDown))
+        {
+            return eSligMotions::Motion_50_LiftDown;
+        }
+
+        if (Input().IsAnyHeld(InputCommands::eUp))
+        {
+            return eSligMotions::Motion_49_LiftUp;
+        }
+    }
+
+    // Strange how this isn't "if nothing pressed and on a floor then let go ??"
+    if (Input().mPads[sCurrentControllerIndex].mRawInput && pLiftPoint->OnAnyFloor())
+    {
+        return eSligMotions::Motion_47_LiftUngrip;
+    }
+
+    pLiftPoint->Move(FP_FromInteger(0), FP_FromInteger(0));
+    return eSligMotions::Motion_48_LiftGripping;
+}
+
+void Slig::SlowDown(FP speed)
+{
+    if (FP_GetExponent(mVelX))
+    {
+        MoveOnLine();
+
+        if (mVelX <= FP_FromInteger(0))
+        {
+            if (mVelX < FP_FromInteger(0))
+            {
+                mVelX = (GetSpriteScale() * speed) + mVelX;
+                if (mVelX > FP_FromInteger(0))
+                {
+                    mVelX = FP_FromInteger(0);
+                }
+            }
+        }
+        else
+        {
+            mVelX = mVelX - (GetSpriteScale() * speed);
+            if (mVelX < FP_FromInteger(0))
+            {
+                mVelX = FP_FromInteger(0);
+            }
+        }
+    }
+}
+
+void Slig::ToChase()
+{
+    field_120_timer = sGnFrame + mSligTlv.mTimeToWaitBeforeChase;
+
+    if (!VIsFacingMe(sControlledCharacter))
+    {
+        GetAnimation().ToggleFlipX();
+    }
+
+    mNextMotion = eSligMotions::Motion_0_StandIdle;
+    SetBrain(&Slig::Brain_18_StartChasing);
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
+}
+
+s16 Slig::HandleEnemyStopper(s32 gridBlocks)
+{
+    s32 directedGirdBlocks = gridBlocks;
+    const auto bFacingLeft = IsFacingEffectiveLeft(this);
+    if (bFacingLeft)
+    {
+        directedGirdBlocks = -gridBlocks;
+    }
+
+    const FP width = ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(directedGirdBlocks) + mXPos;
+    auto pTlv = mMap.VTLV_Get_At_Of_Type(
+        FP_GetExponent(mXPos),
+        FP_GetExponent(mYPos),
+        FP_GetExponent(width),
+        FP_GetExponent(mYPos - ScaleToGridSize(GetSpriteScale())),
+        ReliveTypes::eEnemyStopper).GetTlv<relive::Path_EnemyStopper>();
+
+    if (!pTlv)
+    {
+        return 0;
+    }
+
+    if (!SwitchStates_Get(pTlv->mSwitchId))
+    {
+        return 0;
+    }
+
+    if (pTlv->mStopDirection == relive::Path_EnemyStopper::StopDirection::Both)
+    {
+        return 1;
+    }
+
+    if (bFacingLeft && pTlv->mStopDirection == relive::Path_EnemyStopper::StopDirection::Left)
+    {
+        return 1;
+    }
+
+    if (!bFacingLeft && pTlv->mStopDirection == relive::Path_EnemyStopper::StopDirection::Right)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+void Slig::ToPanic()
+{
+    mNextMotion = eSligMotions::Motion_28_SpeakPanic;
+    SetBrain(&Slig::Brain_14_PanicYelling);
+}
+
+void Slig::ToPanicTurn()
+{
+    mNextMotion = eSligMotions::Motion_5_TurnAroundStanding;
+    SetBrain(&Slig::Brain_12_PanicTurning);
+}
+
+static WorldStatic<s16> sSligDelayIdx("AE.Slig.sSligDelayIdx", 0);
+static const s16 sSligDelayTable[6] = {0, 6, 10, 8, 4, 12};
+
+s16 Slig::SligStableDelay()
+{
+    // Similar to the mudokon delay stuff
+
+    if (sSligsUnderControlCount_BAF7E8 <= 1)
+    {
+        return 0;
+    }
+
+    if (sSligDelayIdx >= ALIVE_COUNTOF(sSligDelayTable))
+    {
+        sSligDelayIdx = 0;
+    }
+
+    return sSligDelayTable[sSligDelayIdx++];
+}
+
+void Slig::PlayerControlRunningSlideStopOrTurnFrame12()
+{
+    const FP curVelX = mVelX;
+
+    if (curVelX > FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eLeft))
+    {
+        mVelX = GetSpriteScale() * FP_FromDouble(13.2);
+        mCurrentMotion = eSligMotions::Motion_9_SlidingTurn;
+        mInput = 0;
+        return;
+    }
+
+    if (curVelX < FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eRight))
+    {
+        mVelX = (GetSpriteScale() * -FP_FromDouble(13.2));
+        mCurrentMotion = eSligMotions::Motion_9_SlidingTurn;
+        mInput = 0;
+        return;
+    }
+
+    if (!Input().IsAnyHeld(InputCommands::eLeft | InputCommands::eRight))
+    {
+        if (curVelX >= FP_FromInteger(0))
+        {
+            mVelX = GetSpriteScale() * FP_FromDouble(13.2);
+        }
+        else
+        {
+            mVelX = (GetSpriteScale() * -FP_FromDouble(13.2));
+        }
+        mCurrentMotion = eSligMotions::Motion_8_SlidingToStand;
+        mInput = 0;
+        return;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eRun))
+    {
+        mInput = 0;
+        return;
+    }
+
+    mPreviousMotion = eSligMotions::Motion_2_Walking;
+    mBaseAliveGameObjectLastAnimFrame = 15;
+    mReturnToPreviousMotion = true;
+
+    if (GetAnimation().GetFlipX())
+    {
+        mInput = 0;
+        mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+    else
+    {
+        mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+        mInput = 0;
+    }
+}
+
+void Slig::PlayerControlRunningSlideStopOrTurnFrame4()
+{
+    const FP curVelX = mVelX;
+    if (curVelX > FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eLeft))
+    {
+        mVelX = (GetSpriteScale() * FP_FromDouble(13.2));
+        mCurrentMotion = eSligMotions::Motion_9_SlidingTurn;
+        mInput = 0;
+        return;
+    }
+
+    if (curVelX < FP_FromInteger(0) && Input().IsAnyHeld(InputCommands::eRight))
+    {
+        mVelX = (GetSpriteScale() * -FP_FromDouble(13.2));
+        mCurrentMotion = eSligMotions::Motion_9_SlidingTurn;
+        mInput = 0;
+        return;
+    }
+
+    if (!Input().IsAnyHeld(InputCommands::eLeft | InputCommands::eRight))
+    {
+        if (curVelX >= FP_FromInteger(0))
+        {
+            mVelX = GetSpriteScale() * FP_FromDouble(13.2);
+        }
+        else
+        {
+            mVelX = (GetSpriteScale() * -FP_FromDouble(13.2));
+        }
+        mCurrentMotion = eSligMotions::Motion_8_SlidingToStand;
+        mInput = 0;
+        return;
+    }
+
+    if (Input().IsAnyHeld(InputCommands::eRun))
+    {
+        mInput = 0;
+        return;
+    }
+
+    mPreviousMotion = eSligMotions::Motion_2_Walking;
+    mBaseAliveGameObjectLastAnimFrame = 6;
+    mReturnToPreviousMotion = true;
+
+    if (GetAnimation().GetFlipX())
+    {
+        mInput = 0;
+        mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+    else
+    {
+        mInput = 0;
+        mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
+    }
+}
+
+BaseAliveGameObject* Slig::FindBeatTarget(s32 gridBlocks)
+{
+    const FP kGridSize = ScaleToGridSize(GetSpriteScale());
+    const FP k2Scaled = FP_FromInteger(2) * kGridSize;
+    const FP kGridBlocksScaled = FP_FromInteger(gridBlocks) * kGridSize;
+
+    const FP xAndW = GetAnimation().GetFlipX() ? mXPos - kGridBlocksScaled : mXPos + kGridBlocksScaled;
+
+    PSX_RECT hitRect = MakeMinMaxRect(
+        xAndW,
+        mYPos,
+        xAndW,
+        mYPos - k2Scaled,
+        true);
+
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+
+        if (pObj != this && pObj->Type() == ReliveTypes::eMudokon)
+        {
+            const PSX_RECT bRect = pObj->VGetBoundingRect();
+
+            if (hitRect.w <= bRect.w && hitRect.x >= bRect.x && hitRect.y >= bRect.y && hitRect.h <= bRect.h && pObj->GetScale() == GetScale() && !IsInInvisibleZone(pObj) && !pObj->GetInvisible() && pObj->mHealth > FP_FromInteger(0))
+            {
+                return pObj;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void Slig::TurnOrWalk()
+{
+    if (!GetAnimation().GetFlipX())
+    {
+        if (mXPos > FP_FromInteger(field_138_zone_rect.w) - (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4)))
+        {
+            ToTurn();
+            return;
+        }
+    }
+    else
+    {
+        if (mXPos < FP_FromInteger(field_138_zone_rect.x) + (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4)))
+        {
+            ToTurn();
+            return;
+        }
+    }
+
+    WaitOrWalk();
+}
+
+void Slig::ToPanicRunning()
+{
+    mNextMotion = eSligMotions::Motion_4_Running;
+    SetBrain(&Slig::Brain_13_PanicRunning);
+    Brain_13_PanicRunning();
+    MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
+}
+
+void Slig::RespondToEnemyOrPatrol()
+{
+    if (mSligTlv.mShootOnSightDelay || sControlledCharacter->GetInvisible())
+    {
+        if (sControlledCharacter->Type() != ReliveTypes::eSlig ||
+            mSligTlv.mShootPossessedSligs != false)
+        {
+            SetBrain(&Slig::Brain_7_SpottedEnemy);
+            mNextMotion = eSligMotions::Motion_30_SpeakAIFreeze;
+            field_120_timer = sGnFrame + mSligTlv.mShootOnSightDelay;
+        }
+        else
+        {
+            field_15E_spotted_possessed_slig = 1;
+            TurnOrWalk();
+        }
+    }
+    else if (VIsFacingMe(sControlledCharacter))
+    {
+        if (GetSpriteScale() == sControlledCharacter->GetSpriteScale())
+        {
+            ToShoot();
+        }
+        else
+        {
+            ToZShoot();
+        }
+    }
+    else
+    {
+        ToTurn();
+    }
+}
+
+s16 Slig::IsAbeEnteringDoor(BaseAliveGameObject* pThis)
+{
+    if (pThis->Type() == ReliveTypes::eAbe)
+    {
+        const auto pAbe = static_cast<Abe*>(pThis);
+        if (((pAbe->mCurrentMotion == eAbeMotions::Motion_114_DoorEnter && pThis->GetAnimation().GetCurrentFrame() > 7)) || (pAbe->mCurrentMotion == eAbeMotions::Motion_115_DoorExit && pAbe->GetAnimation().GetCurrentFrame() < 4))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+s16 Slig::FindLever()
+{
+    const s16 yPos = FP_GetExponent(mYPos - FP_FromInteger(5));
+    if (mMap.VTLV_Get_At_Of_Type(FP_GetExponent(mXPos), yPos, FP_GetExponent(mXPos), yPos, ReliveTypes::eLever).GetTlv())
+    {
+        return 0;
+    }
+
+    FP xOff = ScaleToGridSize(GetSpriteScale());
+    if (GetAnimation().GetFlipX())
+    {
+        xOff = -xOff;
+    }
+
+    return mMap.VTLV_Get_At_Of_Type(
+               FP_GetExponent(FP_Abs(mXPos) + xOff),
+               yPos,
+               FP_GetExponent(FP_Abs(mXPos) + xOff),
+               yPos,
+               ReliveTypes::eLever).GetTlv()
+        != nullptr;
+}
+
+s16 Slig::NearOrFacingActiveChar(BaseAliveGameObject* pObj)
+{
+    if (pObj->VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromDouble(0.5), sControlledCharacter) || sControlledCharacter->VIsFacingMe(pObj))
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+// TODO: name conflicts
+static s16 IsInZCover(relive::Path_TLV* pTlv, const PSX_RECT* pRect)
+{
+    if (pTlv->mTlvType == ReliveTypes::eZSligCover)
+    {
+        return pRect->Contains(pTlv->GetRect());
+    }
+    return false;
+}
+
+s16 Slig::IsInZCover(BaseAliveGameObject* pObj)
+{
+    const PSX_RECT bRect = pObj->VGetBoundingRect();
+    return Bullet::InZBulletCover(pObj->GetMap(), pObj->mXPos, FP_FromInteger(bRect.y), bRect);
+}
+
+bool Slig::InAnyWellRenderLayer(BaseAliveGameObject* pThis)
+{
+    return pThis->GetAnimation().GetRenderLayer() == Layer::eLayer_BeforeWell_Half_3 || pThis->GetAnimation().GetRenderLayer() == Layer::eLayer_BeforeWell_22;
+}
+
+void Slig::NextGlukkonCommand(s16 speakTableIndex, s16 responseState)
+{
+    field_212_next_command_arg1 = speakTableIndex;
+    field_214_cmd_idx = 0;
+    field_120_timer = MakeTimer(SligStableDelay());
+    field_20C_state_after_speak = responseState;
+}
+
+s16 Slig::HeardGlukkonToListenTo(GameSpeakEvents glukkonSpeak)
+{
+    const s32 distToPlayer = Math_Distance(
+        FP_GetExponent(sControlledCharacter->mXPos),
+        FP_GetExponent(sControlledCharacter->mYPos),
+        FP_GetExponent(mXPos),
+        FP_GetExponent(mYPos));
+
+    if (!NearOrFacingActiveChar(this))
+    {
+        return 0;
+    }
+
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+
+        if (pObj != this && pObj->Type() == ReliveTypes::eSlig)
+        {
+            auto* pOtherSlig = static_cast<Slig*>(pObj);
+            if (pOtherSlig->GetSpriteScale() == sControlledCharacter->GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pOtherSlig->mCurrentLevel, pOtherSlig->mCurrentPath, pOtherSlig->mXPos, pOtherSlig->mYPos, 0) && NearOrFacingActiveChar(pOtherSlig) && (glukkonSpeak == GameSpeakEvents::eGlukkon_Hey || pOtherSlig->BrainIs(&Slig::Brain_4_ListeningToGlukkon)))
+            {
+                if (VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromDouble(0.5), pOtherSlig))
+                {
+                    if ((pOtherSlig->VIsFacingMe(sControlledCharacter) && !VIsFacingMe(sControlledCharacter)) || pOtherSlig->mHeardGlukkon)
+                    {
+                        return 0;
+                    }
+                }
+                else if (distToPlayer > Math_Distance(
+                             FP_GetExponent(sControlledCharacter->mXPos),
+                             FP_GetExponent(sControlledCharacter->mYPos),
+                             FP_GetExponent(pOtherSlig->mXPos),
+                             FP_GetExponent(pOtherSlig->mYPos)))
+                {
+                    return 0;
+                }
+            }
+        }
+    }
+
+    mHeardGlukkon = true;
+    return 1;
+}
+
+bool Slig::VTakeDamage(BaseGameObject* pFrom)
+{
+    if (GetTeleporting())
+    {
+        return false;
+    }
+
+    switch (pFrom->Type())
+    {
+        case ReliveTypes::eBullet:
+        {
+            if (mHealth <= FP_FromInteger(0) && sControlledCharacter != this)
+            {
+                return false;
+            }
+
+            auto pBullet = static_cast<Bullet*>(pFrom);
+            switch (pBullet->mBulletType)
+            {
+                case BulletType::eSligPossessedOrUnderGlukkonCommand_0:
+                case BulletType::eNormalBullet_2:
+                {
+                    {
+                        const FP yOff = FP_FromInteger(Math_NextRandom() % 16) - FP_FromInteger(8);
+                        const FP xOff = ((pBullet->XDistance() <= FP_FromInteger(0) ? FP_FromInteger(-1) : FP_FromInteger(1)) * FP_FromInteger(Math_NextRandom() & 15)) + FP_FromInteger(16);
+                        const FP yPos = mYPos - (FP_FromInteger(25) * GetSpriteScale());
+                        const FP xPos = GetSpriteScale() * (pBullet->XDistance() <= FP_FromInteger(0) ? FP_FromInteger(-6) : FP_FromInteger(6));
+                        relive_new Blood(xPos + mXPos, yPos, xOff, yOff, GetSpriteScale(), 12, mResMan, mMap);
+                    }
+
+                    {
+                        const FP xOff = pBullet->XDistance() <= FP_FromInteger(0) ? FP_FromInteger(-6) : FP_FromInteger(6);
+                        const FP yPos = mYPos - (FP_FromInteger(25) * GetSpriteScale());
+                        const FP xPos = GetSpriteScale() * (pBullet->XDistance() <= FP_FromInteger(0) ? FP_FromInteger(-12) : FP_FromInteger(12));
+                        relive_new Blood(xPos + mXPos, yPos, xOff, FP_FromInteger(0), GetSpriteScale(), 8, mResMan, mMap);
+                    }
+                    break;
+                }
+
+                case BulletType::ePossessedSligZBullet_1:
+                case BulletType::eZBullet_3:
+                {
+                    const PSX_RECT myRect = VGetBoundingRect();
+                    const FP rectY = FP_FromInteger(myRect.y);
+
+                    TlvIterator pTlvIter = TlvIterator::Invalid();
+                    for (;;)
+                    {
+                        pTlvIter = mMap.TLV_Get_At(pTlvIter, mXPos, rectY, mXPos, rectY);
+                        if (!pTlvIter.GetTlv())
+                        {
+                            break;
+                        }
+
+                        if (::IsInZCover(pTlvIter.GetTlv(), &myRect))
+                        {
+                            mbGotShot = false;
+                            mHealth = FP_FromInteger(1);
+                            return false;
+                        }
+                    }
+
+                    if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, rectY, 0))
+                    {
+                        mbGotShot = false;
+                        mHealth = FP_FromInteger(1);
+                        return false;
+                    }
+
+                    relive_new Blood(mXPos, mYPos - (FP_FromInteger(25) * GetSpriteScale()), FP_FromInteger(0), FP_FromInteger(0), GetSpriteScale(), 25, mResMan, mMap);
+                    break;
+                }
+
+                default:
+                    break;
+            }
+
+            mbGotShot = true;
+            SetBrain(&Slig::Brain_0_Death);
+
+            field_14C_death_by_being_shot_timer = MakeTimer(5);
+            if (mCurrentMotion != eSligMotions::Motion_37_Possess)
+            {
+                if (field_150_explode_timer > static_cast<s32>(sGnFrame) + 20)
+                {
+                    field_150_explode_timer = MakeTimer(20);
+                }
+
+                if (mCurrentMotion != eSligMotions::Motion_37_Possess && mCurrentMotion != eSligMotions::Motion_44_Smash && mCurrentMotion != eSligMotions::Motion_34_Knockback)
+                {
+                    mNextMotion = eSligMotions::Motion_37_Possess;
+                    field_136_shot_motion = eSligMotions::Motion_37_Possess;
+                    field_150_explode_timer = MakeTimer(20);
+                    VShot();
+                    mbMotionChanged = true;
+                    if (static_cast<Bullet*>(pFrom)->XDistance() < FP_FromInteger(0))
+                    {
+                        mVelX = FP_FromDouble(-0.001);
+                        mHealth = FP_FromInteger(0);
+                        EventBroadcast(Event::kEventMudokonComfort, this);
+                        return true;
+                    }
+                    mVelX = FP_FromDouble(0.001);
+                }
+            }
+
+            mHealth = FP_FromInteger(0);
+            EventBroadcast(Event::kEventMudokonComfort, this);
+            return true;
+        }
+
+        case ReliveTypes::eDrill:
+        case ReliveTypes::eGroundExplosion:
+        case ReliveTypes::eAirExplosion:
+        {
+            if (!GetAnimation().GetRender())
+            {
+                return true;
+            }
+
+            relive_new Gibs(GibType::eSlig, mXPos, mYPos, mVelX, mVelY, GetSpriteScale(), 0, mResMan, mMap);
+            mHealth = FP_FromInteger(0);
+            SfxPlayMono(relive::SoundEffects::FallingItemHit, 90);
+            GetAnimation().SetAnimate(false);
+            GetAnimation().SetRender(false);
+            SetUpdateDelay(40);
+            SetBrain(&Slig::Brain_1_ReturnControlToAbeAndDie);
+            mCurrentMotion = eSligMotions::Motion_0_StandIdle;
+            VUpdateAnimData();
+            EventBroadcast(Event::kEventMudokonComfort, this);
+            return true;
+        }
+
+        case ReliveTypes::eElectricWall:
+            Slig_GameSpeak_SFX(SligSpeak::eHelp_10, 0, field_11E_pitch_min, this, mMap);
+            return true;
+
+        case ReliveTypes::eAbe:
+        {
+            if (mHealth <= FP_FromInteger(0))
+            {
+                return true;
+            }
+
+            if (mCurrentMotion == eSligMotions::Motion_34_Knockback || mCurrentMotion == eSligMotions::Motion_44_Smash || mCurrentMotion == eSligMotions::Motion_35_KnockbackToStand)
+            {
+                return true;
+            }
+
+            if (!VIsFacingMe(gAbe) || IsInInvisibleZone(gAbe) || gAbe->GetInvisible() || IsAbeEnteringDoor(sControlledCharacter))
+            {
+                GoAlertedOrSayWhat();
+            }
+            else
+            {
+                RespondToEnemyOrPatrol();
+            }
+
+            mbMotionChanged = true;
+
+            if (GetAnimation().GetFlipX())
+            {
+                mXPos = ScaleToGridSize(GetSpriteScale()) + mXPos;
+            }
+            else
+            {
+                mXPos = mXPos - ScaleToGridSize(GetSpriteScale());
+            }
+            ToKnockBack();
+            mVelX = FP_FromInteger(0);
+            return true;
+        }
+
+        case ReliveTypes::eAbilityRing:
+            return true;
+
+        case ReliveTypes::eSlog:
+        {
+            if (mHealth <= FP_FromInteger(0) && (mCurrentMotion == eSligMotions::Motion_34_Knockback || mCurrentMotion == eSligMotions::Motion_44_Smash))
+            {
+                return true;
+            }
+
+            mbGotShot = true;
+            mHealth = FP_FromInteger(0);
+
+            SetBrain(&Slig::Brain_0_Death);
+
+            Environment_SFX(EnvironmentSfx::eKnockback_13, 0, 0x7FFF, this, mMap);
+
+            EventBroadcast(Event::kEventMudokonComfort, this);
+
+            if (VIsFacingMe(static_cast<BaseAliveGameObject*>(pFrom)))
+            {
+                if (GetAnimation().GetFlipX())
+                {
+                    mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                }
+                else
+                {
+                    mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                }
+
+                mbMotionChanged = true;
+                field_12C_timer = MakeTimer(10);
+                mCurrentMotion = eSligMotions::Motion_34_Knockback;
+                mNextMotion = eSligMotions::Motion_34_Knockback;
+                field_136_shot_motion = eSligMotions::Motion_34_Knockback;
+            }
+            else
+            {
+                mNextMotion = eSligMotions::Motion_44_Smash;
+                field_136_shot_motion = eSligMotions::Motion_44_Smash;
+            }
+            return true;
+        }
+
+        case ReliveTypes::eElectrocute:
+            if (mHealth <= FP_FromInteger(0))
+            {
+                return true;
+            }
+            SetDead(true);
+            mHealth = FP_FromInteger(0);
+            EventBroadcast(Event::kEventMudokonComfort, this);
+            return true;
+
+        default:
+            if (mHealth <= FP_FromInteger(0))
+            {
+                return true;
+            }
+            SfxPlayMono(relive::SoundEffects::KillEffect, 127);
+            SfxPlayMono(relive::SoundEffects::FallingItemHit, 90);
+            break;
+    }
+
+    if (mHealth <= FP_FromInteger(0))
+    {
+        return true;
+    }
+
+    mbGotShot = true;
+    mHealth = FP_FromInteger(0);
+    mNextMotion = eSligMotions::Motion_44_Smash;
+    field_136_shot_motion = eSligMotions::Motion_44_Smash;
+    EventBroadcast(Event::kEventMudokonComfort, this);
+    return true;
+}
+
+bool Slig::VIsFacingMe(BaseAnimatedWithPhysicsGameObject* pWho)
+{
+    if (mCurrentMotion != eSligMotions::Motion_5_TurnAroundStanding || GetAnimation().GetCurrentFrame() < 6)
+    {
+        if (pWho->mXPos <= mXPos && GetAnimation().GetFlipX())
+        {
+            return true;
+        }
+
+        if (pWho->mXPos >= mXPos && !GetAnimation().GetFlipX())
+        {
+            return true;
+        }
+    }
+    else
+    {
+        if (pWho->mXPos <= mXPos && !GetAnimation().GetFlipX())
+        {
+            return true;
+        }
+
+        if (pWho->mXPos >= mXPos && GetAnimation().GetFlipX())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Slig::VOnSameYLevel(BaseAnimatedWithPhysicsGameObject* pOther)
+{
+    const PSX_RECT bOurRect = VGetBoundingRect();
+    const PSX_RECT bTheirRect = pOther->VGetBoundingRect();
+
+    return ((bTheirRect.h + bTheirRect.y) / 2) <= bOurRect.h && bTheirRect.h >= bOurRect.y && GetScale() == pOther->GetScale();
+}
+
+s16 Slig::FindLiftPoint()
+{
+    const FP k2Scaled = ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2);
+
+    PlatformBase* pLift = nullptr;
+    if (GetAnimation().GetFlipX())
+    {
+        pLift = static_cast<PlatformBase*>(FindObjectOfType(ReliveTypes::eLiftPoint, mXPos - k2Scaled, mYPos + FP_FromInteger(5)));
+    }
+    else
+    {
+        pLift = static_cast<PlatformBase*>(FindObjectOfType(ReliveTypes::eLiftPoint, k2Scaled + mXPos, mYPos + FP_FromInteger(5)));
+    }
+
+    if (pLift)
+    {
+        const PSX_RECT rect = pLift->VGetBoundingRect();
+
+        const FP liftMidXPos = FP_FromInteger((rect.x + rect.w) / 2);
+        return FP_Abs(mXPos - liftMidXPos) < k2Scaled;
+    }
+
+    return false;
+}
+
+std::vector<BaseGameObject::NotStateMemory> Slig::VNotStateMemory()
+{
+    // The TLV it was made from, with the flags that TLV had then
+    return {{&mSligTlv, sizeof(mSligTlv)}};
+}

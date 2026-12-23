@@ -1,0 +1,507 @@
+#include "stdafx_ao.h"
+#include "UXB.hpp"
+#include "../relive_lib/ObjectInit/UxbInit.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
+#include "../relive_lib/Function.hpp"
+#include "Sfx.hpp"
+#include "../AliveLibAE/stdlib.hpp"
+#include "Engine.hpp"
+#include "../relive_lib/GameObjects/GroundExplosion.hpp"
+#include "../relive_lib/Events.hpp"
+#include "../relive_lib/GameObjects/ScreenManager.hpp"
+#include "../relive_lib/Grid.hpp"
+#include <math.h>
+#include "../relive_lib/FixedPoint.hpp"
+#include "../relive_lib/data_conversion/relive_tlvs.hpp"
+#include "Map.hpp"
+#include "Path.hpp"
+#include "../relive_lib/Collisions.hpp"
+#include "../relive_lib/GameType.hpp"
+
+namespace AO {
+
+
+void UXB::LoadAnimations()
+{
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Bomb_RedGreenTick));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::UXB_Disabled));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::UXB_Toggle));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::UXB_Active));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Bomb_Flash));
+}
+
+void UXB::PlaySFX(relive::SoundEffects sfxIdx)
+{
+    if (mMap.Is_Point_In_Current_Camera(
+            this->mCurrentLevel,
+            this->mCurrentPath,
+            this->mXPos,
+            this->mYPos,
+            0))
+    {
+        SfxPlayMono(sfxIdx, 35);
+    }
+}
+
+UXB::UXB(relive::Path_UXB* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseAliveGameObject(0, resMan, map)
+{
+    SetType(ReliveTypes::eUXB);
+
+    LoadAnimations();
+    Animation_Init(GetAnimRes(AnimId::UXB_Active));
+    mLoadedPals.push_back(resMan.LoadPal(PalId::GreenFlash));
+
+    GetAnimation().SetSemiTrans(true);
+    GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_0);
+
+    if (GetGameType() == GameType::eAe)
+    {
+        SetLevelTint("uxb");
+    }
+
+    SetInteractive(true);
+    mCurrentState = UXBState::eDelay;
+
+    mPatternLength = pTlv->mPatternLength;
+    if (pTlv->mPatternLength < 1 || pTlv->mPatternLength > 4)
+    {
+        mPatternLength = 1;
+    }
+
+    mPattern = pTlv->mPattern;
+    if (!pTlv->mPattern) // If no pattern set, go to a default one.
+    {
+        mPattern = 11111;
+    }
+
+    mPatternIndex = 0;
+
+    // Single out a single digit, and use that digit as the new amount of red blinks before a green one.
+    mRedBlinkCount = (mPattern / static_cast<s32>(pow(10, mPatternLength - 1))) % 10;
+
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        SetSpriteScale(FP_FromDouble(0.5));
+        GetAnimation().SetRenderLayer(Layer::eLayer_RollingBallBombMineCar_Half_16);
+        SetScale(Scale::Bg);
+    }
+    else
+    {
+        SetSpriteScale(FP_FromInteger(1));
+        GetAnimation().SetRenderLayer(Layer::eLayer_RollingBallBombMineCar_35);
+        SetScale(Scale::Fg);
+    }
+
+    InitBlinkAnim(&mFlashAnim);
+
+    if (pTlv->mTlvSpecificMeaning) // Stores the activated/deactivated state for UXB
+    {
+        if (pTlv->mStartState == relive::Path_UXB::StartState::eOn)
+        {
+            mFlashAnim.LoadPal(GetPalRes(PalId::GreenFlash));
+
+            mIsRed = 0;
+
+            mFlashAnim.Set_Animation_Data(GetAnimRes(AnimId::Bomb_RedGreenTick));
+            PlaySFX(relive::SoundEffects::GreenTick);
+
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::UXB_Disabled));
+
+            mCurrentState = UXBState::eDeactivated;
+            mStartingState = UXBState::eDelay;
+        }
+        else
+        {
+            mStartingState = UXBState::eDeactivated;
+        }
+    }
+    else
+    {
+        if (pTlv->mStartState == relive::Path_UXB::StartState::eOn)
+        {
+            mStartingState = UXBState::eDelay;
+        }
+        else
+        {
+            mFlashAnim.LoadPal(GetPalRes(PalId::GreenFlash));
+            mIsRed = 0;
+
+            mFlashAnim.Set_Animation_Data(GetAnimRes(AnimId::Bomb_RedGreenTick));
+
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::UXB_Disabled));
+
+            mStartingState = UXBState::eDeactivated;
+            mCurrentState = UXBState::eDeactivated;
+        }
+    }
+
+    // Where a UXB is, and the floor it is put on, is UxbInit's
+    const UxbInit::Result init = UxbInit::Run(*pTlv, GetGameType() == GameType::eAe ? Placement::Game::eAe : Placement::Game::eAo, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromRaw(init.mStanding.mYFixed);
+    BaseAliveGameObjectCollisionLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+
+    mTlvInfo = tlvId;
+    mBaseGameObjectTlvInfo = tlvId;
+    mNextStateTimer = sGnFrame;
+
+    const FP gridSnap = ScaleToGridSize(GetSpriteScale());
+    SetInteractive(true);
+
+    if (GetGameType() == GameType::eAe)
+    {
+        SetDoPurpleLightEffect(true);
+    }
+
+    mCollectionRect.x = mXPos - (gridSnap / FP_FromInteger(2));
+    mCollectionRect.y = mYPos - gridSnap;
+    mCollectionRect.w = mXPos + (gridSnap / FP_FromInteger(2));
+    mCollectionRect.h = mYPos;
+}
+
+void UXB::InitBlinkAnim(Animation* pAnimation)
+{
+    pAnimation->Init(GetAnimRes(AnimId::Bomb_RedGreenTick), this);
+    pAnimation->SetSemiTrans(true);
+    pAnimation->SetBlending(true);
+
+    pAnimation->SetRenderLayer(GetAnimation().GetRenderLayer());
+    pAnimation->SetSpriteScale(GetSpriteScale());
+    pAnimation->SetRGB(128, 128, 128);
+    pAnimation->SetBlendMode(relive::TBlendModes::eBlend_1);
+}
+
+void UXB::VOnAbeInteraction()
+{
+    if (mCurrentState != UXBState::eExploding)
+    {
+        if (mCurrentState != UXBState::eDeactivated || mNextStateTimer > sGnFrame)
+        {
+            if (mRedBlinkCount)
+            {
+                mCurrentState = UXBState::eExploding;
+                mNextStateTimer = MakeTimer(2);
+            }
+            else
+            {
+                mFlashAnim.Set_Animation_Data(GetAnimRes(AnimId::Bomb_RedGreenTick));
+                PlaySFX(relive::SoundEffects::GreenTick);
+
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::UXB_Toggle));
+                mCurrentState = UXBState::eDeactivated;
+
+                mNextStateTimer = MakeTimer(10);
+            }
+        }
+        else
+        {
+            mCurrentState = UXBState::eDelay;
+            SetUpdateDelay(6);
+            GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::UXB_Active));
+            PlaySFX(relive::SoundEffects::RedTick);
+        }
+    }
+}
+
+UXB::~UXB()
+{
+    if (mCurrentState != UXBState::eExploding || sGnFrame < mNextStateTimer)
+    {
+        mMap.TLV_Reset(mTlvInfo);
+    }
+    else
+    {
+        mMap.TLV_Delete(mTlvInfo);
+    }
+
+    mFlashAnim.VCleanUp();
+
+    SetInteractive(false);
+}
+
+void UXB::VScreenChanged()
+{
+    if (mMap.LevelChanged() || mMap.PathChanged())
+    {
+        if (mStartingState == UXBState::eDeactivated && mCurrentState != UXBState::eDeactivated)
+        {
+            mMap.TLV_Persist(mTlvInfo, 1);
+        }
+        else if (mStartingState != UXBState::eDelay || mCurrentState != UXBState::eDeactivated)
+        {
+            mMap.TLV_Persist(mTlvInfo, 0);
+        }
+        else
+        {
+            mMap.TLV_Persist(mTlvInfo, 1);
+        }
+        SetDead(true);
+    }
+}
+
+bool UXB::VTakeDamage(BaseGameObject* pFrom)
+{
+    if (GetDead())
+    {
+        return false;
+    }
+
+    switch (pFrom->Type())
+    {
+        case ReliveTypes::eAbe:
+        case ReliveTypes::eMudokon:
+            if (mCurrentState == UXBState::eDeactivated)
+            {
+                return false;
+            }
+            break;
+
+        case ReliveTypes::eMineCar:
+        case ReliveTypes::eAbilityRing:
+        case ReliveTypes::eAirExplosion:
+        case ReliveTypes::eShrykull:
+            break;
+
+        default:
+            return false;
+    }
+
+    SetDead(true);
+
+    relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+
+    mCurrentState = UXBState::eExploding;
+    mNextStateTimer = sGnFrame;
+
+    return true;
+}
+
+void UXB::VOnThrowableHit(BaseGameObject* /*pFrom*/)
+{
+    relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+    mCurrentState = UXBState::eExploding;
+    SetDead(true);
+    mNextStateTimer = sGnFrame;
+}
+
+void UXB::VUpdate()
+{
+    switch (mCurrentState)
+    {
+        case UXBState::eDelay:
+            if (IsColliding())
+            {
+                mCurrentState = UXBState::eExploding;
+                mNextStateTimer = MakeTimer(2);
+            }
+            else if (mNextStateTimer <= sGnFrame)
+            {
+                mCurrentState = UXBState::eActive;
+                mFlashAnim.Set_Animation_Data(GetAnimRes(AnimId::Bomb_Flash));
+                mNextStateTimer = MakeTimer(2);
+            }
+            break;
+
+        case UXBState::eDeactivated:
+            // Do nothing
+            break;
+
+        case UXBState::eActive:
+            if (IsColliding())
+            {
+                mCurrentState = UXBState::eExploding;
+                mNextStateTimer = MakeTimer(2);
+            }
+            else if (mNextStateTimer <= sGnFrame)
+            {
+                mFlashAnim.Set_Animation_Data(GetAnimRes(AnimId::Bomb_RedGreenTick));
+
+                if (mRedBlinkCount)
+                {
+                    mRedBlinkCount--;
+                    if (mRedBlinkCount == 0)
+                    {
+                        mFlashAnim.LoadPal(GetPalRes(PalId::GreenFlash));
+                        mIsRed = 0;
+                    }
+                }
+                else
+                {
+                    mFlashAnim.ReloadPal();
+
+                    mIsRed = 1;
+
+                    mPatternIndex++;
+
+                    if (mPatternIndex >= mPatternLength)
+                    {
+                        mPatternIndex = 0;
+                    }
+
+                    // Single out a single digit, and use that digit as the new amount of red blinks before a green one.
+                    mRedBlinkCount = (mPattern / static_cast<s32>(pow(10, mPatternLength - mPatternIndex - 1))) % 10;
+                }
+
+              
+                if (mIsRed)
+                {
+                    PlaySFX(relive::SoundEffects::RedTick);
+                }
+                else
+                {
+                    PlaySFX(relive::SoundEffects::GreenTick);
+                }
+
+                mCurrentState = UXBState::eDelay;
+                mNextStateTimer = MakeTimer(10); // UXB change color delay
+            }
+            break;
+
+        case UXBState::eExploding:
+            if (sGnFrame >= mNextStateTimer)
+            {
+                relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+                SetDead(true);
+            }
+            break;
+    }
+
+    if (mCurrentState != UXBState::eExploding)
+    {
+        if (EventGet(Event::kEventDeathReset))
+        {
+            if (mStartingState != UXBState::eDeactivated || mCurrentState == UXBState::eDeactivated)
+            {
+                if (mStartingState != UXBState::eDelay || mCurrentState != UXBState::eDeactivated)
+                {
+                    mMap.TLV_Persist(mTlvInfo, 0);
+                }
+                else
+                {
+                    mMap.TLV_Persist(mTlvInfo, 1);
+                }
+            }
+            else
+            {
+                mMap.TLV_Persist(mTlvInfo, 1);
+            }
+            SetDead(true);
+        }
+    }
+}
+
+bool UXB::IsColliding()
+{
+    const PSX_RECT uxbBound = VGetBoundingRect();
+
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+
+        if (pObj->GetCanSetOffExplosives() && pObj->GetAnimation().GetRender())
+        {
+            const PSX_RECT objBound = pObj->VGetBoundingRect();
+
+            const s32 objX = FP_GetExponent(pObj->mXPos);
+            const s32 objY = FP_GetExponent(pObj->mYPos);
+
+            if (objX > uxbBound.x && objX < uxbBound.w && objY < uxbBound.h + 5 && uxbBound.x <= objBound.w && uxbBound.w >= objBound.x && uxbBound.h >= objBound.y && uxbBound.y <= objBound.h && pObj->GetSpriteScale() == GetSpriteScale())
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+void UXB::VRender(OrderingTable& ot)
+{
+    if (GetAnimation().GetRender())
+    {
+        if (mMap.Is_Point_In_Current_Camera(
+                mCurrentLevel,
+                mCurrentPath,
+                mXPos,
+                mYPos,
+                0))
+        {
+            FP yOffset;
+            if (GetGameType() == GameType::eAo)
+            {
+                yOffset = FP_FromInteger(12);
+            }
+            else
+            {
+                yOffset = FP_FromInteger(17);
+            }
+
+            mFlashAnim.VRender(
+                FP_GetExponent((mXPos - gScreenManager->CamXPos())),
+                FP_GetExponent((mYPos - gScreenManager->CamYPos() - FP_NoFractional(GetSpriteScale() * yOffset))),
+                ot,
+                0,
+                0);
+
+            BaseAnimatedWithPhysicsGameObject::VRender(ot);
+        }
+    }
+}
+
+void UXB::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    UXBSaveState data = {};
+
+    data.mTlvInfo = mTlvInfo;
+    data.mNextStateTimer = mNextStateTimer;
+    data.mCurrentState = mCurrentState;
+    data.mStartingState = mStartingState;
+    data.mPatternIndex = mPatternIndex;
+    data.mRedBlinkCount = mRedBlinkCount;
+    data.mIsRed = mIsRed;
+    data.mFlashAnim = mFlashAnim.GetSaveState();
+
+    pSaveBuffer.Write(data);
+}
+
+void UXB::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
+{
+    const auto pState = pBuffer.ReadTmpPtr<UXBSaveState>();
+    auto tlvIterator = map.TLV_From_Offset_Lvl_Cam(pState->mTlvInfo);
+    auto pTlv = tlvIterator.GetTlvChecked<relive::Path_UXB>(ReliveTypes::eUXB);
+
+    auto pUXB = relive_new UXB(pTlv, pState->mTlvInfo, resMan, map);
+    if (pUXB)
+    {
+        if (pState->mCurrentState == UXBState::eDeactivated)
+        {
+            pUXB->mFlashAnim.LoadPal(pUXB->GetPalRes(PalId::GreenFlash));
+            pUXB->mFlashAnim.Set_Animation_Data(pUXB->GetAnimRes(AnimId::Bomb_RedGreenTick));
+            pUXB->GetAnimation().Set_Animation_Data(pUXB->GetAnimRes(AnimId::UXB_Disabled));
+        }
+
+        pUXB->mNextStateTimer = pState->mNextStateTimer;
+        pUXB->mCurrentState = pState->mCurrentState;
+        pUXB->mStartingState = pState->mStartingState;
+        pUXB->mPatternIndex = pState->mPatternIndex;
+        pUXB->mRedBlinkCount = pState->mRedBlinkCount;
+        pUXB->mIsRed = pState->mIsRed ? 1 : 0;
+        if (pState->mFlashAnim.mValid)
+        {
+            // It is the red and green blink, or the flash that comes with the bang
+            const AnimId flashId = static_cast<AnimId>(pState->mFlashAnim.mAnimId);
+            if (pUXB->mFlashAnim.mAnimRes.mId != flashId)
+            {
+                pUXB->mFlashAnim.Set_Animation_Data(pUXB->GetAnimRes(flashId));
+            }
+            pUXB->mFlashAnim.RestoreSaveState(pState->mFlashAnim);
+        }
+    }
+}
+
+} // namespace AO

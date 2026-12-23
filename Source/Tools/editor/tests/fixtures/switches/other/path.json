@@ -1,0 +1,97 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 400,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 64,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000068-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 40,
+       "top_left_y": 200
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 3,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 1,
+      "next_level": "feeco_depot",
+      "next_path": 3,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 0,
+      "target_door_id": 2,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     }
+    ],
+    "name": "5",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 401,
+    "map_objects": [],
+    "name": "6",
+    "x": 1,
+    "y": 0
+   }
+  ],
+  "collisions": [
+   {
+    "h": 1500,
+    "line_length": 475,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 2625,
+    "x": 2150,
+    "y": 1500
+   },
+   {
+    "h": 1520,
+    "line_length": 240,
+    "line_type": "wall_right",
+    "next": -1,
+    "previous": -1,
+    "w": 2575,
+    "x": 2575,
+    "y": 1280
+   }
+  ],
+  "grid_height": 260,
+  "grid_width": 375,
+  "overlay_id": 78,
+  "path_id": 4,
+  "sound_info": {
+   "sound_theme": "feeco_depot"
+  },
+  "throwable": "bone",
+  "x_size": 2,
+  "y_size": 1
+ },
+ "path_version": 30
+}

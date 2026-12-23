@@ -1,0 +1,60 @@
+#pragma once
+
+#include "Math.hpp"
+#include "../relive_lib/Primitives.hpp"
+#include "../relive_lib/ResourceManager.hpp"
+#include "Layer.hpp"
+#include "FontAtlas.hpp"
+
+class OrderingTable;
+
+struct File_Font final
+{
+    s16 mWidth;
+    s16 mHeight;
+    s16 mColorDepth;
+    s16 mPaletteSize;
+    u16 mPalette[32/2];
+    u8 mPixelBuffer[1];
+};
+//ALIVE_ASSERT_SIZEOF(File_Font, 0x28);
+// Can vary in size
+
+class FontContext final
+{
+public:
+    const Font_AtlasEntry* mAtlasArray = nullptr;
+    FontResource mFntResource;
+
+    void LoadFontType(FontType resourceID, ResourceManager& resMan);
+
+    // Draw the font in the colours of pal
+    void UseFontSheet(const PalResource& pal);
+
+};
+
+
+class AliveFont final
+{
+public:
+    AliveFont();
+    void Load(s32 maxCharLength, const PalResource& pal, FontContext* fontContext);
+    ~AliveFont();
+	
+    s32 MeasureTextWidth(const char_type* text);
+    s32 MeasureCharacterWidth(char_type character);
+    s32 MeasureScaledTextWidth(const char_type* text, FP scale);
+
+    s32 DrawString(OrderingTable& ot, const char_type* text, s32 x, s16 y, relive::TBlendModes blendMode, s32 bSemiTrans, s32 disableBlending, Layer layer, u8 r, u8 g, u8 b, s32 polyOffset, FP scale, s32 maxRenderWidth, s16 colorRandomRange);
+
+    const char_type* SliceText(const char_type* text, s32 left, FP scale, s32 right);
+
+public:
+    Poly_FT4* mFntPolyArray = nullptr;
+    s32 mPolyCount = 0;
+    FontContext* mFontContext = nullptr;
+    bool mLoaded = false;
+};
+
+extern bool gDisableFontFlicker;
+extern bool gFontDrawScreenSpace;

@@ -1,0 +1,288 @@
+#include "Oracle.hpp"
+#include "../../MudokonCounts.hpp"
+#include "../../BaseMap.hpp"
+#include "../../logger.hpp"
+#include "../../GameObjects/BaseAliveGameObject.hpp"
+#include "../../../AliveLibAE/Input.hpp"
+#include "../../../AliveLibAO/Abe.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
+#include <algorithm>
+#include <cstdlib>
+
+namespace Bot {
+
+void Oracle::BeginRun(s32 fromOffset)
+{
+    mTry.mFromChain = fromOffset;
+    mTry.mTurns = 0;
+    mTry.mHaveLastFrame = false;
+    mTry.mLine = LineProgress();
+    mTry.mDrivenSeen = false;
+    mTry.mKeepSeen.clear();
+    mTry.mTrace.clear();
+    mTry.mDrivenReleased = false;
+    mTry.mButtons.clear();
+    if (mRec.mOn)
+    {
+        mRec.mHashes.clear();
+    }
+    mPhase = Phase::eRun;
+}
+
+// Why the try stopped, and by what: the object the game says took the health (BaseAliveGameObject::mHurtBy of Abe, of the Mudokon that was
+// killed, or of the body he drives), else how he died where there is no object ("fall", "pit", "gas"), else nothing named. Nothing is guessed.
+void Oracle::NoteStop(StopKind kind, s32 keep)
+{
+    Answer::Stop stop;
+    stop.mKeep = keep;
+    stop.mStart = mTry.mStart;
+    stop.mKind = kind;
+    stop.mInTail = InTail(mTry.mLine.mGoalDone, mTry.mLine.mOver);
+    stop.mFact = kind == StopKind::eFactNotTrue ? mTry.mPlayer.TimedOutFact() : kind == StopKind::eLeftPath ? mTry.mLeftTo : std::string();
+    stop.mFrame = mTry.mFromChain + mTry.mTurns;
+    stop.mPrim = mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1;
+    stop.mX = mTry.mAbeX;
+    stop.mY = mTry.mAbeY;
+    stop.mHalf = mTry.mAbeHalf;
+    BaseAliveGameObject* pVictim = nullptr;
+    if (kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead)
+    {
+        pVictim = AO::gAbe;
+    }
+    else if (kind == StopKind::eDrivenDead)
+    {
+        pVictim = FindObject(mAsk.mDriven);
+    }
+    else if (kind == StopKind::eMudokonKilled)
+    {
+        // the Mudokon hurt last since the try began
+        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+        {
+            BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+            if (pObj && pObj->Type() == ReliveTypes::eMudokon && pObj->mHurtBy.mSet && pObj->mHurtBy.mFrame >= mBase.mFrame
+                && (!pVictim || pObj->mHurtBy.mFrame > pVictim->mHurtBy.mFrame))
+            {
+                pVictim = pObj;
+            }
+        }
+    }
+    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == AO::gAbe && pVictim)
+    {
+        stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
+    }
+    mAnswer.mStops.push_back(stop);
+}
+
+// The chosen start played again from the ask's world ended. The middle of a run of passing starts is not itself tried (only the ends
+// and the coarse starts are), so a start that fails here was inferred, not asked: it is marked as failed and the choice is made again.
+// One that was tried and passed and now fails is a real difference between a try and its replay.
+void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
+{
+    if (!pass)
+    {
+        if (mSearch.WasTriedPassing(mTry.mStart))
+        {
+            mCount.mPredictionDiffs++;
+            if (mRewindFault.empty())
+            {
+                mRewindFault = "the chosen start " + std::to_string(mTry.mStart) + " passed, and played again it did not (stop " + std::to_string(static_cast<s32>(kind)) + " at frame " + std::to_string(mTry.mFromChain + mTry.mTurns) + ")";
+            }
+            LOG_ERROR("[oracle] the chosen start %d passed, and played again it did not (stop %d at frame %d)", mTry.mStart, static_cast<s32>(kind), mTry.mFromChain + mTry.mTurns);
+        }
+        else
+        {
+            mCount.mInferredFails++;
+        }
+        mSearch.Result(mTry.mStart, false);
+        mRec.mOn = false;
+        Finish(map);
+        return;
+    }
+    // (the frames of the line only: the tail was the judge's, the bot goes on from the line's end)
+    mAnswer.mLineLen = PlayLength(mTry.mStart, mTry.mLine.mEndTurn, mTry.mLine.mGoalTurn);
+    const std::size_t len = static_cast<std::size_t>(std::max(0, mAnswer.mLineLen));
+    mAnswer.mHashes = mRec.mHashes;
+    mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), len + 1));
+    mAnswer.mButtons = mTry.mButtons;
+    mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
+    StartRestore(map, true, true);
+}
+
+void Oracle::EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep)
+{
+    Input().mAutomationInput = 0;
+    if (!pass)
+    {
+        NoteStop(kind, keep);
+        if (mAsk.mTrace && mAnswer.mTrace.empty())
+        {
+            mAnswer.mTrace = mTry.mTrace;
+        }
+        if (!mRec.mOn && mAnswer.mStops.back().mInTail)
+        {
+            mAnswer.mReached.push_back(mTry.mStart);
+        }
+    }
+    if (mRec.mOn)
+    {
+        EndRecording(map, pass, kind);
+        return;
+    }
+    mSearch.Result(mTry.mStart, pass);
+    mCount.mTries++;
+    mState.mTries++;
+    mPhase = Phase::eTryStart;
+}
+
+// Whether Abe is hurt or dead, or a Mudokon killed or lost: the try ends. True when it did.
+bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
+{
+    mTry.mAbeX = abe.mX;
+    mTry.mAbeY = abe.mY;
+    mTry.mAbeHalf = abe.mHalfScale;
+    const MudokonCounts counts = MudokonCounts::Read();
+    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, abe.mHealthFp, mBase.mHealth, counts.mKilled, mBase.mKilled);
+    if (kind != StopKind::eNone)
+    {
+        EndTry(map, false, kind);
+        return true;
+    }
+    // The body he drives (a Slig taken over): alive while driven, until the line lets it go
+    if (!(mAsk.mDriven == Guid{}))
+    {
+        const BaseAliveGameObject* pDriven = FindObject(mAsk.mDriven);
+        const bool alive = pDriven && !pDriven->GetDead() && pDriven->mHealth > FP_FromInteger(0);
+        const bool controlled = pDriven && sControlledCharacter == pDriven;
+        mTry.mDrivenSeen = mTry.mDrivenSeen || (controlled && alive);
+        mTry.mDrivenReleased = mTry.mDrivenReleased || (mTry.mDrivenSeen && !controlled && alive);
+        const StopKind driven = JudgeDriven(true, mTry.mDrivenSeen, mTry.mDrivenReleased, alive, mTry.mLine.mOver, mAsk.mEndsPossession);
+        if (driven != StopKind::eNone)
+        {
+            EndTry(map, false, driven);
+            return true;
+        }
+    }
+    if (!mAsk.mMayLeavePath && (abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel))
+    {
+        mTry.mLeftTo = "level " + std::to_string(abe.mLevel) + " path " + std::to_string(abe.mPath);
+        EndTry(map, false, StopKind::eLeftPath);
+        return true;
+    }
+    // The facts the ask keeps: the first false ends the try (from the first turn of the try on: the line and the tail)
+    const s32 broken = FirstBrokenKeep(mAsk.mKeeps, mTry.mKeepSeen);
+    if (broken >= 0)
+    {
+        EndTry(map, false, StopKind::eKeepBroken, broken);
+        return true;
+    }
+    // A Mudokon of the path gone or killed: each one that is not there any more is a rescued one, or it is lost
+    if (mAsk.mWatchMudokons && MudokonsLost(abe.mCamera == mBase.mCamera, counts.mLive, counts.mRescued - mBase.mRescued, mBase.mMudokons))
+    {
+        EndTry(map, false, StopKind::eMudokonGone);
+        return true;
+    }
+    return false;
+}
+
+// One turn of the line, from the start on: its buttons. False when the try ended in it.
+bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
+{
+    LineProgress& line = mTry.mLine;
+    if (!line.mBegun)
+    {
+        line.mBegun = true;
+        // The world standing at this start is where the next start from here goes on
+        if (!mRec.mOn && mTry.mFromChain + mTry.mTurns == mTry.mStart && mTry.mStart != mChain.mStart && Checkpoint::CanSave(map))
+        {
+            mChain.mCheckpoint.Save(map);
+            mChain.mStart = mTry.mStart;
+            mChain.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+        }
+        mTry.mPlayer.Begin(mAsk.mLine);
+    }
+    const PilotStatus status = mTry.mPlayer.Turn(abe, bits);
+    line.mTurns++;
+    StopKind stop = status == PilotStatus::eFailed ? (mTry.mPlayer.TimedOut() ? StopKind::eFactNotTrue : StopKind::ePilotFailed) : StopKind::eNone;
+    line.mEndTurn = !line.mOver && status == PilotStatus::eDone ? line.mTurns : line.mEndTurn;
+    line.mOver = line.mOver || status == PilotStatus::eDone;
+    if (!line.mGoalDone && GoalHolds(abe, line.mOver))
+    {
+        line.mGoalDone = true;
+        line.mGoalTurn = line.mTurns;
+    }
+    if (stop == StopKind::eNone && line.mOver && !line.mGoalDone && line.mTurns - line.mEndTurn >= mAsk.mSettle)
+    {
+        stop = StopKind::eGoalNotReached;
+    }
+    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel))
+    {
+        EndTry(map, true, StopKind::eNone);
+        return false;
+    }
+    stop = stop == StopKind::eNone && line.mTurns > mAsk.mHorizon ? StopKind::eHorizon : stop;
+    if (stop != StopKind::eNone)
+    {
+        EndTry(map, false, stop);
+        return false;
+    }
+    return true;
+}
+
+// One row for each change of the line's step, his move or his motion (the log shows how far a try got and what he did there)
+void Oracle::NoteTrace(const AbeState& abe)
+{
+    if (!mAsk.mTrace)
+    {
+        return;
+    }
+    const s32 step = mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1;
+    const std::string note = mAsk.mTraceNote ? mAsk.mTraceNote() : std::string();
+    if (!mTry.mTrace.empty() && mTry.mTrace.back().mStep == step && mTry.mTrace.back().mMotion == abe.mMotion && mTry.mTrace.back().mMove == MoveName(abe.mMove) && mTry.mTrace.back().mNote == note)
+    {
+        return;
+    }
+    Answer::TraceRow row;
+    row.mStart = mTry.mStart;
+    row.mTurn = mTry.mFromChain + mTry.mTurns;
+    row.mX = abe.mX;
+    row.mY = abe.mY;
+    row.mMove = MoveName(abe.mMove);
+    row.mMotion = abe.mMotion;
+    row.mStep = step;
+    row.mNote = note;
+    mTry.mTrace.push_back(row);
+}
+
+void Oracle::RunTurn(BaseMap& map)
+{
+    if (mTry.mHaveLastFrame && sGnFrame == mTry.mLastFrame)
+    {
+        return;
+    }
+    mTry.mHaveLastFrame = true;
+    mTry.mLastFrame = sGnFrame;
+    const AbeState abe = GameView::ReadAbe(map);
+    if (mRec.mOn)
+    {
+        // (the hash alone: the text of each part costs more than the frame, and only a difference needs it)
+        mRec.mHashes.push_back(StateHash::Compute(map, false).mTotalNoAnimOrder);
+    }
+    NoteTrace(abe);
+    if (StopsFor(map, abe))
+    {
+        return;
+    }
+    // (the line, its goal and the pilot look at the body that is driven; the judge above looked at Abe)
+    const AbeState body = mAsk.mReadBody ? mAsk.mReadBody(map) : abe;
+    u32 bits = 0;
+    if (mTry.mFromChain + mTry.mTurns >= mTry.mStart && !LineTurn(map, body, bits))
+    {
+        return;
+    }
+    mTry.mButtons.push_back(bits);
+    Input().mAutomationInput = bits;
+    mTry.mTurns++;
+    mCount.mFrames++;
+}
+
+} // namespace Bot

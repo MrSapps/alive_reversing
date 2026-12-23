@@ -1,0 +1,122 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 1006,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 553,
+       "bottom_right_y": 400,
+       "id": {
+        "guid": "{0A061068-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 541,
+       "top_left_y": 387
+      },
+      "slig": {
+       "alerted_listen_time": 90,
+       "can_beat": false,
+       "can_zshoot": true,
+       "chase_abe_when_spotted": false,
+       "code_1": 57,
+       "code_2": 0,
+       "death_mode": "stand_idle",
+       "disabled_resources_ae": 1987,
+       "disabled_resources_ao": 0,
+       "facing": "right",
+       "noise_wake_up_distance": 6,
+       "num_times_to_shoot": 5,
+       "panic_timeout": 0,
+       "pause_left_max": 30,
+       "pause_left_min": 30,
+       "pause_right_max": 30,
+       "pause_right_min": 30,
+       "pause_time": 30,
+       "percent_beat_mud": 15,
+       "percent_say_what": 100,
+       "scale": "half",
+       "shoot_on_sight_delay": 0,
+       "shoot_possessed_sligs": true,
+       "slig_bound_id": 13,
+       "slig_spawner_switch_id": 0,
+       "start_state": "patrol",
+       "stay_awake": false,
+       "stop_chase_delay": 8,
+       "time_to_wait_before_chase": 30,
+       "unlimited_spawns": false,
+       "z_shoot_delay": 20
+      },
+      "tlv_type": "slig"
+     },
+     {
+      "base": {
+       "bottom_right_x": 449,
+       "bottom_right_y": 484,
+       "id": {
+        "guid": "{0A061108-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 425,
+       "top_left_y": 460
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 110,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "SBP01C01.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 1,
+      "next_level": "barracks",
+      "next_path": 2,
+      "scale": "full",
+      "start_state": "closed",
+      "switch_id": 116,
+      "target_door_id": 106,
+      "theme": "BarracksMetal",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     }
+    ],
+    "name": "6",
+    "x": 1,
+    "y": 1
+   }
+  ],
+  "collisions": [
+   {
+    "h": 400,
+    "line_length": 100,
+    "line_type": "background_floor",
+    "next": -1,
+    "previous": -1,
+    "w": 600,
+    "x": 500,
+    "y": 400
+   }
+  ],
+  "path_id": 10,
+  "sound_info": {
+   "sound_theme": "barracks"
+  }
+ },
+ "path_version": 21
+}

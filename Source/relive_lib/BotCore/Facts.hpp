@@ -1,0 +1,101 @@
+#pragma once
+
+#include "../Bot/Goap.hpp"
+#include "Who.hpp"
+#include "../data_conversion/guid.hpp"
+
+// The facts the search is made of. One function a fact; a fact is a Goap::Fact (key, value) with the key packed from a kind and
+// its arguments, so that the search (Bot/Goap) is used as it is. The game's enums in the arguments, no raw numbers.
+// May know: how a key is packed. Nothing about what makes a fact true: that is View::IsTrue.
+// About 140 lines (Facts.cpp: the packing and the log text of a fact).
+namespace BotCore {
+
+using Cell = s32;
+
+enum class FactKind : u32
+{
+    eAt = 1,
+    eHolds,
+    eSwitch,
+    eAnswered,
+    eWaitsForAWord,
+    eBirdsAt,
+    eFollowing,
+    eRescued,
+    eDead,
+    eStandsBy,
+    eChanged,
+    eLeft,
+    eIn,
+    eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
+    eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
+};
+using Fact = Bot::Goap::Fact;
+using Facts = std::vector<Fact>;
+
+// A place is a set of cells the game accepts for something: where a hello is answered by a Mudokon, where a portal's chant opens it, where a lever
+// is pulled from, where an exit is taken. No cell is picked here: the Go to a place takes the nearest by the map's way and the game says whether it works.
+enum class PlaceKind : u8
+{
+    eHello,
+    eChant,
+    eLeverStand,
+    eExit,
+    eOffScreen, // the cells whose screen is not the portal's, on one side of it (OffScreenPlace): the game makes its object anew when it loads the portal's screen again
+    eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
+    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
+    eZone, // a part of the map where a lost fact is not lost by moving inside it (Zones): only the search has it, no cell of it is asked for
+};
+
+// The place of the cells off a portal's screen on its left or its right (the id of a place holds the portal and the side)
+inline u32 OffScreenId(u32 portal, bool right)
+{
+    return portal * 2 + (right ? 1 : 0); // packing
+}
+inline u32 PortalOfOffScreen(u32 id)
+{
+    return id / 2; // packing
+}
+
+struct Place final
+{
+    PlaceKind mKind = PlaceKind::eHello;
+    u32 mId = 0; // the Mudokon, portal, lever (its entity id) the exit's index or the portal off whose screen it is
+};
+
+Fact In(Who who, Place place);            // who stands in one of the place's cells, on his feet
+bool AsIn(const Fact& fact, Who& who, Place& place);
+Fact At(Who who, Cell cell);             // who stands in that cell of the map, on his feet
+Fact HoldsNobody();                      // the pad is Abe's: he has taken no Slig over (Holds of the id no Slig has)
+Fact Holds(u32 sligId);                  // Abe has taken that Slig over (he is who it is)
+Fact SwitchIs(s32 switchId, s32 value);  // the game's switch has that value
+Fact NobodyListens();                    // no Mudokon is alerted now, so a hello is answered (Answered of the id no Mudokon has)
+Fact Answered(u32 mudId);                // the Mudokon has answered a hello
+Fact First(u32 sligId);                  // it is the one the game takes over on its screen
+Fact Calm(u32 sligNumber);              // a Slig does not know of him (the number of its object's Guid)
+Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
+Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
+Fact Following(u32 mudId);               // the Mudokon follows Abe
+Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
+Fact Dead(u32 id);                       // a Slig (or other creature) is dead
+Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
+// What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false
+// now and that an action makes true by naming what it does to the creature (Dead, Held, the switch it stands on). Nobody but the game says
+// "no threat": after the action the game is asked again, under the new key.
+Fact Changed(u32 id);
+Fact Left(s32 exitIndex);                // the path was left by that exit of the map
+// Unpack a fact made by At (false for any other kind): the cells that actions need and change, for Go
+bool AsAt(const Fact& fact, Who& who, Cell& cell);
+// The number a thing's Guid goes by in a fact (the look-ahead names a stopper by its Guid)
+u32 NumberOfGuid(const Guid& guid);
+// The number of a set of things taken as one (a never with several stoppers: one of them changing is enough); of one thing it is its own number
+u32 NumberOfGuids(const std::vector<Guid>& guids);
+// Whether the game shows the fact: Changed is a fact about what a never waits for, nothing in the game is it
+bool IsObservable(const Fact& fact);
+FactKind KindOf(const Fact& fact);
+u32 IdOf(const Fact& fact);  // the creature, switch or exit the fact is about
+
+// The values of Fact::mKind-like groups, for the log: "Rescued(1007)"
+std::string FactText(const Fact& fact);
+
+} // namespace BotCore

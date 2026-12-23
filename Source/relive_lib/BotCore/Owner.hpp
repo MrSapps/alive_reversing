@@ -1,0 +1,69 @@
+#pragma once
+
+#include "../Bot/Profile.hpp"
+#include "Runner.hpp"
+#include <memory>
+
+// The handover with the old bot. One owner per path, chosen at the path change from the profile's list (core=<level>/<path>[>dest]); the two
+// share only the game and the checkpoint (each reads the world afresh on entry). The old bot names the exit until a level is moved: the core
+// takes "everyone here, then that exit" as its goals. Nothing of one is seen by the other.
+// May know: Bot::Profile (the list), Runner.
+namespace BotCore {
+
+class Owner final
+{
+public:
+    explicit Owner(AskPort& port, Runner::Finder find = FindAll) : mPort(port), mFind(find) {}
+    // Whether the core plays this path, and the path its exit leads to (-1: not named): from the profile's list
+    // An entry is <level>/<path>[>dest][+<mudokon id>]: with an id the goal is that one Mudokon alone (for measuring one action), no exit
+    // An entry <level>/<path>~<id>:<n> measures one held Slig: take it over and walk it n cells along its floor (n 0: take it over and leave it)
+    static bool Takes(const Bot::Profile& profile, const std::string& levelName, s32 path, s32& destPath, u32& onlyMud, u32& sligId, s32& sligCells);
+    // At the path change: the goals are everyone of the path, then the exit to destPath
+    void Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMud, u32 sligId = 0, s32 sligCells = 0);
+    // One turn while the core owns the path
+    Turn Step(const View& view);
+    const Runner& TheRunner() const
+    {
+        return *mRunner;
+    }
+    // The run of the goals ended with some parked: the core's own report ends the run (the old bot does not go on from there)
+    bool EndedWithParked() const
+    {
+        return mOneAtATime && !mParked.empty();
+    }
+    bool Active() const
+    {
+        return mRunner != nullptr;
+    }
+    std::string Report(const View& view) const;
+
+private:
+    // One goal at a time (OwnerGoals.cpp): each open Mudokon has its own plan; the cheapest that has one is kept until it is done or proven impossible from
+    // here. A goal that is stuck is parked with its reason and tried again once after another goal was reached (the world changed). The run ends
+    // when only parked goals are left; the exit is a goal of its own, taken only when everyone is rescued.
+    struct Parked final
+    {
+        u32 mMud = 0;
+        std::string mReason;
+        s32 mEpoch = 0; // the goals reached when it was parked
+    };
+    Turn StepGoals(const View& view);
+    bool ChooseGoal(const View& view);
+    bool Eligible(u32 mud) const;
+    std::vector<u32> OpenMudokons(const View& view) const;
+    void Park(u32 mud, const std::string& reason);
+    AskPort& mPort;
+    Runner::Finder mFind;
+    std::unique_ptr<Runner> mRunner;
+    Offers mOffers;
+    bool mOneAtATime = false;
+    s32 mExit = -1;          // the exit's index (-1: none named)
+    u32 mCurrent = 0;        // the Mudokon of the goal in hand (0: none, or the exit)
+    bool mExitGoal = false;  // the goal in hand is the exit
+    s32 mReached = 0;        // goals reached so far (the world's epoch)
+    s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
+    s32 mTotal = 0;          // Mudokons of the path when it began
+    std::vector<Parked> mParked;
+};
+
+} // namespace BotCore

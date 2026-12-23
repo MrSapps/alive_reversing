@@ -1,0 +1,118 @@
+#include "Go.hpp"
+#include "../Line.hpp"
+#include <algorithm>
+
+namespace BotCore {
+
+static const Bot::Gait kGaits[] = {Bot::Gait::eRun, Bot::Gait::eWalk, Bot::Gait::eSneak, Bot::Gait::eRoll};
+
+static const std::size_t kCellsOfAGo = 4; // search: a place's first cells are tried; the next ones come in as these are barred or the zones change
+
+// A Slig has a walk and a run: the first two of the gaits
+static const std::size_t kSligGaits = 2;
+
+std::size_t Go::GaitsPerWay() const
+{
+    return mWho.mKind == Who::Kind::eSlig ? kSligGaits : sizeof(kGaits) / sizeof(kGaits[0]);
+}
+
+// Where he is no more once he is in this place: every other place
+Facts Go::Leaves(const View& view) const
+{
+    Facts left;
+    for (const Place& place : view.Places())
+    {
+        if (place.mKind != mPlace.mKind || place.mId != mPlace.mId)
+        {
+            left.push_back(In(mWho, place));
+        }
+    }
+    return left;
+}
+
+std::string Go::WhyNoLine(const View& view) const
+{
+    const std::vector<Cell> cells = view.CellsOf(mPlace);
+    const Cell from = view.CellOf(mWho);
+    std::string out = std::to_string(cells.size()) + " cells in the place, none with a way from here; cells:";
+    for (std::size_t i = 0; i < cells.size() && i < 6; i++) // search: the first few are enough to see where they are
+    {
+        const Bot::NavNode& n = view.Map().Nodes()[static_cast<std::size_t>(cells[i])];
+        out += " " + std::to_string(cells[i]) + "@" + std::to_string(n.mX) + "," + std::to_string(n.mY);
+    }
+    const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
+    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY);
+}
+
+Lines Go::Do(const View& view) const
+{
+    const Cell from = view.CellOf(mWho);
+    std::vector<std::pair<s32, Cell>> ways;
+    const std::vector<Cell> placeCells = mWho.mKind == Who::Kind::eAbe ? view.InHisZone(view.CellsOf(mPlace)) : view.CellsOf(mPlace);
+    for (const Cell cell : placeCells)
+    {
+        const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
+        if (frames >= 0)
+        {
+            ways.push_back({frames, cell});
+        }
+    }
+    // (a hello place's cells come nearest the Mudokon first: it is the one nearest Abe that answers, so that order stays; the others the nearest by the way first)
+    if (mPlace.mKind != PlaceKind::eHello)
+    {
+        std::stable_sort(ways.begin(), ways.end());
+    }
+    if (mPlace.mKind == PlaceKind::eOffScreen)
+    {
+        ways.resize(std::min<std::size_t>(ways.size(), 1)); // the nearest by the way: the other side is another place
+    }
+    // After a cell of the place that was no use (barred), the cells on ANOTHER floor come first, then the rest by frames: neighbours on the floor of a
+    // barred cell mostly share its fate, and if they do not they come later (order only, none is left out)
+    const std::vector<Cell> barred = view.BarredIn(mPlace);
+    if (!barred.empty())
+    {
+        const Bot::NavNode& last = view.Map().Nodes()[static_cast<std::size_t>(barred.back())];
+        std::stable_partition(ways.begin(), ways.end(), [&](const std::pair<s32, Cell>& way) {
+            const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(way.second)];
+            return node.mLine != last.mLine || node.mHalf != last.mHalf;
+        });
+    }
+    ways.resize(std::min<std::size_t>(ways.size(), kCellsOfAGo)); // (the first cells of the place's order: the others come when a cell is barred)
+    // Each cell the four ways, a run first (the fewest frames), then a walk, a sneak, a roll: a sneak may pass where a run is heard
+    Lines lines;
+    for (const auto& way : ways)
+    {
+        const std::vector<s32> edges = view.WayEdges(from, way.second);
+        for (std::size_t g = 0; g < GaitsPerWay(); g++)
+        {
+            lines.push_back(WayLine(view.Map(), edges, kGaits[g]));
+        }
+    }
+    return lines;
+}
+
+std::string Go::Text() const
+{
+    return "Go to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId);
+}
+
+void Go::Find(const View& view, Offers& offers)
+{
+    for (const Place& place : view.Places())
+    {
+        offers.Add<Go>(Who::Abe(), place);
+        // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from
+        if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom)
+        {
+            for (const Sligger& slig : view.Sligs())
+            {
+                if (slig.mDrivable)
+                {
+                    offers.Add<Go>(Who::Slig(slig.mId), place);
+                }
+            }
+        }
+    }
+}
+
+} // namespace BotCore

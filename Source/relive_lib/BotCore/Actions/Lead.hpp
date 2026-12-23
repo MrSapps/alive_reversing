@@ -1,0 +1,51 @@
+#pragma once
+
+#include "../Action.hpp"
+
+// Bring a Mudokon to a portal and leave it standing there: hello until it answers, follow me until it follows, to a chant cell until it stands by the
+// portal (StandsBy). It is not chanted out: Rescue does that, from where the Mudokon already stands (so a lead that scared the birds is followed by a
+// Go off the screen and back, which the search finds from the zones it learns). The same line parts are Rescue's: LeadLine.
+// May know: the Mudokon and the portal (View), the words and keys (Line). About 50 lines (Lead.cpp).
+namespace BotCore {
+
+class Lead final : public Action
+{
+public:
+    Lead(u32 mudId, u32 portalId, bool hello) : mMud(mudId), mPortal(portalId), mHello(hello) {}
+
+    Who WhoDoes() const override
+    {
+        return Who::Abe();
+    }
+    bool Destination(Place& place) const override
+    {
+        place = {PlaceKind::eChant, mPortal};
+        return true;
+    }
+    Facts Needs() const override;
+    Facts Changes() const override;
+    Facts Leaves(const View& view) const override;
+    Lines Do(const View& view) const override;
+    std::size_t GaitsPerWay() const override;
+    std::string WhyNoLine(const View& view) const override;
+    Facts Keeps(const View&) const override;
+    Facts Ends(const View&) const override;
+    s32 Cost(const Bot::NavGraph&) const override
+    {
+        return kRoughCost;
+    }
+    std::string Text() const override;
+
+    // The steps from the hello to the Mudokon standing by the portal, by the map's way to the cell, in a gait
+    static Line LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello);
+    // The chant cells of the portal that have a way from where he stands, the nearest first
+    static std::vector<Cell> CellsByWay(const View& view, u32 portal);
+    static void Find(const View& view, Offers& offers);
+
+private:
+    u32 mMud;
+    u32 mPortal;
+    bool mHello; // else it follows him already: no hello
+};
+
+} // namespace BotCore

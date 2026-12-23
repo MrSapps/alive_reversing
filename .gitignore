@@ -1,0 +1,5 @@
+__pycache__/
+relive_config.h
+*.orig
+*.rej
+BASE

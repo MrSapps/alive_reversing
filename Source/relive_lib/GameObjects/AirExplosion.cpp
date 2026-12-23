@@ -1,0 +1,316 @@
+#include "stdafx.h"
+#include "AirExplosion.hpp"
+#include "../Function.hpp"
+#include "MapWrapper.hpp"
+#include "Particle.hpp"
+#include "Flash.hpp"
+#include "ScreenShake.hpp"
+#include "Gibs.hpp"
+#include "../Events.hpp"
+#include "ParticleBurst.hpp"
+#include "../Sound/Midi.hpp"
+#include "../../AliveLibAE/ExplosionSet.hpp"
+#include "../FixedPoint.hpp"
+#include "BaseAliveGameObject.hpp"
+#include "../GameType.hpp"
+#include "../AliveLibAO/Midi.hpp"
+#include "AmbientSound.hpp"
+#include "../data_conversion/relive_tlvs.hpp"
+#include "BaseMap.hpp"
+#include "../SerializedObjectData.hpp"
+
+#undef min
+#undef max
+
+#include <algorithm>
+
+AirExplosion::AirExplosion(FP xpos, FP ypos, FP explosionScale, bool bSmall, ResourceManager& resMan, BaseMap& map)
+    : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
+    mExplosionScale(explosionScale),
+    mSmallExplosion(bSmall)
+{
+    SetType(ReliveTypes::eAirExplosion);
+
+    if (mSmallExplosion)
+    {
+        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AirExplosion_Small));
+        Animation_Init(GetAnimRes(AnimId::AirExplosion_Small));
+    }
+    else
+    {
+        mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::AirExplosion));
+        Animation_Init(GetAnimRes(AnimId::AirExplosion));
+    }
+
+    GetAnimation().SetIsLastFrame(false);
+    GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
+
+    if (GetGameType() == GameType::eAo)
+    {
+        mParticleBurstScale = explosionScale * FP_FromInteger(2);
+    }
+    else
+    {
+        mParticleBurstScale = explosionScale;
+    }
+
+    SetScale(explosionScale == FP_FromInteger(1) ? Scale::Fg : Scale::Bg);
+    SetSpriteScale(explosionScale * FP_FromInteger(2));
+
+    if (mSmallExplosion)
+    {
+        mExplosionScale = explosionScale * FP_FromDouble(0.5);
+    }
+
+    SetApplyShadowZoneColour(false);
+    mXPos = xpos;
+    mYPos = ypos;
+
+    relive_new ScreenShake(gExplosionSetEnabled ? false : true, mSmallExplosion, mResMan, mMap);
+
+    PSX_RECT rect = {};
+    rect.x = FP_GetExponent(FP_FromInteger(-10) * mExplosionScale);
+    rect.y = FP_GetExponent(FP_FromInteger(-10) * mExplosionScale);
+    rect.w = FP_GetExponent(FP_FromInteger(10) * mExplosionScale);
+    rect.h = FP_GetExponent(FP_FromInteger(10) * mExplosionScale);
+
+    DealBlastDamage(&rect);
+
+    if (GetGameType() == GameType::eAe)
+    {
+        SND_SEQ_PlaySeq(SeqId::Explosion1_14, 1, 1);
+    }
+    else
+    {
+        SND_SEQ_PlaySeq(AO::SeqId::eExplosion1_21, 1, 1);
+    }
+}
+
+AirExplosion::AirExplosion(RestoreTag, bool bSmall, ResourceManager& resMan, BaseMap& map)
+    : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
+    mSmallExplosion(bSmall)
+{
+    SetType(ReliveTypes::eAirExplosion);
+
+    const AnimId id = mSmallExplosion ? AnimId::AirExplosion_Small : AnimId::AirExplosion;
+    mLoadedAnims.push_back(mResMan.LoadAnimation(id));
+    Animation_Init(GetAnimRes(id));
+    SetApplyShadowZoneColour(false);
+}
+
+void AirExplosion::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    AirExplosionSaveState data = {};
+    data.mSmallExplosion = mSmallExplosion;
+    data.mObject = GetAnimatedState();
+    data.mExplosionScale = mExplosionScale;
+    data.mParticleBurstScale = mParticleBurstScale;
+    pSaveBuffer.Write(data);
+}
+
+void AirExplosion::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
+{
+    const auto pState = pData.ReadTmpPtr<AirExplosionSaveState>();
+    auto pExplosion = relive_new AirExplosion(RestoreTag{}, pState->mSmallExplosion, resMan, map);
+    pExplosion->SetAnimatedState(pState->mObject);
+    pExplosion->mExplosionScale = pState->mExplosionScale;
+    pExplosion->mParticleBurstScale = pState->mParticleBurstScale;
+}
+
+void AirExplosion::VUpdate()
+{
+    EventBroadcast(Event::kEventShooting, this);
+    EventBroadcast(Event::kEventLoudNoise, this);
+    EventBroadcast(Event::kEventSuspiciousNoise, this);
+
+    PSX_RECT rect = {};
+
+    switch (GetAnimation().GetCurrentFrame())
+    {
+        case 2:
+            rect.x = FP_GetExponent(FP_FromInteger(-20) * mExplosionScale);
+            rect.w = FP_GetExponent(FP_FromInteger(20) * mExplosionScale);
+            rect.y = FP_GetExponent(FP_FromInteger(-20) * mExplosionScale);
+            rect.h = FP_GetExponent(FP_FromInteger(10) * mExplosionScale);
+            DealBlastDamage(&rect);
+            break;
+
+        case 3:
+        {
+            relive_new ParticleBurst(mXPos, mYPos, mSmallExplosion ? 6 : 20, mParticleBurstScale, BurstType::eBigRedSparks, mResMan, mMap, mSmallExplosion ? 11 : 13, false);
+            relive_new Flash(Layer::eLayer_Above_FG1_39, 255, 255, 255, mResMan, mMap, relive::TBlendModes::eBlend_3, 1);
+            break;
+        }
+
+        case 4:
+        {
+            relive_new Flash(Layer::eLayer_Above_FG1_39, 255, 255, 255, mResMan, mMap, relive::TBlendModes::eBlend_1, 1);
+            rect.x = FP_GetExponent(FP_FromInteger(-38) * mExplosionScale);
+            rect.w = FP_GetExponent(FP_FromInteger(38) * mExplosionScale);
+            rect.y = FP_GetExponent(FP_FromInteger(-38) * mExplosionScale);
+            rect.h = FP_GetExponent(FP_FromInteger(19) * mExplosionScale);
+            DealBlastDamage(&rect);
+            break;
+        }
+
+        case 6:
+            rect.x = FP_GetExponent(FP_FromInteger(-60) * mExplosionScale);
+            rect.w = FP_GetExponent(FP_FromInteger(60) * mExplosionScale);
+            rect.y = FP_GetExponent(FP_FromInteger(-60) * mExplosionScale);
+            rect.h = FP_GetExponent(FP_FromInteger(30) * mExplosionScale);
+            DealBlastDamage(&rect);
+            break;
+
+        case 8:
+        {
+            relive_new ParticleBurst(mXPos, mYPos, mSmallExplosion ? 6 : 20, mParticleBurstScale, BurstType::eBigRedSparks, mResMan, mMap, mSmallExplosion ? 11 : 13, false);
+            relive_new Flash(Layer::eLayer_Above_FG1_39, 255, 255, 255, mResMan, mMap, relive::TBlendModes::eBlend_3, 1);
+            break;
+        }
+
+        default:
+            break;
+    }
+
+    if (GetAnimation().GetCurrentFrame() > 9)
+    {
+        if (mSmallExplosion)
+        {
+            SetSpriteScale(GetSpriteScale() - FP_FromDouble(0.066));
+        }
+        else
+        {
+            SetSpriteScale(GetSpriteScale() - FP_FromDouble(0.2));
+        }
+    }
+
+    if (GetAnimation().GetCurrentFrame() == 1)
+    {
+        const bool explosionSizeHack = GetGameType() == GameType::eAe;
+        const AnimId explosionId = mSmallExplosion ? AnimId::AirExplosion_Small : AnimId::AirExplosion;
+        auto pParticle = relive_new Particle(mXPos, mYPos, GetAnimRes(explosionId), mResMan, mMap, explosionSizeHack);
+
+        if (pParticle)
+        {
+            pParticle->SetApplyShadowZoneColour(false);
+            pParticle->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
+
+            pParticle->GetAnimation().SetFlipX(false);
+            pParticle->SetSpriteScale(GetSpriteScale() * FP_FromDouble(0.25));
+        }
+    }
+
+    if (GetAnimation().GetForwardLoopCompleted())
+    {
+        SetDead(true);
+    }
+}
+
+void AirExplosion::VScreenChanged()
+{
+    if (mMap.LevelChanged() || mMap.PathChanged())
+    {
+        SetDead(true);
+    }
+}
+
+void AirExplosion::DealBlastDamage(PSX_RECT* pRect)
+{
+    if (!gBaseAliveGameObjects)
+    {
+        return;
+    }
+
+    PSX_RECT expandedRect = {};
+    expandedRect.x = std::min(pRect->x, pRect->w);
+    expandedRect.w = std::max(pRect->x, pRect->w);
+
+    expandedRect.y = std::min(pRect->y, pRect->h);
+    expandedRect.h = std::max(pRect->y, pRect->h);
+
+    expandedRect.x += FP_GetExponent(mXPos);
+    expandedRect.y += FP_GetExponent(mYPos);
+
+    expandedRect.w += FP_GetExponent(mXPos);
+    expandedRect.h += FP_GetExponent(mYPos);
+
+    if (GetGameType() == GameType::eAo)
+    {
+        if ((expandedRect.x % 1024) < 256)
+        {
+            expandedRect.x -= 656;
+        }
+        if ((expandedRect.w % 1024) > 624)
+        {
+            expandedRect.w += 656;
+        }
+        if (expandedRect.y % 480 < 120)
+        {
+            expandedRect.y -= 240;
+        }
+        if (expandedRect.h % 480 > 360)
+        {
+            expandedRect.h += 240;
+        }
+    }
+
+    for (s32 idx = 0; idx < gBaseAliveGameObjects->Size(); idx++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(idx);
+        if (!pObj)
+        {
+            break;
+        }
+
+        if (pObj->GetIsBaseAliveGameObject())
+        {
+            bool scaleMatches = false;
+            if (GetGameType() == GameType::eAo)
+            {
+                scaleMatches = mExplosionScale == pObj->GetSpriteScale();
+            }
+            else
+            {
+                scaleMatches = GetScale() == pObj->GetScale();
+            }
+
+            const PSX_RECT boundRect = pObj->VGetBoundingRect();
+            if (boundRect.Overlaps(expandedRect) && scaleMatches)
+            {
+                pObj->VTakeDamage(this);
+            }
+        }
+    }
+
+    auto pTlv = mMap.VTLV_Get_At_Of_Type(
+        expandedRect.x,
+        expandedRect.y,
+        expandedRect.w,
+        expandedRect.h,
+        ReliveTypes::eSlig).GetTlv<relive::Path_Slig>();
+
+    if (pTlv)
+    {
+        if (!pTlv->mTlvFlags.Get(relive::TlvFlags::eBit2_Destroyed) && pTlv->mStartState == relive::Path_Slig::StartState::Sleeping)
+        {
+            pTlv->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
+
+            const CameraPos dir = mMap.GetDirection(
+                mMap.mCurrentLevel,
+                mMap.mCurrentPath,
+                FP_FromInteger(pTlv->mTopLeftX),
+                FP_FromInteger(pTlv->mTopLeftY));
+
+            if (dir == CameraPos::eCamLeft_3)
+            {
+                relive_new Gibs(GibType::eSlig, mXPos + FP_FromInteger(656), mYPos, FP_FromInteger(0), FP_FromInteger(0), FP_FromInteger(1), false, mResMan, mMap);
+            }
+            else if (dir == CameraPos::eCamRight_4)
+            {
+                relive_new Gibs(GibType::eSlig, mXPos - FP_FromInteger(656), mYPos, FP_FromInteger(0), FP_FromInteger(0), FP_FromInteger(1), false, mResMan, mMap);
+            }
+
+            Stop_slig_sounds(dir);
+        }
+    }
+}

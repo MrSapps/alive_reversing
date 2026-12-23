@@ -1,0 +1,1141 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 1314,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 257,
+       "bottom_right_y": 57,
+       "id": {
+        "guid": "{0D060120-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 233,
+       "top_left_y": 33
+      },
+      "number_of_muds": 6,
+      "tlv_type": "lcd_status_board",
+      "zulag_number": 13
+     },
+     {
+      "abe_direction": "right",
+      "base": {
+       "bottom_right_x": 50,
+       "bottom_right_y": 104,
+       "id": {
+        "guid": "{0D060138-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 26,
+       "top_left_y": 0
+      },
+      "clear_from_id": 0,
+      "clear_to_id": 0,
+      "elum_restarts": true,
+      "save_file_id": 714,
+      "scale": "none",
+      "tlv_type": "continue_point",
+      "zone_number": 0
+     },
+     {
+      "base": {
+       "bottom_right_x": 50,
+       "bottom_right_y": 62,
+       "id": {
+        "guid": "{0D06014C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 26,
+       "top_left_y": 38
+      },
+      "lift_mover_switch_id": 167,
+      "move_direction": "up",
+      "target_lift_point_id": 173,
+      "tlv_type": "lift_mover"
+     },
+     {
+      "base": {
+       "bottom_right_x": 100,
+       "bottom_right_y": 25,
+       "id": {
+        "guid": "{0D060164-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 75,
+       "top_left_y": 0
+      },
+      "disabled_resources_ae": 68,
+      "disabled_resources_ao": 0,
+      "no_eyes_x_offset": false,
+      "slig_bound_id": 18,
+      "tlv_type": "slig_bound_left"
+     },
+     {
+      "base": {
+       "bottom_right_x": 349,
+       "bottom_right_y": 24,
+       "id": {
+        "guid": "{0D060178-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 325,
+       "top_left_y": 0
+      },
+      "disabled_resources_ae": 68,
+      "disabled_resources_ao": 0,
+      "no_eyes_x_offset": false,
+      "slig_bound_id": 18,
+      "tlv_type": "slig_bound_right"
+     },
+     {
+      "base": {
+       "bottom_right_x": 300,
+       "bottom_right_y": 203,
+       "id": {
+        "guid": "{0D06018C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 275,
+       "top_left_y": 180
+      },
+      "no_eyes_x_offset": false,
+      "slig": {
+       "alerted_listen_time": 90,
+       "can_beat": true,
+       "can_zshoot": false,
+       "chase_abe_when_spotted": true,
+       "code_1": 57,
+       "code_2": 0,
+       "death_mode": "fall_forward",
+       "disabled_resources_ae": 68,
+       "disabled_resources_ao": 0,
+       "facing": "left",
+       "noise_wake_up_distance": 6,
+       "num_times_to_shoot": 3,
+       "panic_timeout": 200,
+       "pause_left_max": 60,
+       "pause_left_min": 30,
+       "pause_right_max": 60,
+       "pause_right_min": 30,
+       "pause_time": 10,
+       "percent_beat_mud": 100,
+       "percent_say_what": 100,
+       "scale": "full",
+       "shoot_on_sight_delay": 10,
+       "shoot_possessed_sligs": true,
+       "slig_bound_id": 18,
+       "slig_spawner_switch_id": 0,
+       "start_state": "patrol",
+       "stay_awake": true,
+       "stop_chase_delay": 8,
+       "time_to_wait_before_chase": 30,
+       "unlimited_spawns": false,
+       "z_shoot_delay": 30
+      },
+      "tlv_type": "slig"
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 49,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D0601DC-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 25,
+       "top_left_y": 180
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "normal",
+      "facing": "right",
+      "gets_depressed": false,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": 900,
+      "work_after_turning_wheel": true
+     },
+     {
+      "action": "toggle",
+      "base": {
+       "bottom_right_x": 124,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D06020C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 50,
+       "top_left_y": 180
+      },
+      "off_sound": "none",
+      "on_sound": "none",
+      "persist_offscreen": false,
+      "scale": "full",
+      "sound_direction": "left_and_right",
+      "switch_id": 167,
+      "theme": "Default",
+      "tlv_type": "lever"
+     },
+     {
+      "activation_time": 20,
+      "base": {
+       "bottom_right_x": 349,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D06022C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 325,
+       "top_left_y": 180
+      },
+      "scale": "full",
+      "switch_id": 171,
+      "tlv_type": "work_wheel",
+      "turn_off_time": 0,
+      "turn_off_when_stopped": false
+     },
+     {
+      "activation_time": 20,
+      "base": {
+       "bottom_right_x": 124,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D060248-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 100,
+       "top_left_y": 180
+      },
+      "scale": "full",
+      "switch_id": 169,
+      "tlv_type": "work_wheel",
+      "turn_off_time": 0,
+      "turn_off_when_stopped": false
+     },
+     {
+      "activation_time": 20,
+      "base": {
+       "bottom_right_x": 49,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D060264-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 25,
+       "top_left_y": 180
+      },
+      "scale": "full",
+      "switch_id": 170,
+      "tlv_type": "work_wheel",
+      "turn_off_time": 0,
+      "turn_off_when_stopped": false
+     },
+     {
+      "base": {
+       "bottom_right_x": 228,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0D060280-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 150,
+       "top_left_y": 200
+      },
+      "ignore_lift_mover": false,
+      "is_start_point": true,
+      "lift_point_id": 173,
+      "lift_point_stop_type": "top_floor",
+      "scale": "full",
+      "theme": "Mines",
+      "tlv_type": "lift_point",
+      "wheel_in_front_of_lift": false,
+      "wheel_squeaks_every_frame": false
+     },
+     {
+      "activation_time": 20,
+      "base": {
+       "bottom_right_x": 274,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D06029C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 250,
+       "top_left_y": 180
+      },
+      "scale": "full",
+      "switch_id": 168,
+      "tlv_type": "work_wheel",
+      "turn_off_time": 0,
+      "turn_off_when_stopped": false
+     },
+     {
+      "base": {
+       "bottom_right_x": 200,
+       "bottom_right_y": 142,
+       "id": {
+        "guid": "{0D0602B8-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 176,
+       "top_left_y": 118
+      },
+      "tlv_type": "pulley"
+     },
+     {
+      "base": {
+       "bottom_right_x": 325,
+       "bottom_right_y": 200,
+       "id": {
+        "guid": "{0D0602CC-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 301,
+       "top_left_y": 100
+      },
+      "grab_direction": "facing_right",
+      "hoist_type": "next_floor",
+      "rocks": "",
+      "scale": "full",
+      "tlv_type": "hoist"
+     },
+     {
+      "base": {
+       "bottom_right_x": 75,
+       "bottom_right_y": 200,
+       "id": {
+        "guid": "{0D0602E4-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 51,
+       "top_left_y": 100
+      },
+      "grab_direction": "facing_left",
+      "hoist_type": "next_floor",
+      "rocks": "",
+      "scale": "full",
+      "tlv_type": "hoist"
+     },
+     {
+      "base": {
+       "bottom_right_x": 351,
+       "bottom_right_y": 100,
+       "id": {
+        "guid": "{0D0602FC-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 326,
+       "top_left_y": 80
+      },
+      "clear_throwables": false,
+      "close_on_exit": true,
+      "door_id": 104,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "exit_half_scale": false,
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "SBP01C01.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 1,
+      "next_level": "barracks",
+      "next_path": 2,
+      "scale": "full",
+      "start_state": "closed",
+      "switch_id": 165,
+      "target_door_id": 101,
+      "theme": "Barracks",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "base": {
+       "bottom_right_x": 51,
+       "bottom_right_y": 100,
+       "id": {
+        "guid": "{0D060340-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 26,
+       "top_left_y": 80
+      },
+      "clear_throwables": false,
+      "close_on_exit": true,
+      "door_id": 7,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "exit_half_scale": false,
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "SBP01C01.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 12,
+      "next_level": "barracks",
+      "next_path": 1,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 1,
+      "target_door_id": 6,
+      "theme": "Barracks",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "action": "set_true",
+      "base": {
+       "bottom_right_x": 50,
+       "bottom_right_y": 235,
+       "id": {
+        "guid": "{0D060384-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 26,
+       "top_left_y": 211
+      },
+      "input_switch_id_1": 170,
+      "input_switch_id_2": 169,
+      "input_switch_id_3": 168,
+      "input_switch_id_4": 171,
+      "input_switch_id_5": 1,
+      "input_switch_id_6": 1,
+      "on_off_delay": 60,
+      "output_switch_id": 165,
+      "tlv_type": "multi_switch_controller"
+     },
+     {
+      "base": {
+       "bottom_right_x": 49,
+       "bottom_right_y": 157,
+       "id": {
+        "guid": "{0D0603A8-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 25,
+       "top_left_y": 133
+      },
+      "ignore_grid_snapping": true,
+      "input_switch_id": 170,
+      "linked_status_light_switch_id_1": 169,
+      "linked_status_light_switch_id_2": 168,
+      "linked_status_light_switch_id_3": 171,
+      "linked_status_light_switch_id_4": 0,
+      "linked_status_light_switch_id_5": 0,
+      "scale": "full",
+      "tlv_type": "status_light"
+     },
+     {
+      "base": {
+       "bottom_right_x": 124,
+       "bottom_right_y": 157,
+       "id": {
+        "guid": "{0D0603C8-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 100,
+       "top_left_y": 133
+      },
+      "ignore_grid_snapping": true,
+      "input_switch_id": 169,
+      "linked_status_light_switch_id_1": 168,
+      "linked_status_light_switch_id_2": 170,
+      "linked_status_light_switch_id_3": 171,
+      "linked_status_light_switch_id_4": 0,
+      "linked_status_light_switch_id_5": 0,
+      "scale": "full",
+      "tlv_type": "status_light"
+     },
+     {
+      "base": {
+       "bottom_right_x": 274,
+       "bottom_right_y": 157,
+       "id": {
+        "guid": "{0D0603E8-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 250,
+       "top_left_y": 133
+      },
+      "ignore_grid_snapping": true,
+      "input_switch_id": 168,
+      "linked_status_light_switch_id_1": 169,
+      "linked_status_light_switch_id_2": 170,
+      "linked_status_light_switch_id_3": 171,
+      "linked_status_light_switch_id_4": 0,
+      "linked_status_light_switch_id_5": 0,
+      "scale": "full",
+      "tlv_type": "status_light"
+     },
+     {
+      "base": {
+       "bottom_right_x": 349,
+       "bottom_right_y": 157,
+       "id": {
+        "guid": "{0D060408-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 325,
+       "top_left_y": 133
+      },
+      "ignore_grid_snapping": true,
+      "input_switch_id": 171,
+      "linked_status_light_switch_id_1": 170,
+      "linked_status_light_switch_id_2": 169,
+      "linked_status_light_switch_id_3": 168,
+      "linked_status_light_switch_id_4": 0,
+      "linked_status_light_switch_id_5": 0,
+      "scale": "full",
+      "tlv_type": "status_light"
+     },
+     {
+      "base": {
+       "bottom_right_x": 249,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0D060428-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 225,
+       "top_left_y": 200
+      },
+      "can_grab": true,
+      "grab_direction": "facing_right",
+      "scale": "full",
+      "tlv_type": "edge"
+     },
+     {
+      "base": {
+       "bottom_right_x": 149,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0D060440-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 125,
+       "top_left_y": 200
+      },
+      "can_grab": true,
+      "grab_direction": "facing_left",
+      "scale": "full",
+      "tlv_type": "edge"
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 349,
+       "bottom_right_y": 204,
+       "id": {
+        "guid": "{0D060458-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 325,
+       "top_left_y": 180
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "normal",
+      "facing": "right",
+      "gets_depressed": false,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": 900,
+      "work_after_turning_wheel": true
+     },
+     {
+      "base": {
+       "bottom_right_x": 354,
+       "bottom_right_y": 142,
+       "id": {
+        "guid": "{0A0D0099-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 330,
+       "top_left_y": 118
+      },
+      "tlv_type": "pulley"
+     }
+    ],
+    "name": "14",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 1315,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 300,
+       "bottom_right_y": 384,
+       "id": {
+        "guid": "{0D060488-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 276,
+       "top_left_y": 360
+      },
+      "scale": "full",
+      "start_state": "on",
+      "switch_id": 172,
+      "tlv_type": "electric_wall"
+     },
+     {
+      "action": "toggle",
+      "base": {
+       "bottom_right_x": 275,
+       "bottom_right_y": 464,
+       "id": {
+        "guid": "{0D0604A0-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 201,
+       "top_left_y": 440
+      },
+      "off_sound": "none",
+      "on_sound": "none",
+      "persist_offscreen": false,
+      "scale": "full",
+      "sound_direction": "left_and_right",
+      "switch_id": 172,
+      "theme": "Default",
+      "tlv_type": "lever"
+     },
+     {
+      "base": {
+       "bottom_right_x": 229,
+       "bottom_right_y": 484,
+       "id": {
+        "guid": "{0D0604C0-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 151,
+       "top_left_y": 460
+      },
+      "ignore_lift_mover": false,
+      "is_start_point": false,
+      "lift_point_id": 173,
+      "lift_point_stop_type": "bottom_floor",
+      "scale": "full",
+      "theme": "Mines",
+      "tlv_type": "lift_point",
+      "wheel_in_front_of_lift": false,
+      "wheel_squeaks_every_frame": false
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 325,
+       "bottom_right_y": 464,
+       "id": {
+        "guid": "{0D0604DC-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 301,
+       "top_left_y": 440
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "sad",
+      "facing": "right",
+      "gets_depressed": true,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": 300,
+      "work_after_turning_wheel": true
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 325,
+       "bottom_right_y": 364,
+       "id": {
+        "guid": "{0D06050C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 301,
+       "top_left_y": 340
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "sad",
+      "facing": "right",
+      "gets_depressed": true,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": 600,
+      "work_after_turning_wheel": true
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 75,
+       "bottom_right_y": 464,
+       "id": {
+        "guid": "{0D06053C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 51,
+       "top_left_y": 440
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "sad",
+      "facing": "left",
+      "gets_depressed": true,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": 100,
+      "work_after_turning_wheel": true
+     },
+     {
+      "angry_switch_id": 0,
+      "base": {
+       "bottom_right_x": 75,
+       "bottom_right_y": 364,
+       "id": {
+        "guid": "{0D06056C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 51,
+       "top_left_y": 340
+      },
+      "blind": false,
+      "deaf": false,
+      "disabled_resources": 0,
+      "emotion": "sad",
+      "facing": "left",
+      "gets_depressed": true,
+      "give_ring_without_password": false,
+      "job": "sit_scrub",
+      "persist_and_reset_offscreen": true,
+      "rescue_switch_id": 0,
+      "ring_pulse_interval": 0,
+      "scale": "full",
+      "tlv_type": "mudokon",
+      "voice_pitch": -600,
+      "work_after_turning_wheel": true
+     },
+     {
+      "base": {
+       "bottom_right_x": 50,
+       "bottom_right_y": 460,
+       "id": {
+        "guid": "{0D06059C-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 25,
+       "top_left_y": 440
+      },
+      "create_portal_switch_id": 165,
+      "delete_portal_switch_id": 0,
+      "enter_side": "right",
+      "exit_camera": 1,
+      "exit_level": "mines",
+      "exit_path": 1,
+      "movie_1": "",
+      "movie_2": "",
+      "movie_3": "",
+      "movie_all_done_1": "",
+      "movie_all_done_2": "",
+      "movie_all_done_3": "",
+      "movie_switches": [],
+      "mud_count_for_shrykull": 1,
+      "portal_type": "worker",
+      "scale": "full",
+      "tlv_type": "bird_portal"
+     },
+     {
+      "base": {
+       "bottom_right_x": 126,
+       "bottom_right_y": 480,
+       "id": {
+        "guid": "{0D0605C0-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 101,
+       "top_left_y": 460
+      },
+      "scale": "full",
+      "start_state": "on",
+      "switch_id": 172,
+      "tlv_type": "electric_wall"
+     },
+     {
+      "base": {
+       "bottom_right_x": 300,
+       "bottom_right_y": 484,
+       "id": {
+        "guid": "{0D0605D8-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 276,
+       "top_left_y": 460
+      },
+      "scale": "full",
+      "start_state": "on",
+      "switch_id": 172,
+      "tlv_type": "electric_wall"
+     },
+     {
+      "base": {
+       "bottom_right_x": 125,
+       "bottom_right_y": 384,
+       "id": {
+        "guid": "{0D0605F0-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 101,
+       "top_left_y": 360
+      },
+      "scale": "full",
+      "start_state": "on",
+      "switch_id": 172,
+      "tlv_type": "electric_wall"
+     },
+     {
+      "base": {
+       "bottom_right_x": 50,
+       "bottom_right_y": 302,
+       "id": {
+        "guid": "{0D060608-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 26,
+       "top_left_y": 278
+      },
+      "lift_mover_switch_id": 167,
+      "move_direction": "up",
+      "target_lift_point_id": 173,
+      "tlv_type": "lift_mover"
+     },
+     {
+      "base": {
+       "bottom_right_x": 149,
+       "bottom_right_y": 460,
+       "id": {
+        "guid": "{0D060620-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 125,
+       "top_left_y": 360
+      },
+      "grab_direction": "facing_left",
+      "hoist_type": "next_floor",
+      "rocks": "",
+      "scale": "full",
+      "tlv_type": "hoist"
+     },
+     {
+      "base": {
+       "bottom_right_x": 249,
+       "bottom_right_y": 464,
+       "id": {
+        "guid": "{0D060638-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 225,
+       "top_left_y": 360
+      },
+      "grab_direction": "facing_right",
+      "hoist_type": "next_floor",
+      "rocks": "",
+      "scale": "full",
+      "tlv_type": "hoist"
+     }
+    ],
+    "name": "15",
+    "x": 0,
+    "y": 1
+   },
+   {
+    "id": 0,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 301,
+       "bottom_right_y": 582,
+       "id": {
+        "guid": "{0D060650-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 51,
+       "top_left_y": 560
+      },
+      "silent_for_mine_car": false,
+      "tlv_type": "death_drop"
+     }
+    ],
+    "name": "",
+    "x": 0,
+    "y": 2
+   }
+  ],
+  "collisions": [
+   {
+    "h": 99,
+    "line_length": 59,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 74,
+    "x": 15,
+    "y": 99
+   },
+   {
+    "h": 100,
+    "line_length": 75,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 376,
+    "x": 301,
+    "y": 100
+   },
+   {
+    "h": 200,
+    "line_length": 141,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 150,
+    "x": 9,
+    "y": 200
+   },
+   {
+    "h": 199,
+    "line_length": 134,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 362,
+    "x": 228,
+    "y": 199
+   },
+   {
+    "h": 205,
+    "line_length": 205,
+    "line_type": "wall_left",
+    "next": -1,
+    "previous": -1,
+    "w": 26,
+    "x": 26,
+    "y": 0
+   },
+   {
+    "h": 216,
+    "line_length": 216,
+    "line_type": "wall_right",
+    "next": -1,
+    "previous": -1,
+    "w": 351,
+    "x": 351,
+    "y": 0
+   },
+   {
+    "h": 360,
+    "line_length": 136,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 150,
+    "x": 14,
+    "y": 360
+   },
+   {
+    "h": 360,
+    "line_length": 110,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 336,
+    "x": 226,
+    "y": 360
+   },
+   {
+    "h": 460,
+    "line_length": 132,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 150,
+    "x": 18,
+    "y": 460
+   },
+   {
+    "h": 480,
+    "line_length": 220,
+    "line_type": "wall_left",
+    "next": -1,
+    "previous": -1,
+    "w": 26,
+    "x": 26,
+    "y": 260
+   },
+   {
+    "h": 480,
+    "line_length": 220,
+    "line_type": "wall_right",
+    "next": -1,
+    "previous": -1,
+    "w": 326,
+    "x": 326,
+    "y": 260
+   },
+   {
+    "h": 460,
+    "line_length": 110,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 336,
+    "x": 226,
+    "y": 460
+   }
+  ],
+  "grid_height": 260,
+  "grid_width": 375,
+  "overlay_id": 100,
+  "path_id": 13,
+  "sound_info": {
+   "sound_theme": "barracks"
+  },
+  "throwable": "grenade",
+  "x_size": 2,
+  "y_size": 3
+ },
+ "path_version": 35
+}

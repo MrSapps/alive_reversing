@@ -1,0 +1,297 @@
+#include "Runner.hpp"
+#include "Widen.hpp"
+#include <algorithm>
+#include "../Bot/Ask/Oracle.hpp"
+
+// What the Runner does with a line that failed: the next gait, the next width, the next way, then a never.
+namespace BotCore {
+
+static const u64 kSwitchKeyFactor = 31; // search: a hash mix
+
+static const s32 kWidthsBeforeTheLever = 2; // search: the first two widths are asked before an action that changes a stopper is planned first
+
+static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
+
+std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
+{
+    const Lines lines = action.Do(view);
+    return ToAskLine(action.WhoDoes(), lines[variant], view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
+}
+
+// What the ask keeps true in every turn: the action's own, and what the NEXT action of the plan needs that is true now and this one does not change
+// (a Go to the Mudokon must not scare off the birds the rescue after it needs)
+Facts Runner::KeepsOf(const View& view, const Action& action) const
+{
+    Facts keeps = action.Keeps(view);
+    for (const Fact& wish : WishesOf(view, action))
+    {
+        if (KindOf(wish) == FactKind::eCalm ? mCalmWishes : mWishes)
+        {
+            keeps.push_back(wish);
+        }
+    }
+    return keeps;
+}
+
+// The part of it that is a wish, not a need of the action: what the next action needs. When no way keeps it, it gives way (GiveUpTheWishes).
+Facts Runner::WishesOf(const View& view, const Action& action) const
+{
+    Facts keeps;
+    // (a Slig that does not know of him stays so: noticed by one is the game's answer, and a way that does not is looked for first)
+    // (the Slig an action takes over is not: taking it ends its own calm, the game's Brain_Possessed)
+    const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
+    for (const u32 slig : view.CalmSligs())
+    {
+        if (taken == 0 || slig != taken)
+        {
+            keeps.push_back(Calm(slig));
+        }
+    }
+    if (mAt + 1 >= mPlan.mSteps.size())
+    {
+        return keeps;
+    }
+    const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
+    const Facts changes = action.Changes();
+    Place moves;
+    for (const Fact& need : Observable(next.Needs()))
+    {
+        // (where HE is is no wish for an action that moves him: its whole purpose is to leave the place)
+        Who who;
+        Place place;
+        if (action.Destination(moves) && AsIn(need, who, place) && who.mKind == Who::Kind::eAbe)
+        {
+            continue;
+        }
+        const bool changed = std::any_of(changes.begin(), changes.end(), [&need](const Fact& c) { return c.mKey == need.mKey; });
+        if (!changed && view.AreTrue({need}))
+        {
+            keeps.push_back(need);
+        }
+    }
+    return keeps;
+}
+
+// Every way of the action failed with the wishes kept and some try was stopped by one: the same step again from the narrowest width without
+// them (the plan then has the action that makes it again, e.g. the birds restored after the lever). The wishes of the next action's needs go first;
+// a Slig that noticed him (Calm) only when every width of every way is used up. False when there was no such wish.
+bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
+{
+    const Facts wishes = WishesOf(view, action);
+    const bool any = std::any_of(wishes.begin(), wishes.end(), [calm](const Fact& f) { return (KindOf(f) == FactKind::eCalm) == calm; });
+    if (!any || !(calm ? mCalmWishes && mCalmBroke : mWishes && mNeedBroke))
+    {
+        return false;
+    }
+    (calm ? mCalmWishes : mWishes) = false;
+    mBadVariants.clear();
+    mVariant = 0;
+    mStage = 0;
+    mAsk.Log("[core] " + action.Text() + ": no way keeps what " + (calm ? "a Slig that does not know of him" : "the next action needs") + " : asked again without it (the plan makes it again after)");
+    return true;
+}
+
+// The next variant from `from` on that has not dropped out; false when there is none
+bool Runner::NextVariant(std::size_t from, std::size_t variants)
+{
+    while (from < variants && mBadVariants.count(from) != 0)
+    {
+        from++;
+    }
+    mVariant = from < variants ? from : mVariant;
+    return from < variants;
+}
+
+// No variant is left to ask, or none ever was: the wishes go, else a fault of the action (true: the answer is dealt with)
+bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    if (AnswerIsFault(answer))
+    {
+        mBadVariants.insert(mVariant);
+        mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start failed alike and nothing in the game stopped it (a roll where the way has no roll)");
+    }
+    const std::size_t variants = action.Do(view).size();
+    if (variants == 0)
+    {
+        // (the view of the answer is not the view of the ask: he is in the air or on no cell, so there are no ways: not a fault of the action)
+        mAtCell = view.CellOf(Who::Abe());
+        NoLine(action, view);
+        return true;
+    }
+    if (mBadVariants.size() < variants)
+    {
+        return false;
+    }
+    if (!GiveUpTheWishes(action, view, false) && !GiveUpTheWishes(action, view, true))
+    {
+        mWhy = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault)";
+        mAsk.Log("[core] " + mWhy);
+        mFault = true;
+    }
+    return true;
+}
+
+// The answer for the action in hand: a no way tries the next way and gait, then the next width, of the action, then is a never that becomes a need of the action
+void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
+{
+    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
+    if (NoWayLeft(action, view, answer))
+    {
+        return;
+    }
+    const std::size_t variants = action.Do(view).size();
+    // A wish is cheap to give up (the plan makes it again): at once where one whole way, all its gaits, is asked at the narrowest width and every try
+    // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
+    // plan: that wish is given up only when every width of every way has been tried.
+    const bool wayDone = (mVariant + 1) % action.GaitsPerWay() == 0;
+    if (mStage == 0 && wayDone && OnlyKeepsStopped() && GiveUpTheWishes(action, view, false))
+    {
+        return;
+    }
+    // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
+    if (NextVariant(mVariant + 1, variants))
+    {
+        return;
+    }
+    NextVariant(0, variants);
+    ++mStage;
+    if (mStage == kWidthsWithTheWishes && GiveUpTheWishes(action, view, false))
+    {
+        return;
+    }
+    // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
+    const bool early = mStage == kWidthsBeforeTheLever && !NewChangeableStoppers(action).empty();
+    // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
+    // stopped the tries is of this cell (nothing named, or he died standing there) and no action changes it
+    if (!early && mStage >= kWidthsBeforeTheLever && StopsAreOfThisCell(answer) && BarThisCell(action, view))
+    {
+        return;
+    }
+    if (mStage < Widen::Stages() && !early)
+    {
+        return;
+    }
+    if (early)
+    {
+        for (const u32 stopper : NewChangeableStoppers(action))
+        {
+            mLeverTried.insert({action.Text(), stopper});
+        }
+    }
+    if (!early && GiveUpTheWishes(action, view, true))
+    {
+        return;
+    }
+    SayNever(action, answer, early);
+}
+
+// The action has no line at any width: the never of it, kept under its stoppers
+void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
+{
+    Never never = MakeNever(action, answer);
+    never.mEarly = early;
+    never.mAtStage = mStage;
+    mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
+             (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
+    if (mFirstNever.empty())
+    {
+        mFirstNever = NeverText(never);
+    }
+    mNevers.push_back(never);
+    mCount.mNevers++;
+    mHavePlan = false;
+}
+
+// Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
+void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
+{
+    for (const Bot::Answer::Stop& stop : answer.mStops)
+    {
+        mKinds[stop.mKind]++;
+        if (stop.mBy == ReliveTypes::eNone)
+        {
+            continue;
+        }
+        auto found = std::find_if(mStoppers.begin(), mStoppers.end(), [&stop](const Never::Stopper& s) { return s.mGuid == stop.mById; });
+        if (found == mStoppers.end())
+        {
+            Never::Stopper stopper;
+            stopper.mType = stop.mBy;
+            stopper.mGuid = stop.mById;
+            stopper.mTlv = stop.mByTlv;
+            stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
+            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+            stopper.mKey = KeyOf(stopper);
+            mStoppers.push_back(stopper);
+            found = mStoppers.end() - 1;
+        }
+        found->mCount++;
+    }
+}
+
+// The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
+u64 Runner::KeyOf(const Never::Stopper& stopper) const
+{
+    // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
+    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+    const u64 key = now != 0 ? now : stopper.mObject;
+    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+}
+
+// The stoppers (by the number of their TLV) that an action other than this one changes (the game says what stopped him; an action says what it changes)
+// and that this action has not been planned around yet: a new one, behind the first, is a new early never
+std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
+{
+    std::vector<u32> found;
+    for (const Never::Stopper& stopper : mStoppers)
+    {
+        const u32 number = NumberOfGuid(stopper.mTlv);
+        if (mLeverTried.count({action.Text(), number}) != 0 || std::find(found.begin(), found.end(), number) != found.end())
+        {
+            continue;
+        }
+        for (const auto& other : mOffers.All())
+        {
+            for (const Fact& effect : other->Changes())
+            {
+                if (other.get() != &action && effect.mKey == Changed(number).mKey && std::find(found.begin(), found.end(), number) == found.end())
+                {
+                    found.push_back(number);
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
+Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
+{
+    Never never;
+    never.mAction = action.Text();
+    never.mStoppers = mStoppers;
+    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
+    if (never.mStoppers.empty())
+    {
+        Never::Stopper stopper;
+        stopper.mType = answer.mNever.mType;
+        stopper.mGuid = answer.mNever.mId;
+        stopper.mTlv = answer.mNever.mId;
+        stopper.mKey = answer.mNever.mKey;
+        stopper.mObject = answer.mNever.mKey;
+        never.mStoppers.push_back(stopper);
+    }
+    std::vector<Guid> guids;
+    for (const Never::Stopper& stopper : never.mStoppers)
+    {
+        guids.push_back(stopper.mTlv);
+    }
+    never.mStopperId = NumberOfGuids(guids);
+    never.mFirstTried = answer.mNever.mFirstTried;
+    never.mLastTried = answer.mNever.mLastTried;
+    never.mTries = answer.mNever.mTries;
+    return never;
+}
+
+} // namespace BotCore

@@ -1,0 +1,39 @@
+# AO: a quicksave restored in the middle of a bird portal rescue is the world that was saved. The bot (core, Rupture Farms 18, Mudokon 1007) leads
+# a Mudokon to the portal, chants, it opens, the Mudokon runs in and the portal closes (real game frames 654 to 757); at every 5th frame of that
+# the world is saved and loaded back (restore_at), and must be the saved one: the portal's Mudokon keeps the portal it runs to (made by the camera
+# after the objects of a save), the terminators, the doves. A difference ends the script with it. The fixture is the world the bot starts in.
+timeout 1200
+start rupture_farms 15 1
+wait_until in_game
+draw 0
+wait_frames 5
+load_game ${SAVE}
+wait_frames 5
+bot save_all,seed=1,core=rupture_farms/18>16+1007
+restore_at 640
+restore_at 645
+restore_at 650
+restore_at 655
+restore_at 660
+restore_at 665
+restore_at 670
+restore_at 675
+restore_at 680
+restore_at 685
+restore_at 690
+restore_at 695
+restore_at 700
+restore_at 705
+restore_at 710
+restore_at 715
+restore_at 720
+restore_at 725
+restore_at 730
+restore_at 735
+restore_at 740
+restore_at 745
+restore_at 750
+restore_at 755
+restore_at 760
+bot_stop
+quit

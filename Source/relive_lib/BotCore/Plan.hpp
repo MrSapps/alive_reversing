@@ -1,0 +1,46 @@
+#pragma once
+
+#include "Action.hpp"
+#include <map>
+#include "../ObjectTypes.hpp"
+#include "../data_conversion/guid.hpp"
+
+// The search: facts in, an order of actions out. Goals are facts (everyone of this path rescued, then the exit). A never the game has
+// said is kept under the key of what stopped it and becomes a need of the action: Changed(id); who changes it is found by the search.
+// May know: Bot::Goap::Planner, View, Offers. About 200 lines (Plan.cpp).
+namespace BotCore {
+
+struct Never final
+{
+    std::string mAction; // Action::Text()
+    // What stopped the tries, the one that stopped most first, with how often. The never is over when ANY of them has changed (its key).
+    struct Stopper final
+    {
+        ReliveTypes mType = ReliveTypes::eNone;
+        Guid mGuid;   // the live object's id (the game's key of it)
+        Guid mTlv;    // the TLV's id: what the map and its switches know it by (Changed(id) is about this one)
+        s32 mSwitch = -1; // the switch it hangs on, whose value is part of its key
+        u64 mObject = 0; // the object's part of the key: 0 while the game has no object of it (its screen is not loaded: not there is not gone)
+        u64 mKey = 0; // its state when it was said (Bot::Ask): a changed key asks again
+        s32 mCount = 0;
+    };
+    std::vector<Stopper> mStoppers;
+    u32 mStopperId = 0;  // the number of the set of the stoppers' Guids (27 bits): what Changed(id) is about; 0 when the answers named none
+    s32 mFirstTried = -1; // the starts that were tried (the answer's): a never from a coarse grid is not proven for the starts between
+    s32 mLastTried = -1;
+    s32 mTries = 0;
+    s32 mAtStage = 0;    // the width it was said at
+    bool mEarly = false; // said before every width was tried, because an action can change a stopper (the lever of a saw): widening is for when that fails
+};
+
+class Plan final
+{
+public:
+    // Facts the path is done with: Rescued for every Mudokon of the path that the profile saves, then Left(the exit the level search names)
+    static Facts GoalsOf(const View& view, s32 exitIndex, bool savesMudokons);
+
+    // The cheapest order that makes the goal true from the game as it is. mFound false: mMiss names the facts nothing can make.
+    Bot::Goap::Plan Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const;
+};
+
+} // namespace BotCore

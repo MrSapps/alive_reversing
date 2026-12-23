@@ -1,0 +1,344 @@
+#include "stdafx.h"
+#include "../relive_lib/WorldStatic.hpp"
+#include "Slurg.hpp"
+#include "../relive_lib/ObjectInit/SlurgInit.hpp"
+#include "../relive_lib/Function.hpp"
+#include "../relive_lib/Shadow.hpp"
+#include "../relive_lib/Collisions.hpp"
+#include "../relive_lib/GameObjects/Blood.hpp"
+#include "Sfx.hpp"
+#include "../relive_lib/Events.hpp"
+#include "../relive_lib/SwitchStates.hpp"
+#include "stdlib.hpp"
+#include "Map.hpp"
+#include "Path.hpp"
+#include "../relive_lib/FixedPoint.hpp"
+#include "Math.hpp"
+#include "QuikSave.hpp"
+
+WorldStatic<u16> gSlurgStepWatchPointsIdx("AE.Slurg.gSlurgStepWatchPointsIdx", 0);
+WorldStatic<std::array<s8, 2>> gSlurgStepWatchPointsCount("AE.Slurg.gSlurgStepWatchPointsCount", {});
+WorldStatic<std::array<Slurg_Step_Watch_Points, 2>> gSlurgStepWatchPoints("AE.Slurg.gSlurgStepWatchPoints", {});
+
+void Slurg::LoadAnimations()
+{
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slurg_Burst));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slurg_Move));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Slurg_Turn_Around));
+}
+
+void Slurg::Clear_Slurg_Step_Watch_Points()
+{
+    gSlurgStepWatchPointsIdx = !gSlurgStepWatchPointsIdx;
+    gSlurgStepWatchPointsCount[gSlurgStepWatchPointsIdx] = 0;
+
+    for (auto& point : gSlurgStepWatchPoints[gSlurgStepWatchPointsIdx].mPoints)
+    {
+        point = {};
+    }
+}
+
+
+Slurg::Slurg(relive::Path_Slurg* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : BaseAliveGameObject(0, resMan, map)
+{
+    LoadAnimations();
+
+    mSlurgState = SlurgStates::eMoving_0;
+
+    Animation_Init(GetAnimRes(AnimId::Slurg_Move));
+
+    SetCanExplode(true);
+    SetType(ReliveTypes::eSlurg);
+
+    // Where a Slurg is and the floor it is on is SlurgInit's
+    const SlurgInit::Result init = SlurgInit::Run(*pTlv, Placement::Game::eAe, {}, gCollisions->Lines());
+    mXPos = FP_FromInteger(init.mStanding.mX);
+    mYPos = FP_FromInteger(pTlv->mTopLeftY);
+
+    mTlvInfo = tlvId;
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        mSlurgSpriteScale = FP_FromDouble(0.5);
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBat_Half_14);
+        SetScale(Scale::Bg);
+    }
+    else if (pTlv->mScale == relive::reliveScale::eFull)
+    {
+        mSlurgSpriteScale = FP_FromInteger(1);
+        GetAnimation().SetRenderLayer(Layer::eLayer_SligGreeterFartsBats_33);
+        SetScale(Scale::Fg);
+    }
+
+    mMovingTimer = pTlv->mMovingTimer;
+    mRngForMovingTimer = pTlv->mMovingTimer;
+
+    SetLevelTint("slurg");
+
+    mSlurgLine = init.mStanding.mFound ? &gCollisions->mCollisionArray[init.mStanding.mLineIndex] : nullptr;
+    if (init.mStanding.mFound)
+    {
+        mYPos = FP_FromRaw(init.mStanding.mYFixed);
+    }
+
+    mSlurgSwitchId = pTlv->mSlurgSwitchId;
+
+    mGoingRight = false;
+    mMoving = false;
+
+    if (pTlv->mFacing == relive::reliveXDirection::eRight)
+    {
+        mGoingRight =  true;
+    }
+
+    VStackOnObjectsOfType(ReliveTypes::eSlurg);
+    SetDoPurpleLightEffect(true);
+    CreateShadow();
+}
+
+void Slurg::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
+{
+    const auto pState = pData.ReadTmpPtr<SlurgSaveState>();
+    auto pTlv = static_cast<relive::Path_Slurg*>(map.TLV_From_Offset_Lvl_Cam(pState->mTlvId).GetTlv());
+
+    auto pSlurg = relive_new Slurg(pTlv, pState->mTlvId, resMan, map);
+
+    pSlurg->mXPos = pState->mXPos;
+    pSlurg->mYPos = pState->mYPos;
+    pSlurg->mVelX = pState->mVelX;
+    pSlurg->GetAnimation().SetFrameChangeCounter(pState->mFrameChangeCounter);
+
+    // OG BUG: This wasn't restored
+    pSlurg->GetAnimation().SetCurrentFrame(pState->mAnimCurrentFrame);
+    pSlurg->GetAnimation().SetFlipX(pState->mFlipX & 1);
+    pSlurg->GetAnimation().SetRender(pState->mRender & 1);
+
+    pSlurg->SetDrawable(pState->mDrawable & 1);
+
+    if (IsLastFrame(&pSlurg->GetAnimation()))
+    {
+        pSlurg->GetAnimation().SetIsLastFrame(true);
+    }
+
+    pSlurg->mSlurgState = pState->mSlurgState;
+
+    pSlurg->mGoingRight = pState->mGoingRight;
+    pSlurg->mMoving = pState->mMoving;
+    pSlurg->mMovingTimer = pState->mMovingTimer;
+    pSlurg->mRngForMovingTimer = pState->mRngForMovingTimer;
+}
+
+Slurg::~Slurg()
+{
+    if (mTlvInfo.IsValid())
+    {
+        // NOTE: OG bug? OG passed in 0xFFFFFFFF but it probably should've been mTlvInfo?
+        if (mSlurgState == SlurgStates::eBurst_2)
+        {
+            mMap.TLV_Delete({});
+        }
+        else
+        {
+            mMap.TLV_Reset({});
+        }
+    }
+}
+
+void Slurg::Burst()
+{
+    mSlurgState = SlurgStates::eBurst_2;
+    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slurg_Burst));
+
+    relive_new Blood(mXPos,
+                                mYPos,
+                                FP_FromInteger(0),
+                                FP_FromInteger(5),
+                                mSlurgSpriteScale,
+                                20, mResMan, mMap);
+
+    EventBroadcast(Event::kEventLoudNoise, this);
+    SfxPlayMono(relive::SoundEffects::SlurgKill, 127, mSlurgSpriteScale);
+
+    if (mSlurgSwitchId > 1)
+    {
+        SwitchStates_Add(mSlurgSwitchId, 1);
+    }
+}
+
+void Slurg::VUpdate()
+{
+    const FP oldXPos = mXPos;
+    if (EventGet(Event::kEventDeathReset))
+    {
+        SetDead(true);
+    }
+
+    if (mMovingTimer == 0)
+    {
+        mMovingTimer = Math_RandomRange(mRngForMovingTimer, mRngForMovingTimer + 20);
+        mSlurgState = SlurgStates::ePausing_1;
+        GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slurg_Turn_Around));
+    }
+
+    const PSX_RECT bRect = VGetBoundingRect();
+
+    if (mSlurgState != SlurgStates::eBurst_2)
+    {
+        const s32 idx = gSlurgStepWatchPointsIdx == 0;
+        const s32 max_count = gSlurgStepWatchPointsCount[idx];
+        for (s32 i = 0; i < max_count; i++)
+        {
+            const Slurg_Step_Watch_Point* pPoint = &gSlurgStepWatchPoints[idx].mPoints[i];
+            if (pPoint->x > bRect.x - 2 && pPoint->x < bRect.w + 2 && pPoint->y > bRect.y - 4 && pPoint->y < bRect.h + 4)
+            {
+                Burst();
+                break;
+            }
+        }
+    }
+
+    switch (mSlurgState)
+    {
+        case SlurgStates::eMoving_0:
+            mVelX = FP_FromInteger(1);
+            mMovingTimer--;
+            if (mGoingRight)
+            {
+                mVelX = -FP_FromInteger(1);
+            }
+
+            mMoving = !mMoving;
+
+            if (mMoving)
+            {
+                mXPos += mVelX;
+            }
+            break;
+
+        case SlurgStates::ePausing_1:
+            mVelX = FP_FromInteger(0);
+            if (GetAnimation().GetCurrentFrame() == 0
+                && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+            {
+                SfxPlayMono(relive::SoundEffects::SlurgPause, 0);
+            }
+
+            if (GetAnimation().GetIsLastFrame())
+            {
+                mSlurgState = SlurgStates::eMoving_0;
+                GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slurg_Move));
+            }
+            break;
+
+        case SlurgStates::eBurst_2:
+            if (GetAnimation().GetIsLastFrame())
+            {
+                SetDead(true);
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    if (oldXPos != mXPos)
+    {
+        VOnTlvCollision(mMap.TLV_Get_At(
+            TlvIterator::Invalid(),
+            mXPos,
+            mYPos,
+            mXPos,
+            mYPos));
+    }
+}
+
+bool Slurg::VTakeDamage(BaseGameObject* pFrom)
+{
+    // Slurgs are tough little dudes, only Paramites can smack 'em up.
+    if (pFrom->Type() == ReliveTypes::eParamite)
+    {
+        Burst();
+        return true;
+    }
+
+    return false;
+}
+
+void Slurg::VOnTlvCollision(TlvIterator tlvIterator)
+{
+    while (tlvIterator.GetTlv())
+    {
+        if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eScrabBoundLeft)
+        {
+            if (mGoingRight)
+            {
+                GoLeft();
+            }
+        }
+        else if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::eScrabBoundRight)
+        {
+            if (!mGoingRight)
+            {
+                GoRight();
+            }
+        }
+        tlvIterator = mMap.TLV_Get_At(tlvIterator, mXPos, mYPos, mXPos, mYPos);
+    }
+
+    if (mGoingRight)
+    {
+        if (WallHit(mSlurgSpriteScale * FP_FromInteger(8), -(mSlurgSpriteScale * FP_FromInteger(6))) || Check_IsOnEndOfLine(1, 1))
+        {
+            GoLeft();
+        }
+    }
+    else
+    {
+        if (WallHit(mSlurgSpriteScale * FP_FromInteger(8), mSlurgSpriteScale * FP_FromInteger(6)) || Check_IsOnEndOfLine(0, 1))
+        {
+            GoRight();
+        }
+    }
+}
+
+void Slurg::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    // An electrocuted one is saved too: the original left it out, as the electrocution holds a pointer to it
+    SlurgSaveState data = {};
+
+    data.mType = ReliveTypes::eSlurg;
+    data.mXPos = mXPos;
+    data.mYPos = mYPos;
+    data.mVelX = mVelX;
+    data.mSlurgSpriteScale = mSlurgSpriteScale;
+    data.mFlipX = GetAnimation().GetFlipX();
+    data.mAnimCurrentFrame = static_cast<s16>(GetAnimation().GetCurrentFrame());
+    data.mFrameChangeCounter = static_cast<s16>(GetAnimation().GetFrameChangeCounter());
+    data.mDrawable = GetDrawable();
+    data.mRender = GetAnimation().GetRender();
+   // data.mFrameTableOffset = mAnim.mFrameTableOffset;
+    data.mTlvId = mTlvInfo;
+    data.mSlurgState = mSlurgState;
+    data.mGoingRight = mGoingRight;
+    data.mMoving = mMoving;
+    data.mMovingTimer = mMovingTimer;
+    data.mRngForMovingTimer = mRngForMovingTimer;
+
+    pSaveBuffer.Write(data);
+}
+
+void Slurg::GoLeft()
+{
+    GetAnimation().SetFlipX(false);
+    mGoingRight = false;
+    mSlurgState = SlurgStates::ePausing_1;
+    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slurg_Turn_Around));
+}
+
+void Slurg::GoRight()
+{
+    GetAnimation().SetFlipX(true);
+    mGoingRight = true;
+    mSlurgState = SlurgStates::ePausing_1;
+    GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::Slurg_Turn_Around));
+}

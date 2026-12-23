@@ -1,0 +1,1 @@
+{"version": 5, "global_switches": ["g_one"], "rules": [{"on_arrive": {"level": "mines"}, "sets": ["g_one"]}], "start": {"level": "mines", "path": 1, "camera": 4}, "menu_level": "menu", "credits_level": "credits"}

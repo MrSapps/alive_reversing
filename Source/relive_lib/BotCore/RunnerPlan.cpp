@@ -1,0 +1,143 @@
+#include "Runner.hpp"
+#include "Explain.hpp"
+#include <chrono>
+
+// The Runner's search: the plan from the game as it is, the nevers that are over or only guesses, and where the next step of the plan begins.
+namespace BotCore {
+
+bool Runner::NeverIsOver(const Never& never) const
+{
+    for (const Never::Stopper& stopper : never.mStoppers)
+    {
+        if (KeyOf(stopper) != stopper.mKey)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The goal, from the game as it is: the search; a never whose stopper has changed is let go first
+void Runner::Replan(const View& view)
+{
+    std::vector<Never> kept;
+    for (const Never& never : mNevers)
+    {
+        if (!NeverIsOver(never))
+        {
+            kept.push_back(never);
+        }
+    }
+    mNevers = kept;
+    MakePlan(view);
+    // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
+    // that changes it) it is let go and its action goes on at the next width, not from the start
+    if (!mPlan.mFound && LiftEarlyNevers())
+    {
+        MakePlan(view);
+    }
+    mHavePlan = mPlan.mFound;
+    mAt = 0;
+    BeginStep();
+    NoteStepStart(view);
+    if (!mHavePlan)
+    {
+        mWhyShort = "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, mNevers);
+        mWhy = mWhyShort + " | " + Explain(view, mOffers, mGoal, mNevers);
+        for (const Never& never : mNevers)
+        {
+            mWhy += "; " + never.mAction + ": never, stopped by " + std::to_string(never.mStoppers.size()) + " stoppers #" + std::to_string(never.mStopperId) + ", nothing changes it";
+        }
+        mAsk.Log("[core] " + mWhy);
+    }
+}
+
+bool Runner::LiftEarlyNevers()
+{
+    std::vector<Never> kept;
+    bool lifted = false;
+    for (const Never& never : mNevers)
+    {
+        if (never.mEarly)
+        {
+            mResumeStage[never.mAction] = never.mAtStage;
+            mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
+            lifted = true;
+        }
+        else
+        {
+            kept.push_back(never);
+        }
+    }
+    mNevers = kept;
+    return lifted;
+}
+
+void Runner::MakePlan(const View& view)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    mOffers = Offers();
+    mFind(view, mOffers);
+    mAtCell = view.CellOf(Who::Abe());
+    for (const auto& no : mNoLine)
+    {
+        if (no.second == mAtCell)
+        {
+            mOffers.Drop(no.first);
+        }
+    }
+    mPlan = Plan().Make(view, mGoal, mOffers, mNevers);
+    std::string text;
+    for (const s32 step : mPlan.mSteps)
+    {
+        text += (text.empty() ? "" : " > ") + mOffers.All()[static_cast<std::size_t>(step)]->Text();
+    }
+    mPlans.push_back(mPlan.mFound ? text : "no plan");
+    if (mPlan.mGaveUp && !mVaryingShown)
+    {
+        mVaryingShown = true;
+        std::string varying;
+        for (const auto& fact : mPlan.mVarying)
+        {
+            varying += " " + FactText(fact.first) + " in " + std::to_string(fact.second) + ";";
+        }
+        mAsk.Log("[core] the search found " + std::to_string(mPlan.mStatesFound) + " states: the facts that differ most:" + varying);
+    }
+    mAsk.Log("[core] plan: " + mPlans.back() + " (" + std::to_string(mPlan.mExpanded) + " states)");
+    if (mPlans.size() > 3) // search: the last three plans are enough to see a circle
+    {
+        mPlans.erase(mPlans.begin());
+    }
+    mCount.mPlanMicros += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+    mCount.mPlans++;
+    mCount.mOffers = static_cast<s32>(mOffers.All().size());
+}
+
+// Another action of the plan begins: its first variant, the narrowest width
+void Runner::BeginStep()
+{
+    mVariant = 0;
+    mStage = 0;
+    mTraceShown = false;
+    mOverBudget = false;
+    mBadVariants.clear();
+    mWishes = true;
+    mCalmWishes = true;
+    mNeedBroke = false;
+    mStepTries = 0;
+    mStepMicros = 0;
+    mCalmBroke = false;
+    mStoppers.clear();
+    mKinds.clear();
+    if (mHavePlan && mAt < mPlan.mSteps.size())
+    {
+        const auto resume = mResumeStage.find(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text());
+        if (resume != mResumeStage.end())
+        {
+            mStage = resume->second;
+            mResumeStage.erase(resume);
+        }
+    }
+}
+
+} // namespace BotCore

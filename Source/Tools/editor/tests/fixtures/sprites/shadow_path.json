@@ -1,0 +1,101 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 1006,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 492,
+       "bottom_right_y": 400,
+       "id": {
+        "guid": "{0A061071-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 480,
+       "top_left_y": 387
+      },
+      "slig": {
+       "alerted_listen_time": 90,
+       "can_beat": false,
+       "can_zshoot": true,
+       "chase_abe_when_spotted": false,
+       "code_1": 57,
+       "code_2": 0,
+       "death_mode": "stand_idle",
+       "disabled_resources_ae": 1987,
+       "disabled_resources_ao": 0,
+       "facing": "right",
+       "noise_wake_up_distance": 6,
+       "num_times_to_shoot": 5,
+       "panic_timeout": 0,
+       "pause_left_max": 30,
+       "pause_left_min": 30,
+       "pause_right_max": 30,
+       "pause_right_min": 30,
+       "pause_time": 30,
+       "percent_beat_mud": 15,
+       "percent_say_what": 100,
+       "scale": "full",
+       "shoot_on_sight_delay": 0,
+       "shoot_possessed_sligs": true,
+       "slig_bound_id": 13,
+       "slig_spawner_switch_id": 0,
+       "start_state": "patrol",
+       "stay_awake": false,
+       "stop_chase_delay": 8,
+       "time_to_wait_before_chase": 30,
+       "unlimited_spawns": false,
+       "z_shoot_delay": 20
+      },
+      "tlv_type": "slig"
+     },
+     {
+      "base": {
+       "bottom_right_x": 540,
+       "bottom_right_y": 420,
+       "id": {
+        "guid": "{0A0610A0-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 440,
+       "top_left_y": 340
+      },
+      "rgb": {
+       "r": -127,
+       "g": -127,
+       "b": -127
+      },
+      "scale": "both",
+      "tlv_type": "shadow_zone"
+     }
+    ],
+    "name": "6",
+    "x": 1,
+    "y": 1
+   }
+  ],
+  "collisions": [
+   {
+    "h": 400,
+    "line_length": 100,
+    "line_type": "background_floor",
+    "next": -1,
+    "previous": -1,
+    "w": 600,
+    "x": 500,
+    "y": 400
+   }
+  ],
+  "path_id": 10,
+  "sound_info": {
+   "sound_theme": "barracks"
+  }
+ },
+ "path_version": 21
+}

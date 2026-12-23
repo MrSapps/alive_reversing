@@ -1,0 +1,443 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 300,
+    "map_objects": [
+     {
+      "action": "set_true",
+      "base": {
+       "bottom_right_x": 124,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000008-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 100,
+       "top_left_y": 200
+      },
+      "off_sound": "none",
+      "on_sound": "none",
+      "persist_offscreen": false,
+      "scale": "full",
+      "sound_direction": "left_and_right",
+      "switch_id": 12,
+      "theme": "Default",
+      "tlv_type": "lever"
+     },
+     {
+      "action": "toggle",
+      "base": {
+       "bottom_right_x": 224,
+       "bottom_right_y": 124,
+       "id": {
+        "guid": "{0A000010-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 200,
+       "top_left_y": 100
+      },
+      "input_switch_id_1": 12,
+      "input_switch_id_2": 13,
+      "input_switch_id_3": 1,
+      "input_switch_id_4": 1,
+      "input_switch_id_5": 1,
+      "input_switch_id_6": 1,
+      "on_off_delay": 30,
+      "output_switch_id": 20,
+      "tlv_type": "multi_switch_controller"
+     },
+     {
+      "action": "set_true",
+      "base": {
+       "bottom_right_x": 174,
+       "bottom_right_y": 244,
+       "id": {
+        "guid": "{0A000018-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 150,
+       "top_left_y": 220
+      },
+      "scale": "full",
+      "switch_id": 13,
+      "theme": "Industrial",
+      "tlv_type": "foot_switch",
+      "triggered_by": "anyone"
+     },
+     {
+      "action": "set_true",
+      "base": {
+       "bottom_right_x": 194,
+       "bottom_right_y": 244,
+       "id": {
+        "guid": "{0A000020-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 170,
+       "top_left_y": 220
+      },
+      "scale": "full",
+      "switch_id": 30,
+      "theme": "Industrial",
+      "tlv_type": "foot_switch",
+      "triggered_by": "anyone"
+     },
+     {
+      "base": {
+       "bottom_right_x": 324,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000028-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 300,
+       "top_left_y": 200
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 1,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 2,
+      "next_level": "feeco_depot",
+      "next_path": 3,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 12,
+      "target_door_id": 7,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "base": {
+       "bottom_right_x": 354,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000030-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 330,
+       "top_left_y": 200
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 2,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 5,
+      "next_level": "feeco_depot",
+      "next_path": 4,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 0,
+      "target_door_id": 3,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "base": {
+       "bottom_right_x": 384,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000038-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 360,
+       "top_left_y": 200
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 4,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 1,
+      "next_level": "feeco_depot",
+      "next_path": 77,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 0,
+      "target_door_id": 1,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "base": {
+       "bottom_right_x": 44,
+       "bottom_right_y": 174,
+       "id": {
+        "guid": "{0A000040-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 20,
+       "top_left_y": 150
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 5,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 2,
+      "next_level": "feeco_depot",
+      "next_path": 3,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 0,
+      "target_door_id": 99,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "anim_id": 0,
+      "base": {
+       "bottom_right_x": 524,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000048-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 500,
+       "top_left_y": 200
+      },
+      "emit_leaves": true,
+      "exit_x": 0,
+      "exit_y": 0,
+      "leaf_x": 0,
+      "leaf_y": 0,
+      "off_dest_level": "none",
+      "off_dest_path": 0,
+      "off_dest_x": 1640,
+      "off_dest_y": 940,
+      "on_dest_x": 1640,
+      "on_dest_y": 940,
+      "other_well_id": 5,
+      "scale": "full",
+      "switch_id": 1,
+      "tlv_type": "well_local"
+     },
+     {
+      "base": {
+       "bottom_right_x": 84,
+       "bottom_right_y": 104,
+       "id": {
+        "guid": "{0A000050-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 60,
+       "top_left_y": 80
+      },
+      "ignore_grid_snapping": true,
+      "input_switch_id": 99,
+      "linked_status_light_switch_id_1": 1,
+      "linked_status_light_switch_id_2": 1,
+      "linked_status_light_switch_id_3": 1,
+      "linked_status_light_switch_id_4": 1,
+      "linked_status_light_switch_id_5": 1,
+      "scale": "full",
+      "tlv_type": "status_light"
+     }
+    ],
+    "name": "1",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 301,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 424,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000058-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 4,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 400,
+       "top_left_y": 200
+      },
+      "clear_throwables": false,
+      "close_on_exit": false,
+      "door_id": 7,
+      "door_offset_x": 0,
+      "door_offset_y": 0,
+      "door_type": "basic_door",
+      "exit_direction": "left",
+      "hub_1": 1,
+      "hub_2": 1,
+      "hub_3": 1,
+      "hub_4": 1,
+      "hub_5": 1,
+      "hub_6": 1,
+      "hub_7": 1,
+      "hub_8": 1,
+      "movie_1": "ASLIKEXP.DDV",
+      "movie_2": "",
+      "movie_3": "",
+      "next_camera": 1,
+      "next_level": "feeco_depot",
+      "next_path": 3,
+      "scale": "full",
+      "start_state": "open",
+      "switch_id": 20,
+      "target_door_id": 1,
+      "theme": "Feeco",
+      "tlv_type": "door",
+      "wipe_effect": "box_out"
+     },
+     {
+      "anim_id": 0,
+      "base": {
+       "bottom_right_x": 474,
+       "bottom_right_y": 224,
+       "id": {
+        "guid": "{0A000060-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 450,
+       "top_left_y": 200
+      },
+      "emit_leaves": false,
+      "exit_x": 0,
+      "exit_y": 0,
+      "leaf_x": 0,
+      "leaf_y": 0,
+      "movie_1": "",
+      "movie_2": "",
+      "movie_3": "",
+      "off_dest_camera": 1,
+      "off_dest_level": "feeco_depot",
+      "off_dest_path": 3,
+      "off_dest_x": 0,
+      "off_dest_y": 0,
+      "off_other_well_id": 5,
+      "on_dest_camera": 1,
+      "on_dest_level": "feeco_depot",
+      "on_dest_path": 3,
+      "on_other_well_id": 5,
+      "other_well_id": 0,
+      "scale": "full",
+      "switch_id": 0,
+      "tlv_type": "well_express"
+     }
+    ],
+    "name": "2",
+    "x": 1,
+    "y": 0
+   }
+  ],
+  "collisions": [
+   {
+    "h": 1500,
+    "line_length": 475,
+    "line_type": "floor",
+    "next": -1,
+    "previous": -1,
+    "w": 2625,
+    "x": 2150,
+    "y": 1500
+   },
+   {
+    "h": 1520,
+    "line_length": 240,
+    "line_type": "wall_right",
+    "next": -1,
+    "previous": -1,
+    "w": 2575,
+    "x": 2575,
+    "y": 1280
+   }
+  ],
+  "grid_height": 260,
+  "grid_width": 375,
+  "overlay_id": 78,
+  "path_id": 3,
+  "sound_info": {
+   "sound_theme": "feeco_depot"
+  },
+  "throwable": "bone",
+  "x_size": 2,
+  "y_size": 1
+ },
+ "path_version": 30
+}

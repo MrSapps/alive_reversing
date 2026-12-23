@@ -1,0 +1,71 @@
+{
+  "game": "AE",
+  "map": {
+    "cameras": [
+      {
+        "id": 1006,
+        "map_objects": [
+          {
+            "base": {
+              "bottom_right_x": 435,
+              "bottom_right_y": 380,
+              "id": {
+                "guid": "{0E060FE8-00000000-00000000-00000000}"
+              },
+              "length": 0,
+              "tlv_flags": 0,
+              "tlv_specific_meaning": 0,
+              "top_left_x": 411,
+              "top_left_y": 356
+            },
+            "persist_offscreen": true,
+            "scale": "full",
+            "speed": 1530,
+            "start_moving_switch_id": 70,
+            "start_speed": 0,
+            "tlv_type": "moving_bomb",
+            "triggered_by_alarm": false
+          },
+          {
+            "base": {
+              "bottom_right_x": 544,
+              "bottom_right_y": 294,
+              "id": {
+                "guid": "{0E060FF0-00000000-00000000-00000000}"
+              },
+              "length": 0,
+              "tlv_flags": 0,
+              "tlv_specific_meaning": 0,
+              "top_left_x": 520,
+              "top_left_y": 270
+            },
+            "scale": "full",
+            "start_state": "on",
+            "switch_id": 140,
+            "tlv_type": "electric_wall"
+          }
+        ],
+        "name": "6",
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "collisions": [
+      {
+        "h": 370,
+        "line_length": 200,
+        "line_type": "trackline",
+        "next": -1,
+        "previous": -1,
+        "w": 600,
+        "x": 400,
+        "y": 370
+      }
+    ],
+    "path_id": 10,
+    "sound_info": {
+      "sound_theme": "barracks"
+    }
+  },
+  "path_version": 21
+}

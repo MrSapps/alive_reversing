@@ -1,0 +1,86 @@
+{
+ "game": "AE",
+ "map": {
+  "cameras": [
+   {
+    "id": 1006,
+    "map_objects": [
+     {
+      "base": {
+       "bottom_right_x": 424,
+       "bottom_right_y": 360,
+       "id": {
+        "guid": "{0A06106A-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 400,
+       "top_left_y": 260
+      },
+      "drill_behavior": "not_interactable",
+      "drill_direction": "down",
+      "off_max_pause_time": 0,
+      "off_min_pause_time": 0,
+      "off_speed": 0,
+      "on_max_pause_time": 20,
+      "on_min_pause_time": 20,
+      "on_speed": 5,
+      "scale": "full",
+      "start_position_bottom": false,
+      "start_state_on": true,
+      "switch_id": 0,
+      "tlv_type": "drill"
+     },
+     {
+      "base": {
+       "bottom_right_x": 650,
+       "bottom_right_y": 444,
+       "id": {
+        "guid": "{0A06106B-00000000-00000000-00000000}"
+       },
+       "length": 0,
+       "tlv_flags": 0,
+       "tlv_specific_meaning": 0,
+       "top_left_x": 450,
+       "top_left_y": 420
+      },
+      "drill_behavior": "toggle",
+      "drill_direction": "right",
+      "off_max_pause_time": 0,
+      "off_min_pause_time": 0,
+      "off_speed": 0,
+      "on_max_pause_time": 15,
+      "on_min_pause_time": 15,
+      "on_speed": 4,
+      "scale": "full",
+      "start_position_bottom": false,
+      "start_state_on": false,
+      "switch_id": 5,
+      "tlv_type": "drill"
+     }
+    ],
+    "name": "6",
+    "x": 1,
+    "y": 1
+   }
+  ],
+  "collisions": [
+   {
+    "h": 400,
+    "line_length": 100,
+    "line_type": "background_floor",
+    "next": -1,
+    "previous": -1,
+    "w": 600,
+    "x": 500,
+    "y": 400
+   }
+  ],
+  "path_id": 10,
+  "sound_info": {
+   "sound_theme": "barracks"
+  }
+ },
+ "path_version": 21
+}

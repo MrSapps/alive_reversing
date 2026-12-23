@@ -1,0 +1,12 @@
+# AE: Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"). Mines is a rock path.
+timeout 300
+# ...but what is of his own type he can pick up, in a path of another type: meat he threw, re-collected in a rock path
+start mines 1 1
+wait_frames 60
+give_throwables 1 meat
+spawn item_meat
+wait_frames 90
+hold down 12
+wait_frames 60
+expect_objects eMeat 0
+quit

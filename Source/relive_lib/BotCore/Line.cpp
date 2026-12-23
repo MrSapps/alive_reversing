@@ -1,0 +1,284 @@
+#include "Line.hpp"
+#include "SligPilot.hpp"
+
+namespace BotCore {
+
+Step Step::MoveTo(Cell cell, Bot::Gait gait)
+{
+    Step step;
+    step.mKind = Kind::eMoveTo;
+    step.mCell = cell;
+    step.mGait = gait;
+    return step;
+}
+
+Step Step::Face(bool left)
+{
+    Step step;
+    step.mKind = Kind::eFace;
+    step.mLeft = left;
+    return step;
+}
+
+Step Step::Say(Speak what)
+{
+    Step step;
+    step.mKind = Kind::eSay;
+    step.mSpeak = what;
+    return step;
+}
+
+Step Step::Press(u32 bits)
+{
+    Step step;
+    step.mKind = Kind::ePress;
+    step.mBits = bits;
+    return step;
+}
+
+Step Step::Hold(u32 bits, s32 frames)
+{
+    Step step;
+    step.mKind = Kind::eChant;
+    step.mBits = bits;
+    step.mFrames = frames;
+    return step;
+}
+
+Step Step::Chant(s32 frames)
+{
+    return Hold(Bot::Btn::eChant, frames);
+}
+
+Step Step::HoldUntil(u32 bits, const Fact& fact, s32 maxFrames)
+{
+    Step step = Until(fact, maxFrames);
+    step.mKind = Kind::eHoldUntil;
+    step.mBits = bits;
+    return step;
+}
+
+Step Step::Until(const Fact& fact, s32 maxFrames)
+{
+    Step step;
+    step.mKind = Kind::eUntil;
+    step.mFact = fact;
+    step.mMaxFrames = maxFrames;
+    return step;
+}
+
+Step Step::SayTo(Speak what, u32 mudId)
+{
+    Step step = Say(what);
+    step.mHasListener = true;
+    step.mListener = mudId;
+    return step;
+}
+
+Step Step::Edge(s32 edgeIndex)
+{
+    Step step;
+    step.mKind = Kind::eEdge;
+    step.mEdge = edgeIndex;
+    return step;
+}
+
+// Every kind of edge the map has, by name. Not yet: a teleporter's lever, a bird portal (its own action), the beast's mount and dismount.
+bool EdgeKindInLines(Bot::EdgeKind kind)
+{
+    switch (kind)
+    {
+        case Bot::EdgeKind::eWalk:
+        case Bot::EdgeKind::eFall:
+        case Bot::EdgeKind::eHop:
+        case Bot::EdgeKind::eRunJump:
+        case Bot::EdgeKind::eLift:
+        case Bot::EdgeKind::eRoll:
+        case Bot::EdgeKind::eHoistUp:
+        case Bot::EdgeKind::eHoistDown:
+        case Bot::EdgeKind::eDoor:
+        case Bot::EdgeKind::eWell:
+            return true;
+        case Bot::EdgeKind::eTeleport:
+        case Bot::EdgeKind::ePortal:
+        case Bot::EdgeKind::eMount:
+        case Bot::EdgeKind::eDismount:
+            return false;
+    }
+    return false;
+}
+
+static u32 SpeakBits(Speak what)
+{
+    return what == Speak::eHello ? Bot::Btn::eSpeak1 : what == Speak::eFollowMe ? Bot::Btn::eSpeak2 : Bot::Btn::eSpeak3;
+}
+
+// One edge as the map's kind says, and every edge ends the same way: Until he stands in the cell the edge leads to (At(to)). A button pressed does not end
+// a step, he standing on the far side does. A hoist up is HoldUntil(up): from the ledge he hangs from (AO Abe::Motion_66_LedgeHang) he pulls himself up
+// only while up is HELD (Motion_64_LedgeAscend follows IsAnyHeld(eUp)), so the key stays down until he is up. The hoist, the door and the well take
+// their key from the foot of the edge, where the Go before it left him: the map's edge is made for that cell and side.
+std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out;
+    const std::function<bool()> arrived = live(At(Who::Abe(), edge.mTo));
+    const std::string name = FactText(At(Who::Abe(), edge.mTo));
+    auto add = [&out](const Bot::Prim& prim) {
+        Bot::LineStep step;
+        step.mPrim = prim;
+        out.push_back(step);
+    };
+    switch (edge.mKind)
+    {
+        case Bot::EdgeKind::eWalk:
+            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRun));
+            break;
+        case Bot::EdgeKind::eFall:
+            add(Bot::Prim::Face(edge.mLeft));
+            add(Bot::Prim::WalkOff(edge.mLeft));
+            break;
+        case Bot::EdgeKind::eHop:
+            add(Bot::Prim::Face(edge.mLeft));
+            add(Bot::Prim::Press(Bot::Btn::eHop));
+            break;
+        case Bot::EdgeKind::eHoistUp:
+        case Bot::EdgeKind::eDoor:
+        case Bot::EdgeKind::eWell:
+            out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eUp, arrived, kUntilCap, name));
+            return out;
+        case Bot::EdgeKind::eHoistDown:
+            out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eDown, arrived, kUntilCap, name));
+            return out;
+        case Bot::EdgeKind::eRoll:
+            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRoll));
+            break;
+        case Bot::EdgeKind::eLift:
+            add(Bot::Prim::Lift(to.mY));
+            break;
+        case Bot::EdgeKind::eRunJump:
+            add(Bot::Prim::RunJump(edge.mX, edge.mLeft));
+            break;
+        default:
+            return out;
+    }
+    out.push_back(Bot::LineStep::Until(arrived, kUntilCap, name));
+    return out;
+}
+
+// The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves (it has no hop, fall or hoist: a line
+// with one is none)
+static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    for (const Step& step : line)
+    {
+        Bot::LineStep ask;
+        switch (step.mKind)
+        {
+            case Step::Kind::eUntil:
+                out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+                continue;
+            case Step::Kind::eHoldUntil:
+                out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+                continue;
+            case Step::Kind::eEdge:
+            {
+                const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
+                if (edge.mKind != Bot::EdgeKind::eWalk)
+                {
+                    return false;
+                }
+                ask.mDrive = SligPilot::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, true);
+                out.push_back(ask);
+                continue;
+            }
+            case Step::Kind::eChant:
+                ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
+                out.push_back(ask);
+                continue;
+            default:
+                break;
+        }
+        ask.mDrive = SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
+        if (!ask.mDrive)
+        {
+            return false;
+        }
+        out.push_back(ask);
+    }
+    return true;
+}
+
+std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out;
+    if (who.mKind == Who::Kind::eSlig)
+    {
+        return SligSteps(who, line, map, live, out) ? out : std::vector<Bot::LineStep>{};
+    }
+    for (const Step& step : line)
+    {
+        Bot::LineStep ask;
+        switch (step.mKind)
+        {
+            case Step::Kind::eMoveTo:
+                ask.mPrim = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
+                break;
+            case Step::Kind::eFace:
+                ask.mPrim = Bot::Prim::Face(step.mLeft);
+                break;
+            case Step::Kind::eSay:
+                if (step.mHasListener)
+                {
+                    out.push_back(Bot::LineStep::Until(live(WaitsForAWord(step.mListener)), kUntilCap));
+                }
+                ask.mPrim = Bot::Prim::Press(SpeakBits(step.mSpeak));
+                break;
+            case Step::Kind::ePress:
+                ask.mPrim = Bot::Prim::Press(step.mBits);
+                break;
+            case Step::Kind::eChant:
+                ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
+                break;
+            case Step::Kind::eHoldUntil:
+                out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+                continue;
+            case Step::Kind::eUntil:
+                out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames));
+                continue;
+            case Step::Kind::eEdge:
+            {
+                const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
+                const std::vector<Bot::LineStep> steps = EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                out.insert(out.end(), steps.begin(), steps.end());
+                continue;
+            }
+        }
+        out.push_back(ask);
+    }
+    return out;
+}
+
+// The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
+Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
+{
+    Line line;
+    for (std::size_t i = 0; i < edges.size(); i++)
+    {
+        const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
+        if (edge.mKind != Bot::EdgeKind::eWalk && edge.mKind != Bot::EdgeKind::eRoll)
+        {
+            line.push_back(Step::Edge(edges[i]));
+            continue;
+        }
+        // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked
+        const Bot::EdgeKind kind = edge.mKind;
+        s32 last = edges[i];
+        while (i + 1 < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mKind == kind && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mLeft == edge.mLeft)
+        {
+            last = edges[++i];
+        }
+        line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, kind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : gait));
+    }
+    return line;
+}
+
+} // namespace BotCore

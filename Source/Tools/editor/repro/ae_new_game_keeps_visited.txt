@@ -1,0 +1,16 @@
+start mines 1 1
+wait_frames 10
+story_flag mudanchee_done 1
+story_flag mudomo_done 1
+story_flag visited_bonewerkz 1
+story_flag visited_barracks 1
+story_flag visited_feeco_ender 1
+story_flag healing 1
+dump_state OUT/ng_ae_A_old.json
+remove_abe
+wait_frames 120
+dump_state OUT/ng_ae_B_old.json
+start mines 1 1
+wait_frames 30
+dump_state OUT/ng_ae_C_old.json
+quit

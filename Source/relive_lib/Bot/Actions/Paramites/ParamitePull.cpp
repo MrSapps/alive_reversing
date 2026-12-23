@@ -1,0 +1,203 @@
+#include <cmath>
+#include "../TaskBase.hpp"
+#include "ParamitePull.hpp"
+#include "../../BeatWay.hpp"
+#include "../../ZWindow.hpp"
+#include "../../Bot.hpp"
+#include "../../Domain.hpp"
+#include "../../ThrowArc.hpp"
+#include "../../FartFlight.hpp"
+#include "../../OpenPiece.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include "../TaskHelpers.hpp"
+
+namespace Bot {
+TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
+{
+    const World& world = bot.GetWorld();
+    const NavGraph& nav = bot.Nav();
+    const Entity* ring = world.Find(mRing);
+    if (!ring)
+    {
+        return TaskStep::Failed("no such ring");
+    }
+    if (mWas < 0)
+    {
+        mWas = world.Switch(ring->mSwitch);
+    }
+    const ParamiteAt* me = nullptr;
+    for (const ParamiteAt& paramite : world.mParamites)
+    {
+        me = paramite.mPossessed ? &paramite : me;
+    }
+    if (++mFrames > 3000)
+    {
+        return TaskStep::Failed("the Paramite took too long");
+    }
+    const bool pulled = world.Switch(ring->mSwitch) != mWas;
+    switch (mPhase)
+    {
+        case 0:
+        {
+            // (AE, saving them: with rocks still to fall on the Paramite's screen, chanted from where he lands on the
+            // spot's floor and screen, not walked on to it first: the Mudomo vault's path 3, the plate at 2414,1199 sets
+            // rocks going that reach the Paramite at 2512 190 frames on, the chant takes 140, and he lands at 2437 16
+            // frames before he is back at 2412. "The instant that you land, start chanting.")
+            
+            if (!mGo)
+            {
+                mGo = GoToNode(mSpot);
+            }
+            TaskStep step;
+            if (!RunGo(mGo, bot, lastFailed, step))
+            {
+                return step;
+            }
+            if (step.mKind == TaskStep::Kind::eFailed)
+            {
+                return step;
+            }
+            mPhase = 1;
+            mFrames = 0;
+            bot.Log("chanting to take over a Paramite for the ring at " + std::to_string(ring->CentreX()) + "," + std::to_string(ring->mY1));
+            return TaskStep::Do(Prim::Wait(2));
+        }
+        case 1:
+            if (me)
+            {
+                mPhase = 2;
+                bot.Log("in the Paramite at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": under the ring at " + std::to_string(ring->CentreX()));
+                return TaskStep::Do(Prim::Wait(4));
+            }
+            if (mFrames > 400)
+            {
+                return TaskStep::Failed("no Paramite was taken over");
+            }
+            // (one that comes down a web as he comes on its screen: not there to be taken over until it is down)
+            {
+                bool down = false;
+                for (const ParamiteAt& paramite : world.mParamites)
+                {
+                    down = down || (paramite.mHalf == ring->mHalf && !paramite.Hidden());
+                }
+                if (!down && mFrames < 300)
+                {
+                    return TaskStep::Do(Prim::Wait(1));
+                }
+            }
+            return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+        case 2:
+        case 3:
+        {
+            if (pulled)
+            {
+                bot.Log("the ring is pulled: letting the Paramite go");
+                mPhase = 4;
+                mFrames = 0;
+                return TaskStep::Do(Prim::Wait(4));
+            }
+            if (!me)
+            {
+                return TaskStep::Failed("lost the Paramite");
+            }
+            const s32 cell = NavGraph::GridStep(me->mHalf);
+            // On a web (Paramite.hpp: 38 grabs it, 35 hangs, 36 climbs, 39 and 34 step off): up to its top
+            if (me->mMotion == 35 || me->mMotion == 36)
+            {
+                return TaskStep::Do(Prim::Wait(2, Btn::eUp));
+            }
+            if (me->mMotion == 38 || me->mMotion == 39 || me->mMotion == 34)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            // The ring over another floor than its own: up the web to it (Domain::WebUp), grabbed from a jump
+            // within a cell of it, facing it
+            const s32 ringNode = Domain::UseNode(nav, *ring, nullptr);
+            const s32 meNode = nav.NodeAt(me->mX, me->mY, me->mHalf, 12);
+            s32 webX = 0;
+            if (mPhase == 2 && ringNode >= 0 && meNode >= 0 && nav.Nodes()[meNode].mLine != nav.Nodes()[ringNode].mLine && Domain::WebUp(nav, meNode, ringNode, &webX))
+            {
+                const s32 to = webX - me->mX;
+                if (me->mMotion != 0)
+                {
+                    return TaskStep::Do(Prim::Wait(1, std::abs(to) > 2 * cell ? static_cast<u32>(to > 0 ? Btn::eRight : Btn::eLeft) : 0u));
+                }
+                if (std::abs(to) < 2)
+                {
+                    // (right under it: a cell back first)
+                    return TaskStep::Do(Prim::Wait(2, me->mFacesLeft ? Btn::eRight : Btn::eLeft));
+                }
+                if (std::abs(to) > cell || (to < 0) != me->mFacesLeft)
+                {
+                    return TaskStep::Do(Prim::Wait(2, to > 0 ? Btn::eRight : Btn::eLeft));
+                }
+                if (++mPulls > 12)
+                {
+                    return TaskStep::Failed("the Paramite could not get on its web");
+                }
+                if (mPulls == 1)
+                {
+                    bot.Log("the Paramite is at its web at " + std::to_string(webX) + " (at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + "): up it");
+                }
+                return TaskStep::Do(Prim::Wait(3, Btn::eUp));
+            }
+            if (mPhase == 2)
+            {
+                mPulls = 0;
+            }
+            // (AE, saving them: under cover from rocks still to fall onto its floor, until its way is clear: ParamiteRockCover)
+            
+            // (Paramite.hpp: motion 0 stands. It walks a cell at a time while a way is held and stops on the
+            // next one when let go; the ring has to be straight over it.)
+            const s32 dx = ring->CentreX() - me->mX;
+            if (std::abs(dx) > cell + cell / 2)
+            {
+                return TaskStep::Do(Prim::Wait(2, dx > 0 ? Btn::eRight : Btn::eLeft));
+            }
+            if (me->mMotion != 0)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            if (std::abs(dx) > cell / 2)
+            {
+                return TaskStep::Do(Prim::Wait(2, dx > 0 ? Btn::eRight : Btn::eLeft));
+            }
+            if (mPhase == 2)
+            {
+                mPhase = 3;
+                bot.Log("the Paramite is under the ring at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": up at it");
+            }
+            if (++mPulls > 8)
+            {
+                return TaskStep::Failed("the Paramite could not pull the ring");
+            }
+            // (up jumps it at the ring; it hangs on a moment and the switch is set as it lets go)
+            return TaskStep::Do(Prim::Wait(mPulls % 2 ? 3 : 40, mPulls % 2 ? static_cast<u32>(Btn::eUp) : 0u));
+        }
+        case 4:
+            if (!me)
+            {
+                mPhase = 5;
+                mFrames = 0;
+                return TaskStep::Do(Prim::Wait(2));
+            }
+            // (on its feet first: it is let go from a stand, the chant held for a second)
+            // (Paramite.cpp: motion 29 is the chant under way, which ends as soon as it is let up)
+            if (me->mMotion != 0 && me->mMotion != 29 && mFrames < 60)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            return TaskStep::Do(Prim::Wait(me->mMotion == 29 ? 2 : 20, Btn::eChant));
+        case 5:
+            // (he takes no input until he is out of the chant)
+            if (!bot.Abe().Settled() && mFrames < 200)
+            {
+                return TaskStep::Do(Prim::Wait(1));
+            }
+            return pulled ? TaskStep::Done() : TaskStep::Failed("the ring was not pulled");
+    }
+    return TaskStep::Failed("lost its place");
+}
+
+} // namespace Bot

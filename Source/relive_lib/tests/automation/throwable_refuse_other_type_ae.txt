@@ -1,0 +1,12 @@
+# AE: Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"). Mines is a rock path.
+timeout 300
+# While he carries one type he can't pick up another: the rock stays where it lies
+start mines 1 1
+wait_frames 60
+give_throwables 1 meat
+spawn item_rock
+wait_frames 90
+hold down 12
+wait_frames 60
+expect_objects eRock 1
+quit

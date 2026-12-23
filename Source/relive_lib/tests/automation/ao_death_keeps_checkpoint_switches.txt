@@ -1,0 +1,15 @@
+# AO: dying goes back to the checkpoint's switches, not the last quicksave's. Switch 250 is off at the checkpoint
+# (the one start makes) and on in the quicksave taken after it, so it must be off again once Abe is back.
+timeout 120
+start rupture_farms 15 1
+draw 0
+wait_until in_game
+wait_frames 30
+switch 250 1
+quicksave
+wait_frames 10
+electrocute
+wait_frames 500
+wait_until in_game
+expect_switch 250 0
+quit

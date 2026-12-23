@@ -1,0 +1,233 @@
+#pragma once
+
+#include "../Function.hpp"
+#include "../GameType.hpp"
+#include <memory>
+#include <string>
+
+class BaseMap;
+class ResourceManager;
+struct OpenSeqHandle;
+struct PathSoundInfo;
+
+namespace relive {
+struct SfxDefinition;
+}
+
+// What SND_Init starts the sound with
+struct GameSoundConfig final
+{
+    GameType mGame = GameType::eAe;
+    // -spu_filter=gaussian: the SPU's own interpolation at every pitch, not the band limited one
+    bool mGaussianInterpolation = false;
+    // No audio device or render thread: audio is only made when asked for and the sound clock is the
+    // length of the audio made (for the sound gold tests and tools)
+    bool mOffline = false;
+    // -null_audio (SDLSoundSystem::Options::mSilent)
+    bool mSilent = false;
+    // -dump_audio and -dump_live_audio: write everything rendered to this WAV (empty: no dump)
+    std::string mDumpPath;
+    std::string mLiveDumpPath;
+    // Turns the game's music controller on and off, for SND_StopAll and SND_Restart
+    void (*mEnableMusic)(s16 enable) = nullptr;
+};
+
+// The game side of the sound is GameSound (GameSound.hpp): the sound blocks (VAB tones and
+// samples, SEQs) of the current path, and the SEQs and sound effects the game plays on the sound
+// engine. These functions are what the game calls, on the running GameSound; they do nothing
+// before SND_Init and after SND_SsQuit.
+
+// Starts the sound system
+void SND_Init(const GameSoundConfig& config);
+// Stops everything and closes the VABs
+void SND_Shutdown();
+// Ends the sound system: nothing plays after it
+void SND_SsQuit();
+void SND_Reset();
+void SND_Pend_Sound_Files(const PathSoundInfo& info, ResourceManager& resMan);
+void SND_Load_VABS(std::shared_ptr<PathSoundInfo>& info, s32 reverb, ResourceManager& resMan);
+void SND_Load_Seqs(OpenSeqHandle* pSeqTable, std::shared_ptr<PathSoundInfo>& info, ResourceManager& resMan);
+s8 SND_Seq_Table_Valid();
+
+void SND_StopAll();
+void SND_Restart(BaseMap& map);
+void SND_Stop_All_Seqs();
+void SND_Stop_Channels_Mask(u32 bitMask);
+// SsUtAllKeyOff: every voice plays its release
+void SND_AllKeyOff();
+
+void SND_SEQ_Stop(u16 idx);
+s16 SND_SEQ_PlaySeq(u16 idx, s16 repeatCount, s16 bDontStop);
+void SND_SEQ_SetVol(s32 idx, s16 volLeft, s16 volRight);
+s16 SND_SEQ_Play(u16 idx, s16 repeatCount, s16 volLeft, s16 volRight);
+s32 SND_SsIsEos_DeInlined(u16 idx);
+s32 SFX_SfxDefinition_Play_Stereo(const relive::SfxDefinition& sfxDef, s16 volLeft, s16 volRight, s16 pitch_min, s16 pitch_max);
+s32 SFX_SfxDefinition_Play_Mono(const relive::SfxDefinition& sfxDef, s32 volume, s32 pitch_min, s32 pitch_max);
+s32 SND_MIDI(s32 program, s32 vabId, s32 note, s16 vol, s16 min, s16 max);
+
+enum SeqId
+{
+    MainMenuAmbient_0 = 0,
+    MinesAmbient_1 = 1,
+    MudomoAmbient_2 = 2,
+    MudancheeAmbient_3 = 3,
+    FeecoAmbient_4 = 4,
+    BreweryAmbient_5 = 5,
+    BonewerkzAmbient_6 = 6,
+    BarracksAmbient_7 = 7,
+    NecrumAmbient1_8 = 8,
+    HitBottomOfDeathPit_9 = 9,
+    MudokonChant1_10 = 10,
+    MudokonChant_11 = 11,
+    Scratching_12 = 12,
+    Empty_13 = 13,
+    Explosion1_14 = 14,
+    Explosion2_15 = 15,
+    AbeOops_16 = 16,
+    NecrumAmbient2_17 = 17,
+    AbeStopIt_18 = 18,
+    WheelSqueak_19 = 19,
+    MainMenuParamiteAttack_20 = 20,
+    WalkingSligOffscreen_21 = 21,
+    SleepingSligOffscreen_22 = 22,
+    AwakeSlogOffscreen_23 = 23,
+    SleepingSlogOffscreen_24 = 24,
+    ParamiteNearby_25 = 25,
+    SleepingFleechOffscreen_26 = 26,
+    ToCalm1_27 = 27, //Unused, from Oddysee
+    ToCalm2_28 = 28, //Unused, from Oddysee
+    DeathDrums_29 = 29,
+    AbeDeathDrums_30 = 30,
+    SaveTriggerMusic_31 = 31,
+    SecretMusic_32 = 32,
+
+    //Tension1 / Chase1 are used for Sacred Beasts and Sligs
+    //Tension2 / Chase2 are used for Fleeches and Slogs
+    //SafeTension is used when Slogs jump up for Abe
+
+    NecrumCalm3_33 = 33,
+    NecrumCalm2_34 = 34,
+    NecrumCalm1_35 = 35,
+    NecrumTension1_36 = 36,
+    NecrumPossess_37 = 37,
+    NecrumChase1_38 = 38,
+    NecrumTension2_39 = 39,
+    NecrumChase2_40 = 40,
+    NecrumSafeTension_41 = 41, //Unused - no slogs
+
+    MudomoCalm3_42 = 42,
+    MudomoCalm2_43 = 43,
+    MudomoCalm1_44 = 44,
+    MudomoTension1_45 = 45,
+    MudomoChase1_46 = 46,
+    MudomoPossess_47 = 47,
+    MudomoTension2_48 = 48,
+    MudomoChase2_49 = 49,
+    MudomoSafeTension_50 = 50, //Unused - no slogs
+
+    MudomoEnderCalm_51 = 51,
+    MudomoEnderTension1_52 = 52,
+    MudomoEnderPossess_53 = 53,
+    MudomoEnderChase1_54 = 54,
+    MudomoEnderTension2_55 = 55,
+    MudomoEnderChase2_56 = 56,
+    MudomoEnderSafeTension_57 = 57, //Unused - no slogs
+
+    MudancheeCalm3_58 = 58,
+    MudancheeCalm2_59 = 59,
+    MudancheeCalm1_60 = 60,
+    MudancheeTension1_61 = 61,
+    MudancheeChase1_62 = 62,
+    MudancheePossess_63 = 63,
+    MudancheeTension2_64 = 64,
+    MudancheeChase2_65 = 65,
+    MudancheeSafeTension_66 = 66, //Unused - no slogs
+
+    MudancheeEnderCalm_67 = 67,
+    MudancheeEnderTension1_68 = 68,
+    MudancheePossess_69 = 69,
+    MudancheeEnderChase1_70 = 70,
+    MudancheeTension2_71 = 71,
+    MudancheeEnderChase2_72 = 72,
+    MudancheeEnderSafeTension_73 = 73,
+
+    FeecoCalm3_74 = 74,
+    FeecoCalm2_75 = 75,
+    FeecoCalm1_76 = 76,
+    FeecoTension1_77 = 77,
+    FeecoPossess_78 = 78,
+    FeecoChase1_79 = 79,
+    FeecoTension2_80 = 80,
+    FeecoChase2_81 = 81,
+    FeecoSafeTension_82 = 82,
+
+    FeecoEnderCalm_83 = 83,
+    FeecoEnderTension_84 = 84,
+    FeecoEnderPossess_85 = 85,
+    FeecoEnderChase_86 = 86,
+
+    BarracksCalm3_87 = 87,
+    BarracksCalm2_88 = 88,
+    BarracksCalm1_89 = 89,
+    BarracksTension_90 = 90,
+    BarracksPossess_91 = 91,
+    BarracksChase_92 = 92,
+
+    BarracksEnderCalm_93 = 93,
+    BarracksEnderTension_94 = 94,
+    BarracksEnderPossess_95 = 95,
+    BarracksEnderChase_96 = 96,
+
+    BonewerkzCalm3_97 = 97,
+    BonewerkzCalm2_98 = 98,
+    BonewerkzCalm1_99 = 99,
+    BonewerkzTension1_100 = 100,
+    BonewerkzPossess_101 = 101,
+    BonewerkzChase1_102 = 102,
+    BonewerkzTension2_103 = 103,
+    BonewerkzChase2_104 = 104,
+    BonewerkzSafeTension_105 = 105,
+
+    BonewerkzEnderCalm_106 = 106,
+    BonewerkzEnderTension1_107 = 107,
+    BonewerkzEnderPossess_108 = 108,
+    BonewerkzEnderChase1_109 = 109,
+    BonewerkzEnderTension2_110 = 110,
+    BonewerkzEnderChase2_111 = 111,
+    BonewerkzEnderSafeTension_112 = 112,
+
+    BreweryCalm3_113 = 113,
+    BreweryCalm2_114 = 114,
+    BreweryCalm1_115 = 115,
+    BreweryTension1_116 = 116,
+    BreweryPossess_117 = 117,
+    BreweryChase1_118 = 118,
+    BreweryTension2_119 = 119,
+    BreweryChase2_120 = 120,
+    BrewerySafeTension_121 = 121,
+
+    BoilerCalm3_122 = 122, //Unused
+    BoilerCalm2_123 = 123,
+    BoilerCalm1_124 = 124,
+    BoilerTension_125 = 125,
+    BoilerPossess_126 = 126,
+    BoilerChase_127 = 127,
+
+    MinesCalm3_128 = 128,
+    MinesCalm2_129 = 129,
+    MinesCalm1_130 = 130,
+    MinesTension1_131 = 131,
+    MinesPossess_132 = 132,
+    MinesChase1_133 = 133,
+
+    MenuMainTheme1_134 = 134,
+    MenuMainTheme2_135 = 135,
+    MenuMainTheme3_136 = 136,
+    MenuBeginTheme2_137 = 137, //Unused
+    MenuSubTheme_138 = 138,
+    MenuBeginTheme1_139 = 139,
+
+    MinesTension2_140 = 140,
+    MinesChase2_141 = 141,
+    MinesSafeTension_142 = 142
+};

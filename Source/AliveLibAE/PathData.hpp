@@ -1,0 +1,73 @@
+#pragma once
+
+#include "../relive_lib/Sound/OpenSeqHandle.hpp"
+#include "../relive_lib/Function.hpp"
+#include "../relive_lib/MapWrapper.hpp"
+#include "../relive_lib/FmvInfo.hpp"
+#include "../relive_lib/PathData.hpp"
+#include <vector>
+#include <string>
+
+struct CollisionInfo;
+
+enum class LevelIds : s16
+{
+    eNone = -1,
+    eMenu_0 = 0,
+    eMines_1 = 1,
+    eNecrum_2 = 2,
+    eMudomoVault_3 = 3,
+    eMudancheeVault_4 = 4,
+    eFeeCoDepot_5 = 5,
+    eBarracks_6 = 6,
+    eMudancheeVault_Ender_7 = 7,
+    eBonewerkz_8 = 8,
+    eBrewery_9 = 9,
+    eBrewery_Ender_10 = 10,
+    eMudomoVault_Ender_11 = 11,
+    eFeeCoDepot_Ender_12 = 12,
+    eBarracks_Ender_13 = 13,
+    eBonewerkz_Ender_14 = 14,
+    eTestLevel_15 = 15, // Probably test level?
+    eCredits_16 = 16
+};
+
+struct PerLvlData final
+{
+    const char_type* displayName;
+    EReliveLevelIds level;
+    u16 path;
+    u16 camera;
+    u16 demoId;
+    u16 field_C_abe_x_off;
+    u16 field_E_abe_y_off;
+};
+
+struct SeqHandleTable final
+{
+    OpenSeqHandle mSeqs[145];
+};
+
+
+
+
+void Path_Format_CameraName(char_type* pStrBuffer, EReliveLevelIds levelId, s16 pathId, s16 cameraId);
+
+const char_type* CdLvlName(EReliveLevelIds lvlId);
+
+const char_type* Path_Get_Lvl_Name(EReliveLevelIds lvlId);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern SeqHandleTable gSeqData;

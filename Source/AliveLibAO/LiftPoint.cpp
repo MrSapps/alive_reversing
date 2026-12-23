@@ -1,0 +1,820 @@
+#include "stdafx_ao.h"
+#include "../relive_lib/Function.hpp"
+#include "LiftPoint.hpp"
+#include "../relive_lib/ObjectInit/LiftInit.hpp"
+#include "Map.hpp"
+#include "../AliveLibAE/stdlib.hpp"
+#include "../relive_lib/Collisions.hpp"
+#include "../relive_lib/GameObjects/Rope.hpp"
+#include "Sfx.hpp"
+#include "../relive_lib/Events.hpp"
+#include "../relive_lib/GameObjects/ShadowZone.hpp"
+#include "../relive_lib/GameObjects/ScreenManager.hpp"
+#include "../relive_lib/ObjectIds.hpp"
+#include "../relive_lib/FixedPoint.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
+#include "Path.hpp"
+
+namespace AO {
+
+std::vector<BaseGameObject::NotStateMemory> LiftPoint::VNotStateMemory()
+{
+    // The pulley's resource is a number made when it was
+    return {{&mPulleyAnim.mAnimRes, sizeof(mPulleyAnim.mAnimRes)}};
+}
+
+void LiftPoint::LoadAnimations(const relive::Path_LiftPoint* pTlv, const Guid& tlvId)
+{
+    const ResourceManager::ResolvedTheme& theme = mResMan.ResolveTheme(ThemedType::eLiftPoint, pTlv->mTheme, "Lift", tlvId);
+    mRopeTheme = theme.mRopeImages;
+    mRopeXOffsets[0] = theme.mData.mRopeXOffsets[0];
+    mRopeXOffsets[1] = theme.mData.mRopeXOffsets[1];
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_Platform, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_BottomWheel, theme.mImages));
+    mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::Lift_Themed_TopWheel, theme.mImages));
+}
+
+LiftPoint::LiftPoint(relive::Path_LiftPoint* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map)
+    : PlatformBase(resMan, map)
+{
+    mBaseGameObjectTlvInfo = tlvId;
+    SetType(ReliveTypes::eLiftPoint);
+
+    LoadAnimations(pTlv, tlvId);
+
+    pTlv->mTlvSpecificMeaning = 3;
+
+    mTlvId = Path::TLVInfo_From_TLVPtr(pTlv);
+
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        SetSpriteScale(FP_FromDouble(0.5));
+        SetScale(Scale::Bg);
+    }
+    else
+    {
+        SetSpriteScale(FP_FromInteger(1));
+        SetScale(Scale::Fg);
+    }
+
+    AddDynamicCollision(
+        AnimId::Lift_Themed_Platform,
+        pTlv,
+        tlvId);
+
+    if (GetSpriteScale() == FP_FromInteger(1))
+    {
+        GetAnimation().SetRenderLayer(Layer::eLayer_BeforeShadow_25);
+    }
+    else
+    {
+        GetAnimation().SetRenderLayer(Layer::eLayer_BeforeShadow_Half_6);
+        mPlatformBaseCollisionLine->mLineType = eLineTypes::eBackgroundDynamicCollision_36;
+    }
+
+    // The x on the grid is LiftInit's (the editor's display of a lift calls the same)
+    const FP oldX = mXPos;
+    PSX_Point camCoords = {};
+    mMap.GetCurrentCamCoords(&camCoords);
+    mXPos = FP_FromInteger(LiftInit::XOf(Placement::Game::eAo, {pTlv->mTopLeftX, pTlv->mTopLeftY, pTlv->mBottomRightX - pTlv->mTopLeftX, pTlv->mBottomRightY - pTlv->mTopLeftY}, GetSpriteScale() != FP_FromInteger(1), camCoords.x));
+    const FP newX = mXPos;
+
+    const s16 xMovedBy = FP_GetExponent(newX - oldX);
+    mPlatformBaseXOffset -= xMovedBy;
+    mPlatformBaseWidthOffset -= xMovedBy;
+
+    GetAnimation().SetSemiTrans(true);
+
+    mLiftWheelAnim.Init(GetAnimRes(AnimId::Lift_Themed_BottomWheel), this);
+
+    if (pTlv->mScale == relive::reliveScale::eHalf)
+    {
+        mLiftWheelAnim.SetRenderLayer(Layer::eLayer_BeforeShadow_Half_6);
+    }
+    else
+    {
+        mLiftWheelAnim.SetRenderLayer(Layer::eLayer_BeforeShadow_25);
+    }
+
+    mLiftWheelAnim.SetSpriteScale(GetSpriteScale());
+
+    mLiftWheelAnim.SetSemiTrans(false);
+    mLiftWheelAnim.SetBlending(false);
+    mLiftWheelAnim.SetAnimate(false);
+
+    mLiftWheelAnim.SetRGB(128, 128, 128);
+    mLiftWheelAnim.SetBlendMode(relive::TBlendModes::eBlend_0);
+
+    mVelX = FP_FromInteger(0);
+    mVelY = FP_FromInteger(0);
+
+    const FP k25 = FP_FromInteger(25);
+    const FP k13 = FP_FromInteger(13);
+    const FP km10 = FP_FromInteger(-10);
+
+    auto pRope1 = relive_new Rope(
+        FP_GetExponent((k13 * GetSpriteScale()) + FP_FromInteger(mRopeXOffsets[1]) + mXPos),
+        0, // Start at the very top of the screen
+        FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
+        GetSpriteScale(), mRopeTheme, mResMan, mMap);
+    mRopeId1 = pRope1->mBaseGameObjectId;
+
+    auto pRope2 = relive_new Rope(
+        FP_GetExponent((km10 * GetSpriteScale()) + FP_FromInteger(mRopeXOffsets[0]) + mXPos),
+        0, // Start at the very top of the screen
+        FP_GetExponent((k25 * GetSpriteScale()) + mYPos),
+        GetSpriteScale(), mRopeTheme, mResMan, mMap);
+    mRopeId2 = pRope2->mBaseGameObjectId;
+
+    pRope2->mBottom = FP_GetExponent((k25 * GetSpriteScale()) + FP_FromInteger(mPlatformBaseCollisionLine->mRect.y));
+    pRope1->mBottom = FP_GetExponent((k25 * GetSpriteScale()) + FP_FromInteger(mPlatformBaseCollisionLine->mRect.y));
+
+    const FP v28 = mYPos * FP_FromDouble(1.5);
+    const FP v29 = FP_FromRaw(FP_GetExponent(v28 * GetSpriteScale()) % FP_FromInteger(pRope2->mRopeLength).fpValue);
+
+    pRope2->mYPos = FP_FromInteger(FP_GetExponent(mYPos + v29 + (k25 * GetSpriteScale()) + FP_FromInteger(pRope2->mRopeLength)));
+    pRope1->mYPos = FP_FromInteger(FP_GetExponent(mYPos + v29 - (k25 * GetSpriteScale()) + FP_FromInteger(pRope1->mRopeLength)));
+
+    // A restore has it from the save: the camera it is made in may not be the one it was found in
+    if (!PlatformBase::IsRestoring())
+    {
+        CreatePulleyIfExists(0, 0);
+    }
+
+    mLiftPointId = pTlv->mLiftPointId;
+    mLiftPointStopType = pTlv->mLiftPointStopType;
+
+    switch (mLiftPointStopType)
+    {
+        case relive::Path_LiftPoint::LiftPointStopType::eTopFloor:
+            mTopFloor = true;
+            break;
+
+        case relive::Path_LiftPoint::LiftPointStopType::eBottomFloor:
+            mBottomFloor = true;
+            break;
+
+        case relive::Path_LiftPoint::LiftPointStopType::eMiddleFloor:
+            mMiddleFloor = true;
+            break;
+    }
+}
+
+void LiftPoint::Move(FP xSpeed, FP ySpeed)
+{
+    mVelX = xSpeed * GetSpriteScale();
+    mVelY = ySpeed * GetSpriteScale();
+
+    if (FP_GetExponent(xSpeed) || FP_GetExponent(ySpeed))
+    {
+        mMoving = true;
+    }
+}
+
+
+void LiftPoint::StayOnFloor(bool bFloor, relive::Path_LiftPoint* pLiftTlv)
+{
+    if (!bFloor)
+    {
+        mYPos = FP_FromInteger(pLiftTlv->mTopLeftY - mPlatformBaseYOffset);
+        SfxPlayMono(relive::SoundEffects::LiftStop, 0);
+        SFX_Play_Pitch(relive::SoundEffects::LiftStop, 80, -2000);
+    }
+
+    mMoving = false;
+    pLiftTlv->mTlvSpecificMeaning = 3;
+    mTlvId = Path::TLVInfo_From_TLVPtr(pLiftTlv);
+    pLiftTlv->mLiftPointId = mLiftPointId;
+    mVelY = FP_FromInteger(0);
+
+    EventBroadcast(Event::kEventNoise, this);
+    EventBroadcast(Event::kEventSuspiciousNoise, this);
+}
+
+
+void LiftPoint::ClearTlvFlags(relive::Path_TLV* pTlv)
+{
+    pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
+    pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
+    pTlv->mTlvSpecificMeaning |= 1;
+}
+
+bool LiftPoint::OnTopFloor() const
+{
+    return mTopFloor && !mMoveToFloorLevel;
+}
+
+bool LiftPoint::OnBottomFloor() const
+{
+    return mBottomFloor && !mMoveToFloorLevel;
+}
+
+bool LiftPoint::OnMiddleFloor() const
+{
+    return mMiddleFloor && !mMoveToFloorLevel;
+}
+
+bool LiftPoint::OnAnyFloor() const
+{
+    return OnBottomFloor() || OnTopFloor() || OnMiddleFloor();
+}
+
+bool LiftPoint::OnAFloorLiftMoverCanUse() const
+{
+    // Top or bottom floor can still be activated by the lift mover?
+    return (OnMiddleFloor() && !mIgnoreLiftMover) || OnBottomFloor() || OnTopFloor();
+}
+
+void LiftPoint::VUpdate()
+{
+    if (mMoving)
+    {
+        if (mMoveToFloorLevel)
+        {
+            const bool bOnFloor = mFloorLevelY == mYPos;
+            const FP distToFloor = mFloorLevelY - mYPos;
+            FP absDistToFloor = distToFloor;
+            if (distToFloor < FP_FromInteger(0) || bOnFloor)
+            {
+                absDistToFloor = -distToFloor;
+            }
+            else
+            {
+                absDistToFloor = distToFloor;
+            }
+
+            if (absDistToFloor >= FP_FromInteger(2) * GetSpriteScale())
+            {
+                if (distToFloor >= FP_FromInteger(0))
+                {
+                    mVelY = FP_FromInteger(2) * GetSpriteScale();
+                }
+                else
+                {
+                    mVelY = -(FP_FromInteger(2) * GetSpriteScale());
+                }
+                mMoving = true;
+            }
+            else
+            {
+                mYPos = mFloorLevelY;
+                mVelY = FP_FromInteger(0);
+                mMoving = false;
+                mMoveToFloorLevel = false;
+                SfxPlayMono(relive::SoundEffects::LiftStop, 0);
+                SFX_Play_Pitch(relive::SoundEffects::LiftStop, 80, -2000);
+                EventBroadcast(Event::kEventNoise, this);
+                EventBroadcast(Event::kEventSuspiciousNoise, this);
+            }
+        }
+        else
+        {
+            mLiftPointStopType = relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly;
+            const FP lineY = FP_FromInteger(mPlatformBaseCollisionLine->mRect.y);
+
+            relive::Path_LiftPoint* pLiftTlv = nullptr;
+            TlvIterator pTlvIter = mMap.TLV_Get_At(
+                TlvIterator::Invalid(),
+                mXPos,
+                lineY,
+                mXPos,
+                (GetSpriteScale() * FP_FromInteger(30)) + lineY);
+
+            while (pTlvIter.GetTlv())
+            {
+                if (pTlvIter.GetTlv()->mTlvType == ReliveTypes::eLiftPoint)
+                {
+                    pLiftTlv = pTlvIter.GetTlv<relive::Path_LiftPoint>();
+                    mLiftPointStopType = pLiftTlv->mLiftPointStopType;
+                    break;
+                }
+
+                pTlvIter = mMap.TLV_Get_At(
+                    pTlvIter,
+                    mXPos,
+                    lineY,
+                    mXPos,
+                    lineY + (GetSpriteScale() * FP_FromInteger(30)));
+            }
+
+            if (pLiftTlv && pLiftTlv->mIsStartPoint)
+            {
+                mIgnoreLiftMover = true;
+            }
+            else
+            {
+                mIgnoreLiftMover = false;
+            }
+
+            if (pLiftTlv)
+            {
+                ClearTlvFlags(pLiftTlv);
+                mFloorLevelY = FP_FromInteger(pLiftTlv->mTopLeftY + -mPlatformBaseYOffset);
+            }
+            else
+            {
+                mFloorLevelY = FP_FromInteger(0);
+                mLiftPointStopType = relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly;
+            }
+
+            const FP distanceToFloor = mFloorLevelY - mYPos;
+            const FP kMinus25Scaled = GetSpriteScale() * FP_FromInteger(-25);
+            const FP k30Scaled = GetSpriteScale() * FP_FromInteger(30);
+
+            switch (mLiftPointStopType)
+            {
+                case relive::Path_LiftPoint::LiftPointStopType::eTopFloor:
+                    if (mVelY >= FP_FromInteger(0))
+                    {
+                        if (mVelY != FP_FromInteger(0) || distanceToFloor <= kMinus25Scaled || distanceToFloor >= k30Scaled)
+                        {
+                            pLiftTlv->mTlvSpecificMeaning = 1;
+                            mTopFloor = false;
+                            mTlvId = Guid{};
+                        }
+                        else
+                        {
+                            mMoveToFloorLevel = true;
+                            mMoving = true;
+                            mYPos = mFloorLevelY - distanceToFloor;
+
+                            pLiftTlv->mTlvSpecificMeaning = 3;
+
+                            mTlvId = Path::TLVInfo_From_TLVPtr(pLiftTlv);
+                            pLiftTlv->mLiftPointId = mLiftPointId;
+                            mTopFloor = true;
+                        }
+                    }
+                    else if (mVelY + lineY <= FP_FromInteger(pLiftTlv->mTopLeftY))
+                    {
+                        StayOnFloor(mTopFloor, pLiftTlv);
+                        mTopFloor = true;
+                    }
+                    break;
+
+                case relive::Path_LiftPoint::LiftPointStopType::eBottomFloor:
+                    if (mVelY <= FP_FromInteger(0))
+                    {
+                        if (mVelY != FP_FromInteger(0) || distanceToFloor <= kMinus25Scaled || distanceToFloor >= k30Scaled)
+                        {
+                            pLiftTlv->mTlvSpecificMeaning = 1;
+                            mBottomFloor = false;
+                            mTlvId = Guid{};
+                        }
+                        else
+                        {
+                            mMoving = true;
+                            mMoveToFloorLevel = true;
+                            mYPos = mFloorLevelY - distanceToFloor;
+
+                            pLiftTlv->mTlvSpecificMeaning = 3;
+
+                            mTlvId = Path::TLVInfo_From_TLVPtr(pLiftTlv);
+                            pLiftTlv->mLiftPointId = mLiftPointId;
+                            mBottomFloor = true;
+                        }
+                    }
+                    else if (mVelY + lineY >= FP_FromInteger(pLiftTlv->mTopLeftY))
+                    {
+                        StayOnFloor(mBottomFloor, pLiftTlv);
+                        mBottomFloor = true;
+                    }
+                    break;
+
+                case relive::Path_LiftPoint::LiftPointStopType::eMiddleFloor:
+                    if (distanceToFloor <= kMinus25Scaled || distanceToFloor >= k30Scaled)
+                    {
+                        pLiftTlv->mTlvSpecificMeaning = 1;
+                        mTlvId = Guid{};
+                    }
+                    else
+                    {
+                        if (mKeepOnMiddleFloor)
+                        {
+                            StayOnFloor(mMiddleFloor, pLiftTlv);
+                            mKeepOnMiddleFloor = false;
+                        }
+
+                        if (mVelY == FP_FromInteger(0))
+                        {
+                            mMoving = true;
+                            mMoveToFloorLevel = true;
+                            mYPos = mFloorLevelY - distanceToFloor;
+                        }
+
+                        pLiftTlv->mTlvSpecificMeaning = 3;
+                        mTlvId = Path::TLVInfo_From_TLVPtr(pLiftTlv);
+                        pLiftTlv->mLiftPointId = mLiftPointId;
+                        mMiddleFloor = true;
+                    }
+                    break;
+
+                case relive::Path_LiftPoint::LiftPointStopType::eStartPointOnly:
+                    if (pLiftTlv)
+                    {
+                        pLiftTlv->mTlvSpecificMeaning = 1;
+                        mTlvId = Guid{};
+                    }
+
+                    mTopFloor = false;
+                    mMiddleFloor = false;
+                    mBottomFloor = false;
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        mXPos += mVelX;
+        mYPos += mVelY;
+
+        if (mPlatformBaseCollisionLine)
+        {
+            SyncCollisionLinePosition();
+        }
+
+        MoveObjectsOnLift(mVelX);
+    }
+
+    Rope* pRope2 = sObjectIds.Find<Rope>(mRopeId2, ReliveTypes::eRope);
+    pRope2->mBottom = FP_GetExponent((FP_FromInteger(mPlatformBaseCollisionLine->mRect.y) + (FP_FromInteger(25) * GetSpriteScale())));
+
+    Rope* pRope1 = sObjectIds.Find<Rope>(mRopeId1, ReliveTypes::eRope);
+    pRope1->mBottom = FP_GetExponent((FP_FromInteger(mPlatformBaseCollisionLine->mRect.y) + (FP_FromInteger(25) * GetSpriteScale())));
+
+    if (mHasPulley)
+    {
+        pRope2->mTop = FP_GetExponent((FP_FromInteger(mPulleyYPos) + (FP_FromInteger(-19) * GetSpriteScale())));
+        pRope1->mTop = FP_GetExponent((FP_FromInteger(mPulleyYPos) + (FP_FromInteger(-19) * GetSpriteScale())));
+    }
+
+    const FP new_ypos = mYPos * FP_FromDouble(1.5);
+    const FP remaining_rope = FP_FromRaw(FP_GetExponent(new_ypos * GetSpriteScale()) % FP_FromInteger(pRope2->mRopeLength).fpValue);
+
+    pRope2->mYPos = FP_NoFractional((mYPos + remaining_rope) + (FP_FromInteger(25) * GetSpriteScale() + FP_FromInteger(pRope2->mRopeLength)));
+    pRope1->mYPos = FP_NoFractional((mYPos + FP_FromInteger(25) * GetSpriteScale()) + (FP_FromInteger(pRope1->mRopeLength) - remaining_rope));
+
+    mLiftWheelAnim.SetAnimate(true);
+    mPulleyAnim.SetAnimate(true);
+
+    if (mVelY == FP_FromInteger(0))
+    {
+        // Wheels are stopped if not moving
+        mLiftWheelAnim.SetAnimate(false);
+        mPulleyAnim.SetAnimate(false);
+    }
+    else if (mVelY > FP_FromInteger(0))
+    {
+        // Pulley/lift wheels spin opposite ways for up/down
+        mLiftWheelAnim.SetLoopBackwards(false);
+        mPulleyAnim.SetLoopBackwards(true);
+    }
+    else
+    {
+        mLiftWheelAnim.SetLoopBackwards(true);
+        mPulleyAnim.SetLoopBackwards(false);
+    }
+
+    if (mLiftWheelAnim.GetCurrentFrame() == 1)
+    {
+        if (mLiftWheelAnim.GetAnimate())
+        {
+            SfxPlayMono(relive::SoundEffects::WheelSqueak, 0);
+        }
+    }
+
+    if (mCurrentLevel != mMap.mCurrentLevel || mCurrentPath != mMap.mCurrentPath || EventGet(Event::kEventDeathReset))
+    {
+        if (mPlatformBaseCount <= 0)
+        {
+            SetDead(true);
+        }
+    }
+}
+
+void LiftPoint::RenderPulley(OrderingTable& ot)
+{
+    const FP pulleyXPos = FP_FromInteger(mPulleyXPos);
+    const FP pulleyYPos = FP_FromInteger(mPulleyYPos);
+
+    if (mMap.Is_Point_In_Current_Camera(
+            mCurrentLevel,
+            mCurrentPath,
+            pulleyXPos,
+            pulleyYPos,
+            0))
+    {
+        s16 pulleyR = mRGB.r;
+        s16 pulleyG = mRGB.g;
+        s16 pulleyB = mRGB.b;
+
+        ShadowZone::ShadowZones_Calculate_Colour(
+            mPulleyXPos,
+            mPulleyYPos,
+            GetScale(),
+            &pulleyR,
+            &pulleyG,
+            &pulleyB);
+
+        mPulleyAnim.SetRGB(pulleyR, pulleyG, pulleyB);
+
+        mPulleyAnim.VRender(
+            FP_GetExponent(pulleyXPos - gScreenManager->CamXPos()),
+            FP_GetExponent(pulleyYPos - gScreenManager->CamYPos()),
+            ot,
+            0,
+            0);
+    }
+}
+
+void LiftPoint::VRender(OrderingTable& ot)
+{
+    // Renders the pulley, lift platform and lift platform wheel
+
+    // In the current level/map?
+    if (mCurrentLevel == mMap.mCurrentLevel && mCurrentPath == mMap.mCurrentPath)
+    {
+        // Within the current camera X bounds?
+        PSX_Point camPos = {};
+        mMap.GetCurrentCamCoords(&camPos);
+
+        if (mXPos >= FP_FromInteger(camPos.x) && mXPos <= FP_FromInteger(camPos.x + 1024))
+        {
+            BaseAnimatedWithPhysicsGameObject::VRender(ot);
+
+            s16 liftWheelR = mRGB.r;
+            s16 liftWheelG = mRGB.g;
+            s16 liftWheelB = mRGB.b;
+
+            const PSX_RECT bRect = VGetBoundingRect();
+            ShadowZone::ShadowZones_Calculate_Colour(
+                FP_GetExponent(mXPos),
+                (bRect.h + bRect.y) / 2,
+                GetScale(),
+                &liftWheelR,
+                &liftWheelG,
+                &liftWheelB);
+
+            mLiftWheelAnim.SetRGB(liftWheelR, liftWheelG, liftWheelB);
+
+            const FP xOff = (FP_FromInteger(3) * GetSpriteScale());
+            const FP yOff = (FP_FromInteger(-5) * GetSpriteScale());
+
+            mLiftWheelAnim.VRender(
+                FP_GetExponent(mXPos - gScreenManager->CamXPos() + xOff),
+                FP_GetExponent(mYPos - gScreenManager->CamYPos() + yOff),
+                ot,
+                0,
+                0);
+
+            if (mHasPulley)
+            {
+                RenderPulley(ot);
+            }
+        }
+    }
+}
+
+void LiftPoint::MoveObjectsOnLift(FP xVelocity)
+{
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        ::BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+
+        BaseGameObject* pObjectsLiftPoint = sObjectIds.Find_Impl(pObj->BaseAliveGameObject_PlatformId);
+        if (pObjectsLiftPoint == this)
+        {
+            // Do platforms ever move horizontally? This is always 0 it seems
+            pObj->mXPos += xVelocity;
+
+			// Keep ypos on the platform
+            pObj->mYPos = FP_FromInteger(mPlatformBaseCollisionLine->mRect.y);
+        }
+    }
+}
+
+void LiftPoint::VScreenChanged()
+{
+    if (mMap.LevelChanged() || mMap.PathChanged())
+    {
+        SetDead(true);
+    }
+}
+
+void LiftPoint::CreatePulleyIfExists(s16 camX, s16 camY)
+{
+    auto tlvIterator = mMap.Get_First_TLV_For_Offsetted_Camera(camX, camY);
+    if (tlvIterator.GetTlv())
+    {
+        while (1)
+        {
+            mPulleyYPos = tlvIterator.GetTlv()->mTopLeftY;
+            mPulleyXPos = tlvIterator.GetTlv()->mTopLeftX;
+
+            if (tlvIterator.GetTlv()->mTlvType == ReliveTypes::ePulley)
+            {
+                if (mPlatformBaseCollisionLine->mRect.x <= tlvIterator.GetTlv()->mTopLeftX && tlvIterator.GetTlv()->mTopLeftX <= mPlatformBaseCollisionLine->mRect.w)
+                {
+                    break;
+                }
+            }
+
+            tlvIterator = mMap.TLV_Get_At(tlvIterator, FP_FromInteger(-1), FP_FromInteger(-1), FP_FromInteger(-1), FP_FromInteger(-1));
+            if (!tlvIterator.GetTlv())
+            {
+                return;
+            }
+        }
+
+        InitPulley();
+    }
+}
+
+void LiftPoint::InitPulley()
+{
+    {
+        // Calculate pulley position
+        const FP k13_scaled = FP_FromInteger(13) * GetSpriteScale();
+        const FP kM10_scaled = FP_FromInteger(-10) * GetSpriteScale();
+
+        mPulleyXPos = FP_GetExponent(((k13_scaled + kM10_scaled) / FP_FromInteger(2)) + FP_NoFractional(mXPos));
+        // AE sets mPulleyYPos in the while loop.
+
+        mPulleyAnim.Init(GetAnimRes(AnimId::Lift_Themed_TopWheel), this);
+
+        mPulleyAnim.SetAnimate(false);
+        mPulleyAnim.SetSemiTrans(false);
+        mPulleyAnim.SetBlending(false);
+
+        mHasPulley = true;
+
+        mPulleyAnim.SetRGB(128, 128, 128);
+
+        mPulleyAnim.SetRenderLayer(GetAnimation().GetRenderLayer());
+        mPulleyAnim.SetSpriteScale(GetSpriteScale());
+        mPulleyAnim.SetBlendMode(relive::TBlendModes::eBlend_0);
+
+        // Set the top of the ropes to be the bottom of the pulley
+        Rope* pRope1 = sObjectIds.Find<Rope>(mRopeId1, ReliveTypes::eRope);
+        Rope* pRope2 = sObjectIds.Find<Rope>(mRopeId2, ReliveTypes::eRope);
+
+        pRope1->mTop = FP_GetExponent(FP_FromInteger(mPulleyYPos) + (FP_FromInteger(-19) * mPulleyAnim.GetSpriteScale()));
+        pRope2->mTop = FP_GetExponent(FP_FromInteger(mPulleyYPos) + (FP_FromInteger(-19) * mPulleyAnim.GetSpriteScale()));
+    }
+}
+
+
+LiftPoint::~LiftPoint()
+{
+    BaseGameObject* pRope2 = sObjectIds.Find(mRopeId2, ReliveTypes::eRope);
+    BaseGameObject* pRope1 = sObjectIds.Find(mRopeId1, ReliveTypes::eRope);
+
+    if (pRope2)
+    {
+        pRope2->SetDead(true);
+    }
+
+    if (pRope1)
+    {
+        pRope1->SetDead(true);
+    }
+
+    mMap.TLV_Reset(mPlatformBaseTlvInfo);
+
+    auto pLiftPointTlv = mMap.VTLV_Get_At_Of_Type(
+        FP_GetExponent(mXPos),
+        FP_GetExponent(FP_FromInteger(mPlatformBaseCollisionLine->mRect.y)),
+        FP_GetExponent(mXPos),
+        FP_GetExponent((GetSpriteScale() * FP_FromInteger(30)) + FP_FromInteger(mPlatformBaseCollisionLine->mRect.y)),
+        ReliveTypes::eLiftPoint).GetTlv();
+
+    if (pLiftPointTlv)
+    {
+        pLiftPointTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
+        pLiftPointTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
+    }
+
+    mLiftWheelAnim.VCleanUp();
+
+    if (mHasPulley)
+    {
+        mPulleyAnim.VCleanUp();
+    }
+}
+
+void LiftPoint::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    LiftPointSaveState data = {};
+
+    data.mXPos = mXPos;
+    data.mYPos = mYPos;
+    data.mPlatformId = mPlatformBaseTlvInfo;
+    data.mTlvId = mTlvId;
+    data.mFloorLevelY = mFloorLevelY;
+    data.mLiftPointStopType = mLiftPointStopType;
+
+    data.mMoving = mMoving;
+    data.mTopFloor = mTopFloor;
+    data.mMiddleFloor = mMiddleFloor;
+    data.mBottomFloor = mBottomFloor;
+    data.mMoveToFloorLevel = mMoveToFloorLevel;
+    data.mKeepOnMiddleFloor = mKeepOnMiddleFloor;
+    data.mIgnoreLiftMover = mIgnoreLiftMover;
+    data.mPlatformBaseXOffset = mPlatformBaseXOffset;
+    data.mPlatformBaseWidthOffset = mPlatformBaseWidthOffset;
+    data.mPlatformBaseYOffset = mPlatformBaseYOffset;
+    data.mPlatformBaseHeightOffset = mPlatformBaseHeightOffset;
+    data.mPlatformBaseCount = mPlatformBaseCount;
+    data.mLiftPointId = mLiftPointId;
+    data.mLiftWheelAnim = mLiftWheelAnim.GetSaveState();
+    data.mPulleyAnim = mPulleyAnim.GetSaveState();
+    data.mHasPulley = mHasPulley;
+    data.mPulleyXPos = mPulleyXPos;
+    data.mPulleyYPos = mPulleyYPos;
+
+    pSaveBuffer.Write(data);
+}
+
+void LiftPoint::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
+{
+    const auto pState = pData.ReadTmpPtr<LiftPointSaveState>();
+
+    auto tlvIterator = map.TLV_From_Offset_Lvl_Cam(pState->mPlatformId);
+    auto pTlv = tlvIterator.GetTlvChecked<relive::Path_LiftPoint>(ReliveTypes::eLiftPoint);
+
+    auto pLiftPoint = relive_new LiftPoint(pTlv, pState->mPlatformId, resMan, map);
+    if (pLiftPoint)
+    {
+        pLiftPoint->mXPos = pState->mXPos;
+        pLiftPoint->mYPos = pState->mYPos;
+        // The line is put where the offsets it was saved with place it
+        pLiftPoint->mPlatformBaseXOffset = pState->mPlatformBaseXOffset;
+        pLiftPoint->mPlatformBaseWidthOffset = pState->mPlatformBaseWidthOffset;
+        pLiftPoint->mPlatformBaseYOffset = pState->mPlatformBaseYOffset;
+        pLiftPoint->mPlatformBaseHeightOffset = pState->mPlatformBaseHeightOffset;
+        pLiftPoint->SyncCollisionLinePosition();
+
+        // The pulley is found in the camera the lift is made in, which may not be the one it was before
+        if (pState->mHasPulley && !pLiftPoint->mHasPulley)
+        {
+            pLiftPoint->InitPulley();
+        }
+        // Also without a pulley: the search for one leaves the position of the last TLV it looked at
+        pLiftPoint->mPulleyXPos = pState->mPulleyXPos;
+        pLiftPoint->mPulleyYPos = pState->mPulleyYPos;
+
+        Rope* pRope2 = sObjectIds.Find<Rope>(pLiftPoint->mRopeId2, ReliveTypes::eRope);
+        Rope* pRope1 = sObjectIds.Find<Rope>(pLiftPoint->mRopeId1, ReliveTypes::eRope);
+
+        pRope2->mBottom = FP_GetExponent(FP_FromInteger(pLiftPoint->mPlatformBaseCollisionLine->mRect.y) + (FP_FromInteger(25) * pLiftPoint->GetSpriteScale()));
+        pRope1->mBottom = FP_GetExponent(FP_FromInteger(pLiftPoint->mPlatformBaseCollisionLine->mRect.y) + (FP_FromInteger(25) * pLiftPoint->GetSpriteScale()));
+
+        if (pLiftPoint->mHasPulley)
+        {
+            pRope2->mTop = FP_GetExponent(FP_FromInteger(pLiftPoint->mPulleyYPos) + FP_FromInteger(-19) * pLiftPoint->GetSpriteScale());
+            pRope1->mTop = FP_GetExponent(FP_FromInteger(pLiftPoint->mPulleyYPos) + FP_FromInteger(-19) * pLiftPoint->GetSpriteScale());
+        }
+
+        pLiftPoint->mTlvId = pState->mTlvId;
+        pLiftPoint->mFloorLevelY = pState->mFloorLevelY;
+        pLiftPoint->mLiftPointStopType = pState->mLiftPointStopType;
+
+        pLiftPoint->mMoving = pState->mMoving;
+        pLiftPoint->mTopFloor = pState->mTopFloor;
+        pLiftPoint->mMiddleFloor = pState->mMiddleFloor;
+        pLiftPoint->mBottomFloor = pState->mBottomFloor;
+        pLiftPoint->mMoveToFloorLevel = pState->mMoveToFloorLevel;
+        pLiftPoint->mKeepOnMiddleFloor = pState->mKeepOnMiddleFloor;
+        pLiftPoint->mIgnoreLiftMover = pState->mIgnoreLiftMover;
+        pLiftPoint->mPlatformBaseCount = pState->mPlatformBaseCount;
+        pLiftPoint->mLiftPointId = pState->mLiftPointId;
+        pLiftPoint->mLiftWheelAnim.RestoreSaveState(pState->mLiftWheelAnim);
+        pLiftPoint->mPulleyAnim.RestoreSaveState(pState->mPulleyAnim);
+    }
+
+    // mTlvId tracks whichever nearby floor-TLV the lift is currently
+    // resting on/heading to (distinct from mPlatformId, its own spawn TLV -
+    // see the assignments in VUpdate()/StayOnFloor()). Restore that TLV's
+    // mTlvSpecificMeaning marker to match, same as the constructor already
+    // did for the spawn TLV above.
+    if (pState->mTlvId == pState->mPlatformId)
+    {
+        return;
+    }
+
+    pTlv->mTlvSpecificMeaning = 1;
+    if (pState->mTlvId == Guid{})
+    {
+        return;
+    }
+
+    relive::Path_TLV* pTlv2 = map.TLV_From_Offset_Lvl_Cam(pState->mTlvId).GetTlv();
+    pTlv2->mTlvSpecificMeaning = 3;
+}
+
+} // namespace AO

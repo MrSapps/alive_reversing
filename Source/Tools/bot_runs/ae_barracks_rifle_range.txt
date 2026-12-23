@@ -1,0 +1,16 @@
+# The bot in the Slig Barracks' first block, the rifle range (path 10), from the hub's door into it.
+# Its lever pulled and out of its door into the hub with no deaths (f=6,463): between the covers and out of them
+# by hops, hoists, rolls and running jumps timed against the Sligs in the background, hit on most of the way and
+# healed in cover each time. Its Mudokons are not rescued. The run goes on from the hub into the workers'
+# campus, which is not done (see ae_barracks_workers_campus.txt).
+# See BOT_DESIGN.md, "What the Barracks still wants", block 1.
+timeout 2400
+start barracks 10 1 2475 478
+wait_until in_game
+wait_frames 40
+healing
+bot any,seed=1,been=mines,been=necrum
+bot_wait 12000
+bot_report bot_report.txt
+bot_inputs bot_inputs.txt
+quit

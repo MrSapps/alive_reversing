@@ -1,0 +1,632 @@
+#include "Placement.hpp"
+#include "LiftInit.hpp"
+#include "SligInit.hpp"
+#include "SlogInit.hpp"
+#include "GreeterInit.hpp"
+#include "MineInit.hpp"
+#include "UxbInit.hpp"
+#include "SlurgInit.hpp"
+#include "SlamDoorInit.hpp"
+#include "WorkWheelInit.hpp"
+#include "MineCarInit.hpp"
+#include "LeverInit.hpp"
+#include "StatusLightInit.hpp"
+#include "GlukkonInit.hpp"
+#include "FleechInit.hpp"
+#include "ParamiteInit.hpp"
+#include "ScrabInit.hpp"
+#include "MudokonInit.hpp"
+#include "DoorInit.hpp"
+#include "CrawlingSligInit.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include "../CollisionRaycast.hpp"
+#include "../FixedPoint.hpp"
+#include "../Grid.hpp"
+
+namespace Placement
+{
+    static bool Fact(const Facts& facts, const char* name, const char* value)
+    {
+        const auto it = facts.find(name);
+        return it != facts.end() && it->second == value;
+    }
+
+    // The one list of the types that are placed: a type name to its component's rule (each branch is one call; the rules are in ObjectInit/, COMPONENTS.md). Added one type at a time, each proven against the spawn dump.
+    // A type that is not here is not placed: it is made at its rectangle as the game always did (see PLACEMENT_REVIEW.md for each and why).
+    bool RuleFor(Game game, const std::string& name, const Facts& facts, FloorRule& rule)
+    {
+        rule = FloorRule();
+        const bool ae = game == Game::eAe;
+        if (name == "slig")
+        {
+            rule = SligInit::Rule();
+        }
+        else if (name == "slog")
+        {
+            rule = SlogInit::Rule(game);
+        }
+        else if (name == "scrab")
+        {
+            rule = ScrabInit::Rule(0);
+        }
+        else if (name == "paramite")
+        {
+            rule = ParamiteInit::Rule(game, Fact(facts, "entrance_type", "patrol"), Fact(facts, "entrance_type", "slightly_higher_spawn_surprise_web"));
+        }
+        else if (name == "mine")
+        {
+            rule = MineInit::Rule(game);
+        }
+        else if (name == "uxb")
+        {
+            rule = UxbInit::Rule(game);
+        }
+        else if (name == "slurg" && ae)
+        {
+            rule = SlurgInit::Rule();
+        }
+        else if (name == "crawling_slig" && ae)
+        {
+            rule = CrawlingSligInit::Rule();
+        }
+        else if (name == "greeter" && ae)
+        {
+            rule = GreeterInit::Rule();
+        }
+        else if (name == "mine_car" && ae)
+        {
+            rule = MineCarInit::Rule();
+        }
+        else if (name == "slam_door" && ae)
+        {
+            rule = SlamDoorInit::Rule();
+        }
+        else if (name == "lever")
+        {
+            rule = LeverInit::Rule(game);
+        }
+        else if (name == "work_wheel" && ae)
+        {
+            rule = WorkWheelInit::Rule();
+        }
+        else if (name == "door" || name == "well_local" || name == "well_express")
+        {
+            rule = DoorInit::UsableRule(game, name == "door");
+        }
+        else if (name == "mudokon" && ae)
+        {
+            rule = MudokonInit::RuleAe(Fact(facts, "job", "chisle") || Fact(facts, "job", "sit_scrub"), Fact(facts, "emotion", "wired") || Fact(facts, "emotion", "sick"));
+        }
+        else if (!ae && (name == "mudokon" || name == "ring_mudokon" || name == "lift_mudokon"))
+        {
+            const MudokonInit::AoKind kind = name == "mudokon" ? MudokonInit::AoKind::eMudokon : name == "ring_mudokon" ? MudokonInit::AoKind::eRingMudokon : MudokonInit::AoKind::eLiftMudokon;
+            rule = MudokonInit::RuleAo(kind, Fact(facts, "job", "stand_scrub") || Fact(facts, "job", "sit_scrub"), Fact(facts, "action", "set_true"));
+        }
+        else if (name == "status_light" && ae)
+        {
+            rule = StatusLightInit::Rule(Fact(facts, "ignore_grid_snapping", "true"));
+        }
+        else if (name == "fleech" && ae)
+        {
+            if (!FleechInit::IsPlaced(Fact(facts, "hanging", "true")))
+            {
+                return false;
+            }
+            rule = FleechInit::Rule();
+        }
+        else if (name == "glukkon" && ae)
+        {
+            const auto spawnSwitch = facts.find("spawn_switch_id");
+            rule = GlukkonInit::Rule(spawnSwitch != facts.end() && spawnSwitch->second != "0", Fact(facts, "spawn_type", "facing_left"), Fact(facts, "spawn_type", "facing_right"));
+        }
+        else
+        {
+            return false;
+        }
+        return true;
+    }
+
+    // MapFollowMe(true): AE snaps always (BaseAliveGameObject.cpp:1094-1100). AO snaps only a thing whose level and path are the current ones and
+    // whose x is strictly inside the current camera, relative to that camera's left (BaseAliveGameObject.cpp:982-1075); the TLV's own camera is
+    // the one current when AO makes it.
+    static s32 SnapX(Game game, bool halfScale, s32 x, s32 cameraLeft, bool always = false)
+    {
+        const FP scale = halfScale ? FP_FromDouble(0.5) : FP_FromInteger(1);
+        if (game == Game::eAe)
+        {
+            return SnapToXGrid_AE(scale, x);
+        }
+        if (always || (x > cameraLeft && x < cameraLeft + 1024))
+        {
+            return cameraLeft + SnapToXGrid_AO(scale, x - cameraLeft);
+        }
+        return x;
+    }
+
+    // How far the ray goes: the rule's, or for a thing that hangs above its floor, that far scaled
+    static s32 RayLength(const FloorRule& rule, bool halfScale)
+    {
+        return rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : rule.mRayLength;
+    }
+
+    static s32 OriginalX(const FloorRule& rule, const Rect& original)
+    {
+        return (rule.mOriginalXFromMiddle ? original.mX + original.mW / 2 : original.mX + rule.mOriginalXOffset) + rule.mOriginalXShift;
+    }
+
+    static const CollisionMask& MaskOf(const FloorRule& rule, bool halfScale)
+    {
+        const bool background = rule.mFloorByScale && halfScale;
+        return rule.mFloorCeilingOrWalls ? (background ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) : rule.mWallsOrFloor ? (background ? kBgWallsOrFloor : kFgWallsOrFloor) : (background ? kBgFloor : kFgFloor);
+    }
+
+    static s32 Rounded(FP y)
+    {
+        // The hit is cut to 1/32 by the game's fixed point, rounded to the nearest whole number here
+        return (y.fpValue + 0x8000) >> 16;
+    }
+
+    // What the game's constructor does with a rectangle: the floor ray from where its rule starts it (the rectangle as it is: an original is as authored). The game keeps the
+    // y of the hit; this is it, to the bit.
+    struct Spawn final
+    {
+        bool mFound = false;
+        FP mHitY = {};
+        s32 mLineIndex = -1;
+    };
+
+    static Spawn SpawnOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const PathLine* pLines, s32 lineCount, s32 extraReach = 0, s32 startBack = 0)
+    {
+        const s32 originalX = OriginalX(rule, rect);
+        const s32 rayX = rule.mSnapBeforeRay ? SnapX(game, halfScale, originalX, cameraLeft) : originalX;
+        const s32 top = rect.mY + rule.mRayStartDy + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0) - startBack;
+        FP hitX = {};
+        Spawn spawn;
+        const s32 index = rule.mDiagonalRay ? CollisionRaycast::Cast(pLines, lineCount, FP_FromInteger(rect.mX), FP_FromInteger(top), FP_FromInteger(rect.mX + rect.mW), FP_FromInteger(rect.Bottom()), &hitX, &spawn.mHitY, MaskOf(rule, halfScale))
+                                           : CollisionRaycast::Cast(pLines, lineCount, FP_FromInteger(rayX), FP_FromInteger(top), FP_FromInteger(rayX), FP_FromInteger(top + RayLength(rule, halfScale) + extraReach + startBack), &hitX, &spawn.mHitY, MaskOf(rule, halfScale));
+        spawn.mFound = index >= 0;
+        spawn.mLineIndex = index;
+        return spawn;
+    }
+
+    static std::string NoFloorReason(const FloorRule& rule, bool halfScale)
+    {
+        return "No floor within " + std::to_string(RayLength(rule, halfScale)) + " below";
+    }
+
+    static Platform PlatformAt(const PlatformTlv& tlv, const std::string& key)
+    {
+        Platform platform;
+        platform.mLine.mRect.x = static_cast<s16>(tlv.mRect.mX);
+        platform.mLine.mRect.y = static_cast<s16>(tlv.mRect.mY);
+        platform.mLine.mRect.w = static_cast<s16>(tlv.mRect.mX + tlv.mRect.mW);
+        platform.mLine.mRect.h = static_cast<s16>(tlv.mRect.mY);
+        platform.mLine.mLineType = tlv.mHalfScale ? eBackgroundDynamicCollision_36 : eDynamicCollision_32;
+        platform.mLine.mPrevious = -1;
+        platform.mLine.mNext = -1;
+        platform.mLine.mLineLength = 0;
+        platform.mOrderKey = key;
+        return platform;
+    }
+
+    size_t LiftSourceOf(Game game, const PlatformTlv& lift, const std::vector<PlatformTlv>& tlvs, size_t self)
+    {
+        // The lift point TLVs the choice looks at (LiftInit's: the game's Factory looks at the same ones through its camera rows)
+        std::vector<LiftInit::Candidate> candidates;
+        std::vector<size_t> indices;
+        for (size_t j = 0; j < tlvs.size(); j++)
+        {
+            const PlatformTlv& other = tlvs[j];
+            if (other.mIsLift && other.mCameraX == lift.mCameraX)
+            {
+                LiftInit::Candidate candidate;
+                candidate.mRowOffset = other.mCameraY - lift.mCameraY;
+                candidate.mLeft = other.mRect.mX;
+                candidate.mIsStartPoint = other.mIsStartPoint;
+                candidate.mLiftId = other.mLiftId;
+                candidates.push_back(candidate);
+                indices.push_back(j);
+            }
+        }
+        const s32 found = LiftInit::Source(game, lift.mIsStartPoint, lift.mRect.mX, lift.mLiftId, candidates.data(), static_cast<s32>(candidates.size()));
+        return found < 0 ? self : indices[static_cast<size_t>(found)];
+    }
+
+    std::vector<Platform> PlatformsOf(Game game, const std::vector<PlatformTlv>& tlvs)
+    {
+        std::vector<Platform> platforms;
+        // The lowest id of the TLVs that make each start point's lift, by the start point's index
+        std::map<size_t, std::string> firstKeyOfLift;
+        for (size_t i = 0; i < tlvs.size(); i++)
+        {
+            const PlatformTlv& tlv = tlvs[i];
+            if (!tlv.mIsLift)
+            {
+                platforms.push_back(PlatformAt(tlv, tlv.mKey));
+                continue;
+            }
+            const size_t source = LiftSourceOf(game, tlv, tlvs, i);
+            auto it = firstKeyOfLift.find(source);
+            if (it == firstKeyOfLift.end() || tlv.mKey < it->second)
+            {
+                firstKeyOfLift[source] = tlv.mKey;
+            }
+        }
+        for (const auto& lift : firstKeyOfLift)
+        {
+            platforms.push_back(PlatformAt(tlvs[lift.first], lift.second));
+        }
+        return platforms;
+    }
+
+    std::vector<PathLine> LinesSeenBy(const std::vector<PathLine>& lines, const std::vector<Platform>& platforms, const std::string& objectKey, bool asOriginalOrder)
+    {
+        if (platforms.empty())
+        {
+            return lines;
+        }
+        std::vector<PathLine> seen = lines;
+        for (const Platform& platform : platforms)
+        {
+            if (!asOriginalOrder || platform.mOrderKey < objectKey)
+            {
+                seen.push_back(platform.mLine);
+            }
+        }
+        return seen;
+    }
+
+    bool InRange(const Rect& rect)
+    {
+        return rect.mX >= -kCoordinateLimit && rect.mY >= -kCoordinateLimit && rect.mX + rect.mW <= kCoordinateLimit && rect.mY + rect.mH <= kCoordinateLimit && rect.mX <= kCoordinateLimit && rect.mY <= kCoordinateLimit
+            && rect.mX + rect.mW >= -kCoordinateLimit && rect.mY + rect.mH >= -kCoordinateLimit;
+    }
+
+    std::vector<UsablePosition> UsablePositions(Game game, bool isDoor, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        std::vector<UsablePosition> result;
+        if (!InRange(rect))
+        {
+            return result;
+        }
+        const s32 doorX = SnapX(game, halfScale, rect.mX + rect.mW / 2, cameraLeft, true);
+        for (const bool half : {false, true})
+        {
+            if (!isDoor && half != halfScale)
+            {
+                continue;
+            }
+            const CollisionMask& mask = half ? kBgFloor : kFgFloor;
+            for (s32 x = rect.mX; x <= rect.mX + rect.mW; x++)
+            {
+                if (SnapX(game, half, x, cameraLeft, true) != x || (isDoor && game == Game::eAe && std::abs(x - doorX) >= 15))
+                {
+                    continue;
+                }
+                // A floor of the scale whose y is inside the rectangle (the lookup is the point where Abe's feet are)
+                FP hitX = {};
+                FP hitY = {};
+                if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(rect.mY), FP_FromInteger(x), FP_FromInteger(rect.Bottom()), &hitX, &hitY, mask) >= 0)
+                {
+                    result.push_back({x, half});
+                }
+            }
+        }
+        return result;
+    }
+
+    // A door or a well: see FloorRule::mOnePosition
+    Result PlaceOne(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        Result result;
+        result.mPlaced = true;
+        result.mRect = rect;
+        const std::vector<UsablePosition> positions = UsablePositions(game, rule.mIsDoor, halfScale, rect, cameraLeft, lines);
+        std::vector<s32> xs;
+        for (const UsablePosition& p : positions)
+        {
+            if (std::find(xs.begin(), xs.end(), p.mX) == xs.end())
+            {
+                xs.push_back(p.mX);
+            }
+        }
+        if (xs.size() <= 1)
+        {
+            return result;
+        }
+        // The one that stays: the door's own x, or the position nearest the middle of a well
+        const s32 target = rule.mIsDoor ? SnapX(game, halfScale, rect.mX + rect.mW / 2, cameraLeft, true) : rect.mX + rect.mW / 2;
+        s32 chosen = xs[0];
+        for (s32 x : xs)
+        {
+            if (std::abs(x - target) < std::abs(chosen - target))
+            {
+                chosen = x;
+            }
+        }
+        for (s32 x : xs)
+        {
+            if (x < chosen)
+            {
+                result.mRect.mW -= std::max(0, x + 1 - result.mRect.mX);
+                result.mRect.mX = std::max(result.mRect.mX, x + 1);
+            }
+        }
+        for (s32 x : xs)
+        {
+            if (x > chosen)
+            {
+                const s32 right = result.mRect.mX + result.mRect.mW;
+                result.mRect.mW = std::min(right, x - 1) - result.mRect.mX;
+            }
+        }
+        return result;
+    }
+
+    // How far below its floor an original door's rectangle ends, most often (AE 289 of 452, AO 82 of 137 are 5; they run from 1 to 15): the door's exit ray (Abe.cpp, from the TLV's top
+    // to its bottom) is cut towards its start by up to its length / 256, so a rectangle placed here gives Abe the exit y an original door gives.
+    static const s32 kDoorBottomBelowFloor = 5;
+
+    // The floor the door constructor finds: the long ray from the top of the rectangle at its middle (AO: then the other scale's), as Door.cpp casts it
+    static bool DoorFloor(Game game, bool halfScale, const Rect& rect, s32 rayEnd, const std::vector<PathLine>& lines, s32& floorY)
+    {
+        const s32 x = rect.mX + rect.mW / 2;
+        for (const bool other : {false, true})
+        {
+            if (other && game != Game::eAo)
+            {
+                break;
+            }
+            FP hitX = {};
+            FP hitY = {};
+            const bool half = other ? !halfScale : halfScale;
+            if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(rect.mY), FP_FromInteger(x), FP_FromInteger(rayEnd), &hitX, &hitY, half ? kBgFloorCeilingOrWalls : kFgFloorCeilingOrWalls) >= 0)
+            {
+                floorY = (hitY.fpValue + 0xFFFF) >> 16;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A door: see FloorRule::mDoorBottom. An original keeps its rectangle (but for the cut of PlaceOne, which the converter only uses for the authoring fixes) and is placed if the
+    // game finds a floor under it. A rectangle dropped in the editor gets its bottom kDoorBottomBelowFloor below the floor under its middle.
+    Result PlaceDoor(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, s32 rayEnd, bool original)
+    {
+        if (!InRange(rect))
+        {
+            Result outside;
+            outside.mRect = rect;
+            outside.mReason = "Outside the range of the game's coordinates";
+            return outside;
+        }
+        Result result = PlaceOne(game, rule, halfScale, rect, cameraLeft, lines);
+        s32 floorY = 0;
+        if (!DoorFloor(game, halfScale, result.mRect, rayEnd, lines, floorY))
+        {
+            result.mPlaced = false;
+            result.mReason = "No floor under the door";
+            return result;
+        }
+        result.mPlaced = true;
+        if (!original)
+        {
+            result.mRect.mH = floorY + kDoorBottomBelowFloor - result.mRect.mY;
+        }
+        return result;
+    }
+
+    Result Place(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
+    {
+        if (!InRange(rect))
+        {
+            Result outside;
+            outside.mRect = rect;
+            outside.mReason = "Outside the range of the game's coordinates";
+            return outside;
+        }
+        if (rule.mDoorBottom)
+        {
+            return PlaceDoor(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false), rect.mY + rule.mRayLength, false);
+        }
+        if (rule.mOnePosition)
+        {
+            return PlaceOne(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(staticLines, platforms, std::string(), false));
+        }
+        if (rule.mFixedOffset)
+        {
+            Result fixed;
+            fixed.mPlaced = true;
+            fixed.mRect = rect;
+            return fixed;
+        }
+        const std::vector<PathLine> lines = LinesSeenBy(staticLines, platforms, std::string(), false);
+        // Where the game will put it from this rectangle, on the grid if its rule snaps. The rectangle made has that x from its left, its middle or its offset as the rule
+        // has it, and the floor is looked for at that x
+        const s32 x0 = OriginalX(rule, rect);
+        const s32 x = rule.mSnapsToGrid || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
+        const s32 length = RayLength(rule, halfScale);
+        // From the top, as the game's ray starts (an original rectangle's bottom can be anywhere: it is not looked at); one more than the game's reach, because the bottom of a placed
+        // rectangle is its floor's y rounded, which can be just short of a sloped floor's y
+        const s32 start = rule.mYAboveFloor ? rect.Bottom() : rect.mY;
+        FP hitX = {};
+        FP hitY = {};
+        Result result;
+        result.mRect = rect;
+        if (CollisionRaycast::Cast(lines.data(), static_cast<s32>(lines.size()), FP_FromInteger(x), FP_FromInteger(start), FP_FromInteger(x), FP_FromInteger(start + length + 1), &hitX, &hitY, MaskOf(rule, halfScale)) < 0)
+        {
+            result.mPlaced = false;
+            result.mReason = NoFloorReason(rule, halfScale);
+            return result;
+        }
+        result.mPlaced = true;
+        const s32 floorY = Rounded(hitY);
+        const s32 shiftAndOffset = rule.mOriginalXShift + (rule.mOriginalXFromMiddle ? rect.mW / 2 : rule.mOriginalXOffset);
+        result.mRect.mX = x - shiftAndOffset;
+        if (rule.mYAboveFloor)
+        {
+            // The light is that far above the floor; the game's ray starts at the middle of the rectangle, which is put one above the light so the floor is within its reach
+            const s32 above = halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor;
+            result.mRect.mY = floorY - above + 1 - rect.mH / 2;
+        }
+        else if (rule.mDiagonalRay)
+        {
+            // The ray goes from the top left to the bottom right: the bottom is just below the floor so it crosses it
+            result.mRect.mY = floorY + 2 - rect.mH;
+        }
+        else
+        {
+            // The bottom on the floor, the top as far above as the rectangle is tall, but no further than the game's ray reaches from there
+            const s32 reach = std::max(2, length + rule.mRayStartDy);
+            const s32 height = std::min(rect.mH, reach - 1);
+            result.mRect.mY = floorY - height;
+            result.mRect.mH = height;
+        }
+        return result;
+    }
+
+    Standing StandingOf(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& staticLines, const std::vector<Platform>& platforms)
+    {
+        Standing standing;
+        if (!InRange(rect))
+        {
+            return standing;
+        }
+        if (rule.mFixedOffset)
+        {
+            standing.mFound = true;
+            standing.mX = rect.mX + (rule.mFixedXMiddle ? rect.mW / 2 : rule.mFixedDx);
+            standing.mY = rect.mY + (rule.mFixedYMiddle ? rect.mH / 2 : rule.mFixedDy);
+            standing.mYFixed = standing.mY << 16;
+            return standing;
+        }
+        if (rule.mDoorBottom)
+        {
+            // The door object (Door.cpp SetDoorPosition) is DoorInit's, with no theme adjustment and no TLV offsets (they are not in a rectangle)
+            const std::vector<PathLine> seen = LinesSeenBy(staticLines, platforms, std::string(), false);
+            DoorInit::Input input;
+            input.mGame = game;
+            input.mRect = rect;
+            input.mHalfScale = halfScale;
+            input.mCameraLeft = cameraLeft;
+            const DoorInit::Result door = DoorInit::Run(input, CollisionLineView{seen.data(), static_cast<s32>(seen.size())});
+            standing.mX = door.mX;
+            standing.mY = rect.mY;
+            standing.mYFixed = standing.mY << 16;
+            if (door.mFoundFloor)
+            {
+                standing.mFound = true;
+                standing.mYFixed = door.mYFixed;
+                standing.mY = (standing.mYFixed + 0x8000) >> 16;
+            }
+            return standing;
+        }
+        const std::vector<PathLine> seenLines = LinesSeenBy(staticLines, platforms, std::string(), false);
+        return StandingOfLines(game, rule, halfScale, rect, cameraLeft, CollisionLineView{seenLines.data(), static_cast<s32>(seenLines.size())});
+    }
+
+    Standing StandingBelow(const FloorRule& rule, bool halfScale, FP x, FP y, const CollisionLineView& lines)
+    {
+        Standing standing;
+        standing.mX = FP_GetExponent(x);
+        standing.mY = FP_GetExponent(y);
+        standing.mYFixed = y.fpValue;
+        FP hitX = {};
+        FP hitY = {};
+        const s32 index = CollisionRaycast::Cast(lines.mLines, lines.mCount, x, y, x, y + FP_FromInteger(RayLength(rule, halfScale)), &hitX, &hitY, MaskOf(rule, halfScale));
+        if (index >= 0)
+        {
+            standing.mFound = true;
+            standing.mLineIndex = index;
+            standing.mYFixed = hitY.fpValue;
+            standing.mY = Rounded(hitY);
+        }
+        return standing;
+    }
+
+    // The ray rules (everything but a door and a fixed offset) on the lines as they are: what the game's constructors call (the game's own collision array, with its platforms in it)
+    Standing StandingOfLines(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const CollisionLineView& lines)
+    {
+        Standing standing;
+        if (!InRange(rect))
+        {
+            return standing;
+        }
+        if (rule.mFixedOffset)
+        {
+            standing.mFound = true;
+            standing.mX = rect.mX + (rule.mFixedXMiddle ? rect.mW / 2 : rule.mFixedDx);
+            standing.mY = rect.mY + (rule.mFixedYMiddle ? rect.mH / 2 : rule.mFixedDy);
+            standing.mYFixed = standing.mY << 16;
+            return standing;
+        }
+        const s32 x0 = OriginalX(rule, rect);
+        standing.mX = (rule.mSnapsToGrid && !rule.mSnapOnlyWithFloor) || rule.mSnapBeforeRay ? SnapX(game, halfScale, x0, cameraLeft) : x0;
+        standing.mY = rect.mY + (rule.mNoFloorDyScaled && halfScale ? rule.mNoFloorDy / 2 : rule.mNoFloorDy) + (rule.mRayStartFromMiddleY ? rect.mH / 2 : 0);
+        standing.mYFixed = standing.mY << 16;
+        const Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.mLines, lines.mCount);
+        if (spawn.mFound)
+        {
+            standing.mFound = true;
+            standing.mLineIndex = spawn.mLineIndex;
+            if (rule.mSnapOnlyWithFloor)
+            {
+                standing.mX = SnapX(game, halfScale, x0, cameraLeft);
+            }
+            standing.mY = Rounded(spawn.mHitY) - (rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0);
+            standing.mYFixed = spawn.mHitY.fpValue - ((rule.mYAboveFloor ? (halfScale ? rule.mYAboveFloor / 2 : rule.mYAboveFloor) : 0) << 16);
+        }
+        return standing;
+    }
+
+    static std::string CheckStandingOn(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines)
+    {
+        if (rule.mFixedOffset)
+        {
+            return std::string();
+        }
+        if (rule.mDoorBottom)
+        {
+            // A door stands where the game's ray finds a floor, which is no lower than the rectangle's bottom (a pixel of slack)
+            s32 floorY = 0;
+            if (!DoorFloor(game, halfScale, rect, rect.mY + rule.mRayLength, lines, floorY))
+            {
+                return "No floor under the door";
+            }
+            if (floorY > rect.Bottom() + 1)
+            {
+                return "Not standing on a floor: the floor is at y " + std::to_string(floorY) + ", the door ends at y " + std::to_string(rect.Bottom());
+            }
+            return std::string();
+        }
+        if (rule.mOnePosition)
+        {
+            return std::string();
+        }
+        // A floor one beyond the game's reach, or one just above the top of the rectangle, is a pixel off, not worth a flag (the game found none and the thing falls that pixel)
+        Spawn spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.data(), static_cast<s32>(lines.size()));
+        if (!spawn.mFound)
+        {
+            spawn = SpawnOf(game, rule, halfScale, rect, cameraLeft, lines.data(), static_cast<s32>(lines.size()), 1, 1);
+        }
+        if (!spawn.mFound)
+        {
+            return rule.mFloorOptional ? std::string() : NoFloorReason(rule, halfScale);
+        }
+        // The game's ray finds a floor from the rectangle as it is: the thing stands on it there, wherever the rectangle's bottom is (it is the top that the ray starts at)
+        return std::string();
+    }
+
+    std::string CheckStanding(Game game, const FloorRule& rule, bool halfScale, const Rect& rect, s32 cameraLeft, const std::vector<PathLine>& lines, const std::vector<Platform>& platforms)
+    {
+        const std::string problem = CheckStandingOn(game, rule, halfScale, rect, cameraLeft, LinesSeenBy(lines, platforms, std::string(), false));
+        if (problem.empty() || platforms.empty())
+        {
+            return problem;
+        }
+        // The converter only counted the platforms the original game had made first, so a thing standing where it put it is also right without them; if it is not,
+        // it is what it would be without them that is said
+        return CheckStandingOn(game, rule, halfScale, rect, cameraLeft, lines);
+    }
+}

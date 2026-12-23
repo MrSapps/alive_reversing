@@ -1,0 +1,257 @@
+#pragma once
+
+#include "../Bot/NavGraph.hpp"
+#include "Facts.hpp"
+#include "Zones.hpp"
+#include "../data_conversion/guid.hpp"
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+// What an action may ask about the game NOW: Abe (or the Slig he holds), the map, the things. It answers; it decides nothing, and it
+// has no opinion on danger (nothing in it says "a Slig is near, so wait"). Built from the world as ReadGame reads it, one object a frame.
+// May know: Bot::World (in View.cpp only: View.hpp forward-declares it, and no action gets the whole world), Bot::NavGraph. About 260 lines (View.cpp).
+// No margin in a list: every candidate is offered and the game refuses the rest (the ask).
+namespace Bot {
+struct World;
+struct SligAt;
+struct Entity;
+struct AbeState;
+}
+
+namespace BotCore {
+
+// The things an action works on, each typed by the game's enum, the TLV's own values (World::Entity has them raw: this is the one place
+// that reads those raw numbers, once, into names)
+struct Mudokon final
+{
+    u32 mId = 0;
+    std::vector<Cell> mTalkCells; // every cell from which the game has it answer a hello (MudokonListens), none picked
+    bool mAlive = true;
+    bool mRescuedNow = false;
+};
+struct Portal final
+{
+    u32 mId = 0;
+    std::vector<Cell> mChantCells; // cells of its floor its doves do not mind (BirdPortal::ScaresDoves), nearest first
+    std::vector<Cell> mOffCells;   // cells on another screen than its own: its object is made anew when its screen is loaded again
+};
+struct Lever final
+{
+    u32 mId = 0;
+    s32 mSwitch = 0;
+    s32 mValueAfterPull = 0;
+    std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
+    s32 mX = 0; // where it hangs, to face it
+    struct Stand final
+    {
+        Cell mCell = -1;
+        bool mFaceLeft = false; // the side he must face there (Abe::LeverUseAt)
+    };
+    std::vector<Stand> mStands; // every cell inside its rectangle from which the game lets him pull it
+};
+struct Sligger final
+{
+    u32 mId = 0;
+    Guid mGuid; // its TLV's own id: what the game's object of it is found by (SligBody::ObjectOf)
+    Cell mCell = -1;                  // where it stands now, on its feet (-1: not seen, or in the air)
+    bool mDrivable = false;           // held, or awake and alive: the plan may chain actions of it after a TakeOver
+    bool mHeld = false;               // Abe has taken it over and the pad is its
+    bool mAwake = true;
+    bool mAlive = true;
+    Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
+    u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
+    s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
+    std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
+};
+struct Dropper final
+{
+    u32 mId = 0;
+    s32 mSwitch = 0;
+    // (nothing of what it kills: DropOn proves it by Until(Dead(id)))
+};
+
+class View final
+{
+public:
+    // An empty picture over a map (the unit tests fill it with Add and SetTrue)
+    explicit View(const Bot::NavGraph& map);
+    // The picture of the game now: the lists from the world's things, the facts that are true now
+    View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map);
+
+    // Whether one fact is true in the game as it is, read straight from the world (no picture is made: this is what an Until step calls each turn)
+    static bool Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
+    // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
+    static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
+    Guid SligObject(u32 id) const;
+    static u32 SligNumber(const Bot::SligAt& slig, std::size_t index);
+    // The number the Slig of the path's data has in the Calm fact (0: none)
+    u32 SligNumberOf(u32 sligId) const;
+    // The Slig the game would take over if Abe chanted now (Abe::FindObjectToPossess), by its id; 0: none
+    u32 TakeOverId() const
+    {
+        return mTakeOver;
+    }
+
+    Cell CellOf(Who who) const;
+    const Bot::NavGraph& Map() const
+    {
+        return mMap;
+    }
+    const std::vector<Mudokon>& Mudokons() const
+    {
+        return mMuds;
+    }
+    const std::vector<Portal>& Portals() const
+    {
+        return mPortals;
+    }
+    const std::vector<Lever>& Levers() const
+    {
+        return mLevers;
+    }
+    const std::vector<Sligger>& Sligs() const
+    {
+        return mSligs;
+    }
+    const std::vector<Dropper>& Droppers() const
+    {
+        return mDroppers;
+    }
+    s32 RescuedCount() const
+    {
+        return mRescued;
+    }
+    s32 KilledCount() const
+    {
+        return mKilled;
+    }
+    s32 Path() const
+    {
+        return mPath;
+    }
+
+    // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
+    std::vector<Cell> CellsOf(Place place) const;
+    // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
+    s32 WalkFrames(Cell from, Cell to) const;
+    std::vector<s32> WayEdges(Cell from, Cell to) const;
+    // The switch and value a barrier of the edge waits on, if it has one
+    bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
+
+    bool IsTrue(const Fact& fact) const
+    {
+        return mState.Has(fact);
+    }
+    bool AreTrue(const Facts& facts) const
+    {
+        return mState.HasAll(facts);
+    }
+    const Bot::Goap::State& Now() const
+    {
+        return mState;
+    }
+
+    // For the unit tests
+    void SetTrue(const Fact& fact)
+    {
+        mState.Set(fact.mKey, fact.mValue);
+    }
+    void SetFalse(const Fact& fact)
+    {
+        mState.Set(fact.mKey, 0);
+    }
+    void Add(const Mudokon& mud)
+    {
+        mMuds.push_back(mud);
+    }
+    void Add(const Portal& portal)
+    {
+        mPortals.push_back(portal);
+    }
+    void Add(const Lever& lever)
+    {
+        mLevers.push_back(lever);
+        for (const u32 thing : lever.mHangs)
+        {
+            mHangSwitch[thing] = lever.mSwitch;
+        }
+    }
+    // After the Adds: the places and where Abe is in them
+    void Refresh()
+    {
+        mPlaces.clear();
+        mPut.clear();
+        NotePlaces();
+    }
+
+    // The switch a thing of the path hangs on (by its Guid's number), -1 when it hangs on none
+    s32 SwitchOfThing(u32 thing) const
+    {
+        const auto found = mHangSwitch.find(thing);
+        return found == mHangSwitch.end() ? -1 : found->second;
+    }
+    // A cell of a place that the game has said is no use for what is done there (a never said from that cell, Runner): it is no more in the place, so the
+    // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
+    void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
+    std::vector<Cell> BarredIn(Place place) const;
+    // What the Runner has seen lost and where (Zones): the facts "he is in zone k of it" are set from where he stands, not part of the game's state
+    void SetZones(const Zones& zones) const;
+    const Zones& TheZones() const
+    {
+        return mZones;
+    }
+    // Whether a fact was seen lost at the cell: the ways to a place try the others first
+    bool IsBarred(Cell cell) const
+    {
+        return mZones.IsLost(cell);
+    }
+    // The cells of a place he reaches without leaving the zone he is in (for each fact seen lost): else those not lost, else all of them
+    std::vector<Cell> InHisZone(const std::vector<Cell>& cells) const;
+    // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it
+    const std::string& Conflict() const
+    {
+        return mConflict;
+    }
+    const std::vector<u32>& CalmSligs() const
+    {
+        return mCalmSligs;
+    }
+    const std::vector<Place>& Places() const
+    {
+        return mPlaces;
+    }
+
+private:
+    std::vector<Cell> CellsOfAll(Place place) const;
+    void NotePlaces();
+    void Put(u32 key, s32 value);
+    void NoteSligs(const Bot::World& world);
+    void NoteTakeOverOrder();
+    void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    std::map<u32, s32> mHangSwitch;
+    std::map<u32, s32> mPut;
+    mutable std::vector<std::pair<Place, Cell>> mBarred;
+    mutable Zones mZones; // what the Runner has learned (SetZones)
+    std::string mConflict;
+    u32 mTakeOver = 0;
+    Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
+    const Bot::NavGraph& mMap;
+    mutable Bot::Goap::State mState; // (SetZones adds the zone facts)
+    std::vector<Mudokon> mMuds;
+    std::vector<Portal> mPortals;
+    std::vector<Lever> mLevers;
+    std::vector<Sligger> mSligs;
+    std::vector<Dropper> mDroppers;
+    std::vector<Place> mPlaces;
+    std::vector<u32> mCalmSligs;
+    std::map<u32, u32> mSligNumbers; // the Slig of the path's data (its id) -> the number it has in facts
+    s32 mRescued = 0;
+    s32 mKilled = 0;
+    s32 mPath = -1;
+};
+
+} // namespace BotCore
