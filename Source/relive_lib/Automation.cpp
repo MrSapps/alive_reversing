@@ -1939,6 +1939,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             {
                 return false;
             }
+            // A quick save is refused when Abe is dying: nothing to compare then, and never counted as the same
+            const bool abeAlive = GetGameType() == GameType::eAe ? (gAbe && gAbe->mHealth > FP_FromInteger(0)) : (AO::gAbe && AO::gAbe->mHealth > FP_FromInteger(0));
+            if (!abeAlive)
+            {
+                LOG_ERROR("[restore_at] frame %s: not checked: Abe is dead", std::to_string(sGnFrame).c_str());
+                return true;
+            }
             BaseGameObject::DestroyDeadObjects();
             mRestoreAtSaved = StateHash::Compute(map, true);
             mRestoreAtWhere = std::to_string(sGnFrame);
