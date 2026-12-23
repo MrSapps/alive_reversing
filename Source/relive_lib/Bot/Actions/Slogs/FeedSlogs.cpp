@@ -73,6 +73,17 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
                     mGo.reset();
                     mStand = bot.AbeNode();
                     mLeft = s.mX < abe.mX;
+                    // (with the aim from here: the one in hand is from where he was going to. Bonewerkz' path 2: from 2712 with the
+                    // aim from 2762 it came down short of the stretch of 2827..2950, and the throw was taken for a failed one)
+                    u32 aim = 0;
+                    s32 frames = 0;
+                    mAtSlog = true;
+                    // (not one thrown past a plate for a Slog to run over it: FeeCo's path 9, FootSwitch#12012)
+                    if (mPlate <= 1 && Domain::BoneThrow(feedNav, mStand, s.mX - 150, s.mX + 150, s.mY, aim, frames))
+                    {
+                        mKind = static_cast<ThrowSpot::Kind>((aim & 255) / 2);
+                        mLeft = aim % 2 == 1;
+                    }
                     break;
                 }
             }
@@ -84,7 +95,10 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 toX = feedNav.Nodes()[mStand].mX;
             return TaskStep::Do(Prim::MoveTo(std::abs(toX - abe.mX) <= cell ? toX : abe.mX + (toX > abe.mX ? cell : -cell), Gait::eWalk));
         }
-        if (bot.AbeNode() != mStand || !abe.Settled())
+        // (a bone in his hand is thrown, whatever else: with the throw key let go and no direction held the game puts it away again
+        // (Abe::Motion_104_RockThrowStandingHold). FeeCo's path 4, at the lever of 37,1240: 30 frames of waiting to be at rest with
+        // the bone out, then a throw of nothing, and the Slogs were there first.)
+        if (!mInHand && (bot.AbeNode() != mStand || !abe.Settled()))
         {
             if (!mGo)
             {
@@ -194,6 +208,8 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         // (or nearly: he is a while on his way down to them himself)
         down = down || (bone.mX >= px1 && bone.mX <= px2 && bone.mY >= py - 70 && bone.mY <= py + 14);
     }
+    // (thrown at one that came for him: every Slog after him goes for a bone at its height on the screen shown, Slog::FindBone)
+    down = down || (mAtSlog && mFrames > 10 && world.BoneShownOn(py, false));
     if (world.mRocks >= mHad && mFrames > 40)
     {
         // (the throw did not come: once more)

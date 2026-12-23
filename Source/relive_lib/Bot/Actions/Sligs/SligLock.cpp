@@ -86,11 +86,13 @@ bool SligLockTask::DropClear(const NavGraph& nav, const World& world, s32 x, s32
         // at 1550; 30 frames at a Slig's walk of 2.77 a frame from the drop to standing below.)
         const s32 toEnd = s.mBeatMax > s.mBeatMin ? (s.mFacingLeft ? s.mX - s.mBeatMin : s.mBeatMax - s.mX) : 1000;
         bool behind = (left ? s.mX >= x : s.mX <= x) && s.mFacingLeft == (s.mX < x) && s.mMotion == kSligWalking && toEnd * 100 / 277 >= 30;
-        // (AE, saving them, the Brewery: one at the near end of a beat too short for that, just turned away from where
-        // it lands: it walks off, stands at the far end and turns back some 55 frames later, and waits 30 more before
-        // it shoots; it is shot first. Zulag 14: the Slig of 1587..1637,980 behind where it lands off 1662,880 at
-        // 1687, never 83 off its end; dropped at the 2400-frame give-up, as it faced it, it was shot (fx/smgho).)
-        if (shortBeat && !behind && (left ? s.mX >= x : s.mX <= x) && s.mFacingLeft == (s.mX < x) && (s.mMotion == kSligWalking || s.mMotion == 0) &&
+        // (one that has just turned away where it lands, with the longer part of its beat still before it: it walks off, stands at
+        // the far end and turns back some 55 frames later, and waits 30 more before it shoots; it is shot first. Zulag 14: the
+        // Slig of 1575..1675,980 behind where it lands off 1662,880 at 1687, never 83 off its end; dropped at the 2400-frame
+        // give-up, as it faced it, it was shot (fx/smgho). One near the end it walks to turns back as this one lands: FeeCo's
+        // path 3, down off 1562,1160 with the Slig of 1550..2050 at 1562 or 1581, shot 63 times over.)
+        const bool justTurnedAway = s.mBeatMax > s.mBeatMin && toEnd * 2 >= s.mBeatMax - s.mBeatMin;
+        if (shortBeat && justTurnedAway && !behind && (left ? s.mX >= x : s.mX <= x) && s.mFacingLeft == (s.mX < x) && (s.mMotion == kSligWalking || s.mMotion == 0) &&
             std::abs(s.mX - x) <= 60)
         {
             behind = true;
@@ -1571,7 +1573,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Wait(1));
         }
-        if (!DropClear(nav, world, to.mX, to.mY, to.mHalf, to.mX < me->mX, bot.IsAe() && bot.SavesMudokons() && mDropWaits < 900, bot.IsAe() && bot.SavesMudokons() && world.mBrewery) && mDropWaits < 2400)
+        if (!DropIsClear(nav, world, to, to.mX < me->mX, bot.IsAe(), mDropWaits) && mDropWaits < 2400)
         {
             mStuck = 0;
             if (mDropWaits++ == 0)

@@ -25,7 +25,8 @@ u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavEdge& e)
     // of 3412..3462)
     // (and out of a well, whichever way it throws him: Scrabania's path 1, up out of the well at 3600,785 onto the
     // floor of the bell, into that Slig's beat)
-    if ((to.mY <= from.mY + 30 && e.mKind != EdgeKind::eWell) || to.mHidden || to.mHiddenStill)
+    // (nor where he ends hung from the end of its floor: not level with it there, he is not seen (Slig::VOnSameYLevel); Domain::LandsBySlig the same)
+    if ((to.mY <= from.mY + 30 && e.mKind != EdgeKind::eWell) || to.mHidden || to.mHiddenStill || e.mHung)
     {
         return 0;
     }

@@ -115,7 +115,7 @@ Actions/Sligs/SligCall.cpp	SligCallTask::Next	path	5
 Actions/Sligs/SligDrop.cpp	SligDropTask::Next	flag	2
 Actions/Sligs/SligLever.cpp	SligLeverTask::Next	flag	1
 Actions/Sligs/SligLock.cpp	SligLockTask::MudCall	flag	1
-Actions/Sligs/SligLock.cpp	SligLockTask::Next	flag	6
+Actions/Sligs/SligLock.cpp	SligLockTask::Next	flag	5
 Actions/Sligs/SligLock.cpp	SligLockTask::Next	path	2
 Actions/Sligs/VoiceLock.cpp	Bot	flag	3
 Actions/Sligs/VoiceLock.cpp	VoiceLockTask::Next	coord	3

@@ -42,6 +42,13 @@ public:
     // floor and on the screen it lands on is ahead of it there and walks away
     // (next: AE, saving them: and no flying Slig over the landing)
     static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false, bool shortBeat = false);
+    // What the Slig that is to drop onto a floor asks DropClear: in AE the flying Sligs over where it lands (for the first 900 waits, after which the
+    // caller gives up on them) and the short-beat Slig just turned away are asked of, whatever the profile or the level: they are facts of the game
+    // (a Slig shoots 30 frames after it sees one, Slig::RespondToEnemyOrPatrol), not of saving Mudokons.
+    static bool DropIsClear(const NavGraph& nav, const World& world, const NavNode& to, bool left, bool isAe, s32 dropWaits)
+    {
+        return DropClear(nav, world, to.mX, to.mY, to.mHalf, left, isAe && dropWaits < 900, isAe);
+    }
     // Whether a Slig let go at x,y walking left or right would come on into an electric wall's beam: it stops a cell or
     // two after the key is let go
     static bool BeamAhead(const NavGraph& nav, s32 x, s32 y, bool half, bool left);

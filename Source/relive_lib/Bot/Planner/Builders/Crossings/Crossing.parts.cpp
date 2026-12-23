@@ -583,6 +583,11 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBr
     const NavEdge& e = *crossing.mE;
     std::vector<Goap::Fact>& landGuards = crossing.mLandGuards;
 
+    // (hung from the end of its floor he is no landing by it: not level with it, he is not seen)
+    if (e.mHung)
+    {
+        return std::nullopt;
+    }
     {
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];

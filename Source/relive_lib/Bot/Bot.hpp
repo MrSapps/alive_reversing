@@ -361,7 +361,7 @@ struct BotMemory
     // The name of the plan's next thing to do (its first step not a crossing)
     std::string mPlanThing;
     s32 mPerchKills = 0;
-    // (AE, saving them: so many in each path (level*1000+path), not in the whole run: the Barracks used the six by Block 3's
+    // (AE: so many in each path (level*1000+path), not in the whole run: the Barracks used the six by Block 3's
     // path 7, and Suite C's Slig was waited out under its floor until the Mudokons wandered off)
     std::map<s32, s32> mPerchKillsIn;
     std::vector<SligBeat> mBeats;
@@ -400,18 +400,23 @@ enum class WeighingVerdict;
 class Bot final : private BotMemory, public AskDesk
 {
 public:
-    // (AE, saving them: a hide that ended three times with the flying Slig never gone by is spent: neither it nor a walk to a shadow is begun there again.
+    // (AE: a hide that ended three times with the flying Slig never gone by is spent: neither it nor a walk to a shadow is begun there again.
     // The walk from a cell that is itself the shadow ended at once, same frame, again and again, until the stack ran out: the Barracks' path 14, s4 r80)
-    static bool HideIsSpent(bool savesMudokons, s32 fails)
+    static bool HideIsSpent(s32 fails)
     {
-        return savesMudokons && fails >= 3;
+        return fails >= 3;
+    }
+    // The perch kills (a Slig taken over from where he stands) are counted in each path of AE, in every profile (AO: in the whole run)
+    static bool PerchKillsPerPath(bool isAe)
+    {
+        return isAe;
     }
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
-    // (AE, saving them) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
-    static bool NoSaveInShelter(bool isAe, bool saves, bool inShelterTask)
+    // (AE) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
+    static bool NoSaveInShelter(bool isAe, bool inShelterTask)
     {
-        return isAe && saves && inShelterTask;
+        return isAe && inShelterTask;
     }
     // (AO, saving them) The Mudokons still here whose own rescue was tried and failed (a "Rescue Mudokon#id" in failed), and that
     // goable (no way to it now, or nothing to do for it) does not pass: the ones a round before leaving the path tries again, with the ways ruled out allowed again.

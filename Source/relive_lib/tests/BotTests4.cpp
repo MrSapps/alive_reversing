@@ -1,4 +1,6 @@
 #include "../Bot/Actions/ActionTask.hpp"
+#include "../Bot/Planner/DomainHelpers.hpp"
+#include "../Bot/Actions/Slogs/FeedSlogs.hpp"
 #include "../Bot/Actions/Mudokons/Table.hpp"
 #include "BotTestsShared.hpp"
 #include "../Bot/ZWindow.hpp"
@@ -13519,10 +13521,10 @@ TEST(BotNav, ADangerOfFiveIsShutOnTheWayOutOnly)
 // Fleeches come down at the drills' phase of when they were set loose: a save inside the corner replayed the same death eight times, f=238515.
 TEST(BotDrillShelter, NoCheckpointWhileCrouchedInTheCornerForFleeches)
 {
-    EXPECT_TRUE(::Bot::Bot::NoSaveInShelter(true, true, true));
-    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(true, true, false));
-    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(true, false, true));
-    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(false, true, true));
+    EXPECT_TRUE(::Bot::Bot::NoSaveInShelter(true, true));
+    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(true, false));
+    EXPECT_TRUE(::Bot::Bot::NoSaveInShelter(true, true));
+    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(false, true));
 }
 
 // AE, the Mines' path 1: the Slig a raid came for, seen alive, that walks out of the raider's reach is away, not gone (ClearSligTask::AwayCheck).
@@ -19507,9 +19509,8 @@ TEST(BotFlier, TheRoundBlockIsNotForAnErrandToBurstAnOrb)
 // itself, ended in the same frame and began again until the process crashed. A spent hide begins neither.
 TEST(BotFlier, ASpentHideBeginsNoWalkToAShadowEither)
 {
-    EXPECT_FALSE(::Bot::Bot::HideIsSpent(true, 2));
-    EXPECT_TRUE(::Bot::Bot::HideIsSpent(true, 3));
-    EXPECT_FALSE(::Bot::Bot::HideIsSpent(false, 3));
+    EXPECT_FALSE(::Bot::Bot::HideIsSpent(2));
+    EXPECT_TRUE(::Bot::Bot::HideIsSpent(3));
 }
 
 // Bonewerkz' path 2, Annex 6 (any: stuck, 6 of 6): the Slogs are behind slam door #14000 until the foot switch. That a Slog cannot get to him with a slam door
@@ -19691,4 +19692,249 @@ TEST(BotUnseen, TheFadeBackIsPartOfTheTimeHeIsUnseen)
     const s32 power = 95;
     EXPECT_EQ(1 + power + 1 + InvisibleEffect::kFadeBackFrames + 1, 284);
     EXPECT_EQ(InvisibleEffect::kFadeBackFrames, 31 * 6);
+}
+
+// The perch kills and the lure into a drill are counted and kept off the same in every profile: `any` had one counter of six for the whole game
+TEST(BotUnseen, ThePerchKillsAreCountedInEachPathOfAeWhatEverItSaves)
+{
+    EXPECT_TRUE(::Bot::Bot::PerchKillsPerPath(true));
+    EXPECT_FALSE(::Bot::Bot::PerchKillsPerPath(false));
+}
+
+// FeeCo depot 4, Lever#15004 among the Slogs: bones are eaten one after the other, each buys one meal, so another is thrown at the lever too, 63 past the stretch's end
+// (the stretch 100..374 of the floor at 1240), in every profile.
+TEST(BotSlogs, AnotherBoneBeforeTheDropAndAtTheLever)
+{
+    // at the lever of 37, past the door of 100
+    EXPECT_TRUE(FeedSlogsTask::AnotherBoneHere(37, 1240, 100, 374, 1240, false));
+    // on the floor itself, at either end of what is past it
+    EXPECT_TRUE(FeedSlogsTask::AnotherBoneHere(250, 1240, 100, 374, 1240, false));
+    EXPECT_TRUE(FeedSlogsTask::AnotherBoneHere(474, 1240, 100, 374, 1240, false));
+    // 150 past the stretch's end: not
+    EXPECT_FALSE(FeedSlogsTask::AnotherBoneHere(524, 1240, 100, 374, 1240, false));
+    EXPECT_FALSE(FeedSlogsTask::AnotherBoneHere(-60, 1240, 100, 374, 1240, false));
+    // on a ledge over it: only about to go down onto it
+    EXPECT_FALSE(FeedSlogsTask::AnotherBoneHere(137, 1120, 100, 374, 1240, false));
+    EXPECT_TRUE(FeedSlogsTask::AnotherBoneHere(137, 1120, 100, 374, 1240, true));
+}
+
+// FeeCo's path 4, at the lever of 37,1240: with the bone in his hand and the throw key let go the game puts it away again (Abe::Motion_104_RockThrowStandingHold). The bone
+// that has come to hand is thrown, with its direction, even where he is no longer at rest: no waiting to be at rest first with the bone out.
+TEST(BotSlogs, ABoneInHandIsThrownWhereverHeIsNoLongerAtRest)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 460, 400, 460, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, false, 200, 460);
+    const s32 stand = bot.AbeNode();
+    ASSERT_GE(stand, 0);
+    BotTestAccess::TheWorld(bot).mRocks = 3;
+    // the kind of throw 1, to the right
+    const u32 aim = 2;
+    FeedSlogsTask task(100, 374, 460, stand, aim);
+    const auto bits = [](const TaskStep& s) -> u32
+    {
+        return s.mKind == TaskStep::Kind::ePrim && s.mPrim.mKind == Prim::Kind::eWait ? s.mPrim.mBits : 0u;
+    };
+    // the bone comes to hand
+    const TaskStep first = task.Next(bot, "");
+    EXPECT_EQ(bits(first), static_cast<u32>(Btn::eThrow));
+    // he is no longer at rest and no longer at that cell (turning, a few cells on)
+    BotTestAccess::Put(bot, 275, 460);
+    BotTestAccess::SetMove(bot, Move::eTurn);
+    const TaskStep second = task.Next(bot, "");
+    EXPECT_EQ(bits(second), static_cast<u32>(Btn::eThrow) | Throw::AimBits(1, false));
+}
+
+// Bonewerkz' path 2: a Slog awake on the way to where the bone is thrown from is thrown at from where he stands, and the throw's aim is BoneThrow's from his cell,
+// not the one the task was made with (from 2712 with the aim from 2762 it came down short of the Slogs).
+TEST(BotSlogs, ABoneThrownAtASlogAwakeOnTheWayIsAimedFromWhereHeStands)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 460, 700, 460, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, false, 100, 460);
+    const s32 here = bot.AbeNode();
+    const s32 stand = bot.Nav().NodeAt(500, 460, false);
+    ASSERT_GE(here, 0);
+    ASSERT_GE(stand, 0);
+    ASSERT_NE(here, stand);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mRocks = 3;
+    SlogAt slog;
+    slog.mX = 250;
+    slog.mY = 460;
+    world.mSlogs.push_back(slog);
+    // the aim from his cell at that Slog, and one for the task that is not it
+    u32 aim = 0;
+    s32 frames = 0;
+    ASSERT_TRUE(Domain::BoneThrow(bot.Nav(), here, slog.mX - 150, slog.mX + 150, slog.mY, aim, frames));
+    const u32 made = aim ^ 2;
+    FeedSlogsTask task(300, 700, 460, stand, made);
+    BotTestAccess::FaceLeft(bot, aim % 2 == 1);
+    const auto bits = [](const TaskStep& s) -> u32
+    {
+        return s.mKind == TaskStep::Kind::ePrim && s.mPrim.mKind == Prim::Kind::eWait ? s.mPrim.mBits : 0u;
+    };
+    // the bone comes to hand
+    bool inHand = false;
+    for (s32 i = 0; i < 6 && !inHand; i++)
+    {
+        inHand = bits(task.Next(bot, "")) == static_cast<u32>(Btn::eThrow);
+    }
+    ASSERT_TRUE(inHand);
+    EXPECT_EQ(bits(task.Next(bot, "")), static_cast<u32>(Btn::eThrow) | Throw::AimBits(static_cast<s32>((aim & 255) / 2), aim % 2 == 1));
+}
+
+// Brewery path 4 (Zulag 14; AE `any`, 32 drops of 32 shot): the Slig that is to walk off a ledge onto a floor with a Slig on it asks the game's facts, whatever the profile and
+// the level: a Slig that has just turned away from where it lands, the longer part of its beat still before it, is shot first if it is waited for (it walks to its beat's far end,
+// turns back some 55 frames later and waits 30 more before it shoots, Slig::RespondToEnemyOrPatrol); and a flying Slig over where it lands makes it wait, for 900 waits.
+TEST(BotSligLock, TheSligWalksOffWhenTheOneBelowHasJustTurnedAwayInEveryProfile)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 300, 2000, 300, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    EXPECT_FALSE(world.mBrewery);
+    NavNode to;
+    to.mX = 1687;
+    to.mY = 300;
+    to.mHalf = false;
+    SligAt below;
+    below.mX = 1637;
+    below.mY = 300;
+    below.mBeatMin = 1575;
+    below.mBeatMax = 1675;
+    below.mFacingLeft = true;
+    below.mMotion = 0;
+    world.mSligs.push_back(below);
+    // at 1637 of 1575..1675, 62 before the end it walks to, turned away from where it lands: clear
+    EXPECT_TRUE(SligLockTask::DropIsClear(g, world, to, false, true, 0));
+    // facing where it lands: not
+    world.mSligs[0].mFacingLeft = false;
+    EXPECT_FALSE(SligLockTask::DropIsClear(g, world, to, false, true, 0));
+}
+
+TEST(BotSligLock, ASligNearTheEndOfItsBeatItJustTurnedAwayToIsNotClear)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 300, 2000, 300, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    NavNode to;
+    to.mX = 1600;
+    to.mY = 300;
+    to.mHalf = false;
+    SligAt below;
+    below.mY = 300;
+    below.mBeatMin = 1550;
+    below.mBeatMax = 2050;
+    below.mFacingLeft = true;
+    below.mMotion = 0;
+    // FeeCo's path 3: at 1562 or 1581 of 1550..2050, 12 or 31 before the end: it turns back as this one lands
+    for (const s32 x : {1562, 1581})
+    {
+        below.mX = x;
+        world.mSligs.clear();
+        world.mSligs.push_back(below);
+        EXPECT_FALSE(SligLockTask::DropIsClear(g, world, to, false, true, 0)) << x;
+    }
+}
+
+TEST(BotSligLock, AFlyingSligOverTheLandingMakesTheSligWaitOnlyForNineHundredWaits)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 300, 700, 300, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    NavNode to;
+    to.mX = 300;
+    to.mY = 300;
+    to.mHalf = false;
+    FlierAt f;
+    f.mX = 300;
+    f.mY = 200;
+    f.mHalf = false;
+    world.mFliers.push_back(f);
+    EXPECT_FALSE(SligLockTask::DropIsClear(g, world, to, false, true, 0));
+    EXPECT_FALSE(SligLockTask::DropIsClear(g, world, to, false, true, 899));
+    EXPECT_TRUE(SligLockTask::DropIsClear(g, world, to, false, true, 900));
+}
+
+// The Barracks' path 1, Lever#5006 to the ledge of Slig#6009: a fall that ends hung from the end of its floor is no landing by the Slig of that floor (he is not level
+// with it, Slig::VOnSameYLevel): the Slig's narrow beat over the cell is no reason to need it dead or him unseen. One that lands on his feet there is.
+TEST(BotCrossings, AFallThatEndsHungUnderASligsFloorIsNotALandingByIt)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 100, 100, 100, 0));
+    in.mLines.push_back(Line(150, 200, 300, 200, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 9, 165, 140, 185, 200);
+    slig.mBeatMin = 150;
+    slig.mBeatMax = 200;
+    world.mEntities.push_back(slig);
+    NavEdge fall;
+    fall.mKind = EdgeKind::eFall;
+    fall.mFrom = g.NodeAt(90, 100, false);
+    fall.mTo = g.NodeAt(150, 200, false);
+    ASSERT_GE(fall.mFrom, 0);
+    ASSERT_GE(fall.mTo, 0);
+    ASSERT_GE(Domain::SligNode(g, slig), 0);
+    // on his feet: by the Slig
+    fall.mHung = false;
+    EXPECT_EQ(NarrowBeatLanding(g, world, fall), 9u);
+    // hung from the end of the floor: not
+    fall.mHung = true;
+    EXPECT_EQ(NarrowBeatLanding(g, world, fall), 0u);
+}
+
+// FeeCo's path 9: a bone thrown PAST a foot switch, for a Slog to run over it (a plate in the aim), keeps the aim the task was made with, with a Slog awake on the way:
+// from where he stands it fell beside the Slog and nobody went over the plate.
+TEST(BotSlogs, ABoneThrownPastAPlateKeepsItsAimWithASlogAwakeOnTheWay)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mLines.push_back(Line(0, 460, 700, 460, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, false, 100, 460);
+    const s32 here = bot.AbeNode();
+    const s32 stand = bot.Nav().NodeAt(500, 460, false);
+    ASSERT_GE(here, 0);
+    ASSERT_GE(stand, 0);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mRocks = 3;
+    SlogAt slog;
+    slog.mX = 250;
+    slog.mY = 460;
+    world.mSlogs.push_back(slog);
+    u32 aim = 0;
+    s32 frames = 0;
+    ASSERT_TRUE(Domain::BoneThrow(bot.Nav(), here, slog.mX - 150, slog.mX + 150, slog.mY, aim, frames));
+    // the aim of the task: another kind than the one from his cell, past the plate of switch 5
+    const u32 made = ((aim ^ 2) & 255) | (5u << 8);
+    FeedSlogsTask task(300, 700, 460, stand, made);
+    // (the Slog is to his right: he faces it)
+    BotTestAccess::FaceLeft(bot, false);
+    const auto bits = [](const TaskStep& s) -> u32
+    {
+        return s.mKind == TaskStep::Kind::ePrim && s.mPrim.mKind == Prim::Kind::eWait ? s.mPrim.mBits : 0u;
+    };
+    bool inHand = false;
+    for (s32 i = 0; i < 6 && !inHand; i++)
+    {
+        inHand = bits(task.Next(bot, "")) == static_cast<u32>(Btn::eThrow);
+    }
+    ASSERT_TRUE(inHand);
+    EXPECT_EQ(bits(task.Next(bot, "")), static_cast<u32>(Btn::eThrow) | Throw::AimBits(static_cast<s32>((made & 255) / 2), false));
 }
