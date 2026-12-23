@@ -163,6 +163,12 @@ public:
     }
 
     // For the unit tests
+    // A Slig that does not know of him, by the number of its Calm fact
+    void AddCalm(u32 number)
+    {
+        mCalmSligs.push_back(number);
+        SetTrue(Calm(number));
+    }
     void SetTrue(const Fact& fact)
     {
         mState.Set(fact.mKey, fact.mValue);
