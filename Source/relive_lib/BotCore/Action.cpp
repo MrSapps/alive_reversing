@@ -120,7 +120,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         {
             if (never.mAction == a.mName)
             {
-                a.mPre.push_back(Changed(never.mStopperId));
+                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(never.mStopperId));
             }
             // an action that changes one of the stoppers changes the set
             for (const Never::Stopper& stopper : never.mStoppers)
