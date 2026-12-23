@@ -163,7 +163,8 @@ TEST_F(BotCoreWays, HeCanChantAndSayHelloFromTheOtherFloorOfTheScreen)
     const std::vector<BotCore::Cell> far = view.CellsOf({BotCore::PlaceKind::eChantFar, kPortal});
     ASSERT_FALSE(far.empty());
     EXPECT_TRUE(std::all_of(far.begin(), far.end(), onUpper));
-    EXPECT_EQ(far.size(), 7u); // all of them (250 to 400), not only the ones nearest the portal: the first he comes to is the soonest
+    const auto upper = std::count_if(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mY == 160; });
+    EXPECT_EQ(static_cast<s32>(far.size()), static_cast<s32>(upper)); // every cell of it, not only the ones nearest the portal: the first he comes to is the soonest
     const std::vector<BotCore::Cell> own = view.CellsOf({BotCore::PlaceKind::eChant, kPortal});
     EXPECT_TRUE(std::none_of(own.begin(), own.end(), onUpper));
     const std::vector<BotCore::Cell> hello = view.CellsOf({BotCore::PlaceKind::eHello, kMud});
