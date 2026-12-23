@@ -331,6 +331,8 @@ struct BotMemory
     std::set<s32> mGrenadeBeen;
     static constexpr s32 kGrenadeErrandFrames = 30000;
     s32 mAmbushes = 0;
+    // AE: the frame to which a leg begun in a window that is certain that long is not broken off by the flee reflex (MakeFlee)
+    u32 mKeepOnUntil = 0;
     s32 mSlogFlees = 0;
     s32 mSlogGuards = 0;
     // Flying Sligs: which way along its track one was last seen to go (it stops at the ends), where the plan's next
@@ -386,6 +388,11 @@ class Bot final : private BotMemory
 public:
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
+    // (AE, saving them) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
+    static bool NoSaveInShelter(bool isAe, bool saves, bool inShelterTask)
+    {
+        return isAe && saves && inShelterTask;
+    }
     // (AO, saving them) The Mudokons still here whose own rescue was tried and failed (a "Rescue Mudokon#id" in failed), and that
     // goable (no way to it now, or nothing to do for it) does not pass: the ones a round before leaving the path tries again, with the ways ruled out allowed again.
     static std::vector<u32> AoFailedRescuesLeft(const World& world, const std::map<std::string, s32>& failed, const std::function<bool(u32)>& goable);
@@ -472,6 +479,40 @@ public:
 
     // One Prim at a time, for scripts and tests
     void Do(const Prim& prim);
+    void KeepOnUntil(u32 frame)
+    {
+        mKeepOnUntil = frame;
+    }
+    // (AE, saving them) An open piece that began with an edge was held for 4,000 frames and no window of it came (OpenPiece, kNoWindow): a typed
+    // answer, NoWindowStops, is kept for the edge: the world it was found in. The edge is closed (dear for the planner: another way is taken if
+    // there is one) until the world changes in a typed way, not after a time: one of the stops (the awake Sligs of the floor it goes onto) gone,
+    // asleep or possessed, a switch changed, another item in hand, or he stands elsewhere. A step that still takes it is not held for a window
+    // again: the older rule of the step decides.
+    // (AE, saving them) the edges (from node, to node) an open piece found no window for, MarkNoWindow: the world it was found in
+    struct NoWindowStops final
+    {
+        // The awake Slig ids (an index past 1<<20 for one with none) of the floor the edge goes onto
+        std::vector<s32> mSligs;
+        std::vector<s8> mSwitches;
+        s32 mItems = 0;
+        s32 mAbeX = 0;
+        s32 mAbeY = 0;
+        bool Holds(const NoWindowStops& now) const
+        {
+            return mSligs == now.mSligs && mSwitches == now.mSwitches && mItems == now.mItems && std::abs(mAbeX - now.mAbeX) <= 25 && std::abs(mAbeY - now.mAbeY) <= 20;
+        }
+    };
+    std::map<std::pair<s32, s32>, NoWindowStops> mNoWindow;
+    static constexpr s32 kNoWindowCost = 4000;
+    static std::vector<s32> OpenSligKey(const World& world, const NavNode& to);
+    // The world as the answer reads it, for the edge e of nav, Abe at x, y
+    static NoWindowStops NoWindowStopsNow(const NavGraph& nav, const World& world, const NavEdge& e, s32 x, s32 y);
+    static bool NoWindowMarkHolds(const std::map<std::pair<s32, s32>, NoWindowStops>& marks, const NavGraph& nav, const World& world, const NavEdge& e, s32 x, s32 y);
+    void MarkNoWindow(const NavEdge& e);
+    bool NoWindowMarked(const NavEdge& e) const
+    {
+        return NoWindowMarkHolds(mNoWindow, mKnow->mNav, mWorld, e, mAbe.mX, mAbe.mY);
+    }
     bool PilotBusy() const
     {
         return mPilotActive || mPilotPending;
@@ -660,6 +701,26 @@ public:
     {
         return mBombCycle;
     }
+    // The least frames each Slig of the background has been SEEN to stand (motion 0) before it turned round, 0 until one has been seen
+    // (ZWindow's mLeastStand: the data's pause is not used, it begins while the Slig still walks on to its stand)
+    s32 LeastStandOf(const SligAt& s) const
+    {
+        const auto it = mStands.find(StandKey(s));
+        return it == mStands.end() ? 0 : it->second.second;
+    }
+    // The frames it has stood so far in the stand it is in (0 when it is not standing)
+    s32 StoodNowOf(const SligAt& s) const
+    {
+        const auto it = mStands.find(StandKey(s));
+        return it == mStands.end() ? 0 : it->second.first;
+    }
+    static s32 StandKey(const SligAt& s)
+    {
+        return s.mId != 0 ? static_cast<s32>(s.mId) : -1 - s.mX / 40;
+    }
+    // One frame of the stand watch: (frames stood so far, the least stand ended in a turn)
+    static void NoteStand(std::pair<s32, s32>& t, s32 motion);
+    void NoteStands();
     const SligCycle& GetSligCycle() const
     {
         return mSligCycle;
@@ -949,6 +1010,16 @@ public:
     // The buttons that say hello and follow me in this game
     u32 SpeakHello() const;
     u32 SpeakFollow() const;
+    // AE, a secret: the word due to its Mudokons before the next leg, said where they stand (null if none); SecretWordPending: one is due
+    // and he is not yet at rest to say it
+    std::unique_ptr<Task> SecretWordStep()
+    {
+        return SecretMudsStep(true);
+    }
+    bool SecretWordPending() const
+    {
+        return mSecretWordPending;
+    }
     u32 SpeakSorry() const;
     u32 SpeakSlap() const;
     u32 SpeakWork() const;
@@ -1133,6 +1204,19 @@ public:
     {
         return kills && !victimWanted && handSad && sameScale && victimCam >= 0 && victimCam == handCam;
     }
+    // A task that goes where one hit is certain (a run past a Slig that hears it): the first hit of his health in the next `frames` is no
+    // failed try, whether looking ahead or not. A second one is.
+    void ExpectAHit(s32 frames)
+    {
+        mHitExpectedUntil = mAbe.mFrame + static_cast<u32>(frames);
+    }
+    // Whether a hit at this frame is the one expected (until: ExpectAHit's end, 0 when none): it is used up whether it is or not
+    static bool HitExpected(u32 frame, u32& until)
+    {
+        const bool expected = until != 0 && frame <= until;
+        until = 0;
+        return expected;
+    }
     // The ending played for wants every Mudokon alive
     // (AE, killing them too: the ways found for saving them all, through every path and its secrets, are the ways for
     // killing them all as well. Off, kill_all was stuck in the Mines' path 1 and died at Mudomo vault 12's Paramite.)
@@ -1147,8 +1231,6 @@ public:
     bool LetDovesFromHere();
     void SayStandUp(const Prim& prim, const std::string& who);
     std::string mStandUpSaid;
-    // AE, saving them all: he is in the Brewery's path 20, Zulag 13 (the five wired Mudokons for the Shrykull's portal)
-    bool ZulagThirteen() const;
     // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
     bool InScrabSecret() const
     {
@@ -1239,6 +1321,33 @@ public:
     {
         return mFliersGoneAt;
     }
+    // A flying Slig seen to go: a use of its spawner's lever that has been counted since is not done over and over (UsesDoneAfter)
+    void NoteFlierSeenGone()
+    {
+        mFliersSeenGone++;
+    }
+    // (AE, saving them) What a path cost on the last visit is forgotten as it is come into anew: its goals given up, the uses
+    // counted, the stuck rewinds
+    void ForgetVisit(s32 level, s32 path);
+    // One more use of the action counted (UsesDoneAfter): the count now
+    s32 CountUse(const std::string& key);
+    // (AE, saving them) A flying Slig that a spawner's lever replaces may be spent on another flying Slig that is a permanent danger on
+    // the way, when none place that is out of its fire can be found: ours dies with it, the lever gives the next. Never one that
+    // no lever brings again (the map's own flying Slig, of no spawner).
+    static bool FlierMaySpend(bool fromSpawnerOfLever, bool noSafePlace)
+    {
+        return fromSpawnerOfLever && noSafePlace;
+    }
+    // A foe seen to go (its entity, or 0) after our grenade: stays out of the plan until the world is put back by a rewind
+    void NoteFoeKilled(u32 entity)
+    {
+        mFoesKilled[entity] = mRestores;
+    }
+    bool FoeKilled(u32 entity) const
+    {
+        const auto at = mFoesKilled.find(entity);
+        return entity != 0 && at != mFoesKilled.end() && at->second == mRestores;
+    }
     void NoteFlierLoss(u32 at)
     {
         mFlierLossAt = at;
@@ -1285,6 +1394,24 @@ public:
     }
     void ThrowHit();
     bool ThrowIsBad(u32 mine, const ThrowSpot& spot) const;
+    // The frames a failed try is charged: those since the newest save, or since the try began when that is more (a stall of thousands
+    // of frames takes a save every 30, each of them a few frames old at the failure)
+    static s32 TryCost(s32 sinceSave, u32 now, u32 began)
+    {
+        return std::max(sinceSave, began > 0 && now > began ? static_cast<s32>(now - began) : 0);
+    }
+    // A grenade thrown at a Slig from a cell, that way, missed it: kept in the path's memory, which a rewind leaves alone
+    void NoteSligThrowMissed(u32 slig, s32 node, ThrowSpot::Kind kind)
+    {
+        if (mKnow)
+        {
+            mKnow->mBadThrows.insert(std::make_tuple(slig, node, static_cast<s32>(kind)));
+        }
+    }
+    bool SligThrowIsBad(u32 slig, s32 node, ThrowSpot::Kind kind) const
+    {
+        return mKnow && mKnow->mBadThrows.count(std::make_tuple(slig, node, static_cast<s32>(kind))) != 0;
+    }
     // The edge Abe is on his way along (-1: none), so a death can be laid at its door: two and it is banned
     void SetCurrentEdge(s32 edge)
     {
@@ -1309,6 +1436,10 @@ public:
     // (pastFacing: with the drops down in front of a Slig that faces the landing let be, to tell a way that is
     // only shut for now from none)
     NavGraph::EdgeCost EdgeCostFn(bool pastScrabs = false, bool inTheOpen = false, bool pastFacing = false) const;
+    // The same cost, each edge of the nav graph worked out once: for a stretch of code that runs many searches over a world that does not change
+    // in it (nothing in it may change the Bot or the world: it is the callers' const Bot&). The line EdgeCostFn left in RefusedAt() by an edge
+    // is left again when the edge is asked a second time, so the last refusal is the same as with no memo.
+    NavGraph::EdgeCost MemoEdgeCost(NavGraph::EdgeCost inner) const;
     // AE: the cells of a running jump's run-up out in the open on a screen whose floor an awake Slig walks
     static s32 OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e);
     static bool OntoDovesScreen(const NavGraph& nav, const World& world, s32 node);
@@ -1349,6 +1480,8 @@ public:
     }
     // See World::QuietFrames, with the beats this run has seen
     s32 QuietFrames(s32 x, s32 y, bool half) const;
+    // AE: the frames before a Slig of that floor has its point on the screen shown (World::QuietForWord)
+    s32 QuietForWord(s32 y, bool half) const;
     // Whether a flying Slig is coming Abe's way, is on his screen, or is on the side of him he has to go to
     bool FlierThreat() const;
     // A move as it is made with a flying Slig near: run, and keenly
@@ -1513,6 +1646,10 @@ public:
     {
         return mPlanNodes.empty() ? -1 : mPlanNodes[0];
     }
+    s32 PlanNodeAt(std::size_t i) const
+    {
+        return i < mPlanNodes.size() ? mPlanNodes[i] : -1;
+    }
     u32 PlanEntity() const
     {
         return mPlanEntity;
@@ -1542,6 +1679,10 @@ public:
     bool BeatStaysOnScreen(const SligAt& slig) const;
     // The ends of a Slig's beat, by the map or as watched (false: not known)
     bool BeatOf(const SligAt& slig, s32& lo, s32& hi) const;
+    // A save with a Slig awake on his screen is made only in cover: in a hidden cell, or off the height of each of them
+    // The save is not made now: AE, a Slig awake on his screen (watched), not a door's save, and he is not in cover
+    static bool SaveWaitsForCover(bool ae, bool watched, bool doorSave, bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake);
+    static bool SaveInCover(bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake);
     // The frames waited in a path for a way along a floor out of the sight of its Sligs (GoToTask), over every task and
     // plan there and kept over a rewind: once there are too many, that way is given up for good. (The Brewery's path 15,
     // Secret 27: kept by the task, it started over at each plan, and he waited at 2037,460 for 60,000 frames, s27 build 8.)
@@ -1592,6 +1733,22 @@ private:
     void EnsureKnowledge(BaseMap& map);
     void Think(BaseMap& map);
     void OnDeath(BaseMap& map);
+    bool GoBackFromTriesUsed();
+    // AO, saving them: the errand ruled out from a floor left no way out (stuck, no plan): the rule is taken back and the saves are put aside as far as the
+    // newest one before the floor, and not the path's first (RewindStuck). False where it is not that case. The rescue made again on the way sets a new floor.
+    bool UndoFloorRule(StuckWhy why);
+    // What was ruled out from a floor: the path, the floor's frame and the action
+    struct FloorRule final
+    {
+        bool mSet = false;
+        s32 mKey = 0;
+        u32 mFrame = 0;
+        std::string mAction;
+    };
+    FloorRule mFloorRule;
+    // And how often it was taken back in a path: three times, then it is the old way
+    std::map<s32, s32> mFloorUndone;
+    static constexpr s32 kFloorUndoneMax = 3;
     void RewindMiss(BaseMap& map);
     // AO, saving them: a rescue or a kill that failed for good where it was gone to (a Slig that can't be taken over watches it and
     // never leaves its screen), not by a death, with the goal set out on from another screen: taken back to before the goal was set
@@ -1710,6 +1867,16 @@ private:
     // change anything, and the next is an earlier one. It is no further try of the action, up to kSameDeathsFree times.
     static constexpr s32 kSameDeathsFree = 2;
     static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted);
+    // Saving them: a death is Abe's to count against a place, a crossing or an action unless a Mudokon's died under the task or
+    std::map<u32, s32> mVictimDeaths;
+    std::map<s32, std::pair<s32, s32>> mStands;
+    std::string MudokonKillerNote();
+
+
+    // it is the very death again (frame and place) of the last, kSameDeathsFree times at most per place
+    static bool CountsAsAbesDeath(bool saves, bool mudokonDied, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted);
+    std::array<s32, 3> mLastDeathAt{0, 0, 0};
+    std::map<std::pair<s32, s32>, s32> mCellSameDeaths;
     // AO, saving them: the rescues and kills given up for killing Abe three times or for the reflex off a floor turning him back
     // from them three times, by path (level * 1000 + path), and the ones tried again on a later visit (DeathGiveUpsAgain)
     std::map<s32, std::set<std::string>> mDeathGiveUps;
@@ -1726,6 +1893,16 @@ private:
     // The Mines' path 1: #6001's rescue given up for #33006 shot three times in the raid on its Slig, and never gone back
     // to, with that raid over and #33006 saved a moment later.)
     std::map<std::string, s32> mActionMudDeaths;
+    // AE, saving them: the Mudokons that died with the kill counter's last rise (those of mMudsAlive that are gone now)
+    std::vector<u32> mDeadMudIds;
+public:
+    // Whether a death is the task's own, for the count toward giving its action up: a Mudokon died and the action is not about any that did
+    // (a rescue of A, B dies in the blast) is not. Not known which died (none read): as before, the task's.
+    // (a death with another's of a Mudokon is the action's own when Abe died on this very spot in it before, with a Mudokon's too: he
+    // is the one shot at, so it is not endless. Barracks 5: a rescue where a Slig's shot took another with him at 1362,1224, six times.)
+    static bool DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore);
+    std::map<std::string, std::array<s32, 2>> mActionNotOwnAt;
+private:
     std::set<std::string> mMudGiveUps;
     std::set<std::string> mMudRetried;
     bool mMudDeath = false;
@@ -1763,6 +1940,16 @@ private:
     s32 mDoneAgain = 0;
     // AE, a run that saves Mudokons: how often each planned use has been done in each path (Bot::Update's eDone)
     std::map<std::string, s32> mUsesDone;
+    // (and the flying Sligs seen to go when each was last counted, and how many have been seen to go in all)
+    std::map<std::string, s32> mUsesDoneGone;
+    s32 mFliersSeenGone = 0;
+    std::map<u32, s32> mFoesKilled;
+    // (AE, saving them: whether another goal or leaving had a plan at the last planning pass, for MayGiveUp)
+    bool mOthersHavePlans = true;
+    // (and the actions Abe has died doing, and for the action of the plan being gone for, whether the goal has a plan without it)
+    std::set<std::string> mDiedDoing;
+    std::string mAltFor;
+    bool mAltHas = true;
     bool mQuietLogging = false;
     bool mMissRewind = false;
     // (AO, saving them: RewindStrand wanted; the goal being gone for, the frame and the screen it was set out on from, and the take-backs
@@ -1900,6 +2087,17 @@ public:
         return flyingSeenAt != 0 && frame >= flyingSeenAt && frame - flyingSeenAt <= kOwnThrowFrames;
     }
     // A Mudokon's death counts to the ones he dies of while he is at other things unless he was at it (the rescue) or it is of his own Slig's shot or his own throw
+    // AO, saving them: whether a save is the first after a rescue (the Mudokons rescued then are more than at the save before it)
+    static bool RescueFloor(bool saves, s32 rescuedBefore, s32 rescued)
+    {
+        return saves && rescued > rescuedBefore;
+    }
+    // Whether the tries of the newest save being used up takes it off for the one before it: not a floor (the rescues before it are not given back for
+    // a later errand's deaths), and only into the same path
+    static bool PopsForTries(bool isFloor, s32 attempts, s32 limit, bool samePathBefore)
+    {
+        return !isFloor && attempts >= limit && samePathBefore;
+    }
     static s32 AoMudDeathCount(bool atIt, bool ownSlig, bool ownThrow)
     {
         return atIt || ownSlig || ownThrow ? 0 : 1;
@@ -1936,6 +2134,21 @@ public:
     static bool CountsTowardGivingUp(bool isAe, bool saves, u32 flags)
     {
         return isAe || !saves || (flags & FailFlag::kOtherMudNearer) == 0;
+    }
+    // (AE, saving them) A goal or a use is given up only in favour of something: another goal has a plan, or leaving does. With
+    // neither, giving it up leaves nothing to do and the run STUCK: it is kept at, and a try that fails is a try that is made anew.
+    static bool PlanWithout(const Goap::State& start, const std::vector<Goap::Fact>& goal, const std::vector<Goap::Action>& actions, std::size_t skip);
+    // Brewery path 9 (Zulag 11): the errand of the flying Slig given up at the end of its budgets, no plan left, STUCK.
+    static bool MayGiveUp(s32 otherPlans, bool leaveHasPlan)
+    {
+        return otherPlans > 0 || leaveHasPlan;
+    }
+    // (AE, saving them) The count of a use done again and again: one use more, but a use after which a flying Slig was seen to go
+    // (`goneNow` of them seen so far, `goneAtLast` when the count was last made) is not a use done over and over, its effect was
+    // taken back by something seen: the count starts again. A spawner's lever, whose flier dies each time.
+    static s32 UsesDoneAfter(s32 count, s32 goneAtLast, s32 goneNow)
+    {
+        return (goneNow != goneAtLast ? 0 : count) + 1;
     }
     // Left alone wherever he stands (he would only go back to that spot), until something changes
     static bool SpotBanned(const SpotFail& f, u64 state)
@@ -2160,6 +2373,8 @@ private:
         s32 mRescued = 0;
         // And killed (RewindStuck, AO)
         s32 mKilled = 0;
+        // AO, saving them: the first save after a rescue, a floor (RescueFloor): a death at a later errand does not go back before it
+        bool mFloor = false;
         // And the screen (Bot::ScreenKey) and where he was
         s32 mScreenKey = -1;
         s32 mX = 0;
@@ -2215,6 +2430,13 @@ private:
     static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed);
     // (AO, saving them) What a step onto another floor costs more when an awake Slig not taken over is on that floor, on its screen (EdgeCostFn)
     static s32 AoSligFloorCost(const NavGraph& nav, const NavEdge& e, const std::vector<SligAt>& sligs);
+    // (AE, saving them) The extra cost of a way down onto a Slig's floor when another way down from that cell onto it has fewer frames in the
+    // open to the next safe place (OpenPiece): by what fits, not by the cost of the walk (EdgeCostFn)
+    // -1: not offered (the piece can never fit, and a way with fewer open frames is there)
+    static s32 AeOpenWayCost(const NavGraph& nav, const World& world, const std::vector<SligBeat>& beats, const NavEdge& e);
+    static bool BeatIn(const std::vector<SligBeat>& beats, const SligAt& slig, s32& lo, s32& hi);
+    static constexpr s32 kOpenWayCost = 4000;
+    static constexpr s32 kOpenWayGap = 15;
     static constexpr s32 kSligFloorCost = 3000;
     void NoteFleeTurn();
     // The thing a "Use #6000 and through at once" task pulls ("#6000"), else nothing
@@ -2271,12 +2493,25 @@ private:
     std::size_t mRepeatAt = 0;
     s32 mLastHealthFp = 0;
     u32 mLastHurtFrame = 0;
+    // Until when the next hit is expected (ExpectAHit), 0 when none is
+    u32 mHitExpectedUntil = 0;
     bool mTryFailed = false;
     // What it failed by, when not by his being hurt
     std::string mTryWhy;
     s32 mTries = 0;
     s32 mTriesSince = 0;
     s32 mTryFrames = 0;
+    // The frame the try now running began at: the save it was put back to, or where he last got on (0: not known)
+    u32 mTryBeganFrame = 0;
+    // AE, saving them, the Barracks: switches given up after a stall of 5,000 frames on one cell (path key, switch + 1000): a rewind
+    // puts mExplored back, and the stall then comes again, 81 rounds of it; these are put into it again
+    std::set<std::pair<s32, u32>> mStallExplored;
+    // A switch given up after a stall (true if it was not already), kept past rewinds
+    bool NoteStallGivenUp(s32 key, u32 sw)
+    {
+        mStallExplored.insert({key, sw});
+        return mExplored.insert({key, sw}).second;
+    }
     bool mTolerant = false;
     // AE, saving them: a secret gone into by a bird portal past a Scrab (ScrabPortalTask), with no way back out but
     // through what is in it: no save is made in it until its Mudokons are saved or he is out of it (a save in it, after
@@ -2320,10 +2555,14 @@ private:
     s32 mSecretMudY = 0;
     bool mSecretCalled = false;
     bool mSecretLed = false;
+    bool mSecretFetched = false;
+    bool mSecretWordPending = false;
     s32 mSecretDrawn = 0;
     // What is done with a secret's Mudokons and Fleeches that the plan has no steps for (SecretMudsTask), before the
     // plan's first step; null if nothing
-    std::unique_ptr<Task> SecretMudsStep();
+    // waitOnly: only the word to followers where they stand, from a reflex (nothing of the rest)
+    std::unique_ptr<Task> SecretMudsStep(bool waitOnly = false, bool fetchOnly = false);
+
     // The cell a secret's Mudokon is chanted for from, as it waits on its portal's floor with a clear way there (-1: none)
     s32 SecretChantFrom(u32 mudId, u32 portalId) const;
     // (a path off the way gone into by an express well that a switch turns to it, ExitAllowed: as a secret, mSecretPortal

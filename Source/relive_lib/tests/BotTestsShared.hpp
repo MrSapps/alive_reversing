@@ -12,6 +12,7 @@
 #include "Bot/Goap.hpp"
 #include "Bot/LevelGraph.hpp"
 #include "Bot/Lookahead.hpp"
+#include "Bot/OpenPiece.hpp"
 #include "Bot/FlierFlight.hpp"
 #include "Bot/NavGraph.hpp"
 #include "Bot/Pilot.hpp"
@@ -3244,6 +3245,51 @@ namespace Bot {
 // Sets a bot up by hand, with no game behind it, to drive one task a step at a time
 struct BotTestAccess
 {
+    // The saves of a path as the bot keeps them (no game state in them): path key, rescued, first after a rescue, tries used, frame
+    static void AddSave(::Bot::Bot& bot, s32 pathKey, s32 rescued, bool floor, s32 attempts, u32 frame)
+    {
+        ::Bot::Bot::Saved saved;
+        saved.mPathKey = pathKey;
+        saved.mRescued = rescued;
+        saved.mFloor = floor;
+        saved.mAttempts = attempts;
+        saved.mCheckpoint.mFrame = frame;
+        bot.mCheckpoints.push_back(std::move(saved));
+    }
+    static void SetTask(::Bot::Bot& bot, std::unique_ptr<Task> task, const std::string& action)
+    {
+        bot.mTask = std::move(task);
+        bot.mTaskAction = action;
+    }
+    static bool UndoFloorRule(::Bot::Bot& bot, StuckWhy why)
+    {
+        return bot.UndoFloorRule(why);
+    }
+    static bool BackFromTriesUsed(::Bot::Bot& bot)
+    {
+        return bot.GoBackFromTriesUsed();
+    }
+    static std::vector<u32> SaveFrames(const ::Bot::Bot& bot)
+    {
+        std::vector<u32> out;
+        for (const auto& s : bot.mCheckpoints)
+        {
+            out.push_back(s.mCheckpoint.mFrame);
+        }
+        return out;
+    }
+    static void SetAttempts(::Bot::Bot& bot, std::size_t i, s32 attempts)
+    {
+        bot.mCheckpoints[i].mAttempts = attempts;
+    }
+    static s32 AttemptsOfNewest(const ::Bot::Bot& bot)
+    {
+        return bot.mCheckpoints.back().mAttempts;
+    }
+    static bool RuledOut(const ::Bot::Bot& bot, s32 pathKey, const std::string& action)
+    {
+        return bot.mRuledOut.count({pathKey, action}) != 0;
+    }
     static std::vector<s32> StintPathOf(const ::Bot::Bot& bot, s32 cur, s32 target, const std::vector<char>& hot)
     {
         return ScrabWaryTask::PlanOnce(bot, cur, target, false, 0, -1, hot, true, std::set<s32>()).mPath;
@@ -3295,7 +3341,41 @@ struct BotTestAccess
     {
         return bot.EdgeCostFn();
     }
+    // The pilot at work on prim (as the bot's own loop has it), the beam hold asked of it, and one frame of it
+    static void StartPilot(::Bot::Bot& bot, const Prim& prim)
+    {
+        bot.mPilot.Start(prim, bot.mAbe);
+    }
+    static bool BeamHoldsNow(const ::Bot::Bot& bot)
+    {
+        return bot.BeamHolds();
+    }
+    static PilotStatus StepPilot(::Bot::Bot& bot, u32& bits)
+    {
+        return bot.mPilot.Step(bot.mAbe, bits);
+    }
+    static u32 AbeFrame(const ::Bot::Bot& bot)
+    {
+        return bot.mAbe.mFrame;
+    }
+    static bool Flees(::Bot::Bot& bot)
+    {
+        return bot.MakeFlee() != nullptr;
+    }
+    static void Walking(::Bot::Bot& bot, bool left)
+    {
+        bot.mAbe.mMove = Move::eWalk;
+        bot.mAbe.mFacingLeft = left;
+    }
+    static void Crouch(::Bot::Bot& bot, bool crouched)
+    {
+        bot.mAbe.mMove = crouched ? Move::eCrouch : Move::eIdle;
+    }
     // A frame of the bot's effect check with task (owned by the bot) pressing bits, Abe's frame frame
+    static bool DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore = false)
+    {
+        return ::Bot::Bot::DeathIsTasks(ae, saves, mudDeath, action, dead, diedHereBefore);
+    }
     static void PressFor(::Bot::Bot& bot, std::unique_ptr<Task>& task, u32 frame, u32 bits)
     {
         if (task)
@@ -3423,6 +3503,24 @@ struct BotTestAccess
         bot.PutStuckCountsBack(saved);
         return bot.mLastKilled;
     }
+    static bool StallGivesUpThenPutBack(::Bot::Bot& bot, s32 key, u32 sw)
+    {
+        bot.NoteStallGivenUp(key, sw);
+        ::Bot::Bot::Saved saved;
+        bot.PutMemoryBack(saved);
+        return bot.mExplored.count({key, sw}) != 0;
+    }
+    static bool SligThrowBadAfterPutBack(::Bot::Bot& bot, u32 slig, s32 node, ThrowSpot::Kind kind)
+    {
+        bot.NoteSligThrowMissed(slig, node, kind);
+        ::Bot::Bot::Saved saved;
+        bot.PutMemoryBack(saved);
+        return bot.SligThrowIsBad(slig, node, kind);
+    }
+    static bool SligThrowBad(const ::Bot::Bot& bot, u32 slig, s32 node, ThrowSpot::Kind kind)
+    {
+        return bot.SligThrowIsBad(slig, node, kind);
+    }
     static void GiveUpUnsavedAndPutBack(::Bot::Bot& bot, s32 key)
     {
         bot.GiveUpUnsaved(key);
@@ -3522,9 +3620,23 @@ struct BotTestAccess
         const s32 gone = ::Bot::Bot::ForgetSpotFailsOf(fails, 12005);
         return {gone, fails.size()};
     }
+    static bool CountsAsAbesDeath(bool saves, bool mudokonDied, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
+    {
+        return ::Bot::Bot::CountsAsAbesDeath(saves, mudokonDied, last, frame, x, y, uncounted);
+    }
     static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
     {
         return ::Bot::Bot::SameDeathAgain(ae, saves, last, frame, x, y, uncounted);
+    }
+    static std::unique_ptr<Task> GoToCell(::Bot::Bot& bot, s32 x, s32 y)
+    {
+        const s32 goal = bot.mKnow->mNav.NodeAt(x, y, false);
+        return std::make_unique<GoToTask>("go", [goal](s32 n)
+                                          { return n == goal; });
+    }
+    static s32 AeOpenWayCost(const NavGraph& nav, const World& world, const NavEdge& e)
+    {
+        return ::Bot::Bot::AeOpenWayCost(nav, world, {}, e);
     }
     static s32 AoSligFloorCost(const NavGraph& nav, const NavEdge& e, const std::vector<SligAt>& sligs)
     {

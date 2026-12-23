@@ -51,6 +51,9 @@ struct Action final
     std::vector<Fact> mPre;
     std::vector<Fact> mEffects;
     s32 mCost = 1;
+    // 0: none. Of two such actions next to each other in a plan that can be done either way round, the one of the lower key first
+    // (a flying Slig's errands: the nearer lever first, as it is not flown back for)
+    s32 mOrderKey = 0;
     // What it uses up of something that is counted (rocks): the fact's key and how many. It needs at least that
     // many and leaves that many less. Key 0: nothing.
     Fact mSpend;
@@ -79,6 +82,7 @@ public:
     // That holds for plans found within a few hundred states. A longer one is found by going for what looks nearest
     // the goal, and can cost somewhat more than the cheapest.
     static Plan Find(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded = 5000);
+    static Plan FindUnordered(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded);
     // Roughly what the goal costs from a state, without searching (it can be over or under): to tell which of
     // several goals is nearest. -1 if it can't be had.
     static s32 Short(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions);

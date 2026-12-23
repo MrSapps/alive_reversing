@@ -906,6 +906,28 @@ void FlyingSlig::Brain_0_Inactive()
     }
 }
 
+u8 FlyingSlig::BrainKind()
+{
+    // (Bot/World.hpp FlierBrain: eRound 0, ePausing 1, eSawHim 2, eChasing 3, eOther 4)
+    if (BrainIs(&FlyingSlig::Brain_2_Moving))
+    {
+        return 0;
+    }
+    if (BrainIs(&FlyingSlig::Brain_5_Idle))
+    {
+        return 1;
+    }
+    if (BrainIs(&FlyingSlig::Brain_3_GetAlerted) || BrainIs(&FlyingSlig::Brain_9_SpottedEnemy))
+    {
+        return 2;
+    }
+    if (BrainIs(&FlyingSlig::Brain_4_ChasingEnemy) || BrainIs(&FlyingSlig::Brain_10_LaunchingGrenade))
+    {
+        return 3;
+    }
+    return 4;
+}
+
 void FlyingSlig::Brain_1_Death()
 {
     if (static_cast<s32>(sGnFrame) >= field_14C_timer)

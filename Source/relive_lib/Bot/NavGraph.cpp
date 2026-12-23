@@ -4324,6 +4324,15 @@ void NavGraph::Build(const NavInput& input)
             // from the left, 1 from the right: GameView::MarkChaseSpawnEntries)
             const bool level = std::abs(mNodes[e.mFrom].mY - mNodes[e.mTo].mY) <= 10;
             const bool side = f.mA != 4 || (f.mDir == 0 ? mNodes[e.mFrom].mX < f.mX1 : mNodes[e.mFrom].mX > f.mX2);
+            // (mA 5: out of it, not into it: the one that walks a beat the grenade is got in is dead before he leaves it)
+            if (f.mKind == FeatureKind::eDanger && f.mA == 5)
+            {
+                if (in(mNodes[e.mFrom]) && !in(mNodes[e.mTo]) && rid < 0)
+                {
+                    rid = static_cast<s32>(fi);
+                }
+                continue;
+            }
             if (f.mKind == FeatureKind::eDanger && in(mNodes[e.mTo]) && !in(mNodes[e.mFrom]) && ((f.mA != 2 && f.mA != 4) || level) && (f.mA != 3 || !level) && side)
             {
                 // (one that is got by as it is, mA 0: its switch is on all along, and the way in is a dear one.

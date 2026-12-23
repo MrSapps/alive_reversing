@@ -1,6 +1,6 @@
 # Written by Source/Tools/bot_runs/gate_guard.py (--init, --lower). It can only shrink: see the script.
 # file	function	kind (level, flag, path, id, coord)	count	note (optional: why a gate stays for good)
-Bot.cpp	Bot	flag	4
+Bot.cpp	Bot	flag	3
 Bot.cpp	Bot::BuildDomain	flag	5
 Bot.cpp	Bot::BuildDomain	level	8
 Bot.cpp	Bot::BuildDomain	path	2
@@ -18,7 +18,7 @@ Bot.cpp	Bot::FlierThreat	flag	1
 Bot.cpp	Bot::GiveUpZulagOne	flag	1
 Bot.cpp	Bot::Keen	flag	4
 Bot.cpp	Bot::MakeFlee	flag	1
-Bot.cpp	Bot::MakeReflex	flag	8
+Bot.cpp	Bot::MakeReflex	flag	7
 Bot.cpp	Bot::MakeReflex	path	1
 Bot.cpp	Bot::MakeStepTask	flag	1
 Bot.cpp	Bot::MaybeCheckpoint	flag	6
@@ -31,7 +31,7 @@ Bot.cpp	Bot::Replan	level	5
 Bot.cpp	Bot::Replan	path	7
 Bot.cpp	Bot::RewindStuck	flag	2
 Bot.cpp	Bot::RewindStuck	path	1
-Bot.cpp	Bot::Think	flag	6
+Bot.cpp	Bot::Think	flag	5
 Bot.cpp	Bot::Think	id	1
 Bot.cpp	Bot::Think	path	1
 Bot.cpp	Bot::TryFailed	flag	5
@@ -46,10 +46,7 @@ Bot.cpp	Bot::ZulagOneSpent	flag	2
 Bot.cpp	Bot::ZulagOneTrying	flag	2
 Bot.cpp	Bot::ZulagOneTrying	level	1
 Bot.cpp	Bot::ZulagOneTrying	path	1
-Bot.cpp	Bot::ZulagThirteen	flag	1
-Bot.cpp	Bot::ZulagThirteen	level	1
-Bot.cpp	Bot::ZulagThirteen	path	1
-Bot.hpp	Bot::Bot	flag	11
+Bot.hpp	Bot::Bot	flag	10
 Bot.hpp	Bot::Bot::SwitchCycledBefore	flag	1
 Bot.hpp	Bot::Bot::SwitchCycledBefore	path	1
 Domain.cpp	Bot	flag	6
@@ -163,7 +160,7 @@ Tasks.cpp	GoToTask::ZMove	flag	1
 Tasks.cpp	GoToTask::ZWatched	flag	1
 Tasks.cpp	LeadBelowTask::Next	flag	2
 Tasks.cpp	LeadBelowTask::Next	path	2
-Tasks.cpp	RecruitTask::Next	flag	4
+Tasks.cpp	RecruitTask::Next	flag	3
 Tasks.cpp	RescueTask::LeadBlind	flag	11
 Tasks.cpp	RescueTask::LeadBlind	level	2
 Tasks.cpp	RescueTask::LeadBlind	path	2

@@ -714,6 +714,8 @@ SET(relive_lib_src
     Bot/Bot.cpp
     Bot/BeatWay.hpp
     Bot/BeatWay.cpp
+    Bot/OpenPiece.hpp
+    Bot/OpenPiece.cpp
     Bot/BotRng.hpp
     Bot/GameView.hpp
     Bot/GameView.cpp

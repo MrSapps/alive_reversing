@@ -5968,6 +5968,51 @@ TEST(BotFlierFlight, AGrenadeIsThrownFromWhereverItComesDownByItsTargetNotOnlyFr
     ASSERT_FALSE(::Bot::FlierFlight::GrenadeComesDownBy(1636, 419, false, 18, 1673, 459, 20, 20));
 }
 
+// AE, saving them, the Barracks' path 14, Secret 20: the grenade at the parked moving bomb of 1673,459 thrown from 1573,414 bounced off
+// what is short of it (1585,400, 1623,397, back to 1609,427) and the bomb was "still there after the grenade" and gone on from, to
+// kill Abe on his run. It is thrown at again, from a place the arc clears and not from one that missed.
+TEST(BotFlierFlight, AGrenadeThatMissedTheParkedBombIsThrownAgainFromAPlaceThatClears)
+{
+    using ::Bot::FlierFlight;
+    // (the arc meets a block's side unless it goes by lower than 418)
+    const auto arcClear = [](s32, s32 y)
+    {
+        return y >= 418;
+    };
+    const std::vector<std::array<s32, 2>> none;
+    s32 x = 0;
+    s32 y = 0;
+    FlierFlight::ParkedBombSpot(1565, 416, 1673, 459, none, 0, arcClear, x, y);
+    EXPECT_GE(y, 418);
+    EXPECT_TRUE(FlierFlight::GrenadeComesDownBy(x, y, false, 18, 1673, 459, 20, 20)) << x << "," << y;
+    // (not from where one missed)
+    const std::vector<std::array<s32, 2>> missed{{x, y}};
+    s32 x2 = 0;
+    s32 y2 = 0;
+    FlierFlight::ParkedBombSpot(1565, 416, 1673, 459, missed, 1, arcClear, x2, y2);
+    EXPECT_FALSE(FlierFlight::NearMissed(missed, x2, y2)) << x2 << "," << y2;
+    // (lower than the miss and no further left of it)
+    EXPECT_GT(y2, y) << x2 << "," << y2;
+    EXPECT_GE(x2, x) << x2 << "," << y2;
+    EXPECT_GE(y2, 418);
+    EXPECT_TRUE(FlierFlight::GrenadeComesDownBy(x2, y2, false, 18, 1673, 459, 20, 30));
+    // (a spot that is clear is kept)
+    s32 x3 = 0;
+    s32 y3 = 0;
+    FlierFlight::ParkedBombSpot(1565, 416, 1673, 459, none, 0, [](s32, s32) { return true; }, x3, y3);
+    EXPECT_EQ(x3, 1565);
+    EXPECT_EQ(y3, 416);
+    // (none clear: the usual place moved on by the tries)
+    FlierFlight::ParkedBombSpot(1565, 416, 1673, 459, none, 2, [](s32, s32) { return false; }, x3, y3);
+    EXPECT_EQ(x3, 1571);
+    EXPECT_EQ(y3, 426);
+    // (a bomb still there is thrown at again, three throws in all; one that is gone is not)
+    EXPECT_TRUE(FlierFlight::ThrowAgain(true, 0));
+    EXPECT_TRUE(FlierFlight::ThrowAgain(true, 1));
+    EXPECT_FALSE(FlierFlight::ThrowAgain(true, 2));
+    EXPECT_FALSE(FlierFlight::ThrowAgain(false, 0));
+}
+
 TEST(BotFlierCover, AHopFromCoverToCoverThatLostTheFlyingSligIsNotFlownAgainButTheOtherWayIs)
 {
     const std::vector< ::Bot::FlierLostHop> lost{{1621, 1431, 1772, 1437}};

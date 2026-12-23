@@ -3,6 +3,7 @@
 #include "Pilot.hpp"
 #include "Domain.hpp"
 #include "FollowBelow.hpp"
+#include "OpenPiece.hpp"
 #include "World.hpp"
 #include "ZCrossing.hpp"
 #include <algorithm>
@@ -900,6 +901,7 @@ private:
     u32 mAhead = 0;
     std::vector<u32> mAheadGroup;
     u32 mAheadUxb = 0;
+    s32 mAheadDir = 0;
     s32 mAsideExits = 0;
     s32 mUxbHeld = 0;
     // With Mudokons to save, a Slig that never leaves their screen is got to come after him and run over (the
@@ -928,6 +930,44 @@ private:
     s32 mDropPush = 0;
     // The frames waited in it, stopped short of a Mudokon, for a Slig between them to come near enough to run over
     s32 mSquishWaits = 0;
+    // AE, saving them: a ride that begins with Sligs of its track alive is not ended till they are seen gone (research/ae_mines5_plan.md
+    // 15.1): one pass over their beat to the last safe cell short of what lies behind it, first onto the first screen, in it, out of
+    // the alarm. Phases: 0 none, 1 stopped on the first screen, the alarm waited out, 2 the pass (key held), 3 rolling to a stop at the end of
+    // it, 4 back over the beat to where it began
+public:
+    enum class PassPhase
+    {
+        eNone,
+        eAlarm,
+        ePass,
+        eRoll,
+        eBack,
+    };
+    PassPhase PassPhaseNow() const
+    {
+        return mPass;
+    }
+    s32 PassHoldTo() const
+    {
+        return mPassHoldTo;
+    }
+
+private:
+    // Whether a Slig of the track [lo, hi] along the car's floor lives
+    static bool SligOfTrack(const Bot& bot, const Entity& car, s32 y, s32 lo, s32 hi);
+    // The place to let go of the key to stop on the last safe cell short of what lies behind the Sligs ahead (a Mudokon, a UXB, a beam),
+    // given the car at x going dir; false when no Slig of the track lives or the cell is not on
+    bool PassBegin(const Bot& bot, const Entity& car, s32 x, s32 y, s32 dir);
+    // The key to hold along the pass, the step of it, or none
+    TaskStep PassStep(Bot& bot, s32 x, s32 y, bool moved);
+    PassPhase mPass = PassPhase::eNone;
+    bool mPassSpent = false;
+    s32 mPassDir = 0;
+    s32 mPassFrom = 0;
+    s32 mPassHoldTo = 0;
+    s32 mPassTries = 0;
+    s32 mPassAlarmHeld = 0;
+    s32 mPassStill = 0;
 };
 
 // Throw rocks at a mine until it goes off: from one place after another, keeping what missed and what killed
@@ -1038,6 +1078,17 @@ public:
     // The floor its Slig is looked for on: where the map has it, or, a spawner's let out (Domain::SpawnerOut), the one it drops onto
     static s32 LiveFloorY(const NavInput& in, const World& world, const Entity& slig);
     static bool HoistTop(const NavGraph& nav, s32 node);
+    // A throw from one cell at a Slig: how, where it goes off, and where the Slig is to be then
+    struct ShotChoice
+    {
+        ThrowSpot::Kind mKind;
+        s32 mLandX;
+        s32 mAt;
+    };
+    // The index of the throw to take (nearest landing, a kind that missed this Slig from here left out while another is to be had), or -1
+    // A miss from a cell the task stood in (the node is known) is kept in the bot's memory
+    static bool NotesMiss(s32 shotNode);
+    static s32 PickShot(const std::vector<ShotChoice>& choices, const std::vector<ThrowSpot::Kind>& bad);
     // AO: a Slig that walks (from x, that way) and stops by a Mudokon it comes up to, by a roll each frame, with one (at mudX) on
     // its way in the walk of so many frames: where it is when the grenade goes off is left to that roll
     static bool MayStopByMudokon(s32 x, bool left, s32 mudX, s32 frames, bool half);
@@ -1107,6 +1158,8 @@ private:
     std::unique_ptr<GoToTask> mGo;
     s32 mGoNode = -1;
     std::vector<s32> mNoWay;
+    // The cell the grenade was thrown from
+    s32 mShotNode = -1;
     // 0 to the place and until the moment, 1 the grenade is in his hand, 2 thrown
     s32 mPhase = 0;
     s32 mWait = 0;
@@ -1938,7 +1991,7 @@ public:
     // ends), added to out
     // (ran: the walks run, about 4 frames a cell)
     // (dwell: the frames of that moment where the way ends, if more than the 12 it is otherwise)
-    static void Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran = false, s32 dwell = 0, bool sneaks = false);
+    static void Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran = false, s32 dwell = 0, bool sneaks = false, std::size_t upright = 0);
     // His box as the flying mines are kept clear of
     static BombCycle::Box BombBody(const Body& body);
     // A body on a riding cell made the beast's and his together
@@ -2007,7 +2060,27 @@ public:
     // The first `lead` edges of the way, and on along the floor the same way by walks (a roll) until out from under any drill
     // (SweepOver): empty if there is no getting out that way within four cells
     static std::vector<s32> RollOutPast(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t lead);
-    static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0);
+    // AE, a timed leg: what is held as he lands from a fall so that he walks out of the landing, for the edge the path goes on with
+    // (null: it ends with the fall): the way of a walk, else nothing
+    static u32 LandWalkBits(const NavEdge* next);
+    // (AE, saving them) whether the walk out of a landing at x,y (half scale) goes towards an awake Slog of its floor within ten cells ahead
+    // (or stays level with one right at it): there he stands the landing as before. The walk out was made for the trap door over the Fleeches
+    // of Secret 13 where what comes after him is behind him; Brewery 14's drop under PullRing#3008: landed at 1287,460, the Slog at 1320.
+    static bool SlogAheadOfLandWalk(const std::vector<SlogAt>& slogs, s32 x, s32 y, bool half, bool left);
+    // AE: the cell a run into a roll is to have begun by, for a roll that ends at endX going `way` (-1 left, 1 right): 3.5 cells before it
+    // (the roll goes five cells and is pressed 1.5 cells before this one)
+    static s32 RollBy(s32 endX, s32 way, s32 cell)
+    {
+        return endX - way * (7 * cell / 2);
+    }
+    // AE: walked in off the top of a hoist under a drill that goes over his head: the drill reaches the top cell (here) while he walks
+    // off it, frames 0 to 9, or the next cell while he stands in it before he is down, frames 9 to 18 (the drill kills within 3 of him,
+    // 6 with the frame's slack)
+    static bool WalkInGot(const SweepAt& sweep, s32 hereX, s32 nextX, s32 y, s32 tall);
+    // AE: the cell of his floor to go on to so that Mudokons waiting on a floor over it, who walk off the end `fall` leaves from, come
+    // down after him: the nearest one 36 or more past that end the way they walk (-1: none)
+    static s32 FetchStand(const NavGraph& nav, const NavEdge& fall, s32 line, bool half);
+    static bool SweepsClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count, s32 late = 0, bool rolled = false, bool ran = false, s32 dwell = 0, std::size_t upright = 0, s32 slack = 9);
     // (AE, saving them: where the way on out of a cover to `far` goes into a roll, the cell it is to begin by; 0: none)
     static s32 ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far);
     // The same for a roll from a crouch where he is, frame by frame as it was measured: for a row of drills that
@@ -2130,12 +2203,36 @@ public:
     static bool RunsOffTheFall(bool onAlong, bool wallBy, bool pack);
     static bool ArrivalDone(s32 frames, s32 seen, bool after, bool packNear);
     static bool DoneOnLanding(const NavGraph& nav, const World& world, EdgeKind kind, s32 cur, s32 builtTo, bool ae, bool saves);
+    // AE, saving them: a wired follower is not taken onto the screen of a sleeping Slig (it runs, and a run is a noise that wakes it)
+    static bool WiredFollowerPastASleeper(const World& world, bool saves, s32 camFrom, s32 camTo, const NavGraph& nav);
     static bool StopSlidesIntoWall(const NavGraph& nav, const NavNode& stopAt, bool left);
     // Hung from the ledge at that cell with such a guard on its floor: now is when to pull himself up. The guard
     // has begun to turn its back, and no other Slig comes to where it sees that floor in the frames it takes him
     // to be up and off it (there, the one whose beat on the floor below ends at 1912: it shot him at 2087,1738 as
     // he came up). why: the Slig waited for.
     static bool UpBehind(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
+    // AE: a Slig that waits for a noise (Brain_33_Paused: no timer, it never turns by itself) stands at motion 0 with its face to the
+    // ledge he hangs from: the moment it turns its back never comes, and the hang fails at once (it is not waited for either way: its
+    // back turned it is the other Sligs' part, UpBehind's last loop)
+    // AE: it has turned away from x and walks to the other end of its beat (not one that comes, nor one still turning)
+    static bool WalksAwayFrom(const SligAt& slig, s32 x);
+    static bool NeverTurns(const SligAt& guard, s32 ledgeX);
+    // What a hang does this frame: wait (the moment is not here, within the frames given it), up (it is), or give up (the wait ran
+    // out). Never up in the face of what was waited for: a wait that runs out is a failure, for another moment or another way.
+    enum class HangMove : u8
+    {
+        eWait,
+        eUp,
+        eGiveUp,
+    };
+    static HangMove HangMoveFor(bool wait, s32 waits, s32 limit);
+    // The frames a hang waits under a Slig that waits for a noise before it is given up (two rounds of a walker's beat), and under any other
+    static constexpr s32 kNoiseHangWaitsMax = 600;
+    // The frames after a run jump past a Slig that waits for a noise in which its one certain hit is expected
+    static constexpr s32 kHitExpectedFrames = 90;
+    static constexpr s32 kHangWaitsMax = 3000;
+    // Whether a run jump past a Slig that waits for a noise (one hit is certain, it hears the run) may be begun at this health: only a whole one
+    static bool WholeForTheHit(s32 healthFp);
     // AE, saving them: a Slig that walks the ledge's floor and has not its back to the ledge for the pull up (UpBehind
     // does not see the ones that walk). why: that Slig.
     static bool PullUpSeen(const NavGraph& nav, const World& world, s32 ledge, const SligAt** why);
@@ -2191,6 +2288,9 @@ public:
     static std::function<bool(s32 node)> PortalLandingGoal(const NavGraph& nav, s32 edge, s32 next, std::function<bool(s32 node)> goal, bool watched = false);
     // AE, saving them, FeeCo: wait before the step out of a shadow to a hoist because of this Slig (topSlig: of the floor it comes up on)
     static bool HoistSortieWaits(const SligAt& slig, bool topSlig, bool hoistTopHidden, s32 hoistTopX, s32 hereX);
+    // AE, saving them: out of cover at hereX to the next cover at coverX behind a Slig's back, by its own timer (see Tasks.cpp)
+    static bool OutBehindItsBack(const SligAt& slig, s32 hereX, s32 coverX, s32 need, bool heard = false);
+    static bool ComesBackBefore(const SligAt& slig, s32 x, s32 camX1, s32 camX2, s32 need);
     // (AO) whether to wait under a hoist for the back of a Slig of the floor he stands on (topSlig false) or of the one above, at x
     static bool ClimbSortieWaits(const SligAt& slig, bool topSlig, s32 x);
     // A Slig's beat goes over x: it turns 14 short of each end (ZCrossing::kTurnShort), so it walks by there and is seen to be at x on its way
@@ -2201,6 +2301,28 @@ public:
     static constexpr s32 kClimbHereBack = 20;
     static constexpr s32 kClimbTopBack = 60;
     static constexpr s32 kClimbSligWaitMax = 600;
+    // AE, saving them: the frames a leap out of a cover to a landing in the open takes on from the landing to the next cover: the
+    // turn if the way on faces the other way and the walk over the open edges to that cover (0 for a landing in a cover)
+    // (AE, saving them) whether a lead out of a cover waits instead of going at the best frame, where some of the Sligs would still see it: with one following, up to 1,500 waits
+    static bool LeadWaitsAtBest(bool follower, s32 spotters, s32 waited)
+    {
+        return follower && spotters > 0 && waited < 1500;
+    }
+    // (AE, saving them) the arm of a word or a slap reaches 26 px on the side he faces (13 the other way), more than his box at rest: whether that box is not wholly in one cover at x,y
+    static bool LeadHoldKeeps(bool owned, s32 holdSince, bool settled);
+    static bool LeadWordDue(s32 now, s32 holdSince, s32 wordAt);
+    static bool StepStaysInCover(const NavGraph& nav, s32 toX, s32 toY, s32 fromX, s32 fromY);
+    static bool LeadRunStop(const NavGraph& nav, s32 x, s32 y, s32 dist);
+    static bool SpeechShows(const NavGraph& nav, s32 x, s32 y, bool facingLeft);
+    // (AE, the Barracks, leading) the frames of a walk and of the short run over dist px to the next cover, and which of them a window of that
+    // many certain frames lets go: 0 none, 1 the walk, 2 the run (-1 for a gait that cannot be had)
+    static s32 LeadWalkFrames(s32 dist);
+    static s32 LeadRunFrames(s32 dist);
+    static s32 LeadChoose(s32 certain, s32 runFrames, s32 walkFrames);
+    // (the frames a leg is shorter than the window by: the window is certain already (least stands seen, 1.5 px a frame at the most); measured windows are 12 wide, aimed 6 in)
+    static constexpr s32 kLeadMargin = 5;
+    static constexpr s32 kLeadLaps = 4;
+    static s32 OpenChainAfterLeap(const NavGraph& nav, const std::vector<s32>& path, std::size_t lead);
     // The wait for the Sligs of a ledge to turn away goes on for 1500 frames at most, then he goes up
     static bool LedgeWaitOn(s32 waits, bool go, s32 comes)
     {
@@ -2255,6 +2377,32 @@ public:
     {
         return onLandingScreen ? SligBehindWayOn(slig, landX, goesLeft) : slig.mFacingLeft != (slig.mX > landX);
     }
+    // AE, saving them: the OWNER of an errand across floor a Slig walks (OpenPiece.hpp, research/ae_mines5_plan.md section 7). From the key
+    // press of the first edge of path to the next safe place (a shadow, a well, the floor changing, or the car he boards: kBoardCar more)
+    // he is in the open; the piece may begin only when no Slig of that floor can be on its screen in that many frames and 10, and no moving
+    // beam is on him in any of them. mFrames: the open frames; mCertain: the least frames before a Slig can; mBeam: the beam clears it.
+    struct OpenVerdict
+    {
+        bool mGo = true;
+        s32 mFrames = 0;
+        s32 mCertain = 0;
+        bool mBeam = true;
+        // The piece ends in a mine car he boards (he is safe in it)
+        bool mCar = false;
+        // The most frames a Slig of that floor can ever be certain away for (OpenPiece::MostCertain, least over them: kForever for none)
+        s32 mMost = OpenPiece::kForever;
+        // No certain window can ever come: a Slig of the floor is always back on the screen sooner than the piece is long (MostCertain), or a unit
+        // of it is longer than the beam is ever away from its place (mBeamNever). The piece is then not owned by OpenPiece (see OpenOwns).
+        bool mNever = false;
+        bool mBeamNever = false;
+    };
+    static OpenVerdict OpenPieceGo(const Bot& bot, const std::vector<s32>& path);
+    // Whether OpenPiece owns the piece of path (the three callers): not when no certain window can ever come (v.mNever), nor when the first edge is
+    // marked (Bot::MarkNoWindow): then the older rule of the step decides, logged once. A unit that the beam never lets go (v.mBeamNever) on an
+    // edge not marked yet fails the step with kNoWindow and marks it (fail is set, and false returned).
+    bool OpenOwns(Bot& bot, const std::vector<s32>& path, const OpenVerdict& v, const char* what, TaskStep& fail);
+    // The frames of one edge of an open piece
+    static s32 OpenEdgeFrames(const NavGraph& nav, const NavEdge& e);
     // AE, saving them: whether a Slig on the floor of the next hoist up lets him come up to its ledge at x (it walks away for long
     // enough). A Slig that turns where it stands by its timer has no beat to walk, and is TimedSligsClear's, not this one's: true.
     static bool NextHoistSligClear(const SligAt& slig, s32 x);
@@ -2385,6 +2533,12 @@ public:
         mWindowTarget = target;
         mWindowLevel = std::move(level);
     }
+    // The plan's first thing is what this task is the end of (a lever pulled, gone through at once): the walk out of a landing is
+    // for the one after it
+    void SetPlanSecond()
+    {
+        mPlanSecond = true;
+    }
     // As if chased all the way: at a run, and into the running jumps, rolls and drops from the run with no stop
     void SetChased(bool chased)
     {
@@ -2491,6 +2645,7 @@ private:
     s32 mReflexes = -1;
     bool mPastScrabs = false;
     bool mHurry = false;
+    bool mPlanSecond = false;
     bool mChased = false;
     bool mRollOff = false;
     bool mDropTimed = false;
@@ -2627,8 +2782,12 @@ private:
     s32 mClimbSligWaits = 0;
     // (AO: frames held off the screen of Slig spawners while a claw's alarm that lets them out is on, AlarmHold)
     s32 mAlarmWaits = 0;
+    // (AE save_all: the steps an open piece was held for, OpenPieceGo)
+    s32 mOpenWaits = 0;
     // (AE save_all: the steps in a row the Sligs of the landing's floor have been clear of it, HopLateGo)
     s32 mHopClearFor = 0;
+    // (the older rule of the step is in use, logged once, OpenOwns)
+    bool mOpenNeverLogged = false;
     s32 mFallSligWaits = 0;
     s32 mFallSweepWaits = 0;
     // Frames waited before an electric wall for the Mudokons following to be clear of the plates that work it
@@ -2898,6 +3057,16 @@ private:
     // (AE, saving them, the Barracks: the frame he began waiting in a cover for the Sligs to let the Mudokons he leads
     // through the open, -1 when not)
     s32 mLeadZSince = -1;
+    // (the Barracks owner: the frames of a run leg begun and its buttons; of a walk leg begun, nothing holds or times him till then)
+    s32 mLeadBest = 0;
+    s32 mLeadRunStopX = 0;
+    s32 mLeadRunHeldNow = 6;
+    s32 mLeadRunFrom = -1;
+    s32 mLeadRunUntil = -1;
+    u32 mLeadRunBits = 0;
+    s32 mLeadGoUntil = -1;
+    s32 mLeadGoFrom = -1;
+    s32 mLeadWordAt = -1000000;
     // Leading: the ones seen following him, and how often one was told to again
     std::vector<u32> mFollowers;
     // Leading past a thing that falls over and over (AE saving them): 1 the ones following told to wait, he on his way past
@@ -3059,12 +3228,30 @@ public:
     // The switch he has just set is the input of a clock (TimerTrigger) whose output has not followed yet: how
     // many frames it takes at most, 0 when nothing is owed. Such a clock runs only while its screen is shown: the
     // boilers of Bonewerkz, "turn the wheel ... then wait until the door opens".
+    // a switch logic with a clock hangs on the switch: what the lever sets is timed
+    static bool SetsAClock(const World& world, s32 sw);
     static s32 ClockOwed(const World& world, s32 sw, s32 want);
     // A lever: the side to stand on, if there is room there (-1 left of it, 1 right)
     void SetSide(s32 side)
     {
         mSide = side;
+        mSideAsked = true;
     }
+    // AE: which side of a lever to pull it from, by the frames from where he is. Each side's way ends in some cells walked (3 frames
+    // to set off and 9 a cell), arriving facing a way, and a turn (10) if the pull needs the other: a lever is pulled from the
+    // side he arrives on. The side asked for (-1 or 1) wins a tie.
+    struct SideWay final
+    {
+        s32 mCells = 0;
+        // (the walk goes the other way from the one he faces as it begins: a turn first, as after a drop run off the end the wrong way)
+        bool mTurnFirst = false;
+        bool mArrivesFacingLeft = false;
+        bool mPullFacingLeft = false;
+    };
+    static s32 SideByFrames(const SideWay& left, const SideWay& right, s32 asked);
+    // The walk a way ends in: the cells walked after its last edge that is not a walk, and the way he faces then (the last edge's, or
+    // as he is when the way is no edge long)
+    static SideWay EndOfWay(const NavGraph& nav, const std::vector<s32>& path, bool facingLeftNow, bool pullFacingLeft);
     // The side to use it from, whatever side he comes from
     void FixSide(s32 side)
     {
@@ -3087,6 +3274,11 @@ public:
     {
         mLandRun = way;
     }
+    // A lever he falls through a door it opens after: these buttons held as he lands (the walk out of the landing, no stand)
+    void SetLandBits(u32 bits)
+    {
+        mLandBits = bits;
+    }
     // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
     // (and when it is to be used that many frames from now, for a way to it timed to that: SetWhenAhead)
     void SetWhenAhead(std::function<bool(const Bot& bot, s32 ahead)> when)
@@ -3107,6 +3299,11 @@ private:
     u32 mEntity;
     s32 mWant;
     s32 mSide = -1;
+    bool mSideAsked = false;
+    // AE: a word to the secret's Mudokons being said before the pull
+    std::unique_ptr<Task> mWord;
+    bool mSideRuled = false;
+    bool mSideByFrames = false;
     bool mSideChosen = false;
     // (AO: a lever that lets a chasing Slig out beside it: off at a run that way at once after the pull, -1 left, 1 right)
     s32 mRunOff = 0;
@@ -3119,6 +3316,7 @@ private:
     std::unique_ptr<RunOffTask> mRunning;
     u32 mAfter = 0;
     s32 mLandRun = 0;
+    u32 mLandBits = 0;
     std::unique_ptr<GoToTask> mGo;
     bool mArrived = false;
     s32 mTries = 0;
@@ -3149,6 +3347,23 @@ private:
 class RecruitTask final : public Task
 {
 public:
+    enum class SlapWhat : u8
+    {
+        eSlap,
+        eStepApart,
+        eSettle,
+        eGiveUpShared,
+        eGiveUpWired,
+    };
+    // AE: a sleeping Slig of the map or the game, on that floor, whose noise wake-up distance (and extraCells more: the way a follower stops in) takes in x:
+    // where it is (sligX). The sleepers the map has count whether seen yet or not.
+    static bool SleeperBy(const World& world, s32 x, s32 y, bool half, s32 extraCells, s32& sligX);
+    // The cell to walk to when he or the Mudokon is inside the zone of a sleeping Slig (wake distance and the stopping way): the first cell outside it, on the
+    // side he is on; -1 when neither is
+    static s32 BackFromSleeper(const World& world, s32 abeX, s32 abeY, s32 mudX, bool half);
+    static constexpr s32 kStoppingCells = 2;
+    // The next of the slaps for a wired Mudokon (see RecruitTask::SlapChoice)
+    static SlapWhat SlapChoice(bool shared, bool& pressed, s32& slaps, s32& shareSteps);
     // Whether he stands up from a crouch by the Mudokon to talk to it (crouched there, a drill by him, the Mudokon within reach,
     // down in a cover on purpose, under a low ceiling, down on purpose to roll under a drill on the way)
     static bool StandsUpByMud(bool crouched, bool drillBy, bool byIt, bool zDown, bool low, bool ducked);
@@ -3271,6 +3486,10 @@ private:
     bool mSaidFollow = false;
     s32 mSinceLine = 0;
     s32 mSlaps = 0;
+    // (a slap pressed, to be counted as landed only by the target's own state; the steps made to let Mudokons stood in one cell settle apart)
+    bool mSlapPressed = false;
+    s32 mShareSteps = 0;
+    s32 mBackSteps = 0;
     s32 mTalks = 0;
     s32 mHeld = 0;
     // (AE, saving them: talked to out in the open under Sligs in the background that shoot into the foreground, ZHoldForTalk:
@@ -3386,6 +3605,17 @@ public:
     void LeadOffDrill(u32 drillId)
     {
         mOffDrill = drillId;
+    }
+    // The way the car is to go (-1 left, 1 right): the Mudokon is led to the other side of it, behind it, from wherever it stands (one beside it
+    // on the side it came from is led further back, not past it)
+    void LeadBehindFor(s32 pushDir)
+    {
+        mBehindDir = pushDir;
+    }
+    // Whether a Mudokon at x is led off far enough behind the car
+    bool LedBehind(const Entity& car, const Entity& mud, s32 x)
+    {
+        return OffDone(car, mud, x, 0, true);
     }
     // (AE save_all) Only as far as the portal's floor, and left there, not chanted through: one of a team of wheels there
     // (Domain's BlindWheelCrews, Key::LedDown)
@@ -3563,6 +3793,18 @@ private:
     s32 mGroupSwaps = 0;
     s32 mLeftSwaps = 0;
     bool mUnderFar = false;
+    // AE, saving them: the frames waited for a flying Slig over the way a Mudokon is led to go by
+    s32 mFlierWaits = 0;
+public:
+    // A flying Slig over the stretch a Mudokon is led along (x1 to x2 at about y), its sight a screen either side
+    static bool FlierOverLead(const std::vector<FlierAt>& fliers, s32 x1, s32 x2, s32 y);
+    // (ae2) The frames to wait before a crossing from x1 to x2 along y is out of sight of every flying Slig on its round (their places a lap ahead,
+    // from their tracks: FlierFlight::FoeRound): 0 go now, -1 no gap in the round long enough, -2 not known (one is not on a closed round)
+    static s32 RoundGap(Bot& bot, s32 x1, s32 x2, s32 y);
+    // Whether to wait this step for a flying Slig before a crossing, counting the frames waited (mFlierWaits); logs once
+    bool WaitForFliers(Bot& bot, s32 x1, s32 x2, s32 y, const char* what);
+    bool mGapSaid = false;
+private:
     bool mDovesWait = false;
     bool mDovesWaitSaid = false;
     // AE, saving them, the Barracks: no cell level with the portal to come back to out of the doves' reach: one on another
@@ -4273,7 +4515,33 @@ private:
     bool FindRaid(Bot& bot, std::function<bool(s32)>& spot) const;
     TaskStep RaidStep(Bot& bot, const SligAt& me);
     bool mRaid = false;
+    // (AE, saving them: the Slig a raid came for, seen alive here: where it was last seen, and the frames spent waiting for it to come back)
+    bool mSeenAlive = false;
+    s32 mSeenX = 0;
+    s32 mSeenY = 0;
+    s32 mAwayFrames = 0;
+    bool mAwayLogged = false;
 public:
+    // AE, saving them: what a raid does about the Slig it came for (seen alive in it) when that is no longer in reach: it is away, not gone,
+    // while it is still in the world (alive, not hit), seen near where it was last seen, within a shot's range of the raider's stretch
+    // x1..x2 but out of its reach. The raider then stands at the end of its stretch nearest it, facing its way, until it is in reach again:
+    // at most kAwayBudget frames (two of its beats: the Mines' path 1, Slig#33009 walked 3037..3237, some 220 frames to and fro).
+    struct Away
+    {
+        enum class Kind
+        {
+            eNo,    // gone, or never seen, or waited long enough: as before
+            eWalk,  // walk toward mDir to the end of the stretch
+            eTurn,  // turn to mDir
+            eWait   // stand and watch
+        };
+        Kind mKind = Kind::eNo;
+        bool mLeft = false;
+        s32 mX = 0;
+        s32 mY = 0;
+    };
+    static constexpr s32 kAwayBudget = 450;
+    static Away AwayCheck(const std::vector<SligAt>& sligs, bool seen, s32 seenX, s32 seenY, const SligAt& me, s32 x1, s32 x2, s32 waited);
     // AO: a Slog about to set on another Slig: one alive, awake or asleep, on or near the level of the Slig he is in and within reach
     // of its call (or none: the one it was to set is dead)
     static bool SlogAbout(const World& world, const SligAt& me);
@@ -5352,6 +5620,12 @@ public:
     {
         return lever && !orb;
     }
+    // (and for an errand with a spawner's flying Slig, a lever's or not: a foe on its way is a permanent danger, got out of its fire
+    // or at the cost of the flier, the lever bringing the next)
+    static bool FireRulesApplyTo(bool lever, bool fromSpawner, bool orb)
+    {
+        return (lever || fromSpawner) && !orb;
+    }
     static s32 SpawnerOffWait(bool saves, bool fliersAbout, bool othersOnly)
     {
         if (!fliersAbout)
@@ -5364,6 +5638,22 @@ public:
     static bool FoeHangs(s32 hungFrames)
     {
         return hungFrames >= 90;
+    }
+    // What is left of the time a Slig of the background keeps its back to the flier (facing one way), the least of two things: the
+    // least time a run that way has been seen to last (`least`) less how long this one has (`elapsed`), only when it was seen from its
+    // start (`whole`); and the time it takes to walk to where its last run that way ended, its beat's end (`hasEnd`, `endX`), at 4
+    // pixels a frame, which is faster than it walks. With neither, -1. Zulag 11's Slig at 1602,1420: "back 317" from least 375, and it
+    // turned at its beat's end at 1584 some 24 frames on, shooting the flier on its hop (f1060610): the walk to 1584 is 4 frames.
+    static s32 BackLeft(bool whole, s32 least, s32 elapsed, bool hasEnd, s32 slX, s32 endX)
+    {
+        const s32 byTime = whole && least >= 0 ? least - elapsed : -1;
+        // (a Slig of the background walks 232 px in 202 frames, measured: 5 frames for 6 px)
+        const s32 byWalk = hasEnd ? std::abs(slX - endX) * 5 / 6 : -1;
+        if (byTime < 0 || byWalk < 0)
+        {
+            return byTime < 0 ? byWalk : byTime;
+        }
+        return std::min(byTime, byWalk);
     }
     // A hop that lost a flying Slig before is begun only with more of the Sligs' time away to spare: 30 frames a loss
     static s32 HopMargin(s32 need, s32 lost)
@@ -5416,15 +5706,8 @@ private:
     s32 mStallShot = -1;
     s32 mStallsAt = 0;
     s32 mAimWaits = 0;
-    s32 mZHeld = 0;
-    // (waited in cover the longest it waits, 3000 frames: on without the Sligs of the background giving it the time)
-    bool mZForce = false;
-    // the frames waited in cover for want of a cover plan with hops cut: counted on past the frames it leaves in, so the wait
-    // is waited once and not begun again each time it ends (it sat in one cover for 15,000 frames, nec/plan_m10)
-    s32 mZNoPlanHeld = 0;
     // (given up on: the flying Slig burst first, so that Abe is himself again, as long as that takes)
     s32 mGiveUpChants = 0;
-    s32 mZBack = 0;
     // The Sligs of the background seen from the flying Slig: since when each has faced it or had its back to it,
     // and the least time it has had its back to it, start to end
     struct ZWatch final
@@ -5433,30 +5716,45 @@ private:
         s32 mFace = 0;
         bool mWhole = false;
         s32 mLeast[2] = {-1, -1};
+        // where it was as its last run each way ended: its beat's end that way
+        bool mHasEnd[2] = {false, false};
+        s32 mEndX[2] = {0, 0};
     };
     std::map<u32, ZWatch> mZWatch;
-    // The hops from crate to crate still to go, worked out from where it was and for where it goes
-    std::vector<std::pair<s32, s32>> mCoverPlan;
-    s32 mCoverPlanX = -100000;
-    s32 mCoverPlanY = -100000;
-    s32 mCoverPlanGoal = 0;
-    s32 mCoverPlanBudget = -1;
-    s32 mCoverPlanSligs = -1;
-    s32 mCoverPlanWatch = -1;
-    bool mZGoing = false;
     s32 mZRetries = 0;
     bool mRetarget = false;
-    std::vector<std::pair<s32, s32>> mZStretch;
     FlownAt mBoxSeen;
-    s32 mZGoX = 0;
-    s32 mZGoY = 0;
-    s32 mZFromX = 0;
-    s32 mZFromY = 0;
-    s32 mZGoFrames = 0;
     s32 mZClock = 0;
-    s32 mCoverX = 0;
-    s32 mCoverY = 0;
-    bool mHasCover = false;
+    // The crossing (FlierFlight::ZCross): the stop a leg in the open is flown to (from, to), 0 frames when none; the look over the edge of the
+    // next screen (where it began, the frames it has lasted); what was said
+    bool mCrossLeg = false;
+    std::vector<std::pair<s32, s32>> mCrossCorners;
+    s32 mCrossX = 0;
+    s32 mCrossY = 0;
+    s32 mCrossFromX = 0;
+    s32 mCrossFromY = 0;
+    s32 mCrossFrames = 0;
+    // where the leg was 120 frames ago, and the cells it was found pressed against (shut for the next way)
+    s32 mCrossMarkX = 0;
+    s32 mCrossMarkY = 0;
+    std::vector<NavLine> mCrossBlocks;
+    bool mCrossLooking = false;
+    s32 mCrossLookX = 0;
+    s32 mCrossLookY = 0;
+    s32 mCrossBackX = 0;
+    s32 mCrossBackY = 0;
+    s32 mCrossLookFrames = 0;
+    s32 mCrossLookCam = 0;
+    std::vector<s32> mCrossLooked;
+    s32 mCrossSaid = 0;
+    std::vector<std::pair<s32, s32>> mCrossRoute;
+    s32 mCrossRouteX = -100000;
+    s32 mCrossRouteY = -100000;
+    s32 mCrossRouteGoal = 0;
+    // The other flying Slig's round, for the leg to a lever: its poses from the frame mFoeAt
+    std::vector<FlierFlight::FoePose> mFoePoses;
+    s32 mFoeAt = -100000;
+    s32 mFoeLap = 0;
     s32 mAimShift = 0;
     // A Slig on a level the way goes through was seen to face this way (its back since is all ahead), and the
     // frames waited for one that only showed its back
@@ -5488,6 +5786,11 @@ private:
     s32 mParkTarget = 0;
     s32 mParkKillFrames = 0;
     s32 mParkFacing = 0;
+    // (and where grenades were thrown from that missed the bomb parked now, and how many were: thrown again from a place that clears)
+    std::vector<std::array<s32, 2>> mParkMissed;
+    s32 mParkTries = 0;
+    s32 mParkThrowX = 0;
+    s32 mParkThrowY = 0;
     s32 mPhase75Frames = 0;
     s32 mBomb75X = 0;
     s32 mBomb75Y = 0;
@@ -5545,6 +5848,11 @@ private:
     bool mLastFlownSet = false;
     s32 mLeverDashFrames = 0;
     s32 mLeverHold = 0;
+    // a flying Slig that sits on the lever's screen, met point-blank (FlierFlight::MeetPlace): where it sat, how long, how long held there
+    s32 mMeetSitX = -100000;
+    s32 mMeetSitY = 0;
+    s32 mMeetSitFrames = 0;
+    s32 mMeetFrames = 0;
     s32 mLeverHoldX = 0;
     s32 mLeverHoldY = 0;
     // (and at the orb, the chant held until the other flying Slig will be in the blast: AE, the Barracks)
@@ -5564,6 +5872,45 @@ private:
     bool mOrbGrenaded = false;
     bool mOrbStillSaid = false;
     s32 mFoeThrown = 0;
+    // The flying Slig taken over is a spawner's (a lever brings another): foes on its way are dealt with by the fire rules and may be spent on
+    bool mFromSpawner = false;
+    // The foe a grenade was thrown at (where it was, and when): seen gone within 90 frames it is counted killed, Bot::NoteFoeKilled
+    u32 mFoeWatchEntity = 0;
+    s32 mFoeWatchX = 0;
+    s32 mFoeWatchY = 0;
+    s32 mFoeWatchAt = -1000;
+    // A foe on its round: the place held at and the way thrown from it (found once, for the foe's track), when the errand first dealt
+    // with it, and what has been said; no look for it before mRoundNoneUntil
+    // What could kill the flying Slig in its last frames (logged when it is gone)
+    s32 mSeenShootAt = -1000;
+    s32 mSeenShootSince = -1000;
+    s32 mSeenFoeSince = -1000;
+    s32 mSeenShootX = 0;
+    s32 mSeenShootY = 0;
+    bool mSeenShootZ = false;
+    s32 mSeenFoeAt = -1000;
+    s32 mSeenFoeX = 0;
+    s32 mSeenFoeY = 0;
+    s32 mSeenFoeBrain = 0;
+    s32 mSeenFlownAt = -1000;
+    s32 mSeenFlownX = 0;
+    s32 mSeenFlownY = 0;
+    bool mRoundHold = false;
+    bool mRoundNoHold = false;
+    bool mRoundLogged = false;
+    s32 mRoundGoUntil = -1;
+    u32 mRoundFoe = 0;
+    bool mRoundFlyValid = false;
+    s32 mRoundFlyX = 0;
+    s32 mRoundFlyY = 0;
+    s32 mRoundFlyDestX = 0;
+    s32 mRoundFlyDestY = 0;
+    s32 mRoundX = 0;
+    s32 mRoundY = 0;
+    bool mRoundLeft = true;
+    s32 mRoundSince = -1;
+    s32 mRoundNoneUntil = 0;
+    s32 mRoundSaid = 0;
     // (AE, saving them: another flying Slig that hangs still is thrown at: the frames it has stayed within 12 of where it was
     // first seen, that place, the place found to throw from, and the grenades thrown at it so)
     s32 mFoeHung = 0;
@@ -7137,6 +7484,8 @@ private:
 class SecretMudsTask final : public Task
 {
 public:
+    // the fetch's wait: true while he is to stay (a Mudokon still up on its floor, or the frames of its landing)
+    static bool FetchWaits(bool up, s32 waited, s32& landed);
     enum class Mode
     {
         // From a floor over them on their screen: all o' ya, follow me, and they walk off their floor after him
@@ -7146,7 +7495,23 @@ public:
         eLeadToWait,
         // The Fleeches about the way out: to mStand, away from it, and waited at (they crawl to under where he is)
         eDrawOff,
+        // Followers, on his screen, with a leg ahead that they must not follow: all o' ya is not said, nor follow me: "wait", where
+        // they stand and hear it
+        eWaitWhereTheyStand,
+        // Mudokons waiting on a floor over his, the way to the portal clear: called, and on to mStand along his floor (where they come down
+        // after him)
+        eFetch,
     };
+    // What is said to Mudokons by the state they are in: followers get no hello and no follow me; a leg ahead they must
+    // not follow (a drill at work on their way) is a "wait" to those that follow, where they stand and hear it (on his screen:
+    // Mudokon::Brain_4 hears him only there); the ones waiting are called with hello and follow me, when they are wanted.
+    enum class Words
+    {
+        eNothing,
+        eWait,
+        eHelloThenFollowMe,
+    };
+    static Words WordsFor(bool followers, bool onHisScreen, bool legTheyMustNotFollow, bool wanted);
     SecretMudsTask(Mode mode, std::vector<u32> muds, s32 stand, s32 waitX, s32 waitY)
         : mMode(mode)
         , mMuds(std::move(muds))
@@ -7158,7 +7523,7 @@ public:
     ~SecretMudsTask() override;
     std::string Name() const override
     {
-        return mMode == Mode::eCallDown ? "Secret: call its Mudokons down" : mMode == Mode::eLeadToWait ? "Secret: lead its Mudokons to wait" : "Secret: draw the Fleeches off the way out";
+        return mMode == Mode::eCallDown ? "Secret: call its Mudokons down" : mMode == Mode::eLeadToWait ? "Secret: lead its Mudokons to wait" : mMode == Mode::eWaitWhereTheyStand ? "Secret: tell its Mudokons to wait where they stand" : mMode == Mode::eFetch ? "Secret: fetch its Mudokons down" : "Secret: draw the Fleeches off the way out";
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
@@ -7173,6 +7538,7 @@ private:
     std::unique_ptr<GoToTask> mGo;
     s32 mPhase = 0;
     s32 mSay = 0;
+    s32 mLanded = 0;
     s32 mSaidAt = -1000;
     s32 mFrames = 0;
 };
@@ -7333,10 +7699,10 @@ private:
     // best: as it would be with the Scrabs at the ends of their beats that suit best
     // face: the way he has to face to use the thing (-1 left, 1 right, 0 any)
     // drop: the cell he falls to when the thing is used (-1: he stays where he uses it)
-    static Stint Plan(const Bot& bot, s32 cur, s32 target, bool use, s32 face, s32 drop, const std::vector<char>& hot, bool best);
+    static Stint Plan(const Bot& bot, s32 cur, s32 target, bool use, s32 face, s32 drop, const std::vector<char>& hot, bool best, const NavGraph::EdgeCost* all = nullptr);
     // One way, with some edges left out. Plan tries again without the stint of a way whose first stint can't be done
     // in time even at the best moment: the way with the least of the Scrab's floor may lead through its beat.
-    static Stint PlanOnce(const Bot& bot, s32 cur, s32 target, bool use, s32 face, s32 drop, const std::vector<char>& hot, bool best, const std::set<s32>& banned);
+    static Stint PlanOnce(const Bot& bot, s32 cur, s32 target, bool use, s32 face, s32 drop, const std::vector<char>& hot, bool best, const std::set<s32>& banned, const NavGraph::EdgeCost* allCost = nullptr);
     // The same for a cell or for an entity, which may have two sides to use it from: the one that leaves most time
     static Stint PlanFor(const Bot& bot, s32 cur, s32 goal, const Entity* entity, const std::vector<char>& hot, bool best);
     static std::vector<Domain::LooseScrab> Scrabs(const World& world, bool waitingOnly = false);

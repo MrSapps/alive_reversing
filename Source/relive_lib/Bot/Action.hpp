@@ -266,6 +266,7 @@ enum class FailWhy : u8
     eMapFlierLost, // exactly "the map's flying Slig was lost"
     eSackEmpty,    // exactly "nothing came out of the sack"
     eNoEffect,     // a press the game did not act on (EffectCheck: a word not said, a chant not begun, a lever's switch as it was)
+    eHangNoMoment, // hung under a Slig for a moment that did not come in the wait given it, or that can never come (GoToTask::HangMoveFor)
 };
 
 // What a failure's text says anywhere in it (TaskStep::mFlags): kept when another failure's text is built round it
@@ -279,6 +280,7 @@ static const u32 kLiftAway = 1u << 5;             // a no route with a lift away
 static const u32 kNoMoment = 1u << 6;             // no moment the Scrab leaves for a while
 static const u32 kExitLedNowhere = 1u << 7;       // the exit didn't lead out of the path
 static const u32 kNoZWindow = 1u << 9;           // AO: no window came in the longest wait for the Sligs in the background (ZCrossing)
+static const u32 kNoWindow = 1u << 10;            // AE: no window of the open piece came in kNoWindowSteps: the Sligs' doing, not a failure of the action
 static const u32 kOtherMudNearer = 1u << 8;       // AO: another Mudokon is nearer to him wherever he can talk from (until it is gone)
 }
 

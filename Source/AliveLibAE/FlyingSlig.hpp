@@ -180,6 +180,10 @@ public:
     void ToPlayerControlled();
     void SetBrain(TFlyingSligBrainFn fn);
     bool BrainIs(TFlyingSligBrainFn fn);
+    // What the bot sees of it (Bot/World.hpp FlierBrain, as its u8), and which way along its track it goes, and when its timer ends
+    u8 BrainKind();
+    bool GoesForward() const { return mUnknown2; }
+    s32 TimerFrame() const { return field_14C_timer; }
 
     void Brain_0_Inactive();
     void Brain_1_Death();

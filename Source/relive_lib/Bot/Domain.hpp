@@ -446,6 +446,13 @@ struct Domain final
     // each with its places to throw from over the floor it is on. Their ids are kSlogTarget on.
     static std::vector<FlierTarget> SlogTargets(const NavInput& in, const World& world, s32 x, s32 y);
     static constexpr u32 kSlogTarget = 0xFFFF0000u;
+    // What an errand of a flying Slig costs: 700, and a little more for each stretch it has to fly from where it is made to the lever, so
+    // that of two the nearer is first and it does not fly back for it (Zulag 11: #2005 by the spawner, after #9005 and a lost flier)
+    static s32 FlierErrandCost(s32 fromX, s32 fromY, s32 leverX, s32 leverY)
+    {
+        const s32 away = std::abs(leverX - fromX) + std::abs(leverY - fromY);
+        return 700 + std::min<s32>(250, away / 10);
+    }
     static FlierFlight::Shot FlierLeverPull(const NavInput& in, const World& world, const Entity& lever, bool fromRight);
     static constexpr s32 kNearPullLeft = 22;
     static constexpr s32 kNearPullRight = 20;
@@ -509,8 +516,19 @@ struct Domain final
         // there. The switch that lets it out while that is still off (the throw wants it on first), 0 otherwise.
         s32 mLetOut = 0;
         bool mStays = false;
+        // AE: one awake that walks a beat on a floor with a shadow, the boom machine on that floor inside its beat: thrown at from the
+        // shadow of its own floor with a throw whose blast covers all of the beat (CoversBeat); its beat. The way out of its beat
+        // is shut while it lives (GameView::MarkGrenadeTargets), as the grenade is got inside it.
+        bool mFromShadow = false;
+        s32 mBeatMin = 0;
+        s32 mBeatMax = 0;
         std::vector<GrenadeShot> mShots;
     };
+    // A grenade going off at landX gets a Slig anywhere on a beat of beatMin..beatMax (its blast reaches 60 and the Slig's box 25
+    // either side), from fromX far enough off not to reach him either (his box 13, 4 to spare: the game's landing was 143 where the flight
+    // model has 139); slack: the beat as seen is a
+    // little wider than as walked
+    static bool CoversBeat(s32 landX, s32 beatMin, s32 beatMax, s32 fromX, bool half, s32 slack = 0);
     // AO, saving them: the spawner at i (not one that comes out chasing) is not out yet and the zone of an invisible switch sets
     // its switch: a character walked into the zone lets its Slig out
     static bool ZoneLetsOut(const NavInput& in, const World& world, std::size_t i);
@@ -1481,6 +1499,11 @@ struct Domain final
     // of its steps, or all of them)
     static std::vector<Goap::Fact> GuessedWay(const Goap::State& start, const Goap::Plan& guessed, const std::vector<Goap::Action>& guessActions, const std::vector<Goap::Action>& actions);
     // (reach: the actions the others are got to by, for saves planned only by a guess (Bot's guessed plans); null: actions)
+    // The actions with those of a grenade errand to another path (eGrenadeFetch) made unusable: for what a plan may not count on
+    static std::vector<Goap::Action> WithoutGrenadeFetches(const std::vector<Goap::Action>& actions, const std::vector<DomainStep>& steps);
+    // StrandsSaves with the others reached by the actions without the grenade errands (what Bot asks for the save goals)
+    static bool StrandsSavesWithoutErrands(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<DomainStep>& steps,
+                                           const std::vector<std::vector<Goap::Fact>>& others);
     static bool StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others,
                              const std::vector<Goap::Action>* reach = nullptr);
     // Whether a plan leaves one of the other goals (others) with no way by the planner's estimate after it, not reached by it, where

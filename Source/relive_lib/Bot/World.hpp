@@ -359,6 +359,9 @@ struct SligAt final
     // The ends of its beat, from the bounds set for it (both 0 when not known)
     s32 mBeatMin = 0;
     s32 mBeatMax = 0;
+    // The ends of the beat as it was seen walked (Bot::BeatOf), where the map gives none (0 when not known)
+    s32 mLearnedMin = 0;
+    s32 mLearnedMax = 0;
     // The frames at least that it stands at an end of its beat before it turns (AO's; 0 when not known)
     s32 mBeatPause = 0;
     // AE: the same for the left end of its beat and for the right one
@@ -430,6 +433,21 @@ struct SligAt final
 
 // A flying Slig that is about. It goes along its track from end to end, and goes for Abe (grenades) when it is on
 // his screen, faces him and he isn't in an invisible zone.
+// What a flying Slig is at (its brain, by the game's own brain functions)
+enum class FlierBrain : u8
+{
+    // On its round along its track (Brain_2)
+    eRound,
+    // Waiting out its patrol pause at an end of its track
+    ePausing,
+    // Seen him: braking and waiting out its delay before it chases (alerted, spotted)
+    eSawHim,
+    // After him, throwing grenades
+    eChasing,
+    // Anything else (dying, possessed, panicking, ...)
+    eOther,
+};
+
 struct FlierAt final
 {
     s32 mX = 0;
@@ -441,6 +459,13 @@ struct FlierAt final
     bool mFacingLeft = false;
     // The map's flying Slig (EntityKind::eFlier) it is, by its TLV: 0 for a spawner's
     u32 mEntity = 0;
+    FlierBrain mBrain = FlierBrain::eOther;
+    // It goes along its track the way the lines are drawn (from each line's first point to its last) and not back
+    bool mForward = true;
+    // Its top speed along its track, whole pixels a frame (the TLV's max_velocity): it goes at that along a line on its round
+    s32 mTopSpeed = 6;
+    // Frames left of its brain's timer (the wait before it chases, its patrol pause), 0 if none
+    s32 mTimerLeft = 0;
 };
 
 // The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
@@ -492,6 +517,20 @@ struct SligBeat final
     bool mHalf = false;
     s32 mMinX = 0;
     s32 mMaxX = 0;
+
+    // A Slig bound of the path (a left one when !mRight), by its id and box
+    struct Bound final
+    {
+        bool mRight = false;
+        s32 mId = 0;
+        s32 mX1 = 0;
+        s32 mY1 = 0;
+        s32 mX2 = 0;
+        s32 mY2 = 0;
+    };
+    // The ends of the beat the bounds of this id give a Slig at sligX, sligY (both 0 when there are none). `nearest`: the pair on its floor
+    // around it (AO); else the last of each side found, and when that pair is none or not around the Slig, the nearest pair, as AO has it.
+    static void Choose(const std::vector<Bound>& bounds, s32 boundId, s32 sligX, s32 sligY, bool nearest, s32& beatMin, s32& beatMax, s32* turnMax);
 };
 
 // A UXB that is about
@@ -900,6 +939,13 @@ struct World final
         }
         return false;
     }
+    // AE: whether a Mudokon follows him: the game's follow flag stays set when a blind worker has gone back to its chiselling (brain 1) at a
+    // Slig's word, and that one is not following; it must be told again. The Mines' path 5: #10005 at 2923 in brain 1 with the flag set, "already
+    // following" for 9 rounds of leading it that said only "wait".
+    static bool FollowsAbe(bool followFlag, s32 brainState)
+    {
+        return followFlag && brainState != 1;
+    }
     static s32 HazardSwitch(u32 id)
     {
         return 1000 + static_cast<s32>(id);
@@ -978,6 +1024,15 @@ struct World final
     std::vector<BeamAt> mBeams;
     // The path's motion detectors that move, from the map
     std::vector<BeamArea> mBeamAreas;
+    // The boxes of the path's Slig bounds (a flying Slig's patrol pauses at the end of a line one is near)
+    struct Box final
+    {
+        s32 mX1 = 0;
+        s32 mY1 = 0;
+        s32 mX2 = 0;
+        s32 mY2 = 0;
+    };
+    std::vector<Box> mSligBounds;
     // Half a beam's width (as seen, 14 to 20 wide)
     static constexpr s32 kBeamHalfWidth = 10;
     // Whether Abe can make a move without a motion detector's beam coming over him before it is done: he is at
@@ -1028,6 +1083,162 @@ struct World final
                     pause = b.mEndPause;
                 }
             }
+        }
+        return true;
+    }
+    // Whether Abe, along a piece of way that is timed as a whole, is clear of every moving beam in every frame from the first of `at` to the
+    // last: `at` are (frame from now, x) in ascending frame order, his x between them going on in a straight line, y the floor he is on.
+    // (The beam runs on from now whatever he does. Written out as BeamClear is, for a path that is not one straight move.)
+    bool BeamClearAlong(s32 y, bool half, const std::vector<std::pair<s32, s32>>& at) const
+    {
+        if (at.empty())
+        {
+            return true;
+        }
+        const s32 t0 = at.front().first;
+        const s32 t1 = at.back().first;
+        for (const BeamAt& b : mBeams)
+        {
+            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
+            {
+                continue;
+            }
+            const s32 pad = half ? 5 : 10;
+            s32 at256 = b.mX1 * 256;
+            s32 vel = b.mVel256;
+            const s32 width = b.mX2 - b.mX1;
+            s32 pause = b.mPause;
+            std::size_t seg = 1;
+            for (s32 t = 0; t <= t1; t++)
+            {
+                if (t >= t0)
+                {
+                    while (seg + 1 < at.size() && at[seg].first < t)
+                    {
+                        seg++;
+                    }
+                    const std::pair<s32, s32>& a = at[seg - 1 < at.size() ? seg - 1 : 0];
+                    const std::pair<s32, s32>& c = at[seg < at.size() ? seg : at.size() - 1];
+                    const s32 span = c.first - a.first;
+                    const s32 ax = span > 0 ? a.second + (c.second - a.second) * std::min(std::max(t - a.first, 0), span) / span : c.second;
+                    const s32 bx = at256 / 256;
+                    const s32 drift = b.mDrift256 * t / 256;
+                    if (bx - drift <= ax + pad && bx + width + drift >= ax - pad)
+                    {
+                        return false;
+                    }
+                }
+                if (pause > 0)
+                {
+                    pause--;
+                    continue;
+                }
+                at256 += vel;
+                const s32 mid = at256 / 256 + width / 2;
+                if ((vel > 0 && mid >= b.mMaxX) || (vel < 0 && mid <= b.mMinX))
+                {
+                    vel = -vel;
+                    pause = b.mEndPause;
+                }
+            }
+        }
+        return true;
+    }
+    // One unit of a piece that cannot be broken off once begun: its frames, and (frame within it, x) in ascending order where he must be clear
+    // of every moving beam (his x between them going on in a straight line)
+    struct BeamUnit final
+    {
+        s32 mDur = 0;
+        std::vector<std::pair<s32, s32>> mAt;
+    };
+    // The units of a piece in order, each begun when the beam's clock lets it (the beam runs on from now whatever he does): the frames stood before
+    // each (mStands), one that no stand of at most cap frames lets go is -1 and ends it. Returns false when there is one. Cheaper than
+    // BeamClearAlong over every start: the beams' places are worked out once.
+    bool BeamStands(s32 y, bool half, const std::vector<BeamUnit>& units, s32 cap, std::vector<s32>& stands) const
+    {
+        stands.assign(units.size(), 0);
+        s32 total = 0;
+        for (const BeamUnit& u : units)
+        {
+            total += u.mDur + cap;
+        }
+        struct Track
+        {
+            std::vector<s32> mX;
+            s32 mWidth = 0;
+            s32 mDrift256 = 0;
+        };
+        std::vector<Track> tracks;
+        for (const BeamAt& b : mBeams)
+        {
+            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
+            {
+                continue;
+            }
+            Track tr;
+            tr.mWidth = b.mX2 - b.mX1;
+            tr.mDrift256 = b.mDrift256;
+            s32 at256 = b.mX1 * 256;
+            s32 vel = b.mVel256;
+            s32 pause = b.mPause;
+            for (s32 t = 0; t <= total; t++)
+            {
+                tr.mX.push_back(at256 / 256);
+                if (pause > 0)
+                {
+                    pause--;
+                    continue;
+                }
+                at256 += vel;
+                const s32 mid = at256 / 256 + tr.mWidth / 2;
+                if ((vel > 0 && mid >= b.mMaxX) || (vel < 0 && mid <= b.mMinX))
+                {
+                    vel = -vel;
+                    pause = b.mEndPause;
+                }
+            }
+            tracks.push_back(std::move(tr));
+        }
+        const s32 pad = half ? 5 : 10;
+        auto clear = [&](const BeamUnit& u, s32 shift)
+        {
+            for (std::size_t i = 0; i + 1 < u.mAt.size() || (i == 0 && !u.mAt.empty()); i++)
+            {
+                const std::pair<s32, s32>& a = u.mAt[i];
+                const std::pair<s32, s32>& c = u.mAt[std::min(i + 1, u.mAt.size() - 1)];
+                const s32 span = c.first - a.first;
+                for (s32 f = a.first; f <= c.first; f++)
+                {
+                    const s32 ax = span > 0 ? a.second + (c.second - a.second) * (f - a.first) / span : c.second;
+                    const s32 t = f + shift;
+                    for (const Track& tr : tracks)
+                    {
+                        const s32 bx = tr.mX[static_cast<std::size_t>(t)];
+                        const s32 drift = tr.mDrift256 * t / 256;
+                        if (bx - drift <= ax + pad && bx + tr.mWidth + drift >= ax - pad)
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        };
+        s32 now = 0;
+        for (std::size_t i = 0; i < units.size(); i++)
+        {
+            s32 w = 0;
+            while (w <= cap && !clear(units[i], now + w))
+            {
+                w++;
+            }
+            if (w > cap)
+            {
+                stands[i] = -1;
+                return false;
+            }
+            stands[i] = w;
+            now += w + units[i].mDur;
         }
         return true;
     }
@@ -1143,6 +1354,62 @@ struct World final
                 }
             }
             quiet = left < quiet ? left : quiet;
+        }
+        return quiet;
+    }
+    // AE: the frames before any awake Slig of that floor (one that is on it, within 45 of y) has its own point on the screen shown, which
+    // is when it sees and hears (Slig.cpp 3455..3769): 0 when one is there now. By its real speed (counted at 3 px a frame, a little
+    // fast), its stand timer where it stands out a pause, 8 frames for a turn, and the ends of its beat. A Slig whose beat is not known
+    // and that walks away from the screen counts as 0. A word is an act with a length (hello 20, follow me 67, then the Mudokon's first
+    // step at 85): it is said only when this is at least that long. The Mines' path 5.
+    static s32 QuietForWord(const std::vector<SligAt>& sligs, const std::vector<SligBeat>& beats, s32 y, bool half, s32 screenX1, s32 screenX2)
+    {
+        s32 quiet = 100000;
+        for (const SligAt& slig : sligs)
+        {
+            const s32 dy = slig.mY - y;
+            if (slig.mAsleep || slig.mPossessed || slig.mHalf != half || dy > 45 || dy < -45)
+            {
+                continue;
+            }
+            if (slig.mX >= screenX1 && slig.mX < screenX2)
+            {
+                return 0;
+            }
+            // (on the east side of the screen it comes in walking west)
+            const bool east = slig.mX >= screenX2;
+            const s32 edge = east ? screenX2 : screenX1;
+            const bool toward = slig.mFacingLeft == east;
+            s32 t = 0;
+            if (toward)
+            {
+                t = std::abs(slig.mX - edge) / 3;
+            }
+            else
+            {
+                s32 lo = slig.mBeatMin;
+                s32 hi = slig.mBeatMax;
+                if (hi <= lo)
+                {
+                    for (const SligBeat& beat : beats)
+                    {
+                        const s32 by = beat.mY - slig.mY;
+                        if (beat.mHalf == slig.mHalf && by <= 45 && by >= -45 && slig.mX >= beat.mMinX - 30 && slig.mX <= beat.mMaxX + 30 && beat.mMaxX - beat.mMinX >= 150)
+                        {
+                            lo = beat.mMinX;
+                            hi = beat.mMaxX;
+                        }
+                    }
+                }
+                if (hi <= lo)
+                {
+                    return 0;
+                }
+                const s32 end = east ? hi : lo;
+                const s32 pause = slig.mPauseLeftNow > 0 ? slig.mPauseLeftNow : (east ? slig.mPauseRight : slig.mPauseLeft);
+                t = std::abs(end - slig.mX) / 3 + pause + kSligTurnFaces + std::abs(end - edge) / 3;
+            }
+            quiet = std::min(quiet, t);
         }
         return quiet;
     }

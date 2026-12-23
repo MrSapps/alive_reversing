@@ -1454,19 +1454,52 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 }
 
 
+void SligBeat::Choose(const std::vector<Bound>& bounds, s32 boundId, s32 sligX, s32 sligY, bool nearest, s32& beatMin, s32& beatMax, s32* turnMax)
+{
+    const Bound* pLeft = nullptr;
+    const Bound* pRight = nullptr;
+    const auto onFloor = [sligY, nearest](const Bound& t)
+    {
+        return !nearest || std::abs(t.mY2 - sligY) <= 40;
+    };
+    for (const Bound& b : bounds)
+    {
+        if (b.mId != boundId || !onFloor(b))
+        {
+            continue;
+        }
+        if (!b.mRight && (!nearest || (b.mX1 <= sligX && (!pLeft || b.mX1 > pLeft->mX1))))
+        {
+            pLeft = &b;
+        }
+        if (b.mRight && (!nearest || (b.mX2 >= sligX && (!pRight || b.mX2 < pRight->mX2))))
+        {
+            pRight = &b;
+        }
+    }
+    if (pLeft && pRight && pLeft->mX1 < pRight->mX2)
+    {
+        beatMin = pLeft->mX1;
+        beatMax = pRight->mX2;
+        if (turnMax)
+        {
+            *turnMax = pRight->mX1;
+        }
+    }
+    else if (!nearest)
+    {
+        // (AE: the last pair found was none, or not around the Slig: the pair of its floor around it, as AO has it. The Barracks'
+        // path 1, Slig#13005 walking 87..187 on the floor of 1240, was given no beat.)
+        Choose(bounds, boundId, sligX, sligY, true, beatMin, beatMax, turnMax);
+    }
+}
+
 // The ends of the beat the path's bounds with this id give a Slig (both 0 when there are none)
 // (the pair around the Slig on its floor: a bound id can be used again on another screen, AO's Rupture Farms path 16 has
 // 9 at 3426..3695 and at 6377..6621, and the last one found was taken for the Slig at 3600 over the trap door at 3539)
-static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& beatMin, s32& beatMax, s32* turnMax = nullptr)
+static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& beatMin, s32& beatMax, s32* turnMax = nullptr, bool forceNearest = false)
 {
-    const relive::Path_TLV* pLeft = nullptr;
-    const relive::Path_TLV* pRight = nullptr;
-    // (AO only: AE's runs are measured with the last one found, and the Brewery's path 10 got stuck with this)
-    const bool nearest = GetGameType() != GameType::eAe;
-    const auto onFloor = [sligY, nearest](const relive::Path_TLV* t)
-    {
-        return !nearest || std::abs(t->mBottomRightY - sligY) <= 40;
-    };
+    std::vector<Bot::SligBeat::Bound> bounds;
     for (auto& cam : path.GetCameras())
     {
         if (!cam)
@@ -1476,27 +1509,14 @@ static void SligBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 sligY, s32& b
         for (auto& upTlv : cam->mTlvs.mTlvs)
         {
             const relive::Path_TLV* pOther = upTlv.get();
-            if (pOther->mTlvType == ReliveTypes::eSligBoundLeft && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && onFloor(pOther) &&
-                (!nearest || (pOther->mTopLeftX <= sligX && (!pLeft || pOther->mTopLeftX > pLeft->mTopLeftX))))
+            if (pOther->mTlvType == ReliveTypes::eSligBoundLeft || pOther->mTlvType == ReliveTypes::eSligBoundRight)
             {
-                pLeft = pOther;
-            }
-            if (pOther->mTlvType == ReliveTypes::eSligBoundRight && static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId == boundId && onFloor(pOther) &&
-                (!nearest || (pOther->mBottomRightX >= sligX && (!pRight || pOther->mBottomRightX < pRight->mBottomRightX))))
-            {
-                pRight = pOther;
+                bounds.push_back({pOther->mTlvType == ReliveTypes::eSligBoundRight, static_cast<const relive::Path_SligBound*>(pOther)->mSligBoundId, pOther->mTopLeftX, pOther->mTopLeftY, pOther->mBottomRightX, pOther->mBottomRightY});
             }
         }
     }
-    if (pLeft && pRight && pLeft->mTopLeftX < pRight->mBottomRightX)
-    {
-        beatMin = pLeft->mTopLeftX;
-        beatMax = pRight->mBottomRightX;
-        if (turnMax)
-        {
-            *turnMax = pRight->mTopLeftX;
-        }
-    }
+    // (AO only: AE's runs are measured with the last one found, and the Brewery's path 10 got stuck with this)
+    SligBeat::Choose(bounds, boundId, sligX, sligY, GetGameType() != GameType::eAe || forceNearest, beatMin, beatMax, turnMax);
 }
 
 // AO: the ends of the beat of a spawner's Slig that walks: it is made at the top of the spawner's TLV (tlvY) and drops onto the
@@ -1644,6 +1664,21 @@ static void BuildEntities(BinaryPath& path, World& world)
     world.mGlukkonHelp.clear();
     world.mGlukkonSpawn.clear();
     world.mBeamAreas.clear();
+    world.mSligBounds.clear();
+    for (auto& cam : path.GetCameras())
+    {
+        if (!cam)
+        {
+            continue;
+        }
+        for (auto& upTlv : cam->mTlvs.mTlvs)
+        {
+            if (upTlv->mTlvType == ReliveTypes::eSligBoundLeft || upTlv->mTlvType == ReliveTypes::eSligBoundRight)
+            {
+                world.mSligBounds.push_back({upTlv->mTopLeftX, upTlv->mTopLeftY, upTlv->mBottomRightX, upTlv->mBottomRightY});
+            }
+        }
+    }
     for (auto& cam : path.GetCameras())
     {
         if (!cam)
@@ -3668,6 +3703,23 @@ static void MarkGrenadeTargets(NavInput& in, const World& world)
         }
         // (nor, AO, one awake over a floor with a shadow: gone by in the shadow as before, Domain::GrenadeTarget::mShadowed. Shut,
         // the Rupture Farms return's path 14 had no way past the Slig of 3008, which no throw of his reaches.)
+        // (AE: one thrown at from the shadow of its own floor, Domain::GrenadeTarget::mFromShadow: its beat is entered as ever, for the
+        // grenade, and not left alive: the throw is made from inside it. mA 5: shut on the way out of it only, NavGraph.)
+        if (target.mFromShadow)
+        {
+            NavFeature f;
+            f.mKind = FeatureKind::eDanger;
+            f.mX1 = target.mBeatMin - 40;
+            f.mX2 = target.mBeatMax + 25;
+            f.mY1 = target.mFloorY - Domain::kGrenadeFloorY;
+            f.mY2 = target.mFloorY + Domain::kGrenadeFloorY;
+            f.mHalf = slig && slig->mHalf;
+            f.mA = 5;
+            f.mId = target.mSlig;
+            f.mSwitch = World::HazardSwitch(target.mSlig);
+            in.mFeatures.push_back(f);
+            continue;
+        }
         if (target.mShadowed)
         {
             continue;
@@ -4695,6 +4747,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
             flier.mVelY = pObj->mVelY.fpValue / 256;
             flier.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
             flier.mFacingLeft = pObj->GetAnimation().GetFlipX();
+            {
+                auto* pFly = const_cast<FlyingSlig*>(static_cast<const FlyingSlig*>(pObj));
+                flier.mBrain = static_cast<FlierBrain>(pFly->BrainKind());
+                flier.mForward = pFly->GoesForward();
+                flier.mTopSpeed = std::max<s32>(1, FP_GetExponent(pFly->field_2A8_max_x_speed));
+                flier.mTimerLeft = std::max(0, pFly->TimerFrame() - static_cast<s32>(sGnFrame));
+            }
             for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
             {
                 if (world.mEntities[k].mKind == EntityKind::eFlier && world.mTlvs[k] && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
@@ -5440,7 +5499,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
         if (isAe)
         {
             match->mLiveMoving = pObj->mVelX != FP_FromInteger(0);
-            match->mFollowing = static_cast<::Mudokon*>(pObj)->IsFollowingAbe();
+            match->mFollowing = World::FollowsAbe(static_cast<::Mudokon*>(pObj)->IsFollowingAbe(), static_cast<::Mudokon*>(pObj)->BrainState());
             match->mState = static_cast<::Mudokon*>(pObj)->BrainState() * 100 + static_cast<::Mudokon*>(pObj)->BrainSubState();
             switch (static_cast<::Mudokon*>(pObj)->Emotion())
             {

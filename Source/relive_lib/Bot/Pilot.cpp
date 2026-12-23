@@ -117,6 +117,7 @@ void Pilot::Start(const Prim& prim, const AbeState& abe)
     mLandings = 0;
     mStuck = 0;
     mBusy = 0;
+    mCrouchUp = 0;
     mStartX = abe.mX;
     mLastX = abe.mX;
     mStartMotion = abe.mMotion;
@@ -658,6 +659,12 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
         mLastX = abe.mX;
     }
 
+    // (frames up held in a row while he stays crouched: Move::eCrouch below)
+    if (abe.mMove != Move::eCrouch)
+    {
+        mCrouchUp = 0;
+    }
+
     switch (abe.mMove)
     {
         case Move::eIdle:
@@ -725,7 +732,17 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             // Stand up first; under a low ceiling, where he can't, rolled towards where he goes instead (crouched, the way
             // held rolls him). The Rupture Farms return's path 12: a walk to 2313 carried over the screen's edge on into the
             // crawl of 2328..2352 at 2338, where he bumped and crouched, and up was held there for 3000 frames.
-            bits = mStuck > 20 && dist2 * 2 > grid2 ? dirBit : static_cast<u32>(Btn::eUp);
+            // (can't: up held that long and still crouched, mCrouchUp. Not stuck in x alone: AE, a walk at a low ceiling's edge
+            // crouches him and up stands him again, over and over, and a roll then took him on under the ceiling to a cell he
+            // can't stand in, in a Slig's sight. The Brewery's Zulag 1, a sneak from 787 to 887 by the crawl to 1012: crouched
+            // at 862, rolled to 887, and shot there with up held.)
+            if (mCrouchUp > 20 && dist2 * 2 > grid2)
+            {
+                bits = dirBit;
+                return PilotStatus::eRunning;
+            }
+            mCrouchUp++;
+            bits = Btn::eUp;
             return PilotStatus::eRunning;
 
         case Move::eTurn:
@@ -858,7 +875,7 @@ PilotStatus Pilot::StepWalkOff(const AbeState& abe, u32& bits)
             mStuck = 0;
             mLastX = abe.mX;
         }
-        if (std::abs(abe.mX - mStartX) > 60 || mFrames > 200)
+        if (std::abs(abe.mX - mStartX) > (mPrim.mWalkMax > 0 ? mPrim.mWalkMax : 60) || mFrames > 200)
         {
             return Fail("no edge to walk off");
         }

@@ -677,7 +677,45 @@ s32 Planner::Short(const State& start, const std::vector<Fact>& goal, const std:
     return Estimate(goal, actions, Relevant(goal, actions), true).Of(start);
 }
 
+// Of two steps with an order key next to each other that can be done either way round, the lower key first
+static void OrderByKey(const State& start, Plan& plan, const std::vector<Action>& actions)
+{
+    if (!plan.mFound || plan.mSteps.size() < 2)
+    {
+        return;
+    }
+    for (bool swapped = true; swapped;)
+    {
+        swapped = false;
+        State state = start;
+        for (std::size_t i = 0; i + 1 < plan.mSteps.size(); i++)
+        {
+            const Action& a = actions[static_cast<std::size_t>(plan.mSteps[i])];
+            const Action& b = actions[static_cast<std::size_t>(plan.mSteps[i + 1])];
+            if (a.mOrderKey > 0 && b.mOrderKey > 0 && b.mOrderKey < a.mOrderKey && Planner::Can(state, b))
+            {
+                State after = state;
+                Planner::Do(after, b);
+                if (Planner::Can(after, a))
+                {
+                    std::swap(plan.mSteps[i], plan.mSteps[i + 1]);
+                    swapped = true;
+                    break;
+                }
+            }
+            Planner::Do(state, actions[static_cast<std::size_t>(plan.mSteps[i])]);
+        }
+    }
+}
+
 Plan Planner::Find(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded)
+{
+    Plan plan = FindUnordered(start, goal, actions, maxExpanded);
+    OrderByKey(start, plan, actions);
+    return plan;
+}
+
+Plan Planner::FindUnordered(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded)
 {
     Plan plan;
     if (start.HasAll(goal))

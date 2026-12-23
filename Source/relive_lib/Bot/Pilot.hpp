@@ -72,6 +72,8 @@ struct Prim final
     // gone): not in the air until he moves. Mines path 2, at 3524,1680 after the Slig set off the mine below: the walk
     // off was taken to have begun, and ended, before a press.
     bool mIdleOffLine = false;
+    // A walk off (eWalkOff): the farthest it may walk looking for the edge (0: 60)
+    s32 mWalkMax = 0;
 
     static Prim Wait(s32 frames, u32 bits = 0);
     static Prim MoveTo(s32 x, Gait gait = Gait::eWalk);
@@ -127,6 +129,11 @@ public:
     {
         return mPrim;
     }
+    // The prim has had its first frame: a button act that has begun is let play out, never split by a hold and resumed later
+    bool Begun() const
+    {
+        return mFrames > 0 || mPhase > 0;
+    }
 
     Kinematics mKin;
 
@@ -164,6 +171,8 @@ private:
     s32 mStuck = 0;
     // (AO: frames he was busy and didn't move, which aren't counted stuck at first: a door played out)
     s32 mBusy = 0;
+    // (frames up held in a row with him still crouched: he can't stand there, a low ceiling)
+    s32 mCrouchUp = 0;
     std::string mWhy;
     bool mNoReaction = false;
 };

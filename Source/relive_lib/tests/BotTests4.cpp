@@ -4093,6 +4093,512 @@ TEST(BotGoTo, HopDown_FailsOnlyWithNoSuchMomentInAFurther600)
     EXPECT_FALSE(GoToTask::HopWaitFails(true, false, 1200));
 }
 
+// ---- the open piece of a way down onto a Slig's floor (OpenPiece, research/ae_mines5_plan.md) ----
+
+// The Mines' path 5: a ledge at 2312,620 over the floor of 720 where the mine car stands at 2287, two Sligs on 2550..2775 (stops two cells
+// short), his screen 2250..2625
+static const OpenPiece::Screen kMinesScreen = {2250, 2625};
+
+static OpenPiece::Slig PieceSlig(s32 x, bool left, s32 motion, s32 pause, s32 now = -1)
+{
+    OpenPiece::Slig z;
+    z.mX = x;
+    z.mFacingLeft = left;
+    z.mLeftEnd = 2550;
+    z.mRightEnd = 2775;
+    z.mPhase = OpenPiece::PhaseOf(motion, std::abs(x - 2550) <= 50 || std::abs(x - 2775) <= 50);
+    z.mPauseLeft = pause;
+    z.mPauseRight = pause;
+    z.mPauseNow = now;
+    return z;
+}
+
+static NavInput MinesFiveInput()
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 375;
+    in.mCamH = 260;
+    in.mLines.push_back(Line(2200, 620, 2330, 620, 0));
+    in.mLines.push_back(Line(2100, 720, 3200, 720, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 2300, 620, 2324, 715);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    return in;
+}
+
+static SligAt MinesSligAt(s32 x, bool left, s32 motion, s32 pause, s32 now = 0)
+{
+    SligAt s = GuardAt(x, 719, left, motion);
+    s.mBeatMin = 2550;
+    s.mBeatMax = 2775;
+    s.mPauseLeft = pause;
+    s.mPauseRight = pause;
+    s.mPauseLeftNow = now;
+    return s;
+}
+
+// The edges of the way down from the ledge: the let-down at the hoist, the hop off its end, then the way along the floor to the car
+struct MinesWays
+{
+    NavGraph mNav;
+    std::vector<s32> mLetDown;
+    std::vector<s32> mHop;
+};
+
+static void BuildMinesWays(MinesWays& w, bool car)
+{
+    w.mNav.Build(MinesFiveInput());
+    const NavGraph& g = w.mNav;
+    s32 letDown = -1;
+    s32 hop = -1;
+    for (std::size_t i = 0; i < g.Edges().size(); i++)
+    {
+        const NavEdge& e = g.Edges()[i];
+        const NavNode& from = g.Nodes()[static_cast<std::size_t>(e.mFrom)];
+        const NavNode& to = g.Nodes()[static_cast<std::size_t>(e.mTo)];
+        if (from.mY < 650 && to.mY > 700)
+        {
+            if (e.mKind == EdgeKind::eHoistDown)
+            {
+                letDown = static_cast<s32>(i);
+            }
+            if (e.mKind == EdgeKind::eHop && hop < 0 && to.mX > from.mX)
+            {
+                hop = static_cast<s32>(i);
+            }
+        }
+    }
+    (void)car;
+    ASSERT_GE(letDown, 0) << g.Text();
+    ASSERT_GE(hop, 0) << g.Text();
+    const s32 carNode = g.NodeAt(2287, 720, false);
+    for (const s32 first : {letDown, hop})
+    {
+        std::vector<s32> rest;
+        ASSERT_TRUE(g.FindPath(g.Edges()[static_cast<std::size_t>(first)].mTo, carNode, nullptr, rest)) << g.Text();
+        std::vector<s32>& path = first == letDown ? w.mLetDown : w.mHop;
+        path.push_back(first);
+        path.insert(path.end(), rest.begin(), rest.end());
+    }
+}
+
+static Entity MineCarAt2287()
+{
+    return MakeEntity(EntityKind::eMineCar, 2000, 2262, 680, 2312, 720);
+}
+
+// OpenPiece step 1: a Slig walks 25/9 px a frame at full size: one 112 px beyond the screen's edge, walking at it, is on it in 40 frames
+// (the bot counted 2 and 2.4 px a frame: 56 and 46)
+TEST(BotOpenPiece, SligWalk_FullSizeIs25Over9)
+{
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2624 + 112, true, 2, 30), kMinesScreen), 40);
+    EXPECT_EQ(OpenPiece::Walk(25, false), 9);
+    // half size: half the pace
+    EXPECT_EQ(OpenPiece::Walk(25, true), 18);
+    // one off the screen walking away: to its end (two cells short), its least stand, and back to the edge
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2700, false, 2, 30), kMinesScreen), OpenPiece::Walk(25, false) + 30 + OpenPiece::kTurn + OpenPiece::Walk(101, false));
+    // on the screen, or in a shot, a word, a run or a slide: nothing is certain
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, false, 0, 220), kMinesScreen), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2700, false, 28, 30), kMinesScreen), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2700, false, 4, 30), kMinesScreen), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2700, false, 8, 30), kMinesScreen), 0);
+    // a stand at the far end: what is left of it, then the walk back
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2737, false, 0, 30, 20), kMinesScreen), 20 + OpenPiece::kTurn + OpenPiece::Walk(2737 - 2624, false));
+}
+
+// OpenPiece, a Slig on his screen with its back to all of the piece, stood out a timer that is read (the Mines' A at 2587, 220 frames; a
+// Slig that turns where it stands by its timer, Bonewerkz' landing): certain for what is left of it and its turn, and for no other state of
+// one on the screen. (Hop down onto a Slig's back: the old HopOnBack and SligBehindWayOn did this by hand.)
+TEST(BotOpenPiece, AStandWithItsBackTurnedOnTheScreenIsCertainForTheTimerLeft)
+{
+    const OpenPiece::Screen piece = {2250, 2625, 2287, 2312};
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, false, 0, 220, 200), piece), 200 + OpenPiece::kTurn);
+    // facing him, or no timer read, or walking, or in a turn: nothing
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, true, 0, 220, 200), piece), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, false, 0, 220, -1), piece), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, false, 2, 220, 200), piece), 0);
+    EXPECT_EQ(OpenPiece::FramesCertain(PieceSlig(2587, false, 5, 220, 200), piece), 0);
+    // a Slig with no beat that turns on the spot by its timer (IdleLeftNow), its back to him
+    OpenPiece::Slig spot;
+    spot.mX = 2400;
+    spot.mFacingLeft = false;
+    spot.mPhase = OpenPiece::Phase::eStand;
+    spot.mIdleNow = 90;
+    EXPECT_EQ(OpenPiece::FramesCertain(spot, piece), 90 + OpenPiece::kTurn);
+}
+
+// OpenPiece step 1, the twelve moments of research/ae_mines5_plan.md section 11a (each W: the Sligs 3 frames before the Down press that
+// begins the let-down, the trace of lt/relive_comb2r; A has stood 220, B 30..59; the trace carries no stand timer). The ones that were shot
+// (W 150, 200, 400) are refused. So are the other nine: in each one Slig is on the screen (A at 2587 in nine) or in a run, a slide or a
+// word (W 1, 50, 100), and nothing is certain of those. The bound allows none of the twelve by the trace alone: a window comes when both are
+// off the screen, which the Sligs do each cycle.
+TEST(BotOpenPiece, TheTwelveMomentsOfTheLetDownAreRefusedWhereNothingIsCertain)
+{
+    struct Moment
+    {
+        s32 mW;
+        OpenPiece::Slig mA;
+        OpenPiece::Slig mB;
+        bool mShot;
+    };
+    const std::vector<Moment> moments = {
+        {1, PieceSlig(2637, true, 8, 220), PieceSlig(2787, false, 5, 30), false},
+        {50, PieceSlig(2674, false, 4, 220), PieceSlig(2587, true, 28, 30), false},
+        {100, PieceSlig(2655, true, 4, 220), PieceSlig(2734, false, 8, 30), false},
+        {150, PieceSlig(2587, false, 0, 220), PieceSlig(2589, true, 8, 30), true},
+        {200, PieceSlig(2587, false, 0, 220), PieceSlig(2587, false, 5, 30), true},
+        {250, PieceSlig(2587, false, 0, 220), PieceSlig(2587, true, 5, 30), false},
+        {300, PieceSlig(2587, false, 0, 220), PieceSlig(2706, false, 2, 30), false},
+        {350, PieceSlig(2587, false, 5, 220), PieceSlig(2737, false, 0, 30), false},
+        {400, PieceSlig(2587, true, 0, 220), PieceSlig(2645, true, 2, 30), true},
+        {450, PieceSlig(2587, true, 0, 220), PieceSlig(2587, true, 0, 30), false},
+        {500, PieceSlig(2587, true, 0, 220), PieceSlig(2664, false, 2, 30), false},
+        {550, PieceSlig(2587, true, 0, 220), PieceSlig(2737, false, 0, 30), false},
+    };
+    s32 allowedOfTheNine = 0;
+    for (const Moment& m : moments)
+    {
+        const bool fits = OpenPiece::Fits({m.mA, m.mB}, kMinesScreen, 82);
+        if (m.mShot)
+        {
+            EXPECT_FALSE(fits) << "W " << m.mW;
+        }
+        else
+        {
+            allowedOfTheNine += fits ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(allowedOfTheNine, 0);
+}
+
+// OpenPiece step 1: the same Sligs with both off the screen and walking away are let go at a window
+TEST(BotOpenPiece, PieceFits_LetDownAsBothLeave)
+{
+    // both off the screen, walking away: A at its far end (a stand of 220), B walking off from just past the edge: the 82 frames and 10 fit
+    EXPECT_TRUE(OpenPiece::Fits({PieceSlig(2700, false, 2, 220), PieceSlig(2630, false, 2, 30)}, kMinesScreen, 82));
+    // one standing at the far end with 5 frames left: not
+    EXPECT_FALSE(OpenPiece::Fits({PieceSlig(2700, false, 2, 220), PieceSlig(2737, false, 0, 30, 5)}, kMinesScreen, 82));
+    // one walking at the screen: not
+    EXPECT_FALSE(OpenPiece::Fits({PieceSlig(2700, false, 2, 220), PieceSlig(2700, true, 2, 30)}, kMinesScreen, 82));
+}
+
+// OpenPiece step 1: the hop way (hop, the run back along the floor, the car) never fits, whatever state the Sligs are in: B is off the screen
+// for 100 frames and a bit at the most by its least stand, the way needs 100 or more
+TEST(BotOpenPiece, PieceFits_NeverForTheHop)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    BotTestAccess::TheWorld(bot).mEntities.push_back(MineCarAt2287());
+    BotTestAccess::SetSligs(bot, {});
+    const GoToTask::OpenVerdict hop = GoToTask::OpenPieceGo(bot, w.mHop);
+    EXPECT_GE(hop.mFrames, 100);
+    const GoToTask::OpenVerdict letDown = GoToTask::OpenPieceGo(bot, w.mLetDown);
+    EXPECT_LT(letDown.mFrames, hop.mFrames);
+    EXPECT_GE(letDown.mFrames, 70);
+    EXPECT_LE(letDown.mFrames, 95);
+    // every state of B: where it is, either way, standing with any time left, walking
+    for (s32 x = 2625; x <= 2737; x += 2)
+    {
+        for (const bool left : {false, true})
+        {
+            for (s32 now = -1; now <= 59; now += 4)
+            {
+                EXPECT_FALSE(OpenPiece::Fits({PieceSlig(x, left, 0, 30, now)}, kMinesScreen, hop.mFrames)) << x << " " << left << " " << now;
+                EXPECT_FALSE(OpenPiece::Fits({PieceSlig(x, left, 2, 30, now)}, kMinesScreen, hop.mFrames)) << x << " " << left << " " << now;
+            }
+        }
+    }
+}
+
+// OpenPiece step 2: the world's own answer for the let-down (the owner GoToTask::OpenPieceGo, as HopStep and HoistDownStep ask it): both Sligs
+// off the screen and away: go; one at its far end with 5 frames left: not
+TEST(BotOpenPiece, TheOwnerHoldsTheLetDownUntilBothAreAway)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    BotTestAccess::TheWorld(bot).mEntities.push_back(MineCarAt2287());
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2700, false, 2, 220), MinesSligAt(2630, false, 2, 30)});
+    {
+        const GoToTask::OpenVerdict v = GoToTask::OpenPieceGo(bot, w.mLetDown);
+        EXPECT_TRUE(v.mGo) << v.mFrames << " open, certain " << v.mCertain << " beam " << v.mBeam;
+    }
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2700, false, 2, 220), MinesSligAt(2737, false, 0, 30, 5)});
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mLetDown).mGo);
+    // a Slig that faces him on the screen holds it, and the hop way is held where the let-down goes
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2587, true, 0, 220), MinesSligAt(2737, false, 0, 30, 59)});
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mLetDown).mGo);
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2700, false, 2, 220), MinesSligAt(2630, false, 2, 30)});
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mHop).mGo);
+}
+
+// OpenPiece step 2: with the Sligs away, a moving beam that is due on the landing in the frame he comes down holds the piece, and 40 frames
+// later it is clear
+TEST(BotOpenPiece, PieceFits_BeamOnTheLanding)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mEntities.push_back(MineCarAt2287());
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2700, false, 2, 220), MinesSligAt(2630, false, 2, 30)});
+    BeamAt beam;
+    beam.mX1 = 2480;
+    beam.mX2 = 2494;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 2300;
+    beam.mMaxX = 2527;
+    beam.mVel256 = -1024;
+    world.mBeams.push_back(beam);
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mLetDown).mBeam);
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mLetDown).mGo);
+    // (the same beam going the other way from the same place: never on him)
+    world.mBeams[0].mX1 = 2400;
+    world.mBeams[0].mX2 = 2414;
+    world.mBeams[0].mVel256 = 1024;
+    world.mBeams[0].mMaxX = 3000;
+    EXPECT_TRUE(GoToTask::OpenPieceGo(bot, w.mLetDown).mBeam);
+    EXPECT_TRUE(GoToTask::OpenPieceGo(bot, w.mLetDown).mGo);
+}
+
+// OpenPiece step 2: the way down is chosen by what fits, not by the walk's cost: the hop off the ledge costs less than the let-down, but has
+// more frames in the open to the car, so it is the dear one
+TEST(BotOpenPiece, WayDown_ByFitNotCost)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    World world;
+    world.mEntities.push_back(MineCarAt2287());
+    world.mSligs = {MinesSligAt(2700, false, 2, 220), MinesSligAt(2630, false, 2, 20)};
+    const NavEdge& hop = w.mNav.Edges()[static_cast<std::size_t>(w.mHop[0])];
+    const NavEdge& letDown = w.mNav.Edges()[static_cast<std::size_t>(w.mLetDown[0])];
+    // (and it is not offered at all: its frames in the open are more than the 101 that the floor's Sligs are ever all away)
+    EXPECT_LT(BotTestAccess::AeOpenWayCost(w.mNav, world, hop), 0) << "hop lands at " << w.mNav.Nodes()[static_cast<std::size_t>(hop.mTo)].mX;
+    EXPECT_EQ(OpenPiece::MostCertain(PieceSlig(2700, false, 2, 20), kMinesScreen), 2 * OpenPiece::Walk(101, false) + 20 + OpenPiece::kTurn);
+    EXPECT_EQ(BotTestAccess::AeOpenWayCost(w.mNav, world, letDown), 0);
+    // no Slig on that floor: both as they were
+    world.mSligs.clear();
+    EXPECT_EQ(BotTestAccess::AeOpenWayCost(w.mNav, world, hop), 0);
+}
+
+// OpenPiece step 2: no window ever: the step fails with its reason after kNoWindowSteps, never a blind go
+TEST(BotOpenPiece, NoWindow_FailsWithReason)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    BotTestAccess::TheWorld(bot).mEntities.push_back(MineCarAt2287());
+    // a Slig whose beat never leaves the screen: always on it
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2587, true, 2, 30)});
+    BotTestAccess::FaceLeft(bot, true);
+    std::unique_ptr<Task> task = BotTestAccess::GoToCell(bot, 2312, 720);
+    ASSERT_NE(task, nullptr);
+    bool failed = false;
+    std::string why;
+    for (s32 i = 0; i < OpenPiece::kNoWindowSteps + 50 && !failed; i++)
+    {
+        const TaskStep step = task->Next(bot, "");
+        failed = step.mKind == TaskStep::Kind::eFailed;
+        if (failed)
+        {
+            why = step.mWhy;
+            EXPECT_NE(step.mFlags & FailFlag::kNoWindow, 0u) << "the failure says it is the Sligs' doing, which the action is not given up for";
+        }
+        else
+        {
+            EXPECT_FALSE(step.mKind == TaskStep::Kind::ePrim && (step.mPrim.mBits & static_cast<u32>(Btn::eDown)) != 0) << "a blind go at step " << i;
+        }
+    }
+    EXPECT_TRUE(failed);
+    EXPECT_NE(why.find("Sligs never away"), std::string::npos) << why;
+}
+
+// OpenPiece (18.1): the beam is asked away only from what he cannot break off: the last frames of the hop down till he stands on the landing, then
+// each cell of the walk is its own unit that Bot::BeamHolds stops for. FeeCo's depot: hop 1337,340 -> 1362,460, open 67, no Slig, a beam whose round
+// is shorter than the piece: with the whole piece asked clear it never went.
+TEST(BotOpenPiece, BeamOnlyOnTheDropNoSlig)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    World& world = BotTestAccess::TheWorld(bot);
+    const NavEdge& hop = w.mNav.Edges()[static_cast<std::size_t>(w.mHop[0])];
+    const s32 landX = w.mNav.Nodes()[static_cast<std::size_t>(hop.mTo)].mX;
+    // a beam sweeping to and fro over the walk back, 60 px short of the landing at its nearest, a round of 80 frames
+    BeamAt beam;
+    beam.mX1 = landX - 120;
+    beam.mX2 = landX - 106;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = landX - 150;
+    beam.mMaxX = landX - 70;
+    beam.mVel256 = 512;
+    world.mBeams.push_back(beam);
+    BotTestAccess::SetSligs(bot, {});
+    const GoToTask::OpenVerdict v = GoToTask::OpenPieceGo(bot, w.mHop);
+    EXPECT_FALSE(v.mBeamNever) << "open " << v.mFrames;
+    EXPECT_TRUE(v.mBeam);
+    EXPECT_TRUE(v.mGo) << "open " << v.mFrames << " certain " << v.mCertain;
+}
+
+// OpenPiece (18.1, as measured in the Mines' 64 states): where a Slig is on the floor the whole piece is asked clear of the beam as before; a stop
+// in the open for the beam there was seen and woke the alarm. Mines 5, let down 2312,620 to the car: a beam over the walk cell holds it though the drop
+// itself is clear; with no Slig the same beam holds nothing (BeamOnlyOnTheDropNoSlig)
+TEST(BotOpenPiece, WithASligTheWholePieceIsAskedClearOfTheBeam)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mEntities.push_back(MineCarAt2287());
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2700, false, 2, 220), MinesSligAt(2630, false, 2, 30)});
+    BeamAt beam;
+    beam.mX1 = 2280;
+    beam.mX2 = 2294;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 1500;
+    beam.mMaxX = 3000;
+    beam.mVel256 = -1024;
+    beam.mPause = 78;
+    world.mBeams.push_back(beam);
+    const GoToTask::OpenVerdict held = GoToTask::OpenPieceGo(bot, w.mLetDown);
+    EXPECT_FALSE(held.mBeam);
+    EXPECT_FALSE(held.mGo);
+    BotTestAccess::SetSligs(bot, {});
+    EXPECT_TRUE(GoToTask::OpenPieceGo(bot, w.mLetDown).mBeam);
+}
+
+// OpenPiece (18.2): a Slig whose beat has an end on the screen is back on it as soon as it has turned: no certain window can ever come, known from
+// its beat at the first call, not after 4,000 frames. Barracks 1: beat 1662..1912 on a screen that ends at 1875.
+TEST(BotOpenPiece, NeverByBeatIsKnownAtOnce)
+{
+    const OpenPiece::Screen barracks = {1500, 1875};
+    OpenPiece::Slig full;
+    full.mX = 1700;
+    full.mLeftEnd = 1662;
+    full.mRightEnd = 1912;
+    full.mPauseLeft = 30;
+    full.mPauseRight = 30;
+    EXPECT_LT(OpenPiece::MostCertain(full, barracks), 67 + OpenPiece::kMargin);
+    // a half size one: 9 frames out and 9 back by the edge, with the real most pause it is 72, short of the 77 the piece needs
+    OpenPiece::Slig half = full;
+    half.mHalf = true;
+    half.mPauseLeft = 25;
+    half.mPauseRight = 25;
+    half.mPauseLeftMax = 54;
+    half.mPauseRightMax = 54;
+    EXPECT_EQ(OpenPiece::MostCertain(half, barracks), 72);
+    // a beat well beyond the screen has room
+    OpenPiece::Slig far = full;
+    far.mLeftEnd = 1900;
+    far.mRightEnd = 2600;
+    EXPECT_GE(OpenPiece::MostCertain(far, barracks), 67 + OpenPiece::kMargin);
+    // and the owner says it at the first call
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    BotTestAccess::TheWorld(bot).mEntities.push_back(MineCarAt2287());
+    SligAt s = MinesSligAt(2587, true, 2, 30);
+    s.mBeatMin = 2300;
+    s.mBeatMax = 2700;
+    BotTestAccess::SetSligs(bot, {s});
+    const GoToTask::OpenVerdict v = GoToTask::OpenPieceGo(bot, w.mLetDown);
+    EXPECT_TRUE(v.mNever) << "most " << v.mMost << " open " << v.mFrames;
+    BotTestAccess::SetSligs(bot, {});
+    EXPECT_FALSE(GoToTask::OpenPieceGo(bot, w.mLetDown).mNever);
+}
+
+// OpenPiece (18.2): where no certain window can exist the older rule of the step decides (the let-down's quiet and its 3,000 frames), the
+// piece is not held 4,000 frames and failed
+TEST(BotOpenPiece, NeverFallsToTheOlderRule)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    BotTestAccess::TheWorld(bot).mEntities.push_back(MineCarAt2287());
+    SligAt s = MinesSligAt(2587, true, 2, 30);
+    s.mBeatMin = 2300;
+    s.mBeatMax = 2700;
+    BotTestAccess::SetSligs(bot, {s});
+    BotTestAccess::FaceLeft(bot, true);
+    std::unique_ptr<Task> task = BotTestAccess::GoToCell(bot, 2312, 720);
+    ASSERT_NE(task, nullptr);
+    bool down = false;
+    for (s32 i = 0; i < 2500 && !down; i++)
+    {
+        const TaskStep step = task->Next(bot, "");
+        ASSERT_NE(step.mKind, TaskStep::Kind::eFailed) << step.mWhy << " at step " << i;
+        down = step.mKind == TaskStep::Kind::ePrim && (step.mPrim.mBits & static_cast<u32>(Btn::eDown)) != 0;
+    }
+    EXPECT_TRUE(down) << "the older rule lets him down after its own count";
+}
+
+// OpenPiece (18.3): a piece whose beam is never away from a unit of it long enough (known from the beam's clock at once) fails the step with kNoWindow
+// and marks its edge with the world it was found in; the planner reads the mark and the step is not failed again, the older rule decides; the mark
+// goes when the world changes in a typed way (a Slig awake, a switch, an item in hand, he stands elsewhere), not by time
+TEST(BotPlan, NoWindowEdgeNotOfferedAgainAtOnce)
+{
+    MinesWays w;
+    BuildMinesWays(w, true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2312, 620);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mEntities.push_back(MineCarAt2287());
+    BotTestAccess::SetSligs(bot, {});
+    // a beam that is over the landing for ever (its carrier drifts four pixels a frame either way from there)
+    BeamAt beam;
+    beam.mX1 = 2300;
+    beam.mX2 = 2314;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 2300;
+    beam.mMaxX = 2330;
+    beam.mDrift256 = 1024;
+    world.mBeams.push_back(beam);
+    BotTestAccess::FaceLeft(bot, true);
+    const NavEdge& edge = w.mNav.Edges()[static_cast<std::size_t>(w.mLetDown[0])];
+    EXPECT_FALSE(bot.NoWindowMarked(edge));
+    // known at once from the beam's clock, not after 4,000 frames
+    const GoToTask::OpenVerdict v = GoToTask::OpenPieceGo(bot, w.mLetDown);
+    EXPECT_TRUE(v.mBeamNever);
+    EXPECT_TRUE(v.mNever);
+    bot.MarkNoWindow(edge);
+    EXPECT_TRUE(bot.NoWindowMarked(edge)) << "the edge is marked at once";
+    // the same world, however long after (no clock): still closed
+    for (s32 i = 0; i < 10; i++)
+    {
+        BotTestAccess::Put(bot, 2312, 620);
+    }
+    EXPECT_TRUE(bot.NoWindowMarked(edge));
+    // a switch changed, an item in hand, he stands elsewhere, a Slig awake: each opens it
+    world.mSwitches[7] = 1;
+    EXPECT_FALSE(bot.NoWindowMarked(edge));
+    world.mSwitches[7] = 0;
+    EXPECT_TRUE(bot.NoWindowMarked(edge));
+    world.mRocks = 1;
+    EXPECT_FALSE(bot.NoWindowMarked(edge));
+    world.mRocks = 0;
+    BotTestAccess::Put(bot, 2362, 620);
+    EXPECT_FALSE(bot.NoWindowMarked(edge));
+    BotTestAccess::Put(bot, 2312, 620);
+    EXPECT_TRUE(bot.NoWindowMarked(edge));
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2587, true, 2, 30)});
+    EXPECT_FALSE(bot.NoWindowMarked(edge));
+}
+
 TEST(BotFartBomb, AFailedWalkToThePerchIsSaidAndEndsTheTaskTheSecondTime)
 {
     EXPECT_FALSE(FartBombTask::FailedWalkEnds(1));
@@ -9522,6 +10028,27 @@ TEST(BotAoSaves, ADeathAtTheFrameAndPlaceOfTheLastIsNotAnotherTryOfTheAction)
     EXPECT_FALSE(BotTestAccess::SameDeathAgain(false, false, last, 7393, 5560, 793, 0));
 }
 
+// AE and AO, saving them: a Mudokon's death under the task is not a death of Abe's at that place, nor is the very death again (frame
+// and place) from the same save, up to twice: the six at one place that give up the only way to a Mudokon are his own. FeeCo Depot's
+// path 4: the same death at 1262,720 six times from one save, "Cross well ...: Abe has died 6 times"; the Mines' path 5: a Mudokon run
+// over by the car three times, "giving up on Ride MineCar#2000: Abe has died 6 times" (Abe did not die).
+TEST(BotSaves, AMudokonsDeathOrTheSameDeathAgainIsNotAbesDeathAtAPlace)
+{
+    const std::array<s32, 3> last{7393, 1262, 720};
+    // (a Mudokon died, at whatever frame and place)
+    EXPECT_FALSE(BotTestAccess::CountsAsAbesDeath(true, true, {0, 0, 0}, 9000, 3012, 719, 0));
+    EXPECT_FALSE(BotTestAccess::CountsAsAbesDeath(true, true, last, 7393, 1262, 720, 5));
+    // (his own, a different one each time: counted)
+    EXPECT_TRUE(BotTestAccess::CountsAsAbesDeath(true, false, {0, 0, 0}, 9000, 3012, 719, 0));
+    EXPECT_TRUE(BotTestAccess::CountsAsAbesDeath(true, false, last, 7394, 1262, 720, 0));
+    // (the very one again: not, twice at most)
+    EXPECT_FALSE(BotTestAccess::CountsAsAbesDeath(true, false, last, 7393, 1262, 720, 0));
+    EXPECT_FALSE(BotTestAccess::CountsAsAbesDeath(true, false, last, 7393, 1262, 720, 1));
+    EXPECT_TRUE(BotTestAccess::CountsAsAbesDeath(true, false, last, 7393, 1262, 720, 2));
+    // (not saving them: as it was)
+    EXPECT_TRUE(BotTestAccess::CountsAsAbesDeath(false, true, last, 7393, 1262, 720, 0));
+}
+
 // AO: nor is an awake Slog as near as holds a save off time to stand for the first save: no save comes of the wait, and the
 // Slog comes for him. The Rupture Farms return's path 18, begun at 5560,314 with the Slog of 5793,315 after him: bitten 108
 // frames into the wait, with nothing to go back to.
@@ -10366,6 +10893,586 @@ TEST(BotAoSaves, MudokonsWhoseRescueFailedAreTriedAgainBeforeLeaving)
     EXPECT_TRUE(Bot::Bot::AoFailedRescuesLeft(world, failed, none).empty());
 }
 
+// (AE: a walk at a low ceiling's edge that crouches him, and up that stands him again, over and over: stuck in x, but he can stand,
+// so never rolled on under the ceiling. The Brewery's Zulag 1, a sneak from 787 to 887 by the crawl to 1012: crouched at 862,
+// rolled to 887 where he can't stand, and shot there with up held. Only up held while he stays crouched is a low ceiling.)
+TEST(BotPilot, ACrouchThatStandsAgainIsNotRolledOn)
+{
+    AbeState abe;
+    abe.mX = 862;
+    abe.mY = 460;
+    abe.mMove = Move::eIdle;
+    abe.mOnGround = true;
+    abe.mValid = true;
+    Pilot pilot;
+    pilot.Start(Prim::MoveTo(887, Gait::eSneak), abe);
+    bool rolled = false;
+    for (s32 i = 0; i < 40; i++)
+    {
+        u32 bits = 0;
+        if (pilot.Step(abe, bits) != PilotStatus::eRunning)
+        {
+            break;
+        }
+        const bool crouched = abe.mMove == Move::eCrouch;
+        rolled = rolled || (crouched && (bits & Btn::eRight) != 0);
+        // (the game: crouched, up stands him; stood, the way on crouches him again, and he stays at 862)
+        if (crouched && (bits & Btn::eUp) != 0)
+        {
+            abe.mMove = Move::eIdle;
+        }
+        else if (!crouched && (bits & Btn::eRight) != 0)
+        {
+            abe.mMove = Move::eCrouch;
+        }
+    }
+    EXPECT_FALSE(rolled);
+    EXPECT_EQ(abe.mX, 862);
+}
+
+// AE brewery path 9 (Zulag 11), A1: a goal or a use is given up only in favour of something. With no other goal and no way out
+// that has a plan, giving it up leaves nothing to do, which was the STUCK of the full run's second visit.
+TEST(BotGiveUp, ANoGoalIsGivenUpWhenNothingElseHasAPlan)
+{
+    EXPECT_FALSE(::Bot::Bot::MayGiveUp(0, false));
+    EXPECT_TRUE(::Bot::Bot::MayGiveUp(1, false));
+    EXPECT_TRUE(::Bot::Bot::MayGiveUp(0, true));
+    EXPECT_TRUE(::Bot::Bot::MayGiveUp(2, true));
+}
+
+// A2: a use after which a flying Slig was seen to go is not done over and over (a spawner's lever: its flier dies each time); the
+// Mines' wheels, whose switch is back with nothing seen to cause it, are still given up on the sixth.
+TEST(BotGiveUp, AUseWhoseEffectWasSeenTakenBackIsNotDoneOverAndOver)
+{
+    ::Bot::Bot lever;
+    s32 most = 0;
+    for (s32 i = 0; i < 25; i++)
+    {
+        most = std::max(most, lever.CountUse("0/9 Use #1004 on"));
+        lever.NoteFlierSeenGone();
+    }
+    EXPECT_EQ(most, 1);
+    ::Bot::Bot wheel;
+    s32 count = 0;
+    for (s32 i = 0; i < 6; i++)
+    {
+        count = wheel.CountUse("4/4 Use #21001 on");
+    }
+    EXPECT_EQ(count, 6);
+    // a flier gone in between starts the count again; one gone before the first count does not matter
+    wheel.NoteFlierSeenGone();
+    EXPECT_EQ(wheel.CountUse("4/4 Use #21001 on"), 1);
+}
+
+// A3: what a path cost on a visit is forgotten when it is come into anew: the goals given up in it, the uses counted
+TEST(BotGiveUp, ThePriceOfAVisitIsForgottenOnComingIntoThePathAnew)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 300, 100);
+    BotTestAccess::GiveUpGoal(bot, 5000);
+    for (s32 i = 0; i < 5; i++)
+    {
+        bot.CountUse("0/0 Use #1004 on");
+    }
+    EXPECT_TRUE(BotTestAccess::GivenUp(bot, 0, 5000));
+    bot.ForgetVisit(0, 0);
+    EXPECT_FALSE(BotTestAccess::GivenUp(bot, 0, 5000));
+    EXPECT_EQ(bot.CountUse("0/0 Use #1004 on"), 1);
+}
+
+// AE brewery path 9, B5 (with the lever giving another): a flying Slig a spawner's lever replaces is spent on a foe when no place out of
+// its fire meets it: the nearest place that meets it is found with no fire rule, and none when the rule is kept.
+TEST(BotFlier, FlierSpendsItselfOnAFoeWhenItsLeverGivesAnother)
+{
+    s32 x = 0;
+    s32 y = 0;
+    const auto nothingSafe = [](s32, s32)
+    { return false; };
+    // (no place out of its fire: kept to the rule, none; spent, the place that meets it)
+    EXPECT_FALSE(::Bot::FlierFlight::FoeAmbushPlace(2490, 1126, true, [](s32, s32) { return true; }, x, y, nothingSafe));
+    // (spent only when the flier is a spawner's and no safe place was found: not one whose lever gives no other, nor with a safe place)
+    EXPECT_TRUE(::Bot::Bot::FlierMaySpend(true, true));
+    EXPECT_FALSE(::Bot::Bot::FlierMaySpend(false, true));
+    EXPECT_FALSE(::Bot::Bot::FlierMaySpend(true, false));
+    EXPECT_TRUE(::Bot::FlierFlight::FoeAmbushPlace(2490, 1126, true, [](s32, s32) { return true; }, x, y));
+    s32 frames = 0;
+    s32 burst = 0;
+    EXPECT_TRUE(::Bot::FlierFlight::GrenadeMeetsBox(x, y, false, 570, 2490, 1126, frames, burst));
+}
+
+TEST(BotFlier, NoFlierSpentWhenNoMoreCome)
+{
+    // the map's own flying Slig, of no spawner, is not spent; nor one with a place out of the foe's fire to go to
+    EXPECT_FALSE(::Bot::Bot::FlierMaySpend(false, true));
+    EXPECT_FALSE(::Bot::Bot::FlierMaySpend(true, false));
+}
+
+TEST(BotFlier, FoeKilledStaysOutOfThePlan)
+{
+    ::Bot::Bot bot;
+    EXPECT_FALSE(bot.FoeKilled(7));
+    bot.NoteFoeKilled(7);
+    EXPECT_TRUE(bot.FoeKilled(7));
+    EXPECT_FALSE(bot.FoeKilled(8));
+    // a foe of no entity (a spawner's) is never taken for killed by another's id
+    EXPECT_FALSE(bot.FoeKilled(0));
+}
+
+// An errand to bomb Sligs with a spawner's flying Slig deals with a foe by the fire rules too, not by the plain pick; an orb's does not
+TEST(BotFlier, AnErrandOfASpawnersFlierAppliesTheFireRules)
+{
+    EXPECT_FALSE(::Bot::FlierBombTask::FireRulesApplyTo(false, false, false));
+    EXPECT_TRUE(::Bot::FlierBombTask::FireRulesApplyTo(false, true, false));
+    EXPECT_TRUE(::Bot::FlierBombTask::FireRulesApplyTo(true, false, false));
+    EXPECT_FALSE(::Bot::FlierBombTask::FireRulesApplyTo(false, true, true));
+}
+
+// B7: a hop is not begun while the Slig of the background is near the end of its beat: the time it keeps its back is the least of the
+// time seen and the walk to where its last run that way ended. (Zulag 11's Slig at 1602 facing left, its beat end at 1584: 15 frames
+// by the walk (5 frames for 6 px, measured), though 317 by the time.)
+TEST(BotFlier, HopNotBegunWhenTheBackgroundSligTurnsInsideIt)
+{
+    const s32 hop = ::Bot::FlierBombTask::HopMargin(115 / 3 + 10, 0);
+    EXPECT_EQ(::Bot::FlierBombTask::BackLeft(true, 375, 58, false, 1602, 0), 317);
+    EXPECT_LT(::Bot::FlierBombTask::BackLeft(true, 375, 58, true, 1602, 1584), hop);
+    // far from where its runs end: the time decides
+    EXPECT_GE(::Bot::FlierBombTask::BackLeft(true, 375, 58, true, 1900, 1584), hop);
+    // a time not seen whole: the walk alone; none known: -1
+    EXPECT_EQ(::Bot::FlierBombTask::BackLeft(false, 375, 58, true, 1602, 1584), 15);
+    EXPECT_EQ(::Bot::FlierBombTask::BackLeft(false, -1, 58, false, 1602, 0), -1);
+}
+
+// Zulag 11's tunnel and the shaft by it (the trace of the throw from 1346,530 to the left at f1048645, frames after the grenade was made)
+static std::vector<::Bot::NavLine> TunnelLines()
+{
+    std::vector<::Bot::NavLine> lines;
+    ::Bot::NavLine wall;
+    // (the tunnel's left wall, which faces right: a wall the grenade going left comes up against)
+    wall.mX1 = wall.mX2 = 1325;
+    wall.mY1 = 420;
+    wall.mY2 = 540;
+    wall.mType = 1;
+    lines.push_back(wall);
+    ::Bot::NavLine floor;
+    floor.mX1 = 1300;
+    floor.mX2 = 1500;
+    floor.mY1 = floor.mY2 = 880;
+    floor.mType = 0;
+    lines.push_back(floor);
+    return lines;
+}
+
+// The foe's closed track (lines 38..46: down the lift shaft, right along the bottom, up the right shaft, left along the top), each line
+// to the next
+static std::vector<::Bot::NavLine> RoundLines(bool closed, s32 firstIndex = 0)
+{
+    static const s32 kPts[8][2] = {{1221, 588}, {1193, 712}, {1211, 861}, {1347, 859}, {1399, 834}, {1397, 642}, {1423, 582}, {1345, 572}};
+    std::vector<::Bot::NavLine> lines;
+    for (s32 i = 0; i < 8; i++)
+    {
+        ::Bot::NavLine l;
+        l.mX1 = kPts[i][0];
+        l.mY1 = kPts[i][1];
+        l.mX2 = kPts[(i + 1) % 8][0];
+        l.mY2 = kPts[(i + 1) % 8][1];
+        l.mType = 8;
+        l.mNext = (i + 1 < 8 || closed) ? firstIndex + (i + 1) % 8 : -1;
+        lines.push_back(l);
+    }
+    return lines;
+}
+
+TEST(BotFlier, AGrenadeThrownAtATunnelWallComesBackAndFallsBesideIt)
+{
+    std::vector<std::pair<s32, s32>> path;
+    const bool burst = ::Bot::FlierFlight::GrenadePath(TunnelLines(), 1346, 530, true, 570, 120, path);
+    ASSERT_GE(path.size(), 30u);
+    // the trace: the first frame 1340,520; at the wall 1325,511 after 4; 1354,546 after 14; 1395,763 after 28
+    EXPECT_NEAR(path[0].first, 1340, 2);
+    EXPECT_NEAR(path[0].second, 520, 2);
+    EXPECT_NEAR(path[3].first, 1325, 2);
+    EXPECT_NEAR(path[3].second, 511, 3);
+    EXPECT_NEAR(path[13].first, 1354, 4);
+    EXPECT_NEAR(path[13].second, 546, 4);
+    EXPECT_NEAR(path[27].first, 1395, 6);
+    EXPECT_NEAR(path[27].second, 763, 6);
+    // and on to burst on the floor under the shaft
+    EXPECT_TRUE(burst);
+    EXPECT_EQ(path.back().second, 880);
+    // with no wall it goes on to the left
+    std::vector<std::pair<s32, s32>> open;
+    ::Bot::FlierFlight::GrenadePath({}, 1346, 530, true, 570, 28, open);
+    EXPECT_LT(open[27].first, 1250);
+}
+
+TEST(BotFlier, AFoeOnALoopWithNoBoundsComesRoundLikeAClock)
+{
+    const auto lines = RoundLines(true);
+    std::vector<::Bot::FlierFlight::FoePose> poses;
+    // on the bottom going right, drawn 20 under its point
+    ASSERT_TRUE(::Bot::FlierFlight::FoeRound(lines, 1270, 880, 6 * 256, 0, false, 6, 400, poses));
+    EXPECT_FALSE(poses[0].mLeft);
+    // up the right shaft after the bottom: 77 + 58 px along, then 192 up: at 36 frames it is high on the shaft, x 1397..1399
+    EXPECT_NEAR(poses[36].mX, 1398, 3);
+    EXPECT_LT(poses[36].mY, 760);
+    // it faces left on the top leg (dx < 0) and right on the bottom one
+    bool left = false;
+    for (const auto& p : poses)
+    {
+        left = left || (p.mLeft && p.mY < 600 && p.mX > 1300);
+    }
+    EXPECT_TRUE(left);
+    // one lap on it is where it was: the track is 7 lines of about 156 frames
+    s32 back = -1;
+    for (s32 i = 100; i < 300; i++)
+    {
+        if (std::abs(poses[static_cast<size_t>(i)].mX - poses[0].mX) <= 6 && std::abs(poses[static_cast<size_t>(i)].mY - poses[0].mY) <= 6)
+        {
+            back = i;
+            break;
+        }
+    }
+    EXPECT_GT(back, 120);
+    EXPECT_LT(back, 190);
+    // not one that stands, nor on a track that ends, and a Slig bound near an end is a pause
+    EXPECT_FALSE(::Bot::FlierFlight::FoeRound(lines, 1270, 880, 0, 0, false, 6, 400, poses));
+    EXPECT_FALSE(::Bot::FlierFlight::FoeRound(RoundLines(false), 1270, 880, 6 * 256, 0, false, 6, 400, poses));
+    const std::vector<std::pair<std::pair<s32, s32>, std::pair<s32, s32>>> none;
+    EXPECT_FALSE(::Bot::FlierFlight::TrackBounded(lines, none, false));
+    const std::vector<std::pair<std::pair<s32, s32>, std::pair<s32, s32>>> near = {{{1340, 850}, {1360, 870}}};
+    EXPECT_TRUE(::Bot::FlierFlight::TrackBounded(lines, near, false));
+    const std::vector<std::pair<std::pair<s32, s32>, std::pair<s32, s32>>> far = {{{3000, 1400}, {3100, 1450}}};
+    EXPECT_FALSE(::Bot::FlierFlight::TrackBounded(lines, far, false));
+}
+
+TEST(BotFlier, ThrownFromTheTunnelItMeetsTheFoeClimbingTheShaft)
+{
+    auto lines = TunnelLines();
+    for (const auto& l : RoundLines(true, static_cast<s32>(lines.size())))
+    {
+        lines.push_back(l);
+    }
+    const auto meets = [&](s32 drawnX, s32 drawnY, s32 shift, const std::vector<std::pair<s32, s32>>& muds)
+    {
+        std::vector<::Bot::FlierFlight::FoePose> poses;
+        if (!::Bot::FlierFlight::FoeRound(lines, drawnX, drawnY, 6 * 256, 0, false, 6, 200, poses))
+        {
+            return false;
+        }
+        s32 mf = 0, mx = 0, my = 0;
+        return ::Bot::FlierFlight::ThrowMeetsRound(lines, 1346, 530, true, poses, shift, muds, mf, mx, my);
+    };
+    const std::vector<std::pair<s32, s32>> nobody;
+    // the foe at 1270 on its bottom leg when thrown: met, with 3 frames either way
+    EXPECT_TRUE(meets(1270, 880, 0, nobody));
+    EXPECT_TRUE(meets(1270, 880, -3, nobody));
+    EXPECT_TRUE(meets(1270, 880, 3, nobody));
+    // too soon: it is on the lift shaft's way down (1193 .. 1211) 45 frames from the shaft's foot: the grenade is there first
+    EXPECT_FALSE(meets(1211, 880, -20, nobody));
+    // too late: 5 frames up the right shaft
+    EXPECT_FALSE(meets(1399, 820, 0, nobody));
+    // a Mudokon by the floor the grenade bursts on if it is not met (the shaft's foot): no throw; one far off: a throw
+    EXPECT_FALSE(meets(1270, 880, 0, {{1405, 885}}));
+    // one in the blast where it meets the foe (the shaft, 25 under the burst): no throw either
+    EXPECT_FALSE(meets(1270, 880, 0, {{1405, 815}}));
+    EXPECT_TRUE(meets(1270, 880, 0, {{1287, 884}}));
+}
+
+// The leg to a lever the foe on its round guards starts as it turns its back (it sees him only facing his side on his screen), not when
+// it is 150 past the lever: loop of eight lines facing left on the top leg and the left shaft, right on the others; a leg from 1500
+// to 1600 by it (east of everything) is seen whenever it faces right
+TEST(BotFlier, TheLegToALeverStartsAsTheFoeTurnsItsBack)
+{
+    auto lines = RoundLines(true, 0);
+    std::vector<::Bot::FlierFlight::FoePose> poses;
+    // from the bottom going right, 3 laps
+    ASSERT_TRUE(::Bot::FlierFlight::FoeRound(lines, 1270, 880, 6 * 256, 0, false, 6, 480, poses));
+    const auto oneCam = [](s32, s32) { return 1; };
+    const s32 start = ::Bot::FlierFlight::FirstUnseenStart(lines, poses, 1500, 700, 1600, 700, 5, 20, 150, oneCam);
+    ASSERT_GE(start, 1);
+    // not at once: it faces right then; and from the start it faces left the whole leg
+    EXPECT_TRUE(poses[0].mLeft == false);
+    for (s32 t = 0; t <= 20 + 20 + 5; t++)
+    {
+        EXPECT_TRUE(poses[static_cast<size_t>(start + t)].mLeft);
+    }
+    // a lever west of the whole loop is seen when it faces left, and a leg that is out of its screen is never seen
+    const auto twoCams = [](s32 x, s32) { return x > 1450 ? 2 : 1; };
+    EXPECT_EQ(::Bot::FlierFlight::FirstUnseenStart(lines, poses, 1500, 700, 1600, 700, 5, 20, 150, twoCams), 0);
+    // none when no frame in the window does: a lap is 150 and the leg is as long as the rest of it
+    EXPECT_EQ(::Bot::FlierFlight::FirstUnseenStart(lines, poses, 1500, 700, 1600, 700, 5, 400, 150, oneCam), -1);
+}
+
+// A burst of a Slig of the background is not aimed: its first bullets pass him, and the time to be in cover is from its first look to
+// the first that can touch (Zulag 11, 8b)
+TEST(BotFlier, ABackgroundSligsBulletsStepInFromSixtyFourOff)
+{
+    // 5 shots, delay 4: the third from last is the first that can touch him, 5 frames each
+    EXPECT_EQ(Bot::FlierFlight::ZBulletBonus(4, 5), 4 + 15);
+    // 3 shots: the first, with delay 30
+    EXPECT_EQ(Bot::FlierFlight::ZBulletBonus(30, 3), 30 + 5);
+    // 1 shot: its own
+    EXPECT_EQ(Bot::FlierFlight::ZBulletBonus(0, 1), 5);
+}
+
+TEST(BotFlier, ALegLongerThanTheSligsBackIsFlownWhenCoverComesBeforeTheFirstBulletThatTouches)
+{
+    // back 37 frames, leg 52, delay 4, 5 shots: flown; a leg of 62: waits
+    EXPECT_TRUE(Bot::FlierFlight::ZLegFits(37, 52, 4, 5));
+    EXPECT_FALSE(Bot::FlierFlight::ZLegFits(37, 62, 4, 5));
+    // not known: not flown
+    EXPECT_FALSE(Bot::FlierFlight::ZLegFits(-1, 10, 4, 5));
+}
+
+TEST(BotFlier, NoHoldInTheOpenOnAScreenWithASligOfTheBackground)
+{
+    const std::vector<Bot::FlierFlight::CoverBox> covers{{2141, 1297 - 23, 2188, 1403 + 8}};
+    // in the open with a Slig on the screen: no
+    EXPECT_FALSE(Bot::FlierFlight::HoldAllowedOnScreen(true, covers, 2036, 1370, 28, 27, 12));
+    // wholly in the cover: yes
+    EXPECT_TRUE(Bot::FlierFlight::HoldAllowedOnScreen(true, covers, 2165, 1350, 10, 27, 12));
+    // no Slig: yes
+    EXPECT_TRUE(Bot::FlierFlight::HoldAllowedOnScreen(false, covers, 2036, 1370, 28, 27, 12));
+}
+
+TEST(BotFlier, TheNearerLeverOfAFlyingSligIsPulledFirst)
+{
+    // made at 762,460: Lever#2005 in the upper screen, Lever#9005 far below and to the right
+    const s32 near = Bot::Domain::FlierErrandCost(762, 460, 1337, 460);
+    const s32 far = Bot::Domain::FlierErrandCost(762, 460, 2008, 1177);
+    EXPECT_LT(near, far);
+    EXPECT_GE(near, 700);
+}
+
+// The crossing of the screens of Zulag 11's Sligs of the background (8c)
+TEST(BotFlier, AStopHasItsWholeBoxInACover)
+{
+    using Bot::FlierFlight;
+    const FlierFlight::CoverBox crate{1411, 1300, 1534, 1470};
+    // the whole box 31 either side, 36 over, 13 under inside it
+    EXPECT_TRUE(FlierFlight::ZStopOk(crate, 1470, 1400));
+    // 1 px of the box out at the left, or under
+    EXPECT_FALSE(FlierFlight::ZStopOk(crate, 1411 + 31, 1400));
+    EXPECT_FALSE(FlierFlight::ZStopOk(crate, 1470, 1470 - 13));
+    // the column's lower cover: too high is out
+    const FlierFlight::CoverBox column{2115, 1274, 2214, 1411};
+    EXPECT_FALSE(FlierFlight::ZStopOk(column, 2164, 1300));
+    EXPECT_TRUE(FlierFlight::ZStopOk(column, 2164, 1340));
+}
+
+TEST(BotFlier, AStopIsAimedAtEightInside)
+{
+    using Bot::FlierFlight;
+    const FlierFlight::CoverBox crate{1411, 1300, 1534, 1470};
+    s32 x = 0;
+    s32 y = 0;
+    // towards a place far to the right: 8 in from the edge of the places that are stops, which are themselves inside
+    FlierFlight::ZAim(crate, 5000, 1400, x, y);
+    EXPECT_EQ(x, 1534 - 31 - 3 - 8);
+    EXPECT_TRUE(FlierFlight::ZStopOk(crate, x, y));
+    // a cover narrow for his box: its middle
+    const FlierFlight::CoverBox narrow{1000, 1300, 1074, 1470};
+    FlierFlight::ZAim(narrow, 5000, 1400, x, y);
+    EXPECT_EQ(x, (1000 + 31 + 3 + 1074 - 31 - 3) / 2);
+}
+
+TEST(BotFlier, TheCrossingHoldsFliesOrLooks)
+{
+    using Bot::FlierFlight;
+    FlierFlight::ZCrossIn in;
+    in.mOpenFrames = 41;
+    // the Sligs give 61: flies; give 10: holds
+    in.mBack = 61;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eFly);
+    in.mBack = 10;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eHold);
+    // the next screen's Slig in the map only, and its edge 5 px on: looks, whatever the time
+    in.mUnseenAhead = true;
+    in.mEdgeDist = 5;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eLook);
+    // the edge far: by the time the Sligs known give
+    in.mEdgeDist = 60;
+    in.mBack = 100000;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eFly);
+    // cover to cover: flies
+    FlierFlight::ZCrossIn near;
+    near.mBack = -1;
+    EXPECT_EQ(FlierFlight::ZCross(near), FlierFlight::ZMove::eFly);
+    // a lever's leg: as the other flying Slig turns
+    FlierFlight::ZCrossIn lever;
+    lever.mOpenFrames = 60;
+    lever.mBack = 100000;
+    lever.mFoeGo = 0;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eHold);
+    lever.mFoeGo = 1;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eFly);
+}
+
+TEST(BotFlier, ALegBegunIsFlownOnWhenTheSligTurns)
+{
+    using Bot::FlierFlight;
+    FlierFlight::ZCrossIn in;
+    in.mOpenFrames = 50;
+    in.mBack = -1;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eHold);
+    in.mLegBegun = true;
+    EXPECT_EQ(FlierFlight::ZCross(in), FlierFlight::ZMove::eFly);
+}
+
+TEST(BotFlier, TheRouteFromCoverToCoverIsTheCheapestWay)
+{
+    using Bot::FlierFlight;
+    // 0 here, 1 the goal, 2 and 3 stops: 0-2-3-1 costs 30+30+30, the direct leg 0-1 does not exist, 0-3 costs 200
+    const auto cost = [](s32 a, s32 b) -> s32
+    {
+        if (a == 0 && b == 2)
+        {
+            return 30;
+        }
+        if (a == 2 && b == 3)
+        {
+            return 30;
+        }
+        if (a == 3 && b == 1)
+        {
+            return 30;
+        }
+        if (a == 0 && b == 3)
+        {
+            return 200;
+        }
+        return -1;
+    };
+    const std::vector<s32> way = FlierFlight::ZRoute(4, 0, 1, cost);
+    ASSERT_EQ(way.size(), 4u);
+    EXPECT_EQ(way[1], 2);
+    EXPECT_EQ(way[2], 3);
+    EXPECT_TRUE(FlierFlight::ZRoute(4, 1, 0, cost).empty());
+}
+
+TEST(BotFlier, ALegLongerThanTheLeastBackIsFlownOnlyForWantOfStops)
+{
+    using Bot::FlierFlight;
+    // 240 px in the open (80 frames) in one leg costs more than three legs of 80 px each with a stop between
+    EXPECT_GT(FlierFlight::ZLegCost(385, 240), 3 * FlierFlight::ZLegCost(130, 80));
+    // and a short leg is the cheaper of two of the same length
+    EXPECT_LT(FlierFlight::ZLegCost(100, 60), FlierFlight::ZLegCost(100, 90));
+}
+
+// A leg that goes nowhere (Zulag 11: pressed against a ledge at 1231,1130 for 6000 frames, begun again every 513) is dropped, and the
+// way is looked for again with the cells it was pressed against shut
+TEST(BotFlier, ALegWithNoProgressIsDropped)
+{
+    using Bot::FlierFlight;
+    EXPECT_TRUE(FlierFlight::ZNoProgress(3, 120));
+    EXPECT_FALSE(FlierFlight::ZNoProgress(3, 119));
+    EXPECT_FALSE(FlierFlight::ZNoProgress(40, 120));
+}
+
+TEST(BotFlier, ACellShutAfterNoProgressMakesTheWayGoAround)
+{
+    using Bot::FlierFlight;
+    const Bot::NavInput in = FlierColumn();
+    std::vector<std::pair<s32, s32>> first;
+    ASSERT_TRUE(Bot::Domain::FlierWay(in, false, 200, 600, 100, 300, nullptr, first));
+    ASSERT_GE(first.size(), 2u);
+    // pressed against the way's first step: shut the cell on the way to it
+    const s32 dx = first[0].first - 200;
+    const s32 dy = first[0].second - 600;
+    const bool alongX = std::abs(dx) >= std::abs(dy);
+    const std::vector<Bot::NavLine> shut = FlierFlight::ZBlockLines(200, 600, alongX ? (dx < 0 ? -1 : 1) : 0, alongX ? 0 : (dy < 0 ? -1 : 1));
+    ASSERT_EQ(shut.size(), 4u);
+    std::vector<std::pair<s32, s32>> second;
+    const bool found = Bot::Domain::FlierWay(in, false, 200, 600, 100, 300, &shut, second);
+    EXPECT_TRUE(!found || second != first);
+}
+
+// The crossing's costs and stops (plan 2, 12.3): no flat step, a leg in the open only on the screens of its ends, a stop in the cell of its
+// cover and clear of ceilings
+TEST(BotFlier, ALegCostHasNoFlatStepOverTheLeastBack)
+{
+    using Bot::FlierFlight;
+    // (no step: one px more past 135 costs 3 + 1 + 40, not 5000; and past 135 each px costs 40 more, so two legs of 120 beat one of 240)
+    EXPECT_LT(FlierFlight::ZLegCost(100, 136) - FlierFlight::ZLegCost(100, 135), 100);
+    EXPECT_LT(2 * FlierFlight::ZLegCost(120, 120), FlierFlight::ZLegCost(240, 240));
+    EXPECT_LT(FlierFlight::ZLegCost(100, 135), FlierFlight::ZLegCost(100, 150));
+}
+
+TEST(BotFlier, ALegIsInTheOpenOnlyOnTheScreensOfItsEnds)
+{
+    using Bot::FlierFlight;
+    EXPECT_TRUE(FlierFlight::ZOpenOnlyOnEnds({3, 4}, 3, 4));
+    EXPECT_TRUE(FlierFlight::ZOpenOnlyOnEnds({}, 3, 4));
+    EXPECT_FALSE(FlierFlight::ZOpenOnlyOnEnds({3, 7, 4}, 3, 4));
+}
+
+TEST(BotFlier, AStopIsInTheCellOfItsCoverAndClearOfCeilings)
+{
+    using Bot::FlierFlight;
+    const FlierFlight::CoverBox column{2115, 1274, 2214, 1411};
+    // the box's top at 1284 is in the cell over 1300: no cover there
+    EXPECT_FALSE(FlierFlight::ZStopOkCell(column, 2164, 1320, 375, 260));
+    EXPECT_TRUE(FlierFlight::ZStopOkCell(column, 2164, 1340, 375, 260));
+    // the crate at 1411..1534 is the cover of cell 3 (its middle 1472): the lookup at x 1500 and over is in cell 4, which has a narrow piece of its own
+    const FlierFlight::CoverBox crate{1411, 1300, 1534, 1470};
+    EXPECT_TRUE(FlierFlight::ZStopOkCell(crate, 1467, 1435, 375, 260));
+    EXPECT_FALSE(FlierFlight::ZStopOkCell(crate, 1501, 1435, 375, 260));
+    const std::vector<Bot::NavLine> ceiling{Bot::NavLine{1900, 1340, 2000, 1340, 3}};
+    EXPECT_FALSE(FlierFlight::ZStopClear(ceiling, 1968, 1348));
+    EXPECT_TRUE(FlierFlight::ZStopClear(ceiling, 1968, 1387));
+}
+
+TEST(BotFlier, ACoverHasAPlaceAimedAtTheGoalAndOneAtWhereHeIs)
+{
+    using Bot::FlierFlight;
+    const FlierFlight::CoverBox s6{1876, 1379, 2060, 1470};
+    // from the left to a goal on the right: both ends of the cover
+    const auto two = FlierFlight::ZAims(s6, 2008, 1173, 1786, 1399);
+    ASSERT_EQ(two.size(), 2u);
+    EXPECT_LT(two[1].first, two[0].first);
+    // a narrow cover has one
+    const FlierFlight::CoverBox narrow{1000, 1300, 1074, 1470};
+    EXPECT_EQ(FlierFlight::ZAims(narrow, 5000, 1400, 0, 1400).size(), 1u);
+}
+
+TEST(BotFlier, TheOtherFliersBackIsNoLeaveToFlyPastASligThatFacesHim)
+{
+    using Bot::FlierFlight;
+    FlierFlight::ZCrossIn lever;
+    lever.mOpenFrames = 49;
+    lever.mFoeGo = 1;
+    // the Slig of the background: not known (-1) or too short (10): holds; long enough: flies
+    lever.mBack = -1;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eHold);
+    lever.mBack = 10;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eHold);
+    lever.mBack = 100;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eFly);
+    lever.mFoeGo = 0;
+    EXPECT_EQ(FlierFlight::ZCross(lever), FlierFlight::ZMove::eHold);
+}
+
+// A flying Slig that sits on the lever's screen is met point-blank (Zulag 11: from 78 px, from above and at 25 px the grenades missed; hovering at
+// 20..30 px its own grenade took both, 4 of 5)
+TEST(BotFlier, AFlyingSligThatSitsIsMetAtTwentySixPxOnHisSide)
+{
+    using Bot::FlierFlight;
+    EXPECT_FALSE(FlierFlight::FoeSits(3, 19));
+    EXPECT_FALSE(FlierFlight::FoeSits(30, 100));
+    EXPECT_TRUE(FlierFlight::FoeSits(3, 20));
+    // he comes from the right of the foe at 1982,1141 (drawn): beside it at 2008, 4 over its y
+    const std::pair<s32, s32> right = FlierFlight::MeetPlace(1982, 1141, 2060);
+    EXPECT_EQ(right.first, 2008);
+    EXPECT_EQ(right.second, 1137);
+    EXPECT_EQ(FlierFlight::MeetPlace(1982, 1141, 1900).first, 1956);
+}
+
 // AO: what sets switch 70 ends the game, and that is the way out of the path too (as AE's Final Exit wheel is): with only the
 // lever of switch 70 in reach, a plan for the way out is had. The Boardroom: #6003's rescue at the portal past the 3 UXBs,
 // below falls with no way back to the door, was "no way out after 11 steps", and he was left.
@@ -10389,7 +11496,6 @@ TEST(BotDomain, AnAoLeverThatEndsTheGameIsAWayOut)
     ASSERT_TRUE(ended.mFound) << g.Text() + d.Text();
     EXPECT_TRUE(Goap::Planner::Find(d.mStart, {{Key::kExited, 1}}, d.mActions).mFound) << g.Text() + d.Text();
 }
-
 // AO save_all: once chased in a path (a pack of Paramites fed for a rescue is after him again as it has eaten: RescueTask notes it),
 // a long floor is crossed at a run, not walked (Paramonian Temple path 2: walked 7683 to 7508 the pack got to the portal's screen)
 // AO save_all: with a pack of Paramites up and about on his floor (eating the meat thrown for them, not chasing), the way to an open bird
@@ -12095,6 +13201,410 @@ TEST(BotDeath, ADeathWithNoCheckpointGoesOnFromTheGamesRestart)
     EXPECT_FALSE(::Bot::Bot::WaitsForTheGamesRestart(true, 1));
 }
 
+// ---- AE Slig Barracks path 1 (aeb1): out of a shadow behind a Slig's back by its timer, a missed throw not repeated, a stall paid for ----
+
+// A Slig that walks 87..187 on its floor (the boom machine room's)
+static SligAt BoomSlig(s32 x, bool facingLeft, s32 motion)
+{
+    SligAt slig;
+    slig.mX = x;
+    slig.mY = 1240;
+    slig.mFacingLeft = facingLeft;
+    slig.mMotion = motion;
+    slig.mSeen = true;
+    slig.mBeatMin = 87;
+    slig.mBeatMax = 187;
+    return slig;
+}
+
+// He is at 112 in a shadow and goes right to the next one at 237 (125 px: 7 + 50 frames)
+TEST(BotGoTo, OutBehindItsBack_ASligPastHimIsNotAhead)
+{
+    SligAt behind = BoomSlig(100, true, 2);
+    behind.mPauseLeft = 50;
+    // walking left away from him, 13 px from its end and a pause of 50: 4 + 50 + 10 >= 57
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(behind, 112, 237, 57));
+    // one at 150 walking left, facing him
+    SligAt facing = BoomSlig(150, true, 2);
+    facing.mPauseLeft = 50;
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(facing, 112, 237, 57));
+}
+
+// The way takes as long as it takes: 112 to 237 with a roll for the last cell is ~100 frames, not the 57 of a steady walk. The Slig
+// of 87 walking left 13 px from its end with a pause of 50 faces him again in 64 frames: seven deaths at 237 on RND 62.
+TEST(BotGoTo, OutBehindItsBack_TheWayTakesAsLongAsItsEdgesSay)
+{
+    SligAt behind = BoomSlig(100, true, 2);
+    behind.mPauseLeft = 50;
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(behind, 112, 237, 57));
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(behind, 112, 237, 100));
+    behind.mPauseLeft = 90;
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(behind, 112, 237, 100));
+}
+
+TEST(BotGoTo, OutBehindItsBack_NotWhenItTurnsFirst)
+{
+    SligAt shortPause = BoomSlig(100, true, 2);
+    shortPause.mPauseLeft = 5;
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(shortPause, 112, 237, 57));
+    SligAt stood = BoomSlig(95, true, 0);
+    stood.mPauseLeftNow = 60;
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(stood, 112, 237, 57));
+    stood.mPauseLeftNow = 10;
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(stood, 112, 237, 57));
+}
+
+TEST(BotGoTo, OutBehindItsBack_ASligOnHisWayStillBlocks)
+{
+    // between him and the cover with its back to him, walking right: it turns at its end with him in front of it
+    SligAt ahead = BoomSlig(160, false, 2);
+    ahead.mPauseRight = 200;
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(ahead, 112, 237, 57));
+}
+
+TEST(BotGrenade, PickShot_NearestLandingAsToday)
+{
+    const std::vector<GrenadeSligTask::ShotChoice> shots = {{ThrowSpot::eLob, 579, 668}, {ThrowSpot::eForward, 675, 668}};
+    EXPECT_EQ(GrenadeSligTask::PickShot(shots, {}), 1);
+}
+
+TEST(BotGrenade, PickShot_AMissedKindIsLeftOutWhileAnotherIsThere)
+{
+    const std::vector<ThrowSpot::Kind> bad = {ThrowSpot::eForward};
+    // the Slig is to be at 668: the lob lands 89 off, wait for it to come
+    EXPECT_EQ(GrenadeSligTask::PickShot({{ThrowSpot::eLob, 579, 668}, {ThrowSpot::eForward, 675, 668}}, bad), -1);
+    // at 585 the lob is the one
+    EXPECT_EQ(GrenadeSligTask::PickShot({{ThrowSpot::eLob, 579, 585}, {ThrowSpot::eForward, 675, 585}}, bad), 0);
+}
+
+TEST(BotGrenade, PickShot_AllKindsMissedStartsAgain)
+{
+    const std::vector<ThrowSpot::Kind> bad = {ThrowSpot::eForward, ThrowSpot::eLob};
+    EXPECT_EQ(GrenadeSligTask::PickShot({{ThrowSpot::eLob, 579, 668}, {ThrowSpot::eForward, 675, 668}}, bad), 1);
+}
+
+// A grenade that missed a Slig is remembered by the bot, past a rewind that puts its memory back
+TEST(BotGrenade, GrenadeSligTask_AMissIsRemembered)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 375;
+    in.mCamH = 260;
+    in.mLines.push_back(Line(0, 1240, 400, 1240, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 200, 1240);
+    EXPECT_TRUE(GrenadeSligTask::NotesMiss(3));
+    EXPECT_FALSE(GrenadeSligTask::NotesMiss(-1));
+    EXPECT_FALSE(BotTestAccess::SligThrowBad(bot, 12007, 3, ThrowSpot::eForward));
+    EXPECT_TRUE(BotTestAccess::SligThrowBadAfterPutBack(bot, 12007, 3, ThrowSpot::eForward));
+    EXPECT_FALSE(BotTestAccess::SligThrowBad(bot, 12007, 3, ThrowSpot::eLob));
+}
+
+TEST(BotTry, TryFailed_AStallIsCountedFromWhereHeLastGotOn)
+{
+    // a save 12 frames old, the try begun 5,000 frames ago: charged the 5,000
+    EXPECT_EQ(::Bot::Bot::TryCost(12, 105000, 100000), 5000);
+    // a try that began at the newest save: as before
+    EXPECT_EQ(::Bot::Bot::TryCost(12, 100012, 100000), 12);
+    // not known where it began
+    EXPECT_EQ(::Bot::Bot::TryCost(12, 100012, 0), 12);
+    // so the second stall of 5,000 frames spends the 6,000
+    EXPECT_GT(::Bot::Bot::TryCost(12, 105000, 100000) * 2, 6000);
+}
+
+TEST(BotTry, PutMemoryBack_KeepsASwitchAStallGaveUp)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 375;
+    in.mCamH = 260;
+    in.mLines.push_back(Line(0, 1240, 400, 1240, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 200, 1240);
+    EXPECT_TRUE(BotTestAccess::StallGivesUpThenPutBack(bot, 13, 15014));
+}
+
+TEST(BotGiveUp, AnActionTheGoalHasNoPlanWithoutIsTheOnlyWay)
+{
+    Goap::Action throwAt;
+    throwAt.mName = "Throw";
+    throwAt.mEffects = {{1, 1}};
+    Goap::Action leave;
+    leave.mName = "Leave";
+    leave.mPre = {{1, 1}};
+    leave.mEffects = {{2, 1}};
+    const Goap::State start;
+    const std::vector<Goap::Action> only = {throwAt, leave};
+    EXPECT_FALSE(::Bot::Bot::PlanWithout(start, {{2, 1}}, only, 0));
+    // a second way to the same fact: the first may be given up
+    Goap::Action other = throwAt;
+    other.mName = "Other";
+    const std::vector<Goap::Action> two = {throwAt, leave, other};
+    EXPECT_TRUE(::Bot::Bot::PlanWithout(start, {{2, 1}}, two, 0));
+}
+
+// ---- AE Slig Barracks path 1, round 2 (aeb1): Rule K, a save only in cover, rule S for the other Slig ----
+
+// From the hidden cell 62 the up throw lands at 143 and its blast gets a Slig anywhere on 87..187 (58..228), 81 off him; from 112 it
+// lands at 193 and misses one at 87; from 87 itself it reaches him.
+TEST(BotGrenadeTargets, CoversBeat_TheUpThrowFromTheFarShadow)
+{
+    EXPECT_TRUE(Domain::CoversBeat(143, 87, 187, 62, false));
+    EXPECT_FALSE(Domain::CoversBeat(193, 87, 187, 112, false));
+    EXPECT_FALSE(Domain::CoversBeat(143, 87, 187, 87, false));
+}
+
+// An AE Slig that walks a beat (here 137..237, the throws in this flat room going further than the real room's) over a floor with a shadow at its left end, an orb on the screen and the boom machine's button inside
+// the beat: one for a grenade, from the shadow of its own floor only, with a throw that covers the beat. With no orb, or the machine
+// off its floor: none, as before.
+TEST(BotGrenadeTargets, GrenadeTargets_AnAeSligWalkingABeatByAShadowUnderAnOrbIsThrownAt)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 368;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 1240, 367, 1240, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 25, 1100, 139, 1245));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 13001, 138, 1200, 162, 1240));
+    world.mEntities.back().mInputs[1] = 2;
+    Entity slig = MakeEntity(EntityKind::eSlig, 13005, 112, 1200, 162, 1240);
+    slig.mBeatMin = 137;
+    slig.mBeatMax = 237;
+    world.mEntities.push_back(slig);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 13015, 330, 1210, 340, 1220));
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_TRUE(targets[0].mFromShadow);
+    ASSERT_FALSE(targets[0].mShots.empty());
+    for (const Domain::GrenadeShot& shot : targets[0].mShots)
+    {
+        EXPECT_TRUE(shot.mHidden);
+        EXPECT_LE(shot.mX, 112);
+        EXPECT_EQ(shot.mY, 1240);
+        EXPECT_TRUE(Domain::CoversBeat(shot.mLandX, 137, 237, shot.mX, false, 15));
+    }
+    // no orb: gone by in the shadow, as today
+    World noOrb = world;
+    noOrb.mEntities.pop_back();
+    EXPECT_TRUE(Domain::GrenadeTargets(in, noOrb).empty());
+    // the machine on another floor, not in its beat: none
+    World elsewhere = world;
+    elsewhere.mEntities[0] = MakeEntity(EntityKind::eRockSack, 13001, 275, 1100, 299, 1140);
+    elsewhere.mEntities[0].mInputs[1] = 2;
+    EXPECT_TRUE(Domain::GrenadeTargets(in, elsewhere).empty());
+}
+
+// A save made with a Slig awake on his screen is only taken in cover: a hidden cell, or off the height of the Slig.
+TEST(BotCheckpoint, Checkpoint_AWatchedSaveOnlyInCover)
+{
+    SligAt slig = BoomSlig(150, true, 2);
+    const std::vector<const SligAt*> awake = {&slig};
+    // (through what the save function calls, with its arguments)
+    EXPECT_TRUE(::Bot::Bot::SaveWaitsForCover(true, true, false, false, 1240, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveWaitsForCover(true, true, false, true, 1240, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveWaitsForCover(true, true, false, false, 1140, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveWaitsForCover(true, true, true, false, 1240, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveWaitsForCover(false, true, false, false, 1240, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveWaitsForCover(true, false, false, false, 1240, false, awake));
+    EXPECT_FALSE(::Bot::Bot::SaveInCover(false, 1240, false, awake));
+    EXPECT_TRUE(::Bot::Bot::SaveInCover(true, 1240, false, awake));
+    EXPECT_TRUE(::Bot::Bot::SaveInCover(false, 1140, false, awake));
+    // none awake: any
+    EXPECT_TRUE(::Bot::Bot::SaveInCover(false, 1240, false, {}));
+}
+
+// A roll to the cover on the Slig's screen is heard: it is round in 12 frames, whatever its timer says
+TEST(BotGoTo, OutBehindItsBack_ARollIsHeard)
+{
+    SligAt behind = BoomSlig(100, true, 2);
+    behind.mPauseLeft = 90;
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(behind, 112, 237, 57, false));
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(behind, 112, 237, 57, true));
+}
+
+// The other Slig, a little past the edge of his screen walking in and facing him: it is on the screen before he is in the cover. Walking
+// out with a long way to go and its pause at the end, it is not back in time.
+TEST(BotGoTo, OutBehindItsBack_ASligOffTheScreenComingBack)
+{
+    SligAt coming;
+    coming.mX = 388;
+    coming.mY = 1240;
+    coming.mFacingLeft = true;
+    coming.mMotion = 2;
+    coming.mSeen = true;
+    coming.mBeatMin = 287;
+    coming.mBeatMax = 537;
+    EXPECT_TRUE(GoToTask::ComesBackBefore(coming, 112, 0, 368, 76));
+    SligAt going = coming;
+    going.mX = 537;
+    going.mFacingLeft = false;
+    going.mMotion = 2;
+    going.mPauseRight = 30;
+    EXPECT_FALSE(GoToTask::ComesBackBefore(going, 112, 0, 368, 76));
+}
+
+// A Slig the map gives no beat, seen to walk 137..237: one for the grenade from the shadow all the same (Bot hands the beat as walked
+// on in SligAt::mLearnedMin/Max)
+TEST(BotGrenadeTargets, GrenadeTargets_ABeatAsWalkedDoesWhereTheMapGivesNone)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 368;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 1240, 367, 1240, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 25, 1100, 139, 1245));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eRockSack, 13001, 138, 1200, 162, 1240));
+    world.mEntities.back().mInputs[1] = 2;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 13005, 112, 1200, 162, 1240));
+    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 13015, 330, 1210, 340, 1220));
+    EXPECT_TRUE(Domain::GrenadeTargets(in, world).empty());
+    SligAt seen;
+    seen.mId = 13005;
+    seen.mSeen = true;
+    seen.mX = 137;
+    seen.mY = 1240;
+    seen.mLearnedMin = 137;
+    seen.mLearnedMax = 237;
+    world.mSligs.push_back(seen);
+    const std::vector<Domain::GrenadeTarget> targets = Domain::GrenadeTargets(in, world);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_TRUE(targets[0].mFromShadow);
+}
+
+// The danger of a beat the grenade is got in (mA 5) is shut on the way out of it and not on the way in
+TEST(BotNav, ADangerOfFiveIsShutOnTheWayOutOnly)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mCamW = 368;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 1240, 367, 1240, 0));
+    NavFeature f = Feature(FeatureKind::eDanger, 50, 1210, 212, 1270);
+    f.mA = 5;
+    f.mSwitch = 900;
+    in.mFeatures.push_back(f);
+    NavGraph nav;
+    nav.Build(in);
+    const s32 inside = nav.NodeAt(212, 1240, false, 12);
+    const s32 outside = nav.NodeAt(237, 1240, false, 12);
+    ASSERT_GE(inside, 0);
+    ASSERT_GE(outside, 0);
+    bool out = false;
+    bool into = false;
+    for (const NavEdge& e : nav.Edges())
+    {
+        if (e.mFrom == inside && e.mTo == outside)
+        {
+            out = e.mClear >= 0;
+        }
+        if (e.mFrom == outside && e.mTo == inside)
+        {
+            into = e.mClear >= 0;
+        }
+    }
+    EXPECT_TRUE(out);
+    EXPECT_FALSE(into);
+}
+
+// AE, the Mudomo vault's path 15, Secret 17: no checkpoint while he crouches in a corner under a drill for Fleeches (Bot::NoSaveInShelter). The
+// Fleeches come down at the drills' phase of when they were set loose: a save inside the corner replayed the same death eight times, f=238515.
+TEST(BotDrillShelter, NoCheckpointWhileCrouchedInTheCornerForFleeches)
+{
+    EXPECT_TRUE(::Bot::Bot::NoSaveInShelter(true, true, true));
+    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(true, true, false));
+    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(true, false, true));
+    EXPECT_FALSE(::Bot::Bot::NoSaveInShelter(false, true, true));
+}
+
+// AE, the Mines' path 1: the Slig a raid came for, seen alive, that walks out of the raider's reach is away, not gone (ClearSligTask::AwayCheck).
+// The raider stands at the end of its stretch nearest it, facing its way, until it is back, for kAwayBudget frames. The target's place and
+// the stretch are the real ones: Slig#33009 at 3139..3053,1399, the raider on 3123..3563,1361 (half scale).
+static SligAt AwayRaider(s32 x, bool facingLeft)
+{
+    SligAt me;
+    me.mX = x;
+    me.mY = 1361;
+    me.mHalf = true;
+    me.mFacingLeft = facingLeft;
+    return me;
+}
+
+static SligAt AwayTargetAt(s32 x)
+{
+    SligAt s;
+    s.mX = x;
+    s.mY = 1399;
+    return s;
+}
+
+TEST(BotRaid, ATargetSeenAliveThatWalkedOutOfReachIsAwayNotGone)
+{
+    using Kind = ClearSligTask::Away::Kind;
+    const std::vector<SligAt> sligs{AwayTargetAt(3053)};
+    // (the raider 39 from its end: walks to it, left)
+    ClearSligTask::Away a = ClearSligTask::AwayCheck(sligs, true, 3139, 1399, AwayRaider(3162, true), 3123, 3563, 0);
+    EXPECT_EQ(a.mKind, Kind::eWalk);
+    EXPECT_TRUE(a.mLeft);
+    EXPECT_EQ(a.mX, 3053);
+    // (at the end, facing the other way: turns; facing it: watches)
+    EXPECT_EQ(ClearSligTask::AwayCheck(sligs, true, 3139, 1399, AwayRaider(3123, false), 3123, 3563, 0).mKind, Kind::eTurn);
+    EXPECT_EQ(ClearSligTask::AwayCheck(sligs, true, 3139, 1399, AwayRaider(3123, true), 3123, 3563, 0).mKind, Kind::eWait);
+}
+
+TEST(BotRaid, ATargetBackInReachIsNotAway)
+{
+    const std::vector<SligAt> sligs{AwayTargetAt(3187)};
+    EXPECT_EQ(ClearSligTask::AwayCheck(sligs, true, 3053, 1399, AwayRaider(3123, true), 3123, 3563, 40).mKind, ClearSligTask::Away::Kind::eNo);
+}
+
+TEST(BotRaid, ATargetGoneOrNeverSeenIsNotAway)
+{
+    using Kind = ClearSligTask::Away::Kind;
+    const SligAt me = AwayRaider(3123, true);
+    // (dead, or not in the world)
+    EXPECT_EQ(ClearSligTask::AwayCheck({}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+    // (hit: shaking, falling to bits)
+    SligAt hit = AwayTargetAt(3053);
+    hit.mMotion = 37;
+    EXPECT_EQ(ClearSligTask::AwayCheck({hit}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+    hit.mMotion = 44;
+    EXPECT_EQ(ClearSligTask::AwayCheck({hit}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+    // (one taken over is not a target)
+    SligAt taken = AwayTargetAt(3053);
+    taken.mPossessed = true;
+    EXPECT_EQ(ClearSligTask::AwayCheck({taken}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+    // (a raid with no target seen alive: as before)
+    EXPECT_EQ(ClearSligTask::AwayCheck({AwayTargetAt(3053)}, false, 0, 0, me, 3123, 3563, 0).mKind, Kind::eNo);
+    // (a Slig that is not the one seen: another floor, or far from where it was)
+    SligAt other = AwayTargetAt(3053);
+    other.mY = 1500;
+    EXPECT_EQ(ClearSligTask::AwayCheck({other}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+    EXPECT_EQ(ClearSligTask::AwayCheck({AwayTargetAt(2600)}, true, 3139, 1399, me, 3123, 3563, 0).mKind, Kind::eNo);
+}
+
+TEST(BotRaid, TheWaitForAnAwayTargetEndsAfterItsBudget)
+{
+    const std::vector<SligAt> sligs{AwayTargetAt(3053)};
+    const SligAt me = AwayRaider(3123, true);
+    EXPECT_EQ(ClearSligTask::AwayCheck(sligs, true, 3053, 1399, me, 3123, 3563, ClearSligTask::kAwayBudget - 4).mKind, ClearSligTask::Away::Kind::eWait);
+    EXPECT_EQ(ClearSligTask::AwayCheck(sligs, true, 3053, 1399, me, 3123, 3563, ClearSligTask::kAwayBudget).mKind, ClearSligTask::Away::Kind::eNo);
+}
+
+// AE, the Mines' path 5: a blind Mudokon sent back to its chiselling (brain 1) by a Slig's word is not following, whatever the game's follow flag
+// says (World::FollowsAbe): it is told again, not waited for.
+TEST(BotMudokons, ABlindWorkerBackAtItsChisellingIsNotFollowing)
+{
+    EXPECT_TRUE(::Bot::World::FollowsAbe(true, 4));
+    EXPECT_FALSE(::Bot::World::FollowsAbe(true, 1));
+    EXPECT_FALSE(::Bot::World::FollowsAbe(false, 4));
+}
+
 // AO: the stand jump up a hoist over a mine that has a switch is kept, marked with it (NavEdge::mRunUpClear, so a Condition on that switch):
 // open once the mine is gone. With a mine that can't be got rid of (no switch) it is cut out, as before.
 TEST(BotNav, NavGraph_AStandJumpUpAHoistOverAMineWithASwitchIsKeptUntilTheMineIsGone)
@@ -12220,6 +13730,1162 @@ TEST(BotGoTo, AHoistWaitedForIsFirstGivenToTheBeatWayAndThenWaitedFor)
     const TaskStep second = again.Next(bot, "");
     EXPECT_EQ(second.mKind, TaskStep::Kind::ePrim);
     EXPECT_EQ(second.mPrim.mBits & static_cast<u32>(Btn::eUp), 0u);
+}
+
+// AE: a Slig that RUNS (Motion_4_Running) with its back to him has its time to the end of its beat counted like a walking one's, at its run
+// speed: a grid cell in 4 frames, not 9 (Slig.cpp, mVelX). The Mines' path 5, at 2612 with the Slig at 2624 facing right, beat 2550..2775.
+TEST(BotGoTo, ARunningSligsBackTimeIsCountedAtItsRunSpeed)
+{
+    SligAt slig;
+    slig.mX = 1000;
+    slig.mFacingLeft = false;
+    slig.mBeatMin = 800;
+    slig.mBeatMax = 1400;
+    slig.mPauseRight = 20;
+    slig.mMotion = 2;
+    // (walking: 400 px to the end at 2.75 a frame, 145 frames, 20 pause, 10 turn: 175)
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(slig, 700, 300, 170, false));
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(slig, 700, 300, 180, false));
+    // (running: 4/9 of the walk's frames: 64 + 30 = 94)
+    slig.mMotion = 4;
+    EXPECT_TRUE(GoToTask::OutBehindItsBack(slig, 700, 300, 90, false));
+    EXPECT_FALSE(GoToTask::OutBehindItsBack(slig, 700, 300, 100, false));
+}
+
+// AE: a wired Mudokon is slapped only when it stands alone in its cell: stood with another, the slap lands on the first of them every time
+// (Abe::Motion_62_Punch). Two cells on and a wait, again, up to 8 steps. The Mines' path 1 (both followers on 4662) and Zulag 13's five.
+TEST(BotRecruit, Slap_NotWithAnotherInTheCell)
+{
+    bool pressed = false;
+    s32 slaps = 0;
+    s32 steps = 0;
+    EXPECT_EQ(RecruitTask::SlapChoice(true, pressed, slaps, steps), RecruitTask::SlapWhat::eStepApart);
+    EXPECT_EQ(RecruitTask::SlapChoice(true, pressed, slaps, steps), RecruitTask::SlapWhat::eSettle);
+    EXPECT_EQ(RecruitTask::SlapChoice(true, pressed, slaps, steps), RecruitTask::SlapWhat::eStepApart);
+    EXPECT_FALSE(pressed);
+    EXPECT_EQ(slaps, 0);
+    // (apart now: slapped)
+    EXPECT_EQ(RecruitTask::SlapChoice(false, pressed, slaps, steps), RecruitTask::SlapWhat::eSlap);
+    EXPECT_TRUE(pressed);
+    // (and they never settle apart: given up on, with its own reason, not as "wired")
+    bool p2 = false;
+    s32 s2 = 0;
+    s32 st2 = 0;
+    RecruitTask::SlapWhat last = RecruitTask::SlapWhat::eSlap;
+    for (s32 i = 0; i < 9; i++)
+    {
+        last = RecruitTask::SlapChoice(true, p2, s2, st2);
+    }
+    EXPECT_EQ(last, RecruitTask::SlapWhat::eGiveUpShared);
+}
+
+// AE: a slap counts as landed by the target's own state: pressed, and the target is wired still with another Mudokon in its cell now, it landed
+// on that one: counted back, so that three slaps that did not touch it are not "the gas is still on it".
+TEST(BotRecruit, Slap_LandedByTargetState)
+{
+    bool pressed = false;
+    s32 slaps = 0;
+    s32 steps = 0;
+    for (s32 i = 0; i < 2; i++)
+    {
+        EXPECT_EQ(RecruitTask::SlapChoice(false, pressed, slaps, steps), RecruitTask::SlapWhat::eSlap);
+    }
+    // (two slaps pressed, the target alone and still wired: the gas is still on it)
+    EXPECT_EQ(RecruitTask::SlapChoice(false, pressed, slaps, steps), RecruitTask::SlapWhat::eGiveUpWired);
+    // (but a slap pressed that has another Mudokon in the cell now was not its: not counted)
+    pressed = true;
+    slaps = 2;
+    steps = 0;
+    EXPECT_NE(RecruitTask::SlapChoice(true, pressed, slaps, steps), RecruitTask::SlapWhat::eGiveUpWired);
+    EXPECT_EQ(slaps, 1);
+}
+
+// AE, saving them: a wired follower is not taken onto the screen of a sleeping Slig (a run is a noise that wakes it within 6 cells), but over a screen
+// with none, with it not wired, or in AO.
+TEST(BotGoTo, Rescue_NoWiredFollowerPastASleeper)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 640;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 400, 1900, 400, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 21004, 100, 360, 124, 400);
+    mud.mLive = true;
+    mud.mFollowing = true;
+    mud.mMood = MudMood::eWired;
+    world.mEntities.push_back(mud);
+    SligAt slig;
+    slig.mX = 900;
+    slig.mY = 400;
+    slig.mAsleep = true;
+    world.mSligs.push_back(slig);
+    const s32 from = g.CameraOf(500, 395);
+    const s32 to = g.CameraOf(900, 395);
+    EXPECT_TRUE(GoToTask::WiredFollowerPastASleeper(world, true, from, to, g));
+    EXPECT_FALSE(GoToTask::WiredFollowerPastASleeper(world, true, to, to, g));
+    EXPECT_FALSE(GoToTask::WiredFollowerPastASleeper(world, false, from, to, g));
+    world.mEntities[0].mMood = MudMood::eNormal;
+    EXPECT_FALSE(GoToTask::WiredFollowerPastASleeper(world, true, from, to, g));
+    world.mEntities[0].mMood = MudMood::eWired;
+    world.mSligs[0].mAsleep = false;
+    EXPECT_FALSE(GoToTask::WiredFollowerPastASleeper(world, true, from, to, g));
+}
+
+// AE, saving them: a Mudokon dies under a rescue of another (or in the same blast as Abe): that is not a death of the rescue, its count stays.
+// Where no dead Mudokon could be read, or in AO, or Abe's own death: as before.
+TEST(BotGiveUp, ADeathOfAnotherMudokonIsNotTheRescuesOwn)
+{
+    const std::string rescueA = "Rescue Mudokon#1005 via BirdPortal#11000";
+    EXPECT_FALSE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {1006}));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {1005}));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {1006, 1005}));
+    // (#1005 is not #10050)
+    EXPECT_FALSE(BotTestAccess::DeathIsTasks(true, true, true, "Rescue Mudokon#10050 via BirdPortal#11000", {1005}));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {}));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(true, true, false, rescueA, {1006}));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(false, true, true, rescueA, {1006}));
+    // (not endless: Abe died on this very spot in the action before with another's, it is its own, he is the one shot at)
+    EXPECT_FALSE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {1006}, false));
+    EXPECT_TRUE(BotTestAccess::DeathIsTasks(true, true, true, rescueA, {1006}, true));
+}
+
+// AE: the sleepers the map has count whether seen or not, within the Slig's own wake-up distance (6 cells here) and the follower's stopping way:
+// the slap and the recruit of a wired follower are outside it (BackFromSleeper), and a step apart goes the other way (SleeperBy).
+TEST(BotRecruit, ASleepingSligOfTheMapIsKeptFarFromTheSlapOfAWiredFollower)
+{
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 19000, 4300, 840, 4324, 880);
+    slig.mState = 1;
+    slig.mInputs[2] = 6;
+    world.mEntities.push_back(slig);
+    s32 at = 0;
+    // (150 + 2 cells (50): inside up to 200)
+    EXPECT_TRUE(RecruitTask::SleeperBy(world, 4487, 879, false, 2, at));
+    EXPECT_EQ(at, 4312);
+    EXPECT_FALSE(RecruitTask::SleeperBy(world, 4520, 879, false, 2, at));
+    // (another floor, another scale)
+    EXPECT_FALSE(RecruitTask::SleeperBy(world, 4487, 979, false, 2, at));
+    EXPECT_FALSE(RecruitTask::SleeperBy(world, 4487, 879, true, 2, at));
+    // (back to the first cell outside, on his side: 4312 + 9 cells = 4537)
+    EXPECT_EQ(RecruitTask::BackFromSleeper(world, 4487, 879, 4462, false), 4537);
+    EXPECT_EQ(RecruitTask::BackFromSleeper(world, 4600, 879, 4620, false), -1);
+    // (the Mudokon inside, he outside: still back)
+    EXPECT_EQ(RecruitTask::BackFromSleeper(world, 4560, 879, 4462, false), 4537);
+    // (awake in the game: no zone)
+    SligAt live;
+    live.mId = 19000;
+    live.mX = 4312;
+    live.mY = 880;
+    live.mAsleep = false;
+    world.mSligs.push_back(live);
+    EXPECT_EQ(RecruitTask::BackFromSleeper(world, 4487, 879, 4462, false), -1);
+}
+
+TEST(BotGoTo, Rescue_NoWiredFollowerPastASleeperOfTheMapNotSeenYet)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 640;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 400, 1900, 400, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 21004, 100, 360, 124, 400);
+    mud.mLive = true;
+    mud.mFollowing = true;
+    mud.mMood = MudMood::eWired;
+    world.mEntities.push_back(mud);
+    Entity slig = MakeEntity(EntityKind::eSlig, 19000, 888, 360, 912, 400);
+    slig.mState = 1;
+    world.mEntities.push_back(slig);
+    EXPECT_TRUE(GoToTask::WiredFollowerPastASleeper(world, true, g.CameraOf(500, 395), g.CameraOf(900, 395), g));
+    world.mEntities[1].mState = 0;
+    EXPECT_FALSE(GoToTask::WiredFollowerPastASleeper(world, true, g.CameraOf(500, 395), g.CameraOf(900, 395), g));
+}
+
+// AE, the Mudanchee hub's Secret 13: a lever is pulled from the side he arrives on, by frames, the turn counted (UseTask::SideByFrames,
+// EndOfWay). The lever of 912 with cells 887 (pulled facing right) and 937 (facing left): he lands at 937 running right off the end of
+// a floor above, the way to 937 ends with the fall and the way to 887 with two cells walked left.
+TEST(BotUse, ALeverIsPulledFromTheSideHeArrivesOn)
+{
+    UseTask::SideWay left;
+    left.mCells = 2;
+    left.mArrivesFacingLeft = true;
+    left.mPullFacingLeft = false;
+    UseTask::SideWay right;
+    right.mCells = 0;
+    right.mArrivesFacingLeft = false;
+    right.mPullFacingLeft = true;
+    // (a turn and the pull against two cells and a turn: today's 79 frames against 30)
+    EXPECT_EQ(UseTask::SideByFrames(left, right, -1), 1);
+    // (landed facing it: no turn)
+    right.mArrivesFacingLeft = true;
+    EXPECT_EQ(UseTask::SideByFrames(left, right, -1), 1);
+    // (on the left side already, facing it)
+    left.mCells = 0;
+    left.mArrivesFacingLeft = false;
+    right.mCells = 2;
+    right.mArrivesFacingLeft = false;
+    EXPECT_EQ(UseTask::SideByFrames(left, right, 1), -1);
+    // (landed from a drop run off the end to the right, one cell each way: the one on is a walk on, the one back a turn first)
+    left.mCells = 1;
+    left.mTurnFirst = true;
+    left.mArrivesFacingLeft = true;
+    left.mPullFacingLeft = false;
+    right.mCells = 1;
+    right.mTurnFirst = false;
+    right.mArrivesFacingLeft = false;
+    right.mPullFacingLeft = true;
+    EXPECT_EQ(UseTask::SideByFrames(left, right, -1), 1);
+    // (a tie is the side asked for)
+    left.mTurnFirst = false;
+    left.mCells = 1;
+    right.mCells = 1;
+    left.mArrivesFacingLeft = true;
+    right.mArrivesFacingLeft = false;
+    EXPECT_EQ(UseTask::SideByFrames(left, right, 1), 1);
+    EXPECT_EQ(UseTask::SideByFrames(left, right, -1), -1);
+}
+
+// AE, the Mudanchee hub's Secret 13: words by the hearer's state (SecretMudsTask::WordsFor). Followers get no hello and no follow me; before a
+// leg they must not follow they are told "wait" where they stand and hear it; the ones waiting get hello and follow me only when wanted.
+TEST(BotSecretMuds, WordsByTheHearersState)
+{
+    using Words = SecretMudsTask::Words;
+    // (a leg ahead they must not follow, on his screen: wait, said where they stand, to followers and to those at their work)
+    EXPECT_EQ(SecretMudsTask::WordsFor(true, true, true, true), Words::eWait);
+    EXPECT_EQ(SecretMudsTask::WordsFor(false, true, true, true), Words::eWait);
+    // (off his screen they hear nothing)
+    EXPECT_EQ(SecretMudsTask::WordsFor(true, false, true, true), Words::eNothing);
+    // (no such leg: followers get nothing, the ones not following get hello and follow me when wanted)
+    EXPECT_EQ(SecretMudsTask::WordsFor(true, true, false, true), Words::eNothing);
+    EXPECT_EQ(SecretMudsTask::WordsFor(false, true, false, true), Words::eHelloThenFollowMe);
+    EXPECT_EQ(SecretMudsTask::WordsFor(false, true, false, false), Words::eNothing);
+}
+
+// AE, Mudanchee's Secret 13, the timed errand (research/ae_fleech_plan.md 1a, 1c). Each rule below fails without its change.
+
+// The walk out of a landing: what is held as he lands from a fall is the next edge's walk, else nothing (GoToTask::LandWalkBits)
+TEST(BotErrand, ALandingIsWalkedOutOfIntoTheNextWalk)
+{
+    NavEdge right;
+    right.mKind = EdgeKind::eWalk;
+    right.mLeft = false;
+    NavEdge left = right;
+    left.mLeft = true;
+    NavEdge fall = right;
+    fall.mKind = EdgeKind::eFall;
+    EXPECT_EQ(GoToTask::LandWalkBits(&right), static_cast<u32>(Btn::eRight));
+    EXPECT_EQ(GoToTask::LandWalkBits(&left), static_cast<u32>(Btn::eLeft));
+    EXPECT_EQ(GoToTask::LandWalkBits(&fall), 0u);
+    EXPECT_EQ(GoToTask::LandWalkBits(nullptr), 0u);
+}
+
+// The run into a roll under a row of drills: the roll is pressed 3.5 cells before the end of it (887 for a roll to 1012), not 2
+TEST(BotErrand, ARollUnderDrillsBeginsThreeAndAHalfCellsBeforeItsEnd)
+{
+    EXPECT_EQ(GoToTask::RollBy(1012, 1, 25), 925);
+    EXPECT_EQ(GoToTask::RollBy(787, -1, 25), 874);
+}
+
+// The run before the roll is on his feet: a drill tip that is clear of a crouched box and not of a standing one is under the run
+// (the first cells), not the roll (the model took all of it as rolled: died at 868, the drill of 874 on its way up)
+TEST(BotErrand, TheRunBeforeARollIsUprightUnderTheDrills)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(787, 1240, 1012, 1240, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SweepAt tip;
+    tip.mId = 1;
+    tip.mX1 = 874;
+    tip.mX2 = 898;
+    tip.mY1 = 1182;
+    tip.mY2 = 1188;
+    tip.mVertical = true;
+    tip.mPhase = 1;
+    tip.mShutAt.assign(300, 0);
+    world.mSweeps.push_back(tip);
+    std::vector<s32> path;
+    ASSERT_TRUE(g.FindPath(g.NodeAt(787, 1240, false), g.NodeAt(912, 1240, false), nullptr, path));
+    // (rolled all the way, a box 34 high: under the tip)
+    EXPECT_TRUE(GoToTask::SweepsClear(g, world, path, path.size(), 0, true, false, 0, 0, 3));
+    // (the first four cells run upright, to 887: his head is in it)
+    EXPECT_FALSE(GoToTask::SweepsClear(g, world, path, path.size(), 0, true, false, 0, 4, 3));
+}
+
+// The cell Mudokons that wait on a floor over his are fetched to: 36 or more past the end they walk off, the way they walk
+TEST(BotErrand, FetchedToACellBeyondTheEndTheyWalkOff)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(825, 1140, 960, 1140, 0));
+    in.mLines.push_back(Line(700, 1240, 1100, 1240, 0));
+    NavGraph g;
+    g.Build(in);
+    const s32 lower = g.Nodes()[g.NodeAt(787, 1240, false)].mLine;
+    const NavEdge* fall = nullptr;
+    for (const NavEdge& e : g.Edges())
+    {
+        if (e.mKind == EdgeKind::eFall && e.mLeft && g.Nodes()[e.mFrom].mY == 1140 && (!fall || g.Nodes()[e.mFrom].mX < g.Nodes()[fall->mFrom].mX))
+        {
+            fall = &e;
+        }
+    }
+    ASSERT_NE(fall, nullptr);
+    const s32 stand = GoToTask::FetchStand(g, *fall, lower, false);
+    ASSERT_GE(stand, 0);
+    const s32 end = g.Nodes()[fall->mFrom].mX;
+    EXPECT_GE(end - g.Nodes()[stand].mX, 36);
+    EXPECT_LT(end - g.Nodes()[stand].mX, 36 + 25);
+    EXPECT_EQ(g.Nodes()[stand].mLine, lower);
+}
+
+// Walked in off a hoist's top under a drill that goes over his head: the top cell counts for the first 9 frames, the next cell for the
+// 9 after (the walk in 9, down under it by the 17th), not the 26 it was taken for
+TEST(BotErrand, TheLedgeWalkInIsTimedByTheMeasuredFrames)
+{
+    SweepAt tip;
+    tip.mId = 1;
+    tip.mX1 = 1031;
+    tip.mX2 = 1043;
+    tip.mY1 = 1090;
+    tip.mY2 = 1100;
+    tip.mVertical = true;
+    tip.mPhase = 1;
+    // (over the next cell for the first 8 frames only: he is not on it yet)
+    tip.mShutAt.assign(300, 1);
+    std::fill(tip.mShutAt.begin(), tip.mShutAt.begin() + 9, 0);
+    EXPECT_FALSE(GoToTask::WalkInGot(tip, 1012, 1037, 1139, 60));
+    // (over it at the 12th frame: where he stands in it)
+    tip.mShutAt.assign(300, 1);
+    std::fill(tip.mShutAt.begin() + 12, tip.mShutAt.begin() + 14, 0);
+    EXPECT_TRUE(GoToTask::WalkInGot(tip, 1012, 1037, 1139, 60));
+    // (and over it from the 19th: crouched by then)
+    tip.mShutAt.assign(300, 1);
+    std::fill(tip.mShutAt.begin() + 19, tip.mShutAt.end(), 0);
+    EXPECT_FALSE(GoToTask::WalkInGot(tip, 1012, 1037, 1139, 60));
+}
+
+// The fetch stays while a Mudokon is up on its floor, then 12 frames for the landing, and gives up after 300 (SecretMudsTask::FetchWaits)
+TEST(BotErrand, TheFetchWaitsTillTheyAreDownAndLanded)
+{
+    s32 landed = 0;
+    EXPECT_TRUE(SecretMudsTask::FetchWaits(true, 10, landed));
+    EXPECT_TRUE(SecretMudsTask::FetchWaits(true, 200, landed));
+    EXPECT_EQ(landed, 0);
+    s32 frames = 0;
+    while (SecretMudsTask::FetchWaits(false, 210 + frames, landed))
+    {
+        frames++;
+    }
+    EXPECT_EQ(frames, 12);
+    landed = 0;
+    EXPECT_TRUE(SecretMudsTask::FetchWaits(true, 300, landed)); // gave up waiting for them: the landing count runs
+    EXPECT_EQ(landed, 1);
+}
+
+// AE, saving them: the leave from a cover is timed for what follows the leap too where it lands him in the open: the turn and the walk
+// on to the next cover. FeeCo's path 4, the hoist down from the cover of 1212,620 to the open floor of 720 and on to the cover of 1262:
+// timed for 50 frames, 76 taken, shot dead on arriving at 1262 (Abe died there 7 times).
+TEST(BotGoTo, TheLeaveFromACoverCountsTheWalkOnFromWhereItLandsInTheOpen)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(1187, 620, 1337, 620, 0));
+    in.mLines.push_back(Line(1150, 720, 1400, 720, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 1160, 560, 1337, 622));
+    in.mFeatures.push_back(Feature(FeatureKind::eHoist, 1175, 624, 1199, 720));
+    in.mFeatures.back().mDir = 1;
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 1237, 660, 1330, 722));
+    NavGraph g;
+    g.Build(in);
+    const s32 top = g.NodeAt(1187, 620, false);
+    const s32 landed = g.NodeAt(1187, 720, false);
+    const s32 cover = g.NodeAt(1262, 720, false);
+    ASSERT_GE(top, 0) << g.Text();
+    ASSERT_GE(landed, 0) << g.Text();
+    ASSERT_GE(cover, 0) << g.Text();
+    ASSERT_TRUE(g.Nodes()[top].mZCover) << g.Text();
+    ASSERT_FALSE(g.Nodes()[landed].mZCover) << g.Text();
+    ASSERT_TRUE(g.Nodes()[cover].mZCover) << g.Text();
+    const NavEdge* down = FindEdge(g, top, landed, EdgeKind::eHoistDown);
+    ASSERT_NE(down, nullptr) << g.Text();
+    std::vector<s32> path{static_cast<s32>(down - &g.Edges()[0])};
+    std::vector<s32> toCover;
+    ASSERT_TRUE(g.FindPath(landed, cover, [](const NavEdge& e) { return e.mCost; }, toCover)) << g.Text();
+    path.insert(path.end(), toCover.begin(), toCover.end());
+    // (turned round, then 75 px at 2.5 a frame: 12 + 30)
+    EXPECT_GE(GoToTask::OpenChainAfterLeap(g, path, 0), 30) << g.Text();
+    // (landing in a cover: the leap is all there is to time)
+    EXPECT_EQ(GoToTask::OpenChainAfterLeap(g, toCover, toCover.size() - 1), 0);
+}
+
+// ---- AE, saving them (ae2): a Mudokon's death is not "it killed Abe" ----
+
+TEST(BotGiveUp, AMudokonIsNotLedUnderAFlyingSlig)
+{
+    FlierAt flier;
+    flier.mX = 1390;
+    flier.mY = 1463;
+    const std::vector<FlierAt> about{flier};
+    EXPECT_TRUE(RescueTask::FlierOverLead(about, 1587, 1287, 1500));
+    // well past the stretch, or a floor away
+    EXPECT_FALSE(RescueTask::FlierOverLead(about, 2000, 1800, 1500));
+    EXPECT_FALSE(RescueTask::FlierOverLead(about, 1587, 1287, 1900));
+    EXPECT_FALSE(RescueTask::FlierOverLead({}, 1587, 1287, 1500));
+}
+
+// ---- AE, saving them (ae2): a crossing goes in a gap of a flying Slig's round ----
+
+// A flier lapping a loop above a floor: seen when it faces the floor point on its screen, over 140 frames of a lap
+static std::vector<FlierFlight::FoePose> RoundForTest(s32 lapFrames, s32 seesFrom, s32 seesTo, s32 x)
+{
+    std::vector<FlierFlight::FoePose> poses;
+    for (s32 f = 0; f < 900; f++)
+    {
+        const s32 t = f % lapFrames;
+        FlierFlight::FoePose p;
+        p.mX = x + 400;
+        p.mY = 1460;
+        // facing the crossing (left of it) only between seesFrom and seesTo of each lap
+        p.mLeft = t >= seesFrom && t < seesTo;
+        poses.push_back(p);
+    }
+    return poses;
+}
+
+TEST(BotFlierFlight, ACrossingWaitsForTheGapOfARoundThenGoes)
+{
+    const auto camOf = [](s32, s32) { return 1; };
+    const std::vector<NavLine> none;
+    // seen for the first 70 frames of 140: the crossing of 300 px (120 frames) starts the frame the gap opens
+    const std::vector<std::vector<FlierFlight::FoePose>> rounds{RoundForTest(140, 0, 70, 1200)};
+    const s32 delay = FlierFlight::CrossingDelay(none, rounds, 1000, 1100, 1500, 250, 5, 300, camOf);
+    EXPECT_GT(delay, 0);
+    // begun then it is not seen over the crossing (40 frames)
+    for (s32 m = 0; m < 40; m++)
+    {
+        EXPECT_FALSE(FlierFlight::FoeSeesAt(none, rounds[0][static_cast<std::size_t>(delay + m)], 1000 + m * 2, 1500, camOf)) << m;
+    }
+}
+
+TEST(BotFlierFlight, ACrossingNeverWaitsForEverWhenTheRoundHasNoGapLongEnough)
+{
+    const auto camOf = [](s32, s32) { return 1; };
+    const std::vector<NavLine> none;
+    // the gap is 20 frames of 140: a crossing of 300 px does not fit
+    const std::vector<std::vector<FlierFlight::FoePose>> rounds{RoundForTest(140, 0, 120, 1200)};
+    EXPECT_EQ(FlierFlight::CrossingDelay(none, rounds, 1000, 1300, 1500, 250, 5, 300, camOf), -1);
+    // and with none that sees it at all: now
+    EXPECT_EQ(FlierFlight::CrossingDelay(none, {RoundForTest(140, 0, 0, 1200)}, 1000, 1300, 1500, 250, 5, 300, camOf), 0);
+}
+
+// Barracks' path 10, #6028: a lead out of a cover with one following does not go at the frame where Sligs still see it
+TEST(BotGoTo, ALeadWithOneFollowingDoesNotGoWhereSligsStillSeeItAtBest)
+{
+    EXPECT_TRUE(GoToTask::LeadWaitsAtBest(true, 2, 0));
+    // Abe alone goes at the best frame, as ever
+    EXPECT_FALSE(GoToTask::LeadWaitsAtBest(false, 2, 0));
+    // none see it: go
+    EXPECT_FALSE(GoToTask::LeadWaitsAtBest(true, 0, 0));
+    // and not for ever
+    EXPECT_FALSE(GoToTask::LeadWaitsAtBest(true, 2, 1500));
+}
+
+// Barracks' path 10, s3 r176: "stop it" said at the edge of a cover shows the arm to the Sligs: it is said from where the arm is in cover too
+TEST(BotGoTo, AWordIsNotSaidWhereTheArmShowsBeyondTheCover)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 400, 400, 400, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 90, 330, 150, 402));
+    NavGraph g;
+    g.Build(in);
+    // 13 px each way fits (he is in the cover at 140), 26 on the side he faces does not at the edge
+    EXPECT_FALSE(GoToTask::SpeechShows(g, 120, 400, false));
+    EXPECT_TRUE(GoToTask::SpeechShows(g, 140, 400, false));
+    // facing left it is the left side: at 105 it shows, at 125 it does not
+    EXPECT_TRUE(GoToTask::SpeechShows(g, 105, 400, true));
+    EXPECT_FALSE(GoToTask::SpeechShows(g, 125, 400, true));
+}
+
+// Plan 1b L2: a leg ends only where his whole box is in one cover. The run carries 100 px: from 437 it lands on 537, whose box 524..550 is
+// 2 px out of the cover that ends at 548 (the old stop of 75 px landed there too); from 412 it lands on 512, a stop
+TEST(BotLead, ALegEndsOnlyWhereHisWholeBoxIsInOneCover)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 480, 800, 480, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 375, 400, 548, 482));
+    NavGraph g;
+    g.Build(in);
+    EXPECT_FALSE(GoToTask::LeadRunStop(g, 537, 480, 100));
+    EXPECT_TRUE(GoToTask::LeadRunStop(g, 512, 480, 100));
+    EXPECT_FALSE(GoToTask::LeadRunStop(g, 512, 480, 75));
+}
+
+// A hold in progress goes on while he is not settled (hurt in the cover by a bullet, motion 7): else the rest of the walk takes him out of the cover
+// to the next one in the sight of both Sligs (s2 r0 f=437166, from 437 to 512, the follower shot on the way)
+TEST(BotLead, AHoldGoesOnWhileHeIsNotSettled)
+{
+    EXPECT_TRUE(GoToTask::LeadHoldKeeps(true, 437044, false));
+    EXPECT_FALSE(GoToTask::LeadHoldKeeps(true, 437044, true));
+    EXPECT_FALSE(GoToTask::LeadHoldKeeps(true, -1, false));
+    EXPECT_FALSE(GoToTask::LeadHoldKeeps(false, 437044, false));
+}
+
+// The legs are from cover to cover: a step to a place whose whole box is in the same cover is free (no window), the leg out of the cover
+// begins at the last such place (437 -> 512, then 512 -> 612; the whole 437 -> 612 asked for 71 certain frames and never had them)
+TEST(BotLead, AStepInsideOneCoverIsFreeAndTheLegBeginsAtTheLastPlaceOfIt)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mLines.push_back(Line(0, 480, 800, 480, 0));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 375, 400, 548, 482));
+    in.mFeatures.push_back(Feature(FeatureKind::eZCover, 587, 400, 640, 482));
+    NavGraph g;
+    g.Build(in);
+    EXPECT_TRUE(GoToTask::StepStaysInCover(g, 462, 480, 437, 480));
+    EXPECT_TRUE(GoToTask::StepStaysInCover(g, 512, 480, 487, 480));
+    EXPECT_FALSE(GoToTask::StepStaysInCover(g, 537, 480, 512, 480));
+    EXPECT_FALSE(GoToTask::StepStaysInCover(g, 612, 480, 587, 480));
+}
+
+// Plan 1b L1: the word of a hold is owed by the follower's idle frames: the first 100 frames into the hold, then every 250 (not at the frames
+// that are multiples of 250 of the hold, which a crouched Abe misses for good)
+TEST(BotLead, TheWordOfAHoldIsOwedByTheFollowersIdleFrames)
+{
+    EXPECT_FALSE(GoToTask::LeadWordDue(1099, 1000, -5));
+    EXPECT_TRUE(GoToTask::LeadWordDue(1100, 1000, -5));
+    EXPECT_FALSE(GoToTask::LeadWordDue(1349, 1000, 1100));
+    EXPECT_TRUE(GoToTask::LeadWordDue(1350, 1000, 1100));
+    // still owed at 1333 when he was crouched at 1250
+    EXPECT_TRUE(GoToTask::LeadWordDue(1333, 1000, 1000 - 1));
+}
+
+// Barracks 10, research/ae_barracks3_plan.md 1a: the crossing owner. A leg of 100 px is 39 frames walked and 22 run (run held 6 frames for 4
+// cells, at rest on the cell after 22 frames); it goes when it is certain that no Slig can look for the leg and the margin of 10, as the
+// walk if that fits, else the short run, else it holds; a leg that has no run (too short, a lift) holds when the walk does not fit
+TEST(BotGoTo, TheCrossingGoesAsTheWalkOrTheShortRunWhichTheCertainFramesLet)
+{
+    EXPECT_EQ(GoToTask::LeadWalkFrames(100), 39);
+    EXPECT_EQ(GoToTask::LeadRunFrames(100), 22);
+    EXPECT_EQ(GoToTask::LeadRunFrames(25), -1);
+    // 44 certain frames: the walk (39 + 5)
+    EXPECT_EQ(GoToTask::LeadChoose(44, 22, 39), 1);
+    // 27..43: only the run (22 + 5)
+    EXPECT_EQ(GoToTask::LeadChoose(43, 22, 39), 2);
+    EXPECT_EQ(GoToTask::LeadChoose(27, 22, 39), 2);
+    // fewer: none, held for a window
+    EXPECT_EQ(GoToTask::LeadChoose(26, 22, 39), 0);
+    // a lift has no run: held where the walk's frames do not fit
+    EXPECT_EQ(GoToTask::LeadChoose(47, -1, 43), 0);
+    EXPECT_EQ(GoToTask::LeadChoose(48, -1, 43), 1);
+}
+
+// the least stand seen of a Slig: the frames in motion 0 from the stand's first frame to the turn that ends it; a stand not ended by a turn (a burst) is none
+TEST(BotZWindow, TheLeastStandIsTheLeastOneSeenToEndInATurn)
+{
+    std::pair<s32, s32> t{0, 0};
+    const auto stand = [&t](s32 frames, s32 endMotion)
+    {
+        for (s32 f = 0; f < frames; f++)
+        {
+            Bot::Bot::NoteStand(t, 0);
+        }
+        Bot::Bot::NoteStand(t, endMotion);
+    };
+    EXPECT_EQ(t.second, 0);
+    stand(22, 5);
+    EXPECT_EQ(t.second, 22);
+    stand(30, 42);
+    EXPECT_EQ(t.second, 22);
+    stand(13, 5);
+    EXPECT_EQ(t.second, 13);
+    stand(25, 5);
+    EXPECT_EQ(t.second, 13);
+}
+
+// AE, Barracks' first path: hung from the ledge of 2087,1739 under the Slig at 2137 that waits for a noise (Brain_33_Paused: no timer, it never
+// turns by itself), he waited 3,000 frames for it to turn its back and came up blind. It is never waited for: with its back to him the
+// answer is the other Sligs' part, facing him the hang fails at once.
+static SligAt NoiseGuardAt(s32 x, bool facingLeft)
+{
+    SligAt slig = GuardAt(x, 200, facingLeft, 0);
+    slig.mWaitsForNoise = true;
+    return slig;
+}
+
+TEST(BotSligGuard, UpBehind_ASligThatWaitsForANoiseIsNotWaitedFor)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    const SligAt* why = nullptr;
+    // (at 312, facing right: its back to him at 262; no other Slig: up at once)
+    world.mSligs.push_back(NoiseGuardAt(312, false));
+    EXPECT_TRUE(GoToTask::UpBehind(g, world, ledge, &why));
+    // (the same Slig on a timer is waited for, as ever)
+    world.mSligs[0].mWaitsForNoise = false;
+    EXPECT_FALSE(GoToTask::UpBehind(g, world, ledge, &why));
+}
+
+TEST(BotSligGuard, UpBehind_NoiseWaiter_TheOthersWindowIsTheWholePiece)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    world.mSligs.push_back(NoiseGuardAt(312, false));
+    // A walker on the floor a step lower that has just turned away at the far end of its beat: 170 pixels out and back is 70 frames
+    SligAt walker = GuardAt(170, 221, true, 2);
+    walker.mBeatMin = 0;
+    walker.mBeatMax = 170;
+    world.mSligs.push_back(walker);
+    const SligAt* why = nullptr;
+    EXPECT_TRUE(GoToTask::UpBehind(g, world, ledge, &why));
+    // ... and 40 pixels on its way back it is nearly where it sees him: not now, and not the guard's turn
+    world.mSligs[1].mX = 130;
+    EXPECT_FALSE(GoToTask::UpBehind(g, world, ledge, &why));
+    ASSERT_NE(why, nullptr);
+    EXPECT_EQ(why->mX, 130);
+    // Facing the ledge as it comes, at the same place: no better, and one that comes is not let by even with the frames to spare
+    world.mSligs[1].mFacingLeft = false;
+    EXPECT_FALSE(GoToTask::UpBehind(g, world, ledge, &why));
+    world.mSligs[1].mX = 20;
+    EXPECT_FALSE(GoToTask::UpBehind(g, world, ledge, &why));
+    EXPECT_FALSE(GoToTask::WalksAwayFrom(world.mSligs[1], 262));
+    world.mSligs[1].mFacingLeft = true;
+    EXPECT_TRUE(GoToTask::WalksAwayFrom(world.mSligs[1], 262));
+}
+
+TEST(BotSligGuard, UpBehind_NoiseWaiterFacingTheLedgeFailsAtOnce)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    // Facing the ledge (left, from 312): the moment never comes
+    EXPECT_TRUE(GoToTask::NeverTurns(NoiseGuardAt(312, true), 262));
+    EXPECT_FALSE(GoToTask::NeverTurns(NoiseGuardAt(312, false), 262));
+    // (one on a timer turns in its time; one that is turning, or walks, is none)
+    SligAt timer = NoiseGuardAt(312, true);
+    timer.mWaitsForNoise = false;
+    EXPECT_FALSE(GoToTask::NeverTurns(timer, 262));
+    World world;
+    world.mSligs.push_back(NoiseGuardAt(312, true));
+    const SligAt* why = nullptr;
+    EXPECT_FALSE(GoToTask::UpBehind(g, world, ledge, &why));
+    ASSERT_NE(why, nullptr);
+    EXPECT_EQ(why->mX, 312);
+}
+
+TEST(BotSligGuard, GoTo_AHangWaitThatRunsOutFailsAndIsNeverAPullUp)
+{
+    using Move = GoToTask::HangMove;
+    // Nothing to wait for: up
+    EXPECT_EQ(GoToTask::HangMoveFor(false, 0, GoToTask::kHangWaitsMax), Move::eUp);
+    // Waiting: it waits within its limit, and at it the wait is given up, never turned into a pull up
+    EXPECT_EQ(GoToTask::HangMoveFor(true, 0, GoToTask::kHangWaitsMax), Move::eWait);
+    EXPECT_EQ(GoToTask::HangMoveFor(true, GoToTask::kHangWaitsMax - 1, GoToTask::kHangWaitsMax), Move::eWait);
+    EXPECT_EQ(GoToTask::HangMoveFor(true, GoToTask::kHangWaitsMax, GoToTask::kHangWaitsMax), Move::eGiveUp);
+    // Under a Slig that waits for a noise it is two rounds of a beat
+    EXPECT_EQ(GoToTask::HangMoveFor(true, GoToTask::kNoiseHangWaitsMax, GoToTask::kNoiseHangWaitsMax), Move::eGiveUp);
+    EXPECT_LT(GoToTask::kNoiseHangWaitsMax, GoToTask::kHangWaitsMax);
+}
+
+TEST(BotSligGuard, GoTo_TheRunPastASligThatHearsItIsOnlyAtFullHealthAndItsHitIsNoFailedTry)
+{
+    EXPECT_TRUE(GoToTask::WholeForTheHit(0x10000));
+    EXPECT_FALSE(GoToTask::WholeForTheHit(0x10000 - 0x5700));
+    // The hit expected within its window is no failed try, once; a second is, and so is one with none expected
+    u32 until = 100 + GoToTask::kHitExpectedFrames;
+    EXPECT_TRUE(::Bot::Bot::HitExpected(150, until));
+    EXPECT_FALSE(::Bot::Bot::HitExpected(160, until));
+    until = 100;
+    EXPECT_FALSE(::Bot::Bot::HitExpected(101, until));
+    until = 0;
+    EXPECT_FALSE(::Bot::Bot::HitExpected(1, until));
+}
+
+TEST(BotSligGuard, PullUpSeen_ASligThatWaitsForANoiseWalksNoBeat)
+{
+    NavGraph g;
+    g.Build(GuardedLedge(1));
+    const s32 ledge = g.NodeAt(262, 200, false);
+    ASSERT_GE(ledge, 0);
+    World world;
+    // (a beat from its bounds, but it stands: it is no walker to be seen by on the pull up)
+    SligAt guard = BeatSligAt(360, 200, true, 0);
+    world.mSligs.push_back(guard);
+    const SligAt* why = nullptr;
+    EXPECT_TRUE(GoToTask::PullUpSeen(g, world, ledge, &why));
+    world.mSligs[0].mWaitsForNoise = true;
+    EXPECT_FALSE(GoToTask::PullUpSeen(g, world, ledge, &why));
+}
+
+// AE, saving them: the walk out of a landing is not made towards an awake Slog of the floor, Brewery 14's drop under PullRing#3008:
+// landed at 1287,460 with the Slog at 1320, the walk to the right led into it (18 deaths).
+TEST(BotGoTo, TheWalkOutOfALandingIsNotMadeTowardsAnAwakeSlog)
+{
+    SlogAt slog;
+    slog.mX = 1320;
+    slog.mY = 460;
+    slog.mAsleep = false;
+    const std::vector<SlogAt> slogs{slog};
+    EXPECT_TRUE(GoToTask::SlogAheadOfLandWalk(slogs, 1287, 460, false, false));
+    // (the Slog behind him: the walk is made)
+    EXPECT_FALSE(GoToTask::SlogAheadOfLandWalk(slogs, 1287, 460, false, true));
+    // (far, another floor, asleep, another scale)
+    EXPECT_FALSE(GoToTask::SlogAheadOfLandWalk(slogs, 1000, 460, false, false));
+    EXPECT_FALSE(GoToTask::SlogAheadOfLandWalk(slogs, 1287, 360, false, false));
+    slogs.front();
+    SlogAt asleep = slog;
+    asleep.mAsleep = true;
+    EXPECT_FALSE(GoToTask::SlogAheadOfLandWalk(std::vector<SlogAt>{asleep}, 1287, 460, false, false));
+    EXPECT_FALSE(GoToTask::SlogAheadOfLandWalk(slogs, 1287, 460, true, false));
+}
+
+// ---- AE Mines 5, stage two: the ride that begins with Sligs of its track alive (research/ae_mines5_plan.md 15.1, 15.9) ----
+
+// A car in the mine of path 5 at x going right, a blind Mudokon and a UXB behind the Sligs' beat, the second beam over 2825..2927, the Sligs
+static void MinesRide(::Bot::Bot& bot, s32 carX, bool sligs)
+{
+    NavInput in = MinesFiveInput();
+    in.mLines.push_back(Line(2100, 720, 3400, 720, 0));
+    BotTestAccess::Set(bot, in, true, carX, 719);
+    World& world = BotTestAccess::TheWorld(bot);
+    Entity car = MineCarAt2287();
+    car.mLive = true;
+    car.mLiveX = carX;
+    car.mLiveY = 719;
+    car.mState = 1;
+    world.mEntities.push_back(car);
+    Entity mud = MakeEntity(EntityKind::eMudokon, 10005, 2925, 680, 2950, 724);
+    mud.mBlind = true;
+    world.mEntities.push_back(mud);
+    world.mEntities.push_back(MakeEntity(EntityKind::eUxb, 9100, 2875, 700, 2900, 719));
+    BeamArea area;
+    area.mX1 = 2825;
+    area.mX2 = 2927;
+    area.mY1 = 660;
+    area.mY2 = 722;
+    area.mAlarm = 5;
+    world.mBeamAreas.push_back(area);
+    if (sligs)
+    {
+        BotTestAccess::SetSligs(bot, {MinesSligAt(2587, true, 0, 220, 200), MinesSligAt(2737, false, 0, 30, 20)});
+    }
+}
+
+static void MovesCar(::Bot::Bot& bot, s32 x)
+{
+    for (Entity& e : BotTestAccess::TheWorld(bot).mEntities)
+    {
+        if (e.mKind == EntityKind::eMineCar)
+        {
+            e.mLiveX = x;
+        }
+    }
+}
+
+// The car comes to the first screen of the Mudokons' with both Sligs of 2550..2775 alive: it is not stopped for a way out (no Action press);
+// it is parked in it while the alarm sounds, then the pass is made to the cell short of the second beam (2825): let go of at 2725
+TEST(BotRideCar, Ride_NotDoneWhileASligOfItsTrackLives)
+{
+    ::Bot::Bot bot;
+    MinesRide(bot, 2575, true);
+    World& world = BotTestAccess::TheWorld(bot);
+    world.mSwitches[5] = 1;
+    const NavGraph& nav = bot.Nav();
+    const s32 dest = nav.NodeAt(3312, 720, false, 30);
+    ASSERT_GE(dest, 0);
+    RideCarTask task(2000, dest);
+    bool pressedOut = false;
+    bool heldRight = false;
+    s32 x = 2575;
+    // parked: the alarm is on, the car stands: no key at all
+    for (s32 i = 0; i < 20; i++)
+    {
+        const TaskStep step = task.Next(bot, "");
+        ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim) << i;
+        pressedOut = pressedOut || PressesBtn(step, Btn::eAction);
+        heldRight = heldRight || PressesBtn(step, Btn::eRight);
+    }
+    EXPECT_FALSE(pressedOut);
+    EXPECT_FALSE(heldRight) << "the pass began with the alarm on";
+    EXPECT_EQ(task.PassPhaseNow(), RideCarTask::PassPhase::eAlarm);
+    // the alarm is off: the pass, the key held to the cell and let go of there
+    world.mSwitches[5] = 0;
+    for (s32 i = 0; i < 80 && x < 2725; i++)
+    {
+        const TaskStep step = task.Next(bot, "");
+        ASSERT_EQ(step.mKind, TaskStep::Kind::ePrim) << i;
+        pressedOut = pressedOut || PressesBtn(step, Btn::eAction);
+        heldRight = heldRight || PressesBtn(step, Btn::eRight);
+        if (PressesBtn(step, Btn::eRight))
+        {
+            x += 20;
+            MovesCar(bot, x);
+        }
+    }
+    EXPECT_TRUE(heldRight);
+    EXPECT_FALSE(pressedOut);
+    EXPECT_EQ(task.PassHoldTo(), 2725);
+}
+
+// The last cell short of what it must not touch: the beam of 2825 comes before the UXB of 2887 and the Mudokon of 2937 (and each of them alone
+// would put it at its own cell)
+TEST(BotRideCar, Ride_StopsLastCellShortOfWhatItMustNotTouch)
+{
+    ::Bot::Bot bot;
+    MinesRide(bot, 2575, true);
+    const s32 dest = bot.Nav().NodeAt(3312, 720, false, 30);
+    RideCarTask task(2000, dest);
+    task.Next(bot, "");
+    task.Next(bot, "");
+    EXPECT_EQ(task.PassHoldTo(), 2725);
+    // no beam: the UXB of 2887
+    ::Bot::Bot other;
+    MinesRide(other, 2575, true);
+    BotTestAccess::TheWorld(other).mBeamAreas.clear();
+    RideCarTask second(2000, dest);
+    second.Next(other, "");
+    second.Next(other, "");
+    EXPECT_EQ(second.PassHoldTo(), 2887 - 100);
+}
+
+// The Sligs gone (none of the track alive): the ride ends here as it did, stopped for the Mudokon: no pass
+TEST(BotRideCar, Ride_NoPassWithNoSligOfTheTrack)
+{
+    ::Bot::Bot bot;
+    MinesRide(bot, 2575, false);
+    const s32 dest = bot.Nav().NodeAt(3312, 720, false, 30);
+    RideCarTask task(2000, dest);
+    bool pressedOut = false;
+    for (s32 i = 0; i < 12; i++)
+    {
+        pressedOut = pressedOut || PressesBtn(task.Next(bot, ""), Btn::eAction);
+    }
+    EXPECT_TRUE(pressedOut);
+    EXPECT_EQ(task.PassPhaseNow(), RideCarTask::PassPhase::eNone);
+}
+
+// Section 16: a beam hold never splits a button act that has begun. Held back in the last frames of a timed Wait and let go 26 frames later,
+// the Pilot played the owed frame: a second slap, in the beam, on a UXB the first had turned off
+static void BeamOnAbe(::Bot::Bot& bot)
+{
+    World& world = BotTestAccess::TheWorld(bot);
+    BeamAt beam;
+    beam.mX1 = 2850;
+    beam.mX2 = 2864;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 2823;
+    beam.mMaxX = 2925;
+    beam.mVel256 = 512;
+    world.mBeams.push_back(beam);
+}
+
+TEST(BotBeamHolds, NotInsideABegunMove)
+{
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2862, 719);
+    BotTestAccess::Crouch(bot, true);
+    BeamOnAbe(bot);
+    u32 bits = 0;
+    for (const Prim& prim : {Prim::Wait(14, Btn::eAction), Prim::Press(Btn::eAction)})
+    {
+        BotTestAccess::StartPilot(bot, prim);
+        // before its first frame: held for the beam
+        EXPECT_TRUE(BotTestAccess::BeamHoldsNow(bot));
+        EXPECT_EQ(BotTestAccess::StepPilot(bot, bits), PilotStatus::eRunning);
+        EXPECT_EQ(bits, static_cast<u32>(Btn::eAction));
+        // begun: let play out, whatever the beam does
+        for (s32 i = 0; i < 3; i++)
+        {
+            EXPECT_FALSE(BotTestAccess::BeamHoldsNow(bot)) << i;
+            BotTestAccess::StepPilot(bot, bits);
+        }
+    }
+}
+
+// The AE slap is a Press, as AO's: held till it begins, never a timed hold with a tail
+TEST(BotDisarm, AeSlapIsAPress_DoneBySeenOffNeverSlapsOff)
+{
+    ::Bot::Bot bot;
+    NavInput in = MinesFiveInput();
+    in.mLines.push_back(Line(2100, 720, 3400, 720, 0));
+    BotTestAccess::Set(bot, in, true, 2862, 719);
+    BotTestAccess::Crouch(bot, true);
+    BotTestAccess::FaceLeft(bot, false);
+    World& world = BotTestAccess::TheWorld(bot);
+    UxbAt uxb;
+    uxb.mX = 2887;
+    uxb.mY = 719;
+    world.mUxbs.push_back(uxb);
+    DisarmTask task(2887, 719, false, bot.Nav().NodeAt(2862, 719, false, 30));
+    bool pressed = false;
+    TaskStep first;
+    for (s32 i = 0; i < 6 && !pressed; i++)
+    {
+        // red, then its light goes green: the slap is on that frame
+        world.mUxbs[0].mGreen = i >= 2;
+        first = task.Next(bot, "");
+        pressed = PressesBtn(first, Btn::eAction);
+    }
+    ASSERT_TRUE(pressed);
+    EXPECT_EQ(first.mPrim.mKind, Prim::Kind::ePress);
+    // seen off: done, and not a press at one that is off
+    world.mUxbs[0].mOff = true;
+    world.mUxbs[0].mGreen = false;
+    for (s32 i = 0; i < 20; i++)
+    {
+        const TaskStep step = task.Next(bot, "");
+        EXPECT_FALSE(PressesBtn(step, Btn::eAction)) << i;
+        if (step.mKind == TaskStep::Kind::eDone)
+        {
+            break;
+        }
+    }
+}
+
+// Section 16.3: the slap and the stand-up are motions the beam sees: crouched he waits for it to be away for their length
+static void DisarmAt2887(::Bot::Bot& bot, bool off)
+{
+    NavInput in = MinesFiveInput();
+    in.mLines.push_back(Line(2100, 720, 3400, 720, 0));
+    BotTestAccess::Set(bot, in, true, 2862, 719);
+    BotTestAccess::Crouch(bot, true);
+    BotTestAccess::FaceLeft(bot, false);
+    UxbAt uxb;
+    uxb.mX = 2887;
+    uxb.mY = 719;
+    uxb.mOff = off;
+    BotTestAccess::TheWorld(bot).mUxbs.push_back(uxb);
+}
+
+static void BeamAtX(::Bot::Bot& bot, s32 x1)
+{
+    BeamAt beam;
+    beam.mX1 = x1;
+    beam.mX2 = x1 + 14;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 2823;
+    beam.mMaxX = 2925;
+    beam.mVel256 = 512;
+    BotTestAccess::TheWorld(bot).mBeams.push_back(beam);
+}
+
+TEST(BotBeamAct, SlapNeedsGreenAndBeamAwayForItsLength)
+{
+    for (const bool beamNear : {true, false})
+    {
+        ::Bot::Bot bot;
+        DisarmAt2887(bot, false);
+        BeamAtX(bot, beamNear ? 2880 : 2790);
+        DisarmTask task(2887, 719, false, bot.Nav().NodeAt(2862, 719, false, 30));
+        bool pressed = false;
+        for (s32 i = 0; i < 6; i++)
+        {
+            BotTestAccess::TheWorld(bot).mUxbs[0].mGreen = i >= 2 && i < 4;
+            pressed = pressed || PressesBtn(task.Next(bot, ""), Btn::eAction);
+        }
+        EXPECT_EQ(pressed, !beamNear) << beamNear;
+    }
+}
+
+TEST(BotBeamAct, StandUpWaitsCrouchedForTheBeam)
+{
+    for (const bool beamNear : {true, false})
+    {
+        ::Bot::Bot bot;
+        DisarmAt2887(bot, true);
+        BeamAtX(bot, beamNear ? 2850 : 2790);
+        DisarmTask task(2887, 719, false, bot.Nav().NodeAt(2862, 719, false, 30));
+        const TaskStep step = task.Next(bot, "");
+        EXPECT_EQ(PressesBtn(step, Btn::eUp), !beamNear) << beamNear;
+    }
+}
+
+// Section 16 (2): a leg begun in a window that is certain for as long as it lasts is not broken off by the flee reflex
+TEST(BotFlee, NotBrokenOffInACertainWindow)
+{
+    ::Bot::Bot bot;
+    NavInput in = MinesFiveInput();
+    in.mLines.push_back(Line(2100, 720, 3400, 720, 0));
+    in.mLines.push_back(Line(2500, 560, 2800, 560, 0));
+    in.mLines.push_back(Line(2780, 560, 2780, 720, 0));
+    BotTestAccess::Set(bot, in, true, 2762, 719);
+    BotTestAccess::SetSligs(bot, {GuardAt(2914, 719, true, 2)});
+    const bool without = BotTestAccess::Flees(bot);
+    bot.KeepOnUntil(BotTestAccess::AbeFrame(bot) + 80);
+    EXPECT_FALSE(BotTestAccess::Flees(bot));
+    EXPECT_TRUE(without) << "the reflex has nothing to break off here";
+    // (and the leg over, the reflex is back at once: the keep-on is the leg's own frames, not a number)
+    BotTestAccess::TheWorld(bot);
+    BotTestAccess::Put(bot, 2762, 719);
+    bot.KeepOnUntil(0);
+    EXPECT_TRUE(BotTestAccess::Flees(bot));
+}
+
+// Section 16.3: a walk in its loop is let go of only at a footfall and then stops: held for a beam that is due in the next 13 frames only, he
+// walked on 45 px into it. A beam behind him gaining 1.3 px a frame is on him in 24 frames: he stops now
+TEST(BotBeamHolds, AWalkInItsLoopStopsForABeamComingUpBehind)
+{
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, MinesFiveInput(), true, 2359, 720);
+    BotTestAccess::Walking(bot, true);
+    BeamAt beam;
+    beam.mX1 = 2397;
+    beam.mX2 = 2411;
+    beam.mY1 = 660;
+    beam.mY2 = 722;
+    beam.mMinX = 2300;
+    beam.mMaxX = 2527;
+    beam.mVel256 = -1024;
+    BotTestAccess::TheWorld(bot).mBeams.push_back(beam);
+    BotTestAccess::StartPilot(bot, Prim::MoveTo(2312));
+    EXPECT_TRUE(BotTestAccess::BeamHoldsNow(bot));
+    // (far enough behind that the walk is over before it comes)
+    BotTestAccess::TheWorld(bot).mBeams[0].mX1 = 2430;
+    BotTestAccess::TheWorld(bot).mBeams[0].mX2 = 2444;
+    EXPECT_FALSE(BotTestAccess::BeamHoldsNow(bot));
+}
+
+// Section 17: no count of frames opens the gate of a word said from a ledge to a Mudokon on the Sligs' floor: with a Slig always facing him
+// the errand fails with its cause (kNoWindow) and never speaks. Today the wait ran out after 6,000 frames and the word was said.
+TEST(BotRescue, ARemoteWordIsNeverSaidBecauseTheWaitRanOut)
+{
+    ::Bot::Bot bot;
+    NavInput in = MinesFiveInput();
+    in.mLines.push_back(Line(2100, 720, 3400, 720, 0));
+    in.mLines.push_back(Line(2290, 620, 2330, 620, 0));
+    BotTestAccess::Set(bot, in, true, 2312, 620);
+    World& world = BotTestAccess::TheWorld(bot);
+    Entity mud = MakeEntity(EntityKind::eMudokon, 9000, 2475, 680, 2500, 719);
+    mud.mBlind = true;
+    mud.mLive = true;
+    mud.mLiveX = 2487;
+    mud.mLiveY = 719;
+    mud.mState = 101;
+    world.mEntities.push_back(mud);
+    // (a Slig on the Mudokon's floor, walking his way: never quiet)
+    BotTestAccess::SetSligs(bot, {MinesSligAt(2640, true, 2, 30)});
+    RecruitTask task(9000);
+    task.SetRemote(true);
+    bool spoke = false;
+    bool failedForNoWindow = false;
+    for (s32 i = 0; i < 4000 && !failedForNoWindow; i++)
+    {
+        const TaskStep step = task.Next(bot, "");
+        if (step.mKind == TaskStep::Kind::eFailed)
+        {
+            failedForNoWindow = (step.mFlags & FailFlag::kNoWindow) != 0;
+            if (!failedForNoWindow)
+            {
+                break;
+            }
+        }
+        spoke = spoke || (step.mKind == TaskStep::Kind::ePrim && (step.mPrim.mBits & (Btn::eSpeak1 | Btn::eSpeak2 | Btn::eSpeak3 | Btn::eSpeak4 | Btn::eSpeak5 | Btn::eSpeak6 | Btn::eSpeak7 | Btn::eSpeak8)) != 0);
+    }
+    EXPECT_FALSE(spoke);
+    EXPECT_TRUE(failedForNoWindow);
+}
+
+// Section 17.2: a word is an act with a length (hello and follow me as one piece, 95 frames): said only when no awake Slig of the floor has its
+// own point on the screen shown for all of it, by its real speed, its stand timer and the ends of its beat
+TEST(BotTasks, QuietForWordCountsTheSligsWayBackOntoTheScreen)
+{
+    std::vector<SligAt> sligs(1);
+    sligs[0].mX = 2700;
+    sligs[0].mY = 719;
+    sligs[0].mFacingLeft = false;
+    sligs[0].mBeatMin = 2587;
+    sligs[0].mBeatMax = 2737;
+    sligs[0].mPauseRight = 30;
+    const std::vector<SligBeat> beats;
+    // (walking east to its end at 2737 and back to the screen's edge of 2650: 12 + 30 + 8 + 29)
+    EXPECT_EQ(World::QuietForWord(sligs, beats, 719, false, 2225, 2650), 79);
+    // (standing out a stand of 60 by its timer at its end: 20 more than the 30 of the pause: the timer is read, not the pause)
+    sligs[0].mX = 2737;
+    sligs[0].mPauseLeftNow = 60;
+    EXPECT_EQ(World::QuietForWord(sligs, beats, 719, false, 2225, 2650), 60 + 8 + 29);
+    // (coming this way: its distance to the screen)
+    sligs[0].mFacingLeft = true;
+    sligs[0].mPauseLeftNow = 0;
+    EXPECT_EQ(World::QuietForWord(sligs, beats, 719, false, 2225, 2650), (2737 - 2650) / 3);
+    // (on the screen now: none; another floor or asleep: all the quiet there is)
+    sligs[0].mX = 2600;
+    EXPECT_EQ(World::QuietForWord(sligs, beats, 719, false, 2225, 2650), 0);
+    sligs[0].mY = 520;
+    EXPECT_GT(World::QuietForWord(sligs, beats, 719, false, 2225, 2650), 10000);
+}
+
+// Section 16.5: a blind Mudokon standing beside the car (its box reaches 25 behind) is not left there for the push: the car is stopped for it
+// as for one ahead, and it is led back. Two cells behind it is clear of the box.
+TEST(BotRideCar, Ride_NoPushWithAMudokonStandingBesideTheCar)
+{
+    for (const s32 behind : {25, 50})
+    {
+        ::Bot::Bot bot;
+        MinesRide(bot, 2762, false);
+        World& world = BotTestAccess::TheWorld(bot);
+        // (none ahead: the one MinesRide puts at 2925 is taken away)
+        for (std::size_t i = world.mEntities.size(); i-- > 0;)
+        {
+            if (world.mEntities[i].mId == 10005)
+            {
+                world.mEntities.erase(world.mEntities.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+        }
+        Entity mud = MakeEntity(EntityKind::eMudokon, 10006, 2762 - behind - 12, 680, 2762 - behind + 12, 724);
+        mud.mBlind = true;
+        world.mEntities.push_back(mud);
+        const s32 dest = bot.Nav().NodeAt(3312, 720, false, 30);
+        RideCarTask task(2000, dest);
+        bool stops = false;
+        for (s32 i = 0; i < 8; i++)
+        {
+            stops = stops || PressesBtn(task.Next(bot, ""), Btn::eAction);
+        }
+        EXPECT_EQ(stops, behind == 25) << behind;
+    }
+}
+
+// Section 17: a Mudokon standing behind the car is led further back, not past it: "behind" is the side away from where the car is to go, whatever side
+// of it the Mudokon stands on (the lead was to 2862, east of the car of 2762, for #10006 at 2737, and the way round never ended)
+TEST(BotRescue, ABlindOneBesideTheCarIsLedFurtherBackNotPastIt)
+{
+    Entity car = MakeEntity(EntityKind::eMineCar, 2000, 2737, 680, 2787, 719);
+    car.mLive = true;
+    car.mLiveX = 2762;
+    car.mLiveY = 719;
+    Entity mud = MakeEntity(EntityKind::eMudokon, 10006, 2725, 680, 2750, 724);
+    RescueTask task(10006, 11000);
+    task.LeadBehindFor(1);
+    EXPECT_FALSE(task.LedBehind(car, mud, 2737));
+    EXPECT_FALSE(task.LedBehind(car, mud, 2812));
+    EXPECT_TRUE(task.LedBehind(car, mud, 2712));
 }
 
 // The Scrabanian Temple's path 1, Secret Area A (R4): a Slig walked into the zone between two Slog kennels past a UXB on its way is
@@ -16277,6 +18943,31 @@ static BombCycle Scrabania6Cycle()
     return cycle;
 }
 
+// AE save_all: every Mudokon saved is named in the log, the led one and those who go into the open portal by themselves
+TEST(BotLog, ARescueNamesEveryMudokonThatWentThroughInAE)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = true;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 300, 100);
+    World& world = BotTestAccess::TheWorld(bot);
+    for (const u32 id : {10000u, 10005u, 10006u, 4005u})
+    {
+        world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, id, 300, 60, 324, 100));
+    }
+    // three of the four gone, the count up by three, nobody killed
+    const std::string log = BotTestAccess::NameRescued(bot, {10000, 10005, 10006, 4005}, {10000, 10005, 10006}, 3, 0);
+    EXPECT_NE(log.find("rescued: Mudokon#10000"), std::string::npos) << log;
+    EXPECT_NE(log.find("rescued: Mudokon#10005"), std::string::npos) << log;
+    EXPECT_NE(log.find("rescued: Mudokon#10006"), std::string::npos) << log;
+    EXPECT_EQ(log.find("rescued: Mudokon#4005"), std::string::npos) << log;
+}
+
+
 // The ten goes measured by hand (research/ao_scrabania6_plan.md, end): a run from 3412 to the well, the first step d frames after the mine is at
 // the bottom of its left side: alive at d = 5, 7, 12, 17, 22 (and 12 again), dead at 26 (3643) and at 3 (3455). The model's box is the widest of the
 // mine's animation, so its good frames are two fewer at each end of the measured ones, around the same middle (7..20 against 5..22)
@@ -16474,6 +19165,33 @@ TEST(BotAoSligs, EveryActionThatKillsAChaseSpawnersSligGivesItsScreensFloors)
     std::vector<Goap::Action> ae = actions();
     Domain::GiveChaseKillsTheirFloors(world, true, ae);
     EXPECT_EQ(ae[0].mEffects.size(), 1u);
+}
+
+TEST(BotAoSaves, AGrenadeErrandIsNotAWayAnotherSaveIsLeftToBeHadBy)
+{
+    // Going west shuts the door behind him (switch 3); the other save's rocks are on this side, in the sack; the only way back
+    // after it is the door, or a grenade errand out by an exit that comes back in on this side
+    const u32 kOther = 100;
+    const u32 kRocks = 60;
+    std::vector<Goap::Action> actions = {
+        Act("go west, the door shut behind", {{Key::kRegion, 0}}, {{Key::kRegion, 1}, {Key::Switch(3), 1}}, 10),
+        Act("get rocks", {{Key::kRegion, 0}}, {{kRocks, 1}}, 5),
+        Act("rescue the other", {{Key::kRegion, 0}, {kRocks, 1}}, {{kOther, 1}}, 5),
+        Act("back by the door", {{Key::kRegion, 1}, {Key::Switch(3), 0}}, {{Key::kRegion, 0}}, 5),
+        Act("Fetch grenades from path 18", {{Key::kRegion, 1}}, {{kRocks, 1}, {Key::kRegion, 0}}, 2500),
+    };
+    actions[0].mTag = 0;
+    actions[4].mTag = 1;
+    std::vector<DomainStep> steps(2);
+    steps[1].mKind = StepKind::eGrenadeFetch;
+    Goap::State start;
+    start.Set(Key::kRegion, 0);
+    Goap::Plan plan;
+    plan.mFound = true;
+    plan.mSteps = {0};
+    const std::vector<std::vector<Goap::Fact>> others{{{kOther, 1}}};
+    EXPECT_FALSE(Domain::StrandsSaves(start, plan, actions, others));
+    EXPECT_TRUE(Domain::StrandsSavesWithoutErrands(start, plan, actions, steps, others));
 }
 
 TEST(BotAoPortal, AChantFromAfarNeedsTheMineOnThePortalsFloorGone)
@@ -16676,7 +19394,7 @@ TEST(BotDisarm, AUxbStandIsDearerByDistanceOnlyInAbesOwnRegion)
 {
     NavInput in = UxbBeatFloor();
     in.mIsAe = true;
-    in.mLines.push_back(Line(3000, 319, 3300, 319, 0));
+    in.mLines.push_back(Line(2200, 319, 2500, 319, 0));
     NavGraph g;
     g.Build(in);
     World world;
@@ -16684,7 +19402,7 @@ TEST(BotDisarm, AUxbStandIsDearerByDistanceOnlyInAbesOwnRegion)
     uxb.mSwitch = 8005;
     world.mEntities.push_back(uxb);
     const s32 near = g.NodeAt(1264, 319, false);
-    const s32 away = g.NodeAt(3000, 319, false);
+    const s32 away = g.NodeAt(2200, 319, false);
     ASSERT_GE(near, 0) << g.Text();
     ASSERT_GE(away, 0) << g.Text();
     const auto costs = [&](s32 abe)
@@ -16702,4 +19420,74 @@ TEST(BotDisarm, AUxbStandIsDearerByDistanceOnlyInAbesOwnRegion)
     };
     EXPECT_EQ(costs(near).size(), 2u);
     EXPECT_EQ(costs(away).size(), 1u);
+}
+
+TEST(BotCheckpoints, TheFirstSaveAfterARescueIsAFloorTheTriesOfALaterErrandDoNotPopPast)
+{
+    // (the save after #8011 and #8013 in Stock Yards' path 2, rescued 33 -> 35)
+    EXPECT_TRUE(::Bot::Bot::RescueFloor(true, 33, 35));
+    EXPECT_FALSE(::Bot::Bot::RescueFloor(true, 35, 35));
+    // (a run that does not save them keeps none)
+    EXPECT_FALSE(::Bot::Bot::RescueFloor(false, 33, 35));
+    // The newest save used up goes back to the one before it, the same path, unless it is a floor
+    EXPECT_TRUE(::Bot::Bot::PopsForTries(false, 6, 6, true));
+    EXPECT_FALSE(::Bot::Bot::PopsForTries(true, 6, 6, true));
+    EXPECT_FALSE(::Bot::Bot::PopsForTries(false, 5, 6, true));
+    EXPECT_FALSE(::Bot::Bot::PopsForTries(false, 6, 6, false));
+}
+
+TEST(BotCheckpoints, ASaveAfterARescueIsNotPoppedPastAndItsErrandIsRuledOutFromIt)
+{
+    // The saves of Stock Yards' path 2: the entry (33 rescued), the floor after #8011 and #8013 (35), and two later ones that have been tried out
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    BotTestAccess::Set(bot, in, true, 100, 100);
+    const s32 key = 0;
+    BotTestAccess::AddSave(bot, key, 33, false, 0, 87771);
+    BotTestAccess::AddSave(bot, key, 35, true, 2, 91500);
+    BotTestAccess::AddSave(bot, key, 35, false, 6, 92355);
+    BotTestAccess::SetTask(bot, ClearSligTask::Ambush(), "Cross portal 3537,800->5410,315");
+    // The newest is used up: the one before it is the floor, and that has its tries left: nothing ruled out, the floor is where he goes back to
+    EXPECT_FALSE(BotTestAccess::BackFromTriesUsed(bot));
+    EXPECT_EQ(BotTestAccess::SaveFrames(bot), (std::vector<u32>{87771, 91500}));
+    // The floor's tries used up as well: its errand is ruled out, its tries are new, and it is not popped past
+    BotTestAccess::SetAttempts(bot, 1, 6);
+    EXPECT_TRUE(BotTestAccess::BackFromTriesUsed(bot));
+    EXPECT_EQ(BotTestAccess::SaveFrames(bot), (std::vector<u32>{87771, 91500}));
+    EXPECT_EQ(BotTestAccess::AttemptsOfNewest(bot), 0);
+    EXPECT_TRUE(BotTestAccess::RuledOut(bot, key, "Cross portal 3537,800->5410,315"));
+    // The same errand ruled out already: nothing to rule out, the old way (stuck, back past the newest save) is the caller's
+    BotTestAccess::SetAttempts(bot, 1, 6);
+    EXPECT_FALSE(BotTestAccess::BackFromTriesUsed(bot));
+    EXPECT_EQ(BotTestAccess::SaveFrames(bot), (std::vector<u32>{87771, 91500}));
+}
+
+TEST(BotCheckpoints, AFloorRuleThatLeftNoWayOutIsTakenBackAndTheSavesAreOnlyAsFarBackAsTheOneBeforeTheFloor)
+{
+    ::Bot::Bot bot;
+    NavInput in;
+    in.mIsAe = false;
+    in.mSaves = true;
+    BotTestAccess::Set(bot, in, true, 100, 100);
+    const s32 key = 0;
+    // The saves: the entry, one on the way, the floor after a rescue, and one after it
+    BotTestAccess::AddSave(bot, key, 33, false, 0, 87771);
+    BotTestAccess::AddSave(bot, key, 33, false, 2, 90100);
+    BotTestAccess::AddSave(bot, key, 35, true, 6, 91500);
+    BotTestAccess::SetTask(bot, ClearSligTask::Ambush(), "Cross portal 1389,1276->3562,234");
+    // Another way out left (the plan is made again from the floor, nothing is stuck): the rule stands, the floor is where he goes back to
+    ASSERT_TRUE(BotTestAccess::BackFromTriesUsed(bot));
+    EXPECT_TRUE(BotTestAccess::RuledOut(bot, key, "Cross portal 1389,1276->3562,234"));
+    EXPECT_EQ(BotTestAccess::SaveFrames(bot), (std::vector<u32>{87771, 90100, 91500}));
+    // (a stuck of another kind is not its business)
+    EXPECT_FALSE(BotTestAccess::UndoFloorRule(bot, StuckWhy::eOther));
+    EXPECT_TRUE(BotTestAccess::RuledOut(bot, key, "Cross portal 1389,1276->3562,234"));
+    // The crossing is the only way out (stuck, no plan): the rule is taken back and he goes back as far as the save before the floor, not to the entry
+    EXPECT_TRUE(BotTestAccess::UndoFloorRule(bot, StuckWhy::eNoPlan));
+    EXPECT_FALSE(BotTestAccess::RuledOut(bot, key, "Cross portal 1389,1276->3562,234"));
+    EXPECT_EQ(BotTestAccess::SaveFrames(bot), (std::vector<u32>{87771, 90100}));
+    // (and once only for what was ruled out)
+    EXPECT_FALSE(BotTestAccess::UndoFloorRule(bot, StuckWhy::eNoPlan));
 }

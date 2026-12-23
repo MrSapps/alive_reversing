@@ -6363,3 +6363,58 @@ TEST(BotVault, AScrabShutInBehindAGateIsWhereItWasLeft)
     EXPECT_FALSE(Domain::ScrabReaches(g, world, 1012, 1240, false));
     EXPECT_TRUE(Domain::ScrabReaches(g, world, 562, 1240, false));
 }
+
+// AE, the Barracks' path 1: Slig#13005 walking 87..187 on the floor of 1240 was given no beat: the last pair found was not around it
+TEST(BotSligBeat, ThePairNearestTheSligIsTakenWhenTheLastFoundGivesNone)
+{
+    using B = SligBeat::Bound;
+    // 87..187 on the floor of 1240, and a left bound of the same id on a screen above at 600 (found last): the last left is right of the last right
+    const std::vector<B> bounds = {{false, 9, 87, 1200, 100, 1240}, {true, 9, 175, 1200, 187, 1240}, {false, 9, 600, 400, 612, 440}};
+    s32 lo = 0;
+    s32 hi = 0;
+    s32 turn = 0;
+    // AE's own way finds 600 and 187, no pair: the nearest pair around a Slig at 130 is taken
+    SligBeat::Choose(bounds, 9, 130, 1240, false, lo, hi, &turn);
+    EXPECT_EQ(lo, 87);
+    EXPECT_EQ(hi, 187);
+    EXPECT_EQ(turn, 175);
+    // and the nearest alone, as AO has it, is the same
+    lo = hi = 0;
+    SligBeat::Choose(bounds, 9, 130, 1240, true, lo, hi, nullptr);
+    EXPECT_EQ(lo, 87);
+    EXPECT_EQ(hi, 187);
+    // none when there is no pair of its id
+    lo = hi = 0;
+    SligBeat::Choose(bounds, 4, 130, 1240, false, lo, hi, nullptr);
+    EXPECT_EQ(lo, 0);
+    EXPECT_EQ(hi, 0);
+}
+
+TEST(BotGoap, OfTwoErrandsThatCanGoEitherWayRoundTheLowerKeyIsFirst)
+{
+    std::vector<Goap::Action> actions = {
+        Act("far lever", {}, {{1, 1}}, 900),
+        Act("near lever", {}, {{2, 1}}, 750),
+    };
+    actions[0].mOrderKey = 900;
+    actions[1].mOrderKey = 750;
+    const Goap::Plan plan = Goap::Planner::Find({}, {{1, 1}, {2, 1}}, actions);
+    ASSERT_TRUE(plan.mFound);
+    ASSERT_EQ(plan.mSteps.size(), 2u);
+    EXPECT_EQ(actions[plan.mSteps[0]].mName, "near lever");
+    EXPECT_EQ(actions[plan.mSteps[1]].mName, "far lever");
+}
+
+TEST(BotGoap, AnErrandThatNeedsAnotherStaysAfterIt)
+{
+    std::vector<Goap::Action> actions = {
+        Act("far lever", {}, {{1, 1}}, 900),
+        Act("near lever", {{1, 1}}, {{2, 1}}, 750),
+    };
+    actions[0].mOrderKey = 900;
+    actions[1].mOrderKey = 750;
+    const Goap::Plan plan = Goap::Planner::Find({}, {{2, 1}}, actions);
+    ASSERT_TRUE(plan.mFound);
+    ASSERT_EQ(plan.mSteps.size(), 2u);
+    EXPECT_EQ(actions[plan.mSteps[0]].mName, "far lever");
+}
