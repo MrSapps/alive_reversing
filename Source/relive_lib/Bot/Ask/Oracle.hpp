@@ -224,6 +224,8 @@ private:
 
     // OracleTry.cpp
     void RunTurn(BaseMap& map);
+    bool SkipsAMovie(BaseMap& map, bool betweenFrames);
+    bool mSkipKey = false;
     void BeginRun(s32 fromOffset);
     void EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep = -1);
     void NoteStop(StopKind kind, s32 keep = -1);

@@ -1,6 +1,7 @@
 #include "Oracle.hpp"
 #include "../../MudokonCounts.hpp"
 #include "../../BaseMap.hpp"
+#include "../../Movie.hpp"
 #include "../../logger.hpp"
 #include "../../GameObjects/BaseGameObject.hpp"
 #include "../../../AliveLibAE/Input.hpp"
@@ -369,9 +370,22 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
     mPhase = Phase::eDone;
 }
 
+// A movie (behind a door to another part of the game) freezes the game and runs in real time, a try goes through thousands of turns a second: it is skipped
+// as a person would, the key let go and pressed by turns. No frame of the game passes meanwhile, so the played line is still what the try saw.
+bool Oracle::SkipsAMovie(BaseMap& map, bool betweenFrames)
+{
+    if (betweenFrames || Movie::gMovieRefCount <= 0 || !map.GetActiveModal() || (mPhase != Phase::eRun && mPhase != Phase::ePlay))
+    {
+        return false;
+    }
+    mSkipKey = !mSkipKey;
+    Input().mAutomationInput = mSkipKey ? static_cast<u32>(InputCommands::eUnPause_OrConfirm) : 0;
+    return true;
+}
+
 void Oracle::Step(BaseMap& map, bool betweenFrames)
 {
-    if (Watchdog(map))
+    if (SkipsAMovie(map, betweenFrames) || Watchdog(map))
     {
         return;
     }
