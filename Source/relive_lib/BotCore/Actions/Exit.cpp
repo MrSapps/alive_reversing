@@ -3,9 +3,20 @@
 namespace BotCore {
 
 // Walking on through a path exit does it, the key of its side held until the path changes; a door the same with up
-Lines Exit::Do(const View&) const
+Lines Exit::Do(const View& view) const
 {
-    return {{Step::HoldUntil(mBits, Left(mExit))}};
+    return {{Step::HoldUntil(mBits != 0 ? mBits : KeyTowards(view), Left(mExit))}};
+}
+
+// The side the exit lies on from where he stands (it may be come at from both)
+u32 Exit::KeyTowards(const View& view) const
+{
+    const Bot::NavGraph& map = view.Map();
+    const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(mExit)];
+    const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
+    const Cell cell = view.CellOf(Who::Abe());
+    const s32 x = map.Nodes()[static_cast<std::size_t>(cell >= 0 ? cell : exit.mNode)].mX;
+    return (way.mX1 + way.mX2) / 2 < x ? Bot::Btn::eLeft : Bot::Btn::eRight;
 }
 
 std::string Exit::Text() const
@@ -22,8 +33,7 @@ void Exit::Find(const View& view, Offers& offers)
         const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
         if (exit.mNode >= 0 && way.mKind == Bot::FeatureKind::ePathExit)
         {
-            const bool left = (way.mX1 + way.mX2) / 2 < map.Nodes()[static_cast<std::size_t>(exit.mNode)].mX;
-            offers.Add<Exit>(static_cast<s32>(i), left ? Bot::Btn::eLeft : Bot::Btn::eRight, Facts());
+            offers.Add<Exit>(static_cast<s32>(i), 0, Facts());
         }
         if (exit.mNode >= 0 && way.mKind == Bot::FeatureKind::eDoor && way.mDestPath >= 0)
         {

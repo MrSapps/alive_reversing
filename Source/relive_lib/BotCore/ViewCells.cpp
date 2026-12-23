@@ -98,6 +98,46 @@ std::vector<Cell> View::BarredIn(Place place) const
     return cells;
 }
 
+// Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
+// stands there: it is the nearest cell on each side of it, on its floor (its own cell if the floor has no other)
+static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit& exit)
+{
+    const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
+    const auto& nodes = map.Nodes();
+    const Bot::NavNode& at = nodes[static_cast<std::size_t>(exit.mNode)];
+    if (way.mKind != Bot::FeatureKind::ePathExit)
+    {
+        return {exit.mNode};
+    }
+    Cell before = -1;
+    Cell after = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        const Bot::NavNode& node = nodes[i];
+        if (node.mLine != at.mLine || node.mHalf != at.mHalf || node.mRide != at.mRide || static_cast<Cell>(i) == exit.mNode)
+        {
+            continue;
+        }
+        if (node.mX < std::min(way.mX1, at.mX) && (before < 0 || node.mX > nodes[static_cast<std::size_t>(before)].mX))
+        {
+            before = static_cast<Cell>(i);
+        }
+        if (node.mX > std::max(way.mX2, at.mX) && (after < 0 || node.mX < nodes[static_cast<std::size_t>(after)].mX))
+        {
+            after = static_cast<Cell>(i);
+        }
+    }
+    std::vector<Cell> cells;
+    for (const Cell cell : {before, after})
+    {
+        if (cell >= 0)
+        {
+            cells.push_back(cell);
+        }
+    }
+    return cells.empty() ? std::vector<Cell>{exit.mNode} : cells;
+}
+
 std::vector<Cell> View::CellsOfAll(Place place) const
 {
     const auto portalOf = [this](u32 id) -> const Portal* {
@@ -145,7 +185,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eExit:
             if (place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0)
             {
-                return {mMap.Exits()[place.mId].mNode};
+                return ExitCells(mMap, mMap.Exits()[place.mId]);
             }
             break;
     }

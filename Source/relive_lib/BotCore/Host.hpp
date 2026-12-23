@@ -19,6 +19,7 @@ struct AbeState;
 namespace BotCore {
 
 class Owner;
+class View;
 class GamePort;
 
 class Host final : public IBotDriver, public Bot::AskDesk
@@ -36,15 +37,15 @@ public:
     std::string Why() override;
     std::string Report() override;
     std::string ReportWithOracle() override;
-    std::string InputsText() override;
+    std::string InputsText() override { return std::string(); }
     std::string LogText() override;
-    std::string Trace() override;
-    void StartTrace() override;
+    std::string Trace() override { return std::string(); }
+    void StartTrace() override {}
     s32 Restores() override;
-    s32 Deaths() override;
-    bool OnErrandBackTo(s32 level, s32 path) override;
+    s32 Deaths() override { return 0; }
+    bool OnErrandBackTo(s32, s32) override { return false; }
     AbeNow Abe() override;
-    void GoTo(s32 x, s32 y, bool flag) override;
+    void GoTo(s32, s32, bool) override {}
     void Do(const std::vector<std::string>& args, u32 bits) override;
     bool PilotBusy() override;
     bool PilotDone() override;
@@ -61,6 +62,7 @@ private:
     struct PathMap;
     const Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
     bool PlayPath(BaseMap& map);
+    void LeavePath(const View& view);
     void End(const std::string& why);
 
     Bot::Profile mProfile;

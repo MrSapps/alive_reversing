@@ -167,6 +167,8 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             return out;
     }
     out.push_back(Bot::LineStep::Until(arrived, kUntilCap, name));
+    // (a jump may end with his hands on the far ledge)
+    out.back().mPullsUp = edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump;
     return out;
 }
 

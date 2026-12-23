@@ -3,6 +3,7 @@
 #include "../Bot/Profile.hpp"
 #include "Runner.hpp"
 #include <memory>
+#include <set>
 
 // The handover with the old bot. One owner per path, chosen at the path change from the profile's list (core=<level>/<path>[>dest]); the two
 // share only the game and the checkpoint (each reads the world afresh on entry). The old bot names the exit until a level is moved: the core
@@ -45,10 +46,15 @@ private:
     {
         u32 mMud = 0;
         std::string mReason;
+        bool mCalmBroke = false; // a Slig that noticed him was in the way of it: it may go better in a hurry
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
     };
     Turn StepGoals(const View& view);
+    bool NextGoal(const View& view);
     bool ChooseGoal(const View& view);
+    bool HurryWithTheParked();
+    std::set<u32> mHurried; // the goals tried in a hurry (Runner::SetHurry): each once
+    s32 mOpen = 0;          // Mudokons not rescued yet, as last seen on this path
     bool Eligible(u32 mud, const View& view) const;
     static Facts WorldOf(const View& view);
     std::vector<u32> OpenMudokons(const View& view) const;
