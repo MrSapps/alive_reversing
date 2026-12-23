@@ -3,10 +3,12 @@
 
 namespace BotCore {
 
-// A key is the kind (4 bits), whose body (1 bit) and the id (27 bits); the value is what the kind says it is.
-static const u32 kKindShift = 28;     // packing
-static const u32 kSligBit = 27;       // packing
-static const u32 kIdMask = 0x7FFFFFF; // packing
+// A key is the kind (5 bits), whose body (1 bit) and the id (26 bits); the value is what the kind says it is.
+static const u32 kKindShift = 27;     // packing
+static const u32 kSligBit = 26;       // packing
+static const u32 kIdMask = 0x3FFFFFF; // packing
+static const u32 kKinds = 32;         // packing: a kind that does not fit would be another fact (eDucks, the 17th in 4 bits, was none at all)
+static_assert(static_cast<u32>(FactKind::eCount) <= kKinds, "a fact's kind no longer fits its key");
 
 static u32 Key(FactKind kind, u32 id, bool slig = false)
 {
@@ -24,9 +26,10 @@ u32 IdOf(const Fact& fact)
 }
 
 // The cell is kept as cell + 1: a fact that is not in the state is 0
-static const u32 kPlaceShift = 24;                // packing
-static const u32 kPlaceIdMask = 0xFFFFFF;         // packing
-static const u32 kPlaceKindMask = 0x7;            // packing
+static const u32 kPlaceShift = 22;                // packing
+static const u32 kPlaceIdMask = 0x3FFFFF;         // packing
+static const u32 kPlaceKindMask = 0xF;            // packing
+static_assert(static_cast<u32>(PlaceKind::eCount) <= kPlaceKindMask + 1, "a place's kind no longer fits its key");
 
 Fact In(Who who, Place place)
 {
@@ -99,6 +102,11 @@ Fact WaitsForAWord(u32 mudId)
     return {Key(FactKind::eWaitsForAWord, mudId), 1};
 }
 
+Fact Ducks(u32 mudId)
+{
+    return {Key(FactKind::eDucks, mudId), 1};
+}
+
 Fact NobodyListens()
 {
     return Answered(0);
@@ -162,7 +170,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks"};
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
     const bool slig = (fact.mKey & (1u << kSligBit)) != 0;

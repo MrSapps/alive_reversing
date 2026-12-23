@@ -30,6 +30,7 @@ struct Never final
     s32 mLastTried = -1;
     s32 mTries = 0;
     s32 mAtStage = 0;    // the width it was said at
+    s32 mNearer = -1; // not a never at all but a need: to stand in the place eNearer of this number first (Runner::ComeNearer)
     bool mEarly = false; // said before every width was tried, because an action can change a stopper (the lever of a saw): widening is for when that fails
 };
 

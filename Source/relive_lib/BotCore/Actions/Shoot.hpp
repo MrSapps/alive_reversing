@@ -3,7 +3,8 @@
 #include "../Action.hpp"
 
 // The held Slig shoots another Slig: from a cell of its floor (the place eShootFrom, every cell of it: what a shot reaches is the game's, asked
-// at each start, never reckoned), facing it, the throw key until it is dead (Dead(id) is the proof). Offered for each Slig the view sees on its feet.
+// at each start, never reckoned), facing it, the throw key until it is dead (Dead(id) is the proof). With a Mudokon in between the first line warns it: "look out",
+// then waits until it is seen to duck, then shoots over it (nobody dies: the ask's own watch). Offered for each Slig the view sees on its feet.
 // May know: the target's cell (View). About 40 lines (Shoot.cpp).
 namespace BotCore {
 
@@ -20,6 +21,7 @@ public:
     static void Find(const View& view, Offers& offers);
 
 private:
+    std::vector<u32> Between(const View& view, Cell from, Cell to) const;
     u32 mSligId;
     u32 mTarget;
     u32 mTargetStopKey;

@@ -69,6 +69,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     if (answer.mVerdict != Bot::Verdict::ePass)
     {
         NoteStoppers(answer, view);
+        NoteAlike(answer);
     }
     switch (answer.mVerdict)
     {
@@ -145,6 +146,10 @@ Turn Runner::Step(const View& view)
     if (mVerify && !VerifyPassedLine(view, verified))
     {
         return verified;
+    }
+    if (mPause && mPause(view))
+    {
+        return Turn::eAsking;
     }
     if (!mHavePlan || mAt >= mPlan.mSteps.size())
     {
