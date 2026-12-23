@@ -35,6 +35,35 @@ std::optional<TaskStep> ScrabWaryTask::FindTheHoistDownOntoItsFloor(Waiting& wai
     return std::nullopt;
 }
 
+// The Scrab to tease over: one on another line of the floor than the landing's, on the hoist's side of it, on the screen he is on. One on the
+// landing's own line ends it (it kills on reach as it runs). One that is on no floor cell at all (in a jump, or off a screen over, the return's
+// Scrabania temple 8: 5785,798 for the 486 frames he waited) is no one to go by, and is left out: it had ended the pick for all of them.
+u32 ScrabWaryTask::ScrabToTeaseOver(const NavGraph& nav, const World& world, const NavNode& land, s32 dir, const AbeState& abe)
+{
+    u32 pick = 0;
+    for (const ScrabAt& scrab : world.mScrabs)
+    {
+        if (scrab.mPossessed || scrab.mFighting || scrab.mHalf != land.mHalf || std::abs(scrab.mY - land.mY) > 30)
+        {
+            continue;
+        }
+        const s32 at = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
+        if (at < 0)
+        {
+            continue;
+        }
+        if (nav.Nodes()[static_cast<std::size_t>(at)].mLine == land.mLine)
+        {
+            return 0;
+        }
+        if (nav.CameraOf(scrab.mX, scrab.mY - 5) == nav.CameraOf(abe.mX, abe.mY - 5) && (scrab.mX - land.mX) * dir > 0)
+        {
+            pick = scrab.mId;
+        }
+    }
+    return pick;
+}
+
 // A Scrab on his screen on another line of the floor than the one under the hang that has to come over: facing the
 // hoist, hung from it, the tease begun.
 std::optional<TaskStep> ScrabWaryTask::HangFromTheHoistWhenAScrabIsOnTheFloorAhead(Waiting& waiting)
@@ -54,27 +83,7 @@ std::optional<TaskStep> ScrabWaryTask::HangFromTheHoistWhenAScrabIsOnTheFloorAhe
         const s32 dir = nav.Nodes()[stint.mTarget].mX < land.mX ? -1 : 1;
         // (a Scrab on his screen on another line of the floor than the one under the hang, whose way to it ends in a gap's jump:
         // it has to come over. With one on the line under him: never, it kills on reach as it runs: measured, the second hang.)
-        const u32 teased = [&]() -> u32
-        {
-            u32 pick = 0;
-            for (const ScrabAt& scrab : world.mScrabs)
-            {
-                if (scrab.mPossessed || scrab.mFighting || scrab.mHalf != land.mHalf || std::abs(scrab.mY - land.mY) > 30)
-                {
-                    continue;
-                }
-                const s32 at = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
-                if (at < 0 || nav.Nodes()[static_cast<std::size_t>(at)].mLine == land.mLine)
-                {
-                    return 0;
-                }
-                if (nav.CameraOf(scrab.mX, scrab.mY - 5) == nav.CameraOf(abe.mX, abe.mY - 5) && (scrab.mX - land.mX) * dir > 0)
-                {
-                    pick = scrab.mId;
-                }
-            }
-            return pick;
-        }();
+        const u32 teased = ScrabToTeaseOver(nav, world, land, dir, abe);
         const bool ahead = teased != 0;
         if (ahead)
         {

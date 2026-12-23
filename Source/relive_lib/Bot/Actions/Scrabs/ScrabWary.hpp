@@ -75,6 +75,9 @@ public:
     static bool GoMoment(const Bot& bot, const NavEdge& first, const std::vector<char>& hot, s32 goalX, std::string* note, s32 window = 22, s32 low = 0, bool turning = false);
     static bool Wanted(const Bot& bot, s32 goal, u32 entity, std::string* note = nullptr, bool chased = false);
 
+    // The Scrab a hang from the hoist should draw over (HangFromTheHoistWhenAScrabIsOnTheFloorAhead): 0 for none
+    static u32 ScrabToTeaseOver(const NavGraph& nav, const World& world, const NavNode& land, s32 dir, const AbeState& abe);
+
 private:
     static s32 GoAnywayAfter(const Bot& bot);
     // AO: a Scrab that walks its beat over the whole floor ahead of him gives no moment: it is teased over to his side first.

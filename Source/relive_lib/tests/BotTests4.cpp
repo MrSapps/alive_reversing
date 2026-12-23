@@ -2849,6 +2849,33 @@ TEST(BotScrab, ATeaseIsHungForWhenTheScrabIsAheadAndPulledUpFromWhenItRuns)
     EXPECT_TRUE(up);
 }
 
+// AO, Scrabania temple 8 (c141, seed 4): another Scrab on no floor cell at all (5785,798, a screen over, for the 486 frames he waited) ended
+// the pick of the one to tease for all of them, and #8009, #8010 and #8000 were left: it is left out, the one on the other line of the floor
+// ahead is the pick. One on the landing's own line still ends it: it kills on reach as it runs.
+TEST(BotScrab, AScrabOnNoFloorCellDoesNotEndThePickOfTheOneToTeaseOver)
+{
+    const NavInput in = TempleSecretCInput(true);
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 1564, 694);
+    World& world = BotTestAccess::TheWorld(bot);
+    const auto scrab = [](u32 id, s32 x, s32 y)
+    {
+        ScrabAt s;
+        s.mId = id;
+        s.mX = x;
+        s.mY = y;
+        return s;
+    };
+    const s32 landing = NodeNear(bot.Nav(), 1564, 795);
+    ASSERT_GE(landing, 0);
+    const NavNode& land = bot.Nav().Nodes()[static_cast<std::size_t>(landing)];
+    world.mScrabs = {scrab(8012, 5785, 798), scrab(8011, 1314, 795)};
+    EXPECT_EQ(ScrabWaryTask::ScrabToTeaseOver(bot.Nav(), world, land, -1, bot.Abe()), 8011u);
+    // on the floor under the hang: none, whichever else is about
+    world.mScrabs = {scrab(8012, 5785, 798), scrab(8011, 1314, 795), scrab(8013, 1600, 795)};
+    EXPECT_EQ(ScrabWaryTask::ScrabToTeaseOver(bot.Nav(), world, land, -1, bot.Abe()), 0u);
+}
+
 // Never with the Scrab on the floor under the hang (it kills on reach as it runs), and the pull up is pressed on the first frame of its run
 TEST(BotScrab, NoTeaseWithTheScrabOnTheFloorUnderTheHangAndUpOnTheFirstFrameOfItsRun)
 {
