@@ -3,7 +3,7 @@
 #include "Types.hpp"
 #include "data_conversion/guid.hpp"
 #include "StateHash.hpp"
-#include "Bot/Checkpoint.hpp"
+#include "BotDriver.hpp"
 #include <memory>
 #include <map>
 #include <string>
@@ -13,9 +13,6 @@ class BaseMap;
 class FileSystem;
 class SpawnDump;
 class ResourceManager;
-namespace Bot {
-class Bot;
-}
 
 // Runs a script of commands (-automation=<file>), so a tool or a test can drive the game and see
 // what it's doing without anyone watching it. With SDL_VIDEO_DRIVER=offscreen it needs no display.
@@ -295,12 +292,6 @@ private:
 
     // The current command's progress
     s32 mStep = 0;
-    // bot_ask rewind=<n>[:<m>]: a checkpoint kept, the world run n frames on, put back, run m frames more, and then the ask (a rewind in front of it, as the bot's own)
-    Bot::Checkpoint mRewindCk;
-    s32 mRewindBack = 0;
-    s32 mRewindAfter = 0;
-    u32 mRewindFrame = 0;
-    bool mRewindDone = false;
     u32 mWaitUntilFrame = 0;
     // bot_wait_leave: the path it began on
     s32 mLeaveLevel = -1;
@@ -343,8 +334,8 @@ private:
     // quickload is waiting for the restore to finish; nothing is logged until it has
     bool mRestoring = false;
 
-    Bot::Bot& TheBot();
-    std::unique_ptr<Bot::Bot> mBot;
+    IBotDriver& TheBot();
+    std::unique_ptr<IBotDriver> mBot;
     std::string mBotTracePath;
     std::string mBotLogPath;
     // replay's buttons and how far it is through them

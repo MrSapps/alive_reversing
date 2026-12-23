@@ -5,8 +5,6 @@
 #include "GameObjects/ScreenManager.hpp"
 #include <cstdlib>
 #include "AutomationSpawn.hpp"
-#include "Bot/Bot.hpp"
-#include "LineScript.hpp"
 #include "BaseMap.hpp"
 #include "Engine.hpp"
 #include "GameType.hpp"
@@ -679,8 +677,7 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "bot")
     {
-        Bot::Profile profile;
-        return expectArgs(1, "bot <profile>") && Bot::Profile::Parse(command.mArgs[0], profile, error);
+        return expectArgs(1, "bot <profile>") && IBotDriver::MakeAo()->ProfileOk(command.mArgs[0], error);
     }
 
     if (name == "bot_wait")
@@ -919,7 +916,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     // A modal (the pause menu, a movie) runs a frame of its own each loop iteration
     const bool frameTick = betweenFrames || map.GetActiveModal() != nullptr;
     // (the frames of the tries the game is asked are not frames of the run: it goes back to where it was after each)
-    if (frameTick && !(mBot && mBot->TheOracle().Trying()))
+    if (frameTick && !(mBot && mBot->OracleTrying()))
     {
         mFrames++;
     }
@@ -987,11 +984,11 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     return Result::eQuit;
 }
 
-Bot::Bot& Automation::TheBot()
+IBotDriver& Automation::TheBot()
 {
     if (!mBot)
     {
-        mBot = std::make_unique<Bot::Bot>();
+        mBot = GetGameType() == GameType::eAe ? IBotDriver::MakeAe() : IBotDriver::MakeAo();
     }
     return *mBot;
 }
@@ -1871,174 +1868,20 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     // The Oracle (Bot/Ask/Oracle.hpp), asked as a test: the line of the file from each start frame in the window, the answer in the out file
     if (name == "bot_ask")
     {
-        Bot::Oracle& oracle = TheBot().TheOracle();
-        if (mStep == 0 && !mRewindDone)
+        std::string out;
+        std::string error;
+        const IBotDriver::AskStatus status = TheBot().Ask(map, betweenFrames, args, mOracleLine, [this](const std::string& file) { return mFs.LoadToString(file.c_str()); }, mStep, out, error);
+        if (status == IBotDriver::AskStatus::eFailed)
         {
-            for (std::size_t i = 5; i < args.size(); i++)
-            {
-                if (args[i] == "load")
-                {
-                    mStep = 24;
-                }
-                else if (args[i].rfind("rewind=", 0) == 0)
-                {
-                    const std::string spec = args[i].substr(7);
-                    const std::size_t colon = spec.find(':');
-                    mRewindBack = std::stoi(spec.substr(0, colon));
-                    mRewindAfter = colon == std::string::npos ? 0 : std::stoi(spec.substr(colon + 1));
-                    mStep = 20;
-                }
-            }
-            mRewindDone = mStep == 0;
+            Fail(command, error);
+            return true;
         }
-        if (mStep == 20)
+        if (status == IBotDriver::AskStatus::eDone)
         {
-            if (!betweenFrames || !Bot::Checkpoint::CanSave(map))
-            {
-                return false;
-            }
-            mRewindCk.Save(map);
-            mStep = 21;
-            return false;
+            SaveText(args[4], out);
+            return true;
         }
-        if (mStep == 21)
-        {
-            if (betweenFrames && sGnFrame >= mRewindCk.mFrame + static_cast<u32>(mRewindBack))
-            {
-                mRewindCk.Load(map);
-                mStep = 22;
-            }
-            return false;
-        }
-        if (mStep == 24)
-        {
-            if (!betweenFrames)
-            {
-                return false;
-            }
-            mRewindCk.Load(map);
-            mRewindAfter = 0;
-            mStep = 22;
-            return false;
-        }
-        if (mStep == 22)
-        {
-            if (mRewindCk.Loading(map, betweenFrames))
-            {
-                return false;
-            }
-            mRewindFrame = sGnFrame;
-            mStep = 23;
-            return false;
-        }
-        if (mStep == 23)
-        {
-            if (sGnFrame < mRewindFrame + static_cast<u32>(mRewindAfter) || !betweenFrames)
-            {
-                return false;
-            }
-            mRewindDone = true;
-            mStep = 0;
-        }
-        if (mStep == 0)
-        {
-            if (!betweenFrames)
-            {
-                return false;
-            }
-            Bot::Ask ask;
-            std::string error;
-            if (!Bot::LineScript::Parse(args[0] == "-" ? mOracleLine : mFs.LoadToString(args[0].c_str()), ask.mLine, error))
-            {
-                Fail(command, "bot_ask " + args[0] + ": " + error);
-                return true;
-            }
-            ask.mStarts.mFirst = std::stoi(args[1]);
-            ask.mStarts.mLast = std::stoi(args[2]);
-            ask.mStarts.mStep = std::stoi(args[3]);
-            ask.mSafeAfter = 0;
-            ask.mMaxTries = 1000000;
-            for (std::size_t i = 5; i < args.size(); i++)
-            {
-                const std::string& a = args[i];
-                if (a == "all")
-                {
-                    ask.mStarts.mAll = true;
-                }
-                else if (a == "play")
-                {
-                    ask.mPlay = true;
-                }
-                else if (a.rfind("rewind=", 0) == 0 || a == "load")
-                {
-                }
-                else if (a == "save")
-                {
-                    mRewindCk.Save(map);
-                }
-                else if (a == "done=line")
-                {
-                    ask.mDone.mKind = Bot::Goal::Kind::eLineEnd;
-                }
-                else if (a.rfind("done=switch:", 0) == 0)
-                {
-                    ask.mDone.mKind = Bot::Goal::Kind::eSwitchSet;
-                    ask.mDone.mSwitch = std::stoi(a.substr(12));
-                }
-                else if (a.rfind("done=rest:", 0) == 0)
-                {
-                    ask.mDone.mKind = Bot::Goal::Kind::eAtRest;
-                    ask.mDone.mX = std::stoi(a.substr(10));
-                }
-                else if (a.rfind("safe=", 0) == 0)
-                {
-                    ask.mSafeAfter = std::stoi(a.substr(5));
-                }
-                else if (a.rfind("horizon=", 0) == 0)
-                {
-                    ask.mHorizon = std::stoi(a.substr(8));
-                }
-                else if (a.rfind("maxtries=", 0) == 0)
-                {
-                    ask.mMaxTries = std::stoi(a.substr(9));
-                }
-                else
-                {
-                    Fail(command, "bot_ask: not an option: " + a);
-                    return true;
-                }
-            }
-            oracle.Begin(map, ask);
-            mStep = 1;
-        }
-        // The bot's Update drives the oracle (nothing else of the bot runs meanwhile)
-        if (oracle.Active())
-        {
-            return false;
-        }
-        const Bot::Answer& answer = oracle.Result();
-        std::string text;
-        char buf[256] = {};
-        for (const auto& t : answer.mTried)
-        {
-            const Bot::Answer::Stop* stop = nullptr;
-            for (const Bot::Answer::Stop& s : answer.mStops)
-            {
-                if (s.mStart == t.first)
-                {
-                    stop = &s;
-                }
-            }
-            snprintf(buf, sizeof(buf), "%d %s %d %d %d\n", t.first, t.second ? "PASS" : "FAIL", stop ? static_cast<s32>(stop->mKind) : 0, stop ? stop->mFrame : 0, stop ? static_cast<s32>(stop->mBy) : 0);
-            text += buf;
-        }
-        snprintf(buf, sizeof(buf), "verdict %d start %d tried %zu wall_us %lld cant_ask_reason %d\n", static_cast<s32>(answer.mVerdict), answer.mStart, answer.mTried.size(), static_cast<long long>(answer.mWallUs), answer.mCantAskReason);
-        text += buf;
-        SaveText(args[4], text);
-        mRewindDone = false;
-        LOG_INFO("[bot_ask] %s", buf);
-        LOG_INFO("[bot_ask] %s", oracle.ReportLine().c_str());
-        return true;
+        return false;
     }
 
     if (name == "oracle_line")
@@ -2054,10 +1897,10 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     // expect_oracle_clean [pass]: no restore and no prediction differed; with pass the last ask found a start that gets through
     if (name == "expect_oracle_clean")
     {
-        const Bot::Oracle::Counters& c = TheBot().TheOracle().Count();
-        if (c.mAsks == 0 || c.mRestoreDiffs != 0 || c.mPredictionDiffs != 0 || (!args.empty() && TheBot().TheOracle().Result().mVerdict != Bot::Verdict::ePass))
+        std::string why;
+        if (!TheBot().OracleClean(!args.empty(), why))
         {
-            Fail(command, "the oracle: " + TheBot().TheOracle().ReportLine());
+            Fail(command, why);
             return false;
         }
         return true;
@@ -2075,10 +1918,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot")
     {
-        Bot::Profile profile;
-        std::string error;
-        Bot::Profile::Parse(command.mArgs[0], profile, error);
-        TheBot().Start(profile);
+        TheBot().Start(command.mArgs[0]);
         return true;
     }
 
@@ -2154,7 +1994,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     {
         // As bot_wait, and also done once Abe is on another path than the one he was on when it began (a path test: from a save at
         // a path's entry until he leaves it)
-        Bot::Bot& bot = TheBot();
+        IBotDriver& bot = TheBot();
         if (mStep == 0)
         {
             mWaitUntilFrame = mFrames + static_cast<u32>(std::stoi(command.mArgs[0]));
@@ -2165,7 +2005,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         // (not while he is out of the path on an errand that brings him back to it: a ring or grenades for what is left there)
         const bool left = betweenFrames && sControlledCharacter && map.mCamState == BaseMap::CamChangeStates::eInactive_0 &&
             (static_cast<s32>(map.mCurrentLevel) != mLeaveLevel || map.mCurrentPath != mLeavePath) && !bot.OnErrandBackTo(mLeaveLevel, mLeavePath);
-        if (bot.State() == Bot::BotState::eRunning && mFrames < mWaitUntilFrame && !left)
+        if (bot.GetState() == IBotDriver::State::eRunning && mFrames < mWaitUntilFrame && !left)
         {
             return false;
         }
@@ -2186,13 +2026,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_wait")
     {
-        Bot::Bot& bot = TheBot();
+        IBotDriver& bot = TheBot();
         if (mStep == 0)
         {
             mWaitUntilFrame = mFrames + static_cast<u32>(std::stoi(command.mArgs[0]));
             mStep = 1;
         }
-        if (bot.State() == Bot::BotState::eRunning && mFrames < mWaitUntilFrame)
+        if (bot.GetState() == IBotDriver::State::eRunning && mFrames < mWaitUntilFrame)
         {
             return false;
         }
@@ -2202,7 +2042,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_report")
     {
-        return SaveText(command.mArgs[0], TheBot().Report() + TheBot().TheOracle().ReportLine() + "\n");
+        return SaveText(command.mArgs[0], TheBot().ReportWithOracle());
     }
 
     if (name == "bot_inputs")
@@ -2212,8 +2052,8 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "expect_bot")
     {
-        const Bot::BotState state = TheBot().State();
-        const char* is = state == Bot::BotState::eDone ? "done" : state == Bot::BotState::eStuck ? "stuck" : state == Bot::BotState::eRunning ? "running" : "idle";
+        const IBotDriver::State state = TheBot().GetState();
+        const char* is = state == IBotDriver::State::eDone ? "done" : state == IBotDriver::State::eStuck ? "stuck" : state == IBotDriver::State::eRunning ? "running" : "idle";
         if (command.mArgs[0] != is)
         {
             Fail(command, "the bot is " + std::string(is) + ": " + TheBot().Why());
@@ -2230,20 +2070,20 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_goto")
     {
-        Bot::Bot& bot = TheBot();
+        IBotDriver& bot = TheBot();
         if (mStep == 0)
         {
             bot.GoTo(std::stoi(command.mArgs[0]), std::stoi(command.mArgs[1]), command.mArgs.size() > 2);
             mStep = 1;
             return false;
         }
-        if (bot.State() == Bot::BotState::eRunning)
+        if (bot.GetState() == IBotDriver::State::eRunning)
         {
             return false;
         }
-        const Bot::AbeState& abe = bot.Abe();
-        LOG_INFO("[bot_goto] %s at %d,%d f=%u deaths=%d restores=%d", bot.State() == Bot::BotState::eDone ? "done" : bot.Why().c_str(), abe.mX, abe.mY, abe.mFrame, bot.Deaths(), bot.Restores());
-        if (bot.State() != Bot::BotState::eDone)
+        const IBotDriver::AbeNow abe = bot.Abe();
+        LOG_INFO("[bot_goto] %s at %d,%d f=%u deaths=%d restores=%d", bot.GetState() == IBotDriver::State::eDone ? "done" : bot.Why().c_str(), abe.mX, abe.mY, abe.mFrame, bot.Deaths(), bot.Restores());
+        if (bot.GetState() != IBotDriver::State::eDone)
         {
             Fail(command, "bot_goto: " + bot.Why());
         }
@@ -2252,30 +2092,9 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_nav_dump")
     {
-        // (saves: as a run that saves Mudokons has them, NavInput::mSaves and the Domain's)
-        const bool saves = command.mArgs.size() > 1 && command.mArgs[1] == "saves";
-        Bot::NavInput input = Bot::GameView::BuildNavInput(map);
-        input.mSaves = input.mSaves || saves;
-        Bot::NavGraph graph;
-        graph.Build(input);
-        // And the planning problem made from it, as seen from where Abe is
-        Bot::World world;
-        Bot::GameView::ReadWorld(map, world);
-        const Bot::AbeState abe = Bot::GameView::ReadAbe(map);
-        // (the level's flags, as the bot has them: Bot's planning)
-        world.mBarracks = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
-        world.mBrewery = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
-        world.mFeeco = abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
-        const Bot::Domain domain = Bot::Domain::Build(graph, world, graph.NodeAt(abe.mX, abe.mY, abe.mHalfScale, 8), nullptr, false, saves);
-        std::string regions;
-        for (std::size_t i = 0; i < graph.Nodes().size(); i++)
-        {
-            if (i == 0 || domain.mRegions[i] != domain.mRegions[i - 1] || graph.Nodes()[i].mLine != graph.Nodes()[i - 1].mLine)
-            {
-                regions += "region " + std::to_string(domain.mRegions[i] + 1) + " from " + std::to_string(graph.Nodes()[i].mX) + "," + std::to_string(graph.Nodes()[i].mY) + "\n";
-            }
-        }
-        return SaveText(command.mArgs[0], graph.Text() + regions + domain.Text());
+        std::string text;
+        TheBot().NavDump(map, command.mArgs.size() > 1 && command.mArgs[1] == "saves", text);
+        return SaveText(command.mArgs[0], text);
     }
 
     if (name == "bot_trace")
@@ -2287,7 +2106,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_do")
     {
-        Bot::Bot& bot = TheBot();
+        IBotDriver& bot = TheBot();
         if (mStep == 0)
         {
             const std::string& what = command.mArgs[0];
@@ -2299,38 +2118,12 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                 {
                     ParseButtons(command.mArgs[2], bits, error);
                 }
-                bot.Do(Bot::Prim::Wait(std::stoi(command.mArgs[1]), bits));
             }
-            else if (what == "move")
-            {
-                Bot::Gait gait = Bot::Gait::eWalk;
-                if (command.mArgs.size() > 2)
-                {
-                    gait = command.mArgs[2] == "run" ? Bot::Gait::eRun : command.mArgs[2] == "sneak" ? Bot::Gait::eSneak : command.mArgs[2] == "roll" ? Bot::Gait::eRoll : Bot::Gait::eWalk;
-                }
-                bot.Do(Bot::Prim::MoveTo(std::stoi(command.mArgs[1]), gait));
-            }
-            else if (what == "runroll")
-            {
-                bot.Do(Bot::Prim::RunRoll(std::stoi(command.mArgs[1]), std::stoi(command.mArgs[2])));
-            }
-            else if (what == "face")
-            {
-                bot.Do(Bot::Prim::Face(command.mArgs[1] == "left"));
-            }
-            else if (what == "runjump")
-            {
-                bot.Do(Bot::Prim::RunJump(std::stoi(command.mArgs[1]), command.mArgs[2] == "left"));
-            }
-            else if (what == "walkoff")
-            {
-                bot.Do(Bot::Prim::WalkOff(command.mArgs[1] == "left"));
-            }
-            else
+            else if (what != "move" && what != "runroll" && what != "face" && what != "runjump" && what != "walkoff")
             {
                 ParseButtons(command.mArgs[1], bits, error);
-                bot.Do(Bot::Prim::Press(bits, command.mArgs.size() > 2 ? std::stoi(command.mArgs[2]) : 12));
             }
+            bot.Do(command.mArgs, bits);
             mStep = 1;
             return false;
         }
@@ -2338,9 +2131,9 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             return false;
         }
-        const Bot::AbeState& abe = bot.Abe();
-        LOG_INFO("[bot_do] %s: %s at %d,%d %s", command.mArgs[0].c_str(), bot.PilotResult() == Bot::PilotStatus::eDone ? "done" : bot.PilotWhy().c_str(), abe.mX, abe.mY, Bot::MoveName(abe.mMove));
-        if (bot.PilotResult() != Bot::PilotStatus::eDone)
+        const IBotDriver::AbeNow abe = bot.Abe();
+        LOG_INFO("[bot_do] %s: %s at %d,%d %s", command.mArgs[0].c_str(), bot.PilotDone() ? "done" : bot.PilotWhy().c_str(), abe.mX, abe.mY, abe.mMove.c_str());
+        if (!bot.PilotDone())
         {
             Fail(command, "bot_do failed: " + bot.PilotWhy());
         }

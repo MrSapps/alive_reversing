@@ -140,6 +140,8 @@ Actions/Use/UseThingOffers.cpp	Domain::Builder::UseThing	id	1
 Bot.hpp	Bot::Bot	flag	10
 Bot.hpp	Bot::Bot::SwitchCycledBefore	flag	1
 Bot.hpp	Bot::Bot::SwitchCycledBefore	path	1
+BotDriver.cpp	Bot::Driver::NavDump	flag	3
+BotDriver.cpp	Bot::Driver::NavDump	level	6
 Domain.hpp	Bot::Domain	flag	3
 Moves/ClimbStep.cpp	GoToTask::ClimbStep	flag	2
 Moves/ClimbStep.cpp	GoToTask::HoistDownStep	flag	1
