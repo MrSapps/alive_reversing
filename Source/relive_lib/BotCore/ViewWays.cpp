@@ -1,25 +1,12 @@
 #include "View.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
-#include "../Bot/World.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
 #include <set>
 
 // The map's ways from cell to cell as a line can take them: their order, never whether they are safe (the game says that).
 namespace BotCore {
-
-// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
-void View::NoteWhatIsGone(const Bot::World& world)
-{
-    for (const Bot::NavEdge& edge : mMap.Edges())
-    {
-        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
-        {
-            mGoneFeatures.insert(edge.mClear);
-        }
-    }
-}
 
 // The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
 static const s32 kNoLine = 100000; // search: a cost no way may reach

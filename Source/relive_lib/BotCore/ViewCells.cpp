@@ -116,9 +116,8 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             }
             break;
         case PlaceKind::eChant:
-            return portalOf(place.mId) ? portalOf(place.mId)->mChantCells : std::vector<Cell>();
         case PlaceKind::eChantFar:
-            return portalOf(place.mId) ? portalOf(place.mId)->mFarChantCells : std::vector<Cell>();
+            return !portalOf(place.mId) ? std::vector<Cell>() : place.mKind == PlaceKind::eChant ? portalOf(place.mId)->mChantCells : portalOf(place.mId)->mFarChantCells;
         case PlaceKind::eOffScreen:
             return portalOf(PortalOfOffScreen(place.mId)) ? OffCellsOnASide(mMap, *portalOf(PortalOfOffScreen(place.mId)), place.mId % 2 == 0) : std::vector<Cell>(); // packing
         case PlaceKind::eLeverStand:
