@@ -411,6 +411,26 @@ TEST(BotCoreRunner, EveryStartStoppedInTheSameStepTheSameTurnsAfterItsStartIsThe
     EXPECT_FALSE(BotCore::Widen::IsFault(answer));
 }
 
+// The first start came while he was still ending a chant: its line began five turns later than the others'. It is the same miss all the same
+TEST(BotCoreRunner, TheFirstStartMayBeginAFewTurnsLaterAndTheStartsAreStillAlike)
+{
+    Bot::Answer answer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    for (int start = 0; start < 6; start++)
+    {
+        Bot::Answer::Stop stop;
+        stop.mStart = start * 8;
+        stop.mKind = Bot::StopKind::eGoalNotReached;
+        stop.mFrame = start * 8 + (start == 0 ? 130 : 125);
+        stop.mPrim = 4;
+        answer.mStops.push_back(stop);
+        answer.mTried.push_back({start * 8, false});
+    }
+    EXPECT_TRUE(BotCore::Widen::IsFault(answer));
+    answer.mStops[0].mFrame += 8; // more than a step between the starts: a matter of timing
+    EXPECT_FALSE(BotCore::Widen::IsFault(answer));
+}
+
 // Round nine: a Slig on its beat shot him 60 turns after each of the first starts; that was taken for a fault and he never waited for the gap
 TEST(BotCoreRunner, ASligThatShootsHimTheSameTurnsAfterEveryStartIsNoFault)
 {

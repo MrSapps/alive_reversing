@@ -140,7 +140,10 @@ TEST(BotCoreThrow, EveryLineHoldsTheKeyUntilHeLetsGoAndEndsWhenNothingIsInTheAir
         EXPECT_TRUE(quiet);
     }
     EXPECT_EQ(aims.size(), 4u); // ahead, back, up, down
-    EXPECT_GT(cells.size(), 3u); // from other cells of his floor too
+    EXPECT_GT(cells.size(), 2u); // from other cells of his floor too
+    // With no object of it in the game nothing hits it: only his own cell is asked, and no burning in his hand
+    bomb.mLive = false;
+    EXPECT_EQ(BotCore::Throw(bomb, true).Do(view).size(), 5u);
 }
 
 // What the world has: a mine there is a target and not dead, one blown up is dead and no target; nothing is offered where nothing gives a grenade

@@ -40,6 +40,11 @@ static bool Busy(const BaseGameObject& obj)
     return mine || (Throwable(obj.Type()) && !obj.GetInteractive()) || obj.Type() == ReliveTypes::eAirExplosion || obj.Type() == ReliveTypes::eGroundExplosion;
 }
 
+bool ThrowFacts::HasObject(const Guid& tlv)
+{
+    return AnyObject([&tlv](const BaseGameObject& obj) { return obj.VTlvId() == tlv; });
+}
+
 s32 ThrowFacts::Carried()
 {
     return AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0;

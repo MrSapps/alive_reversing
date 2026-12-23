@@ -4,7 +4,8 @@
 
 namespace BotCore {
 
-static const std::size_t kCellsTried = 8;              // search: cells of his floor a throw is asked from, the nearest first
+static const std::size_t kCellsTried = 7;              // search: cells of his floor a throw is asked from, the nearest first
+static const std::size_t kEveryOther = 2;              // search: a blast is wider than a cell, so every other one of them
 static const s32 kBurns[] = {0, 24, 48};               // search: turns a grenade is held before it is let go of (the fuse's own length is the game's)
 
 std::vector<Cell> Throw::CellsOfHisFloor(const View& view, std::size_t most)
@@ -55,12 +56,14 @@ Lines Throw::Do(const View& view) const
     const std::vector<Cell> cells = CellsOfHisFloor(view, kCellsTried);
     for (const s32 burn : kBurns)
     {
-        if (burn > 0 && !view.ThrowsBurn())
+        if (burn > 0 && (!view.ThrowsBurn() || !mTarget.mLive))
         {
             break;
         }
-        for (const Cell cell : cells)
+        // (with no object of it nothing can hit it now: his own cell is asked, for the game to say no, and the plan goes on to a cell of another floor)
+        for (std::size_t i = 0; i < (mTarget.mLive ? cells.size() : std::min<std::size_t>(cells.size(), 1)); i += kEveryOther)
         {
+            const Cell cell = cells[i];
             const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
             const bool left = mTarget.mX < node.mX;
             const u32 ahead = left ? Bot::Btn::eLeft : Bot::Btn::eRight;

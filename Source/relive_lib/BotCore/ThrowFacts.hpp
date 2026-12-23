@@ -11,6 +11,8 @@ class ThrowFacts final
 {
 public:
     static bool Now(Throwing what);
+    // The game has an object made from that TLV now
+    static bool HasObject(const Guid& tlv);
     // How many he has on him
     static s32 Carried();
 };

@@ -21,6 +21,7 @@ struct Target final
     s32 mY = 0;
     bool mHalf = false;
     bool mSlig = false;
+    bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
 };
 
 } // namespace BotCore

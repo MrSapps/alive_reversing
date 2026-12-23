@@ -261,7 +261,7 @@ void View::NoteThrowing(const Bot::World& world)
     {
         if (CanBeBlownUp(e.mKind) && !e.mGone)
         {
-            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false});
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid)});
         }
     }
     for (const Sligger& slig : mSligs)
@@ -269,7 +269,7 @@ void View::NoteThrowing(const Bot::World& world)
         if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
-            mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true});
+            mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
         }
     }
 }
