@@ -125,7 +125,7 @@ void Runner::BeginStep()
     mCalmWishes = true;
     mNeedBroke = false;
     mStepTries = 0;
-    mStepMicros = 0;
+    mStepFrames = 0;
     mCalmBroke = false;
     mStoppers.clear();
     mKinds.clear();

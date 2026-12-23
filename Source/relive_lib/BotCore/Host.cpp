@@ -52,7 +52,7 @@ void Host::Stop()
 
 void Host::Log(const std::string& text)
 {
-    char head[96];
+    char head[96]; // packing: a line of the report
     snprintf(head, sizeof(head), "f=%u %d,%d ", mAbe->mFrame, mAbe->mX, mAbe->mY);
     mLog += head;
     mLog += text;

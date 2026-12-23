@@ -174,10 +174,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     if (early)
     {
-        for (const u32 stopper : NewChangeableStoppers(action))
-        {
-            mLeverTried.insert({action.Text(), stopper});
-        }
+        NoteTried(action);
     }
     if (!early && GiveUpTheWishes(action, view, true))
     {
@@ -237,32 +234,6 @@ u64 Runner::KeyOf(const Never::Stopper& stopper) const
     const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
     const u64 key = now != 0 ? now : stopper.mObject;
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
-}
-
-// The stoppers (by the number of their TLV) that an action other than this one changes (the game says what stopped him; an action says what it changes)
-// and that this action has not been planned around yet: a new one, behind the first, is a new early never
-std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
-{
-    std::vector<u32> found;
-    for (const Never::Stopper& stopper : mStoppers)
-    {
-        const u32 number = NumberOfGuid(stopper.mTlv);
-        if (mLeverTried.count({action.Text(), number}) != 0 || std::find(found.begin(), found.end(), number) != found.end())
-        {
-            continue;
-        }
-        for (const auto& other : mOffers.All())
-        {
-            for (const Fact& effect : other->Changes())
-            {
-                if (other.get() != &action && effect.mKey == Changed(number).mKey && std::find(found.begin(), found.end(), number) == found.end())
-                {
-                    found.push_back(number);
-                }
-            }
-        }
-    }
-    return found;
 }
 
 // The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)

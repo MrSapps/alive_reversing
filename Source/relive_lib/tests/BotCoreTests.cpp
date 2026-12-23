@@ -1151,6 +1151,85 @@ TEST(BotCoreRunner, ASecondStopperBehindTheFirstGivesAnEarlyNeverOfItsOwn)
     EXPECT_TRUE(asked); // the second lever is asked
 }
 
+// Two stoppers named in the same ask, each hung on a lever of its own: both levers are pulled (a stopper planned around once and not changed since still
+// gives the early never), and the wide starts of every way are never run
+TEST(BotCoreRunner, TwoStoppersNotedInOneAskAreBothChangedBeforeTheWideStartsAreTried)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid tlvA = Guid::NewGuid();
+    const Guid tlvB = Guid::NewGuid();
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+        o.Add<DoIt>();
+        BotCore::PullLever::Find(view, o);
+    });
+    BotCore::View view(map);
+    const u32 levers[2] = {1003, 1004};
+    const Guid* tlvs[2] = {&tlvA, &tlvB};
+    for (int i = 0; i < 2; i++)
+    {
+        BotCore::Lever lever;
+        lever.mId = levers[i];
+        lever.mSwitch = 37 + i;
+        lever.mValueAfterPull = 1;
+        lever.mHangs.push_back(BotCore::NumberOfGuid(*tlvs[i]));
+        view.Add(lever);
+        view.SetTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, levers[i]}));
+    }
+    const auto stopBy = [&port](const Guid& tlv) {
+        port.mAnswer = Bot::Answer();
+        port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eMudokonKilled;
+        stop.mBy = ReliveTypes::eMeatSaw;
+        stop.mById = Guid::NewGuid();
+        stop.mByTlv = tlv;
+        stop.mPrim = 3;
+        stop.mFrame = 50;
+        for (int i = 0; i < 4; i++)
+        {
+            stop.mStart = i * 8;
+            port.mAnswer.mStops.push_back(stop);
+            port.mAnswer.mTried.push_back({i * 8, false});
+        }
+    };
+    stopBy(tlvA);
+    {
+        // the same ask names the second saw too (a second stopper object, another TLV)
+        std::vector<Bot::Answer::Stop> second = port.mAnswer.mStops;
+        for (Bot::Answer::Stop& stop : second)
+        {
+            stop.mByTlv = tlvB;
+            stop.mById = Guid::NewGuid();
+        }
+        port.mAnswer.mStops.insert(port.mAnswer.mStops.end(), second.begin(), second.end());
+    }
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 40 && runner.Count().mNevers < 1; i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_EQ(runner.Count().mNevers, 1);
+    port.mSwitches[37] = 1; // the first lever is pulled: the first saw is off; the way is stopped by the second saw
+    for (int i = 0; i < 80 && runner.Count().mNevers < 2; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(runner.Count().mNevers, 2);
+    EXPECT_LT(port.mPuts, 200);
+    for (int i = 0; i < 10; i++)
+    {
+        runner.Step(view);
+    }
+    bool asked = false;
+    for (const std::string& line : port.mLogs)
+    {
+        asked = asked || line.find("ask Pull lever#1004") != std::string::npos;
+    }
+    EXPECT_TRUE(asked); // the second lever is asked
+}
+
 // A move has an offer from ANY state: wherever Abe stands (in either part of the map, or in the lost cell itself, in none), exactly one offer of the
 // move applies, also when the move needs a fact the crossing loses
 TEST(BotCoreZones, AMoveHasExactlyOneApplicableOfferFromEveryCell)
