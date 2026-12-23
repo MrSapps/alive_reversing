@@ -12,6 +12,16 @@ static const std::size_t kCellsOff = 2;        // search: the cells before the o
 void Runner::NoteAlike(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
+    // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
+    // next width does. Nor does a way that nothing in the game stopped
+    const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
+    const auto unnamed = [](const Bot::Answer::Stop& s) { return s.mBy == ReliveTypes::eNone; };
+    const bool oneStart = stops.size() >= kStartsToCompare && stops[0].mStart != stops[1].mStart && std::all_of(stops.begin(), stops.end(), sameFrame);
+    if (oneStart || std::all_of(stops.begin(), stops.end(), unnamed))
+    {
+        mAlikeLater = mAlikeLater || oneStart;
+        return;
+    }
     // (one step between the starts is let pass: the first start may still have a turn or a slide to end before the line begins)
     const s32 step = stops.size() >= kStartsToCompare ? stops[1].mStart - stops[0].mStart : 0;
     const bool alike = stops.size() >= kStartsToCompare && std::all_of(stops.begin(), stops.end(), [&stops, step](const Bot::Answer::Stop& s) {
