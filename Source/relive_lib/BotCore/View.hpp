@@ -28,6 +28,7 @@ struct Mudokon final
 {
     u32 mId = 0;
     std::vector<Cell> mTalkCells; // every cell from which the game has it answer a hello (MudokonListens), none picked
+    Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
     bool mAlive = true;
     bool mRescuedNow = false;
 };

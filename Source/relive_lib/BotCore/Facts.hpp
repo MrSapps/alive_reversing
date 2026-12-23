@@ -29,6 +29,7 @@ enum class FactKind : u32
     eIn,
     eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
+    eDucks, // the Mudokon is down in its duck, so that a shot goes over it
 };
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
@@ -75,6 +76,7 @@ Fact First(u32 sligId);                  // it is the one the game takes over on
 Fact Calm(u32 sligNumber);              // a Slig does not know of him (the number of its object's Guid)
 Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
+Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig (or other creature) is dead

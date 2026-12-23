@@ -99,6 +99,11 @@ Fact WaitsForAWord(u32 mudId)
     return {Key(FactKind::eWaitsForAWord, mudId), 1};
 }
 
+Fact Ducks(u32 mudId)
+{
+    return {Key(FactKind::eDucks, mudId), 1};
+}
+
 Fact NobodyListens()
 {
     return Answered(0);
@@ -162,7 +167,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks"};
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
     const bool slig = (fact.mKey & (1u << kSligBit)) != 0;

@@ -1,6 +1,27 @@
 #include "Shoot.hpp"
+#include <algorithm>
 
 namespace BotCore {
+
+// The living Mudokons on the floor between the two cells
+std::vector<u32> Shoot::Between(const View& view, Cell from, Cell to) const
+{
+    const Bot::NavNode& a = view.Map().Nodes()[static_cast<std::size_t>(from)];
+    const Bot::NavNode& b = view.Map().Nodes()[static_cast<std::size_t>(to)];
+    std::vector<u32> found;
+    for (const Mudokon& mud : view.Mudokons())
+    {
+        if (mud.mAlive && mud.mCell >= 0)
+        {
+            const Bot::NavNode& at = view.Map().Nodes()[static_cast<std::size_t>(mud.mCell)];
+            if (at.mLine == b.mLine && at.mHalf == b.mHalf && at.mX >= std::min(a.mX, b.mX) && at.mX <= std::max(a.mX, b.mX))
+            {
+                found.push_back(mud.mId);
+            }
+        }
+    }
+    return found;
+}
 
 // Face where it is from where he stands, shoot, and the proof is its death
 Lines Shoot::Do(const View& view) const
@@ -13,7 +34,20 @@ Lines Shoot::Do(const View& view) const
         if (slig.mId == mTarget && there >= 0 && here >= 0)
         {
             const bool left = view.Map().Nodes()[static_cast<std::size_t>(there)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
-            return {{Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))}};
+            const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))};
+            const std::vector<u32> inTheWay = Between(view, here, there);
+            if (inTheWay.empty())
+            {
+                return {shot};
+            }
+            // "look out" (the Slig's word for it), each of them seen to duck, the shot
+            Line warned = {Step::Face(left), Step::Press(Bot::Btn::eSpeak7)};
+            for (const u32 mud : inTheWay)
+            {
+                warned.push_back(Step::Until(Ducks(mud)));
+            }
+            warned.insert(warned.end(), shot.begin() + 1, shot.end());
+            return {warned, shot};
         }
     }
     return {};
