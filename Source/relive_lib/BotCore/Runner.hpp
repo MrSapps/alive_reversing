@@ -185,6 +185,7 @@ private:
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
     std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (ComeNearer)
+    bool mAlikeLater = false; // the narrowest width was all one start: the next one says whether the hits are alike
     bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)

@@ -86,6 +86,11 @@ void Host::Turn(BaseMap& map, bool betweenFrames)
 {
     if (StepAsk(map, betweenFrames, nullptr))
     {
+        // (a line played for real may take him to another path: the report says where he is, not where the line began)
+        if (!Trying())
+        {
+            *mAbe = Bot::GameView::ReadAbe(map);
+        }
         return;
     }
     static const u32 kMaxQuestionsATurn = 2000; // search: a bound against a core that asks for ever without a frame passing: past it is a FAULT
