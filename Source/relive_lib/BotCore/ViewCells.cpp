@@ -104,6 +104,10 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         const auto it = std::find_if(mPortals.begin(), mPortals.end(), [id](const Portal& p) { return p.mId == id; });
         return it == mPortals.end() ? nullptr : &*it;
     };
+    const auto sligOf = [this](u32 id) -> const Sligger* {
+        const auto it = std::find_if(mSligs.begin(), mSligs.end(), [id](const Sligger& s) { return s.mId == id; });
+        return it == mSligs.end() ? nullptr : &*it;
+    };
     switch (place.mKind)
     {
         case PlaceKind::eHello:
@@ -130,23 +134,9 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             }
             break;
         case PlaceKind::eSligScreen:
-            for (const Sligger& slig : mSligs)
-            {
-                if (slig.mId == place.mId && slig.mCamera >= 0)
-                {
-                    return SligScreenCells(mMap, slig);
-                }
-            }
-            break;
+            return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
-            for (const Sligger& slig : mSligs)
-            {
-                if (slig.mId == place.mId && slig.mFloorCell >= 0)
-                {
-                    return ShootFromCells(mMap, slig);
-                }
-            }
-            break;
+            return sligOf(place.mId) && sligOf(place.mId)->mFloorCell >= 0 ? ShootFromCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
         case PlaceKind::eCount:
