@@ -59,8 +59,13 @@ public:
             mAnswer.mNever.mType = ReliveTypes::eSlig;
             mAnswer.mNever.mKey = 5;
         }
+        if (mRespond)
+        {
+            mRespond(ask, mAnswer);
+        }
         return ++mTicket;
     }
+    std::function<void(const Bot::Ask&, Bot::Answer&)> mRespond; // (the answer to an ask made from the ask itself)
     const Bot::Answer* Get(u32) override
     {
         return &mAnswer;
@@ -1139,6 +1144,12 @@ TEST(BotCoreRunner, ASecondStopperBehindTheFirstGivesAnEarlyNeverOfItsOwn)
     }
     EXPECT_EQ(runner.Count().mNevers, 2);
     EXPECT_LT(port.mPuts, 200);
+    int early = 0;
+    for (const std::string& line : port.mLogs)
+    {
+        early += line.find("never (early") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_EQ(early, 2); // both nevers are early ones: the second stopper is a new one
     for (int i = 0; i < 10; i++)
     {
         runner.Step(view);
@@ -1289,6 +1300,122 @@ TEST(BotCoreView, TheCalmFactOfASligDoesNotDependOnItsLiveGuid)
         }
         EXPECT_EQ(calm, first);
     }
+}
+
+// A Go-like action: variant 0 ends in the near cell, variant 1 in the far one
+namespace
+{
+class FakeGo final : public BotCore::Action
+{
+public:
+    explicit FakeGo(BotCore::Place place) : mPlace(place) {}
+    BotCore::Who WhoDoes() const override
+    {
+        return BotCore::Who::Abe();
+    }
+    BotCore::Facts Needs() const override
+    {
+        return {};
+    }
+    BotCore::Facts Changes() const override
+    {
+        return {BotCore::In(BotCore::Who::Abe(), mPlace)};
+    }
+    // (a line for each cell of the place the view still has: 2 long to the near cell 10, 3 long to the others)
+    BotCore::Lines Do(const BotCore::View& view) const override
+    {
+        BotCore::Lines lines;
+        for (const BotCore::Cell cell : view.CellsOf(mPlace))
+        {
+            lines.push_back(BotCore::Line(cell == 10 ? 2 : 3, BotCore::Step::Chant()));
+        }
+        return lines;
+    }
+    BotCore::Cell EndCell(const BotCore::View& view, std::size_t variant) const override
+    {
+        const std::vector<BotCore::Cell> cells = view.CellsOf(mPlace);
+        return variant < cells.size() ? cells[variant] : -1;
+    }
+    s32 Cost(const Bot::NavGraph&) const override
+    {
+        return 10;
+    }
+    std::string Text() const override
+    {
+        return "Go to the place";
+    }
+
+private:
+    BotCore::Place mPlace;
+};
+} // namespace
+
+// A place with a near cell where the next action dies and a far one where it passes: the line to the near cell passes alone, but the next action asked
+// from its end fails, so nothing is played to the near cell; it is barred and the far one is gone to
+TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCellIsAskedInstead)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        if (ask.mLine.size() == 2 && ask.mThen) // the near cell: the next action dies from its end
+        {
+            auto then = std::make_shared<Bot::Answer>();
+            then->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mById = Guid::NewGuid();
+            stop.mByTlv = Guid::NewGuid();
+            stop.mPrim = 0;
+            stop.mFrame = 16;
+            then->mStops.push_back(stop);
+            then->mTried.push_back({0, false});
+            answer.mThenAnswer = then;
+        }
+        else if (ask.mThen)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+        }
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10, 20};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20 && port.mLineLens.size() < 2; i++)
+    {
+        runner.Step(view);
+        runner.Step(view);
+    }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 200) + "\n";
+    }
+    SCOPED_TRACE(all);
+    ASSERT_GE(port.mLineLens.size(), 2u);
+    EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played to the near cell
+    bool barred = false;
+    bool farPasses = false;
+    for (const std::string& line : port.mLogs)
+    {
+        barred = barred || line.find("fails from its end (cell 10)") != std::string::npos;
+    }
+    EXPECT_TRUE(barred);
+    EXPECT_EQ(port.mLineLens[1], 3u); // the second ask is the far cell's line, not the near one's again
+    (void)farPasses;
 }
 
 // A parked goal is tried again when the world's facts are other than at the parking (no timer): here a switch changes between two plays of the step

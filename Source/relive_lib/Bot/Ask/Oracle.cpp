@@ -46,6 +46,14 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
         mCount.mCantAsk++;
         return;
     }
+    mThenOn = false;
+    mEndSaved = false;
+    BeginSearch(map);
+}
+
+// The base of an ask is the world as it is: saved, its numbers kept, and the first try begun from it
+void Oracle::BeginSearch(BaseMap& map)
+{
     mBase.mCheckpoint.Save(map);
     mBase.mFrame = sGnFrame;
     mAnswer.mAtFrame = sGnFrame;
@@ -76,6 +84,40 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
     mPhase = Phase::eTryStart;
     // This turn is the first of the first try: the world is as saved
     Step(map, true);
+}
+
+// The recorded line of the first ask passed and the world is back at its goal (mChain): the next ask is made from there
+void Oracle::BeginThen(BaseMap& map)
+{
+    mHold = mAnswer;
+    mAskFirst = mAsk;
+    std::swap(mOuter, mBase);
+    mAsk = *mAskFirst.mThen;
+    mAsk.mThen.reset();
+    mAnswer = Answer();
+    if (mAsk.mSafeAfter < 0)
+    {
+        mAsk.mSafeAfter = std::max(0, mAsk.mStarts.mLast - mAsk.mStarts.mFirst);
+    }
+    mThenOn = true;
+    mCount.mAsks++;
+    mBase.mT0 = mOuter.mT0;
+    BeginSearch(map);
+}
+
+// The next ask has its answer: the first base is put back, the first ask answers with it, and its line is played only when the next ask passed
+void Oracle::FinishThen(BaseMap& map)
+{
+    auto then = std::make_shared<Answer>(mAnswer);
+    const bool passed = mAnswer.mVerdict == Verdict::ePass;
+    mAnswer = mHold;
+    mAnswer.mThenAnswer = then;
+    mAsk = mAskFirst;
+    std::swap(mOuter, mBase);
+    mThenOn = false;
+    mRec.mOn = false;
+    StartRestore(map, true, true);
+    mState.mSkipPlay = !passed;
 }
 
 void Oracle::StartRestore(BaseMap& map, bool toBase, bool final)
@@ -134,6 +176,15 @@ void Oracle::Finish(BaseMap& map)
 {
     mAnswer.mTried = mSearch.Tried();
     const s32 chosen = mSearch.Chosen();
+    if (mThenOn)
+    {
+        // (the next ask: its verdict is all that is wanted, the chosen start is not played again here)
+        mAnswer.mVerdict = chosen < 0 ? NoStartVerdict(mState.mOverBudget, !mAnswer.mReached.empty()) : Verdict::ePass;
+        mAnswer.mStart = chosen;
+        mCount.mOverBudget += chosen < 0 && mState.mOverBudget ? 1 : 0;
+        FinishThen(map);
+        return;
+    }
     if (chosen < 0)
     {
         mAnswer.mVerdict = NoStartVerdict(mState.mOverBudget, !mAnswer.mReached.empty());
@@ -147,6 +198,7 @@ void Oracle::Finish(BaseMap& map)
     mAnswer.mRunLen = mSearch.ChosenRun(&mAnswer.mRunCoarse);
     mTry.mStart = chosen;
     mRec.mOn = true;
+    mEndSaved = false;
     StartRestore(map, true, false);
 }
 
@@ -288,6 +340,12 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
         }
         LOG_ERROR("[oracle] the restored world is not the one saved (%s checkpoint, frame %u)", mState.mToBase ? "base" : "chain", sGnFrame);
     }
+    if (mState.mBeginThen)
+    {
+        mState.mBeginThen = false;
+        BeginThen(map);
+        return;
+    }
     if (!mState.mFinalRestore)
     {
         BeginRun(mState.mToBase ? 0 : mChain.mStart);
@@ -299,7 +357,7 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
     mAnswer.mWallUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - mBase.mT0).count();
     mCount.mAskUs += static_cast<u64>(mAnswer.mWallUs);
     mRec.mOn = false;
-    if (mAsk.mPlay && mAnswer.mVerdict == Verdict::ePass)
+    if (mAsk.mPlay && mAnswer.mVerdict == Verdict::ePass && !mState.mSkipPlay)
     {
         mPlay.mIdx = 0;
         mTry.mHaveLastFrame = false;
