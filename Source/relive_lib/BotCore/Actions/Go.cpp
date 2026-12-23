@@ -40,6 +40,10 @@ std::string Go::WhyNoLine(const View& view) const
         const Bot::NavNode& n = view.Map().Nodes()[static_cast<std::size_t>(cells[i])];
         out += " " + std::to_string(cells[i]) + "@" + std::to_string(n.mX) + "," + std::to_string(n.mY);
     }
+    if (from < 0)
+    {
+        return out + "; he stands in no cell"; // (in the air: there is no cell -1 to read, its numbers were different in every play)
+    }
     const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
     return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY);
 }

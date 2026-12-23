@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
+#include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/TakeThrowable.hpp"
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/Plan.hpp"
@@ -215,4 +216,16 @@ TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
     abe.mMove = Bot::Move::eIdle;
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, stands));
     EXPECT_TRUE(BotCore::View(world, abe, map).IsTrue(stands));
+}
+
+// In the air he is in no cell: what the log says of it is the same in every play (it read the map's cell -1, whatever lay in memory there)
+TEST(BotCoreGo, WithNoCellUnderHimTheLogSaysSo)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {1}});
+    view.Refresh();
+    const std::string why = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).WhyNoLine(view);
+    EXPECT_NE(why.find("he stands in no cell"), std::string::npos) << why;
 }
