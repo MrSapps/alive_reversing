@@ -2440,11 +2440,32 @@ add_executable(relive_lib_tests
     tests/CommandLineParserTests.cpp
     tests/CommandLineOptionsTests.cpp
     tests/AutomationTests.cpp
-    tests/BotTests.cpp
-    tests/BotTests2.cpp
-    tests/BotTests3.cpp
-    tests/BotTests4.cpp
     tests/BotOracleTests.cpp
+    tests/bot/AoSavesTests1.cpp
+    tests/bot/AoSavesTests2.cpp
+    tests/bot/AoSavesTests3.cpp
+    tests/bot/AoSavesTests4.cpp
+    tests/bot/CreaturesTests1.cpp
+    tests/bot/CreaturesTests2.cpp
+    tests/bot/DomainTests1.cpp
+    tests/bot/DomainTests2.cpp
+    tests/bot/FactsThrowsTests.cpp
+    tests/bot/FliersTests.cpp
+    tests/bot/MinesTests1.cpp
+    tests/bot/MinesTests2.cpp
+    tests/bot/MiscTests.cpp
+    tests/bot/MudokonsTests.cpp
+    tests/bot/NavTests1.cpp
+    tests/bot/NavTests2.cpp
+    tests/bot/SligsTests1.cpp
+    tests/bot/SligsTests2.cpp
+    tests/bot/SligsTests3.cpp
+    tests/bot/TasksTests1.cpp
+    tests/bot/TasksTests2.cpp
+    tests/bot/ThrowsTests1.cpp
+    tests/bot/ThrowsTests2.cpp
+    tests/bot/WalkingTests1.cpp
+    tests/bot/WalkingTests2.cpp
     tests/BotAbeMovesTests.cpp
     tests/bot/TestWorld.hpp
     tests/bot/SimpleActionTest.cpp
