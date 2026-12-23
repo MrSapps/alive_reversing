@@ -50,6 +50,7 @@ private:
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
     };
     Turn StepGoals(const View& view);
+    bool NextGoal(const View& view);
     bool ChooseGoal(const View& view);
     bool HurryWithTheParked();
     std::set<u32> mHurried; // the goals tried in a hurry (Runner::SetHurry): each once

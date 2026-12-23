@@ -107,6 +107,19 @@ bool Owner::HurryWithTheParked()
     return true;
 }
 
+// The goal after the last one: a Mudokon, or the exit when everyone is rescued. False when only parked goals are left
+bool Owner::NextGoal(const View& view)
+{
+    if (!OpenMudokons(view).empty() || !mParked.empty() || mExit < 0)
+    {
+        return ChooseGoal(view) || (HurryWithTheParked() && ChooseGoal(view));
+    }
+    mExitGoal = true;
+    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner->Begin(view, {Left(mExit)});
+    return true;
+}
+
 Turn Owner::StepGoals(const View& view)
 {
     // (while he walks in, falls or climbs he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
@@ -120,19 +133,9 @@ Turn Owner::StepGoals(const View& view)
         LookAtHeld(view);
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&view](const Parked& p) { return view.IsTrue(Rescued(p.mMud)); }), mParked.end());
-        if (mCurrent == 0 && !mExitGoal && !mSubGoal)
+        if (mCurrent == 0 && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
-            if (OpenMudokons(view).empty() && mParked.empty() && mExit >= 0)
-            {
-                // everyone is rescued: the exit is the last goal
-                mExitGoal = true;
-                mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
-                mRunner->Begin(view, {Left(mExit)});
-            }
-            else if (!ChooseGoal(view) && !(HurryWithTheParked() && ChooseGoal(view)))
-            {
-                return Turn::eDone; // only parked goals are left (the report lists them)
-            }
+            return Turn::eDone; // only parked goals are left (the report lists them)
         }
         const Turn turn = mRunner->Step(view);
         NoteWorth(view);

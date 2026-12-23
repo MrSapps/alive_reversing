@@ -109,6 +109,17 @@ void Host::End(const std::string& why)
     mOwner.reset();
 }
 
+// The next path of the list is another game to the owner: what was planned and learned in the last one ends at the door
+void Host::LeavePath(const View& view)
+{
+    if (mOwner && (mOwnerLevel != mAbe->mLevel || mOwnerPath != mAbe->mPath))
+    {
+        Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + mOwner->Report(view));
+        mOwner.reset();
+        mPort.reset();
+    }
+}
+
 // While the profile lists the path, the core plays it
 bool Host::PlayPath(BaseMap& map)
 {
@@ -130,21 +141,14 @@ bool Host::PlayPath(BaseMap& map)
     const Bot::NavGraph& nav = MapOf(map, abe.mLevel, abe.mPath);
     Bot::GameView::ReadWorld(map, *mWorld);
     const View view(*mWorld, abe, nav);
-    const bool saves = mProfile.mEnding == Bot::Ending::eSaveAll;
-    // The next path of the list is another game to it: what was planned and learned in the last one ends at the door
-    if (mOwner && (mOwnerLevel != abe.mLevel || mOwnerPath != abe.mPath))
-    {
-        Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + mOwner->Report(view));
-        mOwner.reset();
-        mPort.reset();
-    }
+    LeavePath(view);
     if (!mOwner)
     {
         mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, abe.mPath);
         mOwner = std::make_unique<Owner>(*mPort);
         mOwnerLevel = abe.mLevel;
         mOwnerPath = abe.mPath;
-        mOwner->Enter(view, dest, saves, only, sligId, sligCells);
+        mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only, sligId, sligCells);
         Log("[core] in " + Bot::GameView::LevelName(abe.mLevel) + " " + std::to_string(abe.mPath));
     }
     if (!RewindFault().empty())
@@ -210,36 +214,14 @@ std::string Host::ReportWithOracle()
     return Report() + ReportLine() + "\n";
 }
 
-std::string Host::InputsText()
-{
-    return std::string();
-}
-
 std::string Host::LogText()
 {
     return mLog;
 }
 
-std::string Host::Trace()
-{
-    return std::string();
-}
-
-void Host::StartTrace() {}
-
 s32 Host::Restores()
 {
     return AskDesk::Restores();
-}
-
-s32 Host::Deaths()
-{
-    return 0;
-}
-
-bool Host::OnErrandBackTo(s32, s32)
-{
-    return false;
 }
 
 IBotDriver::AbeNow Host::Abe()
@@ -251,8 +233,6 @@ IBotDriver::AbeNow Host::Abe()
     now.mMove = Bot::MoveName(mAbe->mMove);
     return now;
 }
-
-void Host::GoTo(s32, s32, bool) {}
 
 void Host::Do(const std::vector<std::string>&, u32) {}
 

@@ -1651,3 +1651,31 @@ TEST(BotCoreOwner, WhenOnlyParkedGoalsAreLeftTheOneASligWasInTheWayOfIsTriedInAH
         EXPECT_EQ(view.IsTrue(BotCore::Rescued(8)), calmIsAll) << all;
     }
 }
+
+// A jump may end with his hands on the far ledge: he pulls himself up (up is held while he hangs, and only then), else he would hang there until the
+// try's time is over
+TEST(BotCoreLine, AfterAJumpHePullsHimselfUpFromTheLedgeHeHangsBy)
+{
+    bool there = false;
+    for (const Bot::EdgeKind kind : {Bot::EdgeKind::eHop, Bot::EdgeKind::eRunJump, Bot::EdgeKind::eWalk})
+    {
+        Bot::NavEdge edge;
+        edge.mKind = kind;
+        std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [&there](const BotCore::Fact&) { return [&there]() { return there; }; });
+        Bot::LinePlayer player;
+        player.Begin({steps.back()});
+        Bot::AbeState abe;
+        abe.mValid = true;
+        abe.mMove = Bot::Move::eIdle;
+        u32 bits = 0;
+        player.Turn(abe, bits);
+        EXPECT_EQ(bits, 0u);
+        abe.mMove = Bot::Move::eHang;
+        player.Turn(abe, bits);
+        EXPECT_EQ(bits, kind == Bot::EdgeKind::eWalk ? 0u : static_cast<u32>(Bot::Btn::eUp));
+        there = true;
+        player.Turn(abe, bits);
+        EXPECT_EQ(bits, 0u);
+        there = false;
+    }
+}
