@@ -97,6 +97,8 @@ Turn Owner::StepGoals(const View& view)
     for (int tries = 0; tries < 2; tries++)
     {
         LookAtHeld(view);
+        // (one that was given up may have gone through a portal opened for another: it is off the list)
+        mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&view](const Parked& p) { return view.IsTrue(Rescued(p.mMud)); }), mParked.end());
         if (mCurrent == 0 && !mExitGoal && !mSubGoal)
         {
             if (OpenMudokons(view).empty() && mParked.empty() && mExit >= 0)
