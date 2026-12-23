@@ -69,6 +69,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     if (answer.mVerdict != Bot::Verdict::ePass)
     {
         NoteStoppers(answer, view);
+        NoteAlike(answer);
     }
     switch (answer.mVerdict)
     {

@@ -101,6 +101,8 @@ public:
 
 private:
     bool BarThisCell(const Action& action, const View& view);
+    void NoteAlike(const Bot::Answer& answer);
+    bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
@@ -173,6 +175,9 @@ private:
     bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
+    std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (ComeNearer)
+    bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
+    std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     Zones mZones;                    // where facts were seen lost, in tries and in played steps: the search counts the zones a step crosses
     Facts mStartNeeds;               // the facts any offered action needs that were true then

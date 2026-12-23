@@ -208,6 +208,8 @@ public:
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
+    // The places eNearer, by their number: cells the Runner wants to time something from
+    void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // What the Runner has seen lost and where (Zones): the facts "he is in zone k of it" are set from where he stands, not part of the game's state
     void SetZones(const Zones& zones) const;
     const Zones& TheZones() const
@@ -246,6 +248,7 @@ private:
     std::map<u32, s32> mHangSwitch;
     std::map<u32, s32> mPut;
     mutable std::vector<std::pair<Place, Cell>> mBarred;
+    mutable std::vector<std::vector<Cell>> mNearer;
     mutable Zones mZones; // what the Runner has learned (SetZones)
     std::string mConflict;
     u32 mTakeOver = 0;
@@ -257,7 +260,7 @@ private:
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Dropper> mDroppers;
-    std::vector<Place> mPlaces;
+    mutable std::vector<Place> mPlaces; // (SetNearer adds its own)
     std::vector<u32> mCalmSligs;
     std::map<u32, u32> mSligNumbers; // the Slig of the path's data (its id) -> the number it has in facts
     s32 mRescued = 0;
