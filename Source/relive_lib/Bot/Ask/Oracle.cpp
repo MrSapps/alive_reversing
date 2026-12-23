@@ -67,6 +67,7 @@ void Oracle::BeginSearch(BaseMap& map)
     mBase.mRescued = counts.mRescued;
     mBase.mMudokons = counts.mLive;
     mBase.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+    mBase.mFramesAtBegin = mCount.mFrames;
     if (mBasePartsFrame != sGnFrame || mBasePartsHash != mBase.mHash)
     {
         // (once per decision: the asks of one decision start from the same world)
@@ -352,6 +353,7 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
         return;
     }
     NameTheStopper();
+    mAnswer.mFrames = mCount.mFrames - mBase.mFramesAtBegin;
     mAnswer.mWallUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - mBase.mT0).count();
     mCount.mAskUs += static_cast<u64>(mAnswer.mWallUs);
     mRec.mOn = false;

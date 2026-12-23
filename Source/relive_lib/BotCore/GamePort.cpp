@@ -101,7 +101,7 @@ std::string GamePort::Probe()
         if (pObj && pObj->Type() == ReliveTypes::eBirdPortal)
         {
             const IBirdPortal* pPortal = static_cast<const IBirdPortal*>(pObj);
-            out += " portal " + pObj->VTlvId().ToString().substr(0, 8) + " state " + std::to_string(static_cast<s32>(pPortal->mState)) + " doves " + (pPortal->DovesExist() ? "yes" : "no") + (pObj->GetDead() ? " dead" : "") + " x " + std::to_string(FP_GetExponent(pPortal->mXPos)) + " hit " + std::to_string(FP_GetExponent(pPortal->mHitY));
+            out += " portal " + pObj->VTlvId().ToString().substr(0, 8) + " state " + std::to_string(static_cast<s32>(pPortal->mState)) + " doves " + (pPortal->DovesExist() ? "yes" : "no") + (pObj->GetDead() ? " dead" : "") + " x " + std::to_string(FP_GetExponent(pPortal->mXPos)) + " hit " + std::to_string(FP_GetExponent(pPortal->mHitY)); // packing: the first characters of an id, for the trace
         }
     }
     out = out.empty() ? "no portal object" : out;
@@ -122,7 +122,7 @@ std::string GamePort::Probe()
         if (pObj && pObj->Type() == ReliveTypes::eMudokon && !pObj->GetDead())
         {
             const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
-            out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : "");
+            out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : ""); // packing: the first characters of an id, for the trace
         }
     }
     return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));

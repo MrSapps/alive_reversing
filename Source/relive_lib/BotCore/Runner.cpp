@@ -218,7 +218,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mCount.mTries += static_cast<s32>(answer.mTried.size());
     mCount.mAskMicros += answer.mWallUs;
     mStepTries += static_cast<s32>(answer.mTried.size());
-    mStepMicros += static_cast<u64>(answer.mWallUs);
+    mStepFrames += answer.mFrames;
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
     LearnFromStops(answer, view);
@@ -251,20 +251,19 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
 }
 
 static const s32 kStepTriesBudget = 20000;      // search: a step of the plan that costs more is a flood, said as a sentence
-static const u64 kMicrosPerSecond = 1000000; // packing
-static const u64 kStepMicrosBudget = 20 * kMicrosPerSecond; // search: 20 s of asking
+static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
 
 // A step of the plan that has cost more tries or more time than the budget: the run is stuck, with the sentence saying where the tries went
 void Runner::CheckBudget(const View& view)
 {
-    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepMicros <= kStepMicrosBudget))
+    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
     {
         return;
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     const std::size_t variants = action.Do(view).size();
     mWhy = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
-           std::to_string(mStepMicros / kMicrosPerSecond) + " s of asking, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
+           std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
     mAsk.Log("[core] " + mWhy);
     mFault = true;
 }

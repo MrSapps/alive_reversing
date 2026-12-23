@@ -138,6 +138,7 @@ private:
         Checkpoint mCheckpoint;
         u32 mFrame = 0;
         u64 mHash = 0;
+        u64 mFramesAtBegin = 0; // the count of played frames when the ask began
         s32 mHealth = 0;
         s32 mKilled = 0;
         s32 mRescued = 0;
