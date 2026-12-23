@@ -27,6 +27,11 @@ struct TimedMineSaveState final : public SaveStateBase
 class TimedMine final : public BaseAliveGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void RestoreFromSaveState(const TimedMineSaveState& state);
 

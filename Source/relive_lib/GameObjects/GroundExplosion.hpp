@@ -24,9 +24,29 @@ public:
 
     virtual void VUpdate() override;
 
-    GroundExplosion(FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map);
+    // pBomb: the mine or bomb that blows up here
+    GroundExplosion(FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb = nullptr);
+
+    // What blew up, by its ids: whom this explosion hurts was hurt by that bomb (BaseAliveGameObject::HurtBy). Read by nothing in the game and not saved
+    struct Bomb final
+    {
+        ReliveTypes mType = ReliveTypes::eNone;
+        Guid mId;
+        Guid mTlvId;
+    };
+    const Bomb& WhatBlewUp() const
+    {
+        return mBomb;
+    }
+    std::vector<NotStateMemory> VNotStateMemory() override
+    {
+        return {{&mBomb, sizeof(mBomb)}};
+    }
+
 private:
     void DealDamageRect(const PSX_RECT* pRect);
+
+    Bomb mBomb;
 
     FP mBombSpriteScale = {};
 };

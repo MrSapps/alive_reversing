@@ -30,7 +30,17 @@ enum class FactKind : u32
     eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
     eDucks, // the Mudokon is down in its duck, so that a shot goes over it
+    eThrown, // what the game says of the things he throws; the id says which question (Throwing)
     eCount, // (the last: how many there are)
+};
+// The questions of eThrown, each read from the game now (ThrowFacts)
+enum class Throwing : u8
+{
+    eCarries, // he has at least one on him
+    eGiven,   // one is out or on him (the game's ThrowableArray counts it): no sack and no machine gives another
+    eLies,    // one lies where it can be picked up
+    eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
+    eBusy,    // one is in the air or ticking, or something is blowing up
 };
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
@@ -48,6 +58,8 @@ enum class PlaceKind : u8
     eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
     eZone, // a part of the map where a lost fact is not lost by moving inside it (Zones): only the search has it, no cell of it is asked for
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
+    eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
+    eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
     eCount, // (the last: how many there are)
 };
 
@@ -80,9 +92,10 @@ Fact Calm(u32 sligNumber);              // a Slig does not know of him (the numb
 Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
+Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
-Fact Dead(u32 id);                       // a Slig (or other creature) is dead
+Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
 // What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false
 // now and that an action makes true by naming what it does to the creature (Dead, Held, the switch it stands on). Nobody but the game says

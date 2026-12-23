@@ -6,6 +6,7 @@
 // BirdPortal::MudokonRunsIn and ScaresDoves). May know: Bot::World's entities, Bot::NavGraph. About 140 lines (ViewPlaces.cpp).
 namespace Bot {
 struct Entity;
+enum class EntityKind : u8;
 struct World;
 struct AbeState;
 } // namespace Bot
@@ -22,5 +23,8 @@ std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, 
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal);
 std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& portal);
 std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left);
+
+// The kinds a throw does away with, besides a Slig (the game's own: they are GetCanExplode things or take an explosion's damage)
+bool CanBeBlownUp(Bot::EntityKind kind);
 
 } // namespace BotCore
