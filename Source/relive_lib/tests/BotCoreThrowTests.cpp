@@ -1,0 +1,196 @@
+#include "BotTestsShared.hpp"
+#include "BotCore/Action.hpp"
+#include "BotCore/Actions/TakeThrowable.hpp"
+#include "BotCore/Actions/Throw.hpp"
+#include "BotCore/Plan.hpp"
+#include "BotCore/View.hpp"
+#include "Bot/AbeState.hpp"
+#include "Bot/World.hpp"
+#include "data_conversion/relive_tlvs.hpp"
+
+// Throwing (BotCore/Actions/TakeThrowable, Throw): what is offered, in which order it is planned, and what the lines hold.
+
+namespace
+{
+using BotCore::Thrown;
+using BotCore::Throwing;
+
+BotCore::Target Bomb(u32 id)
+{
+    BotCore::Target target;
+    target.mId = id;
+    target.mStopKey = id + 1;
+    return target;
+}
+
+std::string PlanFor(const BotCore::View& view, const BotCore::Fact& goal)
+{
+    BotCore::Offers offers;
+    BotCore::FindAll(view, offers);
+    const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {goal}, offers, {});
+    std::string text;
+    for (const s32 step : plan.mSteps)
+    {
+        text += offers.All()[static_cast<std::size_t>(step)]->Text() + ";";
+    }
+    return text;
+}
+
+// A floor of cells he walks along, over the part of Oddysee's screen that has floor (256 to 624 of its 1024)
+Bot::NavInput Floor()
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(256, 100, 624, 100, 0));
+    return in;
+}
+} // namespace
+
+TEST(BotCoreThrow, ABombIsBlownUpWithWhatTheMachineGives)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {}});
+    view.Add(Bomb(4001));
+    view.Refresh();
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 9#2004;Take what machine#2004 gives;Go to place 10#4001;Throw at bomb#4001;");
+}
+
+TEST(BotCoreThrow, WithOneOnHimTheMachineIsNotAskedAndGivesNone)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {}});
+    view.Add(Bomb(4001));
+    view.SetTrue(Thrown(Throwing::eCarries));
+    view.SetTrue(Thrown(Throwing::eGiven));
+    view.Refresh();
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 10#4001;Throw at bomb#4001;");
+}
+
+// The last one is gone with the throw: for a second bomb he goes back to the machine
+TEST(BotCoreThrow, TwoBombsWithOneInHandNeedTheMachineInBetween)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {}});
+    view.Add(Bomb(4001));
+    view.SetTrue(Thrown(Throwing::eCarries));
+    view.SetTrue(Thrown(Throwing::eGiven));
+    view.Refresh();
+    const BotCore::Throw last(Bomb(4001), true);
+    const BotCore::Throw notLast(Bomb(4001), false);
+    const BotCore::Facts after = last.Changes();
+    EXPECT_NE(std::find(after.begin(), after.end(), Thrown(Throwing::eCarries, false)), after.end());
+    EXPECT_NE(std::find(after.begin(), after.end(), Thrown(Throwing::eGiven, false)), after.end());
+    EXPECT_EQ(notLast.Changes().size(), 2u); // (dead, and changed as a stopper: he has more)
+    const BotCore::TakeThrowable take(view.Givers()[0]);
+    const BotCore::Facts needs = take.Needs();
+    EXPECT_FALSE(view.AreTrue(needs)); // the machine gives none while he has one
+}
+
+// What stopped a line is done away with by a throw at it: the bomb's never is the throw's change
+TEST(BotCoreThrow, AThrowChangesTheStopperTheBombIsKnownBy)
+{
+    const BotCore::Facts changes = BotCore::Throw(Bomb(4001), true).Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(4002)), changes.end());
+}
+
+// The key is down from the first turn until he is in the throw itself: let go of before that, the game takes it back
+TEST(BotCoreThrow, EveryLineHoldsTheKeyUntilHeLetsGoAndEndsWhenNothingIsInTheAir)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    BotCore::Target bomb = Bomb(4001);
+    bomb.mX = 600;
+    bomb.mY = 100;
+    view.Add(BotCore::Giver{2004, {}});
+    view.Add(bomb);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(440, 100, false)));
+    view.Refresh();
+    const BotCore::Lines lines = BotCore::Throw(bomb, true).Do(view);
+    ASSERT_FALSE(lines.empty());
+    std::set<u32> aims;
+    std::set<BotCore::Cell> cells;
+    for (const BotCore::Line& line : lines)
+    {
+        bool found = false;
+        bool quiet = false;
+        for (std::size_t i = 0; i < line.size(); i++)
+        {
+            if (line[i].mKind == BotCore::Step::Kind::eMoveTo)
+            {
+                cells.insert(line[i].mCell);
+            }
+            if (line[i].mKind == BotCore::Step::Kind::eHoldUntil)
+            {
+                found = true;
+                ASSERT_GT(i, 0u);
+                EXPECT_EQ(line[i - 1].mKind, BotCore::Step::Kind::eChant); // (a held key)
+                EXPECT_EQ(line[i - 1].mBits, static_cast<u32>(Bot::Btn::eThrow));
+                EXPECT_NE(line[i].mBits & Bot::Btn::eThrow, 0u);
+                EXPECT_EQ(line[i].mFact, Thrown(Throwing::eLetsGo));
+                aims.insert(line[i].mBits & ~static_cast<u32>(Bot::Btn::eThrow));
+            }
+            quiet = quiet || (line[i].mKind == BotCore::Step::Kind::eUntil && line[i].mFact == Thrown(Throwing::eBusy, false));
+        }
+        EXPECT_TRUE(found);
+        EXPECT_TRUE(quiet);
+    }
+    EXPECT_EQ(aims.size(), 4u); // ahead, back, up, down
+    EXPECT_GT(cells.size(), 2u); // from other cells of his floor too
+    // With no object of it in the game nothing hits it: only his own cell is asked, and no burning in his hand
+    bomb.mLive = false;
+    EXPECT_EQ(BotCore::Throw(bomb, true).Do(view).size(), 5u);
+}
+
+// What the world has: a mine there is a target and not dead, one blown up is dead and no target; nothing is offered where nothing gives a grenade
+TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    relive::Path_Mine mineTlv;
+    mineTlv.mTlvType = ReliveTypes::eMine;
+    Bot::World world;
+    Bot::Entity mine;
+    mine.mKind = Bot::EntityKind::eMine;
+    mine.mId = 4001;
+    mine.mX1 = 580;
+    mine.mX2 = 600;
+    mine.mY1 = 80;
+    mine.mY2 = 100;
+    Bot::Entity gone = mine;
+    gone.mId = 4002;
+    gone.mGone = true;
+    world.mEntities = {mine, gone};
+    world.mTlvs = {&mineTlv, &mineTlv};
+    {
+        const BotCore::View view(world, abe, map);
+        EXPECT_TRUE(view.Targets().empty());
+        EXPECT_FALSE(view.IsTrue(BotCore::Dead(4001)));
+        EXPECT_TRUE(view.IsTrue(BotCore::Dead(4002)));
+        EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(4001)));
+        EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(4002)));
+    }
+    Bot::Entity machine;
+    machine.mKind = Bot::EntityKind::eRockSack;
+    machine.mId = 2004;
+    machine.mX1 = 340;
+    machine.mX2 = 390;
+    machine.mY1 = 60;
+    machine.mY2 = 110;
+    world.mEntities.push_back(machine);
+    world.mTlvs.push_back(&machineTlv);
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Givers().size(), 1u);
+    EXPECT_FALSE(view.Givers()[0].mStands.empty());
+    ASSERT_EQ(view.Targets().size(), 1u);
+    EXPECT_EQ(view.Targets()[0].mId, 4001u);
+    EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).empty());
+    EXPECT_TRUE(view.Conflict().empty());
+}
