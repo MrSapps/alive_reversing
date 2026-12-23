@@ -257,6 +257,10 @@ struct NavEdge final
     // AO: the other hazards (features) of different switches that the run of such a jump goes over: each must be gone as well. The first
     // is mRunUpClear, the one the edge's condition carries (Domain adds the others as preconditions, Bot::EdgeCostFn refuses while one is there)
     std::vector<s32> mMoreClear;
+    // The other barriers (features) in the cell a walk crosses besides mFeature, the one the edge's condition carries (two electric walls of different
+    // switches stand on the Rupture Farms return's path 18 at 278..303): each must be open as well. Domain makes them preconditions, Bot::EdgeCostFn
+    // refuses while one is shut
+    std::vector<s32> mMoreBarriers;
     // The lift stop (its feature) over whose shaft it jumps: only while the lift is away from it
     s32 mShaft = -1;
     // A fall off a floor's end under something too low to walk off under: crouched first, and rolled off
@@ -520,6 +524,8 @@ private:
     bool CatchesUp(const NavFeature& f, s32 takeoff, s32 y, bool half, s32 dir) const;
     void AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) const;
     s32 BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const;
+    // Every barrier in the cell between, in feature order: BarrierBetween is the first of them
+    std::vector<s32> BarriersBetween(s32 xa, s32 xb, s32 y, bool half) const;
     const NavFeature* FeatureAt(FeatureKind kind, s32 x, s32 y, bool half, s32* index = nullptr) const;
     // AE, a run that saves Mudokons: a hoist down from n to the floor at fy is as deep as a deadly fall, beside a lift's
     // stop on that floor (down its shaft, not ridden)

@@ -1401,6 +1401,7 @@ SET(relive_lib_src
     Bot/World/Read/MovingBombsRingsAndBells.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
     Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
+    Bot/World/Read/ReadGuards.cpp
     Bot/World/Read/ReadTheRoundEachAoBatFlies.cpp
     Bot/World/Read/ReadTheSligs.cpp
     Bot/World/Read/ReadWorld.cpp

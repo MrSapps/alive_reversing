@@ -10,6 +10,7 @@
 #include "../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../Run/BotHelpers.hpp"
+#include "Deciding/Replanning.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
@@ -184,7 +185,7 @@ std::map<s32, s32> Bot::GrenadePaths(const LevelGraph& level, s32 path, const st
     std::map<s32, s32> out;
     for (const s32 via : exitPaths)
     {
-        const s32 hops = via >= 0 && via != path ? level.GrenadeHops(path, via, dry) : -1;
+        const s32 hops = via >= 0 && via != path ? level.GrenadeHops(path, via, dry, {}, {}, path) : -1;
         if (hops > 0 && (out.count(via) == 0 || hops < out[via]))
         {
             out[via] = hops;
@@ -193,7 +194,7 @@ std::map<s32, s32> Bot::GrenadePaths(const LevelGraph& level, s32 path, const st
     return out;
 }
 
-s32 Bot::GrenadeErrandHop(const LevelGraph& level, s32 path, s32 back, bool have, bool machineHere, const std::set<s32>& dry)
+s32 Bot::GrenadeErrandHop(const LevelGraph& level, s32 path, s32 back, bool have, bool machineHere, const std::set<s32>& dry, const ClosedExits& closed)
 {
     if (back < 0)
     {
@@ -201,7 +202,7 @@ s32 Bot::GrenadeErrandHop(const LevelGraph& level, s32 path, s32 back, bool have
     }
     if (have)
     {
-        return level.NextHop(path, back);
+        return level.NextHop(path, back, closed);
     }
     if (machineHere && dry.count(path) == 0)
     {
@@ -212,8 +213,8 @@ s32 Bot::GrenadeErrandHop(const LevelGraph& level, s32 path, s32 back, bool have
     // (and not the path it is for, though it is gone through: its own machine was left out of the errand's plan, GrenadePaths. The Rupture
     // Farms return's path 16, out by its east exit into path 18 for path 20's, seed 2: from 18 back into 16 for its own, below the ledge of
     // 695, which there was no way to, then given up with none)
-    const s32 to = level.NearestGrenades(path, skip, {back});
-    return to >= 0 ? level.NextHop(path, to) : -1;
+    const s32 to = level.NearestGrenades(path, skip, {back}, closed, back);
+    return to >= 0 ? level.NextHop(path, to, closed) : -1;
 }
 
 bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action>& actions, Goap::Plan& best, std::vector<Goap::Fact>& facts)
@@ -222,7 +223,7 @@ bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action
     {
         return false;
     }
-    if (mGrenadeErrand.mLevel != mAbe.mLevel || static_cast<s32>(mAbe.mFrame) - mGrenadeErrand.mSince > kGrenadeErrandFrames || static_cast<s32>(mAbe.mFrame) < mGrenadeErrand.mSince)
+    if (mGrenadeErrand.mLevel != mAbe.mLevel)
     {
         Log("the grenade errand for path " + std::to_string(mGrenadeErrand.mBack) + " given up");
         GiveUpGrenadeErrand();
@@ -231,7 +232,7 @@ bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action
     // (back without any, by way of a path whose boom machine was no use, with another left: on through here to that one. The Rupture
     // Farms return's path 16: path 15's two are past its Slig spawners, path 20's three paths off the other way.)
     const bool onThrough = mAbe.mPath == mGrenadeErrand.mBack && mGrenadeErrand.mLeft && mWorld.mRocks == 0 &&
-                           GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, false, false, GrenadeDry()) >= 0;
+                           GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, false, false, GrenadeDry(), GrenadeClosed()) >= 0;
     if (mAbe.mPath == mGrenadeErrand.mBack && !onThrough)
     {
         if (mGrenadeErrand.mLeft)
@@ -247,6 +248,11 @@ bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action
             }
         }
         return false;
+    }
+    // (an exit closed from this path is tried again once what is known here has changed)
+    for (auto it = mGrenadeErrand.mClosed.begin(); it != mGrenadeErrand.mClosed.end();)
+    {
+        it = it->first.first == mAbe.mPath && it->second != WorldStateKey() ? mGrenadeErrand.mClosed.erase(it) : std::next(it);
     }
     mGrenadeErrand.mLeft = true;
     const bool have = mWorld.mRocks > 0;
@@ -285,7 +291,7 @@ bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action
     }
     if (gives > 0)
     {
-        const s32 backHop = mLevel.NextHop(mAbe.mPath, mGrenadeErrand.mBack);
+        const s32 backHop = mLevel.NextHop(mAbe.mPath, mGrenadeErrand.mBack, GrenadeClosed());
         const std::vector<Goap::Action> way = onlyInto(backHop);
         // (the stock-up alone, with a way out from where it leaves him: planned together, the exit, which leaves no place behind, came
         // first and he went out with none)
@@ -308,54 +314,107 @@ bool Bot::PlanGrenadeErrand(const Domain& domain, const std::vector<Goap::Action
         }
         // (none to be had here and brought back: on to the next one)
         Log("no way to the boom machine of path " + std::to_string(mAbe.mPath) + " and back for the grenade errand: on to the next");
-        mGrenadeErrand.mDry.insert(mAbe.mPath);
-        mGrenadeDryPaths.insert(mAbe.mLevel * 1000 + mAbe.mPath);
+        mGrenadeErrand.mDry[mAbe.mPath] = SwitchKey();
+        mGrenadeDryPaths[mAbe.mLevel * 1000 + mAbe.mPath] = SwitchKey();
+        // (in a path gone into for the debt only: back out, not on to the next one from inside)
+        const s32 out = DebtOnly() ? mLevel.NextHop(mAbe.mPath, mGrenadeErrand.mBack, GrenadeClosed()) : -1;
+        const Goap::Plan leave = out >= 0 ? Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, onlyInto(out)) : Goap::Plan{};
+        if (leave.mFound && !leave.mSteps.empty())
+        {
+            best = leave;
+            facts = {{Key::kExited, 1}};
+            return true;
+        }
     }
-    const s32 hop = GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, have, false, GrenadeDry());
-    if (hop < 0)
+    // (the level's exits say where the way leads; whether one can be taken from here with what is known is asked of the plan: one that
+    // can't is closed, as things are, and the way goes round it, until what is known there has changed)
+    Goap::Plan plan;
+    s32 hop = -1;
+    for (;;)
     {
-        Log("no boom machine left for the grenade errand for path " + std::to_string(mGrenadeErrand.mBack) + ": given up");
-        GiveUpGrenadeErrand();
-        return false;
-    }
-    const Goap::Plan plan = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, onlyInto(hop));
-    if (!plan.mFound || plan.mSteps.empty())
-    {
-        Log("no way on to path " + std::to_string(hop) + " on the grenade errand for path " + std::to_string(mGrenadeErrand.mBack) + ": given up (" + plan.mMiss + ")");
-        GiveUpGrenadeErrand();
-        return false;
+        hop = GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, have, false, GrenadeDry(), GrenadeClosed());
+        if (hop < 0)
+        {
+            Log("no way left for the grenade errand for path " + std::to_string(mGrenadeErrand.mBack) + ": given up");
+            GiveUpGrenadeErrand();
+            return false;
+        }
+        plan = Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, onlyInto(hop));
+        if (plan.mFound && !plan.mSteps.empty())
+        {
+            break;
+        }
+        Log("no way on to path " + std::to_string(hop) + " on the grenade errand for path " + std::to_string(mGrenadeErrand.mBack) + ": the way goes round it (" + plan.mMiss + ")");
+        mGrenadeErrand.mClosed[{mAbe.mPath, hop}] = WorldStateKey();
     }
     best = plan;
     facts = {{Key::kExited, 1}};
     return true;
 }
 
+bool Bot::DebtOnly() const
+{
+    return mGrenadeErrand.mBack >= 0 && mAbe.mPath != mGrenadeErrand.mBack && mGrenadeErrand.mBeen.count(mAbe.mPath) == 0;
+}
+
+bool Bot::StartTheGrenadeErrand(Replanning& re)
+{
+    const Domain& domain = re.mDomain;
+    if (mGrenadeErrand.mBack >= 0 || mWorld.mRocks > 0 || !mKnow || mKnow->mDebtAskedKey == WorldStateKey())
+    {
+        return false;
+    }
+    std::vector<Goap::Action> withFetch = re.mActions;
+    const std::size_t usable = withFetch.size();
+    for (const Goap::Action& a : domain.mActions)
+    {
+        if (domain.mSteps[static_cast<std::size_t>(a.mTag)].mKind == StepKind::eGrenadeFetch)
+        {
+            withFetch.push_back(a);
+        }
+    }
+    if (withFetch.size() == usable)
+    {
+        return false;
+    }
+    mKnow->mDebtAskedKey = WorldStateKey();
+    for (const GoalSpec& goal : re.mGoals)
+    {
+        const Goap::Plan plan = goal.mId.Is(GoalKind::eSaveMud) ? Goap::Planner::Find(domain.mStart, goal.second, withFetch) : Goap::Plan{};
+        for (const s32 step : plan.mFound ? plan.mSteps : std::vector<s32>{})
+        {
+            const DomainStep& st = domain.mSteps[static_cast<std::size_t>(withFetch[static_cast<std::size_t>(step)].mTag)];
+            Goap::Plan first;
+            if (st.mKind == StepKind::eGrenadeFetch && (NoteTheErrandForGrenades(st), mGrenadeErrand.mLeft = true, PlanGrenadeErrand(domain, domain.mActions, first, re.mErrandFacts)))
+            {
+                Log(goal.first + " has a plan only with grenades in hand: out by path " + std::to_string(st.mOther) + " for them");
+                re.mBest = first;
+                re.mBestGoal = "Get grenades for path " + std::to_string(mGrenadeErrand.mBack);
+                re.mBestGoalId = GoalId{};
+                re.mBestFacts = re.mErrandFacts;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 std::set<s32> Bot::GrenadeDry() const
 {
-    std::set<s32> dry = mGrenadeErrand.mDry;
-    std::set<s32> been;
-    for (const s32 key : mGrenadeDryPaths)
+    std::set<s32> dry;
+    for (const auto& d : mGrenadeErrand.mDry)
     {
-        if (key / 1000 == mAbe.mLevel)
+        if (d.second == SwitchKey())
         {
-            dry.insert(key % 1000);
+            dry.insert(d.first);
         }
     }
-    for (const s32 key : mGrenadeBeen)
+    for (const auto& d : mGrenadeDryPaths)
     {
-        if (key / 1000 == mAbe.mLevel)
+        if (d.first / 1000 == mAbe.mLevel && d.second == SwitchKey())
         {
-            been.insert(key % 1000);
+            dry.insert(d.first % 1000);
         }
-    }
-    // (the profile's been=<level>/<path>: paths of this level the run had been in before it was started here, as a path test's save is)
-    for (const s32 path : BeenPaths(mProfile, GameView::LevelName(mAbe.mLevel)))
-    {
-        been.insert(path);
-    }
-    for (const s32 path : GrenadeNoStock(mLevel.WithMudokons(), been, mAbe.mPath, mGrenadeErrand.mBack))
-    {
-        dry.insert(path);
     }
     return dry;
 }
@@ -363,19 +422,6 @@ std::set<s32> Bot::GrenadeDry() const
 bool Bot::OnErrandBackTo(s32 level, s32 path) const
 {
     return (mGrenadeErrand.mLevel == level && mGrenadeErrand.mBack == path) || (mRingErrand.mLevel == level && mRingErrand.mBack == path);
-}
-
-std::set<s32> Bot::GrenadeNoStock(const std::set<s32>& withMudokons, const std::set<s32>& been, s32 here, s32 back)
-{
-    std::set<s32> out;
-    for (const s32 path : withMudokons)
-    {
-        if (been.count(path) == 0 && path != here && path != back)
-        {
-            out.insert(path);
-        }
-    }
-    return out;
 }
 
 void Bot::GiveUpGrenadeErrand()

@@ -410,6 +410,28 @@ inline std::optional<s32> EdgeRules::RefuseAJumpOverSeveralMinesWhileAnyIsThere(
     return std::nullopt;
 }
 
+// A walk past several barriers is refused while any of the others is shut (NavEdge::mMoreBarriers).
+inline std::optional<s32> EdgeRules::RefuseAWalkPastSeveralBarriersWhileAnyIsShut(EdgeAsk& ask)
+{
+    const NavEdge& e = *ask.mEdge;
+    const auto& know = ask.mSituation.mKnow;
+    const auto& world = ask.mSituation.mWorld;
+    const auto& refused = ask.mSituation.mRefused;
+    s32& condSwitch = ask.mCondSwitch;
+
+    for (const s32 more : e.mMoreBarriers)
+    {
+        const NavFeature& wall = know->mNav.Input().mFeatures[static_cast<std::size_t>(more)];
+        const s32 open = wall.mStartClosed ? 1 : 0;
+        if (wall.mSwitch > 1 && wall.mSwitch != condSwitch && world->Switch(wall.mSwitch) != open && !(open == 1 && world->GoingFrom(wall.mSwitch) > 1 && world->Switch(world->GoingFrom(wall.mSwitch), true) != 0))
+        {
+            *refused = __LINE__;
+            return -1;
+        }
+    }
+    return std::nullopt;
+}
+
 // Off a trap door that keeps opening: rolled off to hang from the ledge beyond (cheap), and a hop dear.
 inline std::optional<s32> EdgeRules::RollOffATrapDoorThatKeepsOpening(EdgeAsk& ask)
 {
@@ -1445,6 +1467,11 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
     }
     // AO: a running jump over several mines of different switches is refused while any of the others is still there.
     if (const Answer answer = RefuseAJumpOverSeveralMinesWhileAnyIsThere(ask))
+    {
+        return answer;
+    }
+    // A walk past several barriers is refused while any of the others is shut.
+    if (const Answer answer = RefuseAWalkPastSeveralBarriersWhileAnyIsShut(ask))
     {
         return answer;
     }

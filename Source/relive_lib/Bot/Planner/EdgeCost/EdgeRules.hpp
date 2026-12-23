@@ -134,6 +134,8 @@ struct EdgeRules final
     static inline Answer RefuseAWayIntoAMineThatIsStillThere(EdgeAsk& ask);
     // AO: a running jump over several mines of different switches is refused while any of the others is still there.
     static inline Answer RefuseAJumpOverSeveralMinesWhileAnyIsThere(EdgeAsk& ask);
+    // A walk past several barriers is refused while any of the others is shut (NavEdge::mMoreBarriers).
+    static inline Answer RefuseAWalkPastSeveralBarriersWhileAnyIsShut(EdgeAsk& ask);
     // Off a trap door that keeps opening: rolled off to hang from the ledge beyond (cheap), and a hop dear.
     static inline Answer RollOffATrapDoorThatKeepsOpening(EdgeAsk& ask);
     // FloorsAScrabOrSligsWatch: Floors that a loose Scrab can get at him on, or that Sligs watch.

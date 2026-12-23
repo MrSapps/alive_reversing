@@ -753,7 +753,6 @@ profile	Planner/Deciding/WeighEachGoal.parts.cpp	-	6
 profile	Planner/Deciding/WorkOutWhatCanBeDone.cpp	-	1
 profile	Planner/EdgeCost.cpp	-	11
 profile	Planner/EdgeCost/Layers.cpp	-	2
-profile	Planner/Errands.cpp	-	1
 profile	Planner/Knowledge.cpp	-	25
 profile	Planner/Making/CrossingTheWay.cpp	-	2
 profile	Planner/Making/TakeOverASlig.cpp	-	1

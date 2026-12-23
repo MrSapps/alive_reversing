@@ -1560,3 +1560,24 @@ TEST(BotNav, DISABLED_LiftStopsSevenPixelsOrMoreOffEachOtherAreNotOneLift)
         EXPECT_FALSE(HasEdge(g, bottom, top, EdgeKind::eLift)) << x1;
     }
 }
+
+TEST(BotNav, DISABLED_AoWalkedOffALedgeAHundredAndFiftyHighLandsOneCellFurtherOut)
+{
+    // Not to the cell by the ledge's end as AE's does: he keeps the walk's speed all the way down, short falls too
+    // (measured in Scrabania's path 1: 99 down off the end at 3525, he came down at 3562)
+    EXPECT_EQ(FallsTo(100, 250, 2000), 340);
+    EXPECT_EQ(FallsTo(100, 251, 2000), 340);
+    EXPECT_EQ(FallsTo(100, 279, 2000), 340);
+}
+
+TEST(BotNav, DISABLED_AoWalkedOffAHighLedgeLandsFurtherOutTheHigherItIs)
+{
+    // 300 down onto a soft landing: five frames and the rest at 20 pixels a frame, 2.77 pixels each
+    EXPECT_EQ(FallsTo(10, 310, 2000, true), 365);
+}
+
+TEST(BotNav, AoWalkedOffALedgeAScreenUpLandsFurtherOutForTheChangeOfScreen)
+{
+    // The same 400 down but over a change of screen (five frames more) and the fall is a little longer
+    EXPECT_EQ(FallsTo(400, 800, 2000, true), 365);
+}

@@ -962,6 +962,41 @@ TEST(BotLevel, APocketIsOneSmallRegionWhereHeCameIn)
     EXPECT_FALSE(::Bot::Bot::IsPocket(2, 6, 348, 7808, 1758, 7808, 1758));
 }
 
+// AO, grenade errands: an exit that can't be taken from where he is, as things are, is gone round (the next machine is looked for the
+// other way, and the way back too), and the nearer one is taken again when it is open. The exit is closed, not the path: from another
+// side the same path is still a way.
+TEST(BotLevel, AGrenadeErrandGoesRoundAnExitThatCannotBeTakenAndNotThroughAnythingElse)
+{
+    std::vector<PathSummary> paths(5);
+    paths[0].mPath = 1;
+    paths[0].mExits = {{3, 2}, {3, 4}};
+    paths[1].mPath = 2;
+    paths[1].mExits = {{3, 1}, {3, 5}};
+    paths[1].mBoomMachines = 1;
+    paths[2].mPath = 4;
+    paths[2].mExits = {{3, 1}, {3, 3}, {3, 5}};
+    paths[3].mPath = 3;
+    paths[3].mExits = {{3, 4}};
+    paths[3].mBoomMachines = 1;
+    paths[4].mPath = 5;
+    paths[4].mExits = {{3, 2}, {3, 4}};
+    LevelGraph level;
+    level.Build(3, paths);
+    const ClosedExits none;
+    const ClosedExits shut{{1, 2}};
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 1, 5, false, false, {}, none), 2);
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 1, 5, false, false, {}, shut), 4);
+    // (from the other side, the same path 2 is still a way: only the exit from 1 into it is shut)
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 5, 1, false, false, {}, shut), 2);
+    // and back with the grenades: the way round too
+    EXPECT_EQ(level.NextHop(1, 5, shut), 4);
+    EXPECT_EQ(level.NextHop(1, 5, none), 2);
+    // the exit open again: the nearer one
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 1, 5, false, false, {}, none), 2);
+    // with the only way round shut too: none
+    EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 1, 5, false, false, {}, ClosedExits{{1, 2}, {1, 4}}), -1);
+}
+
 TEST(BotLevel, AGrenadeErrandGoesThroughTheLevelToTheNearestBoomMachineAndBack)
 {
     std::vector<PathSummary> paths(6);
@@ -1020,16 +1055,6 @@ TEST(BotLevel, AGrenadeErrandGoesThroughTheLevelToTheNearestBoomMachineAndBack)
     EXPECT_EQ(::Bot::Bot::GrenadeErrandHop(level, 18, 16, false, false, {15}), 19);
     EXPECT_EQ(level.NearestGrenades(18, {15}, {16}), 20);
     EXPECT_EQ(level.WithMudokons(), (std::set<s32>{}));
-}
-
-// AO: a grenade errand doesn't go into a path with Mudokons he has not been in yet: its rescues come first, as the run comes to it (the
-// Rupture Farms return's path 15, gone into from 16 for its boom machines: 5 of its Mudokons lost; Rupture Farms' path 16 from 15).
-// Paths been in, or with none, are gone into; here and the path it is for are never left out.
-TEST(BotLevel, AGrenadeErrandLeavesOutPathsWithMudokonsNotYetBeenIn)
-{
-    EXPECT_EQ(::Bot::Bot::GrenadeNoStock({15, 16, 18, 19}, {16, 18, 19}, 16, 16), (std::set<s32>{15}));
-    EXPECT_EQ(::Bot::Bot::GrenadeNoStock({15, 16, 18, 19}, {18}, 18, 16), (std::set<s32>{15, 19}));
-    EXPECT_TRUE(::Bot::Bot::GrenadeNoStock({15}, {15}, 16, 16).empty());
 }
 
 // The world view reads what the game had said (its GameSpeak buffer), not what the bot pressed: each word once, with the frame
@@ -1408,4 +1433,59 @@ TEST(BotUnseen, TheFadeBackIsPartOfTheTimeHeIsUnseen)
     const s32 power = 95;
     EXPECT_EQ(1 + power + 1 + InvisibleEffect::kFadeBackFrames + 1, 284);
     EXPECT_EQ(InvisibleEffect::kFadeBackFrames, 31 * 6);
+}
+
+// AO: a path whose boom machine could not be got to and back is left out of the errand only as long as the switches stand as they did at the
+// miss (a miss is a fact of that moment); with one turned it is asked again. No timer, no count.
+TEST(BotLevel, APathMissedForGrenadesIsAskedAgainWhenASwitchIsNotAsItWas)
+{
+    ::Bot::Bot bot;
+    EXPECT_TRUE(BotTestAccess::GrenadeDry(bot).empty());
+    BotTestAccess::MarkDry(bot, 15);
+    EXPECT_EQ(BotTestAccess::GrenadeDry(bot), (std::set<s32>{15}));
+    BotTestAccess::SetSwitch(bot, 61, 1);
+    EXPECT_TRUE(BotTestAccess::GrenadeDry(bot).empty());
+    BotTestAccess::SetSwitch(bot, 61, 0);
+    EXPECT_EQ(BotTestAccess::GrenadeDry(bot), (std::set<s32>{15}));
+}
+
+// AO, grenade errands: a machine is taken only if the round trip closes. Going through path 15 sets switch 155 for good, which shuts the electric wall
+// before path 18's way out into 16 (Rupture Farms return): from 15 the way back into 16 is that wall, so path 15's machine is no use for a debt of
+// path 16 while path 20's is, by way of 18 and 19 (c147's route); with no debt in mind the nearer, 15's, is the nearest.
+TEST(BotLevel, AGrenadeErrandTakesOnlyAMachineWhoseRoundTripCloses)
+{
+    std::vector<PathSummary> paths(5);
+    paths[0].mPath = 15;
+    paths[0].mExits = {{3, 18}};
+    paths[0].mBoomMachines = 2;
+    paths[0].mSetsForGood = {155};
+    paths[1].mPath = 16;
+    paths[1].mExits = {{3, 15}, {3, 18}};
+    paths[2].mPath = 18;
+    paths[2].mExits = {{3, 16}, {3, 19}, {3, 15}};
+    PathSummary::Guard wall;
+    wall.mLevel = 3;
+    wall.mPath = 16;
+    wall.mSwitch = 155;
+    wall.mShutValue = 1;
+    paths[2].mGuards = {wall};
+    paths[3].mPath = 19;
+    paths[3].mExits = {{3, 18}, {3, 20}};
+    paths[4].mPath = 20;
+    paths[4].mExits = {{3, 19}};
+    paths[4].mBoomMachines = 3;
+    LevelGraph level;
+    level.Build(3, paths);
+    EXPECT_EQ(level.NearestGrenades(16, {}, {16}, {}, -1), 15);
+    EXPECT_EQ(level.NearestGrenades(16, {}, {16}, {}, 16), 20);
+    // (15 itself gives a way back into 16 on the map, a direct exit: it is not gone through for the debt because going through it shuts the other way back)
+    level = LevelGraph();
+    paths[0].mExits = {{3, 18}, {3, 16}};
+    level.Build(3, paths);
+    EXPECT_EQ(level.NearestGrenades(16, {}, {16}, {}, 16), 20);
+    EXPECT_EQ(level.NearestGrenades(16, {}, {16}, {}, -1), 15);
+    EXPECT_TRUE(level.ShutsAWayInto(15, 16));
+    EXPECT_FALSE(level.ShutsAWayInto(18, 16));
+    EXPECT_TRUE(level.ShutBy({16, 18, 19, 20}).empty());
+    EXPECT_EQ(level.ShutBy({16, 15}), (ClosedExits{{18, 16}}));
 }

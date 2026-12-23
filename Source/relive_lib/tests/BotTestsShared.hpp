@@ -3571,9 +3571,17 @@ struct BotTestAccess
     {
         return ::Bot::Bot::BeenPaths(profile, level);
     }
-    static std::set<s32> GrenadeNoStock(const std::set<s32>& withMudokons, const std::set<s32>& been, s32 here, s32 back)
+    static void MarkDry(::Bot::Bot& bot, s32 path)
     {
-        return ::Bot::Bot::GrenadeNoStock(withMudokons, been, here, back);
+        bot.mGrenadeErrand.mDry[path] = bot.SwitchKey();
+    }
+    static void SetSwitch(::Bot::Bot& bot, s32 sw, s8 value)
+    {
+        bot.mWorld.mSwitches[sw] = value;
+    }
+    static std::set<s32> GrenadeDry(const ::Bot::Bot& bot)
+    {
+        return bot.GrenadeDry();
     }
     static void SetErrands(::Bot::Bot& bot, s32 grenadeLevel, s32 grenadeBack, s32 ringLevel, s32 ringBack)
     {

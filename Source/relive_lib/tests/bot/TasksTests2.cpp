@@ -1612,10 +1612,6 @@ TEST(BotProfile, BeenTakesAPathOfALevel)
     EXPECT_EQ(BotTestAccess::BeenPaths(profile, "rupture_farms_return"), (std::set<s32>{18, 19}));
     EXPECT_EQ(BotTestAccess::BeenPaths(profile, "stock_yards"), (std::set<s32>{3}));
     EXPECT_TRUE(BotTestAccess::BeenPaths(profile, "board_room").empty());
-    // (path 16 with Mudokons in 15, 16, 18, 19: the fresh bot is to stock up nowhere, the one told it has been in 18 and 19 only in 15)
-    const std::set<s32> with{15, 16, 18, 19};
-    EXPECT_EQ(BotTestAccess::GrenadeNoStock(with, {16}, 16, -1), (std::set<s32>{15, 18, 19}));
-    EXPECT_EQ(BotTestAccess::GrenadeNoStock(with, {16, 18, 19}, 16, -1), (std::set<s32>{15}));
 }
 
 TEST(BotProfile, AnErrandBackToAPathIsAskedFor)

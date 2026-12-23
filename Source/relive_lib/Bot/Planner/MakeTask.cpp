@@ -549,6 +549,14 @@ void Bot::NoteTheErrandForGrenades(const DomainStep& step)
     if (step.mKind == StepKind::eGrenadeFetch && (mGrenadeErrand.mBack != mAbe.mPath || mGrenadeErrand.mLevel != mAbe.mLevel))
     {
         mGrenadeErrand = GrenadeErrand{mAbe.mLevel, mAbe.mPath, static_cast<s32>(step.mOther), static_cast<s32>(mAbe.mFrame), false, WorldStateKey(), {}};
+        // (the paths of the level he has been in by now: one he has not is gone into for the debt only)
+        for (const auto& visited : mVisitedPaths)
+        {
+            if (visited.first == mAbe.mLevel)
+            {
+                mGrenadeErrand.mBeen.insert(visited.second);
+            }
+        }
         Log("out by path " + std::to_string(step.mOther) + " for grenades, and back to path " + std::to_string(mAbe.mPath));
     }
 }

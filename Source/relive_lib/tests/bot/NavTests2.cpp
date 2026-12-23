@@ -5,27 +5,6 @@ namespace Bot
 void MarkBeeHoles(NavInput& in, World& world);
 }
 
-TEST(BotNav, DISABLED_AoWalkedOffALedgeAHundredAndFiftyHighLandsOneCellFurtherOut)
-{
-    // Not to the cell by the ledge's end as AE's does: he keeps the walk's speed all the way down, short falls too
-    // (measured in Scrabania's path 1: 99 down off the end at 3525, he came down at 3562)
-    EXPECT_EQ(FallsTo(100, 250, 2000), 340);
-    EXPECT_EQ(FallsTo(100, 251, 2000), 340);
-    EXPECT_EQ(FallsTo(100, 279, 2000), 340);
-}
-
-TEST(BotNav, DISABLED_AoWalkedOffAHighLedgeLandsFurtherOutTheHigherItIs)
-{
-    // 300 down onto a soft landing: five frames and the rest at 20 pixels a frame, 2.77 pixels each
-    EXPECT_EQ(FallsTo(10, 310, 2000, true), 365);
-}
-
-TEST(BotNav, AoWalkedOffALedgeAScreenUpLandsFurtherOutForTheChangeOfScreen)
-{
-    // The same 400 down but over a change of screen (five frames more) and the fall is a little longer
-    EXPECT_EQ(FallsTo(400, 800, 2000, true), 365);
-}
-
 TEST(BotNav, DISABLED_AoWalkedOffALedgeThereIsNoWayDownWhereThereIsNoFloorOutThere)
 {
     // The floor below ends at 345, which a fall of 160 reaches (340) and at 330 it does not
@@ -1557,4 +1536,42 @@ TEST(BotNav, ARollingBallThatEndsAsCrushedBeesShutsTheBeeHoleByItsSwitch)
         MarkBeeHoles(in, world);
         EXPECT_EQ(world.mEntities[0].mSwitch, ends ? 120 : 0) << ends;
     }
+}
+
+// AO: two electric walls of different switches in the cell a walk crosses are both the walk's: the first is the edge's condition, the other is in
+// NavEdge::mMoreBarriers (Domain makes it a precondition, Bot::EdgeCostFn refuses while it is shut). The Rupture Farms return's path 18, camera 10,
+// walls at 278..303 of switches 84 (on to start with) and 155 (off to start with): the walk 290->265 was planned through the live one, six deaths.
+TEST(BotNav, NavGraph_AWalkPastTwoElectricWallsCarriesBothSwitches)
+{
+    NavInput in;
+    in.mSaves = true;
+    in.mCamW = 640;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(150, 314, 450, 314, 0));
+    const s32 walls[][2] = {{84, 1}, {155, 0}};
+    for (const auto& w : walls)
+    {
+        NavFeature wall = Feature(FeatureKind::eBarrier, 278, 250, 303, 318);
+        wall.mSwitch = w[0];
+        wall.mStartClosed = w[1] != 0;
+        in.mFeatures.push_back(wall);
+    }
+    NavGraph g;
+    g.Build(in);
+    s32 seen = 0;
+    for (const NavEdge& e : g.Edges())
+    {
+        const NavNode& a = g.Nodes()[e.mFrom];
+        const NavNode& b = g.Nodes()[e.mTo];
+        if (e.mKind == EdgeKind::eWalk && a.mX == 290 && b.mX == 265)
+        {
+            seen++;
+            ASSERT_GE(e.mFeature, 0);
+            ASSERT_EQ(e.mMoreBarriers.size(), 1u);
+            std::vector<s32> sw{in.mFeatures[static_cast<std::size_t>(e.mFeature)].mSwitch, in.mFeatures[static_cast<std::size_t>(e.mMoreBarriers[0])].mSwitch};
+            std::sort(sw.begin(), sw.end());
+            EXPECT_EQ(sw, (std::vector<s32>{84, 155}));
+        }
+    }
+    EXPECT_GT(seen, 0);
 }

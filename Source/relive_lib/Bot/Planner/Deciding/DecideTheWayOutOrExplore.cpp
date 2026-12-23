@@ -38,6 +38,11 @@ std::optional<bool> Bot::DecideTheWayOutOrExplore(Replanning& re)
     s32& plansFound = re.mPlansFound;
     bool& errandOpen = re.mErrandOpen;
 
+    // (a rescue with a plan only with grenades in hand, nothing else to do: the errand for them, before the way out is taken)
+    if (!best.mFound && StartTheGrenadeErrand(re))
+    {
+        return std::nullopt;
+    }
     if (!best.mFound)
     {
         const Goap::Plan& plan = leave;

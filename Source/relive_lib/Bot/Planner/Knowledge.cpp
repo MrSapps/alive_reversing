@@ -13,6 +13,16 @@
 #include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
+u64 Bot::SwitchKey() const
+{
+    u64 hash = 1469598103934665603ull;
+    for (const s8 sw : mWorld.mSwitches)
+    {
+        hash = (hash ^ static_cast<u64>(sw & 0xff)) * 1099511628211ull;
+    }
+    return hash;
+}
+
 u64 Bot::WorldStateKey() const
 {
     u64 hash = 1469598103934665603ull;
@@ -493,7 +503,6 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     // (AO, saving them, with no grenade: the paths this one leads into from which a boom machine is had, for Domain's grenade
     // fetches. Not on an errand already, nor with one given up from here with nothing changed: RingErrandSpent.)
     mWorld.mGrenadePaths.clear();
-    mGrenadeBeen.insert(mAbe.mLevel * 1000 + mAbe.mPath);
     mWorld.mGrenadeBackCameras.clear();
     if (SavesMudokons() && mWorld.mRocks == 0 && mGrenadeErrand.mBack < 0 && mRingErrand.mBack < 0 && mLevel.Level() == mAbe.mLevel)
     {
@@ -605,8 +614,9 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
         {
             continue;
         }
-        // (AO: and a grenade fetch while one is under way, which an errand's own planning leaves to its ways out)
-        if (mGrenadeErrand.mBack >= 0 && domain.mSteps[a.mTag].mKind == StepKind::eGrenadeFetch)
+        // (AO: a grenade fetch is no part of a plan for a rescue: an errand is a means, started where the way out is decided,
+        // StartTheGrenadeErrand, and its own planning leaves to its ways out)
+        if (domain.mSteps[a.mTag].mKind == StepKind::eGrenadeFetch)
         {
             continue;
         }
@@ -778,9 +788,15 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
             // (AO: out on a grenade errand, the way on towards the boom machine, or back towards the path it is for: GrenadeErrandHop.
             // The Rupture Farms return's path 19, the way into path 20, a dead end with no Mudokon, for its boom machine.)
             if (mGrenadeErrand.mBack >= 0 && mGrenadeErrand.mLevel == mAbe.mLevel && (mGrenadeErrand.mBack != mAbe.mPath || mGrenadeErrand.mLeft) && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel) &&
-                (f.mDestPath == GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, mWorld.mRocks > 0, false, GrenadeDry()) || f.mDestPath == mLevel.NextHop(mAbe.mPath, mGrenadeErrand.mBack)))
+                (f.mDestPath == GrenadeErrandHop(mLevel, mAbe.mPath, mGrenadeErrand.mBack, mWorld.mRocks > 0, false, GrenadeDry(), GrenadeClosed()) || f.mDestPath == mLevel.NextHop(mAbe.mPath, mGrenadeErrand.mBack, GrenadeClosed())))
             {
                 actions.push_back(a);
+                continue;
+            }
+            // (a debt awake: not into a path that shuts a way back into the path owed, going through it for good: LevelGraph::ShutBy)
+            if (mGrenadeErrand.mBack >= 0 && mGrenadeErrand.mLevel == mAbe.mLevel && f.mDestPath >= 0 && f.mDestPath != mGrenadeErrand.mBack && (f.mDestLevel < 0 || f.mDestLevel == mAbe.mLevel) &&
+                mLevel.ShutsAWayInto(f.mDestPath, mGrenadeErrand.mBack))
+            {
                 continue;
             }
             bool sideTrip = false;

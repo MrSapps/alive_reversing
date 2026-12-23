@@ -302,8 +302,9 @@ bool NavGraph::WallBetween(s32 xa, s32 xb, s32 y, bool half, s32 height) const
     return false;
 }
 
-s32 NavGraph::BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const
+std::vector<s32> NavGraph::BarriersBetween(s32 xa, s32 xb, s32 y, bool half) const
 {
+    std::vector<s32> found;
     const s32 lo = std::min(xa, xb);
     const s32 hi = std::max(xa, xb);
     for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
@@ -317,10 +318,16 @@ s32 NavGraph::BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const
         const s32 fx = (f.mX1 + f.mX2) / 2;
         if (fx >= lo && fx <= hi && y >= f.mY1 - 30 && y <= f.mY2 + 30)
         {
-            return static_cast<s32>(i);
+            found.push_back(static_cast<s32>(i));
         }
     }
-    return -1;
+    return found;
+}
+
+s32 NavGraph::BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const
+{
+    const std::vector<s32> found = BarriersBetween(xa, xb, y, half);
+    return found.empty() ? -1 : found.front();
 }
 
 s32 NavGraph::BeamOf(const NavEdge& edge) const

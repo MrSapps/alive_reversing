@@ -171,14 +171,14 @@ bool LevelGraph::Leads(s32 from, s32 to) const
     }
     return false;
 }
-std::vector<s32> LevelGraph::Next(s32 at) const
+std::vector<s32> LevelGraph::Next(s32 at, const ClosedExits& closed) const
 {
     std::vector<s32> next;
     for (const PathSummary& p : mPaths)
     {
         for (const auto& exit : p.mPath == at ? p.mExits : std::vector<std::pair<s32, s32>>())
         {
-            if (exit.first == mLevel && exit.second != at)
+            if (exit.first == mLevel && exit.second != at && closed.count({at, exit.second}) == 0)
             {
                 Goap::AddOnce(next, exit.second);
             }
@@ -187,7 +187,7 @@ std::vector<s32> LevelGraph::Next(s32 at) const
     return next;
 }
 
-s32 LevelGraph::GrenadeHops(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass) const
+s32 LevelGraph::GrenadeHops(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass, const ClosedExits& closed, s32 back) const
 {
     std::set<s32> done{from};
     std::vector<s32> layer{via};
@@ -201,11 +201,11 @@ s32 LevelGraph::GrenadeHops(s32 from, s32 via, const std::set<s32>& skip, const 
                 continue;
             }
             const PathSummary* p = Summary(at);
-            if (p && pass.count(at) == 0 && p->mBoomMachines > 0)
+            if (p && pass.count(at) == 0 && p->mBoomMachines > 0 && TripCloses(from, at, back, closed))
             {
                 return hops;
             }
-            for (const s32 n : Next(at))
+            for (const s32 n : Next(at, closed))
             {
                 next.push_back(n);
             }
@@ -215,18 +215,18 @@ s32 LevelGraph::GrenadeHops(s32 from, s32 via, const std::set<s32>& skip, const 
     return -1;
 }
 
-s32 LevelGraph::NearestGrenades(s32 from, const std::set<s32>& skip, const std::set<s32>& pass) const
+s32 LevelGraph::NearestGrenades(s32 from, const std::set<s32>& skip, const std::set<s32>& pass, const ClosedExits& closed, s32 back) const
 {
     s32 best = -1;
     s32 bestHops = 0;
-    for (const s32 via : Next(from))
+    for (const s32 via : Next(from, closed))
     {
-        const s32 hops = GrenadeHops(from, via, skip, pass);
+        const s32 hops = GrenadeHops(from, via, skip, pass, closed, back);
         if (hops < 0 || (best >= 0 && hops >= bestHops))
         {
             continue;
         }
-        const s32 found = GrenadesVia(from, via, skip, pass);
+        const s32 found = GrenadesVia(from, via, skip, pass, closed, back);
         if (found >= 0)
         {
             best = found;
@@ -236,7 +236,7 @@ s32 LevelGraph::NearestGrenades(s32 from, const std::set<s32>& skip, const std::
     return best;
 }
 
-s32 LevelGraph::GrenadesVia(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass) const
+s32 LevelGraph::GrenadesVia(s32 from, s32 via, const std::set<s32>& skip, const std::set<s32>& pass, const ClosedExits& closed, s32 back) const
 {
     // (layer by layer out of via, never back through from)
     std::set<s32> done{from};
@@ -251,11 +251,11 @@ s32 LevelGraph::GrenadesVia(s32 from, s32 via, const std::set<s32>& skip, const 
                 continue;
             }
             const PathSummary* p = Summary(at);
-            if (p && pass.count(at) == 0 && p->mBoomMachines > 0)
+            if (p && pass.count(at) == 0 && p->mBoomMachines > 0 && TripCloses(from, at, back, closed))
             {
                 return at;
             }
-            for (const s32 n : Next(at))
+            for (const s32 n : Next(at, closed))
             {
                 next.push_back(n);
             }
@@ -263,6 +263,71 @@ s32 LevelGraph::GrenadesVia(s32 from, s32 via, const std::set<s32>& skip, const 
         layer = next;
     }
     return -1;
+}
+
+ClosedExits LevelGraph::ShutBy(const std::vector<s32>& route) const
+{
+    // (the switches the paths of the route set for good, then the exits whose barrier those switches shut)
+    std::set<s32> forGood;
+    for (const s32 at : route)
+    {
+        const PathSummary* p = Summary(at);
+        forGood.insert(p ? p->mSetsForGood.begin() : std::vector<s32>::const_iterator{}, p ? p->mSetsForGood.end() : std::vector<s32>::const_iterator{});
+    }
+    ClosedExits shut;
+    for (const PathSummary& p : mPaths)
+    {
+        for (const PathSummary::Guard& g : p.mGuards)
+        {
+            if (g.mShutValue == 1 && forGood.count(g.mSwitch) != 0 && (g.mLevel < 0 || g.mLevel == mLevel))
+            {
+                shut.insert({p.mPath, g.mPath});
+            }
+        }
+    }
+    return shut;
+}
+
+bool LevelGraph::ShutsAWayInto(s32 path, s32 owed) const
+{
+    for (const auto& exit : ShutBy({path}))
+    {
+        if (exit.second == owed && exit.first != path)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool LevelGraph::TripCloses(s32 from, s32 machine, s32 owed, const ClosedExits& closed) const
+{
+    if (owed < 0 || machine == owed)
+    {
+        return true;
+    }
+    // (the way out, hop by hop, and what it shuts for good: the way back must be there without it)
+    std::vector<s32> route{from};
+    for (s32 at = from; at != machine && route.size() < 64;)
+    {
+        at = NextHop(at, machine, closed);
+        if (at < 0)
+        {
+            return false;
+        }
+        route.push_back(at);
+    }
+    // (and no path of it that shuts a way back into the owed path is entered at all while the debt is awake)
+    for (std::size_t i = 1; i < route.size(); i++)
+    {
+        if (ShutsAWayInto(route[i], owed))
+        {
+            return false;
+        }
+    }
+    ClosedExits shut = ShutBy(route);
+    shut.insert(closed.begin(), closed.end());
+    return NextHop(machine, owed, shut) >= 0;
 }
 
 std::set<s32> LevelGraph::WithMudokons() const
@@ -281,7 +346,7 @@ std::set<s32> LevelGraph::WithMudokons() const
 std::set<s32> LevelGraph::GrenadeBackCameras(s32 from, s32 via, const std::set<s32>& skip) const
 {
     // (the way back from the machine, NextHop by NextHop, to the path that leads into from)
-    s32 at = GrenadesVia(from, via, skip);
+    s32 at = GrenadesVia(from, via, skip, {}, {}, from);
     for (s32 k = 0; at >= 0 && k < 64; k++)
     {
         const s32 n = NextHop(at, from);
@@ -296,7 +361,7 @@ std::set<s32> LevelGraph::GrenadeBackCameras(s32 from, s32 via, const std::set<s
     return {};
 }
 
-s32 LevelGraph::NextHop(s32 from, s32 to) const
+s32 LevelGraph::NextHop(s32 from, s32 to, const ClosedExits& closed) const
 {
     // (backwards from `to`, layer by layer: the first path next to `from` reached)
     std::map<s32, s32> dist{{to, 0}};
@@ -308,7 +373,7 @@ s32 LevelGraph::NextHop(s32 from, s32 to) const
         {
             for (const PathSummary& p : mPaths)
             {
-                const std::vector<s32> out = Next(p.mPath);
+                const std::vector<s32> out = Next(p.mPath, closed);
                 if (std::find(out.begin(), out.end(), at) != out.end() && dist.count(p.mPath) == 0)
                 {
                     dist[p.mPath] = dist[at] + 1;
@@ -319,7 +384,7 @@ s32 LevelGraph::NextHop(s32 from, s32 to) const
         layer = next;
     }
     s32 best = -1;
-    for (const s32 n : dist.count(from) != 0 && from != to ? Next(from) : std::vector<s32>())
+    for (const s32 n : dist.count(from) != 0 && from != to ? Next(from, closed) : std::vector<s32>())
     {
         const auto d = dist.find(n);
         if (d != dist.end() && (best < 0 || d->second < dist[best]))

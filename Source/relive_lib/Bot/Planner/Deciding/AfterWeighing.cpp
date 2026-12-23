@@ -67,8 +67,14 @@ std::optional<bool> Bot::FetchGrenadesForAnotherPath(Replanning& re)
 
     // (AO: out for grenades for another path, eGrenadeFetch: on to a boom machine, stocked up there, and back with them)
     std::vector<Goap::Fact>& errandFacts = re.mErrandFacts;
-    if (PlanGrenadeErrand(domain, actions, best, errandFacts))
+    // (an errand is a means: it speaks only where no goal has a plan, and the way out is chosen. Its upkeep, being back or given up,
+    // is done at every think)
+    Goap::Plan errandPlan = best;
+    const bool speaks = PlanGrenadeErrand(domain, actions, errandPlan, errandFacts);
+    // (in a path he went into for the debt only the stock-up is the business, whatever else has a plan there)
+    if (speaks && (!best.mFound || DebtOnly()))
     {
+        best = errandPlan;
         bestGoal = mWorld.mRocks > 0 ? "Back to path " + std::to_string(mGrenadeErrand.mBack) + " with grenades" : "Get grenades for path " + std::to_string(mGrenadeErrand.mBack);
         bestGoalId = GoalId{};
         bestFacts = errandFacts;

@@ -531,6 +531,7 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
                 summary.mRingGiverScreens.insert(e.CentreX() / in.mCamW + 1000 * ((e.mY2 - 5) / in.mCamH));
             }
         }
+        SummaryGuards(in, summary);
         for (auto& cam : path->GetCameras())
         {
             if (!cam)

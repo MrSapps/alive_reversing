@@ -28,6 +28,19 @@ struct PathSummary final
         s32 mSwitch = 0;
     };
     std::vector<Want> mWants;
+    // The switches a zone of it sets to on for good: a set-on zone, and nothing of the path that sets it back (the invisible switches of the
+    // Rupture Farms return's path 15 that shut the electric walls of path 18)
+    std::vector<s32> mSetsForGood;
+    // A barrier (an electric wall) on the screen of one of its ways out, in the way to it, as the way out is read: where the way out leads, the
+    // switch of the barrier and the value of it that shuts it
+    struct Guard final
+    {
+        s32 mLevel = 0;
+        s32 mPath = 0;
+        s32 mSwitch = 0;
+        s32 mShutValue = 0;
+    };
+    std::vector<Guard> mGuards;
     // AO: its mines, and its sacks that give rocks (Bot::RockReserve)
     s32 mMines = 0;
     s32 mRockSacks = 0;
@@ -63,6 +76,9 @@ struct PathSummary final
 };
 
 // The paths of a level and how they lead to each other
+// Exits (from path, to path) that can't be taken from where he is as things are: the way to a boom machine goes round them (Bot's grenade errands)
+using ClosedExits = std::set<std::pair<s32, s32>>;
+
 class LevelGraph final
 {
 public:
@@ -103,13 +119,18 @@ public:
     // AO: how many paths away the nearest path with a boom machine is from `from` by way of `via` (a path `from` leads straight
     // into) first, never back through `from` nor into one of `skip`: 1 for `via` itself, -1 for none (Bot's grenade errands)
     // (pass: paths gone through whose machines don't count)
-    s32 GrenadeHops(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    s32 GrenadeHops(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}, const ClosedExits& closed = {}, s32 back = -1) const;
     // AO: the nearest path with a boom machine other than `from` and those of `skip`, or -1
-    s32 NearestGrenades(s32 from, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    s32 NearestGrenades(s32 from, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}, const ClosedExits& closed = {}, s32 back = -1) const;
     // The path `from` leads straight into on the fewest paths to `to`, or -1 (`to` itself when next door)
-    s32 NextHop(s32 from, s32 to) const;
+    s32 NextHop(s32 from, s32 to, const ClosedExits& closed = {}) const;
     // AO: the path with a boom machine found first out of `from` by way of `via` (as GrenadeHops), or -1
-    s32 GrenadesVia(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}) const;
+    s32 GrenadesVia(s32 from, s32 via, const std::set<s32>& skip = {}, const std::set<s32>& pass = {}, const ClosedExits& closed = {}, s32 back = -1) const;
+    // The exits (from path, to path) that going through the paths of `route` shuts for good: a path of it sets a switch for good that shuts a
+    // barrier on the way out of another into a third, as the map has it (PathSummary::mSetsForGood, mGuards)
+    ClosedExits ShutBy(const std::vector<s32>& route) const;
+    // Whether going through `path` shuts a way back into `owed` (an exit into it)
+    bool ShutsAWayInto(s32 path, s32 owed) const;
     // The paths whose map has Mudokons
     std::set<s32> WithMudokons() const;
     // AO: the cameras of `from` he comes back in on from a grenade errand out by way of `via`: those the path the way back from
@@ -117,10 +138,12 @@ public:
     std::set<s32> GrenadeBackCameras(s32 from, s32 via, const std::set<s32>& skip = {}) const;
 
 private:
+    // Whether a trip out of `from` to the boom machine of `machine` and back to `owed` closes: the way back is there with what the way out shut
+    bool TripCloses(s32 from, s32 machine, s32 owed, const ClosedExits& closed) const;
     // Whether the level's own exits lead from path `from` to path `to`
     bool Leads(s32 from, s32 to) const;
     // The paths of the level `at` leads straight into
-    std::vector<s32> Next(s32 at) const;
+    std::vector<s32> Next(s32 at, const ClosedExits& closed = {}) const;
     void Measure();
     // The paths with a door on the way on that wants the switch
     std::set<s32> Wanters(s32 sw) const;

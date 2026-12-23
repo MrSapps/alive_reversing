@@ -260,6 +260,16 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheOtherDangersTheEdgeCarrie
     {
         pre.push_back({Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1});
     }
+    // (a walk past several barriers needs each open: NavEdge::mMoreBarriers, the second electric wall of the Rupture Farms return's path 18)
+    for (const s32 more : e.mMoreBarriers)
+    {
+        const NavFeature& wall = nav.Input().mFeatures[static_cast<std::size_t>(more)];
+        const Goap::Fact open{Key::Switch(wall.mSwitch), wall.mStartClosed ? 1 : 0};
+        if (wall.mSwitch > 1 && open.mKey != Key::Switch(condSwitch))
+        {
+            Goap::AddOnce(pre, open);
+        }
+    }
     // (AO: a running jump over several mines of different switches needs each of them gone: NavEdge::mMoreClear)
     for (const s32 more : e.mMoreClear)
     {

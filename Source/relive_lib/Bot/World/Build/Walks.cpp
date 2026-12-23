@@ -69,7 +69,13 @@ void NavGraph::AddAWalkOrARollToTheNextCell(Making& making)
     if (to >= 0 && std::abs(mNodes[to].mX - nx) <= step / 2 && (!mNodes[to].mHazard || mNodes[to].mClear >= 0))
     {
         const bool roll = standingWall || n.mLow || mNodes[to].mLow;
-        AddEdge(edges, from, to, roll ? EdgeKind::eRoll : EdgeKind::eWalk, roll ? kRollCost : kWalkCost, BarrierBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf), left);
+        const std::vector<s32> barriers = BarriersBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf);
+        const std::size_t before = edges.size();
+        AddEdge(edges, from, to, roll ? EdgeKind::eRoll : EdgeKind::eWalk, roll ? kRollCost : kWalkCost, barriers.empty() ? -1 : barriers.front(), left);
+        if (edges.size() > before && barriers.size() > 1)
+        {
+            edges.back().mMoreBarriers.assign(barriers.begin() + 1, barriers.end());
+        }
         // Onto a lift's stop with the lift away at a stop below: walked off into the shaft he comes down
         // on its platform, where that is no fall to die of. (Terminal 5: the lift at 1975..2051 waits
         // at 720, and its top stop at 619 is how the walkthrough gets to "the lower pair of blind
