@@ -1,0 +1,10 @@
+# AO: a world save the bot wrote with an older build (records shorter than today's) loads, plays on, and quick saves and loads back as it was
+timeout 300
+start rupture_farms 15 1
+wait_until in_game
+draw 0
+wait_frames 5
+load_world ${SAVE}
+wait_frames 120
+restore_at 0
+quit

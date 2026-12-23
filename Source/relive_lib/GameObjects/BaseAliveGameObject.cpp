@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include "../logger.hpp"
 #include "BaseAliveGameObject.hpp"
+#include "GroundExplosion.hpp"
 #include "../GameType.hpp"
 #include "../ObjectIds.hpp"
 #include "../Collisions.hpp"
@@ -61,6 +62,14 @@ BaseAliveGameObject::HurtGuard::~HurtGuard()
         mVictim.mHurtBy.mId = mBy->mBaseGameObjectId;
         mVictim.mHurtBy.mTlvId = mBy->VTlvId();
         mVictim.mHurtBy.mFrame = sGnFrame;
+        // (a mine's explosion is the mine: that is what can be done away with)
+        if (mBy->Type() == ReliveTypes::eGroundExplosion && static_cast<const GroundExplosion*>(mBy)->WhatBlewUp().mType != ReliveTypes::eNone)
+        {
+            const GroundExplosion::Bomb& bomb = static_cast<const GroundExplosion*>(mBy)->WhatBlewUp();
+            mVictim.mHurtBy.mType = bomb.mType;
+            mVictim.mHurtBy.mId = bomb.mId;
+            mVictim.mHurtBy.mTlvId = bomb.mTlvId;
+        }
     }
 }
 

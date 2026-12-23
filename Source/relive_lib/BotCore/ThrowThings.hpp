@@ -1,0 +1,27 @@
+#pragma once
+
+#include "Facts.hpp"
+#include <vector>
+
+// The things the throwing actions work on, as the view lists them (View::Givers, View::Targets).
+namespace BotCore {
+
+// A boom machine: it drops what he throws beside it, only while none is out or on him (Thrown(eGiven))
+struct Giver final
+{
+    u32 mId = 0;
+    std::vector<Cell> mStands;
+};
+// What a throw can do away with: a Slig, a mine, a UXB, a security orb
+struct Target final
+{
+    u32 mId = 0;
+    u32 mStopKey = 0; // the number of its TLV's Guid: what a never names it by
+    s32 mX = 0;       // where it is now, else its place in the path's data
+    s32 mY = 0;
+    bool mHalf = false;
+    bool mSlig = false;
+    bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
+};
+
+} // namespace BotCore

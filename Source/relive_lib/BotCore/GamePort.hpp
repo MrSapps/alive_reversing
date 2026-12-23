@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AskPort.hpp"
+#include <map>
 #include <memory>
 
 namespace Bot
@@ -44,6 +45,7 @@ private:
     const Bot::NavGraph* mNav = nullptr;
     std::unique_ptr<Bot::World> mWorld;
     s32 mEnterPath;
+    std::map<Guid, Guid> mTlvOf; // the object that stopped a try -> its TLV, by which it is known once the object is gone
 };
 
 } // namespace BotCore
