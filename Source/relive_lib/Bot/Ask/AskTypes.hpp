@@ -180,10 +180,15 @@ struct Ask final
     // False: a try that takes him to another path or level fails (eLeftPath). True: the ask is about leaving (an exit), and the path
     // change ends the tail as a pass.
     bool mMayLeavePath = true;
+    // The ask to put from the world where this line's goal is first true (the Oracle keeps that world as a second base): the next action of the plan,
+    // asked before this line is played. Its answer is Answer::mThenAnswer; it is played (mPlay) only when that passes.
+    std::shared_ptr<Ask> mThen;
 };
 
 struct Answer final
 {
+    // The answer to Ask::mThen (null: none was asked)
+    std::shared_ptr<Answer> mThenAnswer;
     Verdict mVerdict = Verdict::eNoWay;
     // The frames the game played to answer (every try's): what a budget counts
     u64 mFrames = 0;
