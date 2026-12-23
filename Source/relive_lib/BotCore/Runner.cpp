@@ -200,10 +200,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view)
     }
     if (!changesItself && !NewChangeableStoppers(next).empty())
     {
-        for (const u32 stopper : NewChangeableStoppers(next))
-        {
-            mLeverTried.insert({next.Text(), stopper});
-        }
+        NoteTried(next);
         SayNever(next, then, true);
         return;
     }
