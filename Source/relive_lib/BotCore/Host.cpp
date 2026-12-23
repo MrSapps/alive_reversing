@@ -131,6 +131,13 @@ bool Host::PlayPath(BaseMap& map)
     Bot::GameView::ReadWorld(map, *mWorld);
     const View view(*mWorld, abe, nav);
     const bool saves = mProfile.mEnding == Bot::Ending::eSaveAll;
+    // The next path of the list is another game to it: what was planned and learned in the last one ends at the door
+    if (mOwner && (mOwnerLevel != abe.mLevel || mOwnerPath != abe.mPath))
+    {
+        Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + mOwner->Report(view));
+        mOwner.reset();
+        mPort.reset();
+    }
     if (!mOwner)
     {
         mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, abe.mPath);
@@ -186,7 +193,7 @@ std::string Host::Report()
 {
     const char* state = mState == State::eDone ? "done" : mState == State::eStuck ? "stuck" : mState == State::eRunning ? "running" : "idle";
     std::string out = "bot f=" + std::to_string(mAbe->mFrame) + " " + Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath) + "/" + std::to_string(mAbe->mCamera) +
-                      " profile=" + mProfile.Text() + " state=" + state + " rescued=" + std::to_string(mWorld->mRescued) + " killed=" + std::to_string(mWorld->mKilled) + "\n";
+                      " profile=" + mProfile.Text() + " state=" + state + (Trying() ? " in_a_try" : "") + " rescued=" + std::to_string(mWorld->mRescued) + " killed=" + std::to_string(mWorld->mKilled) + "\n";
     if (!mEnd.empty())
     {
         out += mEnd + "\n";

@@ -94,6 +94,11 @@ bool Owner::ChooseGoal(const View& view)
 
 Turn Owner::StepGoals(const View& view)
 {
+    // (while he walks in, falls or climbs he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
+    if (view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
+    {
+        return Turn::eAsking;
+    }
     for (int tries = 0; tries < 2; tries++)
     {
         LookAtHeld(view);
