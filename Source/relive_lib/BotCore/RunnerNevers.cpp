@@ -122,12 +122,22 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return false;
     }
-    if (!GiveUpTheWishes(action, view, false) && !GiveUpTheWishes(action, view, true))
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true))
     {
-        mWhy = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault)";
-        mAsk.Log("[core] " + mWhy);
-        mFault = true;
+        return true;
     }
+    if (mKinds.count(Bot::StopKind::eGoalNotReached) != 0)
+    {
+        // A line was played to its end and did not do it (a throw that misses): the action works, not from here. Another cell of its place, else its never
+        if (!BarThisCell(action, view))
+        {
+            SayNever(action, answer, false);
+        }
+        return true;
+    }
+    mWhy = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault)";
+    mAsk.Log("[core] " + mWhy);
+    mFault = true;
     return true;
 }
 

@@ -1056,6 +1056,99 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
     EXPECT_EQ(port.mLineLens.back(), 2u); // the Go is asked, not the Hello again
 }
 
+// Every start of a line played to its end, or none got it going (kind), and in both cases the goal was not reached the same turns after each start
+static Bot::Answer EveryStartAlike(Bot::StopKind kind, s32 step)
+{
+    Bot::Answer answer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    for (int i = 0; i < 6; i++)
+    {
+        Bot::Answer::Stop stop;
+        stop.mStart = i * 8;
+        stop.mKind = kind;
+        stop.mPrim = step;
+        stop.mFrame = i * 8 + 113;
+        answer.mStops.push_back(stop);
+        answer.mTried.push_back({i * 8, false});
+    }
+    return answer;
+}
+
+// A throw that misses (the line is played to its end, the goal not reached): the cell is barred; when the cells are used up it is a never and the other way
+// to the goal is planned. It is no fault: the run goes on.
+TEST(BotCoreRunner, ALinePlayedToItsEndThatMissesBarsTheCellAndThenIsANever)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
+    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Throw", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 1);
+        o.Add<FakeAction>("Another way", BotCore::Facts{}, BotCore::Facts{BotCore::BirdsAt(9)}, 2);
+        o.Add<FakeAction>("Another way's end", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Rescued(7)}, 2);
+    });
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10, 11};
+    BotCore::View view(map);
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), 10));
+    view.Refresh();
+    port.mKey = 0; // (nothing stopped it, and the game's key of nothing is 0: Oracle::KeyOfStopper)
+    port.mAnswer = EveryStartAlike(Bot::StopKind::eGoalNotReached, 0);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 10 && runner.Barred().empty(); i++)
+    {
+        ASSERT_NE(runner.Step(view), BotCore::Turn::eStuck) << runner.Why();
+    }
+    ASSERT_EQ(runner.Barred().size(), 1u);
+    EXPECT_EQ(runner.Barred()[0].mCell, 10);
+    // The only cell left is the one he stands in now: the miss from there is the action's never
+    BotCore::View there(map);
+    mud.mTalkCells = {11};
+    there.Add(mud);
+    there.SetTrue(BotCore::At(BotCore::Who::Abe(), 11));
+    there.Refresh();
+    runner.Begin(there, {BotCore::Rescued(7)});
+    for (int i = 0; i < 10 && runner.Nevers().empty(); i++)
+    {
+        ASSERT_NE(runner.Step(there), BotCore::Turn::eStuck) << runner.Why();
+    }
+    ASSERT_EQ(runner.Nevers().size(), 1u);
+    EXPECT_EQ(runner.Nevers()[0].mAction, "Throw");
+}
+
+// A line that never gets going, whatever the start, is still the action's own fault
+TEST(BotCoreRunner, ALineThatNeverGetsGoingIsStillAFault)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 3001});
+    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Throw", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10, 11};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), 10));
+    view.Refresh();
+    port.mAnswer = EveryStartAlike(Bot::StopKind::ePilotFailed, 0);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 10 && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_NE(runner.Why().find("FAULT"), std::string::npos);
+    EXPECT_TRUE(runner.Barred().empty());
+}
+
 // One goal at a time: two Mudokons, one of them unreachable: the other is rescued, the unreachable one is parked with its reason, the run ends
 TEST(BotCoreOwner, OneMudokonThatCanNotBeReachedIsParkedAndTheOtherIsRescued)
 {

@@ -35,7 +35,10 @@ const Bot::Answer* GamePort::Get(u32 ticket)
     const Bot::Answer* answer = mDesk.AskAnswer(ticket);
     for (std::size_t i = 0; answer && i < answer->mStops.size(); i++)
     {
-        mTlvOf[answer->mStops[i].mById] = answer->mStops[i].mByTlv;
+        if (answer->mStops[i].mBy != ReliveTypes::eNone)
+        {
+            mTlvOf[answer->mStops[i].mById] = answer->mStops[i].mByTlv;
+        }
     }
     return answer;
 }
