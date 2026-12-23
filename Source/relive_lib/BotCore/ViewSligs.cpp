@@ -1,5 +1,6 @@
 #include "View.hpp"
 #include "SligBody.hpp"
+#include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
@@ -57,9 +58,9 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mKind == Bot::EntityKind::eSlig && e.mId == IdOf(fact))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || CanBeBlownUp(e.mKind)))
                 {
-                    return DeadForGood(e);
+                    return e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone;
                 }
             }
             return false;
@@ -198,6 +199,7 @@ void View::NoteSligs(const Bot::World& world)
             }
         }
     }
+    NoteThrowing(world);
     NoteTakeOverOrder();
     Put(HoldsNobody().mKey, std::any_of(mSligs.begin(), mSligs.end(), [](const Sligger& sl) { return sl.mHeld; }) ? 0 : 1);
     for (Sligger& s : mSligs)

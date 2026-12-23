@@ -2,6 +2,7 @@
 
 #include "../Bot/NavGraph.hpp"
 #include "Facts.hpp"
+#include "ThrowThings.hpp"
 #include "Zones.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
@@ -121,6 +122,12 @@ public:
     {
         return mDroppers;
     }
+    const std::vector<Giver>& Givers() const { return mGivers; }
+    // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
+    const std::vector<Target>& Targets() const { return mTargets; }
+    s32 Carried() const { return mCarried; }
+    // What this path's things to throw are goes off by itself (a grenade's fuse burns in his hand too)
+    bool ThrowsBurn() const { return mThrowsBurn; }
     s32 RescuedCount() const
     {
         return mRescued;
@@ -190,6 +197,8 @@ public:
             mHangSwitch[thing] = lever.mSwitch;
         }
     }
+    void Add(const Giver& giver) { mGivers.push_back(giver); }
+    void Add(const Target& target) { mTargets.push_back(target); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
     void PretendAt(Who who, Cell cell)
     {
@@ -249,6 +258,9 @@ private:
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteTakeOverOrder();
+    void NoteThrowing(const Bot::World& world);
+    void NoteThrowPlaces();
+    std::vector<Cell> CellsToThrow(Place place) const;
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     std::map<u32, s32> mHangSwitch;
@@ -266,6 +278,10 @@ private:
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Dropper> mDroppers;
+    std::vector<Giver> mGivers;
+    std::vector<Target> mTargets;
+    s32 mCarried = 0;
+    bool mThrowsBurn = true;
     mutable std::vector<Place> mPlaces; // (SetNearer adds its own)
     std::vector<u32> mCalmSligs;
     std::map<u32, u32> mSligNumbers; // the Slig of the path's data (its id) -> the number it has in facts

@@ -1,0 +1,33 @@
+#pragma once
+
+#include "../Action.hpp"
+
+// Throw what he has at a thing: a Slig, a mine, a UXB. Every way the game has him throw (up, far, down, away, and crouched), from every cell of the floor he is
+// on, let go of at once or after a grenade's fuse has burnt a while in his hand. Which of them hits is the game's answer to the tries (Dead(id)): no flight,
+// no fuse and no blast is reckoned here. The line ends when nothing is in the air, ticking or blowing up any more, so a miss is known at once.
+// May know: the thing's place, to throw to its side (View), whether what he throws burns.
+namespace BotCore {
+
+class Throw final : public Action
+{
+public:
+    // last: it is the only one he has (or will have), so after it he has none and the machine gives again
+    Throw(const Target& target, bool last) : mTarget(target), mLast(last) {}
+    Who WhoDoes() const override { return Who::Abe(); }
+    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)}; }
+    Facts Changes() const override;
+    Lines Do(const View& view) const override;
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    std::string Text() const override;
+    // (the Slig that hears it land and is then blown up is no loss)
+    u32 TakesSlig() const override { return mTarget.mSlig ? mTarget.mId : 0; }
+    static void Find(const View& view, Offers& offers);
+    // The cells of the floor he is on that he walks to without leaving it, his own first, then the nearest
+    static std::vector<Cell> CellsOfHisFloor(const View& view, std::size_t most);
+
+private:
+    Target mTarget;
+    bool mLast;
+};
+
+} // namespace BotCore

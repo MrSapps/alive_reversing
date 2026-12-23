@@ -929,6 +929,10 @@ SET(relive_lib_src
     BotCore/Actions/Rescue.cpp
     BotCore/Actions/Shoot.cpp
     BotCore/Actions/TakeOver.cpp
+    BotCore/Actions/TakeThrowable.cpp
+    BotCore/Actions/Throw.cpp
+    BotCore/ThrowFacts.cpp
+    BotCore/ViewThrow.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp
     BotCore/SligPilot.cpp
@@ -2493,6 +2497,7 @@ add_executable(relive_lib_tests
     tests/AutomationTests.cpp
     tests/BotOracleTests.cpp
     tests/BotCoreTests.cpp
+    tests/BotCoreThrowTests.cpp
     tests/BotSligPilotTests.cpp
     tests/bot/AoSavesTests1.cpp
     tests/bot/AoSavesTests2.cpp
@@ -2605,7 +2610,7 @@ add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds. With RELIVE_BOT_OLD=OFF
 # not one file of the old bot is compiled for it.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotCoreTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotCoreTests.cpp tests/BotCoreThrowTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()
