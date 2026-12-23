@@ -133,6 +133,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
                 }
             }
             break;
+        case PlaceKind::eCount:
         case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:

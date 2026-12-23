@@ -75,7 +75,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
 
 // The number a Slig has in facts: its place in the path's data (the same in every run), else (a Slig a spawner made) its place in the list the game
 // keeps in order. Never a number made from the live object's Guid: that is drawn anew in every process and would decide ties between equal plans.
-static const u32 kSpawnedSligs = 0x4000000; // packing: the numbers of Sligs of no TLV start here (inside the 27 bits of an id)
+static const u32 kSpawnedSligs = 0x2000000; // packing: the numbers of Sligs of no TLV start here (inside the 26 bits of an id)
 u32 View::SligNumber(const Bot::SligAt& slig, std::size_t index)
 {
     return slig.mId != 0 ? slig.mId : kSpawnedSligs + static_cast<u32>(index);

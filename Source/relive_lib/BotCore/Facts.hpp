@@ -30,6 +30,7 @@ enum class FactKind : u32
     eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
     eDucks, // the Mudokon is down in its duck, so that a shot goes over it
+    eCount, // (the last: how many there are)
 };
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
@@ -46,6 +47,7 @@ enum class PlaceKind : u8
     eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
     eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
     eZone, // a part of the map where a lost fact is not lost by moving inside it (Zones): only the search has it, no cell of it is asked for
+    eCount, // (the last: how many there are)
 };
 
 // The place of the cells off a portal's screen on its left or its right (the id of a place holds the portal and the side)
