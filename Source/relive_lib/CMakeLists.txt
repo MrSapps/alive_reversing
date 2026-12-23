@@ -1449,6 +1449,9 @@ SET(relive_lib_src
     Bot/BotDriver.cpp
     LineScript.cpp
     MudokonCounts.cpp
+    Bot/Facts/BotThrowMap.hpp
+    Bot/Facts/Throws.hpp
+    Bot/Facts/Throws.cpp
     WorldStatic.hpp
     WorldStatic.cpp
     SoundDebug.hpp

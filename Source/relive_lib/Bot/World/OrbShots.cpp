@@ -64,7 +64,7 @@ bool WorldView::MovingBombIsInTimeForTheGrenade(const GrenadeShot& shot) const
     const World& world = mBot.GetWorld();
     const AbeState& abe = Abe();
     const BombCycle& bombs = mBot.GetBombCycle();
-    const s32 fuse = 8 + 6 + ThrowArc::kFuse;
+    const s32 fuse = ::Grenade::kExplodeCountdown;
     s32 arrive = -1;
     for (const BombCycle::Seen& bomb : world.mBombs)
     {

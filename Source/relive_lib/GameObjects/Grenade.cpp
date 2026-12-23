@@ -38,7 +38,7 @@ Grenade::Grenade(FP xpos, FP ypos, s16 numGrenades, bool bBlowUpOnCollision, Bas
     else
     {
         mState = GrenadeStates::eCountingDown_3;
-        mExplodeCountdown = 90;
+        mExplodeCountdown = kExplodeCountdown;
     }
 
     mGrenadeOwner = pOwner;
@@ -304,172 +304,223 @@ void Grenade::VUpdate()
     }
 }
 
-bool Grenade::InTheAir(bool blowUpOnFloorTouch)
+Grenade::StepResult Grenade::StepInTheAir(ThrowBody& b, bool ao, bool blowUpOnFloorTouch, ThrowMap& map)
 {
-    mPreviousXPos = mXPos;
-    mPreviousYPos = mYPos;
+    StepResult result;
+    b.mPrevX = b.mX;
+    b.mPrevY = b.mY;
 
-    mVelY += FP_FromInteger(1);
+    b.mVelY += FP_FromInteger(kThrowableGravity);
 
-    mXPos += mVelX;
-    mYPos += mVelY;
+    b.mX += b.mVelX;
+    b.mY += b.mVelY;
 
-    if (GetGameType() == GameType::eAo)
+    if (ao)
     {
-        u16 result = 0;
-        mXPos = CamX_VoidSkipper(mXPos, mVelX, 8, &result);
-        mYPos = CamY_VoidSkipper(mYPos, mVelY, 8, &result);
+        u16 skipped = 0;
+        b.mX = CamX_VoidSkipper(b.mX, b.mVelX, 8, &skipped);
+        b.mY = CamY_VoidSkipper(b.mY, b.mVelY, 8, &skipped);
     }
 
     // Kill the nade if it hits a death drop
-    BaseAliveGameObjectPathTLV = mMap.TLV_Get_At(
-        TlvIterator::Invalid(),
-        mXPos,
-        mYPos,
-        mXPos,
-        mYPos);
-
-    while (BaseAliveGameObjectPathTLV.GetTlv())
+    if (map.IsDeadly(b.mX, b.mY))
     {
-        if (BaseAliveGameObjectPathTLV.GetTlv()->mTlvType == ReliveTypes::eDeathDrop)
-        {
-            SetDead(true);
-            return true;
-        }
-
-        BaseAliveGameObjectPathTLV = mMap.TLV_Get_At(
-            BaseAliveGameObjectPathTLV,
-            mXPos,
-            mYPos,
-            mXPos,
-            mYPos);
+        result.mDied = true;
+        return result;
     }
 
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mPreviousXPos,
-            mPreviousYPos,
-            mXPos,
-            mYPos,
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            PerGameScale() == Scale::Fg ? kFgFloor : kBgFloor) == 1)
+    const ThrowRayHit floor = map.Cast(b.mPrevX, b.mPrevY, b.mX, b.mY, ThrowRayKind::eFloor);
+    if (floor.mHit)
     {
-        if (mVelY <= FP_FromInteger(0))
+        if (b.mVelY <= FP_FromInteger(0))
         {
             // In AO you can throw grenades through ceilings/floors from below
-            if (GetGameType() == GameType::eAe)
+            if (!ao)
             {
-                mXPos = hitX;
-                mYPos = hitY;
-                mVelY = (-mVelY / FP_FromInteger(2));
-                s16 vol = 75 - 20 * mBounceCount;
-                if (vol < 40)
-                {
-                    vol = 40;
-                }
-                SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
-                EventBroadcast(Event::kEventNoise, this);
-                EventBroadcast(Event::kEventSuspiciousNoise, this);
-                EventBroadcast(Event::kEventSpeaking, this);
+                b.mX = floor.mX;
+                b.mY = floor.mY;
+                b.mVelY = (-b.mVelY / FP_FromInteger(2));
+                result.mBouncedUp = true;
             }
         }
         else
         {
-            if (mVelY < FP_FromInteger(1))
+            if (b.mVelY < FP_FromInteger(1))
             {
-                if (BaseAliveGameObject_PlatformId == Guid{})
-                {
-                    AddToPlatform();
-                }
-                return false;
+                result.mRests = true;
+                return result;
             }
 
-            mXPos = hitX;
-            mYPos = hitY;
-            mVelY = (-mVelY / FP_FromInteger(2));
-            mVelX = (mVelX / FP_FromInteger(2));
+            b.mX = floor.mX;
+            b.mY = floor.mY;
+            b.mVelY = (-b.mVelY / FP_FromInteger(2));
+            b.mVelX = (b.mVelX / FP_FromInteger(2));
 
             if (blowUpOnFloorTouch)
             {
-                mExplodeNow = true;
-                return true;
+                result.mExplodeNow = true;
+                return result;
             }
 
-            if (mBounceCount <= 4)
-            {
-                s16 vol = 75 - 20 * mBounceCount;
-                if (vol < 40)
-                {
-                    vol = 40;
-                }
-
-                SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
-                mBounceCount++;
-
-                EventBroadcast(Event::kEventNoise, this);
-                EventBroadcast(Event::kEventSuspiciousNoise, this);
-                EventBroadcast(Event::kEventSpeaking, this);
-            }
+            result.mBouncedOffFloor = true;
         }
     }
 
-    if (gCollisions->Raycast(
-            mPreviousXPos,
-            mPreviousYPos,
-            mXPos,
-            mYPos,
-            &BaseAliveGameObjectCollisionLine,
-            &hitX,
-            &hitY,
-            PerGameScale() == Scale::Fg ? kFgWalls : kBgWalls) == 1)
+    const ThrowRayHit wall = map.Cast(b.mPrevX, b.mPrevY, b.mX, b.mY, ThrowRayKind::eWalls);
+    if (wall.mHit)
     {
-        switch (BaseAliveGameObjectCollisionLine->mLineType)
+        switch (wall.mType)
         {
             case eLineTypes::eWallLeft_1:
             case eLineTypes::eBackgroundWallLeft_5:
-                if (mVelX < FP_FromInteger(0))
+                if (b.mVelX < FP_FromInteger(0))
                 {
-                    mYPos = hitY;
-                    mXPos = hitX;
-                    mVelX = (-mVelX / FP_FromInteger(2));
-                    s16 vol = 75 - 20 * mBounceCount;
-                    if (vol < 40)
-                    {
-                        vol = 40;
-                    }
-                    SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
-                    EventBroadcast(Event::kEventNoise, this);
-                    EventBroadcast(Event::kEventSuspiciousNoise, this);
-                    EventBroadcast(Event::kEventSpeaking, this);
+                    b.mY = wall.mY;
+                    b.mX = wall.mX;
+                    b.mVelX = (-b.mVelX / FP_FromInteger(2));
+                    result.mBouncedOffWall = true;
                 }
                 break;
 
             case eLineTypes::eWallRight_2:
             case eLineTypes::eBackgroundWallRight_6:
-                if (mVelX > FP_FromInteger(0))
+                if (b.mVelX > FP_FromInteger(0))
                 {
-                    mXPos = hitX;
-                    mYPos = hitY;
-                    mVelX = (-mVelX / FP_FromInteger(2));
-                    s16 vol = 75 - 20 * mBounceCount;
-                    if (vol < 40)
-                    {
-                        vol = 40;
-                    }
-
-                    SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
-                    EventBroadcast(Event::kEventNoise, this);
-                    EventBroadcast(Event::kEventSuspiciousNoise, this);
-                    EventBroadcast(Event::kEventSpeaking, this);
+                    b.mX = wall.mX;
+                    b.mY = wall.mY;
+                    b.mVelX = (-b.mVelX / FP_FromInteger(2));
+                    result.mBouncedOffWall = true;
                 }
                 break;
 
             default:
-                return true;
+                break;
         }
+    }
+
+    return result;
+}
+
+void Grenade::BounceOff(ThrowBody& b, const ThrowBox& box)
+{
+    if (b.mPrevX < FP_FromInteger(box.mX1 + 12) || b.mPrevX > FP_FromInteger(box.mX2 - 12))
+    {
+        b.mX = b.mPrevX;
+        b.mVelX = (-b.mVelX / FP_FromInteger(2));
+    }
+    else
+    {
+        b.mY = b.mPrevY;
+        b.mVelY = (-b.mVelY / FP_FromInteger(2));
+    }
+}
+
+// Whether the grenade is still in the air (false: it has come to rest on a floor)
+bool Grenade::InTheAir(bool blowUpOnFloorTouch)
+{
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+
+    class GrenadeMap final : public GameThrowMap
+    {
+    public:
+        GrenadeMap(Grenade& grenade, bool foreground)
+            : GameThrowMap(grenade.BaseAliveGameObjectCollisionLine, foreground)
+            , mGrenade(grenade)
+        { }
+
+        bool IsDeadly(FP x, FP y) override
+        {
+            mGrenade.BaseAliveGameObjectPathTLV = mGrenade.mMap.TLV_Get_At(TlvIterator::Invalid(), x, y, x, y);
+            while (mGrenade.BaseAliveGameObjectPathTLV.GetTlv())
+            {
+                if (mGrenade.BaseAliveGameObjectPathTLV.GetTlv()->mTlvType == ReliveTypes::eDeathDrop)
+                {
+                    return true;
+                }
+
+                mGrenade.BaseAliveGameObjectPathTLV = mGrenade.mMap.TLV_Get_At(mGrenade.BaseAliveGameObjectPathTLV, x, y, x, y);
+            }
+            return false;
+        }
+
+    private:
+        Grenade& mGrenade;
+    };
+    GrenadeMap map(*this, PerGameScale() == Scale::Fg);
+
+    const StepResult result = StepInTheAir(b, GetGameType() == GameType::eAo, blowUpOnFloorTouch, map);
+    mPreviousXPos = b.mPrevX;
+    mPreviousYPos = b.mPrevY;
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
+
+    if (result.mDied)
+    {
+        SetDead(true);
+        return true;
+    }
+
+    if (result.mRests)
+    {
+        if (BaseAliveGameObject_PlatformId == Guid{})
+        {
+            AddToPlatform();
+        }
+        return false;
+    }
+
+    if (result.mBouncedUp)
+    {
+        s16 vol = 75 - 20 * mBounceCount;
+        if (vol < 40)
+        {
+            vol = 40;
+        }
+        SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
+        EventBroadcast(Event::kEventSpeaking, this);
+    }
+
+    if (result.mExplodeNow)
+    {
+        mExplodeNow = true;
+        return true;
+    }
+
+    if (result.mBouncedOffFloor && mBounceCount <= 4)
+    {
+        s16 vol = 75 - 20 * mBounceCount;
+        if (vol < 40)
+        {
+            vol = 40;
+        }
+
+        SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
+        mBounceCount++;
+
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
+        EventBroadcast(Event::kEventSpeaking, this);
+    }
+
+    if (result.mBouncedOffWall)
+    {
+        s16 vol = 75 - 20 * mBounceCount;
+        if (vol < 40)
+        {
+            vol = 40;
+        }
+        SfxPlayMono(relive::SoundEffects::GrenadeBounce, vol);
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
+        EventBroadcast(Event::kEventSpeaking, this);
     }
 
     return true;
@@ -490,16 +541,18 @@ bool Grenade::OnCollision_BounceOff(BaseGameObject* pHit)
 
     const PSX_RECT bRect = pHit2->VGetBoundingRect();
 
-    if (mPreviousXPos < FP_FromInteger(bRect.x + 12) || mPreviousXPos > FP_FromInteger(bRect.w - 12))
-    {
-        mXPos = mPreviousXPos;
-        mVelX = (-mVelX / FP_FromInteger(2));
-    }
-    else
-    {
-        mYPos = mPreviousYPos;
-        mVelY = (-mVelY / FP_FromInteger(2));
-    }
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mPrevX = mPreviousXPos;
+    b.mPrevY = mPreviousYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+    BounceOff(b, {bRect.x, bRect.y, bRect.w, bRect.h});
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
 
     pHit2->VOnThrowableHit(this);
 

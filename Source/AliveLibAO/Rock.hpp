@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../relive_lib/GameObjects/BaseThrowable.hpp"
+#include "../relive_lib/GameObjects/ThrowStep.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
 
 namespace AO {
@@ -42,7 +43,30 @@ public:
 
     void InTheAir();
     bool OnCollision(BaseAnimatedWithPhysicsGameObject* pObj);
-    void BounceHorizontally( FP hitX, FP hitY );
+
+    // What one frame of a rock in the air does, with the map's raycasts handed in: the game's InTheAir runs it, and so does
+    // the bot's Throws::Fly over the map it has read. Nothing in it touches an object.
+    struct StepResult final
+    {
+        // It came down faster than the game lets a rock go on: it is dead
+        bool mDead = false;
+        enum class Floor
+        {
+            eNone,
+            // Off a floor at half the speed
+            eBounced,
+            // (from the sack) too slow to bounce: it rolls
+            eRolls,
+            // (thrown) too slow to bounce: it goes on down through the floor
+            eFallsOut,
+        };
+        Floor mFloor = Floor::eNone;
+        // Off a wall at half the speed
+        bool mWallBounced = false;
+    };
+    using Floor = StepResult::Floor;
+    static StepResult StepInTheAir(ThrowBody& body, bool fallingOutOfRockSack, ThrowMap& map);
+    static void BounceHorizontally(ThrowBody& body, FP hitX, FP hitY);
 
     virtual bool VOnPlatformIntersection(BaseAnimatedWithPhysicsGameObject* pPlatform) override
     {

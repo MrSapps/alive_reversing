@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Domain.hpp"
+#include "../GameObjects/Grenade.hpp"
 #include "NavGraph.hpp"
 #include <vector>
 
@@ -101,7 +102,9 @@ public:
     // AO's grenade: the frames it flies and lies before it goes off (its fuse is 90 from when the throw is
     // begun), and how near a mine its blast sets it off and kills (the game's box grows to 60 either side, 60 up
     // and 30 down, and it is the boxes that have to touch)
-    static const s32 kFuse = 76;
+    // From the first press of throw to the grenade leaving the hand (8 held, then 6 for the throw): the bot's own presses
+    static const s32 kThrowBeginToRelease = 14;
+    static const s32 kFuse = ::Grenade::kExplodeCountdown - kThrowBeginToRelease;
     static const s32 kGrenadeReach = 45;
     static const s32 kGrenadeKillX = 85;
     static const s32 kGrenadeKillUp = 70;

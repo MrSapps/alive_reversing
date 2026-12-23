@@ -335,26 +335,14 @@ s32 Environment_SFX(EnvironmentSfx sfxId, s32 volume, s32 pitchMin, BaseAliveGam
     }
 }
 
-static const FP_Point sThrowVelocities[9] = {
-    {FP_FromInteger(3), FP_FromInteger(-14)},
-    {FP_FromInteger(10), FP_FromInteger(-10)},
-    {FP_FromInteger(15), FP_FromInteger(-8)},
-    {FP_FromInteger(10), FP_FromInteger(3)},
-    {FP_FromInteger(10), FP_FromInteger(-4)},
-    {FP_FromInteger(4), FP_FromInteger(-3)},
-    {FP_FromInteger(0), FP_FromInteger(0)},
-    {FP_FromInteger(0), FP_FromInteger(0)},
-    {FP_FromInteger(0), FP_FromInteger(0)}};
-
-
 void Animation_OnFrame_Abe(BaseGameObject* pPtr, u32&, const IndexedPoint& point, ResourceManager&, BaseMap&)
 {
     auto pAbe = static_cast<Abe*>(pPtr);
 
     auto pThrowable = static_cast<BaseThrowable*>(sObjectIds.Find_Impl(gAbe->mThrowableId));
 
-    auto tableX = sThrowVelocities[pAbe->mThrowDirection].x * pAbe->GetSpriteScale();
-    const auto tableY = sThrowVelocities[pAbe->mThrowDirection].y * pAbe->GetSpriteScale();
+    auto tableX = FP_FromInteger(kThrowVelocities[pAbe->mThrowDirection].mX) * pAbe->GetSpriteScale();
+    const auto tableY = FP_FromInteger(kThrowVelocities[pAbe->mThrowDirection].mY) * pAbe->GetSpriteScale();
 
     FP xOff = {};
     if (gAbe->GetAnimation().GetFlipX())

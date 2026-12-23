@@ -27,6 +27,27 @@ protected:
     s16 mBaseThrowableDead = 0;
 };
 
+// The speed Abe's throw gives a throwable out of his hand, per direction (his mThrowDirection: 0 and 2 to 5 by the keys held, standing or crouched; AE has nine
+// entries, AO six). Both games' Abe read this one table (AE's Animation_OnFrame_Abe, AO's Abe_OnFrame), and so does the bot's ThrowArc.
+struct ThrowVelocity final
+{
+    s32 mX;
+    s32 mY;
+};
+inline constexpr ThrowVelocity kThrowVelocities[9] = {
+    {3, -14},
+    {10, -10},
+    {15, -8},
+    {10, 3},
+    {10, -4},
+    {4, -3},
+    {0, 0},
+    {0, 0},
+    {0, 0}};
+// What is added to a throwable's speed down each frame it is in the air: 1 for them all but AE's rock
+inline constexpr s32 kThrowableGravity = 1;
+inline constexpr f64 kRockGravityAe = 1.01;
+
 // Makes a throwable of that type (null for a type the game has none of)
 BaseThrowable* Make_Throwable(PathThrowable type, FP xpos, FP ypos, s16 count, ResourceManager& resMan, BaseMap& map);
 

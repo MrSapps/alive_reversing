@@ -190,7 +190,7 @@ void Meat::InTheAir()
 
     if (mVelY < FP_FromInteger(18))
     {
-        mVelY += FP_FromInteger(1);
+        mVelY += FP_FromInteger(kThrowableGravity);
     }
 
     mXPos += mVelX;
@@ -403,7 +403,7 @@ void Meat::VUpdate()
                 break;
 
             case MeatStates::eFall_5:
-                mVelY += FP_FromInteger(1);
+                mVelY += FP_FromInteger(kThrowableGravity);
                 mXPos += mVelX;
                 mYPos = mVelY + mYPos;
                 if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))

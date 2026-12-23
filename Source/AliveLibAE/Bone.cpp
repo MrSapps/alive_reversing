@@ -298,7 +298,7 @@ void Bone::InTheAir()
         SetDead(true);
     }
 
-    mVelY += FP_FromInteger(1);
+    mVelY += FP_FromInteger(kThrowableGravity);
     mXPos += mVelX;
     mYPos += mVelY;
 
@@ -539,7 +539,7 @@ void Bone::VUpdate()
             return;
 
         case BoneStates::eFalling_5:
-            mVelY += FP_FromInteger(1);
+            mVelY += FP_FromInteger(kThrowableGravity);
             mXPos += mVelX;
             mYPos = mVelY + mYPos;
             if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))

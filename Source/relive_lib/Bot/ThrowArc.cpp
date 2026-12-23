@@ -4,11 +4,13 @@
 #include <iterator>
 #include <map>
 #include <tuple>
+#include "../GameObjects/BaseThrowable.hpp"
 
 namespace Bot {
 
-// Measured in the Mines (path 4, at 962,460, facing right, `build-bot/arc2.txt`), full scale. At half scale the
-// offsets and speeds are half and the pull down is the same.
+// Where the throwable leaves the hand, from the cell's middle and the floor, full scale (measured in the Mines, path 4, at 962,460, facing right: the
+// animation's own point at the throw frame, not a number the game has in code). At half scale the offsets and speeds are half and the pull down is the same.
+// The speeds are the game's own (kThrowVelocities, which both games' Abe read), by the game's throw direction of each kind.
 struct ThrowStart final
 {
     // From the cell's middle and the floor
@@ -19,16 +21,25 @@ struct ThrowStart final
     double mVelY;
 };
 
+// The game's mThrowDirection of each kind (ThrowSpot::Kind): up holds 1, back (a lob) 0, forward 2, down 3, crouched 4
+static const s32 kGameDirection[] = {1, 0, 2, 3, 4};
+
+static ThrowStart StartOf(s32 kind, double x, double y)
+{
+    const ThrowVelocity& v = kThrowVelocities[kGameDirection[kind]];
+    return {x, y, static_cast<double>(v.mX), static_cast<double>(v.mY)};
+}
+
 static const ThrowStart kThrows[] = {
-    {11, -55, 10, -10}, // eUp
-    {11, -55, 3, -14},  // eLob
-    {11, -55, 15, -8},  // eForward
-    {11, -55, 10, 3},   // eDown
-    {22, -15, 10, -4},  // eCrouched
+    StartOf(0, 11, -55), // eUp
+    StartOf(1, 11, -55), // eLob
+    StartOf(2, 11, -55), // eForward
+    StartOf(3, 11, -55), // eDown
+    StartOf(4, 22, -15), // eCrouched
 };
 
-static const double kPullAe = 1.01;
-static const double kPullAo = 1.0;
+static const double kPullAe = kRockGravityAe;
+static const double kPullAo = kThrowableGravity;
 
 enum LineType : s32
 {
@@ -541,7 +552,7 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
         {
             const double fromX = px;
             const double fromY = py;
-            velY += 1.0;
+            velY += kThrowableGravity;
             px += velX;
             py += velY;
             // (AO: over the gap to the next screen; the floors met are looked for from where it was, as the game does)

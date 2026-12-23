@@ -192,7 +192,7 @@ void Rock::VUpdate()
             return;
 
         case RockStates::eFallingOutOfWorld_5:
-            mVelY += FP_FromDouble(1.01);
+            mVelY += FP_FromDouble(kRockGravityAe);
             mXPos += mVelX;
             mYPos += mVelY;
             if (!mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos + FP_FromInteger(240), 0))
@@ -256,7 +256,7 @@ void Rock::InTheAir()
         SetDead(true);
     }
 
-    mVelY += FP_FromDouble(1.01);
+    mVelY += FP_FromDouble(kRockGravityAe);
 
     mXPos += mVelX;
     mYPos += mVelY;

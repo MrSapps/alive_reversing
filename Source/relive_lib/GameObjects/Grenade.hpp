@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BaseThrowable.hpp"
+#include "ThrowStep.hpp"
 #include "../SaveStateBase.hpp"
 
 enum class GrenadeStates : s16
@@ -54,6 +55,8 @@ struct GrenadeSaveState final : public SaveStateBase
 class Grenade final : public BaseThrowable
 {
 public:
+    // The frames a grenade counts down from before it goes off (from the start of its throw: Abe holds it first)
+    static constexpr s32 kExplodeCountdown = 90;
     Grenade(FP xpos, FP ypos, s16 numGrenades, bool bBlowUpOnCollision, BaseGameObject* pOwner, ResourceManager& resMan, BaseMap& map);
     ~Grenade();
 
@@ -82,11 +85,34 @@ public:
         }
     }
 
+    // What one frame of a grenade in the air does, with the map's raycasts handed in: the game's InTheAir runs it, and so does
+    // the bot's Throws::Fly over the map it has read
+    struct StepResult final
+    {
+        // It is over a death drop
+        bool mDied = false;
+        // It came down on a floor too slowly to bounce: it comes to rest (it is not put on the floor: the slide does that)
+        bool mRests = false;
+        // (AE) it came up under a floor and was sent back down
+        bool mBouncedUp = false;
+        // Off a floor at half the speed both ways
+        bool mBouncedOffFloor = false;
+        // A grenade that goes off when it touches a floor (the one a mine's blast sends) did
+        bool mExplodeNow = false;
+        // Off a wall at half the speed
+        bool mBouncedOffWall = false;
+    };
+    // ao: AO's grenade goes over the gap between screens and flies up through floors; AE's comes back off them
+    static StepResult StepInTheAir(ThrowBody& body, bool ao, bool blowUpOnFloorTouch, ThrowMap& map);
+    // What it does to a thing it hits (OnCollision_BounceOff): put back where it was and sent back along at half the speed if
+    // within 12 of a side of the thing, else put back and sent back up or down at half the speed
+    static void BounceOff(ThrowBody& body, const ThrowBox& box);
+
 private:
+    bool InTheAir(bool blowUpOnFloorTouch);
     void Init(FP xpos, FP ypos);
     void BlowUp(bool bSmallExplosion);
     bool TimeToBlowUp();
-    bool InTheAir(bool blowUpOnFloorTouch);
     void AddToPlatform();
     bool OnCollision_BounceOff(BaseGameObject* pHit);
     bool OnCollision_InstantExplode(BaseGameObject* pHit);

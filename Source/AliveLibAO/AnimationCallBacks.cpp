@@ -148,20 +148,12 @@ void Slog_OnFrame(::BaseGameObject* pObj, u32&, const IndexedPoint& pData, Resou
     }
 }
 
-static const FP_Point sThrowVelocities[6] = {
-    {FP_FromInteger(3), FP_FromInteger(-14)},
-    {FP_FromInteger(10), FP_FromInteger(-10)},
-    {FP_FromInteger(15), FP_FromInteger(-8)},
-    {FP_FromInteger(10), FP_FromInteger(3)},
-    {FP_FromInteger(10), FP_FromInteger(-4)},
-    {FP_FromInteger(4), FP_FromInteger(-3)}};
-
 void Abe_OnFrame(::BaseGameObject* pObj, u32&, const IndexedPoint& pData, ResourceManager& /*resMan*/, BaseMap& /*map*/)
 {
     auto pAbe = static_cast<Abe*>(pObj);
 
-    FP xVel = sThrowVelocities[pAbe->mThrowDirection].x * pAbe->GetSpriteScale();
-    const FP yVel = sThrowVelocities[pAbe->mThrowDirection].y * pAbe->GetSpriteScale();
+    FP xVel = FP_FromInteger(kThrowVelocities[pAbe->mThrowDirection].mX) * pAbe->GetSpriteScale();
+    const FP yVel = FP_FromInteger(kThrowVelocities[pAbe->mThrowDirection].mY) * pAbe->GetSpriteScale();
 
     FP directed_x = {};
     if (gAbe->GetAnimation().GetFlipX())

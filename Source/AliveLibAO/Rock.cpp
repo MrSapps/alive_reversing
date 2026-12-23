@@ -199,7 +199,7 @@ void Rock::VUpdate()
             return;
 
         case RockStates::eFallingOutOfWorld_5:
-            mVelY += FP_FromInteger(1);
+            mVelY += FP_FromInteger(kThrowableGravity);
             mXPos += mVelX;
             mYPos += mVelY;
             if (!mMap.Is_Point_In_Current_Camera(
@@ -257,119 +257,162 @@ void Rock::VThrow(FP velX, FP velY)
     }
 }
 
+Rock::StepResult Rock::StepInTheAir(ThrowBody& b, bool fallingOutOfRockSack, ThrowMap& map)
+{
+    StepResult result;
+    b.mPrevX = b.mX;
+    b.mPrevY = b.mY;
+
+    if (b.mVelY > FP_FromInteger(30))
+    {
+        result.mDead = true;
+    }
+
+    b.mVelY += FP_FromInteger(kThrowableGravity);
+
+    b.mX += b.mVelX;
+    b.mY += b.mVelY;
+
+    u16 skipped = 0;
+    b.mX = CamX_VoidSkipper(b.mX, b.mVelX, 8, &skipped);
+    b.mY = CamY_VoidSkipper(b.mY, b.mVelY, 8, &skipped);
+
+    const ThrowRayHit hit = map.Cast(b.mPrevX, b.mPrevY, b.mX, b.mY, ThrowRayKind::eFloorOrWalls);
+    if (!hit.mHit)
+    {
+        return result;
+    }
+
+    switch (hit.mType)
+    {
+        case eLineTypes::eFloor_0:
+        case eLineTypes::eBackgroundFloor_4:
+        case eLineTypes::eDynamicCollision_32:
+        case eLineTypes::eBackgroundDynamicCollision_36:
+            if (b.mVelY > FP_FromInteger(0))
+            {
+                if (fallingOutOfRockSack || b.mVelY >= FP_FromInteger(5))
+                {
+                    if (!fallingOutOfRockSack || b.mVelY >= FP_FromInteger(1))
+                    {
+                        b.mY = hit.mY;
+                        b.mVelY = (-b.mVelY / FP_FromInteger(2));
+                        b.mVelX = (b.mVelX / FP_FromInteger(2));
+                        result.mFloor = Floor::eBounced;
+                    }
+                    else
+                    {
+                        result.mFloor = Floor::eRolls;
+                        if (b.mVelX >= FP_FromInteger(0) && b.mVelX < FP_FromInteger(1))
+                        {
+                            b.mVelX = FP_FromInteger(1);
+                        }
+
+                        if (b.mVelX < FP_FromInteger(0) && b.mVelX > FP_FromInteger(-1))
+                        {
+                            b.mVelX = FP_FromInteger(-1);
+                        }
+                    }
+                }
+                else
+                {
+                    result.mFloor = Floor::eFallsOut;
+                }
+            }
+            break;
+
+        case eLineTypes::eWallLeft_1:
+        case eLineTypes::eBackgroundWallLeft_5:
+            if (b.mVelX < FP_FromInteger(0))
+            {
+                BounceHorizontally(b, hit.mX, hit.mY);
+                result.mWallBounced = true;
+            }
+            break;
+
+        case eLineTypes::eWallRight_2:
+        case eLineTypes::eBackgroundWallRight_6:
+            if (b.mVelX > FP_FromInteger(0))
+            {
+                BounceHorizontally(b, hit.mX, hit.mY);
+                result.mWallBounced = true;
+            }
+            break;
+
+        default:
+            break;
+    }
+    return result;
+}
+
 void Rock::InTheAir()
 {
-    mPreviousXPos = mXPos;
-    mPreviousYPos = mYPos;
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+    GameThrowMap map(mPathLine, GetSpriteScale() == FP_FromInteger(1));
+    const StepResult result = StepInTheAir(b, mState == RockStates::eFallingOutOfRockSack_1, map);
+    mPreviousXPos = b.mPrevX;
+    mPreviousYPos = b.mPrevY;
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
 
-    if (mVelY > FP_FromInteger(30))
+    if (result.mDead)
     {
         SetDead(true);
     }
 
-    mVelY += FP_FromInteger(1);
-
-    mXPos += mVelX;
-    mYPos += mVelY;
-
-    u16 result = 0;
-    mXPos = CamX_VoidSkipper(mXPos, mVelX, 8, &result);
-    mYPos = CamY_VoidSkipper(mYPos, mVelY, 8, &result);
-
-    FP hitX = {};
-    FP hitY = {};
-    if (gCollisions->Raycast(
-            mPreviousXPos,
-            mPreviousYPos,
-            mXPos,
-            mYPos,
-            &mPathLine,
-            &hitX,
-            &hitY,
-            GetSpriteScale() == FP_FromInteger(1) ? kFgWallsOrFloor : kBgWallsOrFloor))
+    switch (result.mFloor)
     {
-        switch (mPathLine->mLineType)
+        case Floor::eBounced:
         {
-            case eLineTypes::eFloor_0:
-            case eLineTypes::eBackgroundFloor_4:
-            case eLineTypes::eDynamicCollision_32:
-            case eLineTypes::eBackgroundDynamicCollision_36:
-                if (mVelY > FP_FromInteger(0))
-                {
-                    if (mState != RockStates::eBouncing_4 || mVelY >= FP_FromInteger(5))
-                    {
-                        if (mState != RockStates::eFallingOutOfRockSack_1 || mVelY >= FP_FromInteger(1))
-                        {
-                            mYPos = hitY;
-                            mVelY = (-mVelY / FP_FromInteger(2));
-                            mVelX = (mVelX / FP_FromInteger(2));
-                            s32 vol = 20 * (4 - mBounceCount);
-                            if (vol < 40)
-                            {
-                                vol = 40;
-                            }
-                            SfxPlayMono(relive::SoundEffects::RockBounce, vol);
-                            EventBroadcast(Event::kEventNoise, this);
-                            EventBroadcast(Event::kEventSuspiciousNoise, this);
-                            mBounceCount++;
-                        }
-                        else
-                        {
-                            mState = RockStates::eRolling_2;
-                            if (mVelX >= FP_FromInteger(0) && mVelX < FP_FromInteger(1))
-                            {
-                                mVelX = FP_FromInteger(1);
-                            }
-
-                            if (mVelX < FP_FromInteger(0) && mVelX > FP_FromInteger(-1))
-                            {
-                                mVelX = FP_FromInteger(-1);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        mState = RockStates::eFallingOutOfWorld_5;
-                    }
-                }
-                break;
-
-            case eLineTypes::eWallLeft_1:
-            case eLineTypes::eBackgroundWallLeft_5:
-                if (mVelX < FP_FromInteger(0))
-                {
-                    BounceHorizontally( hitX, hitY );
-                }
-                break;
-            case eLineTypes::eWallRight_2:
-            case eLineTypes::eBackgroundWallRight_6:
-                if (mVelX > FP_FromInteger(0))
-                {
-                    BounceHorizontally( hitX, hitY );
-                }
-                break;
-
-            default:
-                return;
+            s32 vol = 20 * (4 - mBounceCount);
+            if (vol < 40)
+            {
+                vol = 40;
+            }
+            SfxPlayMono(relive::SoundEffects::RockBounce, vol);
+            EventBroadcast(Event::kEventNoise, this);
+            EventBroadcast(Event::kEventSuspiciousNoise, this);
+            mBounceCount++;
+            break;
         }
+
+        case Floor::eRolls:
+            mState = RockStates::eRolling_2;
+            break;
+
+        case Floor::eFallsOut:
+            mState = RockStates::eFallingOutOfWorld_5;
+            break;
+
+        case Floor::eNone:
+            break;
+    }
+
+    if (result.mWallBounced)
+    {
+        s32 vol = 20 * (4 - mBounceCount);
+        if (vol < 40)
+        {
+            vol = 40;
+        }
+
+        SfxPlayMono(relive::SoundEffects::RockBounce, vol);
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
     }
 }
 
-//TODO Identical to AE - merge
-void Rock::BounceHorizontally( FP hitX, FP hitY )
+void Rock::BounceHorizontally(ThrowBody& b, FP hitX, FP hitY)
 {
-    mVelX = (-mVelX / FP_FromInteger(2));
-    mXPos = hitX;
-    mYPos = hitY;
-    s32 vol = 20 * (4 - mBounceCount);
-    if (vol < 40)
-    {
-        vol = 40;
-    }
-
-    SfxPlayMono(relive::SoundEffects::RockBounce, vol);
-    EventBroadcast(Event::kEventNoise, this);
-    EventBroadcast(Event::kEventSuspiciousNoise, this);
+    b.mVelX = (-b.mVelX / FP_FromInteger(2));
+    b.mX = hitX;
+    b.mY = hitY;
 }
 
 //TODO Identical to AE - merge
@@ -382,16 +425,18 @@ bool Rock::OnCollision(BaseAnimatedWithPhysicsGameObject* pObj)
 
     const PSX_RECT bRect = pObj->VGetBoundingRect();
 
-    if (mPreviousXPos < FP_FromInteger(bRect.x) || mPreviousXPos > FP_FromInteger(bRect.w))
-    {
-        mXPos -= mVelX;
-        mVelX = (-mVelX / FP_FromInteger(2));
-    }
-    else
-    {
-        mYPos -= mVelY;
-        mVelY = (-mVelY / FP_FromInteger(2));
-    }
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mPrevX = mPreviousXPos;
+    b.mPrevY = mPreviousYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+    b.BounceBackFrom({bRect.x, bRect.y, bRect.w, bRect.h});
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
 
     pObj->VOnThrowableHit(this);
 

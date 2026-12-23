@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../relive_lib/GameObjects/BaseThrowable.hpp"
+#include "../relive_lib/GameObjects/ThrowStep.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
 
 namespace AO {
@@ -44,6 +45,20 @@ public:
     {
         return OnCollision(pPlatform);
     }
+
+public:
+    // What one frame of meat in the air does, with the map's raycasts handed in (the game's InTheAir runs it, and so does the
+    // bot's Throws::Fly)
+    struct StepResult final
+    {
+        // It came down on a floor and stays
+        bool mLanded = false;
+        // It came off a wall (a sound is made)
+        bool mBounced = false;
+        // It met a wall: the line it hit is let go
+        bool mLeavesTheLine = false;
+    };
+    static StepResult StepInTheAir(ThrowBody& body, FP scale, ThrowMap& map);
 
 private:
     void InTheAir();

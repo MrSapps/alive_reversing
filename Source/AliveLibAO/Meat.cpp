@@ -79,121 +79,134 @@ void Meat::VTimeToExplodeRandom()
     // Empty
 }
 
+Meat::StepResult Meat::StepInTheAir(ThrowBody& b, FP scale, ThrowMap& map)
+{
+    StepResult result;
+    b.mPrevX = b.mX;
+    b.mPrevY = b.mY;
+
+    if (b.mVelY < FP_FromInteger(18))
+    {
+        b.mVelY += FP_FromInteger(kThrowableGravity);
+    }
+
+    b.mX += b.mVelX;
+    b.mY += b.mVelY;
+
+    u16 skipped = 0;
+    b.mX = CamX_VoidSkipper(b.mX, b.mVelX, 8, &skipped);
+
+    if (skipped)
+    {
+        b.mPrevX = b.mX - b.mVelX;
+    }
+
+    b.mY = CamY_VoidSkipper(b.mY, b.mVelY, 8, &skipped);
+
+    if (skipped)
+    {
+        b.mPrevY = b.mY - b.mVelY;
+    }
+
+    const ThrowRayHit hit = map.Cast(b.mPrevX, b.mPrevY, b.mX, b.mY, ThrowRayKind::eFloorOrWalls);
+    if (!hit.mHit)
+    {
+        return result;
+    }
+
+    switch (hit.mType)
+    {
+        case eLineTypes::eFloor_0:
+        case eLineTypes::eBackgroundFloor_4:
+        case eLineTypes::eDynamicCollision_32:
+        case eLineTypes::eBackgroundDynamicCollision_36:
+            if (b.mVelY > FP_FromInteger(0))
+            {
+                b.mX = FP_FromInteger(SnapToXGrid_AO(scale, FP_GetExponent(hit.mX)));
+                b.mY = hit.mY;
+
+                b.mVelY = FP_FromInteger(0);
+                b.mVelX = FP_FromInteger(0);
+                result.mLanded = true;
+            }
+            break;
+
+        case eLineTypes::eWallLeft_1:
+        case eLineTypes::eBackgroundWallLeft_5:
+            result.mLeavesTheLine = true;
+            if (b.mVelX >= FP_FromInteger(0))
+            {
+                break;
+            }
+
+            b.mVelX = (-b.mVelX / FP_FromInteger(2));
+            result.mBounced = true;
+
+            if (b.mVelY >= FP_FromInteger(0))
+            {
+                break;
+            }
+
+            b.mVelY = FP_FromInteger(0);
+            break;
+
+        case eLineTypes::eWallRight_2:
+        case eLineTypes::eBackgroundWallRight_6:
+            if (b.mVelX > FP_FromInteger(0))
+            {
+                b.mVelX = (-b.mVelX / FP_FromInteger(4));
+                result.mBounced = true;
+
+                if (b.mVelY < FP_FromInteger(0))
+                {
+                    b.mVelY = FP_FromInteger(0);
+                }
+            }
+
+            result.mLeavesTheLine = true;
+            break;
+
+        default:
+            break;
+    }
+    return result;
+}
+
 void Meat::InTheAir()
 {
-    mPreviousXPos = mXPos;
-    mPreviousYPos = mYPos;
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+    GameThrowMap map(mPathLine, GetSpriteScale() == FP_FromInteger(1));
+    const StepResult result = StepInTheAir(b, GetSpriteScale(), map);
+    mPreviousXPos = b.mPrevX;
+    mPreviousYPos = b.mPrevY;
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
 
-    if (mVelY < FP_FromInteger(18))
+    if (result.mLanded)
     {
-        mVelY += FP_FromInteger(1);
+        mState = 3;
+
+        SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
+        AddToPlatform();
+    }
+    else if (result.mBounced)
+    {
+        SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
+        EventBroadcast(Event::kEventNoise, this);
+        EventBroadcast(Event::kEventSuspiciousNoise, this);
     }
 
-    mXPos += mVelX;
-    mYPos += mVelY;
-
-    u16 result = 0;
-    const FP xVoidSkip = CamX_VoidSkipper(mXPos, mVelX, 8, &result);
-    mXPos = xVoidSkip;
-
-    if (result)
+    if (result.mLeavesTheLine)
     {
-        mPreviousXPos = xVoidSkip - mVelX;
-    }
-
-    const FP yVoidSkip = CamY_VoidSkipper(mYPos, mVelY, 8, &result);
-    mYPos = yVoidSkip;
-
-    if (result)
-    {
-        mPreviousYPos = yVoidSkip - mVelY;
-    }
-
-    FP hitX = {};
-    FP hitY = {};
-
-    const s16 CollisionRaycast = gCollisions->Raycast(
-        mPreviousXPos,
-        mPreviousYPos,
-        xVoidSkip,
-        yVoidSkip,
-        &mPathLine,
-        &hitX,
-        &hitY,
-        GetSpriteScale() == FP_FromInteger(1) ? kFgWallsOrFloor : kBgWallsOrFloor) ? 1 : 0;
-
-
-    if (CollisionRaycast == 1)
-    {
-        switch (mPathLine->mLineType)
-        {
-            case eLineTypes::eFloor_0:
-            case eLineTypes::eBackgroundFloor_4:
-            case eLineTypes::eDynamicCollision_32:
-            case eLineTypes::eBackgroundDynamicCollision_36:
-                if (mVelY > FP_FromInteger(0))
-                {
-                    mState = 3;
-
-                    mXPos = FP_FromInteger(SnapToXGrid_AO(GetSpriteScale(), FP_GetExponent(hitX)));
-                    mYPos = hitY;
-
-                    mVelY = FP_FromInteger(0);
-                    mVelX = FP_FromInteger(0);
-
-                    SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
-                    EventBroadcast(Event::kEventNoise, this);
-                    EventBroadcast(Event::kEventSuspiciousNoise, this);
-                    AddToPlatform();
-                }
-                break;
-
-            case eLineTypes::eWallLeft_1:
-            case eLineTypes::eBackgroundWallLeft_5:
-                if (mVelX >= FP_FromInteger(0))
-                {
-                    mPathLine = nullptr;
-                    break;
-                }
-
-                mVelX = (-mVelX / FP_FromInteger(2));
-
-                SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
-                EventBroadcast(Event::kEventNoise, this);
-                EventBroadcast(Event::kEventSuspiciousNoise, this);
-
-                if (mVelY >= FP_FromInteger(0))
-                {
-                    mPathLine = nullptr;
-                    break;
-                }
-
-                mVelY = FP_FromInteger(0);
-                mPathLine = nullptr;
-                break;
-
-            case eLineTypes::eWallRight_2:
-            case eLineTypes::eBackgroundWallRight_6:
-                if (mVelX > FP_FromInteger(0))
-                {
-                    mVelX = (-mVelX / FP_FromInteger(4));
-
-                    SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
-                    EventBroadcast(Event::kEventNoise, this);
-                    EventBroadcast(Event::kEventSuspiciousNoise, this);
-
-                    if (mVelY < FP_FromInteger(0))
-                    {
-                        mVelY = FP_FromInteger(0);
-                    }
-                }
-
-                mPathLine = nullptr;
-                break;
-
-            default:
-                return;
-        }
+        mPathLine = nullptr;
     }
 }
 
@@ -309,7 +322,7 @@ void Meat::VUpdate()
                 break;
 
             case 5:
-                mVelY += FP_FromInteger(1);
+                mVelY += FP_FromInteger(kThrowableGravity);
                 mXPos += mVelX;
                 mYPos += mVelY;
 
@@ -344,16 +357,18 @@ bool Meat::OnCollision(BaseAnimatedWithPhysicsGameObject* pHit)
 
     const PSX_RECT bRect = pHit->VGetBoundingRect();
 
-    if (mPreviousXPos < FP_FromInteger(bRect.x) || mPreviousXPos > FP_FromInteger(bRect.w))
-    {
-        mXPos -= mVelX;
-        mVelX = (-mVelX / FP_FromInteger(2));
-    }
-    else
-    {
-        mYPos -= mVelY;
-        mVelY = (-mVelY / FP_FromInteger(2));
-    }
+    ThrowBody b;
+    b.mX = mXPos;
+    b.mY = mYPos;
+    b.mPrevX = mPreviousXPos;
+    b.mPrevY = mPreviousYPos;
+    b.mVelX = mVelX;
+    b.mVelY = mVelY;
+    b.BounceBackFrom({bRect.x, bRect.y, bRect.w, bRect.h});
+    mXPos = b.mX;
+    mYPos = b.mY;
+    mVelX = b.mVelX;
+    mVelY = b.mVelY;
 
     pHit->VOnThrowableHit(this);
     SFX_Play_Pitch(relive::SoundEffects::MeatBounce, 0, -650);
