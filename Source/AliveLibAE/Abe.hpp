@@ -328,6 +328,8 @@ struct AbeSaveState final : public SaveStateBase
     // The effect that makes him invisible, which is saved too. Not valid for a save without it (the original game's),
     // whose restore makes him a new one
     Guid mInvisibleEffectId;
+    // Not in a save from before it was kept (false)
+    bool mMotionChanged = false;
 };
 
 class Bullet;
