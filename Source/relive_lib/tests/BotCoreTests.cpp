@@ -1290,3 +1290,27 @@ TEST(BotCoreView, TheCalmFactOfASligDoesNotDependOnItsLiveGuid)
         EXPECT_EQ(calm, first);
     }
 }
+
+// A parked goal is tried again when the world's facts are other than at the parking (no timer): here a switch changes between two plays of the step
+TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View& view, BotCore::Offers& o) {
+        if (view.IsTrue(BotCore::SwitchIs(5, 1)))
+        {
+            o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+        }
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    port.mAnswer.mVerdict = Bot::Verdict::ePass;
+    owner.Enter(view, -1, true, 0);
+    EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // nothing can be done: parked
+    EXPECT_NE(owner.Report(view).find("parked: 8"), std::string::npos);
+    EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // the world is the same: not tried again
+    view.SetTrue(BotCore::SwitchIs(5, 1));              // a switch changed: the goal is tried again, and now has a plan
+    EXPECT_NE(owner.Step(view), BotCore::Turn::eDone);
+}

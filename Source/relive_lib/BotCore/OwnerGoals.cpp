@@ -23,16 +23,32 @@ std::vector<u32> Owner::OpenMudokons(const View& view) const
 }
 
 // A goal never parked, or parked before another goal was reached since
-bool Owner::Eligible(u32 mud) const
+// What the world is now, apart from where Abe stands: a Slig's calm, a switch, who listens or follows, who is dead or rescued
+Facts Owner::WorldOf(const View& view)
 {
-    return std::none_of(mParked.begin(), mParked.end(), [this, mud](const Parked& p) { return p.mMud == mud && p.mEpoch >= mReached; });
+    Facts world;
+    for (const Fact& fact : view.Now().Facts())
+    {
+        if (KindOf(fact) != FactKind::eAt && KindOf(fact) != FactKind::eIn)
+        {
+            world.push_back(fact);
+        }
+    }
+    return world;
 }
 
-void Owner::Park(u32 mud, const std::string& reason)
+// A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
+bool Owner::Eligible(u32 mud, const View& view) const
+{
+    const Facts world = WorldOf(view);
+    return std::none_of(mParked.begin(), mParked.end(), [&world, mud](const Parked& p) { return p.mMud == mud && p.mWorld == world; });
+}
+
+void Owner::Park(u32 mud, const std::string& reason, const View& view)
 {
     const std::string& shown = reason;
     mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [mud](const Parked& p) { return p.mMud == mud; }), mParked.end());
-    mParked.push_back({mud, shown, mReached});
+    mParked.push_back({mud, shown, WorldOf(view)});
     mPort.Log("[core] goal Rescued(" + std::to_string(mud) + ") parked: " + shown);
 }
 
@@ -45,14 +61,14 @@ bool Owner::ChooseGoal(const View& view)
     s32 best = -1;
     for (const u32 mud : OpenMudokons(view))
     {
-        if (!Eligible(mud))
+        if (!Eligible(mud, view))
         {
             continue;
         }
         const Bot::Goap::Plan plan = Plan().Make(view, {Rescued(mud)}, probe, {});
         if (!plan.mFound)
         {
-            Park(mud, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {Rescued(mud)}, {}));
+            Park(mud, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {Rescued(mud)}, {}), view);
         }
         else if (best < 0 || plan.mCost < best)
         {
@@ -107,7 +123,7 @@ Turn Owner::StepGoals(const View& view)
         }
         if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && !mExitGoal)
         {
-            Park(mCurrent, mRunner->WhyShort().substr(0, kReasonShown));
+            Park(mCurrent, mRunner->WhyShort().substr(0, kReasonShown), view);
             mCurrent = 0;
             continue;
         }
