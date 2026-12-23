@@ -198,6 +198,16 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
     }
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
+    for (Mudokon& mud : mMuds)
+    {
+        for (const Portal& portal : mPortals)
+        {
+            if (WorksByPortal(map, *Find(world, Bot::EntityKind::eMudokon, mud.mId), *Find(world, Bot::EntityKind::eBirdPortal, portal.mId)))
+            {
+                mud.mWorksBy.push_back(portal.mId);
+            }
+        }
+    }
     // (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is the first of them here, which it can not say)
     for (const Mudokon& mud : mMuds)
     {

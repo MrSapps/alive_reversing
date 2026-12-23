@@ -38,7 +38,9 @@ public:
     Facts Ends(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override
     {
-        return kRoughCost;
+        // (from another floor only when nothing on the portal's own floor does it: dearer than waiting there for a Mudokon to give up)
+        static const s32 kFromAnotherFloor = 12; // search: orders the plans only
+        return mChant.mKind == PlaceKind::eChantFar ? kFromAnotherFloor * kRoughCost : kRoughCost;
     }
     std::string Text() const override;
 

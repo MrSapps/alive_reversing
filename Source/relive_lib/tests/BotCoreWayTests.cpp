@@ -1,10 +1,14 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
+#include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Rescue.hpp"
+#include "BotCore/Actions/WaitItOut.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include "PsxDisplay.hpp"
+#include <set>
 
 // The core's ways and places: through Abe's own bird portals, round mines, past a wall, and what is heard from another floor.
 
@@ -147,7 +151,8 @@ TEST_F(BotCoreWays, ThePortalsFloorIsTheOneTheGamesRayMeetsNotTheTlvsBottom)
     const BotCore::View view(WithWorker(260), abe, map);
     ASSERT_EQ(view.Portals().size(), 1u);
     EXPECT_FALSE(view.Portals()[0].mChantCells.empty());
-    EXPECT_TRUE(view.IsTrue(BotCore::StandsBy(kMud, kPortal))); // and a Mudokon the game has not made yet stands by it where the data has it
+    ASSERT_EQ(view.Mudokons().size(), 1u);
+    EXPECT_EQ(view.Mudokons()[0].mWorksBy, std::vector<u32>{kPortal}); // and a Mudokon the game has not made yet works by it where the data has it
 }
 
 TEST_F(BotCoreWays, HeCanChantAndSayHelloFromTheOtherFloorOfTheScreen)
@@ -169,6 +174,38 @@ TEST_F(BotCoreWays, HeCanChantAndSayHelloFromTheOtherFloorOfTheScreen)
     BotCore::Offers offers;
     BotCore::FindAll(view, offers);
     EXPECT_TRUE(std::any_of(offers.All().begin(), offers.All().end(), [](const auto& a) { return a->Text() == "Rescue Mudokon#1007 via portal#4015 (stands there) from another floor"; }));
+}
+
+TEST_F(BotCoreWays, HeSaysHelloFromAnotherFloorOnlyWhenItsOwnHasNoWay)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const World world = WithWorker(250);
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, kMud});
+    const auto endsAt = [&](s32 x, s32 y) {
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = x;
+        abe.mY = y;
+        const BotCore::View view(world, abe, map);
+        std::set<s32> floors;
+        for (std::size_t variant = 0; variant < go.Do(view).size(); variant++)
+        {
+            floors.insert(map.Nodes()[static_cast<std::size_t>(go.EndCell(view, variant))].mY);
+        }
+        return floors;
+    };
+    EXPECT_EQ(endsAt(275, 260), (std::set<s32>{260}));  // on its floor: no other floor is tried
+    EXPECT_EQ(endsAt(300, 160).count(160), endsAt(300, 160).count(260) == 0 ? 1u : 0u); // from above: his own floor when no way leads down
+}
+
+TEST_F(BotCoreWays, ChantingFromAnotherFloorIsDearerThanEveryWayOnItsOwn)
+{
+    const NavGraph map;
+    const BotCore::Rescue far(kMud, {BotCore::PlaceKind::eChantFar, kPortal}, BotCore::Rescue::From::eStandsThere);
+    const BotCore::Rescue near(kMud, {BotCore::PlaceKind::eChant, kPortal}, BotCore::Rescue::From::eHello);
+    EXPECT_GT(far.Cost(map), near.Cost(map) + BotCore::WaitItOut().Cost(map));
 }
 
 TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceTheMineIsGone)

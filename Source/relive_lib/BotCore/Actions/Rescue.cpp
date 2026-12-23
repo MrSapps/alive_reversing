@@ -15,7 +15,10 @@ Facts Rescue::Needs() const
         needs.push_back(Following(mMud));
     }
     needs.push_back(BirdsAt(mPortal));
-    needs.push_back(StandsBy(mMud, mPortal));
+    if (mFrom != From::eStandsThere) // (that one is offered only where it stands by the portal)
+    {
+        needs.push_back(StandsBy(mMud, mPortal));
+    }
     return needs;
 }
 
@@ -91,9 +94,9 @@ void Rescue::Find(const View& view, Offers& offers)
             offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChant, portal.mId}, From::eFollowing);
             if (!portal.mFarChantCells.empty())
             {
-                for (const From from : {From::eHello, From::eFollowing, From::eStandsThere})
+                if (std::find(mud.mWorksBy.begin(), mud.mWorksBy.end(), portal.mId) != mud.mWorksBy.end())
                 {
-                    offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChantFar, portal.mId}, from);
+                    offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChantFar, portal.mId}, From::eStandsThere);
                 }
             }
         }

@@ -25,6 +25,7 @@ PortalSpot SpotOfPortal(const Bot::NavGraph& map, const Bot::Entity& portal);
 FP ScaleOf(bool half);
 bool Follows(const Bot::Entity& mud);
 bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal);
+bool WorksByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal);
 bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& portal);
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);

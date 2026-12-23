@@ -28,6 +28,11 @@ PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool hal
     std::vector<PathLine> lines;
     for (const Bot::NavLine& l : map.Input().mLines)
     {
+        // (only those the ray can meet)
+        if (std::max(l.mX1, l.mX2) < tlv.mX || std::min(l.mX1, l.mX2) > tlv.mX + tlv.mW)
+        {
+            continue;
+        }
         PathLine line;
         line.mRect = {static_cast<s16>(l.mX1), static_cast<s16>(l.mY1), static_cast<s16>(l.mX2), static_cast<s16>(l.mY2)};
         line.mLineType = static_cast<eLineTypes>(l.mType);
@@ -199,16 +204,18 @@ bool Follows(const Bot::Entity& mud)
 }
 
 // A Mudokon runs into an opened portal: the game's own test (BirdPortal::MudokonRunsIn)
-// One the game has not made yet (its screen is not loaded) stands where its TLV puts it, on the floor under it.
 bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal)
 {
     const PortalSpot spot = SpotOfPortal(map, portal);
-    if (!mud.mLive && !mud.mGone)
-    {
-        const Cell cell = map.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf);
-        return cell >= 0 && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.CentreX() - spot.mX)), FP_FromInteger(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mY - spot.mY)));
-    }
-    return !mud.mGone && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.mLiveX - spot.mX)), FP_FromInteger(std::abs(mud.mLiveY - spot.mY)));
+    return mud.mLive && !mud.mGone && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.mLiveX - spot.mX)), FP_FromInteger(std::abs(mud.mLiveY - spot.mY)));
+}
+
+// The path's data has it at its work by the portal, on the floor under its TLV: there it runs in by itself, whether the game has made it yet or not
+bool WorksByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal)
+{
+    const PortalSpot spot = SpotOfPortal(map, portal);
+    const Cell cell = map.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf);
+    return cell >= 0 && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.CentreX() - spot.mX)), FP_FromInteger(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mY - spot.mY)));
 }
 
 // The portal's birds are there. Three cases, all read from the game: its object lives and has its doves (World::mPortalsWithBirds, read from

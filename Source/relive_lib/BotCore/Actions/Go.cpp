@@ -76,6 +76,22 @@ std::string Go::WhyNoLine(const View& view) const
     return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + "; " + WhatALineLacks(view.Map(), from, cells);
 }
 
+// A word reaches the whole screen: he says it from another floor than the Mudokon's only when no cell of its own has a way
+static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s32, Cell>>& ways)
+{
+    const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [mudId](const Mudokon& m) { return m.mId == mudId; });
+    if (mud == view.Mudokons().end() || mud->mCell < 0)
+    {
+        return;
+    }
+    const auto& nodes = view.Map().Nodes();
+    const auto off = [&](const std::pair<s32, Cell>& way) { return nodes[static_cast<std::size_t>(way.second)].mLine != nodes[static_cast<std::size_t>(mud->mCell)].mLine; };
+    if (!std::all_of(ways.begin(), ways.end(), off))
+    {
+        ways.erase(std::remove_if(ways.begin(), ways.end(), off), ways.end());
+    }
+}
+
 std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
@@ -95,6 +111,10 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     if (mPlace.mKind != PlaceKind::eHello)
     {
         std::stable_sort(ways.begin(), ways.end());
+    }
+    if (mPlace.mKind == PlaceKind::eHello)
+    {
+        KeepToItsFloor(view, mPlace.mId, ways);
     }
     if (mPlace.mKind == PlaceKind::eOffScreen)
     {
