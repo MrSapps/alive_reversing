@@ -1,0 +1,8 @@
+# AE: a quick load when nothing was quick saved does nothing (it used to end the game with a fatal error: "level none")
+timeout 300
+start mines 1 1
+wait_frames 30
+quickload
+wait_frames 30
+expect_objects eAbe 1
+quit
