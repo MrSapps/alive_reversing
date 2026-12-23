@@ -166,8 +166,8 @@ void Scrab::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    mScrabTargetId = BaseGameObject::RefreshId(mScrabTargetId);
-    mAbeOrMudTargetId = BaseGameObject::RefreshId(mAbeOrMudTargetId);
+    BaseGameObject::ResolveLink(mScrabTargetId, this, "mScrabTargetId");
+    BaseGameObject::ResolveLink(mAbeOrMudTargetId, this, "mAbeOrMudTargetId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

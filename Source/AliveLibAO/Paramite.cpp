@@ -302,8 +302,8 @@ void Paramite::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    mMeat = BaseGameObject::RefreshId(mMeat);
-    mParamiteWeb = BaseGameObject::RefreshId(mParamiteWeb);
+    BaseGameObject::ResolveLink(mMeat, this, "mMeat");
+    BaseGameObject::ResolveLink(mParamiteWeb, this, "mParamiteWeb");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

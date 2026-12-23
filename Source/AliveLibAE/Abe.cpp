@@ -807,17 +807,17 @@ void Abe::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    BaseAliveGameObject_PlatformId = BaseGameObject::RefreshId(BaseAliveGameObject_PlatformId);
-    mFadeId = BaseGameObject::RefreshId(mFadeId);
-    mCircularFadeId = BaseGameObject::RefreshId(mCircularFadeId);
-    mBirdPortalId = BaseGameObject::RefreshId(mBirdPortalId);
-    mOrbWhirlWindId = BaseGameObject::RefreshId(mOrbWhirlWindId);
-    mPossessedObjectId = BaseGameObject::RefreshId(mPossessedObjectId);
-    mThrowableId = BaseGameObject::RefreshId(mThrowableId);
-    mPullRingRopeId = BaseGameObject::RefreshId(mPullRingRopeId);
-    mSlappableOrPickupId = BaseGameObject::RefreshId(mSlappableOrPickupId);
-    mWorkWheelId = BaseGameObject::RefreshId(mWorkWheelId);
-    mInvisibleEffectId = BaseGameObject::RefreshId(mInvisibleEffectId);
+    BaseGameObject::ResolveLink(BaseAliveGameObject_PlatformId, this, "BaseAliveGameObject_PlatformId");
+    BaseGameObject::ResolveLink(mFadeId, this, "mFadeId");
+    BaseGameObject::ResolveLink(mCircularFadeId, this, "mCircularFadeId");
+    BaseGameObject::ResolveLink(mBirdPortalId, this, "mBirdPortalId");
+    BaseGameObject::ResolveLink(mOrbWhirlWindId, this, "mOrbWhirlWindId");
+    BaseGameObject::ResolveLink(mPossessedObjectId, this, "mPossessedObjectId");
+    BaseGameObject::ResolveLink(mThrowableId, this, "mThrowableId");
+    BaseGameObject::ResolveLink(mPullRingRopeId, this, "mPullRingRopeId");
+    BaseGameObject::ResolveLink(mSlappableOrPickupId, this, "mSlappableOrPickupId");
+    BaseGameObject::ResolveLink(mWorkWheelId, this, "mWorkWheelId");
+    BaseGameObject::ResolveLink(mInvisibleEffectId, this, "mInvisibleEffectId");
 
     // A save of ours has the effect too, which puts back how invisible he was (InvisibleEffect::VPostRestore)
     if (GetInvisible() && !sObjectIds.Find(mInvisibleEffectId, ReliveTypes::eInvisibleEffect))

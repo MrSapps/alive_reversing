@@ -116,8 +116,8 @@ bool Shrykull::CanElectrocute(BaseGameObject* pObj) const
 
 void Shrykull::VPostRestore()
 {
-    mZapTargetId = BaseGameObject::RefreshId(mZapTargetId);
-    mZapLineId = BaseGameObject::RefreshId(mZapLineId);
+    BaseGameObject::ResolveLink(mZapTargetId, this, "mZapTargetId");
+    BaseGameObject::ResolveLink(mZapLineId, this, "mZapLineId");
 
 }
 

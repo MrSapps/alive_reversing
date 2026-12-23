@@ -2734,9 +2734,9 @@ void Slog::VPostRestore()
             &restoreHitY,
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
-    mTargetId = BaseGameObject::RefreshId(mTargetId);
-    mListeningToSligId = BaseGameObject::RefreshId(mListeningToSligId);
-    mBoneId = BaseGameObject::RefreshId(mBoneId);
+    BaseGameObject::ResolveLink(mTargetId, this, "mTargetId");
+    BaseGameObject::ResolveLink(mListeningToSligId, this, "mListeningToSligId");
+    BaseGameObject::ResolveLink(mBoneId, this, "mBoneId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

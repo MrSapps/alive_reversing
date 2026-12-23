@@ -94,7 +94,7 @@ public:
     // Sets what the last frame's drawing left on every object that is drawn (see Engine::RunFrame)
     static void MarkDrawnObjects();
 
-    // Calls VPostRestoreFromTlv on every object
+    // Looks for the links ResolveLink could not resolve again (their objects are made by the camera), then calls VPostRestoreFromTlv on every object
     static void PostRestoreAllFromTlv();
 
     // Calls VPostRestore on every object
@@ -131,6 +131,10 @@ public:
 
 protected:
     static Guid RefreshId(const Guid& objectId);
+    // A link to another object, as a restore leaves it: the TLV id of the object it was (see RefreshId). Called in VPostRestore; a link whose
+    // object the camera makes only after the objects of a save (a bird portal, a lift, a pull ring, a motion detector ...) is looked for again
+    // by PostRestoreAllFromTlv, and one that is not found then is logged as an error. Never put the member of an object that goes away in it
+    static void ResolveLink(Guid& link, const BaseGameObject* owner, const char* member);
 
 public:
     void SetUpdateDelay(s32 updateDelay);

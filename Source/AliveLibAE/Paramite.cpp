@@ -5123,9 +5123,9 @@ void Paramite::VPostRestore()
             &restoreHitY,
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
-    mMeatGuid = BaseGameObject::RefreshId(mMeatGuid);
-    mTargetGuid = BaseGameObject::RefreshId(mTargetGuid);
-    mPullRingRopeGuid = BaseGameObject::RefreshId(mPullRingRopeGuid);
+    BaseGameObject::ResolveLink(mMeatGuid, this, "mMeatGuid");
+    BaseGameObject::ResolveLink(mTargetGuid, this, "mTargetGuid");
+    BaseGameObject::ResolveLink(mPullRingRopeGuid, this, "mPullRingRopeGuid");
 
     if (mWebGuid != Guid{})
     {

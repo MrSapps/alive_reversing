@@ -440,8 +440,8 @@ void Mudokon::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    mLiftPointId = BaseGameObject::RefreshId(mLiftPointId);
-    mBirdPortalId = BaseGameObject::RefreshId(mBirdPortalId);
+    BaseGameObject::ResolveLink(mLiftPointId, this, "mLiftPointId");
+    BaseGameObject::ResolveLink(mBirdPortalId, this, "mBirdPortalId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

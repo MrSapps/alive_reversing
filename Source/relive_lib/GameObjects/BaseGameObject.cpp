@@ -296,8 +296,46 @@ void BaseGameObject::VPostRestoreFromTlv()
 
 }
 
+// The links of a restore that were not there to be found when their owner was put back (see ResolveLink)
+struct PendingLink final
+{
+    Guid* mLink;
+    Guid mOwner;
+    const char* mMember;
+};
+static std::vector<PendingLink> sPendingLinks;
+
+void BaseGameObject::ResolveLink(Guid& link, const BaseGameObject* owner, const char* member)
+{
+    link = RefreshId(link);
+    if (link != Guid{} && !sObjectIds.Find_Impl(link))
+    {
+        sPendingLinks.push_back({&link, owner->mBaseGameObjectId, member});
+    }
+}
+
 void BaseGameObject::PostRestoreAllFromTlv()
 {
+    const std::vector<PendingLink> pending = std::move(sPendingLinks);
+    sPendingLinks.clear();
+    for (const PendingLink& p : pending)
+    {
+        BaseGameObject* pOwner = sObjectIds.Find_Impl(p.mOwner);
+        if (!pOwner || sObjectIds.Find_Impl(*p.mLink))
+        {
+            continue;
+        }
+        const Guid found = RefreshId(*p.mLink);
+        if (sObjectIds.Find_Impl(found))
+        {
+            *p.mLink = found;
+        }
+        else
+        {
+            LOG_ERROR("[restore] object of type %d: %s links to the TLV id %s: no object has it", static_cast<s32>(pOwner->Type()), p.mMember, p.mLink->ToString().c_str());
+        }
+    }
+
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);

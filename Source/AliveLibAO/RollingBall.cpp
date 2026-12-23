@@ -223,7 +223,7 @@ void RollingBall::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    mRollingBallShakerId = BaseGameObject::RefreshId(mRollingBallShakerId);
+    BaseGameObject::ResolveLink(mRollingBallShakerId, this, "mRollingBallShakerId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

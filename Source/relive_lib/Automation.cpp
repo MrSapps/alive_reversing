@@ -599,6 +599,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "dump_game_config <file.json>");
     }
 
+    if (name == "restore_at")
+    {
+        if (argCount < 1 || argCount > 2 || (argCount == 2 && command.mArgs[1] != "report") || !expectNumber(command.mArgs[0], 0))
+        {
+            error = "expected: restore_at <game frame> [report]";
+            return false;
+        }
+        return true;
+    }
+
     if (name == "hash_log")
     {
         if (argCount < 1 || argCount > 2 || (argCount == 2 && command.mArgs[1] != "full"))
@@ -725,7 +735,7 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "replay")
     {
-        return expectArgs(1, "replay <inputs file>");
+        return expectArgs(argCount == 3 ? 3 : 1, "replay <inputs file> [until <game frame>]");
     }
 
     if (name == "bot_report" || name == "bot_inputs")
@@ -812,7 +822,7 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
             return false;
         }
         u32 bits = 0;
-        return argCount == 1 || Automation::ParseButtons(command.mArgs[1], bits, error);
+        return argCount == 1 || command.mArgs[1] == "replay" || Automation::ParseButtons(command.mArgs[1], bits, error);
     }
 
     if (name == "expect_restore_checks")
@@ -938,18 +948,19 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         SoundDebug::SetScriptFrame(true, mFrames);
     }
 
-    if (!mHashLogPath.empty() && betweenFrames && !mRestoring)
+    if (!mHashLogPath.empty() && betweenFrames && !mRestoring && !TheBot().OracleTrying())
     {
         LogHash(map);
     }
 
-    if (!mFrameRecordPath.empty() && betweenFrames && !mRestoring)
+    if (!mFrameRecordPath.empty() && betweenFrames && !mRestoring && !TheBot().OracleTrying())
     {
         RecordFrames();
     }
 
-    // The bot acts on what the last frame left, before the commands look at it
-    if (mBot)
+    // The bot acts on what the last frame left, before the commands look at it (not on the go-round a restore_at makes: that is no frame, and a turn
+    // there would use the next input a frame early)
+    if (mBot && !mRestoring)
     {
         mBot->Turn(map, betweenFrames);
     }
@@ -1900,6 +1911,67 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return SaveText(args[0], AoWorldText(map));
     }
 
+    // restore_at <game frame>: once the real timeline (not a try of the bot's oracle) is at that frame, the world is saved, loaded back and
+    // compared with what was saved; what differs is logged ("[restore_at]"). The script goes on, the run with it: a difference that matters shows later
+    if (name == "restore_at")
+    {
+        if (mStep == 0)
+        {
+            if (!betweenFrames || sGnFrame < static_cast<u32>(std::stoul(command.mArgs[0])) || TheBot().OracleTrying() || map.mPendingSaveRestore
+                || gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0)
+            {
+                return false;
+            }
+            BaseGameObject::DestroyDeadObjects();
+            mRestoreAtSaved = StateHash::Compute(map, true);
+            mRestoreAtWhere = std::to_string(sGnFrame);
+            map.mRestoreKeepsInput = true;
+            if (GetGameType() == GameType::eAe)
+            {
+                QuikSave::DoQuicksave(map);
+                QuikSave::StashActive();
+                QuikSave::UnstashActive();
+                QuikSave::LoadActive(map);
+            }
+            else
+            {
+                AO::QuikSave::DoQuicksave(map);
+                AO::QuikSave::StashActive();
+                AO::QuikSave::UnstashActive();
+                AO::QuikSave::LoadActive(map);
+            }
+            mRestoring = true;
+            mStep = 1;
+            return false;
+        }
+        if (betweenFrames && !map.mPendingSaveRestore && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && gNumCamSwappers == 0)
+        {
+            mRestoring = false;
+            const StateHash restored = StateHash::Compute(map, true);
+            const std::string difference = mRestoreAtSaved.Differences(restored, {});
+            if (difference.empty())
+            {
+                LOG_INFO("[restore_at] frame %s: restored world is the saved one", mRestoreAtWhere.c_str());
+            }
+            else if (restored.mTotalNoAnimOrder == mRestoreAtSaved.mTotalNoAnimOrder)
+            {
+                // AnimateAll walks the list of animations, but each one changes only itself: the order they are in changes nothing
+                LOG_INFO("[restore_at] frame %s: restored world is the saved one, but for the order of the animations", mRestoreAtWhere.c_str());
+            }
+            else if (command.mArgs.size() > 1)
+            {
+                LOG_ERROR("[restore_at] frame %s: restored world differs: %s", mRestoreAtWhere.c_str(), difference.c_str());
+            }
+            else
+            {
+                Fail(command, "frame " + mRestoreAtWhere + ": the restored world isn't the saved one: " + difference);
+            }
+            mStep = 0;
+            return true;
+        }
+        return false;
+    }
+
     if (name == "restore_check")
     {
         return RestoreCheck(command, map, betweenFrames);
@@ -2020,6 +2092,11 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         while (mReplayAt < mReplay.size() && (mReplay[mReplayAt] & kModalInput) != 0)
         {
             mReplayAt++;
+        }
+        if (command.mArgs.size() >= 3 && command.mArgs[1] == "until" && sGnFrame >= static_cast<u32>(std::stoul(command.mArgs[2])))
+        {
+            // Stops before the inputs of that frame are fed: restore_check <frames> replay goes on from here
+            return true;
         }
         if (mReplayAt >= mReplay.size())
         {
@@ -2337,6 +2414,16 @@ void Automation::DumpRestoreCheckRaw(const char* suffix)
     }
 }
 
+// The next game frame's buttons of the replay file (the modal iterations' are not for game frames)
+u32 Automation::NextCheckReplayInput()
+{
+    while (mCheckReplayAt < mReplay.size() && (mReplay[mCheckReplayAt] & 0x80000000u) != 0)
+    {
+        mCheckReplayAt++;
+    }
+    return mCheckReplayAt < mReplay.size() ? mReplay[mCheckReplayAt++] : 0;
+}
+
 bool Automation::RestoreCheck(const Command& command, BaseMap& map, bool betweenFrames)
 {
     const bool frameTick = betweenFrames || map.GetActiveModal() != nullptr;
@@ -2408,7 +2495,9 @@ bool Automation::RestoreCheck(const Command& command, BaseMap& map, bool between
             {
                 ParseButtons(args[1], mCheckButtons, error);
             }
-            Input().mAutomationInput = mCheckButtons;
+            mCheckReplay = args.size() > 1 && args[1] == "replay";
+            mCheckReplayAt = mReplayAt;
+            Input().mAutomationInput = mCheckReplay ? NextCheckReplayInput() : mCheckButtons;
             mWaitUntilFrame = mFrames + static_cast<u32>(std::stoi(args[0]));
             mStep = 1;
             return false;
@@ -2433,6 +2522,10 @@ bool Automation::RestoreCheck(const Command& command, BaseMap& map, bool between
             {
                 Input().mAutomationInput = 0;
                 mStep = 2;
+            }
+            else if (mCheckReplay && betweenFrames)
+            {
+                Input().mAutomationInput = NextCheckReplayInput();
             }
             return false;
 
@@ -2484,7 +2577,8 @@ bool Automation::RestoreCheck(const Command& command, BaseMap& map, bool between
                 LogRestoreCheckOrder("B", restored);
                 mCheckAtRestore = mCheckSaved.Differences(restored, {});
                 DumpRestoreCheckRaw("B");
-                Input().mAutomationInput = mCheckButtons;
+                mCheckReplayAt = mReplayAt;
+                Input().mAutomationInput = mCheckReplay ? NextCheckReplayInput() : mCheckButtons;
                 mWaitUntilFrame = mFrames + static_cast<u32>(std::stoi(args[0]));
                 mStep = 4;
             }
@@ -2495,6 +2589,10 @@ bool Automation::RestoreCheck(const Command& command, BaseMap& map, bool between
             {
                 Input().mAutomationInput = 0;
                 mStep = 5;
+            }
+            else if (mCheckReplay && betweenFrames)
+            {
+                Input().mAutomationInput = NextCheckReplayInput();
             }
             return false;
 
@@ -2748,8 +2846,10 @@ void Automation::LogHash(BaseMap& map)
     }
     mHashLoggedFrame = sGnFrame;
     mHashLoggedTotal = hash.mTotal;
+    // (the second hash leaves the order of the animations out: AnimateAll walks the list, but each animation changes only itself, so the order
+    // changes nothing in play, and it differs between runs of the same game; the first one is the whole)
     char line[64] = {};
-    snprintf(line, sizeof(line), "%u %016llx\n", sGnFrame, static_cast<unsigned long long>(hash.mTotal));
+    snprintf(line, sizeof(line), "%u %016llx %016llx\n", sGnFrame, static_cast<unsigned long long>(hash.mTotal), static_cast<unsigned long long>(hash.mTotalNoAnimOrder));
     mHashLog += line;
     for (const StateHash::Part& part : hash.mParts)
     {

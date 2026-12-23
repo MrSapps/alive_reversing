@@ -676,14 +676,14 @@ void Abe::VPostRestore()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
 
-    BaseAliveGameObject_PlatformId = BaseGameObject::RefreshId(BaseAliveGameObject_PlatformId);
-    mFadeId = BaseGameObject::RefreshId(mFadeId);
-    field_15C_pThrowable = BaseGameObject::RefreshId(field_15C_pThrowable);
-    mPullRingRope = BaseGameObject::RefreshId(mPullRingRope);
-    mCircularFadeId = BaseGameObject::RefreshId(mCircularFadeId);
-    mOrbWhirlWindId = BaseGameObject::RefreshId(mOrbWhirlWindId);
-    field_18C_pObjToPossess = BaseGameObject::RefreshId(field_18C_pObjToPossess);
-    mThrowable = BaseGameObject::RefreshId(mThrowable);
+    BaseGameObject::ResolveLink(BaseAliveGameObject_PlatformId, this, "BaseAliveGameObject_PlatformId");
+    BaseGameObject::ResolveLink(mFadeId, this, "mFadeId");
+    BaseGameObject::ResolveLink(field_15C_pThrowable, this, "field_15C_pThrowable");
+    BaseGameObject::ResolveLink(mPullRingRope, this, "mPullRingRope");
+    BaseGameObject::ResolveLink(mCircularFadeId, this, "mCircularFadeId");
+    BaseGameObject::ResolveLink(mOrbWhirlWindId, this, "mOrbWhirlWindId");
+    BaseGameObject::ResolveLink(field_18C_pObjToPossess, this, "field_18C_pObjToPossess");
+    BaseGameObject::ResolveLink(mThrowable, this, "mThrowable");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game). The line of a platform

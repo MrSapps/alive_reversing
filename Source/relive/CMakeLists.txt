@@ -361,6 +361,15 @@ add_test(NAME automation_ao_oracle_ask
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_oracle_ask.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: a restore in the middle of a bird portal rescue (a Mudokon running into the open portal) is the world that was saved: restore_at, every 5th frame
+add_test(NAME automation_ao_restore_portal_rescue
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_restore_portal_rescue.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/ao_rupture_farms_18_rescue.json
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/ao_restore_portal_rescue
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
 # AO: a death after a checkpoint taken riding Elum gives Abe the controls back
 add_test(NAME automation_ao_death_after_riding_checkpoint
     COMMAND ${CMAKE_COMMAND}

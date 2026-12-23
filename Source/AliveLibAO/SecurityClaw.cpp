@@ -208,7 +208,7 @@ void SecurityClaw::VPostRestore()
 {
     for (u32 i = 0; i < mMotionDetectorArrayCount; i++)
     {
-        mMotionDetectorArray[i] = BaseGameObject::RefreshId(mMotionDetectorArray[i]);
+        BaseGameObject::ResolveLink(mMotionDetectorArray[i], this, "mMotionDetectorArray[i]");
     }
 
 }

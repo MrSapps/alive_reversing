@@ -267,6 +267,7 @@ private:
     bool RunCommand(const Command& command, BaseMap& map, bool betweenFrames);
     bool Start(const Command& command, BaseMap& map, bool betweenFrames);
     void DumpRestoreCheckRaw(const char* suffix);
+    u32 NextCheckReplayInput();
     bool RestoreCheck(const Command& command, BaseMap& map, bool betweenFrames);
     bool Screenshot(const std::string& path);
     bool WaitUntil(const Command& command, BaseMap& map, bool betweenFrames) const;
@@ -333,6 +334,9 @@ private:
     std::string mCheckAtRestore;
     std::string mCheckWhere;
     u32 mCheckButtons = 0;
+    // restore_check <frames> replay: the inputs of the replay file are fed, from the position the replay stopped at
+    bool mCheckReplay = false;
+    std::size_t mCheckReplayAt = 0;
     // The controlled character died while it waited: the game puts the last quicksave back, so what is left isn't a
     // continuation of the world that was saved
     s32 mCheckDiedMotion = -1;
@@ -349,6 +353,9 @@ private:
     std::map<std::string, StateHash> mHashMarks;
     // quickload is waiting for the restore to finish; nothing is logged until it has
     bool mRestoring = false;
+    // restore_at <game frame>: the world saved and loaded back in the real timeline (not in a try of the bot), and compared
+    StateHash mRestoreAtSaved;
+    std::string mRestoreAtWhere;
 
     IBotDriver& TheBot();
     std::unique_ptr<IBotDriver> mBot;

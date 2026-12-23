@@ -781,6 +781,7 @@ void BirdPortal::RestoreFromSaveState(const BirdPortalSaveState& state)
     BaseGameObject* pObj = sObjectIds.Find_Impl(state.mObjectId);
     if (!pObj)
     {
+        LOG_ERROR("A saved bird portal (state %d) is not there to put back: the camera didn't make it", state.mBase.mState);
         return;
     }
     static_cast<BirdPortal*>(pObj)->SetBaseState(state.mBase);

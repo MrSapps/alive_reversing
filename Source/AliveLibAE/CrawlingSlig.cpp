@@ -352,9 +352,9 @@ void CrawlingSlig::VPostRestore()
             &restoreHitY,
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
-    field_1D4_obj_id = RefreshId(field_1D4_obj_id);
-    mTransformedSligId = RefreshId(mTransformedSligId);
-    mSligButtonId = RefreshId(mSligButtonId);
+    BaseGameObject::ResolveLink(field_1D4_obj_id, this, "field_1D4_obj_id");
+    BaseGameObject::ResolveLink(mTransformedSligId, this, "mTransformedSligId");
+    BaseGameObject::ResolveLink(mSligButtonId, this, "mSligButtonId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

@@ -4593,7 +4593,7 @@ void Slig::VPostRestore()
             }
         }
     }
-    field_208_glukkon_obj_id = BaseGameObject::RefreshId(field_208_glukkon_obj_id);
+    BaseGameObject::ResolveLink(field_208_glukkon_obj_id, this, "field_208_glukkon_obj_id");
     if (BrainIs(&Slig::Brain_4_ListeningToGlukkon))
     {
         sSligsUnderControlCount_BAF7E8++;

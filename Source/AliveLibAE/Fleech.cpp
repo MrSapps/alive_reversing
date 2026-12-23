@@ -1146,9 +1146,9 @@ void Fleech::VPostRestore()
             &restoreHitY,
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
-    mFoodObjId = BaseGameObject::RefreshId(mFoodObjId);
-    mScrabOrParamite = BaseGameObject::RefreshId(mScrabOrParamite);
-    BaseAliveGameObject_PlatformId = BaseGameObject::RefreshId(BaseAliveGameObject_PlatformId);
+    BaseGameObject::ResolveLink(mFoodObjId, this, "mFoodObjId");
+    BaseGameObject::ResolveLink(mScrabOrParamite, this, "mScrabOrParamite");
+    BaseGameObject::ResolveLink(BaseAliveGameObject_PlatformId, this, "BaseAliveGameObject_PlatformId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

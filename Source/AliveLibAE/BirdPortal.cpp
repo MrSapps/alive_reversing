@@ -757,7 +757,7 @@ void BirdPortal::VPostRestore()
     // The doves were saved with the ids they had, and have new ones now
     for (Guid& doveId : mDoveIds)
     {
-        doveId = RefreshId(doveId);
+        BaseGameObject::ResolveLink(doveId, this, "doveId");
     }
 }
 

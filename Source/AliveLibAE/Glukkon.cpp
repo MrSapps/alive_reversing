@@ -2044,7 +2044,7 @@ void Glukkon::VPostRestore()
             CheckPlatformCollision(xy, wh, PlatformBase::Platforms());
         }
     }
-    mFadeId = BaseGameObject::RefreshId(mFadeId);
+    BaseGameObject::ResolveLink(mFadeId, this, "mFadeId");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)
