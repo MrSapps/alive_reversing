@@ -194,3 +194,25 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).empty());
     EXPECT_TRUE(view.Conflict().empty());
 }
+
+// Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up
+TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::World world;
+    const BotCore::Cell cell = map.NodeAt(440, 100, false);
+    ASSERT_GE(cell, 0);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true; // (the game keeps the ledge's line)
+    abe.mX = 440;
+    abe.mY = 100;
+    abe.mMove = Bot::Move::eHang;
+    const BotCore::Fact stands = BotCore::At(BotCore::Who::Abe(), cell);
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, stands));
+    EXPECT_FALSE(BotCore::View(world, abe, map).IsTrue(stands));
+    abe.mMove = Bot::Move::eIdle;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, stands));
+    EXPECT_TRUE(BotCore::View(world, abe, map).IsTrue(stands));
+}
