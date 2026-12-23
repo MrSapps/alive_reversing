@@ -24,6 +24,7 @@ public:
     }
     Facts Needs() const override;
     Facts Changes() const override;
+    Cell EndCell(const View&, std::size_t) const override { return -1; } // (where the Mudokon follows to is the game's)
     Facts Leaves(const View& view) const override;
     Lines Do(const View& view) const override;
     std::size_t GaitsPerWay() const override;

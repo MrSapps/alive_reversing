@@ -22,6 +22,7 @@ public:
         needs.push_back(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)}));
         return needs;
     }
+    Cell EndCell(const View&, std::size_t) const override { return -1; } // (the level is left)
     Facts Changes() const override
     {
         return {Left(mExit)};
