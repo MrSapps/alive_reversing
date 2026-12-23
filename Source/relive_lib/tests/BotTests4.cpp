@@ -9072,6 +9072,42 @@ TEST(BotPlan, APairOfSligsTwoScreensOffStillHasAGuessedPlan)
     EXPECT_TRUE(Domain::StrandsSaves(start, west, mine, {dead}, &guessedActions));
 }
 
+// The Rupture Farms return's path 15 (mt11b, seed 3): the trip west for #1003 can't be turned back, as the way back east along 213 waits on
+// the chase spawner's Slig of 4009 dead (its switch 504009, which no action he can take gives), and #18022 and #18023 in the east were left:
+// "can't be had from here". A trip that cuts a rescue off for a chase spawner's Slig he could still deal with from where he stands comes after
+// those that cut nothing off; any other way that is one way only is as before the planner's to weigh.
+TEST(BotAoSaves, ATripWestThatTheSpawnersSligShutsBehindHimStrandsTheRescuesInTheEast)
+{
+    Goap::State start;
+    start.Set(Key::kRegion, 1);
+    const auto actions = [](const Goap::Fact& backNeeds)
+    {
+        std::vector<Goap::Action> as;
+        const auto add = [&as](const char* name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects)
+        {
+            as.push_back(Goap::Action{});
+            as.back().mName = name;
+            as.back().mPre = std::move(pre);
+            as.back().mEffects = std::move(effects);
+            as.back().mCost = 10;
+        };
+        // (the way west shuts the door of 2462 behind him, as #1003's did, and the way back needs the door open and the other thing)
+        add("Cross walk 4336,213->3687,216", {{Key::kRegion, 1}}, {{Key::kRegion, 2}, {Key::Switch(9001), 1}});
+        add("Cross walk 3687,216->4336,213", {{Key::kRegion, 2}, {Key::Switch(9001), 0}, backNeeds}, {{Key::kRegion, 1}});
+        add("Rescue Mudokon#18022", {{Key::kRegion, 1}}, {{Key::Mud(18022), 1}});
+        return as;
+    };
+    const std::vector<std::vector<Goap::Fact>> others{{{Key::Mud(18022), 1}}};
+    // the way back waits on the Slig of the spawner 4009: the one in the east is cut off
+    const std::vector<Goap::Action> spawner = actions({Key::Switch(World::ChaseSpawnSwitch(4009)), 1});
+    const Goap::Plan west = Goap::Planner::Find(start, {{Key::kRegion, 2}}, spawner);
+    ASSERT_TRUE(west.mFound);
+    EXPECT_TRUE(Domain::StrandsSaves(start, west, spawner, others));
+    // the way back waits on something else nothing gives: the planner's to weigh, as before
+    const std::vector<Goap::Action> other = actions({Key::Mud(7), 2});
+    EXPECT_FALSE(Domain::StrandsSaves(start, Goap::Planner::Find(start, {{Key::kRegion, 2}}, other), other, others));
+}
+
 // SY1: a place to chant at a Slig from is not one on the level of another Slig awake on that screen: that one shoots him as he
 // chants (the Stock Yards' path 1, 5722,1276 under the Slig of 1174, in the sight of the one of 1276 across the pit)
 TEST(BotAoSligs, AChantSpotOnTheLevelOfAnotherAwakeSligOfThatScreenIsSeen)

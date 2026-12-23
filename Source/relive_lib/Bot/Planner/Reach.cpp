@@ -191,6 +191,23 @@ std::vector<Goap::Fact> Domain::GuessedWay(const Goap::State& start, const Goap:
     return {{Key::kRegion, at.Get(Key::kRegion)}};
 }
 
+// The state with the switches of the chase spawners' Sligs (ChaseSpawnSwitch, ChaseZoneSwitch) that the actions ask for on: their Sligs dead or gone.
+static Goap::State WithChaseSpawnersGone(const Goap::State& state, const std::vector<Goap::Action>& by)
+{
+    Goap::State gone = state;
+    for (const Goap::Action& a : by)
+    {
+        for (const Goap::Fact& f : a.mPre)
+        {
+            if (f.mKey >= Key::Switch(World::ChaseSpawnSwitch(0)) && f.mKey < Key::Switch(World::DoorSwitch(0)) && f.mValue == 1)
+            {
+                gone.Set(f.mKey, 1);
+            }
+        }
+    }
+    return gone;
+}
+
 bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<std::vector<Goap::Fact>>& others,
                           const std::vector<Goap::Action>* reach)
 {
@@ -209,15 +226,18 @@ bool Domain::StrandsSaves(const Goap::State& start, const Goap::Plan& plan, cons
             unswitched.Set(f.mKey, start.Get(f.mKey));
         }
     }
+    const Goap::State spawnersGone = WithChaseSpawnersGone(unswitched, by);
     for (const std::vector<Goap::Fact>& other : others)
     {
         // (by the estimate first, then a plan for it found from start: one the estimate reaches but no plan does strands nothing.
         // The Rupture Farms return's path 16: #10000 had an estimate and no plan.)
         // (and only by a switch it sets: with them as they were there is a way again. A way that is one way only, or a Slig it kills,
         // is the planner's to weigh: the Rupture Farms return's path 16, #1003's plan that the estimate said left #4005 none,
-        // and #4005 was rescued after it all the same.)
+        // and #4005 was rescued after it all the same. But a way back that waits on a chase spawner's Slig is his to deal with from
+        // where he stands: the return's path 15, #1003's way west and the floor back east along 213 shut by the spawner of 4009,
+        // which left #18022 and #18023 in the east that were his, all but two games of the seeds.)
         if (!other.empty() && !then.HasAll(other) && !start.HasAll(other) && Goap::Planner::Short(start, other, by) >= 0 && Goap::Planner::Short(then, other, by) < 0 &&
-            Goap::Planner::Short(unswitched, other, by) >= 0 && Goap::Planner::Find(start, other, by).mFound)
+            (Goap::Planner::Short(unswitched, other, by) >= 0 || Goap::Planner::Short(spawnersGone, other, by) >= 0) && Goap::Planner::Find(start, other, by).mFound)
         {
             return true;
         }
