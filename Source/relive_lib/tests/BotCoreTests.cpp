@@ -1416,6 +1416,8 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     EXPECT_TRUE(barred);
     EXPECT_EQ(port.mLineLens[1], 3u); // the second ask is the far cell's line, not the near one's again
     (void)farPasses;
+}
+
 // A parked goal is tried again when the world's facts are other than at the parking (no timer): here a switch changes between two plays of the step
 TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
 {
