@@ -78,6 +78,7 @@ public:
     void AddWorth(const Fact& fact);
 private:
     void LookAtHeld(const View& view);
+    bool PauseForWorth(const View& view) const;
     bool TakeWorth(const View& view);
     Facts mWorth;
     std::vector<Failed> mWorthFailed;

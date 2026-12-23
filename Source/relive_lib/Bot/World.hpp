@@ -305,6 +305,8 @@ struct Entity final
     // AO, read from the game's own tests (MudokonListens::WaitsForAWord, ComesWithHim): it waits for a word now, and it is with him
     bool mWaitsForAWord = false;
     bool mComesWithHim = false;
+    // AO: down in its duck (Mudokon Motion_55_Duck, for 60 frames from a Slig's "look out"): a shot goes over it
+    bool mDucks = false;
     // AO: Mudokon::mAlerted. Set by the hello it answered, and by its portal opening while it works; cleared when it is
     // back at its work, hurt or gone. While any Mudokon has it, no other answers a hello (sAlertedMudCount).
     bool mAlerted = false;

@@ -48,7 +48,9 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
     std::vector<std::pair<s32, Cell>> ways;
-    const std::vector<Cell> placeCells = mWho.mKind == Who::Kind::eAbe ? view.InHisZone(view.CellsOf(mPlace)) : view.CellsOf(mPlace);
+    // (the few cells to time something from are all looked at: which of them is good has nothing to do with what was lost where)
+    const bool byZone = mWho.mKind == Who::Kind::eAbe && mPlace.mKind != PlaceKind::eNearer;
+    const std::vector<Cell> placeCells = byZone ? view.InHisZone(view.CellsOf(mPlace)) : view.CellsOf(mPlace);
     for (const Cell cell : placeCells)
     {
         const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);

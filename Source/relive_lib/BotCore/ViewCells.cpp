@@ -72,6 +72,19 @@ void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
     }
 }
 
+void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
+{
+    mNearer = cells;
+    mPlaces.erase(std::remove_if(mPlaces.begin(), mPlaces.end(), [](const Place& p) { return p.mKind == PlaceKind::eNearer; }), mPlaces.end());
+    const Cell here = CellOf(Who::Abe());
+    for (std::size_t i = 0; i < mNearer.size(); i++)
+    {
+        const Place place{PlaceKind::eNearer, static_cast<u32>(i)};
+        mPlaces.push_back(place);
+        mState.Set(In(Who::Abe(), place).mKey, std::find(mNearer[i].begin(), mNearer[i].end(), here) != mNearer[i].end() ? 1 : 0);
+    }
+}
+
 std::vector<Cell> View::BarredIn(Place place) const
 {
     std::vector<Cell> cells;
@@ -133,6 +146,9 @@ std::vector<Cell> View::CellsOfAll(Place place) const
                 }
             }
             break;
+        case PlaceKind::eNearer:
+            return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
+        case PlaceKind::eCount:
         case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:
