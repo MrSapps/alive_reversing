@@ -294,9 +294,4 @@ std::vector<s32> View::WayEdges(Cell from, Cell to) const
     return edges;
 }
 
-bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
-{
-    return mMap.Condition(edge, &switchId, &value);
-}
-
 } // namespace BotCore
