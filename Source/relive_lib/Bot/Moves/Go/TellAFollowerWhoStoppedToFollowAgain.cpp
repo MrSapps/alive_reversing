@@ -55,18 +55,6 @@ std::optional<TaskStep> GoToTask::TellAFollowerWhoStoppedToFollowAgain(Going& go
             mAllYaAt = -1;
             return TaskStep::Do(Prim::Press(bot.SpeakFollow(), 6));
         }
-        const bool allYa = bot.IsAe() && bot.SavesMudokons() && world.mBarracks && mFollowers.size() >= 2 && mRegains < 3 && abe.Settled();
-        if (const u32 id = allYa ? StoppedFollowerBy(world, mFollowers, abe.mX, abe.mY, abe.mHalfScale) : 0)
-        {
-            if (abe.mMove != Move::eIdle)
-            {
-                return TaskStep::Do(abe.mMove == Move::eCrouch ? Prim::Press(Btn::eUp) : Prim::Wait(1));
-            }
-            mRegains++;
-            mAllYaAt = static_cast<s32>(abe.mFrame);
-            bot.Log("Mudokon#" + std::to_string(id) + " stopped following him: all o' ya and follow me from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
-            return TaskStep::Do(Prim::Press(bot.SpeakAll(), 6));
-        }
         for (const u32 id : abe.Settled() && mRegains < 3 && mFallerLead == 0 && mDrillSplit == 0 && mBgSplit == 0 ? mFollowers : std::vector<u32>{})
         {
             const Entity* mud = world.Find(id);

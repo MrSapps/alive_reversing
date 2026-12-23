@@ -30,7 +30,7 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
         const s32 hi = std::max(line.mX1, line.mX2) + kLineEndSlack;
         for (s32 x = SnapUp(lo, half); x <= hi; x = SnapUp(x + 1, half))
         {
-            if (!mInput.mIsAe && (Mod(x, kAoCamW) < (half ? kAoFirstCellXHalf : kAoFirstCellX) || Mod(x, kAoCamW) > (half ? kAoLastCellXHalf : kAoLastCellX)))
+            if ((Mod(x, kAoCamW) < (half ? kAoFirstCellXHalf : kAoFirstCellX) || Mod(x, kAoCamW) > (half ? kAoLastCellXHalf : kAoLastCellX)))
             {
                 continue;
             }
@@ -58,14 +58,6 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
                 const s32 tall = half ? 30 : 60;
                 // (one that comes down kills only who is within 3 of it)
                 const s32 reach = f.mX2 - f.mX1 > f.mY2 - f.mY1 ? kSweepReach : 11;
-                // (AE, saving them, the Brewery: one that goes along over his head with its bottom over the top of his box
-                // stood, 53 up, doesn't touch him there at all. Measured, Zulag 7's Drill#11004 of 938..1050,639..663
-                // over the floor of 720: stood at 1037,720, his box from 667, 320 frames unhurt, p6/m/stand2. Taken as
-                // low, the lift's stop of 987,720 under it had no ride up, and #11000 was "can't be had from here".)
-                if (f.mKind == FeatureKind::eSweep && mInput.mIsAe && mInput.mSaves && mInput.mZulag7 && f.mX2 - f.mX1 > f.mY2 - f.mY1 && f.mY2 < n.mY - (half ? 26 : 53))
-                {
-                    continue;
-                }
                 if (f.mKind == FeatureKind::eSweep && f.mHalf == half && x >= f.mX1 - reach && x <= f.mX2 + reach && n.mY - tall <= f.mY2 && n.mY >= f.mY1)
                 {
                     // (measured: its box ends 6 above its rectangle's bottom, and Abe crouched is 34 high)
@@ -108,7 +100,7 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
             // (-14..13 facing left): a cell is only cover that has him in it either way. The Barracks' Block 1, path 10:
             // at 2187,460 in the cover of 2174..2259 he stood facing left with his box from 2173 and was shot down to a
             // third of his health over and over, waiting there to heal.)
-            const s32 side = mInput.mIsAe && mInput.mSaves ? 14 : 13;
+            const s32 side = 13;
             n.mZCover = !half && ZCovered(x, n.mY, -side, side, 52);
             n.mZLow = !half && ZCovered(x, n.mY, -side, side, 34);
             const s32 madeBy = i >= realLines ? stopOfLine[i - realLines] : -1;

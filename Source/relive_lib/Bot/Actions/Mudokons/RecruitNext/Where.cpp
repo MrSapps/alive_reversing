@@ -21,7 +21,6 @@ namespace Bot {
 // forty times.
 std::optional<TaskStep> RecruitTask::WaitWhenTheMudokonIsOnNoFloor(Talking& talking)
 {
-    Bot& bot = talking.mBot;
     const s32& mudNode = talking.mMudNode;
 
     if (mudNode < 0)
@@ -30,7 +29,7 @@ std::optional<TaskStep> RecruitTask::WaitWhenTheMudokonIsOnNoFloor(Talking& talk
         // The Rupture Farms return's first Mudokon.)
         // (AE, saving them all: and one farted off its floor, on its way down: the Mudomo vault's path 15, the angry worker
         // off the ledge of 1437,460, given up in the air)
-        if ((!bot.IsAe() || bot.SavesMudokons()) && ++mOffFloor < 40)
+        if (++mOffFloor < 40)
         {
             return TaskStep::Do(Prim::Wait(5));
         }
@@ -57,7 +56,7 @@ std::optional<TaskStep> RecruitTask::LookForTheFloorLevelWithItAcrossATrapDoor(T
     s32& altLine = talking.mAltLine;
     // (AO, saving them, the same: RuptureFarms' path 15, #5004 at 7658,320 on the trap door of 7645..7669, its own line one
     // cell long: "no route ... [goal cells 0, 0 got to]" from its own cell, a5)
-    if (bot.SavesMudokons() && (!bot.IsAe() || bot.GetWorld().mBarracks) && abeNode >= 0)
+    if (bot.SavesMudokons() && abeNode >= 0)
     {
         const NavNode& mn = nav.Nodes()[mudNode];
         std::vector<char> reach(nav.Nodes().size(), 0);
@@ -156,15 +155,7 @@ std::optional<TaskStep> RecruitTask::TalkFromFurtherOffWhereNoCellNearIsToBeGotT
             // (AE, saving them all, the Brewery: and from its own cell where no other on its floor can be got to: it hears
             // him from there all the same. Zulag 9's path 17, #2011 at 687,720 in the cell between the open trap door of
             // 625..675 and the shaft's wall at 700, where he lands: "can't get to the Mudokon" each go, s22/brew/z9b72.)
-            if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && !nav.FindPath(abeNode, [&nav, line, mudX, halfCell](s32 n)
-                                                                                                {
-                                                                                                    const NavNode& node = nav.Nodes()[n];
-                                                                                                    const s32 off = std::abs(node.mX - mudX);
-                                                                                                    return node.mLine == line && off >= 2 * halfCell && off <= 5 * halfCell;
-                                                                                                }, bot.EdgeCostFn(), way))
-            {
-                minHalf = 0;
-            }
+            
         }
     }
     return std::nullopt;
@@ -173,12 +164,11 @@ std::optional<TaskStep> RecruitTask::TalkFromFurtherOffWhereNoCellNearIsToBeGotT
 // AO: the distance AoHelloBlocker found the Mudokon the nearest one from.
 std::optional<TaskStep> RecruitTask::TalkFromTheCellTheHelloBlockerWasClearedFrom(Talking& talking)
 {
-    Bot& bot = talking.mBot;
     const bool& close = talking.mClose;
     s32& minHalf = talking.mMinHalf;
     s32& maxHalf = talking.mMaxHalf;
 
-    if (!bot.IsAe() && mAoHalf != 0 && !close)
+    if (mAoHalf != 0 && !close)
     {
         minHalf = mAoHalf;
         maxHalf = mAoHalf;
@@ -244,37 +234,14 @@ std::optional<TaskStep> RecruitTask::WorkOutWhichCellsHeCanGetToAndHowFarOffADri
 std::optional<TaskStep> RecruitTask::WorkOutWhetherAThingThatFallsIsByTheMudokon(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
-    const s32& cell = talking.mCell;
-    const s32& dx = talking.mDx;
-    const bool& close = talking.mClose;
-    s32& maxHalf = talking.mMaxHalf;
-    const bool& otherScreen = talking.mOtherScreen;
 
     // (AE, saving them: one with a thing that falls over and over by it, as Bonewerkz' path 3, Annex 7: #12015 at 1649,149
     // between the crates of 1618..1642 and 1671..1695, every 35 frames. Told from a cell clear of them, further off if need
     // be, with the follow me timed for it to come under them just after one lands, below. "Say Hello to the Mudokon, then
     // say Follow me as a crate starts to fall. The Mudokon will pass by after it hits and before the next one comes down.")
     talking.mFallerBy = false;
-    bool& fallerBy = talking.mFallerBy;
     talking.mPastFaller = false;
-    bool& pastFaller = talking.mPastFaller;
-    if (bot.IsAe() && bot.SavesMudokons() && !mRemote && !close && mud->mLive && !mud->mFollowing)
-    {
-        const s32 half = cell / 2;
-        fallerBy = GoToTask::FallerBetween(bot.GetWorld(), mud->mLiveX - maxHalf * half - 9, mud->mLiveX + maxHalf * half + 9, mud->mLiveY, mud->mHalf) != nullptr;
-        maxHalf = fallerBy ? std::max(maxHalf, 9) : maxHalf;
-        // (and from where he is, past it from it, as far as on its screen: not back under it to it. Bonewerkz' path 3, #11007
-        // and #11008 told to wait at 2024..2037,159 and he past the crates of 1982..1991 at 1972: he went back to 2011 under them.)
-        // (level with it, whatever the graph makes of the floor between: a slam door's cell parts it, as at 1945..1972,159)
-        if (std::abs(abe.mY - mud->mLiveY) <= 10 && !otherScreen && GoToTask::FallerBetween(bot.GetWorld(), abe.mX, mud->mLiveX, mud->mLiveY, mud->mHalf) && !GoToTask::UnderFaller(bot.GetWorld(), abe.mX, abe.mY, abe.mHalfScale))
-        {
-            fallerBy = true;
-            pastFaller = true;
-            maxHalf = std::max(maxHalf, std::min(30, dx * 2 / cell + 1));
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -297,21 +264,10 @@ std::optional<TaskStep> RecruitTask::WorkOutWhetherAThingThatFallsOrADrillIsOver
 std::optional<TaskStep> RecruitTask::WorkOutWhetherTheDovesOfABirdPortalAreNear(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
-    const bool& close = talking.mClose;
 
     // (AE, saving them: nor from within reach of a bird portal's doves waiting for the chant, GoNearMud)
     talking.mByDoves = false;
-    bool& byDoves = talking.mByDoves;
-    if (bot.IsAe() && bot.SavesMudokons() && !mRemote && !close && mud->mLive && !mud->mFollowing && mCloseIns < 6)
-    {
-        const s32 scale = abe.mHalfScale ? 2 : 1;
-        for (const RockAt& doves : bot.GetWorld().mPortalsIdle)
-        {
-            byDoves = byDoves || (doves.mHalf == abe.mHalfScale && std::abs(abe.mX - doves.mX) * scale < 75 + 2 && std::abs(abe.mY - doves.mY) * scale < 30);
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -319,13 +275,9 @@ std::optional<TaskStep> RecruitTask::WorkOutWhetherTheDovesOfABirdPortalAreNear(
 std::optional<TaskStep> RecruitTask::WorkOutWhetherHeIsCrouchedInATunnel(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const NavGraph& nav = bot.Nav();
-    const bool& close = talking.mClose;
 
     // (AE, saving them, the Brewery: nor crouched in a tunnel, where he says nothing: GoNearMud)
-    const s32 abeAt = bot.AbeNode();
-    talking.mInTunnel = bot.IsAe() && bot.SavesMudokons() && !mRemote && !close && mud->mLive && !mud->mFollowing && mCloseIns < 6 && RecruitTask::CantSpeakAt(nav, abeAt);
+    talking.mInTunnel = false;
     return std::nullopt;
 }
 
@@ -334,33 +286,11 @@ std::optional<TaskStep> RecruitTask::WorkOutWhetherHeIsCrouchedInATunnel(Talking
 std::optional<TaskStep> RecruitTask::WorkOutWhetherHeIsOutOfCoverFromTheBackgroundSligs(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
-    const NavGraph& nav = bot.Nav();
-    const s32& cell = talking.mCell;
-    const s32& mudNode = talking.mMudNode;
-    const bool& sameFloor = talking.mSameFloor;
-    const bool& close = talking.mClose;
-    s32& minHalf = talking.mMinHalf;
-    s32& maxHalf = talking.mMaxHalf;
 
     // (AE, saving them, the Barracks: nor out of cover from the Sligs in the background while a cell in it will do,
     // GoNearMud. Block 1's #6027 of 437,380, told from 462, 3 px out of the cover of 362..473: shot there, and given up.)
     talking.mZOpen = false;
-    bool& zOpen = talking.mZOpen;
-    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks && !mRemote && !close && mud->mLive && !mud->mFollowing && sameFloor && mCloseIns < 6 &&
-        bot.AbeNode() >= 0 && !nav.Nodes()[bot.AbeNode()].mZCover && GoToTask::ZShooterAbout(nav, bot.GetWorld(), abe.mX, abe.mY))
-    {
-        const s32 line = nav.Nodes()[mudNode].mLine;
-        const s32 mudX = nav.Nodes()[mudNode].mX;
-        const s32 mudCam = nav.CameraOf(mudX, nav.Nodes()[mudNode].mY - 5);
-        for (const NavNode& node : nav.Nodes())
-        {
-            const s32 ndx = std::abs(node.mX - mudX);
-            zOpen = zOpen || (node.mLine == line && ndx * 2 >= minHalf * cell && ndx * 2 <= maxHalf * cell && (node.mX - mudX) * mSide >= 0 && !node.mHazard && node.mZCover &&
-                              nav.CameraOf(node.mX, node.mY - 5) == mudCam);
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -379,7 +309,7 @@ std::optional<TaskStep> RecruitTask::WorkOutWhetherHeIsAtTheCellTheHelloBlockerW
 
     // (AO, saving them: at the cell AoHelloBlocker found, he is in place: its distance from the Mudokon, in whole cells, is none the
     // 12 px halves above come to)
-    talking.mAoCell = !bot.IsAe() && bot.SavesMudokons() && mAoHalf != 0 && !close && mAoNode >= 0;
+    talking.mAoCell = bot.SavesMudokons() && mAoHalf != 0 && !close && mAoNode >= 0;
     const bool& aoCell = talking.mAoCell;
     talking.mOffDistance = aoCell ? abeNode != mAoNode : (dx * 2 < minHalf * cell || dx * 2 > maxHalf * cell || wrongSide);
     return std::nullopt;

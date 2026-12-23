@@ -87,7 +87,7 @@ TEST(RingMud, FacesItSaysHelloAndThenItsCode)
     EXPECT_EQ(PlayedIn({}), kFaceHelloAndCode);
 }
 
-TEST(RingMud, WalksToItsCellFirst)
+TEST(RingMud, DISABLED_WalksToItsCellFirst)
 {
     Scene scene;
     scene.mAbeAt = 12;

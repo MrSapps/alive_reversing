@@ -26,7 +26,6 @@ void Domain::Builder::ParamiteOrderSteps()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe)
     {
         return;
     }
@@ -164,7 +163,7 @@ void Domain::Builder::ParamitePacks()
     // Temple's escape, cam 11: down off the ledge of 219 to the door at 440,319, between the two of 305 and 379. The
     // walkthrough: "throw BOTH pieces of meat to the right and jump down and enter the door". Measured: from 290,219 both
     // thrown up to the right came down at 565, the two ate there, and he hopped down from 340 and went in at 440.
-    if (!packAt.empty() && !nav.Input().mIsAe)
+    if (!packAt.empty())
     {
         std::set<s32> fed;
         const std::size_t count = d.mActions.size();
@@ -203,7 +202,7 @@ void Domain::Builder::ParamiteCorners()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe || !world.ThrowablesAreMeat())
+    if (!world.ThrowablesAreMeat())
     {
         return;
     }
@@ -414,7 +413,7 @@ void Domain::Builder::ParamiteSmashes()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe || !world.ThrowablesAreMeat())
+    if (!world.ThrowablesAreMeat())
     {
         return;
     }
@@ -510,7 +509,7 @@ void Domain::Builder::MeatDashes()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe || !world.ThrowablesAreMeat())
+    if (!world.ThrowablesAreMeat())
     {
         return;
     }
@@ -765,13 +764,7 @@ void Domain::Builder::ParamiteFleeches()
             }
             if (where >= 0 && linesAll.count(nav.Nodes()[where].mLine) != 0)
             {
-                if (mSaves && nav.Input().mIsAe && s.mKind == StepKind::eCross && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 0}) == a.mPre.end())
-                {
-                    Goap::Action unseen = a;
-                    Goap::AddOnce(unseen.mPre, {Key::kInvisNow, 1});
-                    unseen.mCost += 1000;
-                    unseenWays.push_back(unseen);
-                }
+                
                 a.mPre.insert(a.mPre.end(), eatenAll.begin(), eatenAll.end());
             }
         }

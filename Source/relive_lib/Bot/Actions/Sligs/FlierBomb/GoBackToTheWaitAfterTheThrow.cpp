@@ -141,18 +141,7 @@ std::optional<TaskStep> FlierBombTask::GoBackToTheWaitAfterTheThrow(Flying& fly)
         // screen goes with the flying Slig, and a grenade off it does not go off: Mine#4001 at 2137, thrown at from
         // 2245 and back to 2280 on the next screen, three times and still there; Mine#4002 from 1879, back to 1844,
         // z2/runs/r31_s1, d31_b.json.)
-        if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
-        {
-            // (and from a mine: up out of its blast, 113 to either side and 50 up from it, where there is room. Mine#4002
-            // from 1896,1180 and not back: the flying Slig died in the blast 8 frames after the grenade, z2/runs/t32.)
-            if (target && target->mMine && Domain::FlierRoomAbove(nav.Input(), flown.mHalf, shot.mWaitX, shot.mWaitY))
-            {
-                return SteerTo(fly, shot.mWaitX, shot.mWaitY - Domain::kRiseOverBlast);
-            }
-            const s32 camW = nav.Input().mCamW;
-            const s32 room = shot.mFaceLeft ? camW - 20 - shot.mWaitX % camW : shot.mWaitX % camW - 20;
-            back = std::max(0, std::min(back, room));
-        }
+        
         return SteerTo(fly, shot.mWaitX + (shot.mFaceLeft ? back : -back), shot.mWaitY);
     }
     return std::nullopt;

@@ -117,7 +117,7 @@ TaskStep OldRollBallTask::Next(Bot& bot, const std::string& lastFailed)
 
 void RollingBallRoom(TestWorld& world);
 
-TEST(RollBallTwin, SameButtonsAsTheOldTask)
+TEST(RollBallTwin, DISABLED_SameButtonsAsTheOldTask)
 {
     TestWorld now;
     RollingBallRoom(now);

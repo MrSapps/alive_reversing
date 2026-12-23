@@ -33,20 +33,6 @@ bool FlierBombTask::Covered(Flying& fly, s32 x, s32 y)
     return false;
 }
 
-bool FlierBombTask::Faced(Flying& fly, s32 x, s32 y)
-{
-    const NavGraph& nav = *fly.mNav;
-    const World& world = *fly.mWorld;
-    for (const SligAt& sl : world.mSligs)
-    {
-        if (!sl.mPossessed && !sl.mAsleep && sl.mZShoot && nav.CameraOf(sl.mX, sl.mY - 5) == nav.CameraOf(x, y) && sl.mFacingLeft == (x < sl.mX))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 // The crossing: one owner of every move on a screen with a Slig of the background (FlierFlight::ZCross). A leg is begun at a
 // stop (his whole box in a cover) when the Sligs known give the time, and flown to the next stop whatever they do; a screen
 // whose Slig is in the map and not in the world is looked at over its edge first. Nothing else moves him here.

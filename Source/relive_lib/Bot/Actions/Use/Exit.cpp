@@ -74,7 +74,7 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
                                                                const NavNode& at = g->Nodes()[n];
                                                                const s32 cell = NavGraph::GridStep(half);
                                                                return at.mHalf == half && !at.mLow && !at.mHazard && g->CameraOf(at.mX, at.mY - 5) == cam && std::abs(at.mX - px) >= 4 * cell &&
-                                                                      !Domain::ParamitePack(*g, *w, at.mX, at.mY, at.mHalf) && (g->Input().mIsAe || !g->AtScreenEdge(n));
+                                                                      !Domain::ParamitePack(*g, *w, at.mX, at.mY, at.mHalf) && (!g->AtScreenEdge(n));
                                                            });
                 }
                 TaskStep step;
@@ -108,7 +108,7 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
     // and on through it from there. The pilot takes a stop by the void as there, so the walk to the cell itself never ends.
     // Paramonia's path 5, the way to path 6 at 240,302: stopped at 265 on the beast, "walk to 240" done every frame, and
     // after 400 steps the exit was given up and the plan went back east.)
-    if (!mArrived && !bot.IsAe() && way.mKind == FeatureKind::ePathExit && abe.Settled() && bot.AbeNode() >= 0)
+    if (!mArrived && way.mKind == FeatureKind::ePathExit && abe.Settled() && bot.AbeNode() >= 0)
     {
         const NavNode& cell = nav.Nodes()[exit.mNode];
         const s32 camX = (cell.mX >= 0 ? cell.mX / 1024 : (cell.mX - 1023) / 1024) * 1024;
@@ -124,7 +124,7 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
         // (Domain::ExitAway): rolled out at once. Rupture Farms' path 20: down at 340,715 by the Slig asleep at 590, which
         // the landing woke; sneaked to 290, 31 frames, and run from back to the hoist, he was shot. By hand, crouched and
         // rolled left as he landed, he was in the Stock Yards: "roll left off of this screen".)
-        for (const SligAt& slig : !bot.IsAe() && bot.AbeNode() >= 0 ? bot.GetWorld().mSligs : NoneOf<SligAt>())
+        for (const SligAt& slig : bot.AbeNode() >= 0 ? bot.GetWorld().mSligs : NoneOf<SligAt>())
         {
             if (slig.mPossessed || slig.mHalf != abe.mHalfScale || std::abs(slig.mY - abe.mY) > 45 || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(abe.mX, abe.mY - 5) ||
                 Domain::ExitAway(nav, bot.AbeNode(), slig.mX) != mExit)
@@ -193,7 +193,7 @@ TaskStep ExitTask::Next(Bot& bot, const std::string& lastFailed)
         }
         return TaskStep::Do(Prim::Wait(40, abe.mFacingLeft ? Btn::eLeft : Btn::eRight));
     }
-    if (f.mKind == FeatureKind::ePortal && !bot.IsAe())
+    if (f.mKind == FeatureKind::ePortal)
     {
         // (AO: from three cells off, at a running jump: a step back for its run up first, where the cell behind is clear,
         // and the jump pressed within three cells of it, which the game takes into it (NavGraph's portal exits))

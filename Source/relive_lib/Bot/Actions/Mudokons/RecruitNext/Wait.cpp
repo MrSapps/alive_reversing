@@ -82,32 +82,11 @@ std::optional<TaskStep> RecruitTask::HoldForTheSligBeforeTheLine(Talking& talkin
 std::optional<TaskStep> RecruitTask::WaitForADrillAtWorkToBeUpOnTheMudokonsWayToHim(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
-    const bool& listening = talking.mListening;
 
     // (AE, saving them: nor while a drill at work is to come down on its way to him in the time it takes. Necrum's
     // path 2, Secret 11: told to follow from 2062,1780, they walked under the drill of 2087..2110 as it came down; "Once
     // the way is clear and the drill raised far enough up")
-    if (bot.IsAe() && bot.SavesMudokons() && mud->mLive && !mRemote && std::abs(abe.mY - mud->mLiveY) <= 10 && mSweepHeld < 2000)
-    {
-        const s32 step2 = NavGraph::GridStep(mud->mHalf);
-        const s32 dir = abe.mX > mud->mLiveX ? 1 : -1;
-        bool clear = true;
-        for (s32 x = mud->mLiveX; clear && (abe.mX - x) * dir > 0; x += dir * step2)
-        {
-            clear = GoToTask::StandClear(bot.GetWorld(), x, mud->mLiveY, mud->mHalf, listening ? 200 : 300);
-        }
-        if (!clear)
-        {
-            if (mSweepHeld == 0)
-            {
-                bot.Log("a drill is to come down on the Mudokon's way to him: waiting until it is up and out of the way");
-            }
-            mSweepHeld += 6;
-            return TaskStep::Do(Prim::Wait(6));
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -116,24 +95,13 @@ std::optional<TaskStep> RecruitTask::WaitForADrillAtWorkToBeUpOnTheMudokonsWayTo
 std::optional<TaskStep> RecruitTask::LeaveTheFollowMeWhereABlindListenerWouldWalkOffItsFloor(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const AbeState& abe = bot.Abe();
-    const NavGraph& nav = bot.Nav();
-    const bool& listening = talking.mListening;
 
     // (AE, saving them, the Brewery: another blind Mudokon that listens hears the follow me too, from anywhere on the
     // screen, and walks the way of it on its own floor, over the edge if it has one. Zulag 7: #3003 left at 1537,1500
     // by the lift's foot heard it from 1737,1420 up top and walked into the shaft, down to the Slogs; that came after
     // the last checkpoint, so every try died again.)
     // (protects Mudokons)
-    if (listening && bot.IsAe() && bot.SavesMudokons())
-    {
-        if (const u32 off = BlindListenerOffFloor(nav, bot.GetWorld(), mMud, abe.mX, abe.mY))
-        {
-            const Entity* e = bot.GetWorld().Find(off);
-            return TaskStep::Failed("blind Mudokon#" + std::to_string(off) + " at " + std::to_string(e->mLiveX) + "," + std::to_string(e->mLiveY) +
-                                    " listens on another floor of this screen and would walk off it to the follow me: not said");
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -144,7 +112,7 @@ std::optional<TaskStep> RecruitTask::SayTheLine(Talking& talking)
     const Entity*& mud = talking.mMud;
     const bool& listening = talking.mListening;
 
-    if (++mTalks > (bot.IsAe() ? 40 : 8))
+    if (++mTalks > (8))
     {
         return TaskStep::Failed("the Mudokon won't follow");
     }

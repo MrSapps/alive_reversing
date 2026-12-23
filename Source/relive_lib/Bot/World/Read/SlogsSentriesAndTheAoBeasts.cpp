@@ -7,21 +7,11 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 {
     World& world = reading.mWorld;
     BaseMap& map = reading.mMap;
-    const bool isAe = reading.mGameIsAe;
 
     world.mSlogs.clear();
     // The switch that where Abe stands is about to set (an invisible switch sets its own a few frames after he
     // is in it): a Slog that this sets on him is as good as awake
     s32 soonOn = -1;
-    if (isAe && gAbe)
-    {
-        const s16 ax = static_cast<s16>(FP_GetExponent(gAbe->mXPos));
-        const s16 ay = static_cast<s16>(FP_GetExponent(gAbe->mYPos));
-        if (relive::Path_TLV* pTlv = map.VTLV_Get_At_Of_Type(ax, ay, ax, ay, ReliveTypes::eInvisibleSwitch).GetTlv())
-        {
-            soonOn = static_cast<relive::Path_InvisibleSwitch*>(pTlv)->mSwitchId;
-        }
-    }
     world.mSoonOn = soonOn;
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
@@ -32,13 +22,13 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
             slog.mX = FP_GetExponent(pObj->mXPos);
             slog.mY = FP_GetExponent(pObj->mYPos);
             // Motion_15_Sleeping in AE, Motion_16_Sleeping in AO
-            slog.mAsleep = pObj->VGetMotion(eMotionType::eCurrentMotion) == (isAe ? 15 : 16);
+            slog.mAsleep = pObj->VGetMotion(eMotionType::eCurrentMotion) == (16);
             slog.mFacesLeft = pObj->GetAnimation().GetFlipX();
             slog.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
             slog.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            const s32 anger = isAe ? static_cast<::Slog*>(pObj)->AngerSwitchId() : 0;
+            const s32 anger = 0;
             slog.mWaking = slog.mAsleep && anger > 1 && (SwitchStates_Get(anger) != 0 || anger == soonOn);
-            slog.mChasing = isAe ? static_cast<::Slog*>(pObj)->ChasingAbe() : static_cast<AO::Slog*>(pObj)->ChasingAbe();
+            slog.mChasing = static_cast<AO::Slog*>(pObj)->ChasingAbe();
             world.mSlogs.push_back(slog);
             // (and its entity, the one of its TLV: there, and after him or not)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
@@ -58,11 +48,10 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 void GameView::ReadAoSentries(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's sentries, and what to say to them (Abe.cpp: speak 6 a high whistle, 5 a low one, 7 a fart, 8 a laugh)
     world.mSentries.clear();
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::SlingMud)
@@ -87,10 +76,9 @@ void GameView::ReadAoSentries(Reading& reading)
 void GameView::ReadAoHoneySacks(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's honey sacks: one that lies well under where it hung has been knocked down (HoneySack's eFallOnGround_2 on)
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eHoneySack)
@@ -112,10 +100,9 @@ void GameView::ReadAoHoneySacks(Reading& reading)
 void GameView::ReadAoBeesAfterAbe(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mBeesAfter.clear();
-    for (s32 i = 0; !isAe && AO::gAbe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; AO::gAbe && i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eBeeSwarm)
@@ -137,11 +124,10 @@ void GameView::ReadAoBeesAfterAbe(Reading& reading)
 void GameView::ReadAoElum(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's Elum, or the bell that brings it
     world.mMount = World::MountAt();
-    if (!isAe && AO::gElum && !AO::gElum->GetDead())
+    if (AO::gElum && !AO::gElum->GetDead())
     {
         AO::Elum* pElum = AO::gElum;
         world.mMount.mLive = pElum->mHealth > FP_FromInteger(0);

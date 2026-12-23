@@ -34,14 +34,9 @@ std::optional<TaskStep> FlierBombTask::HangForTheOtherFlyingSligThatHangsStill(F
 // out of turn.
 std::optional<TaskStep> FlierBombTask::NoteWhetherItIsZulagTwosCagePatrol(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlierAt*& foe = fly.mFoe;
 
     // (AE, saving them, Zulag 2: the one by #13000, to be got before the cage by #2005's kept on from there)
-    fly.mCagePatrolFoe = mOnToSecond && mSpawner == 2005 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 &&
-                               foe->mX >= 2050 && foe->mX <= 2650 && foe->mY >= 250 && foe->mY <= 460;
+    fly.mCagePatrolFoe = false;
     return std::nullopt;
 }
 
@@ -49,15 +44,13 @@ std::optional<TaskStep> FlierBombTask::NoteWhetherItIsZulagTwosCagePatrol(Flying
 std::optional<TaskStep> FlierBombTask::ThrowAtTheOtherWhereTheGrenadeMeetsIt(Flying& fly)
 {
     Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
     const FlownAt& flown = *fly.mFlown;
     const s32& bx = fly.mBx;
     const s32& by = fly.mBy;
     const FlierAt*& foe = fly.mFoe;
     const bool& cagePatrolFoe = fly.mCagePatrolFoe;
 
-    const s32 throwFrom = cagePatrolFoe ? 80 : bot.IsAe() && bot.SavesMudokons() && world.mBrewery && !nav.Input().mZulag2 ? 76 : kFoeThrowFrom;
+    const s32 throwFrom = cagePatrolFoe ? 80 : kFoeThrowFrom;
     if (flown.mCanThrow && flown.mFacingLeft == (foe->mX < bx))
     {
         for (s32 t = 3; t <= 18; t++)

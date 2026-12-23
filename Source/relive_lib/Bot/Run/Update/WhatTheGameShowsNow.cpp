@@ -28,9 +28,9 @@ namespace Bot {
 // Which game it is, what the path knows, and what the world looks like now.
 void Bot::LookAtTheGame(BaseMap& map)
 {
-    mIsAe = GetGameType() == GameType::eAe;
+    mIsAe = false;
     EnsureKnowledge(map);
-    mWorld.mOpenGatesPen = mIsAe && SavesMudokons() && (mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender));
+    mWorld.mOpenGatesPen = false;
     GameView::ReadWorld(map, mWorld);
 }
 

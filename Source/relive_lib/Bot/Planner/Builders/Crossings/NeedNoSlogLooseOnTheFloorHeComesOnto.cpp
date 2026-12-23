@@ -53,9 +53,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedNoSlogLooseOnTheFloorHeComes
             // the Slog at 4389,216 and the mine left of it, and another Slog loose on the floor below, so that
             // nothing was ever crossed onto its floor. "When you anger him enough that he is chasing you...")
             bool lured = false;
-            if (!nav.Input().mIsAe)
-            {
-                for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
+            for (const SlogMine& lure : SlogMines(world, false))
                 {
                     const Entity* slog = LureSlog(world, lure.mSlog);
                     const s32 bait = slog ? SlogMineBait(nav, world, lure) : -1;
@@ -72,14 +70,13 @@ std::optional<CrossingVerdict> Domain::Builder::NeedNoSlogLooseOnTheFloorHeComes
                     }
                     break;
                 }
-            }
             looseThere = looseThere || !lured;
         }
     }
     // (AO, saving them: the drop onto the floor of a Slog that is after him is not shut by it but priced (kChasedSlogDropCost): the way is dear,
     // not none. The Stock Yards' path 4 (Secret F) has its dash past the Slog, cheaper; the return's path 3 and 4 have no other way out and
     // took the drop, 1 to 2 deaths with the leave-as-it-leaps, as c121 did.)
-    crossing.mChasedDrop = mSaves && !nav.Input().mIsAe && looseThere && OntoChasingAoSlogFloor(nav, world, e);
+    crossing.mChasedDrop = mSaves && looseThere && OntoChasingAoSlogFloor(nav, world, e);
     const bool& chasedDrop = crossing.mChasedDrop;
     if (looseThere && !chasedDrop)
     {

@@ -147,9 +147,9 @@ public:
         const bool hoist = e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWell;
         return !(hoist && cur >= 0 && nav.Nodes()[cur].mLine == nav.Nodes()[e.mFrom].mLine);
     }
-    static s32 LeverDwell(bool isAe, bool saves, s32 stand, bool downTurns)
+    static s32 LeverDwell(s32 stand, bool downTurns)
     {
-        return isAe ? (saves ? std::min(stand, 33) : 0) : std::min(stand, 22) + (downTurns ? 12 : 0);
+        return std::min(stand, 22) + (downTurns ? 12 : 0);
     }
     // How wide a grow of the mine's box (0..12 px) leaves the pull-up from the ledge node and the climb after it by the hoist-up edge clear (AO, up held through,
     // measured poses), the key pressed `later` frames from the last seen; -1: hit as it is.
@@ -223,7 +223,7 @@ public:
     static bool FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax);
     // A Mudokon that follows him and has stopped off the lift he waits on, near enough to come on to it: the end of the lift to
     // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
-    static bool StepsToTheLiftsFarEnd(bool isAe, bool saves, bool barracksOrBrewery);
+    static bool StepsToTheLiftsFarEnd(bool saves);
     static s32 OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCounts);
     // (AO) A Slig asleep and not taken over on the screen of x,y: a word there wakes it (AO Slig::Brain_Sleeping:
     // kEventSpeaking, anywhere on its screen), and so does a walk near it (kEventNoise): sneak, and say nothing

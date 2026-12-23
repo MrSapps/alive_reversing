@@ -56,7 +56,6 @@ void GameView::ReadAoSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& s
 void GameView::ReadTheSligs(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mSligs.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -70,8 +69,8 @@ void GameView::ReadTheSligs(Reading& reading)
             // (AO: its own TLV's, as for a live one below: field_134_tlvInfo is the bound marker's for one a SligBoundLeft/Right
             // made. RuptureFarms' path 16: Slig#9009, of bound 14, blown up by the grenade, was not taken for gone, and the grenade
             // "did not get" it: the throw failed, and the plan was thought out again without it)
-            const AO::Slig* pDeadAo = isAe ? nullptr : static_cast<const AO::Slig*>(pObj);
-            const Guid& deadId = isAe ? pObj->mBaseGameObjectTlvInfo : pDeadAo->field_174_tlv ? pDeadAo->field_174_tlv->mId : pDeadAo->field_134_tlvInfo;
+            const AO::Slig* pDeadAo = static_cast<const AO::Slig*>(pObj);
+            const Guid& deadId = pDeadAo->field_174_tlv ? pDeadAo->field_174_tlv->mId : pDeadAo->field_134_tlvInfo;
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 if (world.mEntities[k].mKind == EntityKind::eSlig && deadId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
@@ -90,15 +89,10 @@ void GameView::ReadTheSligs(Reading& reading)
             slig.mPossessed = pObj->GetPossessed();
             const s16 motion = pObj->VGetMotion(eMotionType::eCurrentMotion);
             // Motion_32_Sleeping in AE, Motion_33_Sleeping in AO
-            slig.mAsleep = motion == (isAe ? 32 : 33);
+            slig.mAsleep = motion == (33);
             slig.mMotion = motion;
-            slig.mShooting = motion == 6 || motion == (isAe ? 42 : 43);
+            slig.mShooting = motion == 6 || motion == (43);
             bool disappears = false;
-            if (isAe)
-            {
-                ReadAeSlig(reading, pObj, slig, motion);
-            }
-            else
             {
                 ReadAoSlig(reading, pObj, slig, disappears);
             }
@@ -110,8 +104,8 @@ void GameView::ReadTheSligs(Reading& reading)
                 // (AO's Slig keeps the TLV it came from in a field of its own; field_134_tlvInfo is the bound marker's for
                 // one a SligBoundLeft/Right made again (Slig.cpp's save notes it): field_174_tlv is its own. The Rupture
                 // Farms return's path 18, the Slig of 3562 made again by its bound at 2305: unknown at 2612, walked into.)
-                const AO::Slig* pAoSlig = isAe ? nullptr : static_cast<const AO::Slig*>(pObj);
-                const Guid& tlvId = isAe ? pObj->mBaseGameObjectTlvInfo : pAoSlig->field_174_tlv ? pAoSlig->field_174_tlv->mId : pAoSlig->field_134_tlvInfo;
+                const AO::Slig* pAoSlig = static_cast<const AO::Slig*>(pObj);
+                const Guid& tlvId = pAoSlig->field_174_tlv ? pAoSlig->field_174_tlv->mId : pAoSlig->field_134_tlvInfo;
                 if (e.mKind == EntityKind::eSlig && !e.mLive && tlvId == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
                 {
                     // (about, so not gone, whatever its TLV says: AO's SligSpawner deletes its TLV as it lets its Slig out.

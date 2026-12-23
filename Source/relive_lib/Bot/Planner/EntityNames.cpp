@@ -68,7 +68,7 @@ const char* EntityKindName(EntityKind kind)
 
 s32 Domain::ExitAway(const NavGraph& nav, s32 node, s32 x)
 {
-    if (nav.Input().mIsAe || node < 0)
+    if (node < 0)
     {
         return -1;
     }

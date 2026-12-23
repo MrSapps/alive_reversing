@@ -47,13 +47,13 @@ std::optional<TaskStep> GoToTask::GiveUpWhenTurningBackAndForth(Going& going)
     // (AO, saving them: turned back at the same two cells over and over, with nothing said between: a way given up after a few
     // turns, where it took the 400 steps, 12,000 frames. Stock Yards' path 6, 2315 and 1639; Rupture Farms' path 18, 7783 and 8457.)
     const s32 turnedBefore = mTurnBacks;
-    if (!bot.IsAe() && bot.SavesMudokons() && abe.Settled() && bot.AbeNode() >= 0 && TurnedBack(bot.AbeNode()))
+    if (bot.SavesMudokons() && abe.Settled() && bot.AbeNode() >= 0 && TurnedBack(bot.AbeNode()))
     {
         const NavNode& a = nav.Nodes()[mTurnPrev];
         const NavNode& b = nav.Nodes()[mTurnCell];
         return TaskStep::Failed("turned back " + std::to_string(mTurnBacks) + " times between " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " and " + std::to_string(b.mX) + "," + std::to_string(b.mY) + " (" + mWalkFlags + ")");
     }
-    if (mTurnBacks == 2 && turnedBefore != 2 && !bot.IsAe())
+    if (mTurnBacks == 2 && turnedBefore != 2)
     {
         // (the second return: what the walk was by, for whoever reads the log)
         const NavNode& a = nav.Nodes()[mTurnPrev];
@@ -82,11 +82,11 @@ std::optional<TaskStep> GoToTask::WaitABitAfterADeath(Going& going)
         // (not with a bone out for Slogs: that is eaten meanwhile; nor with a mine on the move after him, which a stop lets
         // catch him: Scrabania's path 7, come down off the running jumps past 4436 with the mine of 98 behind)
         // (AO: nor in a hurry, off the floor of a Slig about to shoot: Zulag 2's path 2, held back 17 frames and shot)
-        s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() && !(mHurry && !bot.IsAe()) ? bot.RetryDelay() : 0;
+        s32 delay = bot.GetWorld().mBones.empty() && !bot.GetBombCycle().Chasing() && !(mHurry) ? bot.RetryDelay() : 0;
         // (AO: nor on the beast at a run, which let go slides on, nor with bees after him or on the screen of a Slig in the
         // background that shoots into the foreground: Paramonia's path 5, held back as the beast came down on the floor of
         // 3450..3548 it slid off the end of, six times; and held back at 4411 as the Slig of camera 5 shot him)
-        if (!bot.IsAe() && abe.mRiding && (!abe.Settled() || !bot.GetWorld().mBeesAfter.empty() || (bot.AbeNode() >= 0 && Domain::ZShotScreen(nav, bot.GetWorld(), bot.AbeNode()))))
+        if (abe.mRiding && (!abe.Settled() || !bot.GetWorld().mBeesAfter.empty() || (bot.AbeNode() >= 0 && Domain::ZShotScreen(nav, bot.GetWorld(), bot.AbeNode()))))
         {
             delay = 0;
         }
@@ -98,7 +98,7 @@ std::optional<TaskStep> GoToTask::WaitABitAfterADeath(Going& going)
         // (only where a hop that hangs him is on the way: else there is no hang to spend it in and it would be dropped, and the try after a death would be
         // the last one again. Scrabania's path 1, the walk to the hoist of Slig#7000 in front of its beat: shot at the same cell on every try.)
         std::vector<s32> wayAhead;
-        if (delay > 0 && !bot.IsAe() && bot.SavesMudokons() && SligHasHimInLine(nav, bot.GetWorld(), abe.mX, abe.mY, abe.mHalfScale) && bot.AbeNode() >= 0 &&
+        if (delay > 0 && bot.SavesMudokons() && SligHasHimInLine(nav, bot.GetWorld(), abe.mX, abe.mY, abe.mHalfScale) && bot.AbeNode() >= 0 &&
             nav.FindPath(bot.AbeNode(), mIsGoal, bot.EdgeCostFn(), wayAhead) && WayHangs(nav, wayAhead))
         {
             mHangDelay = delay;

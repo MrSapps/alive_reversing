@@ -100,7 +100,7 @@ s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool s
 
 s32 Bot::PastRunningDrills(s32 to, s32 fromX)
 {
-    const s32 past = PastSweptCells(mKnow->mNav, mWorld, mIsAe, SavesMudokons(), to, fromX);
+    const s32 past = PastSweptCells(mKnow->mNav, mWorld, false, SavesMudokons(), to, fromX);
     if (past != to)
     {
         Log("the walk ends under a drill at work: on past the drills to " + std::to_string(mKnow->mNav.Nodes()[past].mX) + "," + std::to_string(mKnow->mNav.Nodes()[past].mY));
@@ -113,7 +113,7 @@ s32 Bot::PastScreenGap(s32 node, bool log)
     // (told to stop there, he stood two cells short of it for good, the pilot taking the walk as done: the Rupture Farms
     // return's path 11, 2288,316, 240 into its screen, from 2338 three times 400 steps, and the path given up; first by
     // the Cross step's own target, then by the walks that follow one another gone in one go, Replan)
-    if (mIsAe || !mKnow || node < 0 || node >= static_cast<s32>(mKnow->mNav.Nodes().size()))
+    if (!mKnow || node < 0 || node >= static_cast<s32>(mKnow->mNav.Nodes().size()))
     {
         return node;
     }
@@ -206,17 +206,6 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // AE, saving them: an express well that leads out of the path only with its switch on: to where it leads then. The
     // Mudomo vault's path 3, the well at 2537,1259 that the Paramite's ring (sw100) turns to path 14, Secret 16; read as a
     // well within the path it was a way out to nowhere, and path 14 was never gone to.
-    const bool onWell = mIsAe && SavesMudokons() && exit.mKind == FeatureKind::eWellExpress && exit.mSwitch > 1 && exit.mDestPath < 0 && exit.mOnDestPath >= 0 && exit.mOnDestLevel == mAbe.mLevel;
-    if (onWell)
-    {
-        destLevel = exit.mOnDestLevel;
-        destPath = exit.mOnDestPath;
-        // (not one whose path was given up after deaths in it: SecretFailed)
-        if (mSecretPathsGivenUp.count(destLevel * 1000 + destPath) != 0)
-        {
-            return false;
-        }
-    }
     *sideTrip = false;
     if (destLevel != mAbe.mLevel)
     {
@@ -231,7 +220,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // Temple's hub, back from path 5 with the torches of paths 4, 6 and 9 given up: nowhere left to go, stuck for good.)
     // (only from a path with no errand of its own, the hub: from one of the paths around it, the door back to the hub was
     // shut to him by the errand of another path off it. The Scrabanian Temple's path 4, its bells rung, held there.)
-    if (errands.empty() && !mIsAe && mLevel.Errands(mAbe.mPath).empty())
+    if (errands.empty() && mLevel.Errands(mAbe.mPath).empty())
     {
         errands = mLevel.ErrandExits(mAbe.mPath, [this](s32, s32 sw)
                                      { return mWorld.Switch(sw) == 0; });
@@ -252,27 +241,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     }
     for (auto it = errands.begin(); mKnow && it != errands.end();)
     {
-        const bool open = ErrandOpenHere(mKnow->mNav, mWorld, *it, mAbe.mLevel, givenUp, mIsAe && SavesMudokons());
+        const bool open = ErrandOpenHere(mKnow->mNav, mWorld, *it, mAbe.mLevel, givenUp, false);
         it = open ? std::next(it) : errands.erase(it);
-    }
-    // AE, saving them, the Barracks: a door into a path he has been in and left Mudokons in, to a camera of it he has not
-    // come into it by: before any errand. The Barracks' path 7 has a door into each of Block 3's suites in path 15. In by
-    // Suite D's, the others were "can't be had from here"; with the wheels turned before, no switch of its doors was ever
-    // not as it was, and the errand for the War Room's door (Block 4) took the run on with six of them left, smg27.
-    if (mIsAe && SavesMudokons() && mWorld.mBarracks && exit.mKind == FeatureKind::eDoor && exit.mDestCamera >= 0 && mVisitedPaths.count({destLevel, destPath}) != 0 && destPath != mAbe.mPath &&
-        mTripsGivenUp.count(destLevel * 1000 + destPath) == 0)
-    {
-        const s32 key = destLevel * 1000 + destPath;
-        const auto was = mPathLeft.find(key);
-        if (was != mPathLeft.end() && was->second.mMudokons > 0 && was->second.mArrivals < 6 && was->second.mCams.count(exit.mDestCamera) == 0)
-        {
-            if (mReturnSaid.insert({key, 0x100000000ull + static_cast<u64>(exit.mDestCamera)}).second)
-            {
-                Log("back into path " + std::to_string(destPath) + " for its " + std::to_string(was->second.mMudokons) + " Mudokons left: by the door into its camera " + std::to_string(exit.mDestCamera) + ", not come in by");
-            }
-            *sideTrip = true;
-            return true;
-        }
     }
     if (!errands.empty())
     {
@@ -283,74 +253,12 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     // (AE save_all, the Brewery's path 20: Secret 27's path 15 is weighed as a path off the way below, though its door out
     // to path 25 makes it one nearer the way on. Taken for the way on, it was not one of the paths off the way worth the
     // detour, and the run left by the wheel's door to path 25 without its three, s27 seed 1.)
-    const bool ringThere = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 && destLevel == mAbe.mLevel && destPath == 15;
     // (and not again once given up: put back to the save at its door, he went in again at once, s27 build 16)
-    if (ringThere && mTripsGivenUp.count(destLevel * 1000 + destPath) != 0)
-    {
-        return false;
-    }
-    if (there >= 0 && (here < 0 || there < here) && !ringThere)
+    if (there >= 0 && (here < 0 || there < here))
     {
         return true;
     }
-    // AE, saving them: back into a path he has been in and left Mudokons in, once a switch of its doors, gates and walls
-    // is not as it was when he left it, once for each way they are. The Barracks' Block 3: Suites C and D in path 15,
-    // whose doors wheels C and D in path 7 open; turned after the first visit, and the run went on to Block 4.
-    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mVisitedPaths.count({destLevel, destPath}) != 0 && destPath != mAbe.mPath && mTripsGivenUp.count(destLevel * 1000 + destPath) == 0)
-    {
-        const s32 key = destLevel * 1000 + destPath;
-        const auto was = mPathLeft.find(key);
-        if (was != mPathLeft.end() && was->second.mMudokons > 0)
-        {
-            auto doors = mPathDoorSwitches.find(key);
-            if (doors == mPathDoorSwitches.end())
-            {
-                std::vector<s32> sws;
-                NavInput input;
-                World world;
-                if (GameView::ReadPath(map, destPath, input, world))
-                {
-                    for (const NavFeature& f : input.mFeatures)
-                    {
-                        if (f.mSwitch > 1 && f.mSwitch < 256 && (f.mKind == FeatureKind::eDoor || f.mKind == FeatureKind::eBarrier))
-                        {
-                            sws.push_back(f.mSwitch);
-                        }
-                    }
-                }
-                doors = mPathDoorSwitches.emplace(key, sws).first;
-            }
-            // (and the switch of the way in itself: the Barracks' path 7 has its own doors into Suites C and D of path 15,
-            // on the switches of wheels C and D, 190 and 250)
-            std::vector<s32> watched = doors->second;
-            if (exit.mSwitch > 1 && exit.mSwitch < 256)
-            {
-                watched.push_back(exit.mSwitch);
-            }
-            // (as they were when he was last in it: the snapshot is taken again each think there, so once back in and out
-            // with nothing changed there is no going back again)
-            s32 changed = -1;
-            for (const s32 sw : watched)
-            {
-                changed = changed < 0 && was->second.mSwitches[sw] != static_cast<u8>(mWorld.Switch(sw) & 0xff) ? sw : changed;
-            }
-            if (changed >= 0)
-            {
-                if (mReturnSaid.insert({key, DoorsHash(watched)}).second)
-                {
-                    Log("back into path " + std::to_string(destPath) + " for its " + std::to_string(was->second.mMudokons) + " Mudokons left: switch " + std::to_string(changed) + " of its doors is not as it was");
-                }
-                *sideTrip = true;
-                return true;
-            }
-        }
-    }
-    // Off the way (a secret area, a dead end): only for an ending that wants Mudokons, only once, and only if
-    // looking at that path says there's something there to be had and a way back from it
-    // (AE save_all: sick ones count only once he can cure them)
-    // (AE save_all, the Brewery's path 20: or Secret 27's three sick ones in path 15, whose ring giver #3006 is there with them.
-    // With the ring used up on Zulag 13's, path 15 was no way off at all, and the run went on to path 25 without them, s27 seed 1.)
-    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, !(mIsAe && SavesMudokons()) || mWorld.mHealing || ringThere) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0 &&
+    if (mProfile.mEnding != Ending::eAny && mLevel.Mudokons(destPath, true) > 0 && mVisitedPaths.count({destLevel, destPath}) == 0 &&
         mTripsGivenUp.count(destLevel * 1000 + destPath) == 0)
     {
         auto known = mSideTrips.find(destPath);
@@ -365,7 +273,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 // (AE, saving them, the Brewery: the Brewery's own, for World::CantCure's ring giver in the path. Path 20's way
                 // to Secret 27, path 15: its three sick Mudokons #2003 #2010 #2011 and the ring giver #3006 with them were
                 // weighed as one Mudokon there and none in reach, "not worth going", and the run never went, c48.)
-                world.mBrewery = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destLevel == mAbe.mLevel && mAbe.mPath == 20 && destPath == 15;
+                world.mBrewery = false;
                 NavGraph nav;
                 input.mSaves = SavesMudokons();
                 input.mFeeco = destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
@@ -377,8 +285,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 s32 entry = -1;
                 for (const NavFeature& f : nav.Input().mFeatures)
                 {
-                    const bool pair = (exit.mKind == FeatureKind::eDoor && f.mKind == FeatureKind::eDoor && f.mA == exit.mB) || (exit.mKind == FeatureKind::eWellExpress && (f.mKind == FeatureKind::eWellExpress || f.mKind == FeatureKind::eWellLocal) && f.mB == (onWell ? exit.mOnA : exit.mA));
-                    if (pair && f.mCamera == (onWell ? exit.mOnDestCamera : exit.mDestCamera) && entry < 0)
+                    const bool pair = (exit.mKind == FeatureKind::eDoor && f.mKind == FeatureKind::eDoor && f.mA == exit.mB) || (exit.mKind == FeatureKind::eWellExpress && (f.mKind == FeatureKind::eWellExpress || f.mKind == FeatureKind::eWellLocal) && f.mB == (exit.mA));
+                    if (pair && f.mCamera == (exit.mDestCamera) && entry < 0)
                     {
                         entry = nav.NodeAt((f.mX1 + f.mX2) / 2, f.mY2, f.mHalf, 60);
                     }
@@ -387,7 +295,7 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 {
                     for (const NavFeature& f : nav.Input().mFeatures)
                     {
-                        if (f.mCamera == (onWell ? exit.mOnDestCamera : exit.mDestCamera) && nav.CameraOf(f.mX1, f.mY1) == nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5))
+                        if (f.mCamera == (exit.mDestCamera) && nav.CameraOf(f.mX1, f.mY1) == nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5))
                         {
                             entry = static_cast<s32>(i);
                             break;
@@ -410,10 +318,6 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
         {
             *sideTrip = true;
             // (gone into by such a well: no saves in it until its Mudokons are saved, given up after a few deaths, MaybeCheckpoint)
-            if (onWell)
-            {
-                mSideTripWellPath = destLevel * 1000 + destPath;
-            }
             return true;
         }
         return false;
@@ -422,15 +326,6 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
     {
         return true;
     }
-    // (or one he has been in that leads on to one he has not: a path may be several places, each with its own
-    // door from here, and the planner takes the door least gone for. FeeCo's hub back from Bonewerkz: the
-    // Barracks are by way of its path 9, been in three times over by two other doors.)
-    if (mNewPathFor == mAbe.mPath && mIsAe && mLevel.LeadsToNew(destPath, mAbe.mPath, [this, destLevel](s32 path)
-                                                                 { return mVisitedPaths.count({destLevel, path}) != 0; }))
-    {
-        return true;
-    }
-    // A level with no way out known: anywhere new
     return here < 0 && there < 0 && mVisitedPaths.count({destLevel, destPath}) == 0;
 }
 
@@ -465,7 +360,7 @@ void Bot::BanZEdge(s32 edge, s32 at)
 
 bool Bot::ForgiveMineBlocks()
 {
-    if (mIsAe || !SavesMudokons() || !mKnow || mKnow->mMineBlocked.empty() || mLastChances[{mAbe.mLevel, mAbe.mPath}] >= 4)
+    if (!SavesMudokons() || !mKnow || mKnow->mMineBlocked.empty() || mLastChances[{mAbe.mLevel, mAbe.mPath}] >= 4)
     {
         return false;
     }
@@ -477,7 +372,7 @@ bool Bot::ForgiveMineBlocks()
 
 bool Bot::MineBlockEdge(s32 edge)
 {
-    if (mIsAe || !mKnow || edge < 0)
+    if (!mKnow || edge < 0)
     {
         BanEdge(edge);
         return false;
@@ -513,56 +408,7 @@ bool Bot::MineBlockEdge(s32 edge)
 // ways (EdgeCostFn).)
 bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear)
 {
-    // (AE, in a run that saves Mudokons: any way at all from out of the reach of the doves of a Mudokons' bird portal that wait
-    // for the chant into it (World::mPortalsIdle, BirdPortal::IsScaredAway: under 75 off, within 30 of their floor). Necrum's
-    // path 2, Secret 11: down from 1912,1640 to 1937,1780 by the portal of 1912 for the UXBs, its doves flew off, and the
-    // Mudokons were chanted for in vain. The guide comes onto that floor from the right and chants from right of the drill.)
-    // (only a way down, more than 30 lower, that he can't take back: along a floor or up, he goes on off the screen and
-    // back, and the doves are there again. The Mines' path 4: the walk along 1500 past the portal of 1812 and the one
-    // along 980 past the portal of 3437 are the only ways on, and refused they cut the path in two.)
-    if (nav.Input().mIsAe && nav.Input().mSaves)
-    {
-        const NavNode& to = nav.Nodes()[e.mTo];
-        const NavNode& from = nav.Nodes()[e.mFrom];
-        const s32 scale = to.mHalf ? 2 : 1;
-        // (and from a floor he was left on with no way on but such a one, PathKnowledge::mDovesLet: down there all the
-        // same, and the doves are brought back later. The Mines' path 4: the ledge of 1837..2062,1400, whose fall and hoist
-        // down by the portal of 1812,1500 are its ways off but back past the drills; he died there 175 times.)
-        if ((to.mY - from.mY) * scale <= 30 || (let && let->count(from.mLine) != 0))
-        {
-            return false;
-        }
-        for (const RockAt& doves : world.mPortalsIdle)
-        {
-            const bool toIn = doves.mHalf == to.mHalf && std::abs(to.mX - doves.mX) * scale < 75 && std::abs(to.mY - doves.mY) * scale < 30;
-            const bool fromIn = doves.mHalf == from.mHalf && std::abs(from.mX - doves.mX) * scale < 75 && std::abs(from.mY - doves.mY) * scale < 30;
-            // (but a teleporter's to a floor with another teleporter on it that leads off it: a way he takes back, as a
-            // walk. Bonewerkz' Secret 22: the lever's of 808,328 to 1062,460, by the portal of 1087, whose plate of 862 sends
-            // him up to 1062,359; refused, the rescue waited on the raid's cell for 12,000 frames.)
-            bool back = false;
-            for (const NavEdge& o : toIn && !fromIn && e.mKind == EdgeKind::eTeleport ? nav.Edges() : NoneOf<NavEdge>())
-            {
-                back = back || (o.mKind == EdgeKind::eTeleport && nav.Nodes()[o.mFrom].mLine == to.mLine && nav.Nodes()[o.mTo].mLine != to.mLine);
-            }
-            // (dear then, for whoever asks: the doves fly off all the same, and the way back onto the screen for them is had
-            // otherwise where there is one)
-            if (toIn && !fromIn && back && dear)
-            {
-                *dear = true;
-            }
-            if (toIn && !fromIn && !back)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // (AO: a hoist up or down that puts him within reach of the doves of a bird portal, AoDovesScared, when another hoist
-    // between the same two floors doesn't. RuptureFarms' return path 15: back up from 7508,1175 to 7508,793, 37 off the
-    // portal of 7471, after the two rescues below; its doves flew off and that portal was the only way out. The hoist at 7558
-    // lands 87 off it. Open too: the way into it is from out of its doves' reach (NavGraph), and from 7508 back over the hole
-    // to 7558 he turned back every time.)
-    if (!nav.Input().mIsAe && (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown))
+    if ((e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown))
     {
         // (a Mudokons' bird portal too, World's: the same doves. The Rupture Farms return's path 16, the portal of 3624.)
         const auto scares = [&nav, &world](const NavEdge& h)
@@ -622,7 +468,7 @@ bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdg
         }
         return false;
     }
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::eFall)
+    if (e.mKind != EdgeKind::eFall)
     {
         return false;
     }
@@ -876,16 +722,10 @@ Gait Bot::GaitFor(s32 cells)
     for (const ScrabAt& scrab : mWorld.mScrabs)
     {
         // (or on a ledge over it, which it comes down off to him: there it followed him along its ledge and jumped down)
-        if (!mIsAe && !scrab.mPossessed && std::abs(scrab.mX - mAbe.mX) < 1000 && scrab.mY - mAbe.mY <= 30 && mAbe.mY - scrab.mY <= 150)
+        if (!scrab.mPossessed && std::abs(scrab.mX - mAbe.mX) < 1000 && scrab.mY - mAbe.mY <= 30 && mAbe.mY - scrab.mY <= 150)
         {
             return cells >= 2 ? Gait::eRun : Gait::eWalk;
         }
-    }
-    // (AE, saving them all: nor on a run of crossings unseen for a while only, gone in one go. FeeCo's path 3: walked the four cells from 1112,2020 to the fence's
-    // gap with the lock's power running out)
-    if (mIsAe && SavesMudokons() && mWorld.mInvisible && mUnseenMerged)
-    {
-        return cells >= 2 ? Gait::eRun : Gait::eWalk;
     }
     const s32 runFrom = mProfile.mHuman ? 5 + static_cast<s32>(mRng.Below(5)) : 6;
     return cells >= runFrom ? Gait::eRun : Gait::eWalk;
@@ -894,7 +734,7 @@ Gait Bot::GaitFor(s32 cells)
 bool Bot::UndoFloorRule(StuckWhy why)
 {
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
-    if (!mFloorRule.mSet || mFloorRule.mKey != key || why != StuckWhy::eNoPlan || mIsAe || !SavesMudokons())
+    if (!mFloorRule.mSet || mFloorRule.mKey != key || why != StuckWhy::eNoPlan || !SavesMudokons())
     {
         return false;
     }

@@ -205,7 +205,7 @@ bool RecruitTask::TalkScaresDoves(const NavInput& in, const World& world, const 
     // (AO's too, Domain::AoDovesScared, by the map's portals: one not on his screen yet, or whose doves are back only once he is on it,
     // is not about. Rupture Farms' path 15, Secret D: #14000 by the portal of 8747,1279, told from 8682 each time he came back onto
     // the screen for the doves, 65 off its left edge: they flew off as he came there, five times.)
-    for (const Entity& portal : in.mIsAe ? NoneOf<Entity>() : world.mEntities)
+    for (const Entity& portal : world.mEntities)
     {
         scared = scared || (portal.mKind == EntityKind::eBirdPortal && portal.mHalf == node.mHalf && Domain::AoDovesScared(node.mX, node.mY, portal.mX1, portal.mY2, portal.mHalf));
     }

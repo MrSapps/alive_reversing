@@ -21,25 +21,6 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
     // fromY: up at a speed that tops out 80 over the point, and across so as to be over it 8.9 frames past the top; at a
     // point below the well, up at 16.1 and over it after (drop - 41) / 20 + 20.01 frames. -1: not known.)
     s32 apexX = -1;
-    if (mInput.mIsAe && mInput.mSaves && fromY >= 0 && !(x == 0 && y == 0))
-    {
-        const double scale = half ? 0.5 : 1.0;
-        const double gravity = 1.8 * scale;
-        double up = 0.0;
-        double all = 0.0;
-        if (y > fromY)
-        {
-            up = 16.1 * scale / gravity;
-            all = std::max(0.0, (y - fromY) - 41.0 * scale) / (20.0 * scale) + 20.01;
-        }
-        else
-        {
-            const double vy = (std::sqrt(8.0 * gravity * ((fromY - y) + 80.0 * scale) + gravity * gravity) - gravity) * 0.5;
-            up = vy / gravity;
-            all = up + 8.9;
-        }
-        apexX = fromX + static_cast<s32>((x - fromX) * up / all);
-    }
     const auto nodeOnLine = [&](s32 line, s32 at) -> s32
     {
         s32 node = NodeOnLine(line, at);
@@ -64,19 +45,6 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
         // The Mudomo vault's path 11, well #1001 at 1812,360 aimed at 1712,390: the side of its own ledge at 1775 is
         // no wall he flies into, and moved on to 1787,480 under that ledge the way in from the well had no plan.)
         const s32 flownFrom = apexX >= 0 ? apexX : fromX;
-        for (s32 k = 0; mInput.mIsAe && mInput.mSaves && node >= 0 && k < 4; k++)
-        {
-            if (!WallBetween(mNodes[node].mX, flownFrom, mNodes[node].mY, half, half ? 50 : 100) || (fromY >= 0 && !WallBetween(mNodes[node].mX, fromX, fromY, half, half ? 10 : 20)))
-            {
-                break;
-            }
-            const s32 prev = NodeOnLine(line, mNodes[node].mX + back * GridStep(half));
-            if (prev < 0 || prev == node || std::abs(mNodes[prev].mX - fromX) >= std::abs(mNodes[node].mX - fromX))
-            {
-                break;
-            }
-            node = prev;
-        }
         return node;
     };
     // Which way a well further along goes: by the switch the chain was started with if it is the same one
@@ -180,7 +148,7 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
     // 2551..2575 and 784..864 on the floor at 798, with switch 120 on, throws him up onto the ledge of the pull ring
     // at 2488,319; taken from 864, he came down at 2438,705)
     s32 standY = 0;
-    if (!mInput.mIsAe && FloorBelow((well.mX1 + well.mX2) / 2, well.mY1, well.mHalf, &standY) >= 0 && standY < well.mY2)
+    if (FloorBelow((well.mX1 + well.mX2) / 2, well.mY1, well.mHalf, &standY) >= 0 && standY < well.mY2)
     {
         py = standY * 256;
     }
@@ -207,7 +175,7 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         // (AO: past a screen's last cell he is on the next screen's first, as a walk takes him (the hop's sim, above). Proved
         // by hand in the Scrabanian Temple's path 4: the well of 3501..3525 at 215, switch 52 on, throws him at -11 a frame
         // from 3512 over the screen's edge at 3312, and he comes down at 2413 on the floor of 2288..2588, the torch's.)
-        if (!mInput.mIsAe && vx != 0)
+        if (vx != 0)
         {
             const s32 first = well.mHalf ? kAoFirstCellXHalf : kAoFirstCellX;
             const s32 last = well.mHalf ? kAoLastCellXHalf : kAoLastCellX;
@@ -225,7 +193,7 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         // (AO: up past the top of a screen's band he is put low on the screen above, as high off its bottom as he is
         // tall: BaseAliveGameObject::VSetYSpawn, camera top + 356 + his frame's height, 66 at full size. Measured in
         // Scrabania's path 1, the well at 3600,785: from 579 to 422, and out onto the floor of the bell at 317.)
-        if (!mInput.mIsAe && vy < 0 && Mod(py / 256, kAoCamH) < kAoTopY && py / 256 >= kAoCamH)
+        if (vy < 0 && Mod(py / 256, kAoCamH) < kAoTopY && py / 256 >= kAoCamH)
         {
             py = ((py / 256) / kAoCamH * kAoCamH - kAoCamH + 356 + 66 * scale / 2) * 256;
         }
@@ -356,23 +324,6 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
             }
             s32 fy = 0;
             const s32 line = FloorBelow(from, other.mY1 - 60, other.mHalf, &fy);
-            // (AE, saving them: an express well with no point to throw him at shoots him up and two cells to its right
-            // (Abe::Calc_Well_Velocity_45C530: 2.796 across a frame, as high as 80), as a local one does: where that is
-            // on another floor, there, over whatever is between. The Mudomo vault's path 14: out of #10006 at 629,600
-            // he comes down at 654 in the pit by it, over its wall at 635, on the trap doors at 638; out of #9013 at
-            // 495,449 at 524,449, not on the trap doors at 388 over it.)
-            if (mInput.mIsAe && mInput.mSaves)
-            {
-                s32 ry = 0;
-                const s32 right = FloorBelow(from + 2 * GridStep(other.mHalf), other.mY1 - 20, other.mHalf, &ry);
-                // (only from a well in a floor, or one with a floor over it: not from one high over the floor under it. The
-                // Mudomo vault's path 11: out of the well at 1636,400, the floor at 480 some 140 under the well it comes out
-                // of was the one planned with.)
-                if (right >= 0 && right != line && (line < 0 || fy < other.mY1 + 60))
-                {
-                    return NodeOnLine(right, from + 2 * GridStep(other.mHalf));
-                }
-            }
             return line >= 0 ? NodeOnLine(line, from) : -1;
         }
         // (thrown at a point below its own floor: he comes down on the first floor under him on the way, its own
@@ -481,7 +432,7 @@ void NavGraph::AddEdge(std::vector<NavEdge>& edges, s32 from, s32 to, EdgeKind k
 // ("Pull the rope and dive into the trap door before it shuts. Load up on grenades if necessary then chant to possess a Slig".)
 s32 NavGraph::RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const
 {
-    if (mInput.mIsAe || over.mHalf || trap < 0)
+    if (over.mHalf || trap < 0)
     {
         return -1;
     }
@@ -558,10 +509,7 @@ s32 NavGraph::RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const
 void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) const
 {
     const NavNode& n = mNodes[from];
-    if (!mInput.mIsAe || !mInput.mSaves || n.mLow || n.mHazard || n.mLiftStop >= 0)
-    {
-        return;
-    }
+    return;
     const s32 step = GridStep(n.mHalf);
     const auto plain = [&](s32 at)
     {
@@ -644,7 +592,7 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
     const auto mineTo = [&](s32 toX, std::vector<s32>* more)
     {
         s32 found = -1;
-        for (s32 mx = n.mX; !mInput.mIsAe && (dir > 0 ? mx <= toX : mx >= toX); mx += dir * step)
+        for (s32 mx = n.mX; (dir > 0 ? mx <= toX : mx >= toX); mx += dir * step)
         {
             const s32 cell = NodeOnLine(n.mLine, mx);
             if (cell >= 0 && std::abs(mNodes[cell].mX - mx) <= step / 2 && mNodes[cell].mHazard)
@@ -683,7 +631,7 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             // (AO: a hoist high over a floor that goes on under it is caught all the same, the jump going up past it. The
             // Paramonian Temple's nest, off the lift at 2538,2239 left to hang from 2413,2138 a hundred up, wherever on
             // 2538..2476 the jump was asked for: "Ride the elevator up and run and jump to the left ledge immediately")
-            if (beyond >= 0 && !(!mInput.mIsAe && f.mKind == FeatureKind::eHoist && (y - f.mY1) * (n.mHalf ? 2 : 1) >= kHighLedge))
+            if (beyond >= 0 && !(f.mKind == FeatureKind::eHoist && (y - f.mY1) * (n.mHalf ? 2 : 1) >= kHighLedge))
             {
                 continue;
             }
@@ -692,7 +640,7 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             // some 86 on from the take-off cell with a cell of run before it, and three and a half cells is 88. The Rupture
             // Farms return's path 15: off 4486,795 at the hoist of 4574..4598 he was two pixels short of its box as the fall
             // began, went through it falling and caught the rim of the floor beyond; off 4511 and 4536 he hangs from it.)
-            if (!mInput.mIsAe && beyond >= 0 && n.mLiftStop < 0 && f.mKind == FeatureKind::eHoist && (dir > 0 ? f.mX1 - takeoff : takeoff - f.mX2) * (n.mHalf ? 2 : 1) > 3 * GridStep(false) + 4)
+            if (beyond >= 0 && n.mLiftStop < 0 && f.mKind == FeatureKind::eHoist && (dir > 0 ? f.mX1 - takeoff : takeoff - f.mX2) * (n.mHalf ? 2 : 1) > 3 * GridStep(false) + 4)
             {
                 continue;
             }
@@ -722,7 +670,7 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
     // and more). Measured in the Paramonian Temple's escape, cam 6: landed at 3512 from the jump over the gap with
     // Paramites after him, on at a run and off at 3487, he hung from the ledge of 1179 at 3437 (its hoist 3426..3450);
     // stopped under the hoist to climb, they had him. (dear, as the hang is)
-    for (std::size_t fi = 0; !mInput.mIsAe && !n.mHalf && fi < mInput.mFeatures.size(); fi++)
+    for (std::size_t fi = 0; !n.mHalf && fi < mInput.mFeatures.size(); fi++)
     {
         const NavFeature& f = mInput.mFeatures[fi];
         const s32 rise = y - f.mY1;
@@ -760,7 +708,7 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
         // AO: a hoist's ledge up to 26 higher than the floor he jumps from is caught too. Measured in the Paramonian
         // Temple escape's path 9 (cam 12): off 4486,1659 he caught the hoist at 4611,1638 (its ledge 1639), the
         // walkthrough's "jump to the left ledge then jump back to the right ledge and climb up".
-        const bool aoUp = k == kRunJumpLedgeCells && !mInput.mIsAe && !n.mHalf;
+        const bool aoUp = k == kRunJumpLedgeCells && !n.mHalf;
         if (line < 0 && aoUp)
         {
             line = FloorNear(x, y - 19, n.mHalf, 7, &fy);
@@ -871,9 +819,7 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
         }
         // (AO: past a screen's last cell he is on the next screen's first, as a walk takes him: Scrabania's path 3, the
         // hop off the island of 2502..2578 comes down past 2663, on the floor of the next screen at 3312)
-        if (!mInput.mIsAe)
-        {
-            const s32 span = kAoLastCellX + GridStep(false) - kAoFirstCellX;
+        const s32 span = kAoLastCellX + GridStep(false) - kAoFirstCellX;
             const s32 inCam = Mod(nx / 100, kAoCamW);
             if (dir > 0 && inCam >= kAoLastCellX + GridStep(false))
             {
@@ -885,7 +831,6 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
                 nx -= (kAoCamW - span) * 100;
                 crossed = true;
             }
-        }
         if (vy >= 0)
         {
             for (const NavLine& line : mInput.mLines)
@@ -901,7 +846,7 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
                     // the tick ends: past the floor's end there it goes down by it. Paramonia's path 8, the jump off 490 west
                     // over 357..478: through 1282 at 361, past the end at 357, where the tick's end at 352 was on it; it fell
                     // into the pit at 299,1409, 46 deaths. Off 465 it comes down at 340.)
-                    if (!mInput.mIsAe && ny > py && std::abs(nx - px) <= vx + 1)
+                    if (ny > py && std::abs(nx - px) <= vx + 1)
                     {
                         const s32 cx = px + dir * (vx * std::max(0, ly * 100 - py) / (ny - py));
                         if (!Covers(line, cx / 100))

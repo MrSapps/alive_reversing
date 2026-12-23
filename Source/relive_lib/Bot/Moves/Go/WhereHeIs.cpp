@@ -110,11 +110,6 @@ std::optional<TaskStep> GoToTask::GetOntoAKnownCell(Going& going)
         {
             // (AE, saving them: said, for the Barracks' Block 1, up and down at 2212,460 for good with nothing else said)
             const std::string said = "crouched off the nav graph at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": up";
-            if (bot.IsAe() && bot.SavesMudokons() && said != mZStanceSaid)
-            {
-                mZStanceSaid = said;
-                bot.Log(said);
-            }
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
         // A cell off the grid, on its floor: onto the cell first. AO puts him a cell past the last one of a camera
@@ -159,16 +154,6 @@ std::optional<TaskStep> GoToTask::SneakIntoTheShadowBesideTheLanding(Going& goin
         }
         if (cur != mShadeFrom && !(nav.Nodes()[cur].mY < nav.Nodes()[mShadeFrom].mY - 20 && mShadeSteps < 300))
         {
-            // (in it, or somewhere else: done with it. Still up on the ledge: on with the way down.)
-            // (AE, saving them, in the Brewery: in it straight from the landing, the sneak held from the hang: the hoist did
-            // what it was for, and is not learnt as one down into the shadow. Learnt so, the way down after the well was
-            // a hoist to 537 with nothing beside it to step into, a landing the Slig faced, and he waited 3,000 frames
-            // and was shot, four times: Zulag 9's sixth level, s22/brew/z9_57.)
-            if (cur == mShadeAfterDrop && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown &&
-                nav.Edges()[mLastEdge].mTo == mShadeFrom)
-            {
-                mLastEdge = -1;
-            }
             mShadeAfterDrop = -1;
         }
     }

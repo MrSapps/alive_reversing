@@ -31,7 +31,6 @@ std::optional<TaskStep> FlierBombTask::NoteTheBoxSeen(Flying& fly)
     mBoxSeen.mBoxRight = std::max({mBoxSeen.mBoxRight, world.mFlown.mBoxRight, FlierFlight::kZBoxSide});
     mBoxSeen.mBoxOver = std::max({mBoxSeen.mBoxOver, world.mFlown.mBoxOver, FlierFlight::kZBoxOver});
     mBoxSeen.mBoxUnder = std::max({mBoxSeen.mBoxUnder, world.mFlown.mBoxUnder, FlierFlight::kZBoxUnder});
-    const FlownAt& fl = mBoxSeen;
     return std::nullopt;
 }
 
@@ -78,8 +77,6 @@ std::optional<TaskStep> FlierBombTask::NoteWhetherItIsCoveredAndWhichSligsFaceIt
     bool& zCovered = fly.mZCovered;
     bool& zWatched = fly.mZWatched;
 
-    const s32 nx = bx + std::max(-20, std::min(20, tx - bx));
-    const s32 ny = by + std::max(-20, std::min(20, ty - by));
     zCovered = Covered(fly, bx, by);
     for (const SligAt& sl : world.mSligs)
     {

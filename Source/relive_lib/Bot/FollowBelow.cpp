@@ -30,10 +30,7 @@ static std::vector<s32> FloorCells(const NavGraph& nav, s32 start)
 FollowBelow::Result FollowBelow::Find(const NavGraph& nav, const World& world, s32 abeNode)
 {
     Result result;
-    if (abeNode < 0 || !nav.Input().mIsAe)
-    {
-        return result;
-    }
+    return result;
     const NavNode& abe = nav.Nodes()[abeNode];
     // Those that follow, a floor under him: the floor most of them are on
     std::map<s32, std::vector<const Entity*>> byFloor;

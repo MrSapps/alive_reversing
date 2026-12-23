@@ -49,14 +49,7 @@ TaskStep WorkTogetherTask::Next(Bot& bot, const std::string& lastFailed)
     {
         std::vector<Goap::Fact> pre;
         // (AE, with Mudokons to save: from the floor under theirs where he can't get to the wheels, as Domain planned)
-        if (bot.IsAe() && bot.SavesMudokons())
-        {
-            if (bot.AbeNode() < 0)
-            {
-                return TaskStep::Do(Prim::Wait(1));
-            }
-            mPlanned = Domain::PlanFromBelow(nav, world, *logic, bot.AbeNode(), mTeam, pre);
-        }
+        
         if (!mPlanned && !Domain::PlanTogether(nav, world, *logic, mTeam, pre))
         {
             return TaskStep::Failed("not enough Mudokons for the wheels or levers");

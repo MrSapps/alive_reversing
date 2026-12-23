@@ -6,11 +6,10 @@ namespace Bot {
 void GameView::ReadAoMovingBombs(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's moving bombs, where they are now
     world.mMovingBombs.clear();
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         // (AO's moving bomb is of the type eTimedMine: MovingBomb.cpp)
@@ -29,34 +28,20 @@ void GameView::ReadAoMovingBombs(Reading& reading)
 void GameView::ReadAeMovingBombs(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AE's, the same way (MovingBomb.cpp: eTimedMine_or_MovingBomb)
     world.mAeMovingBombs.clear();
-    for (s32 i = 0; isAe && i < gBaseAliveGameObjects->Size(); i++)
-    {
-        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eTimedMine_or_MovingBomb && pObj->mHealth > FP_FromInteger(0))
-        {
-            RockAt bomb;
-            bomb.mX = FP_GetExponent(pObj->mXPos);
-            bomb.mY = FP_GetExponent(pObj->mYPos);
-            bomb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            world.mAeMovingBombs.push_back(bomb);
-        }
-    }
 }
 
 // AO: whether the ring's power is on, and where each Mudokon that listens for a code is and the code it wants.
 void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's ring Mudokons, and the ring's power
     world.mListeners.clear();
-    world.mRing = !isAe && AO::gAbe && AO::gAbe->mRingPulseTimer > static_cast<s32>(sGnFrame) && AO::gAbe->mHaveShrykull == 0;
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    world.mRing = AO::gAbe && AO::gAbe->mRingPulseTimer > static_cast<s32>(sGnFrame) && AO::gAbe->mHaveShrykull == 0;
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eRingOrLiftMud)
@@ -83,12 +68,11 @@ void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
 void GameView::ReadAoChimeLocks(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)
     world.mChimes.clear();
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eChimeLock)

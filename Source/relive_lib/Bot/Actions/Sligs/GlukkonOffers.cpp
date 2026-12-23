@@ -312,7 +312,7 @@ void Domain::Builder::VoiceLocks()
     // there. The Mines' path 4: the lift of 161 taken down to 1920 for the ring of the Slig's drills, and the way out from
     // the portal at 1812,1500 is onto its stop at 437,1500. Thought out again at 1062,1400 every rescue there was "the way
     // out needs it as it is", and he left #7008, #11006, #11007 and #14005.)
-    if (!world.mGlukkonSpawn.empty() || nav.Input().mLiftsStay || (nav.Input().mIsAe && nav.Input().mSaves))
+    if (!world.mGlukkonSpawn.empty() || nav.Input().mLiftsStay)
     {
         for (std::size_t i = 0; i < mEdges.size(); i++)
         {
@@ -344,7 +344,7 @@ void Domain::Builder::VoiceLocks()
             // bring the lift back down, climb back up via the yellow ledges to the left, and summon another Glukkon." Called in
             // first, with the lift brought down after it, he waited for the Glukkon on the lift's floor, where the Slig that comes
             // with it drops, and was shot there 400 times, b23/runs/b1p1.)
-            for (const GlukkonSpawn& spawn : mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 1 ? world.mGlukkonSpawn : NoneOf<GlukkonSpawn>())
+            for (const GlukkonSpawn& spawn : NoneOf<GlukkonSpawn>())
             {
                 bring.push_back({Key::Switch(spawn.mSwitch), 0});
             }
@@ -752,7 +752,7 @@ void Domain::Builder::SligLocks()
         {
             // (AO: from the screen next to it too, Zulag 2's start: "possess the Slig. Have him go left until you reach the voice
             // print machine", the Slig of 1342 and the machine of 456)
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf || (nav.Input().mIsAe && std::abs(slig.CentreX() - lock.CentreX()) > 800))
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mHalf != lock.mHalf)
             {
                 continue;
             }
@@ -794,14 +794,7 @@ void Domain::Builder::SligLocks()
                 }
             }
             // (AE as it was: the one best of all, the first of them)
-            if (nav.Input().mIsAe)
-            {
-                bestOf.clear();
-                if (stand >= 0)
-                {
-                    bestOf[mD.mRegions[stand]] = {standScore, stand};
-                }
-            }
+            
             for (const auto& [region, best] : bestOf)
             {
                 const s32 from = best.second;
@@ -922,76 +915,7 @@ void Domain::Builder::SligLocks()
                 // (be sure to yell 'Look out!' if he's around Mudokons when you shoot him) and teleport back down." Left to
                 // Abe's chant from the floor under it (ClearSligTask), the top floor's Slig of 2187..2850 ran from it and back,
                 // and #7001 and #8001 were saved in some full runs and not in others. Wanted by their rescues, below.)
-                if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 10)
-                {
-                    sentTo[{slig.mId, lever.mId}].insert(target.mSwitch);
-                    std::vector<u32> kill;
-                    std::vector<Goap::Fact> killGives = gives;
-                    std::vector<Goap::Fact> killPre = pre;
-                    // (with the drills on its ways still: under them it walks, SligWay, and they are all of lever 62's. Planned
-                    // after that lever, the Slig walked into the drill of 2001 on its way to the teleporter of 2762,460 and was
-                    // lost, z10/runs/n3s1. "At the end, use the teleporter ... teleport back down. ... pull the right lever".)
-                    const auto stillOn = [&](const std::vector<s32>& route)
-                    {
-                        for (s32 idx : route)
-                        {
-                            for (s32 n : {nav.Edges()[idx].mFrom, nav.Edges()[idx].mTo})
-                            {
-                                for (s32 high = 0; high < 2; high++)
-                                {
-                                    const Entity* drill = DrillAt(nav, world, n, high != 0);
-                                    const Goap::Fact still{Key::Switch(drill ? drill->mSwitch : 0), drill && drill->mInputs[1] ? 1 : 0};
-                                    if (drill && drill->mSwitch > 1)
-                                    {
-                                        Goap::AddOnce(killPre, still);
-                                    }
-                                }
-                            }
-                        }
-                    };
-                    stillOn(way);
-                    for (u32 id : SligsByMudokons(nav, world, slig.mHalf))
-                    {
-                        const Entity* other = world.Find(id);
-                        const s32 otherAt = other ? SligNode(nav, *other) : -1;
-                        if (otherAt < 0 || id == slig.mId || mD.mStart.Has({Key::Mud(id), 2}) || std::find(gives.begin(), gives.end(), Goap::Fact{Key::Mud(id), 2}) != gives.end())
-                        {
-                            continue;
-                        }
-                        const s32 line = nav.Nodes()[otherAt].mLine;
-                        std::vector<Goap::Fact> gates;
-                        const std::vector<s32> on = SligWay(nav, at, [&](s32 n)
-                                                            { return nav.Nodes()[n].mLine == line; }, &gates, nullptr);
-                        if (on.empty() && nav.Nodes()[at].mLine != line)
-                        {
-                            continue;
-                        }
-                        bool shut = false;
-                        for (const Goap::Fact& g : gates)
-                        {
-                            shut = shut || (!(g == Goap::Fact{Key::Switch(target.mSwitch), 1}) && !(g == Goap::Fact{Key::Switch(lever.mSwitch), 1}) && !mD.mStart.Has(g));
-                        }
-                        if (!shut)
-                        {
-                            kill.push_back(id);
-                            killGives.push_back({Key::Mud(id), 2});
-                            stillOn(on);
-                        }
-                    }
-                    if (!kill.empty())
-                    {
-                        std::string names;
-                        for (u32 id : kill)
-                        {
-                            names += " #" + std::to_string(id);
-                        }
-                        DomainStep killStep = step;
-                        killStep.mKill = kill;
-                        // (cheap: the rescue that wants it is not to be put off for it. Dear, #7001's came after #11000's, and
-                        // the way back up to the lever that calls the Slig was gone by then, "can't be had from here", z10/runs/n2s1)
-                        pendingKills.push_back({name + ", then kill Sligs" + names + " with it", killPre, killGives, killStep, slig.mId, lever.mId, target.mSwitch});
-                    }
-                }
+                
             }
         }
     }
@@ -1111,7 +1035,7 @@ void Domain::Builder::PantsSligs()
         }
     }
     // (AE, saving them: a Greeter blown up)
-    for (const Entity& greeter : mSaves && nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& greeter : NoneOf<Entity>())
     {
         if (greeter.mKind == EntityKind::eGreeter && greeter.mGone)
         {
@@ -1131,12 +1055,12 @@ void Domain::Builder::PantsSligs()
         // (AO, saving them: nor one a spawner let out that is after him, on whatever floor it came down on: the Stock Yards' path 3, the two
         // chasers of the spawners at 650 and 722,192 on the floor of 313 were "dead" as seen under where the map puts them, and
         // the host that was to shoot the Sligs of the screen before it was blown up left them)
-        const bool chasing = slig.mLive && slig.mSwitch > 1 && slig.mInputs[0] == 1 && !nav.Input().mIsAe && mSaves;
+        const bool chasing = slig.mLive && slig.mSwitch > 1 && slig.mInputs[0] == 1 && mSaves;
         const bool dropped = chasing || (slig.mLive && SpawnerOut(nav.Input(), world, self) && std::abs(slig.mLiveY - SpawnerFloorY(nav.Input(), slig)) * (slig.mHalf ? 2 : 1) <= 60);
         // (AO, saving them: nor one that walked off the end of its ledge by itself, floors swapped with it, SwapSpotOf: it is
         // down there to be taken over from its ledge)
         SwapSpot swap;
-        const bool swapped = slig.mKind == EntityKind::eSlig && slig.mLive && !slig.mGone && !nav.Input().mIsAe && mSaves && SwapSpotOf(nav, world, slig, swap);
+        const bool swapped = slig.mKind == EntityKind::eSlig && slig.mLive && !slig.mGone && mSaves && SwapSpotOf(nav, world, slig, swap);
         if (slig.mKind == EntityKind::eSlig && (slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mLive && !withMate && !dropped && !swapped && (slig.mLiveY - slig.mY2) * (slig.mHalf ? 2 : 1) > 60)))
         {
             d.mStart.Set(Key::Mud(slig.mId), 2);

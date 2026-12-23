@@ -41,7 +41,7 @@ std::optional<TaskStep> GoToTask::CrossBackgroundSligsFromStopToStop(Going& goin
     // (leading too: a led leg is ZCrossing's like any, and only "no first sight" passes it, for the Mudokon with him)
     // (riding is not its crossing: the beast has its own box, speeds and starts, none of them in ZCrossing's numbers; the old overhead decider below keeps
     // the rider. Scrabanian 6, f=171809: a run timed 62 frames for Abe, shot at 3487 on Elum, every retry)
-    if (!atGoal && !zOther && !path.empty() && !nav.Input().mIsAe && !bot.GetWorld().mInvisible && !abe.mRiding)
+    if (!atGoal && !zOther && !path.empty() && !bot.GetWorld().mInvisible && !abe.mRiding)
     {
         if (!mZCross.Active() && bot.ZLeg().mStop >= 0)
         {

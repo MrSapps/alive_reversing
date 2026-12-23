@@ -26,7 +26,7 @@ std::optional<bool> Bot::StockUpGrenadesOrRocksBeforeLeaving(Replanning& re, Lea
     std::vector<Goap::Action>& actions = re.mActions;
     const bool& stockKills = leaving.mStockKills;
 
-    for (std::size_t i = 0; !mIsAe && !mWorld.ThrowablesAreMeat() && !stockKills && i < actions.size(); i++)
+    for (std::size_t i = 0; !mWorld.ThrowablesAreMeat() && !stockKills && i < actions.size(); i++)
     {
         // The parts of this, in the order they run (what each is for: over each part):
         struct Part final

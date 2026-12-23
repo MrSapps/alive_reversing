@@ -885,8 +885,6 @@ SET(relive_lib_src
     Bot/Actions/Mudokons/Rescue/Chant.cpp
     Bot/Actions/Mudokons/Rescue/Chant.parts.cpp
     Bot/Actions/Mudokons/Rescue/ChantFromOutOfReachOfItsDoves.cpp
-    Bot/Actions/Mudokons/Rescue/FartAtAMudokonThatStaysByItsWheelToMakeItStepOff.parts.cpp
-    Bot/Actions/Mudokons/Rescue/FartItOffTheWheel.cpp
     Bot/Actions/Mudokons/Rescue/FindTheCellsOffTheScreenToComeBackFrom.cpp
     Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.cpp
     Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.parts.cpp
@@ -1032,16 +1030,13 @@ SET(relive_lib_src
     Bot/Actions/Sligs/FlierBomb/GoOnToASecurityOrbByABirdPortalInTheBarracks.cpp
     Bot/Actions/Sligs/FlierBomb/FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt.cpp
     Bot/Actions/Sligs/FlierBomb/HoldShortOfZulagTwosElectricWall.cpp
-    Bot/Actions/Sligs/FlierBomb/Intercept.parts.cpp
     Bot/Actions/Sligs/FlierBomb/InterceptTheMovingBombInTheBarracksPathFourteen.cpp
     Bot/Actions/Sligs/FlierBomb/KeepClearOfTheFlyingSligsOnTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn.cpp
     Bot/Actions/Sligs/FlierBomb/KeepUnderTheOtherOnItsRoundByTheLever.cpp
     Bot/Actions/Sligs/FlierBomb/Near.parts.cpp
     Bot/Actions/Sligs/FlierBomb/NoteWhetherItIsStuck.cpp
     Bot/Actions/Sligs/FlierBomb/Rise.parts.cpp
     Bot/Actions/Sligs/FlierBomb/RiseAndThrow.cpp
-    Bot/Actions/Sligs/FlierBomb/Round.parts.cpp
     Bot/Actions/Sligs/FlierBomb/Stages.cpp
     Bot/Actions/Sligs/FlierBomb/StartTheAmbushOfThePrey.cpp
     Bot/Actions/Sligs/FlierBomb/StayAbeUntilAFlyingSligIsAboutAndTakeItOver.cpp
@@ -1049,7 +1044,6 @@ SET(relive_lib_src
     Bot/Actions/Sligs/FlierBomb/ThrowTheGrenadeWhenItIsThere.cpp
     Bot/Actions/Sligs/FlierBomb/TurnBackOnceHeldAtTheSamePlaceAThirdTime.cpp
     Bot/Actions/Sligs/FlierBomb/WaitForASligsBackBeforeTheNextLeg.cpp
-    Bot/Actions/Sligs/FlierBomb/WaitForTheRoundAndThrowAtIt.cpp
     Bot/Actions/Sligs/FlierBomb/WorkOutTheWayThroughTheAir.cpp
     Bot/Actions/Sligs/FlierBomb/Helpers.cpp
     Bot/Actions/Sligs/FlierBomb/Steering.cpp

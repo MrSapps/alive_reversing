@@ -93,7 +93,7 @@ std::optional<TaskStep> GoToTask::WaitForASligToTurnAwayFromTheLanding(Going& go
             // (AO, saving them: a Slig that has not turned in 1,200 frames never will, on a beat that has no turn in it. The Rupture Farms
             // return's path 16: the Slig of 6509 facing the landing of 6659 the whole 4,000 frames. That way down is then with it dead,
             // Domain's LandsBySlig, and this one is given up.)
-            if (!bot.IsAe() && bot.SavesMudokons() && mFacingWaits >= 400)
+            if (bot.SavesMudokons() && mFacingWaits >= 400)
             {
                 std::vector<u32> facing;
                 // (the ways down off this floor near where he waits: the one wanted has no path now, as the Slig faces it)
@@ -138,7 +138,7 @@ std::optional<TaskStep> GoToTask::WaitForASlogAtTheLanding(Going& going)
 
     // AO: a fall onto a floor where a Slog is awake (after him, or waking) within reach of the landing (Bot::DangerAtLanding, the one fact for
     // portals and falls) is not made now: waited for, up to a bound (Scrabanian Temple 3: the fall 362,1152->388,1206 onto the Slog of 430,1205)
-    if (!atGoal && !path.empty() && !nav.Input().mIsAe && nav.Edges()[path[0]].mKind == EdgeKind::eFall && nav.Edges()[path[0]].mFrom == cur &&
+    if (!atGoal && !path.empty() && nav.Edges()[path[0]].mKind == EdgeKind::eFall && nav.Edges()[path[0]].mFrom == cur &&
         Bot::DangerAtLanding(nav, bot.GetWorld().mSlogs, nav.Edges()[path[0]].mTo) && mLandingWait < kLandingWaitMax)
     {
         if (mLandingWait++ == 0)
@@ -162,41 +162,6 @@ std::optional<TaskStep> GoToTask::StopWalkingBackAndForthAlongAFloor(Going& goin
     bool& led = going.mLed;
     bool& zOther = going.mZOther;
     const NavGraph::EdgeCost& goCost = going.mGoCost;
-
-    // AE, saving them, the Barracks: not back and forth along a floor for ever, a way that changes as he walks it. From
-    // the fourth turn back on, the way on from where he is now does not walk back. The Barracks' path 5, after the
-    // Shrykull's zap, on the floor of 687..812,620 for the way down to 2112,1380: at 737 (the flying mines' screen)
-    // the way was the fall at 812, at 812 (the screen beside) the running jump from 737, for 33,000 frames.
-    if (!atGoal && !led && !zOther && !path.empty() && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks)
-    {
-        const NavEdge& first = nav.Edges()[path[0]];
-        if (first.mKind == EdgeKind::eWalk && first.mFrom == cur)
-        {
-            const s32 dir = nav.Nodes()[first.mTo].mX < nav.Nodes()[cur].mX ? -1 : 1;
-            if (mFlipDir != 0 && dir != mFlipDir && cur != mFlipCur && ++mFlips >= 4)
-            {
-                std::vector<s32> on;
-                const NavGraph::EdgeCost onward = [&nav, &goCost, cur, dir](const NavEdge& e) -> s32
-                {
-                    return e.mFrom == cur && e.mKind == EdgeKind::eWalk && (nav.Nodes()[e.mTo].mX - nav.Nodes()[cur].mX) * dir > 0 ? -1 : goCost(e);
-                };
-                if (nav.FindPath(cur, mIsGoal, onward, on) && !on.empty())
-                {
-                    if (mFlips == 4)
-                    {
-                        bot.Log("back and forth along the floor at " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " " + std::to_string(mFlips) + " times: on without turning back, " + EdgeKindName(nav.Edges()[on[0]].mKind) + " to " + std::to_string(nav.Nodes()[nav.Edges()[on[0]].mTo].mX) + "," + std::to_string(nav.Nodes()[nav.Edges()[on[0]].mTo].mY));
-                    }
-                    path = on;
-                }
-            }
-            const NavEdge& taken = nav.Edges()[path[0]];
-            if (taken.mKind == EdgeKind::eWalk && taken.mFrom == cur)
-            {
-                mFlipDir = nav.Nodes()[taken.mTo].mX < nav.Nodes()[cur].mX ? -1 : 1;
-                mFlipCur = cur;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -253,7 +218,7 @@ std::optional<TaskStep> GoToTask::WaitForTheFollowersToCatchUp(Going& going)
         // waited for, it stops under it by him. Bonewerkz' path 3, Annex 7: #12015 told to follow from 1597,149 stopped
         // at 1610 under the crates of 1618..1642 with him stood there, and was crushed.)
         bool fallerBehind = false;
-        for (const Entity& e : behind && bot.IsAe() && bot.SavesMudokons() ? bot.GetWorld().mEntities : NoneOf<Entity>())
+        for (const Entity& e : NoneOf<Entity>())
         {
             if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveY - abe.mY) <= 10)
             {
@@ -266,9 +231,7 @@ std::optional<TaskStep> GoToTask::WaitForTheFollowersToCatchUp(Going& going)
         // turned and shot him and the one behind him, -5 and -6.) (Nor stood up in a cover he crouches in: 1412,1500 is one,
         // and stood there 70 frames for them, the Slig of 1417 turned and shot him, then the one behind him as he rolled on,
         // seed 1 with the path 2 work and the fixes here, -6. Down in it, he waits for them there.)
-        const bool openUnderZ = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && abe.mPath == 9 &&
-                                (!nav.Nodes()[cur].mZCover || abe.mMove != Move::eCrouch) && ZShooterAbout(nav, bot.GetWorld(), abe.mX, abe.mY);
-        if (behind && mLeadWaits < 60 && !fallerBehind && !openUnderZ)
+        if (behind && mLeadWaits < 60 && !fallerBehind)
         {
             mLeadWaits++;
             mSteps--;
@@ -288,41 +251,6 @@ std::optional<TaskStep> GoToTask::WaitForAGreeterToLeaveTheLanding(Going& going)
     const s32& cur = going.mCur;
     std::vector<s32>& path = going.mPath;
     const bool& atGoal = going.mAtGoal;
-
-    // (AE, saving them: not down onto a floor by a Greeter: it zaps whatever is within 60 of it once it is after him
-    // (Greeter::VUpdate, Brain_4_Chase), and its beam sets it after him. Waited for, from up there, until it is well off
-    // the landing or going away from it. FeeCo's path 10, the 3rd time: the drop 1337,340 -> 1362,460 onto the beat of the
-    // Greeter of 1350..1374, zapped as he landed, 18 times; the run from it got no further to Terminal 5's #2008, #2009.)
-    if (!atGoal && bot.IsAe() && bot.SavesMudokons() && !path.empty() && mGreeterLandWaits < 1500 && abe.Settled())
-    {
-        const NavEdge& leap = nav.Edges()[path[0]];
-        const NavNode& land = nav.Nodes()[leap.mTo];
-        if ((leap.mKind == EdgeKind::eFall || leap.mKind == EdgeKind::eHoistDown || leap.mKind == EdgeKind::eHop || leap.mKind == EdgeKind::eRunJump) &&
-            std::abs(land.mY - nav.Nodes()[cur].mY) > 20)
-        {
-            for (const Entity& g : bot.GetWorld().mEntities)
-            {
-                if (g.mKind != EntityKind::eGreeter || g.mGone || !g.mLive || g.mHalf != land.mHalf || std::abs(g.mLiveY - land.mY) > 20)
-                {
-                    continue;
-                }
-                const s32 dx = land.mX - g.mLiveX;
-                const bool toward = (dx < 0) == g.mLiveFacingLeft;
-                const bool chasing = g.mState == 3 || g.mState == 4 || g.mState == 6;
-                if (chasing || std::abs(dx) < 100 || (toward && std::abs(dx) < 160))
-                {
-                    if (mGreeterLandWaits == 0)
-                    {
-                        bot.Log("Greeter#" + std::to_string(g.mId) + " at " + std::to_string(g.mLiveX) + " by where the " + EdgeKindName(leap.mKind) + " lands at " +
-                                std::to_string(land.mX) + "," + std::to_string(land.mY) + ": waiting for it to go off");
-                    }
-                    mGreeterLandWaits++;
-                    mSteps--;
-                    return TaskStep::Do(Prim::Wait(1));
-                }
-            }
-        }
-    }
     return std::nullopt;
 }
 

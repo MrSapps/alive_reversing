@@ -53,7 +53,7 @@ bool RescueTask::SawFlipLever(Bot& bot, const SweepAt& saw)
             flips.push_back({&e, saw.mFlipValue, false});
             continue;
         }
-        if (e.mOp != 2 || e.mSwitch <= 1 || !mud || bot.IsAe() || !bot.SavesMudokons() || TimedFlipShuts(nav, world, e.mSwitch, saw.mFlipSwitch, mud->mLiveX, (saw.mX1 + saw.mX2) / 2, mud->mLiveY, mud->mHalf))
+        if (e.mOp != 2 || e.mSwitch <= 1 || !mud || !bot.SavesMudokons() || TimedFlipShuts(nav, world, e.mSwitch, saw.mFlipSwitch, mud->mLiveX, (saw.mX1 + saw.mX2) / 2, mud->mLiveY, mud->mHalf))
         {
             continue;
         }
@@ -72,7 +72,7 @@ bool RescueTask::SawFlipLever(Bot& bot, const SweepAt& saw)
     for (std::size_t i = 0; i < flips.size(); i++)
     {
         const Entity& e = *flips[i].mLever;
-        const s32 side = !bot.IsAe() && bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
+        const s32 side = bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
         const s32 node = Domain::UseNode(nav, e, nullptr, side);
         std::vector<s32> way;
         s32 total = 0;
@@ -105,7 +105,7 @@ bool RescueTask::SawFlipLever(Bot& bot, const SweepAt& saw)
         for (const Flip& flip : ordered)
         {
             const Entity& e = *flip.mLever;
-            const s32 side = !bot.IsAe() && bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
+            const s32 side = bot.SavesMudokons() && e.mKind == EntityKind::eLever ? UseTask::SweepFreeSide(nav, world.mSweeps, e, -1) : -1;
             const s32 node = Domain::UseNode(nav, e, nullptr, side);
             std::vector<s32> path;
             // (by the ways as they are; a lever of its own switch then by any way there, banned or not: a way under the saw

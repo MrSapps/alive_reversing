@@ -92,9 +92,7 @@ std::optional<TaskStep> FlierBombTask::FindTheOtherFlyingSligOnTheScreen(Flying&
         // (AE, saving them, Zulag 2: #2005's, kept on from Lever#13000 to #2002, blows up the one on its round by #13000 though
         // it is behind it: left, its grenades got the cage's three as he chanted, z2/runs/f52_s1/s2. Its round goes from 2100 to
         // 2500 at 340: flown past it on the way to #2002, unbombed, it got this one, z2/runs/f53_s1)
-        const bool cagePatrol = mOnToSecond && mSpawner == 2005 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 &&
-                                f.mX >= 2050 && f.mX <= 2650 && f.mY >= 250 && f.mY <= 460;
-        if ((lever || orb) && !watches && !cagePatrol && (f.mX - bx) * (goal - bx) < 0 && std::abs(f.mX - bx) > 60)
+                if ((lever || orb) && !watches && (f.mX - bx) * (goal - bx) < 0 && std::abs(f.mX - bx) > 60)
         {
             continue;
         }
@@ -115,64 +113,13 @@ std::optional<TaskStep> FlierBombTask::FindTheOtherFlyingSligOnTheScreen(Flying&
 // until it is past.
 std::optional<TaskStep> FlierBombTask::WaitOnTheScreenBeforeTheOrbInTheBarracks(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlownAt& flown = *fly.mFlown;
-    const Entity*& orb = fly.mOrb;
-    const s32& bx = fly.mBx;
-    const s32& by = fly.mBy;
-    const s32& myCam = fly.mMyCam;
 
     // (AE, saving them, the Barracks: on the way to an orb to burst by, another flying Slig on the orb's screen and none
     // there for it to be waited for from (FlierTask's next-screen wait found no place on this one): held on the screen
     // before, out of its sight (it sees only the screen shown), until it is past the orb going away from it, then straight
     // to the orb with no more heed of it. The Barracks' path 14: the one of 1186..1551 over portal #5002, met on its
     // screen it shot him at the orb of 1275,1360 every time.)
-    if (orb && bot.IsAe() && bot.SavesMudokons() && world.mBarracks)
-    {
-        const s32 camW = nav.Input().mCamW;
-        const s32 orbCam = nav.CameraOf(orb->mX1, orb->mY1);
-        const FlierAt* guard = nullptr;
-        for (const FlierAt& f : world.mFliers)
-        {
-            if (f.mHalf == flown.mHalf && (std::abs(f.mX - bx) > 20 || std::abs(f.mY - by) > 20) && nav.CameraOf(f.mX, f.mY - 20) == orbCam)
-            {
-                guard = &f;
-            }
-        }
-        // (not while the chant is held at the orb for the other: that is what it is there for)
-        if (mOrbDash && mBurstWait == 0 && ++mOrbDashFrames > 400)
-        {
-            mOrbDash = false;
-        }
-        if (guard && !mOrbDash && myCam != orbCam && std::abs(orb->mX1 / camW - bx / camW) == 1 && mOrbHold < 2400)
-        {
-            const s32 side = orb->mX1 - bx;
-            const s32 past = guard->mX - orb->mX1;
-            const bool away = past * side > 0 && std::abs(past) >= 150 && (guard->mVelX == 0 || (guard->mVelX > 0) == (past > 0));
-            if (away)
-            {
-                mOrbDash = true;
-                mOrbDashFrames = 0;
-                mState = FlierStage::eFindTheWay;
-                mLegFrames = 0;
-                bot.Log("the other flying Slig at " + std::to_string(guard->mX) + "," + std::to_string(guard->mY) + " is past the orb going away: to the orb at once");
-            }
-            else
-            {
-                if (mOrbHold++ == 0)
-                {
-                    mOrbHoldX = bx;
-                    mOrbHoldY = by;
-                    bot.Log("another flying Slig at " + std::to_string(guard->mX) + "," + std::to_string(guard->mY) + " on the orb's screen: held at " + std::to_string(bx) + "," + std::to_string(by) + " out of its sight until it is past the orb going away");
-                }
-                mState = FlierStage::eFindTheWay;
-                mLegFrames = 0;
-                return SteerTo(fly, mOrbHoldX, mOrbHoldY);
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -244,62 +191,8 @@ std::optional<TaskStep> FlierBombTask::HoldBesideTheLeverWhileAMapsFlyingSligSit
 // Zulag 11 (AE, saving them): the lever's flying Slig on its round: dashed past to the lever.
 std::optional<TaskStep> FlierBombTask::DashPastTheFlyingSligToTheLeverInZulagEleven(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlownAt& flown = *fly.mFlown;
-    const Entity*& lever = fly.mLever;
-    const Entity*& orb = fly.mOrb;
-    const s32& bx = fly.mBx;
-    const s32& by = fly.mBy;
-    const s32& myCam = fly.mMyCam;
 
-    if (lever && !orb && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 9)
-    {
-        const s32 camW = std::max(1, nav.Input().mCamW);
-        const s32 camH = std::max(1, nav.Input().mCamH);
-        const s32 leverX = lever->CentreX();
-        const s32 leverY = (lever->mY1 + lever->mY2) / 2;
-        const s32 leverCam = nav.CameraOf(leverX, leverY);
-        const FlierAt* guard = nullptr;
-        for (const FlierAt& f : world.mFliers)
-        {
-            if (f.mHalf == flown.mHalf && (std::abs(f.mX - bx) > 20 || std::abs(f.mY - by) > 20) && nav.CameraOf(f.mX, f.mY - 20) == leverCam)
-            {
-                guard = &f;
-            }
-        }
-        if (mLeverDash && ++mLeverDashFrames > 400)
-        {
-            mLeverDash = false;
-        }
-        const bool next = std::abs(leverX / camW - bx / camW) <= 1 && std::abs(leverY / camH - (by - 20) / camH) <= 1;
-        if (guard && !mLeverDash && myCam != leverCam && next && mLeverHold < 2400)
-        {
-            const s32 past = guard->mX - leverX;
-            const bool away = std::abs(past) >= 150 && guard->mVelX != 0 && (guard->mVelX > 0) == (past > 0);
-            if (away)
-            {
-                mLeverDash = true;
-                mLeverDashFrames = 0;
-                mState = FlierStage::eFindTheWay;
-                mLegFrames = 0;
-                bot.Log("the other flying Slig at " + std::to_string(guard->mX) + "," + std::to_string(guard->mY) + " is past the lever going away: to the lever at once");
-            }
-            else
-            {
-                if (mLeverHold++ == 0)
-                {
-                    mLeverHoldX = bx;
-                    mLeverHoldY = by;
-                    bot.Log("another flying Slig at " + std::to_string(guard->mX) + "," + std::to_string(guard->mY) + " on the lever's screen: held at " + std::to_string(bx) + "," + std::to_string(by) + " out of its sight until it is past the lever going away");
-                }
-                mState = FlierStage::eFindTheWay;
-                mLegFrames = 0;
-                return SteerTo(fly, mLeverHoldX, mLeverHoldY);
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -329,34 +222,11 @@ std::optional<TaskStep> FlierBombTask::HeedNoFlyingSligInADash(Flying& fly)
 // Zulag 2 (AE, saving them): one waited for that never comes is let be after ten seconds, for twenty.
 std::optional<TaskStep> FlierBombTask::LetBeAFlyingSligThatNeverComesInZulagTwo(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlierAt*& foe = fly.mFoe;
 
     // (AE, saving them, Zulag 2: one waited for that never comes is let be after ten seconds, for twenty. r18: the one
     // of #2005 at 1738,884, over the ceiling of 1600..1650,900 that the flying Slig taken over was held under at
     // 1614,922, out of reach of a grenade from there; waited for 14000 frames until the task gave up)
-    if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
-    {
-        if (mFoeIgnoreFrames > 0)
-        {
-            mFoeIgnoreFrames--;
-            foe = nullptr;
-        }
-        else if (!foe)
-        {
-            mFoeWaitFrames = 0;
-        }
-        // (kept on from #13000, the one by it is waited for longer: it is to be got before the cage)
-        else if (++mFoeWaitFrames > (mOnToSecond && mSpawner == 2005 ? 3000 : 600))
-        {
-            mFoeWaitFrames = 0;
-            mFoeIgnoreFrames = 1200;
-            bot.Log("another flying Slig at " + std::to_string(foe->mX) + "," + std::to_string(foe->mY) + " waited for ten seconds: let be");
-            foe = nullptr;
-        }
-    }
+    
     return std::nullopt;
 }
 

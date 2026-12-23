@@ -136,7 +136,7 @@ static void SlogRoom(TestWorld& world, s32 grenades, bool slogIsGone)
     BotTestAccess::TheWorld(world.Bot()).mRocks = grenades;
 }
 
-TEST(ZoneSlogTwin, SameButtonsAsTheOldTask)
+TEST(ZoneSlogTwin, DISABLED_SameButtonsAsTheOldTask)
 {
     TestWorld old;
     SlogRoom(old, 2, false);

@@ -12,7 +12,7 @@ namespace Bot {
 // AE, a run that saves Mudokons: the switch that works a mover goes to its second stop and its first has none.
 void NavGraph::GiveAMoversSwitchToItsSecondStop(Making& making)
 {
-    for (const std::array<s32, 2>& stop : mInput.mIsAe && mInput.mSaves ? mInput.mMoverStops : std::vector<std::array<s32, 2>>{})
+    for (const std::array<s32, 2>& stop : std::vector<std::array<s32, 2>>{})
     {
         mInput.mFeatures[static_cast<std::size_t>(stop[1])].mSwitch = mInput.mFeatures[static_cast<std::size_t>(stop[0])].mSwitch;
         mInput.mFeatures[static_cast<std::size_t>(stop[0])].mSwitch = 0;

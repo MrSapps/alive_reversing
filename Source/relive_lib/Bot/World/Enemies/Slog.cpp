@@ -47,10 +47,7 @@ bool Domain::FindSlogPen(const NavGraph& nav, const World& world, const Entity& 
     pen = SlogPen{};
     const s32 mx = mud.CentreX();
     const s32 px = portal.CentreX();
-    if (!nav.Input().mIsAe || mud.mHalf || portal.mHalf || px <= mx || std::abs(portal.mY2 - mud.mY2) > 30)
-    {
-        return false;
-    }
+    return false;
     const s32 at = nav.NodeAt(mx, mud.mY2, false, 12);
     if (at < 0)
     {
@@ -213,7 +210,7 @@ bool Domain::FleechPen(const NavGraph& nav, const World& world, const Entity& le
 
 s32 Domain::AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels, bool* certain)
 {
-    if (nav.Input().mIsAe || from < 0 || zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1)
+    if (from < 0 || zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1)
     {
         return -1;
     }
@@ -509,7 +506,7 @@ bool OntoChasingAoSlogFloor(const NavGraph& nav, const World& world, const NavEd
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (nav.Input().mIsAe || from.mLine == to.mLine)
+    if (from.mLine == to.mLine)
     {
         return false;
     }
@@ -542,7 +539,7 @@ bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const NavEdge&
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (nav.Input().mIsAe || from.mLine == to.mLine)
+    if (from.mLine == to.mLine)
     {
         return false;
     }
@@ -728,7 +725,7 @@ Domain::SlogLedge Domain::SlogMineLedge(const NavGraph& nav, const World& world,
 {
     SlogLedge out;
     const Entity* slog = LureSlog(world, lure.mSlog);
-    if (nav.Input().mIsAe || !lure.mRunPast || !slog)
+    if (!lure.mRunPast || !slog)
     {
         return out;
     }
@@ -817,7 +814,7 @@ s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine
 {
     const Entity* slog = LureSlog(world, lure.mSlog);
     const Entity* mine = world.Find(lure.mMine);
-    if (!slog || !mine || (Domain::MineJump(nav, *mine, lure.mDir) < 0 && (nav.Input().mIsAe || Domain::MineJump(nav, *mine, lure.mDir, true) < 0)))
+    if (!slog || !mine || (Domain::MineJump(nav, *mine, lure.mDir) < 0 && (Domain::MineJump(nav, *mine, lure.mDir, true) < 0)))
     {
         return -1;
     }
@@ -864,7 +861,7 @@ s32 SlogMineBait(const NavGraph& nav, const World& world, const Domain::SlogMine
     // (the cell of those nearest the way down, not one by its screen's edge: back down before the Slog gets there. Called
     // from 1414 he came down past the mine as it went up, 25 frames short of a stand crouched out of the blast.)
     const s32 down = Domain::MineJumpEdge(nav, *mine, lure.mDir, true);
-    if (bait < 0 && !nav.Input().mIsAe && Domain::SlogMineRefuge(nav, world, *mine, down, false) >= 0)
+    if (bait < 0 && Domain::SlogMineRefuge(nav, world, *mine, down, false) >= 0)
     {
         const s32 downX = nav.Nodes()[nav.Edges()[down].mFrom].mX;
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)
@@ -972,7 +969,7 @@ std::vector<bool> Domain::AoWalkedFrom(const NavGraph& nav, s32 node)
 // AO: the zone switch of the Slog the map has asleep that a zone wakes, whose floor (what it walks, AoWalkedFrom) a cell is on; 0: none
 s32 Domain::AoZoneSlogFloor(const NavGraph& nav, const World& world, s32 node)
 {
-    if (nav.Input().mIsAe || node < 0)
+    if (node < 0)
     {
         return 0;
     }
@@ -1083,8 +1080,7 @@ bool Domain::KennelsAround(const World& world, const Entity& lever, s32* midX, b
 
 bool Domain::IsPenLever(const NavInput& in, const World& world, const Entity& lever)
 {
-    return in.mIsAe && in.mSaves && world.mBrewery && in.mPath == 3 && lever.mKind == EntityKind::eLever && lever.mY2 >= 600 && lever.mY2 <= 640 && lever.CentreX() >= kPensLeft &&
-           lever.CentreX() <= kPensRight;
+    return false;
 }
 
 std::vector<Domain::FlierTarget> Domain::SlogTargets(const NavInput& in, const World& world, s32 x, s32 y)
@@ -1193,7 +1189,7 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
         slogs.push_back(&e);
     }
     // (by the World's own list: not a copy of it, whose entries are gone after the loop)
-    for (std::size_t i = 0; !isAe && i < world.mAoSlogsAsleep.size(); i++)
+    for (std::size_t i = 0; i < world.mAoSlogsAsleep.size(); i++)
     {
         slogs.push_back(&world.mAoSlogsAsleep[i]);
     }
@@ -1214,7 +1210,7 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
             // (AO: or just behind it, run past: SlogMine::mRunPast)
             const s32 off = std::abs(mine.CentreX() - sx) * scale;
             if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mHalf != slog.mHalf || std::abs(mine.mY2 - sy) * scale > 15 || off > kSlogMineReach ||
-                (off <= kSlogMineKeepOff && (isAe || slog.mState == 1 || off < 30)))
+                (off <= kSlogMineKeepOff && (slog.mState == 1 || off < 30)))
             {
                 continue;
             }

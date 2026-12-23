@@ -316,7 +316,7 @@ void MarkRingSligs(NavInput& in, World& world)
 // 76 times; come up onto 214 from 313, as on the way in, it ran off its ledge past him.)
 void GameView::MarkChaseSpawnEntries(NavInput& in, const World& world)
 {
-    if (in.mIsAe || in.mCamW <= 0)
+    if (in.mCamW <= 0)
     {
         return;
     }
@@ -446,10 +446,6 @@ void MarkSpawnTraps(NavInput& in, const World& world)
 // through, he was shot at 2513 twenty times. The guide has the Slog get it first.
 void MarkAoTunnelSligs(NavInput& in, const World& world)
 {
-    if (in.mIsAe)
-    {
-        return;
-    }
     for (const Entity& slig : world.mEntities)
     {
         if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
@@ -494,10 +490,6 @@ void MarkAoTunnelSligs(NavInput& in, const World& world)
 // Slig. When he gets shot, possess the other and kill him", Zulag 3's Door #3, path 7, the Sligs of 1339..1589 at 1274.
 void MarkAoSligPairs(NavInput& in, const World& world)
 {
-    if (in.mIsAe)
-    {
-        return;
-    }
     const auto live = [](const Entity& s)
     { return s.mKind == EntityKind::eSlig && !s.mGone && s.mSwitch <= 1 && s.mState != 1 && s.mBeatMax > s.mBeatMin; };
     for (const Entity& slig : world.mEntities)
@@ -547,10 +539,7 @@ void MarkFeecoDropSligs(NavInput& in, const World& world)
     const s32 camH = std::max(1, in.mCamH);
     for (const Entity& slig : world.mEntities)
     {
-        if (!in.mIsAe || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mBeatMax <= slig.mBeatMin)
-        {
-            continue;
-        }
+        continue;
         bool mate = false;
         for (const Entity& other : world.mEntities)
         {

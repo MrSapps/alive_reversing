@@ -87,13 +87,6 @@ std::unique_ptr<Task> Bot::StepOnAPlate(const Domain& domain, const Goap::Action
             }
         }
     }
-    if (plate && dir != 0 && mIsAe && !mWorld.mInvisCharge && !mWorld.mInvisible && !mWorld.mShrykull && step.mEdge >= 0)
-    {
-        if (std::unique_ptr<Task> aside = ParamitesAtTheGatesAreSetAside(action, step, plate, dir, stepOn))
-        {
-            return aside;
-        }
-    }
     return stepOn;
 }
 

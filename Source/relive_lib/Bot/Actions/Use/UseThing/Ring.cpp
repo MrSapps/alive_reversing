@@ -102,21 +102,11 @@ bool Domain::Builder::IsTheNearestParamiteToTheSpot(Offering& offering, const En
 // AE, saving them: not from on a plate, the next cell of that region instead.
 void Domain::Builder::FindWhetherTheSpotIsOnAFootPlate(Offering& offering, const NavNode& spot)
 {
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
 
     // (AE, saving them: not from on a plate, the next cell of that region instead: the Mudomo vault's path 3,
     // the plate at 2414,1259 drops rocks on the Paramite's floor 170 frames on, before the chant had it)
     offering.mOnPlate = false;
-    bool& onPlate = offering.mOnPlate;
-    if (nav.Input().mIsAe && mSaves)
-    {
-        for (const Entity& plate : world.mEntities)
-        {
-            onPlate = onPlate || (plate.mKind == EntityKind::eFootSwitch && !plate.mGone && plate.mHalf == spot.mHalf && plate.mSwitch > 1 && std::abs(plate.mY2 - spot.mY) <= 30 &&
-                                  spot.mX >= plate.mX1 - 5 && spot.mX <= plate.mX2 + 5);
-        }
-    }
+    
 }
 
 // The step that has the Paramite take the ring, and what has to be true first.
@@ -167,7 +157,6 @@ void Domain::Builder::OfferToHaveItPulledFromEachSpotOnItsScreen(Offering& offer
     const World& world = mWorld;
     Domain& d = mD;
     const s32& node = offering.mNode;
-    s32& nearest = offering.mNearest;
     std::vector<Goap::Fact>& gives = offering.mGives;
     const NavNode& under = nav.Nodes()[node];
     const s32& scale = offering.mScale;

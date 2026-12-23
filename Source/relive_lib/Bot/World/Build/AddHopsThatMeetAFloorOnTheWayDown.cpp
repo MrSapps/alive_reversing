@@ -56,9 +56,9 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
             // Paramonia's path 5, the hop off the top of the tower at 8757,671 left over the lift's shaft, measured:
             // down at 8657,815 on the floor of the Slig of 816, 145 down, and on his feet. The only way down from
             // there with the lift away, as the walkthrough's "make your way back down the tower".)
-            const bool shortAo = !mInput.mIsAe && down * scale < kDeadlyFall - 20;
+            const bool shortAo = down * scale < kDeadlyFall - 20;
             const bool soft = FeatureAt(FeatureKind::eSoftLanding, x, gy, n.mHalf) != nullptr;
-            if ((k >= kDropFloor && well < 0 && !lived && !shortAo && !soft && !(mInput.mIsAe && n.mHalf && (gy - n.mY) * scale < 170)) || (offLift && !soft))
+            if ((k >= kDropFloor && well < 0 && !lived && !shortAo && !soft) || (offLift && !soft))
             {
                 break;
             }
@@ -95,8 +95,8 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
                 // land on and jump left", off 1489,693 over the saw of 1453..1477 that rests at 734 under it, down at 1389,798,
                 // measured.)
                 // (and AO, not one off his way, he half a cell wide: the saw of 1353..1377 by where he comes down at 1389)
-                const bool overIt = !mInput.mIsAe && HopClearsSweep(n.mX, n.mY, dir, f, scale);
-                const bool offWay = !mInput.mIsAe && (f.mX2 <= std::min(n.mX, x) - 13 / scale || f.mX1 >= std::max(n.mX, x) + 13 / scale);
+                const bool overIt = HopClearsSweep(n.mX, n.mY, dir, f, scale);
+                const bool offWay = (f.mX2 <= std::min(n.mX, x) - 13 / scale || f.mX1 >= std::max(n.mX, x) + 13 / scale);
                 drill = drill || (!overFloor && !overIt && !offWay && f.mKind == FeatureKind::eSweep && f.mX2 >= std::min(n.mX, x) - step && f.mX1 <= std::max(n.mX, x) + step && f.mY2 >= n.mY - 70 / scale && f.mY1 <= gy);
             }
             // (onto where a mine is only once it is gone: the edge is given that below. Only where
@@ -112,40 +112,6 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
                 // (the well he falls into, if it is one)
                 edges.back().mWell = well;
                 edges.back().mOverScrap = flewOver;
-                // (and a running jump off the same end, where the floor behind is a run-up: further
-                // out, and down at a run's pace with no crouch first. Measured in Bonewerkz' Executive
-                // Office, `rd.txt`, off 1762,100 to the floor at 200: level for 102, down at 1887, 125
-                // out, 20 frames from where he left the floor; 10 more on his feet. "Jump over him
-                // and keep going": the Slig that stands at 1787. Dear, kRunDownCost: it is the way only
-                // at a run from Slogs, Bot::EdgeCostFn. At a jump's own cost it was taken wherever it
-                // was the shorter, and the Mudomo trial died of it fifteen times.)
-                if (well < 0 && mInput.mIsAe && !n.mHalf && gy - n.mY >= 60 && gy - n.mY <= 110)
-                {
-                    const s32 out = gy - n.mY <= 80 ? 120 : 125;
-                    const s32 land = NodeAt(n.mX + dir * out, gy, n.mHalf, 12);
-                    s32 back = from;
-                    bool room = true;
-                    for (s32 k = 1; k <= kRunUpCells && room; k++)
-                    {
-                        const s32 bx = n.mX - dir * k * step;
-                        const s32 b = NodeOnLine(n.mLine, bx);
-                        room = b >= 0 && std::abs(mNodes[b].mX - bx) <= step / 2 && !mNodes[b].mHazard && !mNodes[b].mLow && mNodes[b].mLiftStop < 0;
-                        back = b;
-                    }
-                    // (not onto a mine, nor into a wall on the way)
-                    if (room && land >= 0 && land != to && !mNodes[land].mHazard && !mNodes[land].mLow && !WallBetween(n.mX, n.mX + dir * out, n.mY, n.mHalf) &&
-                        !WallBetween(mNodes[land].mX - dir * step, mNodes[land].mX, gy, n.mHalf))
-                    {
-                        AddEdge(edges, back, land, EdgeKind::eRunJump, kRunDownCost, -1, left);
-                        edges.back().mX = n.mX;
-                    }
-                }
-                // (and from a cell back, to come down a cell nearer: the hop is over the end of his own
-                // floor before it drops. Bonewerkz' path 1: "hop from directly over the lever to the
-                // middle of the lift".)
-                // (or beside an open gate across the floor it comes down on, that a switch shuts: where its
-                // lever is. FeeCo's Executive Offices: "From the left edge, hop right to land beside the
-                // lever", 1962,1420 to 2062,1500, a cell from the gate's lever at 2087.)
                 const auto byOpenGate = [&](const NavNode& at)
                 {
                     for (const NavFeature& f : mInput.mFeatures)

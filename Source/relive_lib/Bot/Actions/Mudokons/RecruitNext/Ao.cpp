@@ -195,7 +195,6 @@ std::optional<TaskStep> RecruitTask::LookForACellToSayHelloFromWhereItIsTheNeare
 // for, waited for, or a cell is found where this one is the nearest.
 std::optional<TaskStep> RecruitTask::LeaveTheHelloToTheNearestMudokonInAo(Talking& talking)
 {
-    Bot& bot = talking.mBot;
     const Entity*& mud = talking.mMud;
     const bool& listening = talking.mListening;
 
@@ -203,7 +202,7 @@ std::optional<TaskStep> RecruitTask::LeaveTheHelloToTheNearestMudokonInAo(Talkin
     // running for its portal), and only by the nearest to him (Mudokon.cpp: sAlertedMudCount == 0 &&
     // IAmNearestToAbe()). RuptureFarms' path 18: #6014 left following by a rescue given up stood by him at 7558 as he
     // said hello to #6013 at 7483 from 7533, forty times.)
-    if (!bot.IsAe() && !listening && mud->mLive)
+    if (!listening && mud->mLive)
     {
         if (const std::optional<TaskStep> outcome = FindWhichMudokonWouldAnswerTheHelloInsteadOfIt(talking))
         {

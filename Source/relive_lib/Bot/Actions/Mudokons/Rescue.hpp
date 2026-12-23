@@ -700,19 +700,6 @@ private:
     std::optional<TaskStep> TellItToStepOffTheEdge(Rescuing& r, Calling& calling);
     // end of parts of StepItOffTheEndOrCallItDown
     struct Farting;
-    // parts of FartAtAMudokonThatStaysByItsWheelToMakeItStepOff (written by cut_inner.py from rescue_inner.py)
-    // Walks to where he farts from.
-    std::optional<TaskStep> RunTheWalkToWhereHeFarts(Rescuing& r, Farting& farting);
-    // Waits while the Mudokon steps off.
-    std::optional<TaskStep> WaitWhileItStepsAfterTheFart(Rescuing& r, Farting& farting);
-    // Notes where the Mudokon is after it was farted at.
-    std::optional<TaskStep> NoteWhereItStoodAfterTheFart(Rescuing& r, Farting& farting);
-    // Its cell and the portal's.
-    std::optional<TaskStep> FindTheCellsOfItAndItsPortal(Rescuing& r, Farting& farting);
-    // Once begun, while it is on that floor: he is up there with it; when it left it, the push is over.
-    std::optional<TaskStep> GiveUpWhenItLeftItsFloor(Rescuing& r, Farting& farting);
-    // Walks to where it stands by its wheel and farts at it, to make it step off.
-    std::optional<TaskStep> FartItOffTheWheel(Rescuing& r, Farting& farting);
     // end of parts of FartAtAMudokonThatStaysByItsWheelToMakeItStepOff
     // end of rules of Next
 

@@ -27,7 +27,6 @@ std::optional<TaskStep> SligLockTask::NoteTheLockTheSligAndTheLever(Going& going
     Bot& bot = going.mBot;
 
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     going.mLock = world.Find(mLock);
     const Entity*& lock = going.mLock;
     going.mSlig = world.Find(mSlig);

@@ -37,7 +37,7 @@ std::optional<bool> Bot::KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst(Repl
     // the Slig asleep at 1453 by the boom machine of 1404; taking it over from the ledge, or the boom machine with it
     // awake under him, killed him 540 and 241 times and he was stuck. Proven by hand: a lob from 1539,214 facing left,
     // held 40 frames, killed it asleep.)
-    for (std::size_t k = 0; !mIsAe && mKnow && mWorld.mRocks > 0 && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+    for (std::size_t k = 0; mKnow && mWorld.mRocks > 0 && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
     {
         const Entity& machine = mWorld.mEntities[k];
         if (machine.mKind != EntityKind::eRockSack || machine.mGone || static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType != ReliveTypes::eBoomMachine)

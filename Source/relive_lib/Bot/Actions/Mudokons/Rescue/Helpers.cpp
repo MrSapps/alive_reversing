@@ -52,7 +52,7 @@ bool AoNoWayOnto(const Bot& bot, const Entity& mud)
     Domain::MudAt(mud, mx, my);
     const s32 at = g.NodeAt(mx, my, mud.mHalf, 30);
     std::vector<s32> way;
-    return !bot.IsAe() && at >= 0 && bot.AbeNode() >= 0 && !g.FindPath(bot.AbeNode(), at, [](const NavEdge& e) -> s32
+    return at >= 0 && bot.AbeNode() >= 0 && !g.FindPath(bot.AbeNode(), at, [](const NavEdge& e) -> s32
                                                                         { return e.mCost; }, way);
 }
 

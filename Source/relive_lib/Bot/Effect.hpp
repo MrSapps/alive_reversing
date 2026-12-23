@@ -82,7 +82,7 @@ public:
 
     // The word a speak key says for whoever the pad drives: false if it says nothing that is checked (AE's Abe's slap key,
     // which is a slap at anyone in front of him, a Paramite's key 5). word Word::eNone: any of who's words.
-    static bool KeyWord(bool isAe, Speaker who, u32 bits, Word& word);
+    static bool KeyWord(Speaker who, u32 bits, Word& word);
     // The lever (an Entity of EntityKind::eLever) Abe stood at x,y facing that way pulls with the action key, or null
     static const Entity* LeverAt(const World& world, s32 x, s32 y, bool facingLeft, bool half, EntityKind kind = EntityKind::eLever);
     // A rock or bone lying where he stands, to be picked up

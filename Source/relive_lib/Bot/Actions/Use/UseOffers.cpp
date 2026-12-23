@@ -20,7 +20,6 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    std::vector<std::pair<s32, s32>>& follows = mFollows;
     // Done already: nothing to plan, and the Mudokons it took are free again
     if (world.Switch(entity.mSwitch) == (entity.mOp == 1 ? 0 : 1))
     {
@@ -38,37 +37,7 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     }
     // AE, with Mudokons to save: wheels on a floor he can't get to, worked from the floor under it (PlanFromBelow).
     // He goes between the lever that drops them, the cells over them on their screen and that floor: one region.
-    if (mSaves && nav.Input().mIsAe)
-    {
-        Team below;
-        std::vector<Goap::Fact> belowPre;
-        if (PlanFromBelow(nav, world, entity, mAbeNode, below, belowPre))
-        {
-            const Entity* lever = below.mLever ? world.Find(below.mLever) : nullptr;
-            const s32 leverNode = lever ? UseNode(nav, *lever, nullptr) : -1;
-            if (!lever || (leverNode >= 0 && d.mRegions[leverNode] == d.mRegions[below.mLead]))
-            {
-                s32 drops = 0;
-                for (u32 id : below.mMuds)
-                {
-                    const Entity* mud = world.Find(id);
-                    s32 mx = 0;
-                    s32 my = 0;
-                    if (mud)
-                    {
-                        MudAt(*mud, mx, my);
-                    }
-                    drops += mud && below.mDrop >= 0 && nav.NodeAt(mx, my, mud->mHalf, 30) >= 0 && nav.Nodes()[nav.NodeAt(mx, my, mud->mHalf, 30)].mLine != nav.Nodes()[nav.Edges()[below.mDrop].mTo].mLine ? 1 : 0;
-                }
-                belowPre.insert(belowPre.begin(), regionFact(below.mLead));
-                step.mKind = StepKind::eTogether;
-                add("Work together " + name + " sw" + std::to_string(entity.mSwitch) + " from " + std::to_string(nav.Nodes()[below.mLead].mX) + "," + std::to_string(nav.Nodes()[below.mLead].mY) + " under their floor, " +
-                        std::to_string(drops) + " of them dropped onto it first",
-                    belowPre, {{Key::Switch(entity.mSwitch), entity.mOp == 1 ? 0 : 1}}, 1500 + 800 * drops, step);
-                return;
-            }
-        }
-    }
+    
     Team team;
     std::vector<Goap::Fact> teamPre;
     if (PlanTogether(nav, world, entity, team, teamPre))
@@ -171,10 +140,9 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     // own. Necrum's path 3, five wheels within 60 frames: with its sick Mudokons left out, he went round them one by one
     // and back to the first for 30,000 frames.)
     s32 wheelsOn = 0;
-    const bool inTime = mSaves && nav.Input().mIsAe && entity.mSwitch < 256 && entity.mState > 0 && entity.mState <= kLeversTogether;
-    for (s32 input : entity.mInputs)
+        for (s32 input : entity.mInputs)
     {
-        for (const Entity& w : inTime ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& w : NoneOf<Entity>())
         {
             wheelsOn += input > 1 && w.mKind == EntityKind::eWorkWheel && w.mSwitch == input ? 1 : 0;
         }
@@ -268,7 +236,6 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
         std::vector<Goap::Fact> gives{regionFact(dest)};
         const NavNode& a = nav.Nodes()[from];
         const NavNode& b = nav.Nodes()[dest];
-        if (!mSaves || !nav.Input().mIsAe || a.mLine != b.mLine)
         {
             return gives;
         }
@@ -291,7 +258,7 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     {
         const NavNode& at = nav.Nodes()[node];
         const s32 dir = nav.Nodes()[dest].mX > at.mX ? 1 : -1;
-        for (const Entity& mud : mSaves && nav.Input().mIsAe ? mWorld.mEntities : NoneOf<Entity>())
+        for (const Entity& mud : NoneOf<Entity>())
         {
             s32 mx = 0;
             s32 my = 0;
@@ -358,7 +325,7 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
             // it goes up it, from 13 short of it (measured: the wall of 1375, gone up at 1362). The Mines' path 5, the stretch
             // of 3312..3337 by the portal, with the wall of 3325: ridden "to 3337,720", it went up the wall and away.)
             bool byWall = false;
-            for (const NavLine& wall : nav.Input().mIsAe ? nav.Input().mLines : NoneOf<NavLine>())
+            for (const NavLine& wall : NoneOf<NavLine>())
             {
                 byWall = byWall || (wall.mType == (entity.mHalf ? kMineCarFloor + 4 : kMineCarFloor + 1) && wall.mX1 == wall.mX2 && std::abs(c.mX - wall.mX1) < 13 &&
                                     floorY - 20 >= std::min(wall.mY1, wall.mY2) && floorY - 20 <= std::max(wall.mY1, wall.mY2));
@@ -405,7 +372,7 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     // it as it is". The walkthrough: "Press square to drop down and crush the Slig ... lead the Mudokons to the right to
     // chant them free. Get back in the mine car and turn down the corner".)
     std::set<s32> enterable;
-    for (const NavEdge& e : nav.Input().mIsAe ? mEdges : NoneOf<NavEdge>())
+    for (const NavEdge& e : NoneOf<NavEdge>())
     {
         if (d.mRegions[e.mTo] != d.mRegions[e.mFrom])
         {
@@ -417,8 +384,7 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
         bool carOnly = true;
         for (const NavEdge& e : mEdges)
         {
-            const bool noWayIn = nav.Input().mIsAe && d.mRegions[e.mFrom] != d.mRegions[node] && enterable.count(d.mRegions[e.mFrom]) == 0;
-            carOnly = carOnly && !(d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region && !onCarFloor(nav.Nodes()[e.mFrom]) && !noWayIn);
+                        carOnly = carOnly && !(d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region && !onCarFloor(nav.Nodes()[e.mFrom]));
         }
         std::vector<s32> onTo = ends;
         for (const auto& [other, dest] : stretch)
@@ -619,7 +585,7 @@ void Domain::Builder::TrapDoorSligs()
                 const bool ringBeside = lever.mKind == EntityKind::ePullRing && sameFloor && (nav.Nodes()[at].mX < door.mX1 - 12 || nav.Nodes()[at].mX > door.mX2 + 12);
                 // (AO, saving them: one asleep as well, whose beat is known: a word wakes it (AO Slig::Brain_Sleeping:
                 // kEventSpeaking on its screen), SligDropTask, and it walks its beat)
-                const bool wakeable = !nav.Input().mIsAe && nav.Input().mSaves && slig.mBeatMax > slig.mBeatMin;
+                const bool wakeable = nav.Input().mSaves && slig.mBeatMax > slig.mBeatMin;
                 if (slig.mKind != EntityKind::eSlig || slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mState == 1 && !wakeable) || slig.mHalf != door.mHalf || std::abs(slig.mY2 - door.mY1) > 40 || std::abs(slig.CentreX() - dx) > 250 || (sameFloor && !ringBeside))
                 {
                     continue;
@@ -633,7 +599,7 @@ void Domain::Builder::TrapDoorSligs()
                 // (AO, saving them: nor one whose beat turns before the door: it stays short of its right bound's left edge
                 // (AO Slig::Brain_Walking). RuptureFarms' path 16: the Slig of bounds 6377 and 6597..6621 turns at 6584, the
                 // door starts past that, and "the trap door did not take the Slig" twice over 4000 frames, aosa/s2.)
-                if (!nav.Input().mIsAe && nav.Input().mSaves && !AoBeatReaches(slig, door.mX1, door.mX2))
+                if (nav.Input().mSaves && !AoBeatReaches(slig, door.mX1, door.mX2))
                 {
                     continue;
                 }
@@ -641,7 +607,7 @@ void Domain::Builder::TrapDoorSligs()
                 // shoots (AO Slig::Motion_7_Falling). The Rupture Farms return's path 12, the trap door of 1564,214 over the floor
                 // of 315 the lever is on: "drop the Sligs above you down to your level. Shoot them as they land", with a Slig
                 // taken over, AoLeverDropsAlive.)
-                if (!nav.Input().mIsAe && nav.Input().mSaves && door.mKind == FeatureKind::eTrapDoor && AoTrapDropDepth(nav, static_cast<s32>(fi)) <= 180)
+                if (nav.Input().mSaves && door.mKind == FeatureKind::eTrapDoor && AoTrapDropDepth(nav, static_cast<s32>(fi)) <= 180)
                 {
                     continue;
                 }
@@ -767,7 +733,7 @@ void Domain::Builder::TimedTrapDoors()
             // and a lever and then an unhurried way to it never got through: RuptureFarms' path 15, the ring of 8534 and the
             // door of 8646, "Cross fall 8632,316->8657,794 ... shut by 5" 49 and 63 frames after the pull; path 16, switch
             // 15, the same, a5. "Run, jump or do whatever it takes to get inside this trap door before it closes.")
-            if ((nav.Input().mIsAe || nav.Input().mSaves) && f.mKind == FeatureKind::eTrapDoor && f.mB > 0 && f.mSwitch > 1)
+            if ((nav.Input().mSaves) && f.mKind == FeatureKind::eTrapDoor && f.mB > 0 && f.mSwitch > 1)
             {
                 timed.insert(f.mSwitch);
             }
@@ -779,10 +745,9 @@ void Domain::Builder::TimedTrapDoors()
         // at 3450 for a while: "pull the lever and run into the gap yourself to join them". Its timer turns the door's
         // switch over, whichever way the lever goes: the door has put that back as it shut, and the planned value of a
         // switch that follows another is not what it is by then.)
-        const bool anyEffect = mSaves && nav.Input().mIsAe;
-        const auto opensIt = [anyEffect](const Goap::Action& a, s32 sw, s32 value, bool anyValue)
+                const auto opensIt = [](const Goap::Action& a, s32 sw, s32 value, bool anyValue)
         {
-            for (std::size_t k = 0; k < a.mEffects.size() && (k == 0 || anyEffect); k++)
+            for (std::size_t k = 0; k < a.mEffects.size() && (k == 0); k++)
             {
                 if (a.mEffects[k].mKey == Key::Switch(sw) && (anyValue || k > 0 || a.mEffects[k].mValue == value))
                 {
@@ -812,7 +777,7 @@ void Domain::Builder::TimedTrapDoors()
                 // (AO: the plain crossing stays, for any that works today; not a run into it, NavGraph::RunIntoTrap: from as far
                 // back as that is begun, the door has shut again before he is there, and he runs on over it. RuptureFarms' path 16,
                 // lever 3002 and the door of 3539: "Use Lever#3002 sw15 on, Cross fall 3412,313->3612,695", on over it to 4486.)
-                if (nav.Input().mIsAe || nav.Edges()[step.mEdge].mRunIn)
+                if (nav.Edges()[step.mEdge].mRunIn)
                 {
                     d.mActions.erase(d.mActions.begin() + static_cast<std::ptrdiff_t>(i));
                     continue;
@@ -857,7 +822,7 @@ void Domain::Builder::TimedTrapDoors()
                     // (AO, saving them: not where a way with no lever goes to the same cell, the door as it stands: shut it is a
                     // floor, and opening it to hop it is never the way. RuptureFarms' path 16, switch 27: the hurried lever
                     // and hop put him on the awake Slig's floor, over the safe way a5 went.)
-                    if (!nav.Input().mIsAe && mSaves)
+                    if (mSaves)
                     {
                         const NavEdge& crossing = nav.Edges()[crossStep.mEdge];
                         const auto asItStands = [&nav, &world, &crossing](const NavEdge& e) -> s32
@@ -891,7 +856,7 @@ void Domain::Builder::TimedTrapDoors()
                 both.mEdge = crossStep.mEdge;
                 // (the value the lever is used for: its own switch's, the door's where that is the first)
                 both.mOther = static_cast<u32>(lever.mEffects[0].mValue);
-                add(lever.mName + " and at once " + cross.mName, pre, cross.mEffects, lever.mCost + cross.mCost - (nav.Input().mIsAe ? 0 : 100), both);
+                add(lever.mName + " and at once " + cross.mName, pre, cross.mEffects, lever.mCost + cross.mCost - (100), both);
             }
         }
     }
@@ -1054,7 +1019,7 @@ void Domain::Builder::ChimeLocks()
             return false;
         };
         bool elsewhere = false;
-        for (std::size_t n = 0; n < nav.Nodes().size() && !nav.Input().mIsAe; n++)
+        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
         {
             const NavNode& at = nav.Nodes()[n];
             elsewhere = elsewhere || (!at.mHazard && !at.mLow && mD.mRegions[n] >= 0 && nav.CameraOf(at.mX, at.mY - 5) == cam && !paramiteFloor(at));
@@ -1211,145 +1176,6 @@ void Domain::Builder::DoorDraws()
     }
 }
 
-void Domain::Builder::BareLeverPulls(const Entity& spawner, s32 spot, s32 wayIn, bool wantsOn, s32 orbGone, const std::vector<Goap::Fact>& flierGone)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
-    const s32 fromX = spawner.CentreX();
-    const s32 fromY = (spawner.mY1 + spawner.mY2) / 2;
-    // Whether it flies there with the switches as in w
-    const auto flies = [&](const World& w, const Entity& lever)
-    {
-        const std::vector<NavLine> shut = FlierGates(nav.Input(), spawner.mHalf, &w);
-        for (s32 side = 0; side < 2; side++)
-        {
-            const FlierFlight::Shot pull = FlierFlight::LeverPull(lever.CentreX(), lever.mY2 - 4, side == 1);
-            std::vector<std::pair<s32, s32>> corners;
-            if (FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, pull.mX, pull.mY, &shut, corners, &w))
-            {
-                return true;
-            }
-        }
-        return false;
-    };
-    // The gates shut now that something here opens (each switch to the one value that opens all of its shut ones): with those
-    // open, if that is what it takes, and then only those of them it can't do without. Zulag 2: the slam doors of 5 in front
-    // of spawners #7002 and #7003, opened as the lever of 3 lets their flying Sligs out.
-    std::map<s32, s32> opens;
-    std::set<s32> torn;
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        if (f.mHalf != spawner.mHalf || (f.mKind != FeatureKind::eBarrier && f.mKind != FeatureKind::eTrapDoor) || f.mSwitch <= 1 || (world.Switch(f.mSwitch) != 0) == f.mStartClosed)
-        {
-            continue;
-        }
-        const s32 value = f.mStartClosed ? 1 : 0;
-        const auto it = opens.find(f.mSwitch);
-        if (it != opens.end() && it->second != value)
-        {
-            torn.insert(f.mSwitch);
-        }
-        opens[f.mSwitch] = value;
-    }
-    for (auto it = opens.begin(); it != opens.end();)
-    {
-        bool given = false;
-        for (const Goap::Action& a : d.mActions)
-        {
-            given = given || std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(it->first), it->second}) != a.mEffects.end();
-        }
-        it = torn.count(it->first) != 0 || !given ? opens.erase(it) : std::next(it);
-    }
-    const auto with = [&world](const std::map<s32, s32>& set)
-    {
-        World w = world;
-        for (const auto& [sw, value] : set)
-        {
-            if (sw > 1 && sw < 256)
-            {
-                w.mSwitches[sw] = static_cast<s8>(value);
-            }
-            if (w.mGatesGone.count(sw) != 0)
-            {
-                w.mGatesGone[sw] = value;
-            }
-        }
-        return w;
-    };
-    for (const Entity& lever : world.mEntities)
-    {
-        if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mHalf != spawner.mHalf || world.Switch(lever.mSwitch) != 0 ||
-            std::abs(lever.CentreX() - fromX) + std::abs(lever.mY2 - fromY) > 2 * kFlierReach)
-        {
-            continue;
-        }
-        // (and only one he has no use of: the others are pulled for him as he would pull them, Fliers)
-        bool own = false;
-        for (const Goap::Action& a : d.mActions)
-        {
-            own = own || (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == lever.mId);
-        }
-        if (own)
-        {
-            continue;
-        }
-        std::map<s32, s32> need;
-        bool way = flies(world, lever);
-        if (!way && !opens.empty())
-        {
-            std::map<s32, s32> set = opens;
-            set.erase(lever.mSwitch);
-            way = flies(with(set), lever);
-            for (auto it = set.begin(); way && it != set.end();)
-            {
-                std::map<s32, s32> fewer = set;
-                fewer.erase(it->first);
-                if (flies(with(fewer), lever))
-                {
-                    set = fewer;
-                    it = set.begin();
-                }
-                else
-                {
-                    ++it;
-                }
-            }
-            need = set;
-        }
-        if (!way)
-        {
-            continue;
-        }
-        std::vector<Goap::Fact> pre{regionFact(wayIn), {Key::Switch(lever.mSwitch), 0}};
-        for (const auto& [sw, value] : need)
-        {
-            pre.push_back({Key::Switch(sw), value});
-        }
-        if (wantsOn)
-        {
-            // (not the lever that turns it on, with the flying Slig it lets out)
-            if (lever.mSwitch == spawner.mSwitch)
-            {
-                continue;
-            }
-            pre.push_back({Key::Switch(spawner.mSwitch), 1});
-        }
-        if (orbGone != 0)
-        {
-            pre.push_back({Key::Switch(orbGone), 1});
-        }
-        std::vector<Goap::Fact> effects{{Key::Switch(lever.mSwitch), 1}};
-        effects.insert(effects.end(), flierGone.begin(), flierGone.end());
-        DomainStep pull;
-        pull.mKind = StepKind::eFlierPull;
-        pull.mEntity = spawner.mId;
-        pull.mOther = lever.mId;
-        pull.mEdge = spot;
-        add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, a lever of no floor of his", pre, effects, 700, pull);
-    }
-}
-
 // Foot switches that turn a gate over
 void Domain::Builder::FootSwitchGates()
 {
@@ -1439,7 +1265,6 @@ void Domain::Builder::FootSwitchGates()
 // chant to save the Mudokons above".
 void Domain::Builder::PortalScreenChants()
 {
-    if (!mSaves || !mNav.Input().mIsAe)
     {
         return;
     }
@@ -1571,7 +1396,7 @@ void Domain::Builder::LiftCalls()
         // AE, and only as a last resort (World::mCallLifts): with the lever of its mover, pulled by Abe until the lift comes and
         // stays (LiftCallByLever), whichever way its switch is. (The lever is otherwise only a switch to set: which way a mover
         // sends the lift for it is not the planner's. Zulag 10, the lift at 1962, sent back up by a rewind with switch 74 on.)
-        for (const Entity& lever : nav.Input().mIsAe && world.mCallLifts ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& lever : NoneOf<Entity>())
         {
             const s32 node = lever.mKind == EntityKind::eLever && lever.mSwitch == stop.mSwitch && !lever.mGone ? UseNode(nav, lever, nullptr) : -1;
             if (node < 0 || mD.mRegions[node] < 0)

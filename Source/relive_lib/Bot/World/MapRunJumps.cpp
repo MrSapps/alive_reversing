@@ -25,7 +25,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
     const auto mineBetween = [&](s32 x0, s32 x1, std::vector<s32>* more)
     {
         s32 found = -1;
-        for (s32 x = std::min(x0, x1); !mInput.mIsAe && x <= std::max(x0, x1); x += step)
+        for (s32 x = std::min(x0, x1); x <= std::max(x0, x1); x += step)
         {
             const s32 cell = NodeOnLine(n.mLine, x);
             if (cell >= 0 && std::abs(mNodes[cell].mX - x) <= step / 2 && mNodes[cell].mHazard)
@@ -168,23 +168,11 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // the air at 465 at 339, down at 566 on the far floor at 354, as far as from a full run-up. The guide: "climb to
         // the middle platform ... then jump the gap and stand against the right edge of the screen".)
         const bool floorEnds = node < 0 || std::abs(mNodes[node].mX - nx) > step / 2;
-        if (!mInput.mIsAe && !overLift && k >= 1 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
+        if (!overLift && k >= 1 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
         {
             break;
         }
-        // (AE, a run that saves Mudokons: two cells of run-up to the floor's end, where there is no third behind him (a low
-        // ceiling, a wall: `backed`). Measured in the Mines' path 4: from a stand at 2012,1400 facing right, run held five to
-        // seven frames then hop, he is off at 2062 and down at 2161 on the floor of 2150..2425 over the gap of the drill at
-        // 2087..2110, which a jump from 2037 falls short of. The walkthrough, Secret 9: "Take a couple steps forward, then
-        // turn, run and jump to the right over the vertical drill, then climb up".)
-        if (mInput.mIsAe && mInput.mSaves && backed && !overLift && k == 2 && floorEnds && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
-        {
-            break;
-        }
-        // (and short of a mine on it the same way, a cell of run-up being enough: run on over the mine to take off past
-        // it, he was on it before he was off the ground. The Stock Yards' way back, path 2: the jump to the ledge of 515,218
-        // taken off at 465 over the mine of 453..477 killed him every time; from 415, off at 440, it catches the ledge.)
-        if (!mInput.mIsAe && !overLift && k >= 1 && !floorEnds && mNodes[node].mHazard)
+        if (!overLift && k >= 1 && !floorEnds && mNodes[node].mHazard)
         {
             break;
         }
@@ -295,12 +283,12 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // 3375..3526 opens the trap door of 3476 ahead of him as he runs; off at 3443..3462 he came down at 3550 on the end of
         // the ledge past it, or flew over it, and ran on off it onto the floor at 2219 at 3612, ahead of its Paramites:
         // "jump the trap door as it opens and jump to the ground".)
-        if (!mInput.mIsAe && !overLift && floor && mNodes[node].mTrapDoor >= 0)
+        if (!overLift && floor && mNodes[node].mTrapDoor >= 0)
         {
             floor = false;
             gap = true;
         }
-        else if (!mInput.mIsAe && !overLift && !floor && gap && k == kRunJumpCells)
+        else if (!overLift && !floor && gap && k == kRunJumpCells)
         {
             // (the floor's line can end short of x: its last cell then is the one a cell back)
             const s32 last = node >= 0 && std::abs(mNodes[node].mX - x) <= step ? node : NodeAt(x - dir * step, y, n.mHalf, 12);
@@ -344,7 +332,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // going; with none, the guide's jump over the gap from the middle platform was no way at all.)
         const auto bars = [this](s32 at)
         {
-            return mNodes[at].mHazard && (mInput.mIsAe || mNodes[at].mClear < 0);
+            return mNodes[at].mHazard && (mNodes[at].mClear < 0);
         };
         if (k == kRunJumpCells && gap && floor && !bars(node))
         {
@@ -378,7 +366,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     AddEdge(edges, from, rimNode, EdgeKind::eRunJump, kRunJumpCost + 150, rimFeature, dir < 0);
                     edges.back().mX = takeoff2;
                     s32 bx2 = n.mX;
-                    for (s32 back = 1; !mInput.mIsAe && back <= 14; back++)
+                    for (s32 back = 1; back <= 14; back++)
                     {
                         const s32 px = StepX(bx2, -dir, n.mHalf);
                         const s32 behind = NodeOnLine(n.mLine, px);
@@ -406,7 +394,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 // nor go back for it (dear: taken in a hurry, GoToTask). The Scrabs' nest's camera 9: come into at a run
                 // past the run-up's start at 5360, he went back to it and slid off the floor's end at 5448.
                 s32 bx = n.mX;
-                for (s32 back = 1; !mInput.mIsAe && !overLift && back <= 14; back++)
+                for (s32 back = 1; !overLift && back <= 14; back++)
                 {
                     const s32 px = StepX(bx, -dir, n.mHalf);
                     const s32 behind = NodeOnLine(n.mLine, px);
@@ -419,7 +407,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     bx = px;
                 }
                 // (and from nearer, a cell or two short of the run-up's start: on from a run already under way there)
-                for (s32 near = 1; !mInput.mIsAe && !overLift && near < kRunUpCells; near++)
+                for (s32 near = 1; !overLift && near < kRunUpCells; near++)
                 {
                     const s32 nx = n.mX + dir * near * step;
                     const s32 nearNode = NodeOnLine(n.mLine, nx);
@@ -428,7 +416,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     // camera 4: from 1489,1294, the take-off of the run-up from the mine cell at 1464, he ran onto the mine of
                     // 1503..1527 and was in the air on it, forty times.)
                     const s32 aheadNode = NodeOnLine(n.mLine, nx + dir * step);
-                    const bool mineAhead = !mInput.mIsAe && aheadNode >= 0 && aheadNode != nearNode && std::abs(mNodes[aheadNode].mX - (nx + dir * step)) <= step / 2 && mNodes[aheadNode].mHazard;
+                    const bool mineAhead = aheadNode >= 0 && aheadNode != nearNode && std::abs(mNodes[aheadNode].mX - (nx + dir * step)) <= step / 2 && mNodes[aheadNode].mHazard;
                     if (mineAhead)
                     {
                         continue;
@@ -444,7 +432,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
             // from where he came down. The Boardroom's camera 7, "jump over the bombs ... Drop down": measured
             // (rf/exp/br_h2.txt), from 1414,1654 run and off at 1439 over the mines of 1453..1527, he came down at 1538,
             // ran off the floor's end at 1552 and landed unhurt at 1589 on the floor at 1755.
-            else if (!mInput.mIsAe && !overLift && !n.mHalf && (after < 0 || after == node) && !WallBetween(x, x + dir * step, y, n.mHalf))
+            else if (!overLift && !n.mHalf && (after < 0 || after == node) && !WallBetween(x, x + dir * step, y, n.mHalf))
             {
                 const s32 outX = x + dir * 2 * step;
                 s32 ly = 0;
@@ -467,7 +455,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // then back to the left and hang": measured (rf/exp/rj.txt), off 2450,697 he came down on the floor at 736
         // at 2563; and off 736's end at 2550, back over the gap, he fell into the hoist under the end of the floor at
         // 797 (2402..2426, 800..906) and hung from it. Taken off sooner, both went down past it to his death.
-        if (!mInput.mIsAe && !overLift && gap && !floor && !n.mHalf && k == kRunJumpLedgeCells)
+        if (!overLift && gap && !floor && !n.mHalf && k == kRunJumpLedgeCells)
         {
             s32 ly = 0;
             const s32 lowLine = FloorNear(x, y + 37, n.mHalf, 22, &ly);

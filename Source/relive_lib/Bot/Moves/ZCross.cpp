@@ -29,10 +29,7 @@ bool GoToTask::ZShooterAbout(const NavGraph& nav, const World& world, s32 x, s32
 
 void GoToTask::ZStance(Bot& bot, const NavGraph& nav, s32 cur, bool up, s32 edge, const char* why)
 {
-    if (!bot.IsAe() || edge < 0 || edge >= static_cast<s32>(nav.Edges().size()))
-    {
-        return;
-    }
+    return;
     const NavEdge& e = nav.Edges()[edge];
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
@@ -182,12 +179,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
     // (AO, on the beast: no crouching in a cover, down gets him off it, nor stopping under their fire. Such a screen is ridden
     // over at a run, Next. Scrabania's path 6: walked into the cover at 3437 riding and down there, off the beast, then
     // calling it from 3387 for 15,000 frames.)
-    if (!nav.Input().mIsAe)
-    {
-        // (AO: ZCrossing is the one owner of the way past the Sligs in the background, asked in Next; the deciders that were here for it
-        // are gone: a period or none, "none looks as they are now", "at best" and the long watching waits)
-        return false;
-    }
+    return false;
     const s32 cam = nav.CameraOf(here.mX, here.mY - 5);
     bool any = ZShooterAbout(nav, bot.GetWorld(), here.mX, here.mY);
     // (with a bone out for Slogs they are not waited for: it is eaten in less time than that. What it was
@@ -236,9 +228,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
         // path 2, Secret 11: settled for the hop at 1262 (ZLeap's mZSettle), he went on from cover to cover over two screens
         // still settled, and at 1687 the hoist up at 1762 under three Sligs' eyes was taken without looking for the one at
         // 1812, which starts and ends in a cover.)
-        const bool otherCover = mZCoverCur >= 0 && nav.Input().mIsAe &&
-                                std::abs(nav.Nodes()[mZCoverCur].mX - here.mX) > NavGraph::GridStep(here.mHalf) + 2;
-        if (mZCoverCur < 0 || otherCover)
+        if (mZCoverCur < 0)
         {
             mZArrived = static_cast<s32>(abe.mFrame);
             mZAvoid.clear();
@@ -270,27 +260,6 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
     // look at the Slig of 1055 that was shooting, and shot dead. Only leading: on his own the leaps from 2012,380 and
     // 912,340 stepped back for were given up from the cover, where in the open they had been made.)
     const bool leapFirst = first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall || first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eHoistUp || first.mKind == EdgeKind::eRunJump;
-    if (any && !mHurry && leapFirst && !here.mZCover && !here.mZLow && abe.mMove == Move::eIdle && abe.Settled() && mLeading && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks && mZStepBacks < 3)
-    {
-        s32 back = -1;
-        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-        {
-            const NavNode& c = nav.Nodes()[n];
-            if (c.mLine == here.mLine && c.mZCover && !c.mHazard && c.mHalf == here.mHalf && std::abs(c.mY - here.mY) <= 10 && std::abs(c.mX - here.mX) <= 2 * NavGraph::GridStep(here.mHalf) &&
-                (back < 0 || std::abs(c.mX - here.mX) < std::abs(nav.Nodes()[back].mX - here.mX)))
-            {
-                back = static_cast<s32>(n);
-            }
-        }
-        if (back >= 0)
-        {
-            mZStepBacks++;
-            bot.Log("in the open at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " for the " + EdgeKindName(first.mKind) + ": back into the cover at " + std::to_string(nav.Nodes()[back].mX) + " to time it from there");
-            step = TaskStep::Do(Prim::MoveTo(nav.Nodes()[back].mX, Gait::eWalk));
-            return true;
-        }
-    }
-    // (a ride on a lift out of a cover as well: the Barracks' path 5, up the shaft between two of them)
     if (any && !mHurry && (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall || first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eHoistUp || first.mKind == EdgeKind::eRunJump || first.mKind == EdgeKind::eLift))
     {
         // (or crouched under a low one: up first, which is 11 frames stood in the open before the leap, timed
@@ -343,15 +312,6 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
     }
     if (safe(here) && open > 0)
     {
-        // In cover as far as it goes
-        // (AE, saving them: crouched, rolled only that far, so that the way on into the open is timed from its end. FeeCo's
-        // path 4, the way back from Secret 21: rolled on from the cover at 1312,720 past the one at 1287 and out to the hoist
-        // at 1212, shot on it.)
-        if (abe.mMove == Move::eCrouch && bot.IsAe() && open < run)
-        {
-            step = TaskStep::Do(Prim::MoveTo(to(open - 1).mX, Gait::eRoll));
-            return true;
-        }
         if (abe.mMove == Move::eCrouch)
         {
             return false;
@@ -490,11 +450,6 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
 bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 need, bool seenEnds)
 {
     bool clear = true;
-    const bool saves = seenEnds && bot.IsAe();
-    if (saves)
-    {
-        NoteSligTurns(bot);
-    }
     for (const SligAt& slig : bot.GetWorld().mSligs)
     {
         if (!slig.mZShoot || slig.mPossessed || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(here.mX, here.mY - 5))
@@ -508,7 +463,7 @@ bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 nee
         // (AE, saving them: where it was seen to turn, when that is short of the beat's end. Secret 22: the Slig of the
         // background floor of 430 turned at 459 with 442 worked out, faced Abe 35 frames early and shot the Mudokon of 562
         // as he walked back from it, s22/var/d19.)
-        const auto seen = saves ? bot.SligTurnsSeen().find(slig.mId) : bot.SligTurnsSeen().end();
+        const auto seen = bot.SligTurnsSeen().end();
         if (seen != bot.SligTurnsSeen().end() && beatMax > beatMin)
         {
             beatMin = seen->second[0] != 0 ? std::max(beatMin, seen->second[0]) : beatMin;
@@ -519,7 +474,7 @@ bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 nee
         // him)
         // (AE, saving them: and then it waits its delay before it shoots, the path's z_shoot_delay (Slig.cpp, field_120_timer).
         // FeeCo's path 4 under Secret 21's well: beats of 52 and pauses of 10..20, never 59 frames away without it.)
-        const s32 delay = bot.IsAe() ? slig.mZShootDelay : 0;
+        const s32 delay = 0;
         clear = clear && away && ahead * 10 / 16 + (slig.mFacingLeft ? slig.mPauseLeft : slig.mPauseRight) + 10 + delay >= need;
     }
     return clear;
@@ -536,9 +491,7 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
     // (AE, saving them, the Brewery: leading, "follow me" again every 250 frames of the wait: a follower that stands idle
     // for 540 frames loses interest (Mudokon's field_17C_stand_idle_timer), and the watch alone is 700. Zulag 11's cured
     // #5000 at 1262,1440, under the Sligs of the background of 1365..1417: "the Mudokon keeps wandering off".)
-    const bool leadTalk = mLeading && mBgSplit == 0 && bot.IsAe() && bot.SavesMudokons();
     // (group 2, still the Brewery's: the followers' share of the Sligs' fire)
-    const bool leadLag = leadTalk && bot.GetWorld().mBrewery;
     const auto wait = [&](s32 said, const std::string& what)
     {
         if (mZSaid != said)
@@ -548,11 +501,6 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         }
         mSteps--;
         const s32 now = static_cast<s32>(abe.mFrame);
-        if (leadTalk && LeadTalkDue(now, mZLeadTalk, abe.Settled() && abe.mMove == Move::eIdle))
-        {
-            step = TaskStep::Do(Prim::Wait(3, bot.SpeakFollow()));
-            return true;
-        }
         step = TaskStep::Do(Prim::Wait(1));
         return true;
     };
@@ -561,8 +509,7 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
     // (AE, saving them: not under a low ceiling, where there is no standing up: the leap from there starts from the
     // crouch, NavGraph's roll into a running jump. Necrum's path 2, Secret 11: up was pressed at 1687,1780 for 4,800
     // frames.)
-    const bool noStand = bot.IsAe() && here.mLow;
-    if (lead == 0 && abe.mMove == Move::eCrouch && !lowStand && !noStand)
+    if (lead == 0 && abe.mMove == Move::eCrouch && !lowStand)
     {
         ZStance(bot, nav, cur, true, path[0], "to leap");
         step = TaskStep::Do(Prim::Press(Btn::eUp));
@@ -619,7 +566,7 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // (AE, saving them, the Brewery: and the ones following him come out after him, a few steps behind, and are shot at
         // with him: theirs too. Zulag 11's first screen, out of the cover at 1262,1440 with 39 frames for himself.)
         bool lag = false;
-        for (const Entity& m : leadLag ? bot.GetWorld().mEntities : NoneOf<Entity>())
+        for (const Entity& m : NoneOf<Entity>())
         {
             lag = lag || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
         }
@@ -643,8 +590,8 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         }
         // (AE, saving them: and where it lands him in the open, the turn and the walk on to the next cover, in the Sligs' sight as well,
         // not the leap alone: OpenChainAfterLeap. Not where the ones following were reckoned for already, lag.)
-        const s32 chain = !lag && bot.IsAe() ? OpenChainAfterLeap(nav, path, lead) : 0;
-        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (bot.IsAe() && leap.mKind == EdgeKind::eHoistDown ? 20 : 0) + (lag ? 40 : 0) + openAfter + chain;
+        const s32 chain = 0;
+        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (0) + (lag ? 40 : 0) + openAfter + chain;
         const bool clear = ZBacksTurnedFor(bot, nav, here, need);
         if (!clear && mZAwayWaits < 3000)
         {
@@ -896,50 +843,6 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // 1196..1248,1240 and 1391..1417,1159: "1 bursts at best" in 2,400 frames and a Mudokon shot with him six times,
         // e183; 0 bursts in 12,000 frames, and the mine of the 1180 row (1190..1429, lap 86) had one and him at 1216, e184.)
         // (protects Mudokons)
-        const bool ledOn = leap.mKind == EdgeKind::eLift && bot.IsAe() && bot.SavesMudokons() && LedOnLift(bot.GetWorld(), abe.mX, abe.mY);
-        if (ledOn)
-        {
-            const std::function<bool(s32)> wide = [&](s32 delay)
-            {
-                if (!BombsClear(nav, mines, path, lead + 1, rolled, 0, delay))
-                {
-                    return false;
-                }
-                std::vector<Body> bodies;
-                Bodies(nav, path, 0, lead + 1, rolled, true, bodies);
-                for (std::size_t k = 0; k < bodies.size(); k++)
-                {
-                    Body b = bodies[k];
-                    b.mBack += 30;
-                    b.mFront += 30;
-                    const BombCycle::Box box = BombBody(b);
-                    for (s32 slip = 0; slip <= 2; slip++)
-                    {
-                        if (mines.Hits(b.mHalf, delay + 2 + static_cast<s32>(k) + slip, box))
-                        {
-                            return false;
-                        }
-                    }
-                }
-                return true;
-            };
-            const SligCycle::Move longer = cycle.Through(track, shooters, 12000, mines.Any() ? &wide : nullptr);
-            // (diag: the Mudokons about, which follow)
-            std::string about;
-            for (const Entity& e : bot.GetWorld().mEntities)
-            {
-                if (e.mKind == EntityKind::eMudokon && e.mLive && !e.mGone && std::abs(e.mLiveX - abe.mX) <= 400 && std::abs(e.mLiveY - abe.mY) <= 400)
-                {
-                    about += " #" + std::to_string(e.mId) + " " + std::to_string(e.mLiveX) + "," + std::to_string(e.mLiveY) + (e.mFollowing ? " following" : "");
-                }
-            }
-            bot.Log("out of the cover by lift with the Mudokons he leads: " + (longer.mSpotters == 99 ? std::string("no time the mines leave them") : std::to_string(longer.mSpotters) + " bursts at best") +
-                    " in 12000 frames, in " + std::to_string(longer.mDelay) + " (" + about + " )");
-            if (longer.mSpotters != 99)
-            {
-                move = longer;
-            }
-        }
         if (move.mSpotters == 99)
         {
             // (no time the mines leave in that while: looked at again later)
@@ -977,43 +880,6 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
             {
                 move = later;
             }
-            // (AE, saving them, the Barracks: two bursts kill him, but one whose last bullet comes when he is in a cover again only
-            // hurts him. With two at best, the time with the fewest that come while he is in the open, when that is under two.
-            // Block 1's way up by the boom machine: "2 bursts at best" in the any run too, which lived through it each time
-            // (dumps bk/runs/a10d: the Slig of 1959 shot as he hung, 1.0 -> 0.66, and again as he stood in the cover of
-            // 2037,380, 0.66 -> 0.32, and the one of 2154 shot then too); in the full run sbk40 both shot as he went up, 38
-            // deaths.)
-            if (move.mSpotters == 2 && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks)
-            {
-                const SligCycle::Move open = cycle.Through(track, shooters, 2400, let, true);
-                if (open.mSpotters < 3)
-                {
-                    bot.Log("out of the cover by " + std::string(EdgeKindName(leap.mKind)) + " to " + std::to_string(at->mX) + ": " + std::to_string(open.mSpotters) +
-                            " hits at most while he is in the open in " + std::to_string(open.mDelay) + " frames, the rest in a cover");
-                    move.mDelay = open.mDelay;
-                }
-                else
-                {
-                    // (three would kill him: not taken)
-                    bot.Log(std::string("out of the cover by ") + EdgeKindName(leap.mKind) + " to " + std::to_string(at->mX) + ": " + std::to_string(open.mSpotters) + " hits in the open at best in 2400 frames: given up");
-                    bot.BanZEdge(path[lead], cur);
-                    mZFrom = -1;
-                    step = TaskStep::Failed("the Sligs in the background shoot him on the way out of the cover, whenever it is taken", FailWhy::eOther, FailFlag::kShotLeavingCover);
-                    return true;
-                }
-            }
-            // (AE, saving them: never three, and no waiting on it for good either: the delay was looked at again every 40
-            // frames, 2400 on each time, and he stood there for ever. Necrum's path 2, Secret 11: the hoist at 1762,1780
-            // under three background Sligs, 20,000 frames in the cover at 1687. The way is given up instead, for another
-            // one or another goal.)
-            if (move.mSpotters > 2 && bot.IsAe() && bot.SavesMudokons())
-            {
-                bot.Log(std::string("out of the cover by ") + EdgeKindName(leap.mKind) + " to " + std::to_string(at->mX) + ": " + std::to_string(move.mSpotters) + " bursts at him at best in 2400 frames: given up");
-                bot.BanZEdge(path[lead], cur);
-                mZFrom = -1;
-                step = TaskStep::Failed("the Sligs in the background shoot him on the way out of the cover, whenever it is taken", FailWhy::eOther, FailFlag::kShotLeavingCover);
-                return true;
-            }
             if (move.mSpotters > 2)
             {
                 move.mDelay = 2400;
@@ -1028,28 +894,6 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         {
             mZWhat = what.substr(0, 60);
             bot.Log(what);
-        }
-        // (AE, saving them, the Barracks: not decided over and over with him never off: given up, for the plan to be thought
-        // out again. Block 2, leading #10009 from 1437,900: "out of the cover by fall to 1387 ... in 0 frames" twice every
-        // 135 frames for 20,000 frames, e187.)
-        if (move.mDelay == 0 && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBarracks)
-        {
-            if (mZGoCell != cur || mZGoEdge != path[lead])
-            {
-                mZGoCell = cur;
-                mZGoEdge = path[lead];
-                mZGoCount = 0;
-            }
-            if (++mZGoCount > 20)
-            {
-                const std::string why = "out of the cover by " + std::string(EdgeKindName(leap.mKind)) + " to " + std::to_string(at->mX) + ": decided " + std::to_string(mZGoCount) +
-                                        " times and never taken (move " + std::to_string(static_cast<s32>(abe.mMove)) + ", facing " + (abe.mFacingLeft ? "left" : "right") + ", the edge " +
-                                        (leap.mLeft ? "left" : "right") + (abe.Settled() ? ", settled" : "") + ", lead " + std::to_string(lead) + ")";
-                mZGoCount = 0;
-                mZFrom = -1;
-                step = TaskStep::Failed(why);
-                return true;
-            }
         }
     }
     if (static_cast<s32>(abe.mFrame) < mZGo)
@@ -1190,10 +1034,7 @@ bool GoToTask::ZWalk(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
 s32 GoToTask::ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far)
 {
     // (AE, saving them: where the way to `far` goes on as a roll, the cell the roll is to begin by, else 0)
-    if (!bot.IsAe())
-    {
-        return 0;
-    }
+    return 0;
     for (std::size_t i = 0; i <= far && i < path.size(); i++)
     {
         const NavEdge& e = nav.Edges()[path[i]];
@@ -1248,13 +1089,6 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // into what the Sligs see: as each of them walks away with his frames and 40 more for theirs. Zulag 9's path 9, landed
         // at 1412,1500 off the fall from 1287,1440 and on to the cover at 1512 at once, a follower shot, nec/f_m11..f_m14)
         bool trail = false;
-        if (exposed && mLeading && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && !cycle.Known())
-        {
-            for (const Entity& m : bot.GetWorld().mEntities)
-            {
-                trail = trail || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
-            }
-        }
         if (trail && !ZBacksTurnedFor(bot, nav, here, 12 + 9 * static_cast<s32>(far + 1) + 40) && mZAwayWaits < 1500)
         {
             if (mZAwayWaits++ == 0)
@@ -1276,48 +1110,6 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
             mZWaits++;
             if (move.mSpotters > 1 || mZWaits < 900)
             {
-                mZGo = static_cast<s32>(abe.mFrame) + 1;
-                mZFrom = -1;
-            }
-        }
-        // (AE, saving them: with no beat known, out of a cover only as each of them walks away with the frames he
-        // is in the open for, as for a leap (ZLeap): getting going, some 9 a cell to the far end, and 20 more for the
-        // leap from there where that ends in none. FeeCo's path 4, the way back from Secret 21: from the cover at 1287,720
-        // to the hoist up at 1212 with the Slig of 1183 facing him, shot three times and dead on the hoist.)
-        if (!exposed && !cycle.Known() && bot.IsAe() && static_cast<s32>(abe.mFrame) >= mZGo)
-        {
-            const s32 need = 12 + 9 * static_cast<s32>(far + 1) + (cells.back().mCover ? 0 : 20);
-            if (!ZBacksTurnedFor(bot, nav, here, need) && mZAwayWaits < 3000)
-            {
-                if (mZAwayWaits++ == 0)
-                {
-                    bot.Log("to the cover at " + std::to_string(farX) + ": off when each of the Sligs in the background walks away with " + std::to_string(need) + " frames to go");
-                }
-                mZGo = static_cast<s32>(abe.mFrame) + 1;
-                mZFrom = -1;
-            }
-            else
-            {
-                mZAwayWaits = 0;
-            }
-        }
-        // (AE, saving them, leading: not "at best" with one following: Abe alone may go at the best frame, a follower walks after him into what
-        // the Sligs see. The Barracks' path 10, #6028 led 637,340 -> 712,340 "2 of the Sligs in the background see him at best": shot twice, and
-        // given up. Waited for the Sligs to be walking away for the frames of the way, as with no beat known, up to 1,500 frames.)
-        if (!exposed && cycle.Known() && bot.IsAe() && bot.SavesMudokons() && mLeading && static_cast<s32>(abe.mFrame) >= mZGo)
-        {
-            bool follower = false;
-            for (const Entity& m : bot.GetWorld().mEntities)
-            {
-                follower = follower || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
-            }
-            const s32 need = 12 + 9 * static_cast<s32>(far + 1) + (cells.back().mCover ? 0 : 20);
-            if (LeadWaitsAtBest(follower, move.mSpotters, mZAwayWaits) && !ZBacksTurnedFor(bot, nav, here, need))
-            {
-                if (mZAwayWaits++ == 0)
-                {
-                    bot.Log("to the cover at " + std::to_string(farX) + " with one following: " + std::to_string(move.mSpotters) + " of the Sligs see him at best: off when each of them walks away with " + std::to_string(need) + " frames to go");
-                }
                 mZGo = static_cast<s32>(abe.mFrame) + 1;
                 mZFrom = -1;
             }
@@ -1377,13 +1169,12 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
             // (AE, saving them: the roll's own forecast below times it instead, unseen: the Sligs of the background shoot him on
             // the hoist from the cover at 487, so he waits there for them, and the Greeter must not be after him meanwhile.
             // Gone when its beam was beyond it, it had him at 543 and zapped him on the hoist.)
-            if (!toHoist || bot.IsAe())
+            if (!toHoist)
             {
                 continue;
             }
-            const bool beyond = false;
             const bool past = (mZTo - body) * dir > 0 && (at - body) * dir > 10 && beam.mVel256 * dir > 0;
-            if (!beyond && !past && mGreeterWaits < 6000)
+            if (!past && mGreeterWaits < 6000)
             {
                 mGreeterWaits++;
                 mZFrom = -1;
@@ -1397,84 +1188,6 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
                 bot.Log("the Greeter's beam is beyond it at " + std::to_string(at) + " and going on, and the Sligs of the background look away: past it to " + std::to_string(mZTo));
                 bot.GreeterGo(abe.mFrame + 120);
             }
-        }
-    }
-    // (AE, saving them: nor rolling along a Greeter's floor while its beam could come over him on the way: a roll is
-    // moving, and the beam on him sets the Greeter after him. Crouched still (before and at the end) he is safe in it.
-    // So the roll is played out frame by frame against where the beam will be: the Greeter goes 3 a frame and turns at
-    // its beat's ends (the Scrab bounds, about 10 frames to turn), and may stop to speak on the way (so anywhere it was
-    // up to 12 frames before), and the beam sweeps 75 either side of it at 2 a frame, waiting 16 at each end. Clear by
-    // 24 all the way. FeeCo's path 10: from the crouch at 1062 to the crate at 912 tried at every 3rd frame of a cycle
-    // (bk/runs/gr), the rolls that died were the ones the beam met, and the ones this clears all lived. "Wait for the
-    // Greeter and his beam to be way over on the left, and quickly roll half-way across the screen, stopping behind the
-    // crate.")
-    // (only where he waits in a cover from the Sligs of the background: held out of one, they shoot him. FeeCo's path 10,
-    // 687 at the edge of the cover of 687..763, its roll to 562 held for Greeter#6000 and shot there, 6 times; from there
-    // the way past that Greeter is the rule above's.)
-    if (bot.IsAe() && here.mZCover && (mGreeterRollSince < 0 || static_cast<s32>(abe.mFrame) - mGreeterRollSince < 6000))
-    {
-        const World& world = bot.GetWorld();
-        const s32 dir = mZTo < here.mX ? -1 : 1;
-        // (to the cover the rolls end in, not only to where this one stops: the stops on the way are out of cover, where
-        // this does not hold him, and are rolled on from at once. FeeCo's path 10: from the cover at 712 by 687 and 562 to
-        // the cover at 487, cleared for the roll to 687 alone, rolled on into Greeter#6000's beam at 618 and zapped at 487.
-        // The stops on the way, some 6 frames each, taken either way: as if none, or as a roll at 4.8 a frame.)
-        const s32 endX = (mZFar - here.mX) * dir > (mZTo - here.mX) * dir ? mZFar : mZTo;
-        const s32 dist = std::abs(endX - here.mX);
-        s32 lead = abe.mMotion == 17 ? 0 : 8;
-        lead += abe.mFacingLeft == (dir < 0) ? 0 : 8;
-        const s32 frames = lead + 4 + (dist * 4 * 13) / (25 * 10) + 4;
-        const auto abeAt = [&](s32 t, bool slow) {
-            if (t < lead)
-            {
-                return here.mX;
-            }
-            const s32 tt = t - lead;
-            const s32 d = tt < 4 ? 13 * tt / 4 : 13 + (slow ? 48 * (tt - 4) / 10 : 25 * (tt - 4) / 4);
-            return here.mX + dir * std::min(dist, d);
-        };
-        for (const Entity& g : world.mEntities)
-        {
-            if (g.mKind != EntityKind::eGreeter || g.mGone || !g.mLive || g.mHalf != here.mHalf || std::abs(g.mLiveY - here.mY) > 20 || g.mState == 3 || g.mState == 4 || g.mState == 6)
-            {
-                continue;
-            }
-            // (where the Greeter is at each frame if it does not stop, and where the beam is from it)
-            std::vector<s32> gAt;
-            std::vector<s32> hAt;
-            std::vector<s32> relAt;
-            if (!GreeterForecast(world, g, frames, gAt, hAt, relAt))
-            {
-                continue;
-            }
-            // (its stops to speak are played out by its timer: what is left is a few frames of rounding)
-            const s32 lag = 4;
-            bool clear = true;
-            // (what the beam sees while the Greeter turns does not count: FeeCo's path 10, raw rolls from 712 to 487 tried over
-            // the cycle, bk/runs/gr2: those that lived unseen went through its beam as it turned at 513)
-            for (s32 t = 0; clear && t <= frames; t++)
-            {
-                for (s32 s = std::max(0, t - lag); clear && s <= t; s++)
-                {
-                    clear = hAt[s] == 0 || (std::abs(gAt[s] + relAt[t] - abeAt(t, false)) > 24 && std::abs(gAt[s] + relAt[t] - abeAt(t, true)) > 24);
-                }
-            }
-            if (!clear)
-            {
-                if (mGreeterRollSince < 0)
-                {
-                    mGreeterRollSince = static_cast<s32>(abe.mFrame);
-                    bot.Log("Greeter#" + std::to_string(g.mId) + " at " + std::to_string(g.mLiveX) + " by the roll from " + std::to_string(here.mX) + " to " + std::to_string(endX) + ": waiting for its beam to be clear of the roll");
-                }
-                mSteps--;
-                step = TaskStep::Do(Prim::Wait(1));
-                return true;
-            }
-        }
-        if (mGreeterRollSince >= 0)
-        {
-            bot.Log("the roll from " + std::to_string(here.mX) + " to " + std::to_string(mZTo) + " is clear of the Greeters' beams after " + std::to_string(static_cast<s32>(abe.mFrame) - mGreeterRollSince) + " frames");
-            mGreeterRollSince = -1;
         }
     }
     mZFrom = -1;
@@ -1491,10 +1204,7 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
 // the left Mudokon, say Sorry".)
 bool ZHoldForTalk(Bot& bot, const Entity& mud, s32 need, bool close, std::unique_ptr<GoToTask>& go, u32& from, u32& until, s32& held, TaskStep& step)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons() || mud.mFollowing || held > 4000 || bot.AbeNode() < 0 || bot.GetWorld().mInvisible)
-    {
-        return false;
-    }
+    return false;
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
     const u32 frame = abe.mFrame;

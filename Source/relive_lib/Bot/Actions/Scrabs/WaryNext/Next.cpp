@@ -23,9 +23,7 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
     Waiting waiting{bot, lastFailed};
     Stint& planned = waiting.mPlanned;
 
-    const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
     if (const std::optional<TaskStep> outcome = FinishWithTheThingHeUsedToGetThere(waiting))
     {
         return *outcome;

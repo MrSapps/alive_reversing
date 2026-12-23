@@ -156,15 +156,12 @@ void Domain::Builder::LookAtEachParamiteOfThePath(Offering& offering)
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     const s32& node = offering.mNode;
-    const NavNode& at = nav.Nodes()[node];
-    bool& webDown = offering.mWebDown;
     s32& px = offering.mPx;
     s32& py = offering.mPy;
 
     for (const Entity& para : world.mEntities)
     {
         FindWhetherTheParamiteCameDownItsWeb(offering, para);
-        if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf || (para.mInputs[0] != 0 && !(nav.Input().mSaves && webDown)) || !nav.Input().mIsAe)
         {
             continue;
         }
@@ -220,7 +217,6 @@ void Domain::Builder::FindTheParamitesLooseOnTheFloorOfTheThing(Offering& offeri
     offering.mShyFact = Goap::Fact{0, 0};
     if ((entity.mKind == EntityKind::eSlapLock || entity.mKind == EntityKind::eLever) && node >= 0)
     {
-        const NavNode& at = nav.Nodes()[node];
         offering.mPack = {};
         std::vector<u32>& pack = offering.mPack;
         offering.mNearest = 100000;

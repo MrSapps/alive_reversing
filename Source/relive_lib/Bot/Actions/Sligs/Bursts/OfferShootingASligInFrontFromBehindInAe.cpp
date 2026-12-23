@@ -38,7 +38,7 @@ std::optional<OneSligVerdict> Domain::Builder::OfferShootingASligInFrontFromBehi
     // right)", the Slig of 1287 among the four blind Mudokons, where the car stops; left, it shot him as he got out of the
     // car. From the ledge of 1055..1120,560, 40 over the Slig's floor: at half scale that is a floor of its own, which
     // the take-overs above, at 40 whatever the scale, don't count.)
-    const s32 behindAt = nav.Input().mIsAe && mSaves && slig.mHalf ? nav.NodeAt(sx, sy, true, 30) : -1;
+    const s32 behindAt = -1;
     s32 behindX1 = sx;
     s32 behindX2 = sx;
     for (const NavNode& c : behindAt >= 0 ? nav.Nodes() : NoneOf<NavNode>())

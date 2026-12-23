@@ -88,16 +88,6 @@ std::optional<bool> RescueTask::GoUpToALedgeOverItsFloorFirst(LeadingBlind& lead
 std::optional<bool> RescueTask::TellItFromOutOfTheMotionDetectorsBeam(LeadingBlind& leadingBlind)
 {
     Bot& bot = leadingBlind.mBot;
-    const Entity& mud = leadingBlind.mMud;
-    const Entity& portal = leadingBlind.mPortal;
-    const std::string& lastFailed = leadingBlind.mLastFailed;
-    TaskStep& step = leadingBlind.mStep;
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const s32& cell = leadingBlind.mCell;
-    const s32& mudNode = leadingBlind.mMudNode;
-    const s32& mudX = leadingBlind.mMudX;
-    const s32& carX = leadingBlind.mCarX;
 
     // (AE, saving them: with a motion detector's beam between it and the car, told from the cell of its screen
     // furthest from it on the car's side that is out of the beam, see BeamTalkSpot. Said from a cell or two by
@@ -107,26 +97,7 @@ std::optional<bool> RescueTask::TellItFromOutOfTheMotionDetectorsBeam(LeadingBli
     // 943 times in a full run. It walks through the beam all the same, and the alarm wakes that Slig: "Get them
     // past the Motion Detector, then past the mine car ... take the car and squish the last Slig", Abe on ahead
     // of it off the screen by then.)
-    if (mBlindTries == 0 && bot.IsAe() && bot.SavesMudokons() && std::abs(bot.Abe().mY - (mud.mLive ? mud.mLiveY : mud.mY2)) <= 45)
-    {
-        const s32 spot = Domain::BeamTalkSpot(nav, world, mudNode, mudX, carX, mBlindDir);
-        if (spot >= 0)
-        {
-            const s32 behind = 3 + mGroup;
-            mBlindStop = nav.NodeAt(carX - mBehindDir * behind * cell, mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf, 12);
-            if (mBlindStop >= 0)
-            {
-                ++mBlindTries;
-                mBlindTalk = spot;
-                mBlindTalkAll = mGroup > 0;
-                bot.Log("leading the blind Mudokon from " + std::to_string(mudX) + " back past the mine car at " + std::to_string(carX) + " to " + std::to_string(nav.Nodes()[mBlindStop].mX) +
-                        ", told from " + std::to_string(nav.Nodes()[spot].mX) + " out of the motion detector's beam");
-                mGo = GoToNode(spot);
-                mBlindPhase = eBlindToWhereItIsToldFrom;
-                return LeadBlind(bot, mud, portal, lastFailed, step);
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -148,17 +119,12 @@ std::optional<bool> RescueTask::WaitForQuietBeforeSpeakingNearTheSligs(LeadingBl
         // its floor, and turns to speech on its screen (Slig::Brain_Walking), but one that walks it doesn't see. The
         // Mines' path 5: Slig 8000 walks 2587..2737 at near 3 a frame, never 330 quiet, and the 6,000 frames waited
         // out on the ledge of 2312,620 ran out at any time; #9000's answer to the follow me had it shoot it from 2587.)
-        const bool aeTalk = bot.IsAe() && bot.SavesMudokons();
-        if (std::abs(bot.Abe().mY - mudY) > 45 && (aeTalk ? bot.QuietForWord(mudY, mud.mHalf) < 95 : bot.QuietFrames(mudX, mudY, mud.mHalf) < 330) && (!aeTalk || mCarHeld < 4000) && (mCarHeld += aeTalk ? 2 : 6) < 6000)
+                if (std::abs(bot.Abe().mY - mudY) > 45 && (bot.QuietFrames(mudX, mudY, mud.mHalf) < 330) && (mCarHeld += 6) < 6000)
         {
-            step = TaskStep::Do(Prim::Wait(aeTalk ? 2 : 6));
+            step = TaskStep::Do(Prim::Wait(6));
             return false;
         }
-        if (aeTalk && std::abs(bot.Abe().mY - mudY) > 45 && bot.QuietForWord(mudY, mud.mHalf) < 95)
-        {
-            step = TaskStep::Failed("no quiet for a word to the blind Mudokon: the Sligs never away for " + std::to_string(mCarHeld) + " frames", FailWhy::eOther, FailFlag::kNoWindow);
-            return false;
-        }
+        
         if (HoldForSlig(bot, mud, 330, mGo, mCarHeld, step))
         {
             return false;
@@ -183,7 +149,7 @@ std::optional<bool> RescueTask::StartLeadingItBackToTwoCellsPastTheCar(LeadingBl
 
     // (AE, saving them: a cell further, as it stops some 12 short of where wait is said for, and two cells behind the car is
     // what it must be. The Mines' path 5: for 2187 it stopped at 2212, a cell behind the car of 2237.)
-    const s32 behind = (bot.IsAe() && bot.SavesMudokons() ? 3 : 2) + mGroup;
+    const s32 behind = (2) + mGroup;
     mBlindStop = nav.NodeAt(carX - mBehindDir * behind * cell, mud.mLive ? mud.mLiveY : mud.mY2, mud.mHalf, 12);
     if (mBlindStop < 0 || ++mBlindTries > 8)
     {

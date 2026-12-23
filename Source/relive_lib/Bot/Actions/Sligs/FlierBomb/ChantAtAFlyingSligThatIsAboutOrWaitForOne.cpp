@@ -53,9 +53,8 @@ std::optional<TaskStep> FlierBombTask::ChantAtAFlyingSligThatIsAboutOrWaitForOne
         // (not Zulag 2's: no lever of his sets #2005's again, and the rewind after 900 frames is what got #13000 pulled, nec/f_m10)
         // (saving them, none about either: the same 400. Zulag 2's #7002 lost to the other flying Slig, which was gone too,
         // was given up 175 frames after, 17 short of the 192 the game takes to set its switch again, nec/f_m5)
-        const bool othersOnly = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && !bot.Nav().Input().mZulag2 && mLost > 0;
-        const s32 spawnerOffWait = SpawnerOffWait(bot.SavesMudokons(), !world.mFliers.empty(), othersOnly);
-        if (spawner && spawner->mSwitch > 1 && world.Switch(spawner->mSwitch) == 0 && (mLost > 0 || (bot.IsAe() && bot.SavesMudokons() && world.mBrewery)) && spawnerOffWait >= 0 && mWaits > spawnerOffWait)
+                const s32 spawnerOffWait = SpawnerOffWait(bot.SavesMudokons(), !world.mFliers.empty(), false);
+        if (spawner && spawner->mSwitch > 1 && world.Switch(spawner->mSwitch) == 0 && (mLost > 0) && spawnerOffWait >= 0 && mWaits > spawnerOffWait)
         {
             // (the last one gone is a loss whoever had it: both of Zulag 2's were lost, the second to the first's grenade)
             const u32 lostAt = mLost > 0 ? mLostAt : bot.FliersGoneAt();
@@ -68,10 +67,7 @@ std::optional<TaskStep> FlierBombTask::ChantAtAFlyingSligThatIsAboutOrWaitForOne
         // (AE, saving them, the Barracks' path 14, Secret 20: the map's flying Slig, of no spawner, is not had again. Lost (the
         // moving mine lever 70 lets go meets it on its track at 604..700,377, some 50 frames after the pull,
         // s20/runs/n14s2), the secret is given up at once (Bot: its Mudokons), not rewound to and lost again 8 times)
-        if (mLost > 0 && spawner && spawner->mKind == EntityKind::eFlier && bot.IsAe() && bot.SavesMudokons() && world.mBarracks && bot.Nav().Input().mPath == 14)
-        {
-            return TaskStep::Failed("the map's flying Slig was lost", FailWhy::eMapFlierLost);
-        }
+        
         if (++mWaits > (mLost > 0 ? 900 : 3000))
         {
             // (the one he had was lost and no other came: taken back to before that, as a Mudokon a task

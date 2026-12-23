@@ -21,13 +21,6 @@ bool Domain::CallSpot(const NavGraph& nav, const Entity& mud, const Entity& whee
     const s32 mudX = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 mudY = mud.mLive ? mud.mLiveY : mud.mY2;
     const s32 dir = wheel.CentreX() > mudX ? 1 : -1;
-    // (AE, saving them: and only to a wheel on its screen. A blind one that walks off the screen he is on, with him behind
-    // it, stops there (Mudokon::Brain_ListeningToAbe_State_5). The Mines' path 4, Secret 7: called from 3387,980 to the
-    // wheel at 3137, on the screen before, it stopped at 3337 each time.)
-    if (nav.Input().mIsAe && nav.Input().mSaves && nav.CameraOf(wheel.CentreX(), wheel.mY2 - 5) != nav.CameraOf(mudX, mudY - 5))
-    {
-        return false;
-    }
     return n.mHalf == mud.mHalf && !n.mLow && !n.mHazard && n.mTrapDoor < 0 && n.mSweep < 0 && (n.mX - mudX) * dir > 12 && nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(mudX, mudY - 5);
 }
 
@@ -118,17 +111,6 @@ bool Domain::BlindWay(const NavGraph& nav, const World& world, s32 from, const E
         if (!liftLets(e, strict))
         {
             return false;
-        }
-        // (AE, saving them, the Brewery: dropped onto a lift's platform only where the lift is now: anywhere on it, it goes off
-        // with Abe. Zulag 7: the way down from 1362,460 onto the lift at 1387,620, which is walked onto at 460 and ridden down
-        // once it is brought up, BlindEscortTask.)
-        if (e.mKind == EdgeKind::eFall && b.mLiftStop >= 0 && world.mBrewery && nav.Input().mIsAe && nav.Input().mSaves)
-        {
-            const NavFeature& f = nav.Input().mFeatures[b.mLiftStop];
-            if (!world.LiftAtStop(f.mX1, f.mX2, b.mY, f.mA != 0))
-            {
-                return false;
-            }
         }
         if ((b.mHazard && b.mClear < 0) || (e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eLift && !under) || !drillLets(e.mTo, false) || !drillLets(e.mTo, true))
         {
@@ -286,7 +268,7 @@ s32 Domain::BlindLiftAway(const NavGraph& nav, const World& world, const std::ve
 
 bool Domain::SickForNow(const NavGraph& nav, const World& world, const Entity& mud)
 {
-    return nav.Input().mIsAe && nav.Input().mSaves && world.CantCure(mud);
+    return false;
 }
 
 bool Domain::AngryWorker(const Entity& mud)

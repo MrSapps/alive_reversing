@@ -44,40 +44,6 @@ std::optional<bool> Bot::GiveUpAGoalSetOutOnTooOftenWithNoMudokonSaved(Replannin
     const Goap::Action& first = *re.mFirst;
 
     const bool ownRescue = mWorld.mFeeco && best.mSteps.size() == 1 && first.mName.rfind("Rescue Mudokon#" + bestGoal.substr(13) + " ", 0) == 0;
-    if (mIsAe && SavesMudokons() && bestGoalId.Is(GoalKind::eSaveMud) && !ownRescue)
-    {
-        if (mWorld.mRescued != mGoalStartsRescued)
-        {
-            mGoalStartsRescued = mWorld.mRescued;
-            mGoalStarts.clear();
-        }
-        const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
-        bool givenUpHere = false;
-        for (const auto& g : mGoalsGivenUp)
-        {
-            givenUpHere = givenUpHere || g.first == here;
-        }
-        const s32 starts = ++mGoalStarts[{here, bestGoal}];
-        // (nor one whose first step has failed three times over with no Mudokon saved since: Bonewerkz' path 7, Secret 22,
-        // "Cross teleport 62,360->212,460" refused (the walk to it banned) from 862,1141 every 1,200 frames, the way out
-        // and the goal by turns for good)
-        const auto firstFails = mFailedTotal.find(first.mName);
-        const bool firstFailing = firstFails != mFailedTotal.end() && firstFails->second >= 3 && starts >= 3;
-        if ((firstFailing || starts >= (givenUpHere ? kGoalStartsMax / 2 : kGoalStartsMax)) && !MayGiveUp(mOthersHavePlans ? 1 : 0, false))
-        {
-            // (AE, saving them: with nothing else to do it is kept at, the count started again, and said now and then)
-            if (starts % 10 == 0)
-            {
-                Log("not giving up on " + bestGoal + ": set out on " + std::to_string(starts) + " times, but no other goal and no way out has a plan");
-            }
-        }
-        else if (firstFailing || starts >= (givenUpHere ? kGoalStartsMax / 2 : kGoalStartsMax))
-        {
-            Log("giving up on " + bestGoal + ": set out on " + std::to_string(starts) + " times with no Mudokon saved meanwhile");
-            mGoalsGivenUp.insert({here, bestGoal});
-            mGoalStarts.erase({here, bestGoal});
-        }
-    }
     return std::nullopt;
 }
 

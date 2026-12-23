@@ -31,7 +31,6 @@ static bool FleechesAfterHim(Bot& bot)
 
 s32 DrillShelterTask::Find(Bot& bot)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons() || bot.AbeNode() < 0 || !FleechesAfterHim(bot))
     {
         return -1;
     }

@@ -72,15 +72,6 @@ std::optional<TaskStep> GoToTask::StandUpAfterARoll(Going& going)
         {
             ZStance(bot, nav, cur, true, path[0], "after a roll");
         }
-        else if (bot.IsAe() && bot.SavesMudokons())
-        {
-            const std::string said = "up after a roll at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + (atGoal ? " (at the goal)" : "") + " for " + EdgeKindName(nav.Edges()[path.empty() ? 0 : path[0]].mKind);
-            if (said != mZStanceSaid)
-            {
-                mZStanceSaid = said;
-                bot.Log(said);
-            }
-        }
         return TaskStep::Do(Prim::Press(Btn::eUp));
     }
     return std::nullopt;

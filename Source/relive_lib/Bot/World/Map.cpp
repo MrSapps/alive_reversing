@@ -67,19 +67,13 @@ s32 NavGraph::SnapUp(s32 x, bool half) const
 {
     if (!half)
     {
-        if (mInput.mIsAe)
-        {
-            const s32 r = Mod(x - 12, 25);
-            return r == 0 ? x : x + 25 - r;
-        }
-        // AO's grid is counted from each camera's own left edge, and a camera isn't a whole number of cells wide
         const s32 local = Mod(x, 1024);
         const s32 r = Mod(local - 15, 25);
         return r == 0 ? x : x + 25 - r;
     }
     for (s32 i = 0; i < 14; i++)
     {
-        const s32 r = mInput.mIsAe ? Mod(Mod(x + i, 375) - 6, 13) : Mod(Mod(x + i, 1024) - 11, 13);
+        const s32 r = Mod(Mod(x + i, 1024) - 11, 13);
         if (r == 0)
         {
             return x + i;
@@ -115,25 +109,8 @@ s32 FloorDiv(s32 a, s32 m)
 
 s32 NavGraph::StepX(s32 x, s32 dir, bool half) const
 {
-    if (half && mInput.mIsAe)
-    {
-        if (dir > 0)
-        {
-            return SnapUp(x + 1, true);
-        }
-        s32 nx = x - 13;
-        while (SnapUp(nx, true) >= x)
-        {
-            nx--;
-        }
-        return SnapUp(nx, true);
-    }
     const s32 step = half ? 13 : 25;
     const s32 nx = x + dir * step;
-    if (mInput.mIsAe)
-    {
-        return nx;
-    }
     const s32 first = half ? kAoFirstCellXHalf : kAoFirstCellX;
     const s32 last = half ? kAoLastCellXHalf : kAoLastCellX;
     const s32 camLeft = FloorDiv(x, kAoCamW) * kAoCamW;
@@ -174,14 +151,7 @@ s32 NavGraph::FloorBelow(s32 x, s32 y, bool half, s32* floorY, s32* fallDistance
     s32 foundY = 0;
     s32 found = -1;
     s32 distance = 0;
-    if (mInput.mIsAe)
-    {
-        found = search(y, 1 << 30, foundY);
-        distance = foundY - y;
-    }
-    else
-    {
-        const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
+    const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
         found = search(y, camTop + kAoBottomY + 20, foundY);
         distance = foundY - y;
         for (s32 k = 1; found < 0 && k <= 3; k++)
@@ -190,7 +160,6 @@ s32 NavGraph::FloorBelow(s32 x, s32 y, bool half, s32* floorY, s32* fallDistance
             found = search(top + kAoTopY - 20, top + kAoBottomY + 20, foundY);
             distance = (camTop + kAoBottomY - y) + (kAoBottomY - kAoTopY) * (k - 1) + (foundY - (top + kAoTopY));
         }
-    }
     if (floorY)
     {
         *floorY = foundY;
@@ -227,20 +196,13 @@ s32 NavGraph::FloorAbove(s32 x, s32 y, bool half, s32 minRise, s32* floorY) cons
 
     s32 foundY = 0;
     s32 found = -1;
-    if (mInput.mIsAe)
-    {
-        found = search(y - minRise, y - 400, foundY);
-    }
-    else
-    {
-        const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
+    const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
         found = search(y - minRise, camTop + kAoTopY - 20, foundY);
         if (found < 0)
         {
             const s32 top = camTop - kAoCamH;
             found = search(top + kAoBottomY + 20, top + kAoTopY - 20, foundY);
         }
-    }
     if (floorY)
     {
         *floorY = foundY;
@@ -591,10 +553,7 @@ bool NavGraph::DeepByLift(const NavNode& n, s32 fy) const
 {
     // (Bonewerkz' path 3, Annex 7: let go from 2141,380 by the shaft of lift 230 to 2141,589, beside its stop of 2148..2186,
     // he died as he landed, six times, and #9001 and #9002 were given up; ridden down, the lift takes him there.)
-    if (!mInput.mIsAe || !mInput.mSaves || (fy - n.mY) * (n.mHalf ? 2 : 1) < kDeadlyFall)
-    {
-        return false;
-    }
+    return false;
     for (const NavFeature& f : mInput.mFeatures)
     {
         if (f.mKind == FeatureKind::eLiftStop && std::abs(f.mY1 - fy) <= 15 && n.mX >= f.mX1 - 30 && n.mX <= f.mX2 + 30)
@@ -644,10 +603,6 @@ bool NavGraph::BatHung(s32 node) const
 
 s32 NavGraph::AlongX(s32 x, bool half) const
 {
-    if (mInput.mIsAe)
-    {
-        return x;
-    }
     const s32 first = half ? kAoFirstCellXHalf : kAoFirstCellX;
     const s32 span = (half ? kAoLastCellXHalf : kAoLastCellX) + GridStep(half) - first;
     // (off the cells, in the gap a screen shows past them, as at its first or last: a Slig walked over is put at 1242 by
@@ -764,21 +719,6 @@ bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
 {
     lo = lo * mInput.mZBodyScale / 100;
     hi = hi * mInput.mZBodyScale / 100;
-    // (AE, in a run that saves Mudokons: the game goes by the first cover it finds at the top of him, his x (Bullet's
-    // InZBulletCover), and he has to be wholly in that one: where two overlap, the other is no help. Necrum's path 2,
-    // Secret 11: crouched at 1287,1780 he is inside the cover of 1249..1311, but the first at that point is the tall pipe's
-    // of 1225..1290, and he was shot there, twice to his death.)
-    if (mInput.mIsAe && mInput.mSaves)
-    {
-        for (const NavFeature& f : mInput.mFeatures)
-        {
-            if (f.mKind == FeatureKind::eZCover && x >= f.mX1 && x <= f.mX2 && y - tall >= f.mY1 && y - tall <= f.mY2 && (f.mCell < 0 || f.mCell == CameraOf(x, y - tall)))
-            {
-                return x + lo >= f.mX1 && x + hi <= f.mX2 && y - 1 <= f.mY2;
-            }
-        }
-        return false;
-    }
     for (const NavFeature& f : mInput.mFeatures)
     {
         // (the game looks for the cover among what belongs to the screen the top of him is on: one of the next

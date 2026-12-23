@@ -495,7 +495,6 @@ private:
         s32 mStartCam = 0;
     };
     bool Covered(Flying& fly, s32 x, s32 y);
-    bool Faced(Flying& fly, s32 x, s32 y);
     s32 BackFor(Flying& fly, const std::vector<s32>& on, s32 x1, s32 x2, s32 fromX, s32 toX);
     bool UnseenCamOf(Flying& fly, s32 cam);
     LegInfo LegInfoOf(Flying& fly, const std::vector<std::pair<s32, s32>>& pts);
@@ -717,43 +716,6 @@ private:
     std::optional<TaskStep> TakeTheFirstPointOfTheWayWhenItIsReached(Flying& fly);
     // A way found: its first leg is begun, when it is time for it.
     std::optional<TaskStep> BeginTheLegOfTheWayThroughTheAir(Flying& fly);
-    // end of parts of CrossTheScreenOfASligOfTheBackground
-    // parts of TakeTheRoundOfAFlyingSligOnItsRound (written by cut_inner.py from flier_inner.py)
-    // The screen of a point.
-    std::optional<TaskStep> TakeTheScreenOfAPoint(Flying& fly);
-    // A Slig of the background on a screen near: the crossing owns the moves.
-    std::optional<TaskStep> NoteWhetherASligOfTheBackgroundIsNearHere(Flying& fly);
-    // The lines, the bounds of the Sligs, the Mudokons, the size of a screen.
-    std::optional<TaskStep> NoteTheLinesTheSligsBoundsAndTheMudokons(Flying& fly);
-    // The other flying Slig on its round, on this screen or one next to it, and its track.
-    std::optional<TaskStep> FindTheFlyingSligOnItsRound(Flying& fly);
-    // The way to a place by the gates, a corner at a time.
-    std::optional<TaskStep> MakeTheWayToAPlaceOfTheRound(Flying& fly);
-    // One the map has that is not made yet, for its screen has not been shown.
-    std::optional<TaskStep> FindARoundThatIsNotMadeYet(Flying& fly);
-    // None to be had: what was kept of it is reset.
-    std::optional<TaskStep> ForgetTheRoundWhenThereIsNone(Flying& fly);
-    // The frame it was first met; given up after 1500.
-    std::optional<TaskStep> GiveUpTheRoundAfter1500Frames(Flying& fly);
-    // To a place on the screen of one not made yet, out of its sight.
-    std::optional<TaskStep> GoToTheScreenOfARoundNotMadeYet(Flying& fly);
-    // Where it will be on its round: waited for where it never sees him, thrown at when it passes under the grenade.
-    std::optional<TaskStep> WaitForTheRoundAndThrowAtIt(Flying& fly);
-    // end of parts of TakeTheRoundOfAFlyingSligOnItsRound
-    // parts of InterceptTheMovingBombInTheBarracksPathFourteen (written by cut_inner.py from flier_inner.py)
-    // The moving bomb of lever 70 that is going fastest, and how fast.
-    std::optional<TaskStep> FindTheFastestMovingBomb(Flying& fly);
-    // The moving bombs as they were; the frames since the lever was pulled.
-    std::optional<TaskStep> NoteTheMovingBombsAndCountTheFrames(Flying& fly);
-    // The moving bombs the invisible switches on the way to lever 61 set going: set going on purpose with the flying
-    // Slig out of its way until it is past.
-    std::optional<TaskStep> SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn(Flying& fly);
-    // After the throw: where it is until the bomb is gone, or past.
-    std::optional<TaskStep> HoldAfterTheThrowUntilTheMovingBombIsGoneOrPast(Flying& fly);
-    // The moving bomb on the floor going right, or up the column: a grenade at it head on.
-    std::optional<TaskStep> ThrowAtTheMovingBombWhereItComesAlongTheFloor(Flying& fly);
-    // Through the gap ahead of it at its top speed, to 742,357.
-    std::optional<TaskStep> FlyThroughTheGapAheadOfTheMovingBomb(Flying& fly);
     // end of parts of InterceptTheMovingBombInTheBarracksPathFourteen
     // parts of RiseAndThrow (written by cut_inner.py from flier_inner.py)
     // Where it throws from, across.

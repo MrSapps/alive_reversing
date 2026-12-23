@@ -53,24 +53,6 @@ std::optional<bool> Bot::WaitForTheRockReserve(Replanning& re)
 // AE: a Mudokon given up on is tried again when Mudokons were rescued on its screen.
 std::optional<bool> Bot::TryAGivenUpMudokonAgainWhenOthersWereRescuedNearIt(Replanning& re)
 {
-    // (AE, saving them: one given up on for setting out on it over and over with nothing saved, on his screen as Mudokons
-    // are rescued there: tried again. Bonewerkz' path 4, Secret 25: #20003 and #20004 given up among the mines of the second
-    // boiler on the way to it; #20001 and #20002 beside them rescued there, and those two left behind.)
-    if (mIsAe && SavesMudokons() && mWorld.mRescued != mRevivedAtRescued)
-    {
-        const bool more = mRevivedAtRescued >= 0 && mWorld.mRescued > mRevivedAtRescued;
-        mRevivedAtRescued = mWorld.mRescued;
-        const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
-        const s32 cam = mKnow ? mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5) : -1;
-        for (const Entity& e : more && cam >= 0 ? mWorld.mEntities : NoneOf<Entity>())
-        {
-            if (e.mKind == EntityKind::eMudokon && !e.mGone && mKnow->mNav.CameraOf(e.mLive ? e.mLiveX : e.CentreX(), (e.mLive ? e.mLiveY : e.mY2) - 5) == cam &&
-                mGoalsGivenUp.erase({here, "Save Mudokon#" + std::to_string(e.mId)}) != 0)
-            {
-                Log("Mudokon#" + std::to_string(e.mId) + " tried again: Mudokons were rescued on its screen");
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -88,7 +70,7 @@ std::optional<bool> Bot::TryTheFailedRescuesAgainBeforeLeaving(Replanning& re)
     // ruled out: those ways allowed again and the rescues tried once more before the way out is gone for. RuptureFarms' path 15:
     // walk 5535->5510 of the 794 floor ruled out after 900 frames' wait for the drill of 5493..5517 while #11012 was fetched,
     // and #11005 beside it then had no way to it; left behind at the way out, killed 1 on all four seeds of sy3g1.)
-    if (!mIsAe && SavesMudokons() && mKnow && !mKnow->mBannedEdges.empty() && mGiveUpRetries[mAbe.mLevel * 1000 + mAbe.mPath] < kAoLeaveRetries &&
+    if (SavesMudokons() && mKnow && !mKnow->mBannedEdges.empty() && mGiveUpRetries[mAbe.mLevel * 1000 + mAbe.mPath] < kAoLeaveRetries &&
         (mGiveUpRetryFrame.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0 || mAbe.mFrame > mGiveUpRetryFrame[mAbe.mLevel * 1000 + mAbe.mPath] + 5000))
     {
         const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
@@ -136,35 +118,6 @@ std::optional<bool> Bot::TryTheFailedRescuesAgainBeforeLeaving(Replanning& re)
 // AE: remember how many Mudokons are left on this path and the switches as they are, for a return later.
 std::optional<bool> Bot::NoteHowManyMudokonsAreLeftHere(Replanning& re)
 {
-    // (AE, saving them: no Mudokon gone for with a flying Slig a spawner let out on his screen, while the plan has one to
-    // take over: that first, before it gets him and those that follow him. The Barracks' Bombing Range: the lever of 210
-    // let one out at 562,1500, the next think went for Mudokon#3006, and the flying Slig came down on him and the two wired
-    // Mudokons at 787,1500, every time.)
-    // (AE, saving them: how many Mudokons are left here, and the switches as they are, for a return later, ExitAllowed)
-    if (mIsAe && SavesMudokons())
-    {
-        s32 left = 0;
-        const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
-        for (const Entity& e : mWorld.mEntities)
-        {
-            left += e.mKind == EntityKind::eMudokon && !e.mGone && !e.mRingGiver && !mWorld.CantCure(e) && mGoalsGivenUp.count({here, "Save Mudokon#" + std::to_string(e.mId)}) == 0 &&
-                            mSecretsGivenUp.count({here, e.mId}) == 0
-                        ? 1
-                        : 0;
-        }
-        PathLeft& was = mPathLeft[here];
-        was.mMudokons = left;
-        if (mPathLeftLast != here)
-        {
-            was.mCams.insert(mAbe.mCamera);
-            was.mArrivals++;
-            mPathLeftLast = here;
-        }
-        for (s32 sw = 0; sw < 256; sw++)
-        {
-            was.mSwitches[sw] = static_cast<u8>(mWorld.Switch(sw) & 0xff);
-        }
-    }
     return std::nullopt;
 }
 
@@ -176,24 +129,6 @@ std::optional<bool> Bot::LookForAFlyingSligLetOutOnHisScreen(Replanning& re)
 
     re.mFlierFirst = false;
     bool& flierFirst = re.mFlierFirst;
-    if (mIsAe && SavesMudokons() && mKnow && mWorld.mBarracks)
-    {
-        const s32 cam = mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
-        bool onScreen = false;
-        for (const FlierAt& flier : mWorld.mFliers)
-        {
-            onScreen = onScreen || (flier.mEntity == 0 && flier.mHalf == mAbe.mHalfScale && mKnow->mNav.CameraOf(flier.mX, flier.mY) == cam);
-        }
-        for (const Goap::Action& a : onScreen ? actions : NoneOf<Goap::Action>())
-        {
-            flierFirst = flierFirst || a.mName.find("flying Slig of FlierSpawner#") != std::string::npos;
-        }
-        if (flierFirst && mFlierFirstSaid != static_cast<s32>(mAbe.mFrame) / 1000)
-        {
-            mFlierFirstSaid = static_cast<s32>(mAbe.mFrame) / 1000;
-            Log("a flying Slig let out on his screen, and the plan has one to take over: no Mudokon gone for till then");
-        }
-    }
     return std::nullopt;
 }
 

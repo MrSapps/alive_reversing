@@ -98,7 +98,7 @@ TaskStep LeadBelowTask::Next(Bot& bot, const std::string& lastFailed)
     // (AE, saving them, the Brewery's Zulag 13, where the way on is up in x: with the Mudokons and him short of the plate of
     // 1937 for the wall at 2012 he went on through it, they went over the plate after him and he died in the wall five
     // times, p20/runs/r8_sv. Past it, as when it went through, with them on it or past it.)
-    const bool sideDone = !(bot.IsAe() && bot.SavesMudokons() && world.mBrewery && abe.mPath == 20) || SideDone(nav.Input(), plate->mSwitch, plate->mX, abe.mX);
+    const bool sideDone = true;
     if (world.Switch(plate->mSwitch) == mValue && (!across || mTries >= 2 * static_cast<s32>(plate->mFrom.size()) + 8) && sideDone)
     {
         return TaskStep::Done();
@@ -158,23 +158,7 @@ TaskStep LeadBelowTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE, saving them, the Brewery's Zulag 13: most of them stood on it, one holding it down for the rest (a foot switch
         // works for the first on it only): off it the way that is open, not into the electric wall it works. Four at
         // 1937 on the plate of 119 for the wall at 2012, he went 1887..1962 for 2,000 frames and gave up, p20/runs/r6_sv.)
-        if (!xs.empty() && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mPath == 20 && std::abs(xs[xs.size() / 2] - plate->mX) <= 12)
-        {
-            s32 open = 0;
-            for (const s32 dir : {1, -1})
-            {
-                const s32 from = dir > 0 ? cells.front() : cells.back();
-                const s32 nx = from - dir * NavGraph::GridStep(abe.mHalfScale);
-                bool stop = nav.NodeAt(nx, abe.mY, abe.mHalfScale, 10) < 0;
-                for (const NavFeature& f : nav.Input().mFeatures)
-                {
-                    const s32 reach = f.mBeam ? 12 + NavGraph::GridStep(abe.mHalfScale) : 12;
-                    stop = stop || (f.mKind == FeatureKind::eBarrier && f.mHalf == abe.mHalfScale && std::abs(f.mY2 - abe.mY) <= 40 && nx >= f.mX1 - reach && nx <= f.mX2 + reach);
-                }
-                open = !stop && open == 0 ? dir : open;
-            }
-            side = open != 0 ? open : side;
-        }
+        
         if ((mTries - 2 * n) % 2 == 0)
         {
             // (as far as 250 that way with nothing between that he would set or that would stop him: what the

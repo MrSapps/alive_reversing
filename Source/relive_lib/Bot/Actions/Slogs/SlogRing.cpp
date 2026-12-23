@@ -61,8 +61,7 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
         for (const NavFeature& f : nav.Input().mFeatures)
         {
             s32 since = 0;
-            const bool cycles = bot.SwitchCycles(f.mSwitch, &since);
-            penned = penned || (bot.IsAe() && bot.SavesMudokons() && SlogRingTask::PennedBehind(nav.Input(), world, f, s.mX, under.mX, under.mY, under.mHalf, cycles, since));
+            penned = penned;
         }
         if (std::abs(s.mY - under.mY) <= 30 && std::abs(s.mX - under.mX) <= 600 && !penned)
         {
@@ -76,12 +75,8 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
         {
             eater = !eater || std::abs(s->mX - under.mX) < std::abs(eater->mX - under.mX) ? s : eater;
         }
-        const bool eating = eater && bot.IsAe() && eater->mMotion == 20;
-        if (eating && mEatFrom == 0)
-        {
-            mEatFrom = static_cast<s32>(bot.Abe().mFrame);
-        }
-        if (!eating && mEatFrom != 0)
+                
+        if (mEatFrom != 0)
         {
             mEatFrom = 0;
         }

@@ -101,7 +101,7 @@ std::optional<bool> Bot::DecideToLookRoundBeforeLeavingWithTheBeast(Replanning& 
     // (AO: not for a beast on a background floor, at half size: nothing is ridden from there, and what is looked into on foot
     // first can take him where the way out no longer is. Paramonia's path 9, come in riding on the ledge of 245..323,266:
     // off it to look round, down the well to 1321, and the Slig of the ledge to be taken over from it was left behind.)
-    const bool mountOnHalf = !mIsAe && withMount && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, false, 8) < 0 && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, true, 8) >= 0;
+    const bool mountOnHalf = withMount && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, false, 8) < 0 && mKnow->mNav.NodeAt(mWorld.mMount.mX, mWorld.mMount.mY, true, 8) >= 0;
     re.mLookFirst = withMount && !mountOnHalf && !rideOut.mFound && mLookedForMount.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0;
     return std::nullopt;
 }
@@ -114,7 +114,7 @@ std::optional<bool> Bot::LookForTheEndOfTheGame(Replanning& re)
     const bool& keptOn = re.mKeptOn;
 
     // (AO: where the game ends, that before any way out: the Boardroom's only door goes back the way he came)
-    re.mEndGame = mIsAe || keptOn ? Goap::Plan{} : Goap::Planner::Find(domain.mStart, {{Key::kGameEnded, 1}}, actions);
+    re.mEndGame = keptOn ? Goap::Plan{} : Goap::Planner::Find(domain.mStart, {{Key::kGameEnded, 1}}, actions);
     return std::nullopt;
 }
 
@@ -184,31 +184,9 @@ std::optional<bool> Bot::TryTheWayOutWithLiftsCalledBack(Replanning& re)
     // done with no death: lift 6 left at the top (sw5 on), its stop at 1946,379 wanted for #13005/#13009/#13010, and the
     // run stuck at 1933,439; given up after deaths at the secret's hop, the same lever call got him there.)
     bool mudsLeft = false;
-    for (const DomainStep& step : mIsAe && SavesMudokons() ? domain.mSteps : NoneOf<DomainStep>())
+    for (const DomainStep& step : NoneOf<DomainStep>())
     {
         mudsLeft = mudsLeft || step.mKind == StepKind::eRescue;
-    }
-    if (mIsAe && !keptOn && !wayOut && mKnow && (mKnow->mDeathGiveUp || mudsLeft) && !mKnow->mCallLifts)
-    {
-        mKnow->mCallLifts = true;
-        mWorld.mCallLifts = true;
-        const Domain calls = BuildDomain(know, abeNode);
-        const std::vector<Goap::Action> callActions = UsableActions(map, calls);
-        const Goap::Plan callOut = Goap::Planner::Find(calls.mStart, {{Key::kExited, 1}}, callActions);
-        bool leverCall = false;
-        for (const s32 a : callOut.mFound ? callOut.mSteps : std::vector<s32>{})
-        {
-            const DomainStep& step = calls.mSteps[callActions[static_cast<std::size_t>(a)].mTag];
-            const Entity* lever = step.mKind == StepKind::eLiftCall ? mWorld.Find(step.mEntity) : nullptr;
-            leverCall = leverCall || (lever && lever->mKind == EntityKind::eLever);
-        }
-        if (leverCall)
-        {
-            Log("a way out with a lift away called back with its lever: so through this path");
-            return ThinkAgain();
-        }
-        mKnow->mCallLifts = false;
-        mWorld.mCallLifts = false;
     }
     return std::nullopt;
 }

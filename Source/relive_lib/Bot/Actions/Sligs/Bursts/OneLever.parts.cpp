@@ -39,7 +39,7 @@ std::optional<OneLeverVerdict> Domain::Builder::TakeTheLeverTheSligCanGetToAndBe
     // return's path 15, Lever#12011 of switch 61: "pull Lever#12011 sw61 with it, then shoot Slig#12013" in
     // every plan. Not left out: what reads a switch is not all known. Scrabania's path 7, Lever#17003 of
     // switch 52, pulled by Slig#15000, is the only way on there, and left out he was stuck with 33.)
-    pulling.mUnread = !nav.Input().mIsAe && mSaves && !SwitchIsRead(nav, world, lever.mSwitch);
+    pulling.mUnread = mSaves && !SwitchIsRead(nav, world, lever.mSwitch);
     pulling.mUse = SligUseNode(nav, world, lever, from, 0, false, nullptr);
     const s32& use = pulling.mUse;
     if (use < 0)
@@ -115,7 +115,7 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingTheNextLeverOfAKenne
     // has: both are its to pull, as Abe's pulls are dear (UseThing). The Rupture Farms return's path 11: "Let your
     // gun cool down then head to the left. Pull the lever in this room from the right side and shoot the Slog
     // coming in from the left", the lever of 114 and then the one of 113 past the wall 114 turns off.)
-    for (const Entity& next : !nav.Input().mIsAe && SetsKennel(world, lever) ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& next : SetsKennel(world, lever) ? world.mEntities : NoneOf<Entity>())
     {
         if (next.mId == lever.mId || next.mGone || next.mHalf != slig.mHalf || world.Switch(next.mSwitch) != 0 || !SetsKennel(world, next))
         {
@@ -156,7 +156,7 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingAnyOtherLeverItCanGe
     // floor over and over, st r8a. The Rupture Farms return's path 8: Abe's pull of Lever#2007 (85) given up to the
     // Slogs, Slig#4003 pulled it for Mudokon#2006's rescue, and Lever#3003 (46, the door of path 14) was out of reach
     // after: back and forth between paths 8 and 4 to the end, b91.)
-    for (const Entity& next : !nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& next : world.mEntities)
     {
         if (next.mKind != EntityKind::eLever || next.mId == lever.mId || next.mGone || next.mSwitch <= 1 || next.mSwitch == lever.mSwitch || next.mHalf != slig.mHalf ||
             world.Switch(next.mSwitch) != 0 || (SetsKennel(world, lever) && SetsKennel(world, next)))
@@ -220,7 +220,7 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferShootingASligLevelWithTheLe
         if (!nav.FindPath(use, [&nav, tx, ty, tcam](s32 x)
                           { const NavNode& c = nav.Nodes()[x];
                             return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
-                                   (nav.Input().mIsAe || !WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
+                                   (!WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
                           SligWays(nav, world, false), on))
         {
             continue;

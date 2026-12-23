@@ -67,14 +67,14 @@ std::optional<TaskStep> GoToTask::WaitForTheFollowersToStandOnTheLift(Going& goi
         }
         // (AO, saving them, anywhere: its follower stops two cells from him. RuptureFarms' path 15, #5004 led to the lift of 9670..9744:
         // he stood at 9706, it at 9656, 180 frames, three times, "the Mudokon keeps wandering off".)
-        if (off && farX != 0 && StepsToTheLiftsFarEnd(nav.Input().mIsAe, bot.SavesMudokons(), bot.GetWorld().mBarracks || bot.GetWorld().mBrewery) && mLeadWaits < 60 && mLeadWaits % 12 == 2)
+        if (off && farX != 0 && StepsToTheLiftsFarEnd(bot.SavesMudokons()) && mLeadWaits < 60 && mLeadWaits % 12 == 2)
         {
             mLeadWaits++;
             mSteps--;
             // (AO: with a Slig asleep on the screen, at a sneak and with no word, AoSleeperOnScreen: it follows him on at the
             // sneak. RuptureFarms' path 15, the lift of 9670..9744 by Slig#7004 asleep at 9781: walked to 9730 and told again,
             // it woke and shot him, and #5004 and #4002 were given up, "killed Abe 3 times".)
-            const bool quiet = !nav.Input().mIsAe && AoSleeperOnScreen(nav, bot.GetWorld(), abe.mX, abe.mY);
+            const bool quiet = AoSleeperOnScreen(nav, bot.GetWorld(), abe.mX, abe.mY);
             if (std::abs(abe.mX - farX) > 8)
             {
                 bot.Log("the one he leads stops off the end of the lift: to its far end at " + std::to_string(farX) + (quiet ? " at a sneak, no word: a Slig asleep on the screen" : ", and follow me again"));

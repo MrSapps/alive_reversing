@@ -45,16 +45,12 @@ std::optional<TaskStep> RecruitTask::FailWhenItWillNotFollow(Talking& talking)
 std::optional<TaskStep> RecruitTask::WaitForTheAnswerOfTheLineJustSaid(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const AbeState& abe = bot.Abe();
 
     // Every line gets a pause for the answer
     // (AE, saving them: with the Sligs of the background timed, ZHoldForTalk, one line a walk out of the cover, the pause
     // waited out back in it: a hello, its answer and a sorry don't fit in one turn of their backs. Bonewerkz' Secret 22,
     // the Mudokon of 562: shot as Abe walked back from his sorry, s22/var/d19.)
-    if (mTalks % 2 == 0 && bot.IsAe() && bot.SavesMudokons() && mZTalkFrom != 0 && abe.mFrame - mZLineAt >= 40)
-    {
-        ++mTalks;
-    }
+    
     if (mTalks % 2 == 0)
     {
         return TaskStep::Do(Prim::Wait(40));
@@ -67,45 +63,12 @@ std::optional<TaskStep> RecruitTask::WaitForTheAnswerOfTheLineJustSaid(Talking& 
 std::optional<TaskStep> RecruitTask::WaitForTheTrapDoorsOfAnAngryWorkersLeverToBeShut(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const NavGraph& nav = bot.Nav();
 
     // (AE, saving them, Zulag 1: an angry worker at its lever stops pulling it once talked to, and whatever trap doors
     // the lever works, through a timer, stay as they are then: talked to just after they have shut. #4005 at 1762,360,
     // whose lever (switch 166) turns the doors of switch 167 at 1625..1825 over: told as they had opened, they were open
     // for good, and the way back over them was hopped into the hole 300 times.)
-    if (bot.IsAe() && bot.SavesMudokons() && mud->mState / 100 == 8 && mDoorsShutWaits < 600)
-    {
-        const s32 mudX = mud->mLive ? mud->mLiveX : mud->CentreX();
-        const s32 mudY = mud->mLive ? mud->mLiveY : mud->mY2;
-        for (const auto& door : RecruitTask::WorkerTrapDoors(nav, bot.GetWorld(), mudX, mudY))
-        {
-            {
-                const NavFeature& f = *door.second;
-                const s32 leverSwitch = door.first;
-                s32 since = 100000;
-                bot.SwitchCycles(f.mSwitch, &since);
-                const bool shut = bot.GetWorld().Switch(f.mSwitch) == (f.mStartClosed ? 0 : 1);
-                // (AE, saving them, Zulag 1: and not with the doors open, nor with the lever pulled since they last turned over:
-                // the timer turns them over again after that. Seed 1 with the path 2 work: told with no turn over for 200
-                // frames, the doors of 167 were open for good, and the way back over them to #2000 was hopped into the hole
-                // twenty times, #2000 and #4005 not had on that visit.)
-                s32 leverSince = 100000;
-                bot.SwitchCycles(leverSwitch, &leverSince);
-                const bool pending = leverSince < since;
-                if ((since < 200 && !(shut && since < 25)) || !shut || (pending && leverSince < 200))
-                {
-                    if (mDoorsShutWaits == 0)
-                    {
-                        bot.Log("the trap doors of switch " + std::to_string(f.mSwitch) + " go with Mudokon#" + std::to_string(mMud) + "'s lever: talked to just after they shut");
-                    }
-                    mDoorsShutWaits++;
-                    mTalks--;
-                    return TaskStep::Do(Prim::Wait(1));
-                }
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -137,19 +100,11 @@ std::optional<TaskStep> RecruitTask::WalkUpToASadOneForTheSorry(Talking& talking
 {
     Bot& bot = talking.mBot;
     const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
 
     // (AE, saving them: a sorry is a touch, heard by the Mudokon one cell ahead of him and no other, Abe's Motion_63_Sorry:
     // up to it first. The Barracks' Block 0, #15006 at 62,360: told sorry from 112 three times and it stayed sad, and it
     // never followed.)
-    const s32 sorryCell = NavGraph::GridStep(mud->mHalf);
-    if (mud->mMood == MudMood::eUpset && mSorries < 3 && bot.IsAe() && bot.SavesMudokons() && mud->mLive && std::abs(abe.mY - mud->mLiveY) <= 10 &&
-        std::abs(abe.mX - mud->mLiveX) > sorryCell + 6 && mSorryWalks < 3)
-    {
-        mSorryWalks++;
-        bot.Log("Mudokon#" + std::to_string(mMud) + " is sad: up to a cell from it at " + std::to_string(mud->mLiveX) + " for the sorry");
-        return TaskStep::Do(Prim::MoveTo(mud->mLiveX + (abe.mX > mud->mLiveX ? sorryCell : -sorryCell), Gait::eWalk));
-    }
+    
     return std::nullopt;
 }
 

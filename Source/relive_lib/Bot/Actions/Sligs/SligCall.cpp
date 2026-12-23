@@ -95,7 +95,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
     const bool onTop = abe.mMove == Move::eIdle && std::abs(abe.mY - top.mY) <= 5 && std::abs(abe.mX - top.mX) <= 8;
     // (AO: a "look out" is said only with its key held to the end of the Slig's speak motion: held while it is in it, the waits
     // after it counted down meanwhile)
-    if (me && !bot.IsAe() && ClearSligTask::LookOutHeld(me->mMotion, static_cast<s32>(abe.mFrame), mLookOutAt))
+    if (me && ClearSligTask::LookOutHeld(me->mMotion, static_cast<s32>(abe.mFrame), mLookOutAt))
     {
         mPullWait = std::max(0, mPullWait - 1);
         mLookOutWait = std::max(0, mLookOutWait - 1);
@@ -226,17 +226,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
             // go and hoists up to hang again, and it comes down after that. "If he doesn't seem to want to drop down, drop to
             // the ground yourself and immediately jump up again to hang from the ledge again". Waited out, it was still there
             // 1500 frames on, and up onto its floor he was shot, every time it stayed.)
-            if (!off && made && SligStaysOver(made->mY, top.mY, top.mHalf, mWaits, mRehangs) && !mKill.empty() && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 18)
-            {
-                mRehangs++;
-                bot.Log("the Slig stays on its floor at " + std::to_string(made->mX) + "," + std::to_string(made->mY) + ": down off the ledge and up to hang again (" + std::to_string(mRehangs) + ")");
-                mPhase = 2;
-                mWaits = 0;
-                mTries = 0;
-                mDropping = true;
-                mGo.reset();
-                return TaskStep::Do(Prim::Press(Btn::eDown));
-            }
+            
             if (!off && mWaits < 1500)
             {
                 return TaskStep::Do(Prim::Wait(1));
@@ -304,13 +294,12 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
                 // (the Brewery's Zulag 4 (path 18): by where each is now. One with its beam off, after something, is not seen by
                 // its beam, and by the map's place Greeter#1008 was the nearest: walked past #3005 to it, the Slig was lost by
                 // #3005, nec/c54_full f=642,582)
-                const bool zulag4 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 18;
-                const auto at = [zulag4](const Entity& e) { return zulag4 && e.mLive ? e.mLiveX : e.CentreX(); };
+                                const auto at = [](const Entity& e) { return e.CentreX(); };
                 const Entity* far = nullptr;
                 for (u32 id : greeter ? std::vector<u32>() : mKill)
                 {
                     const Entity* e = world.Find(id);
-                    if (e && e->mKind == EntityKind::eGreeter && !e->mGone && e->mHalf == me->mHalf && std::abs((zulag4 && e->mLive ? e->mLiveY : e->mY2) - me->mY) * scale <= 60 &&
+                    if (e && e->mKind == EntityKind::eGreeter && !e->mGone && e->mHalf == me->mHalf && std::abs((e->mY2) - me->mY) * scale <= 60 &&
                         (!far || std::abs(at(*e) - me->mX) < std::abs(at(*far) - me->mX)))
                     {
                         far = e;
@@ -358,7 +347,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
             // "Position yourself to the right of the lever, shout 'Look out!', pull the lever and shoot". From its left
             // the Slig turned round first, and they were by the Mudokon before it shot, z18/runs/pd3.)
             bool slogsRight = false;
-            for (u32 id : bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 18 ? mKill : std::vector<u32>())
+            for (u32 id : std::vector<u32>())
             {
                 const Entity* e = world.Find(id);
                 slogsRight = slogsRight || (e && e->mKind == EntityKind::eSlog);
@@ -450,24 +439,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
             // side of it; Mudokon_Duck's top is 11 to 14 up, z18/runs/pd2). Looked out for (it ducks), then shot. A
             // Mudokon given up on died here in nec/c54_full at 2093,719, as the Slogs came by it.)
             const s32 camW = nav.Input().mCamW;
-            const s32 toEdge = x < me->mX ? me->mX - (me->mX / camW) * camW : (me->mX / camW + 1) * camW - me->mX;
-            if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 18 && !SligShotClearOfMudokons(world, *me, x, toEdge))
-            {
-                if (mLookOutWait > 0)
-                {
-                    mLookOutWait -= 2;
-                    return TaskStep::Do(Prim::Wait(2));
-                }
-                if (mLookOuts < 12 && me->mMotion == 0)
-                {
-                    mLookOuts++;
-                    mLookOutWait = 8;
-                    mLookOutAt = static_cast<s32>(abe.mFrame);
-                    bot.Log("a Mudokon in the Slig's line of fire: look out");
-                    return TaskStep::Do(Prim::Wait(2, Btn::eSpeak7));
-                }
-                return TaskStep::Do(Prim::Wait(2));
-            }
+            
             if (std::abs(x - me->mX) <= 200 && !ClearSligTask::LevelShotClear(world, *me, x, 0))
             {
                 if (mLookOutWait > 0)
@@ -513,7 +485,7 @@ TaskStep SligCallTask::Next(Bot& bot, const std::string& lastFailed)
             }
             // (Zulag 4 (path 18): the Slig lost with a Greeter it was to shoot still about is not done. Taken as done,
             // Greeter#1008 was left by 662,440 and Abe died there 12 times, on every way he went, nec/c54_full f=645,950)
-            for (u32 id : bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 18 ? mKill : std::vector<u32>())
+            for (u32 id : std::vector<u32>())
             {
                 const Entity* e = world.Find(id);
                 if (e && e->mKind == EntityKind::eGreeter && !e->mGone)

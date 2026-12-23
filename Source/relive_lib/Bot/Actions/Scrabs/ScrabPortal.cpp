@@ -20,7 +20,6 @@ ScrabPortalDashTask::~ScrabPortalDashTask() = default;
 bool ScrabPortalDashTask::Find(const Bot& bot, s32 edge, Dash& dash)
 {
     const NavGraph& nav = bot.Nav();
-    if (!bot.IsAe() || !bot.SavesMudokons() || edge < 0 || edge >= static_cast<s32>(nav.Edges().size()))
     {
         return false;
     }
@@ -164,7 +163,7 @@ TaskStep ScrabPortalDashTask::Next(Bot& bot, const std::string& lastFailed)
     // (AE, saving them: only just past it. Further on it is at the end of its beat sooner, turns and has him before the
     // jump: the Mudanchee hub's Secret 13, down at once behind the Scrab at 553 got in each time (x24), at 530 or 562
     // never (x38), and the full run's tries after a death came ready with it at 530 and spent all three there.)
-    const s32 mostBehind = bot.IsAe() && bot.SavesMudokons() ? 20 : 50;
+    const s32 mostBehind = 50;
     for (const ScrabAt& s : world.mScrabs)
     {
         if (s.mPossessed || s.mHalf != land.mHalf || std::abs(s.mY - land.mY) * scale > 30)
@@ -191,7 +190,6 @@ bool ScrabPortalTask::Find(const Bot& bot, s32 portalEdge, Dash& dash, std::stri
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const s32 cur = bot.AbeNode();
-    if (!bot.IsAe() || !bot.SavesMudokons() || cur < 0 || portalEdge < 0 || portalEdge >= static_cast<s32>(nav.Edges().size()))
     {
         why = "not this run";
         return false;

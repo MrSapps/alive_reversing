@@ -102,23 +102,7 @@ TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
             // spot's floor and screen, not walked on to it first: the Mudomo vault's path 3, the plate at 2414,1199 sets
             // rocks going that reach the Paramite at 2512 190 frames on, the chant takes 140, and he lands at 2437 16
             // frames before he is back at 2412. "The instant that you land, start chanting.")
-            if (bot.IsAe() && bot.SavesMudokons() && bot.AbeNode() >= 0 && bot.Abe().Settled())
-            {
-                const NavNode& abeAt = nav.Nodes()[bot.AbeNode()];
-                const NavNode& spot = nav.Nodes()[mSpot];
-                bool rocks = false;
-                for (const RockAt& r : world.mFallers)
-                {
-                    rocks = rocks || (r.mFallIn > 0 && nav.CameraOf(r.mX, r.mY) == nav.CameraOf(spot.mX, spot.mY - 5));
-                }
-                if (rocks && !abeAt.mLow && abeAt.mLine == spot.mLine && nav.CameraOf(abeAt.mX, abeAt.mY - 5) == nav.CameraOf(spot.mX, spot.mY - 5) && !Domain::WallBetween(nav, abeAt.mX, spot.mX, spot.mY, spot.mHalf))
-                {
-                    mPhase = 1;
-                    mFrames = 0;
-                    bot.Log("rocks are falling: chanting from here for the ring at " + std::to_string(ring->CentreX()) + "," + std::to_string(ring->mY1));
-                    return TaskStep::Do(Prim::Wait(2));
-                }
-            }
+            
             if (!mGo)
             {
                 mGo = GoToNode(mSpot);
@@ -221,31 +205,7 @@ TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
                 mPulls = 0;
             }
             // (AE, saving them: under cover from rocks still to fall onto its floor, until its way is clear: ParamiteRockCover)
-            if (mPhase == 2 && bot.IsAe() && bot.SavesMudokons() && meNode >= 0)
-            {
-                s32 cover = ParamiteRockCover(nav, world, *me, ring->CentreX());
-                // (kept to until it is there: worked out again on the way, the rock it runs from shut the way to it, and it
-                // stood where it had turned round until that rock came down on it)
-                if (cover != kNoRocks && mRockCover != kNoRocks && std::abs(mRockCover - me->mX) > cell / 2)
-                {
-                    cover = mRockCover;
-                }
-                mRockCover = cover;
-                if (cover != kNoRocks)
-                {
-                    if (mRockWait++ == 0)
-                    {
-                        bot.Log("rocks to fall over the Paramite's way: it waits at " + std::to_string(cover) + " until they are down");
-                    }
-                    // (run to it, more than a cell off: a cell in some 6 frames, walked in 12)
-                    const s32 cx = cover - me->mX;
-                    if (std::abs(cx) > cell / 2 && (std::abs(cx) > cell || me->mMotion == 0))
-                    {
-                        return TaskStep::Do(Prim::Wait(2, (cx > 0 ? Btn::eRight : Btn::eLeft) | (std::abs(cx) > cell ? Btn::eRun : 0u)));
-                    }
-                    return TaskStep::Do(Prim::Wait(1));
-                }
-            }
+            
             // (Paramite.hpp: motion 0 stands. It walks a cell at a time while a way is held and stops on the
             // next one when let go; the ring has to be straight over it.)
             const s32 dx = ring->CentreX() - me->mX;

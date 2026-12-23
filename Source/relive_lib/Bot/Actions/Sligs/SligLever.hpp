@@ -22,8 +22,6 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
-private:
-    bool SligIntoHole(Bot& bot, const Entity& lever, const GlukkonAt& me, TaskStep& step);
 
     u32 mLever;
     s32 mStand;

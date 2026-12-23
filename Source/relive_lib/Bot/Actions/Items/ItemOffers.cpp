@@ -22,7 +22,7 @@ void Domain::Builder::BlastAsides(const std::vector<const Entity*>& bombs, std::
     // a cell left of Mine#6022: "Have the Mudokon follow you to the left and tell him to wait. Get some more Spirit Rings and
     // return to clear that bomb out of the way.")
     const NavGraph& nav = mNav;
-    if (nav.Input().mIsAe || !mSaves)
+    if (!mSaves)
     {
         return;
     }
@@ -149,7 +149,6 @@ void Domain::Builder::GasHazards()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe)
     {
         return;
     }
@@ -345,7 +344,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     bool sleeper = false;
     // (AO: not by a Slig asleep on its floor, which the grenade coming out wakes, and it shoots him as he takes it: Zulag
     // 3's Door #3, path 7, the boom machine of 1404 and the Slig asleep at 1453. Grenades from another path for that one.)
-    for (const Entity& slig : !nav.Input().mIsAe && node >= 0 ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& slig : node >= 0 ? mWorld.mEntities : NoneOf<Entity>())
     {
         const NavNode& at = nav.Nodes()[node];
         // (where it lies now, or a cell more off its TLV's middle while its screen isn't loaded: Paramonia's path 1, the
@@ -369,7 +368,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     // (nor that, by the Slig asleep that kept him from it on foot: the rock comes down by it, and its fall and his walk
     // to it wake it. Paramonia's path 1, the hop off 2413,705 through the sack of 2351: the rock at 2387, 126 from the
     // Slig asleep at 2513, and shot as he went for it.)
-    if (node < 0 && !sleeper && !nav.Input().mIsAe && entity.mInputs[1] != 1 && entity.mInputs[1] != 2 && entity.mInputs[1] != 3)
+    if (node < 0 && !sleeper && entity.mInputs[1] != 1 && entity.mInputs[1] != 2 && entity.mInputs[1] != 3)
     {
         const s32 sx = entity.CentreX();
         for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
@@ -408,7 +407,7 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
     // (AE, saving them: a sack gives nothing while a bone or rock of his is out of his hands (RockSack::VUpdate), but it is
     // planned with all the same: what is out is waited for at the sack, GetRocksTask::WaitsForWhatIsOut. Hiding it left
     // every plan with no refill for the while, and a plan that needed one many steps later failed. The Mines' path 4, ka/k3.)
-    if (node >= 0 && (nav.Input().mIsAe || entity.mInputs[1] == 1 || entity.mInputs[1] == 2 || entity.mInputs[1] == 3 || mWorld.mThrowablesOut == 0))
+    if (node >= 0 && (entity.mInputs[1] == 1 || entity.mInputs[1] == 2 || entity.mInputs[1] == 3 || mWorld.mThrowablesOut == 0))
     {
         step.mKind = StepKind::eRocks;
         // (a sack gives nothing to Abe while he has some)
@@ -420,11 +419,11 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
         // (AO, saving them: and not at all while he is within the pack's reach (their brains run within 1536 of him) of a pack up and about with the sack over their floor: he is among
         // them. Out and back for the sack outside, as the walkthrough has it, not the sack of the secret with the three at the meat by
         // it. Paramonian Temple path 2, inside after a rescue. From outside the pack is where it was left, and the sack is planned.)
-        if (mSaves && !nav.Input().mIsAe && entity.mInputs[1] == 1 && mAbeNode >= 0 && PackAwakeNear(nav, mWorld, mAbeNode) && SackOverPack(nav, mWorld, node, true))
+        if (mSaves && entity.mInputs[1] == 1 && mAbeNode >= 0 && PackAwakeNear(nav, mWorld, mAbeNode) && SackOverPack(nav, mWorld, node, true))
         {
             return;
         }
-        const s32 cost = mSaves && !nav.Input().mIsAe && entity.mInputs[1] == 1 && SackOverPack(nav, mWorld, node) ? 3000 : 300;
+        const s32 cost = mSaves && entity.mInputs[1] == 1 && SackOverPack(nav, mWorld, node) ? 3000 : 300;
         add(std::string(entity.mInputs[1] == 1 ? "Get meat from " : entity.mInputs[1] == 2 ? "Get a grenade from " : entity.mInputs[1] == 3 ? "Get bones from " : "Get rocks from ") + name, {regionFact(node), {what, 0}}, {{what, entity.mInputs[0] > 0 ? entity.mInputs[0] : 5}}, cost, step);
     }
 }
@@ -438,7 +437,6 @@ void Domain::Builder::GreeterUxb(const Entity& entity, const std::string& name, 
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (!mSaves || !nav.Input().mIsAe || entity.mSwitch <= 1)
     {
         return;
     }
@@ -596,7 +594,7 @@ void Domain::Builder::UxbThing(const Entity& entity, const std::string& name, Do
         const NavNode& on = nav.Nodes()[stand];
         // (AO: with a Slig's beat over it, only from the side its shadow is on: from the other he runs past the bomb into the open. The
         // Scrabanian Temple's path 1: the stand of 1314 chosen from far off, the shadow at 1389 across the bomb of 1340.)
-        if (!nav.Input().mIsAe && mSaves && BeatWayTask::ShadowFor(nav, world, entity.mHalf, stand, entity.CentreX()) == -1)
+        if (mSaves && BeatWayTask::ShadowFor(nav, world, entity.mHalf, stand, entity.CentreX()) == -1)
         {
             const s32 other = nav.NodeAt(nav.Nodes()[at].mX - side * cell, nav.Nodes()[at].mY, entity.mHalf, 12);
             if (other >= 0 && other != at && BeatWayTask::ShadowFor(nav, world, entity.mHalf, other, entity.CentreX()) >= 0)
@@ -686,7 +684,7 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
         // (AO, saving them: thrown from a cell of the beat of a Slig awake on that floor and screen, out of the shadows: with that Slig
         // dead. RuptureFarms' return path 7: "Blow up Mine#6005 from 3512,1275" on the beat of Slig#6008 needed only the region and was
         // planned before the grenade at it; shot at 3550 three times on every seed and given up.)
-        if (!nav.Input().mIsAe && mSaves)
+        if (mSaves)
         {
             const NavNode& at = nav.Nodes()[spot.mNode];
             for (const u32 id : BeatSligsOver(nav, world, d, at.mLine, at.mHalf, at.mX, at.mX, -1))
@@ -697,7 +695,7 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
         std::vector<std::vector<Goap::Fact>>& kept = from[{d.mRegions[spot.mNode], drill ? drill->mId : 0}];
         // (AO only: AE's plans past rows of mines are the ones its runs are made with, and with the others had too its
         // Barracks' path 15 went another way, to die at SligLock#2012)
-        bool covered = nav.Input().mIsAe && !kept.empty();
+        bool covered = false;
         for (const std::vector<Goap::Fact>& k : kept)
         {
             bool subset = true;
@@ -746,7 +744,7 @@ void Domain::Builder::MineGroupThrows(const Entity& entity, const std::string& n
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (nav.Input().mIsAe || !world.mRealRocks)
+    if (!world.mRealRocks)
     {
         return;
     }
@@ -911,7 +909,7 @@ void Domain::Builder::Grenades()
     // lever that opens it, and dropped onto the Slig's floor as it walks in under (TrapGrenadeTask). Zulag 2's path 3: the
     // Slig asleep at 2531 by the lift's lever under the claw of 2327, the trap door of 2425 and its lever of 2526.
     bool aoMachine = false;
-    for (std::size_t k = 0; !nav.Input().mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
     {
         aoMachine = aoMachine || (world.mEntities[k].mKind == EntityKind::eRockSack && !world.mEntities[k].mGone &&
                                   static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
@@ -1015,7 +1013,6 @@ void Domain::Builder::Grenades()
             // walkthrough has it thrown "on the fifth beep", to go off in the air by the orb: not built.)
             // (AO: and it dead, which a lever it lies by waits on: Zulag 2's path 3, the lever of 3450)
             std::vector<Goap::Fact> blown{{Key::Switch(World::HazardSwitch(target.mSlig)), 1}};
-            if (!nav.Input().mIsAe)
             {
                 blown.push_back({Key::Mud(target.mSlig), 2});
                 // (a spawner's chasing Slig dead is what its screen's floors wait on: ChaseSpawnSwitch and ChaseZoneSwitch, given to every
@@ -1040,7 +1037,7 @@ void Domain::Builder::Grenades()
             // spawners' Sligs which walk no chase, or onto their floor: with those dead first, as a crossing there (SpawnedSligsLevel).
             // The Rupture Farms return's path 15: the grenade for Slig#18002 from 5562,792, in after it down the hole into the zone of
             // switch 60.)
-            const s32 wayIn = !nav.Input().mIsAe && mSaves && shot.mOffScreen && slig ? WayOntoScreen(nav, node, nav.CameraOf(slig->CentreX(), target.mFloorY - 5), slig->mHalf, shot.mLandX) : -1;
+            const s32 wayIn = mSaves && shot.mOffScreen && slig ? WayOntoScreen(nav, node, nav.CameraOf(slig->CentreX(), target.mFloorY - 5), slig->mHalf, shot.mLandX) : -1;
             for (const u32 id : wayIn >= 0 ? SpawnedSligsLevel(nav, world, nav.Nodes()[nav.Edges()[static_cast<std::size_t>(wayIn)].mTo], true) : std::vector<u32>{})
             {
                 const Entity* spawner = world.Find(id);
@@ -1052,7 +1049,7 @@ void Domain::Builder::Grenades()
             // (AO, saving them: from a floor a Slig that comes after him walks down onto off its ledge, SwapSpotOf, with that one
             // dead first: it is down on him before the grenade has gone off. The Rupture Farms return's path 15: the grenade
             // for Slig#12004 from 4536,795 under the ledge of Slig#11006, which came down at 4502 and had him.)
-            for (const u32 chaser : mSaves && !nav.Input().mIsAe ? ChasersOver(nav, world, node) : std::vector<u32>())
+            for (const u32 chaser : mSaves ? ChasersOver(nav, world, node) : std::vector<u32>())
             {
                 if (chaser != target.mSlig && !d.mStart.Has({Key::Mud(chaser), 2}))
                 {
@@ -1064,7 +1061,7 @@ void Domain::Builder::Grenades()
             // grenade for Slig#3009 from 4462,316 under its platform, the way there over the floor of 4486..4561,213 beside it:
             // six deaths each time, with the take-over from 4636,316 the way that works.)
             bool afterHim = false;
-            for (const SligAt& at : mSaves && !nav.Input().mIsAe && slig && slig->mSwitch > 1 && slig->mInputs[0] == 1 ? world.mSligs : NoneOf<SligAt>())
+            for (const SligAt& at : mSaves && slig && slig->mSwitch > 1 && slig->mInputs[0] == 1 ? world.mSligs : NoneOf<SligAt>())
             {
                 afterHim = afterHim || (at.mId == slig->mId && !at.mAsleep && !at.mPossessed);
             }
@@ -1085,7 +1082,7 @@ void Domain::Builder::TimedMines()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    for (const Entity& slig : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+    for (const Entity& slig : world.mEntities)
     {
         s32 arm = -1;
         s32 retreat = -1;
@@ -1114,7 +1111,7 @@ void Domain::Builder::TimedMines()
     // 291; measured, ran from 440 to 590 and it was gone.)
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
-        if (nav.Input().mIsAe || slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        if (slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
         {
             continue;
         }
@@ -1197,7 +1194,7 @@ void Domain::Builder::FlyingMineRocks()
     const World& world = mWorld;
     // (not where what he throws is grenades: one goes through a flying mine and off where it lands. Zulag 3's Door #2,
     // path 5, the mines of the lever of 329: 4 deaths "with rocks" that were the boom machine's grenades.)
-    if (nav.Input().mIsAe || !world.mRealRocks)
+    if (!world.mRealRocks)
     {
         return;
     }
@@ -1337,10 +1334,7 @@ void Domain::Builder::RollingBalls()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe)
-    {
-        return;
-    }
+    
     for (const Entity& ball : world.mEntities)
     {
         if (ball.mKind != EntityKind::eRollingBall || ball.mSwitch <= 1 || ball.mInputs[6] != 1 || ball.mInputs[1] <= 1 || world.Switch(ball.mSwitch) != 0 ||
@@ -1424,7 +1418,7 @@ void Domain::Builder::Orbs()
         bool sleeper = false;
         const s32 blastX = target.mBomb ? target.mBombX : orb ? orb->CentreX() : 0;
         const s32 blastY = target.mBomb ? target.mBombY : orb ? orb->mY2 : 0;
-        for (const Entity& slig : !nav.Input().mIsAe && (orb || target.mBomb) ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& slig : (orb || target.mBomb) ? world.mEntities : NoneOf<Entity>())
         {
             sleeper = sleeper || (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mState == 1 && slig.mSwitch <= 1 && std::abs(slig.mY2 - blastY) <= 120 &&
                 nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == nav.CameraOf(blastX, blastY - 5) && !d.mStart.Has({Key::Mud(slig.mId), 2}));

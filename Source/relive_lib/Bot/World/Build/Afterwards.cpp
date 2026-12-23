@@ -104,9 +104,7 @@ void NavGraph::DropWalksOntoATrapDoorThatItsZoneOpens(Making& making)
     // (AO: onto a trap door that starts shut, from a cell in the zone that opens it: it is open by the time he is at it,
     // whatever its switch was when the way was planned. The Paramonian Temple's nest, camera 3: the invisible switch of
     // 3375..3526 opens the trap door of 3476 under the way; run on over it, he went down it to the Paramites under it.)
-    if (!mInput.mIsAe)
-    {
-        edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const NavEdge& e)
+    edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const NavEdge& e)
                                    {
                                        if ((e.mKind != EdgeKind::eWalk && e.mKind != EdgeKind::eRoll) || mNodes[e.mTo].mTrapDoor < 0)
                                        {
@@ -129,7 +127,6 @@ void NavGraph::DropWalksOntoATrapDoorThatItsZoneOpens(Making& making)
                                        return false;
                                    }),
                     edges.end());
-    }
 }
 
 // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells too.

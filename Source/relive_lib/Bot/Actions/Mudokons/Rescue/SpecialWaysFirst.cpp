@@ -107,23 +107,14 @@ std::optional<TaskStep> RescueTask::SlapTheMudokonDeadWhereItFollowsHim(Rescuing
 // AE: a ride on a drill, when the way to the portal is by one.
 std::optional<TaskStep> RescueTask::RideTheDrillWithTheMudokon(Rescuing& r)
 {
-    Bot& bot = r.mBot;
 
-    if (bot.IsAe() && bot.SavesMudokons())
-    {
-        TaskStep ride;
-        if (DrillRide(bot, ride))
-        {
-            return ride;
-        }
-    }
+    
     return std::nullopt;
 }
 
 // Led only out from under a drill: done once it stands clear of it.
 std::optional<TaskStep> RescueTask::LeadTheMudokonOutFromUnderADrill(Rescuing& r)
 {
-    Bot& bot = r.mBot;
     const World& world = *r.mWorld;
     const Entity*& mud = r.mMud;
 
@@ -133,7 +124,7 @@ std::optional<TaskStep> RescueTask::LeadTheMudokonOutFromUnderADrill(Rescuing& r
         const Entity* drill = world.Find(mOffDrill);
         const s32 mx = mud->mLive ? mud->mLiveX : mud->CentreX();
         const s32 my = mud->mLive ? mud->mLiveY : mud->mY2;
-        if (!drill || (mBlindPhase == 0 && !mRecruit && OffDone(*drill, *mud, mx, my, bot.IsAe() && bot.SavesMudokons())))
+        if (!drill || (mBlindPhase == 0 && !mRecruit && OffDone(*drill, *mud, mx, my, false)))
         {
             return TaskStep::Done();
         }
@@ -200,7 +191,7 @@ std::optional<TaskStep> RescueTask::LeadPastASawThatNeverRestsByTheCellsBetween(
     // there; then the switch turned (SawFlipLever) and on as ever. RuptureFarms' path 15, Secret A: #15005 of 1614 to the floor's
     // end at 1439, saw 15012 of 1537 slow and 15011 of 1461 with no rest as sw14 is off: "Lead the remaining Mudokon through the
     // grinder when it is on SLOW then have him wait, pull the lever and run through just like last time.")
-    if (!bot.IsAe() && bot.SavesMudokons() && !mud->mBlind && mud->mLive && mPocketStage >= 0 && mPocketStage < 11 && (mSawFlips < 2 || mPocketStage >= 6))
+    if (bot.SavesMudokons() && !mud->mBlind && mud->mLive && mPocketStage >= 0 && mPocketStage < 11 && (mSawFlips < 2 || mPocketStage >= 6))
     {
         TaskStep pocket;
         if (PocketStep(bot, *mud, *portal, lastFailed, pocket))

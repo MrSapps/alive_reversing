@@ -35,7 +35,7 @@ std::optional<TaskStep> RescueTask::TellItToStepOffTheEndOfItsFloorWhereItLandsO
     // frames it is back at its work. So from a cell of its screen past the end, the way it steps off, he says it, and leads on
     // once it is down. RuptureFarms' path 16, #9008 at the end of the floor of 795 over 1174 a screen down: "Have your friend
     // follow you down", led from below eight times, "the Mudokon keeps wandering off", aosa/a36.
-    if (!bot.IsAe() && bot.SavesMudokons() && mud->mLive && !mud->mBlind && mPhase < RescuePhase::eChant && !mLeadByX && mDropGoes <= 3 && mDropCalls < 8)
+    if (bot.SavesMudokons() && mud->mLive && !mud->mBlind && mPhase < RescuePhase::eChant && !mLeadByX && mDropGoes <= 3 && mDropCalls < 8)
     {
         // The parts of this, in the order they run (what each is for: over each part):
         struct Part final

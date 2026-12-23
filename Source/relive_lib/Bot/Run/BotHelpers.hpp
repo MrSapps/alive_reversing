@@ -274,7 +274,6 @@ public:
         const AbeState& abe = bot.Abe();
         const NavNode& back = nav.Nodes()[mBack];
         const NavNode& on = nav.Nodes()[mOn];
-        const s32 cell = NavGraph::GridStep(on.mHalf);
         const bool toWebs = nav.Nodes()[mPast].mX > back.mX;
         const s32 dir = toWebs ? 1 : -1;
         if (++mSteps > 600)

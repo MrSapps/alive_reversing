@@ -54,7 +54,6 @@ bool DisarmTask::DoorNext(Bot& bot, const UxbAt& uxb, TaskStep& out)
 {
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
-    if (mArm || mStand < 0 || mStand >= static_cast<s32>(nav.Nodes().size()) || !bot.IsAe() || !bot.SavesMudokons())
     {
         return false;
     }
@@ -226,7 +225,6 @@ bool DisarmTask::GuardNext(Bot& bot, const UxbAt& uxb, TaskStep& out)
     if (mGuard < 0)
     {
         mGuard = 0;
-        const NavNode& st = nav.Nodes()[mStand];
         if (const s32 shadow = BeatWayTask::ShadowFor(nav, bot.GetWorld(), mHalf, mStand, mX); shadow != -2)
         {
             // (the shadow cell of that floor nearest the cell he does it from, on its side of the UXB)
@@ -396,7 +394,7 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     // first after a wait may be all but over. The Stock Yards' way back, path 2, UXB#4016 at 441: the beam over him
     // passed, and on the first frame clear he slapped a green that had come on during the wait; it was red by the
     // slap, eight frames on, twenty deaths.)
-    if (!bot.IsAe() && uxb && !mArm)
+    if (uxb && !mArm)
     {
         if (uxb->mGreen && !mWasGreen)
         {
@@ -433,7 +431,7 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (under a flying mine's track he stays down throughout: up is into the mine)
     const bool mines = GoToTask::MinesOverhead(bot, bot.AbeNode());
-    if (!mArm && !bot.IsAe() && mStand >= 0 && mGuard != 0)
+    if (!mArm && mStand >= 0 && mGuard != 0)
     {
         TaskStep guarded;
         if (GuardNext(bot, *uxb, guarded))
@@ -465,10 +463,7 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         {
             // (AE: standing up is a motion the beam sees, about 12 frames: crouched he is not seen, so he waits crouched for it to be away. The
             // Mines' path 5, the UXB of 2887: stood up with the beam due on him, the alarm woke the Slig of 3137.)
-            if (bot.IsAe() && !bot.GetWorld().BeamClear(abe.mX, abe.mY, abe.mHalfScale, 0, 0, 16) && ++mBeamWaits < 900)
-            {
-                return TaskStep::Do(Prim::Wait(1));
-            }
+            
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
         return TaskStep::Done();
@@ -491,12 +486,12 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         // (Slig::VOnSameYLevel): the Slig stood over him at 3487 facing him and did nothing.
         const s32 here = bot.AbeNode();
         bool hoist = false;
-        for (const NavEdge& e : !bot.IsAe() && under && here >= 0 ? nav.Edges() : NoneOf<NavEdge>())
+        for (const NavEdge& e : under && here >= 0 ? nav.Edges() : NoneOf<NavEdge>())
         {
             hoist = hoist || (e.mFrom == here && e.mKind == EdgeKind::eHoistUp);
         }
         const bool hung = abe.mMove == Move::eHang;
-        const bool fromHang = !bot.IsAe() && (hung || hoist) && mArmWaits < 3000;
+        const bool fromHang = (hung || hoist) && mArmWaits < 3000;
         s32 sligs = 0;
         bool allAway = true;
         bool window = true;
@@ -626,14 +621,11 @@ TaskStep DisarmTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Failed("no green light to slap it on");
     }
     // (arming one that is off wants one slap, at any time)
-    const bool fresh = mArm ? mSlaps == 0 : bot.IsAe() ? uxb->mGreen && !mWasGreen : uxb->mGreen && mGreenAt != 0 && abe.mFrame - mGreenAt <= 1;
+    const bool fresh = mArm ? mSlaps == 0 : uxb->mGreen && mGreenAt != 0 && abe.mFrame - mGreenAt <= 1;
     mWasGreen = uxb->mGreen;
     // (AE: the slap is a motion the beam sees too, its box reaching out towards the UXB: on the light's next green if the beam would be on
     // it. Crouched, waiting, he is not seen.)
-    if (fresh && bot.IsAe() && !bot.GetWorld().BeamClear(abe.mX + (faceLeft ? -14 : 14), abe.mY, abe.mHalfScale, 0, 0, 20))
-    {
-        return TaskStep::Do(Prim::Wait(1));
-    }
+    
     if (fresh)
     {
         mSlaps++;

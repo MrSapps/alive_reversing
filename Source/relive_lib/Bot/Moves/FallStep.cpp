@@ -89,10 +89,7 @@ bool GoToTask::FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge)
     const NavEdge& fall = nav.Edges()[edge];
     const NavNode& from = nav.Nodes()[fall.mFrom];
     const NavNode& to = nav.Nodes()[fall.mTo];
-    if (!bot.IsAe() || fall.mKind != EdgeKind::eFall || to.mY <= from.mY + 30)
-    {
-        return false;
-    }
+    return false;
     const World& world = bot.GetWorld();
     for (const Entity& e : world.mEntities)
     {
@@ -126,31 +123,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     // floor, the same: down with quiet for what comes after. Zulag 1's fall 1937,460 -> 2012,460 to Lever#6010, the Slig of
     // 2387 facing this way: it came to 2187 and shot him, 300 tries, given up, nec/f_m11)
     // (Zulag 1's path, brewery 1, only: no other level fall there was looked at)
-    const bool fallSlig = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Abe().mPath == 1 && !bot.GetWorld().mInvisible && nav.Nodes()[first.mTo].mY <= nav.Nodes()[cur].mY + 30 &&
-        !nav.Nodes()[first.mTo].mHidden &&
-        [&]
-        {
-            // (any awake within 450 of where he lands: that one stood at 2387 turning, off the screen, its beat taken as long)
-            const NavNode& to = nav.Nodes()[first.mTo];
-            for (const SligAt& slig : bot.GetWorld().mSligs)
-            {
-                if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) <= 45 && std::abs(slig.mX - to.mX) <= 450)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }();
-    if (fallSlig && mFallSligWaits < 3000)
-    {
-        if (mFallSligWaits++ == 0)
-        {
-            bot.Log("a Slig walks the floor he falls onto at " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) + ": when it has left");
-        }
-        mSteps--;
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    mFallSligWaits = fallSlig ? mFallSligWaits : 0;
+    mFallSligWaits = 0;
     // Down onto a floor a Slig walks: when it cannot be on that screen with its face to where he lands
     // within 110 frames (SligComes), which is as it walks off it. The Barracks' path 9: out of the
     // tunnel at 712,340 "when the patrolling Slig below has left".
@@ -188,7 +161,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     }
     // (AO, saving them: not into a drill on the way down: FallClear. Rupture Farms' path 16, the fall 3637,795 -> 3562,1174 past
     // the drill of 3571..3595,1084..1107, fallen into twice leading #9008. As stood on the edge; the ones he leads come down later.)
-    if (!nav.Input().mIsAe && bot.SavesMudokons() && mFallSweepWaits < 900 && abe.Settled() && abe.mOnGround)
+    if (bot.SavesMudokons() && mFallSweepWaits < 900 && abe.Settled() && abe.mOnGround)
     {
         const NavNode& from = nav.Nodes()[cur];
         const NavNode& to = nav.Nodes()[first.mTo];
@@ -232,52 +205,6 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
             shadeBy = shadeBy || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
         }
     }
-    if (shadeBy && !mDropTimed && std::abs(abe.mX - nav.Nodes()[cur].mX) <= 3 && !behindGate && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 3000)
-    {
-        const NavNode& to = nav.Nodes()[first.mTo];
-        for (const SligAt& slig : bot.GetWorld().mSligs)
-        {
-            // (any awake on that floor and screen: settled first and its beat watched, not straight on down as he
-            // comes there, before its beat is known. Zulag 9's sixth level on the first time there.)
-            if (slig.mAsleep || slig.mPossessed || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) > 30 || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(to.mX, to.mY - 5))
-            {
-                continue;
-            }
-            if (!abe.Settled() || abe.mMove != Move::eIdle || (!bot.BeatStaysOnScreen(slig) && mFallWaits < 600))
-            {
-                mFallWaits++;
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-            if (!bot.BeatStaysOnScreen(slig))
-            {
-                continue;
-            }
-            const bool away = slig.mFacingLeft == (slig.mX < to.mX);
-            // (just turned: within a cell of where he lands. Further on, a short beat has it at its far end and back
-            // before he is down and in the shadow: Zulag 9, 100 long)
-            if (!away || std::abs(slig.mX - to.mX) > 25 || slig.mMotion == 0)
-            {
-                if (mFallWaits++ == 0)
-                {
-                    bot.Log("a Slig that never leaves walks the floor under " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + ": down as it turns its back at the near end of its beat");
-                }
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-            turnedAway = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery;
-        }
-    }
-    if (!behindGate && !mDropTimed && !turnedAway && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[first.mTo].mHidden && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && mFallWaits < 700 && (hears || SligComes(bot, nav, nav.Nodes()[first.mTo], true) < 135))
-    {
-        if (mFallWaits++ == 0)
-        {
-            bot.Log("a Slig walks the floor under " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + ": down when it has left");
-        }
-        mSteps--;
-        return TaskStep::Do(Prim::Wait(3));
-    }
-    // (AO: into an open trap door at a run, NavGraph::RunIntoTrap: run held until he is down)
     if (first.mRunIn)
     {
         bot.Log("into the trap door at a run, to come down at " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY));
@@ -337,7 +264,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
                 const bool on = i + 1 < path.size() && nav.Edges()[path[i + 1]].mLeft == first.mLeft && (nav.Edges()[path[i + 1]].mKind == EdgeKind::eWalk || nav.Edges()[path[i + 1]].mKind == EdgeKind::eRunJump);
                 // (AO, saving them: not at a run where a wall at his height is by the landing, in the way of the run's slide on: it is a knockback and
                 // a get-up with the pack below, StopSlidesIntoWall. The Paramonian Temple's path 2, off the ledge of 8732 to the wall of 8596.)
-                const bool wallBy = !bot.IsAe() && bot.SavesMudokons() && StopSlidesIntoWall(nav, to, first.mLeft);
+                const bool wallBy = bot.SavesMudokons() && StopSlidesIntoWall(nav, to, first.mLeft);
                 if (RunsOffTheFall(on, wallBy, Domain::ParamitePack(nav, bot.GetWorld(), to.mX, to.mY, to.mHalf)))
                 {
                     falls = count;
@@ -352,10 +279,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
             run.mRunOff = falls;
             // (AO: and on at a run out of the last landing, Pilot::StepWalkOff: let go as he landed, he stood through the
             // long landing and they had him. The Paramonian Temple's escape, cam 5, at 4411,1279.)
-            if (!bot.IsAe())
-            {
-                run.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
-            }
+            run.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
             return TaskStep::Do(run);
         }
     }
@@ -375,13 +299,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     }
     mLastEdge = path[0];
     Prim fall = Prim::WalkOff(first.mLeft);
-    fall.mIdleOffLine = bot.IsAe() && bot.SavesMudokons();
-    // (off it at a run from under a thing that falls: the turn into the run and gone, where the turn and
-    // a walk to the edge is under the next one. Bonewerkz' path 3, down off the ledge under the crates.)
-    if (mFallerUnder && bot.IsAe() && !first.mCrouched)
-    {
-        fall.mRunOff = 1;
-    }
+    fall.mIdleOffLine = false;
     fall.mAfter = LandingBits(bot, nav, path);
     if (fall.mAfter == 0 && (mHurry || bot.TimedRunOn()))
     {
@@ -394,7 +312,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     // the floor of the two at 4500/4524, he stood up out of the landing at 4411 and they had him; on at a run as he
     // lands, they were 30 behind him at the screen's edge.)
     const NavNode& landOn = nav.Nodes()[first.mTo];
-    const bool packBelow = !bot.IsAe() && Domain::ParamitePack(nav, bot.GetWorld(), landOn.mX, landOn.mY, landOn.mHalf);
+    const bool packBelow = Domain::ParamitePack(nav, bot.GetWorld(), landOn.mX, landOn.mY, landOn.mHalf);
     if (packBelow)
     {
         bot.Log("Paramites on the floor below: rolled off, and on at a run as he lands");
@@ -406,7 +324,7 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     {
         fall.mAfter = static_cast<u32>(first.mLeft ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
     }
-    if ((mHurry || packBelow) && fall.mAfter == 0 && path.size() >= 2 && !bot.IsAe())
+    if ((mHurry || packBelow) && fall.mAfter == 0 && path.size() >= 2)
     {
         const NavEdge& next = nav.Edges()[path[1]];
         if ((next.mKind == EdgeKind::eWalk || next.mKind == EdgeKind::eRoll || next.mKind == EdgeKind::eRunJump) && next.mLeft == first.mLeft)
@@ -446,7 +364,7 @@ bool GoToTask::HoldsRunThroughLanding(EdgeKind kind, s32 gap)
 
 u32 GoToTask::LandRunAfter(const NavGraph& nav, const World& world, const std::vector<s32>& path)
 {
-    if (nav.Input().mIsAe || path.size() < 2)
+    if (path.size() < 2)
     {
         return 0;
     }

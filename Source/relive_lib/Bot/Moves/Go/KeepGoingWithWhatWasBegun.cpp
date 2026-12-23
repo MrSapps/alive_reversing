@@ -143,28 +143,6 @@ std::optional<TaskStep> GoToTask::HoldTheLiftBeforeTheDrill(Going& going)
 std::optional<TaskStep> GoToTask::FinishWhenTheRunOffTheTeleporterIsDone(Going& going)
 {
     Bot& bot = going.mBot;
-
-    // (AE, saving them: run off the floor a teleporter let him out on, by whichever task was on as he landed (a flight from a
-    // Slig next to him), the step of that teleporter is done: not back to its landing. Secret 22's top floor, the run off it
-    // went on to 808,328 by the plates, and the step went back for 637,360 by the lever there, three times.)
-    if (bot.IsAe() && bot.SavesMudokons() && bot.TeleOffDoneAt() != 0 && !mTeleRunOff)
-    {
-        const u32 now = bot.Abe().mFrame;
-        if (now < bot.TeleOffDoneAt() || now - bot.TeleOffDoneAt() > 600)
-        {
-            bot.TeleOffDone(0);
-        }
-        else
-        {
-            const s32 landed = bot.Nav().NodeAt(bot.TeleLandX(), bot.TeleLandY(), bot.Abe().mHalfScale);
-            if (landed >= 0 && mIsGoal(landed))
-            {
-                bot.TeleOffDone(0);
-                bot.Log("ran on off the floor the teleporter let him out on: its step is done");
-                return TaskStep::Done();
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -173,28 +151,6 @@ std::optional<TaskStep> GoToTask::RunOffTheTeleporterFloorAtOnce(Going& going)
 {
     Bot& bot = going.mBot;
     const std::string& lastFailed = going.mLastFailed;
-
-    // (let out where the way on was off its screen: off the end of that floor that way at a run as he lands, whatever this
-    // step is after and before anything else it would do. Secret 22's top floor, off it onto the plate of 862,460: a step
-    // after the teleporter's, to the raid's cell of 756,328, stood at 672 and was shot.)
-    if (bot.IsAe() && bot.SavesMudokons())
-    {
-        const AbeState& abe = bot.Abe();
-        if (!mTeleRunOff && bot.TeleOffDir() != 0 && abe.mOnGround && std::abs(abe.mY - bot.TeleLandY()) <= 10 && std::abs(abe.mX - bot.TeleLandX()) <= 3 * NavGraph::GridStep(abe.mHalfScale))
-        {
-            const bool left = bot.TeleOffDir() < 0;
-            bot.TeleOffTaken();
-            const s32 at = bot.Nav().NodeAt(abe.mX, abe.mY, abe.mHalfScale);
-            mTeleRunOffAtGoal = at >= 0 && mIsGoal(at);
-            bot.TeleOffDone(abe.mFrame);
-            bot.Log("off the end of the floor at a run to the " + std::string(left ? "left" : "right") + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", where the teleporter let him out");
-            mTeleRunOff = MakeRunOffTask(left);
-        }
-        if (mTeleRunOff)
-        {
-            return TeleRunOffStep(bot, lastFailed);
-        }
-    }
     return std::nullopt;
 }
 
@@ -210,7 +166,7 @@ std::optional<TaskStep> GoToTask::KeepRunningAfterTheRiddenJump(Going& going)
     {
         const AbeState& abe = bot.Abe();
         const s32 to = mRunOnTo;
-        if (!bot.IsAe() && abe.mRiding && abe.mOnGround && abe.mMove == Move::eRun && to != abe.mX)
+        if (abe.mRiding && abe.mOnGround && abe.mMove == Move::eRun && to != abe.mX)
         {
             mRunOnTo = 0;
             bot.Log("on at a run from the landing to " + std::to_string(to));
@@ -226,17 +182,6 @@ std::optional<TaskStep> GoToTask::NoteWhichWayTheListeningSligFaces(Going& going
 {
     Bot& bot = going.mBot;
 
-    if (const SligAt* hush = bot.IsAe() ? HushSlig(bot) : nullptr)
-    {
-        const s32 facing = hush->mFacingLeft ? 1 : 0;
-        if (facing != mHushFacing)
-        {
-            mHushKnown = mHushFacing >= 0;
-            mHushFacing = facing;
-            mHushSince = bot.Abe().mFrame;
-        }
-    }
-    else
     {
         mHushFacing = -1;
         mHushKnown = false;

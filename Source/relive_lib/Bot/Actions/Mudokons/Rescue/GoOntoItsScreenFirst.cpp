@@ -34,7 +34,7 @@ std::optional<TaskStep> RescueTask::GoOntoItsScreenFirst(Rescuing& r, Talking& t
     s32& underY = talking.mUnderY;
     std::set<s32>& farTell = talking.mFarTell;
 
-    if (!mRecruit && bot.SavesMudokons() && (bot.IsAe() ? world.mBarracks || world.mBrewery : AoNoWayOnto(bot, *mud) || !farTell.empty() || mUnderFar) && (mud->mLive || !bot.IsAe()) && bot.AbeNode() >= 0 && mUnderGoes <= 3)
+    if (!mRecruit && bot.SavesMudokons() && (AoNoWayOnto(bot, *mud) || !farTell.empty() || mUnderFar) && bot.AbeNode() >= 0 && mUnderGoes <= 3)
     {
         const NavGraph* g = &bot.Nav();
         const s32 mudNode = Domain::UseNode(*g, *mud, nullptr);
@@ -52,7 +52,7 @@ std::optional<TaskStep> RescueTask::GoOntoItsScreenFirst(Rescuing& r, Talking& t
         {
             // (AO: the way there leads over a Scrab's floor: a timed stint to a cell of the Mudokon's screen out of any Scrab's reach, a ledge
             // above its floor, and told from there. The way back of the Scrabanian Temple's path 8, to the right ledge.)
-            if (!mUnderGo && !mWary && !bot.IsAe())
+            if (!mUnderGo && !mWary)
             {
                 const NavGraph& ng = bot.Nav();
                 const s32 safe = SafeLedge(bot, mud->mHalf, mudCam, underX, mud->mLiveY);
@@ -85,7 +85,7 @@ std::optional<TaskStep> RescueTask::GoOntoItsScreenFirst(Rescuing& r, Talking& t
                 const s32 mudX = underX;
                 bot.Log("Mudokon#" + std::to_string(mMud) + " is on a ledge with no way up onto it, on another screen: onto its screen to tell it from there");
                 // (AO: not under a low ceiling, where he can't speak: Domain's askFrom)
-                const bool ao = !bot.IsAe();
+                const bool ao = true;
                 // (AO, saving them: with no meat in hand and a pack up and about on the Mudokon's floor, from the cell under the meat sack that hangs
                 // over them, where it is told and the sack knocked down after: PackSackStep)
                 s32 knockUnder = -1;
@@ -110,7 +110,7 @@ std::optional<TaskStep> RescueTask::GoOntoItsScreenFirst(Rescuing& r, Talking& t
             {
                 bool meal = false;
                 s32 under = -1;
-                if (Domain::KnockSack(*g, world, &under, bot.AbeNode(), &meal, true) && SackMealWaits(bot.IsAe(), world.mRocks, mSackPhase, mSackWaited, meal))
+                if (Domain::KnockSack(*g, world, &under, bot.AbeNode(), &meal, true) && SackMealWaits(false, world.mRocks, mSackPhase, mSackWaited, meal))
                 {
                     mSackWaited++;
                     return TaskStep::Do(Prim::Wait(1));

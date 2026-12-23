@@ -49,7 +49,7 @@ std::optional<TaskStep> RescueTask::SeeWhetherItsPortalIsOpen(Rescuing& r, Chant
     // its own is taken for it being on its way)
     chanting.mAoOpen = false;
     bool& aoOpen = chanting.mAoOpen;
-    if (!bot.IsAe() && bot.SavesMudokons())
+    if (bot.SavesMudokons())
     {
         for (const RockAt& at : world.mPortalsOpen)
         {
@@ -84,13 +84,7 @@ std::optional<TaskStep> RescueTask::BringItsBirdsHomeWhenNoPortalOpens(Rescuing&
         // through it to the floor of 429, where no chant brings it to the portal. "Lever brings the left lift down,
         // chant".)
         // (a Mudokon is not what scares them, BirdPortal::IsScaredAway: it waits where it is, by the portal)
-        if (bot.IsAe() && bot.SavesMudokons() && mud->mLive && !mDovesWait && !mud->mBlind)
-        {
-            mDovesWait = true;
-            mPhase = RescuePhase::eGoOffTheScreenOutOfReachOfTheDoves;
-            bot.Log("no portal opened for " + Name() + ": it is told to wait, and he goes off its screen and back alone, to chant from out of reach of the doves");
-            return Next(bot, "");
-        }
+        
         mPhase = RescuePhase::eStartOverFromOffTheScreen;
         bot.Log("no portal opened for " + Name() + ": off its screen and back to bring its birds home");
         if (StartHangTrip(bot, cam, mud->mLive && mud->mFollowing))

@@ -41,7 +41,7 @@ std::optional<TaskStep> ClearSligTask::BeBackInAbeWhenTheSligIsGone(Clearing& cl
         // (AO, saving them: and one gone with the Slig it was to shoot still about: the same. Scrabania's path 1: walked off the
         // ledge of 3487,317 it went down the pit past the floor of 696; "done", and the hoist down onto the beat of Slig#2005, alive,
         // was the way out, a23.)
-        const std::string undone = mAmbush ? Undone(world, !bot.IsAe() && bot.SavesMudokons()) : std::string();
+        const std::string undone = mAmbush ? Undone(world, bot.SavesMudokons()) : std::string();
         if (!undone.empty())
         {
             return TaskStep::Failed("the Slig was gone before it " + undone, FailWhy::eOther);

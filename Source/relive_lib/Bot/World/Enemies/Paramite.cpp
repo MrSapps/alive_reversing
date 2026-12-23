@@ -133,11 +133,6 @@ bool Domain::SackJump(const NavGraph& nav, const Entity& sack, s32* from, s32* t
 
 bool Domain::AoSackOverGap(const NavGraph& nav, const Entity& sack, s32* from, s32* takeoffX, bool* left)
 {
-    if (nav.Input().mIsAe)
-    {
-        return false;
-    }
-    // (the run-up a running jump takes, see NavGraph::AddRunJumps)
     const s32 kRunUp = 3;
     const s32 step = NavGraph::GridStep(sack.mHalf);
     const s32 scale = sack.mHalf ? 2 : 1;
@@ -201,10 +196,7 @@ bool Domain::AoSackOverGap(const NavGraph& nav, const Entity& sack, s32* from, s
 bool OntoCorneredParamite(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     const NavNode& at = nav.Nodes()[e.mTo];
-    if (!nav.Input().mSaves || !nav.Input().mIsAe || at.mLine < 0 || at.mLine == nav.Nodes()[e.mFrom].mLine)
-    {
-        return false;
-    }
+    return false;
     const NavLine& line = nav.Input().mLines[at.mLine];
     const s32 lo = std::min(line.mX1, line.mX2);
     const s32 hi = std::max(line.mX1, line.mX2);
@@ -462,39 +454,6 @@ bool Domain::ParamiteRoute(const NavGraph& nav, const World& world, s32 from, s3
             const s32 x = (l.mX1 + l.mX2) / 2;
             const s32 top = std::min(l.mY1, l.mY2);
             const s32 bottom = std::max(l.mY1, l.mY2);
-            // (AE, saving them: hopped into from a floor beside it, up to four cells off and facing it: a hop that meets a
-            // web has hold of it (Paramite::Motion_5_Hop, WebCollision), some 22 over the floor it went from. Then up it
-            // or down it. The Mudomo vault's path 14, from the ledge at 662,700 to the web at 625, from 612,640 to the one
-            // at 539, and from 537,720 to the one at 475: "jump left and hold up on the D-pad to grab the web. Climb up and
-            // jump left again, slide down, jump left again and climb up again". Dear, so as to be the way only where it
-            // is the only one.)
-            if (webHops && nav.Input().mIsAe && nav.Input().mSaves && std::abs(x - a.mX) > cell / 2 && std::abs(x - a.mX) <= 4 * cell && top <= a.mY - 20 / scale && bottom >= a.mY - 25 / scale &&
-                standable(n) && !wall(a.mX, x, a.mY))
-            {
-                s32 hopOver = nav.NodeAt(x - cell / 2, top, half, 20);
-                hopOver = standable(hopOver) && std::abs(nav.Nodes()[hopOver].mX - x) <= cell ? hopOver : nav.NodeAt(x + cell / 2, top, half, 20);
-                s32 hopFy = 1000000;
-                for (s32 off : {0, -cell / 2, cell / 2})
-                {
-                    s32 y = 0;
-                    if (nav.FloorBelow(x + off, bottom - 25, half, &y) >= 0 && y < hopFy)
-                    {
-                        hopFy = y;
-                    }
-                }
-                const s32 hopUnder = hopFy - bottom <= 50 / scale ? nav.NodeAt(x, hopFy, half, 13) : -1;
-                const bool overOk = standable(hopOver) && std::abs(nav.Nodes()[hopOver].mX - x) <= cell;
-                const bool underOk = standable(hopUnder) && (!overOk || nav.Nodes()[hopOver].mY < nav.Nodes()[hopUnder].mY);
-                const s32 hopCost = 30 + (bottom - top) * scale / 25;
-                if (overOk && hopOver != n && nav.Nodes()[hopOver].mLine != a.mLine)
-                {
-                    out.push_back({hopOver, hopCost, ParaLeg::eHop, x});
-                }
-                if (underOk && hopUnder != n && nav.Nodes()[hopUnder].mLine != a.mLine)
-                {
-                    out.push_back({hopUnder, hopCost, ParaLeg::eHop, x});
-                }
-            }
             if (std::abs(x - a.mX) > cell)
             {
                 continue;
@@ -628,10 +587,7 @@ std::vector<u32> Domain::ParamiteTour(const NavGraph& nav, const World& world, s
 bool Domain::ParamiteOrdersFrom(const NavGraph& nav, const World& world, u32 paramite, s32 from, ParamiteOrders& out)
 {
     out = ParamiteOrders{};
-    if (from < 0 || !nav.Input().mIsAe)
-    {
-        return false;
-    }
+    return false;
     const bool half = nav.Nodes()[from].mHalf;
     const s32 cell = NavGraph::GridStep(half);
     struct Other final
@@ -847,7 +803,7 @@ bool Domain::ParamiteWebHoist(const NavGraph& nav, const World& world, const Nav
 {
     // (or the running jump that catches its hoist, NavGraph::AddLedgeCatches)
     const bool catches = e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
-    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHoistUp && !catches))
+    if ((e.mKind != EdgeKind::eHoistUp && !catches))
     {
         return false;
     }
@@ -1004,7 +960,7 @@ bool Domain::PackAwakeNear(const NavGraph& nav, const World& world, s32 node)
 // AO, saving them: the switch is the corner of a Paramite of the pack that is up about the node, and the pack is of two or more
 bool Domain::PackCornerLifts(const NavGraph& nav, const World& world, const NavEdge& e, s32 condSwitch)
 {
-    return nav.Input().mSaves && !nav.Input().mIsAe && e.mKind == EdgeKind::ePortal && PackCornerOf(nav, world, e.mTo, condSwitch);
+    return nav.Input().mSaves && e.mKind == EdgeKind::ePortal && PackCornerOf(nav, world, e.mTo, condSwitch);
 }
 
 bool Domain::NeedsLanding(bool pack, bool knock, bool tellAtKnock, bool packNear)
@@ -1108,10 +1064,6 @@ std::vector<u32> OverScrapMudokons(const NavGraph& nav, const World& world, cons
 void MarkParamiteCorners(NavInput* in, World& world)
 {
     const NavInput& lines = *in;
-    if (lines.mIsAe)
-    {
-        return;
-    }
     for (Entity& e : world.mEntities)
     {
         if (e.mKind != EntityKind::eParamite || e.mInputs[0] != 0)

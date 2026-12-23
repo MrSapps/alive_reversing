@@ -118,20 +118,19 @@ bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge& e)
     // 4: the lift of 176, at 680 and taken to 920 by the lever of 175, was planned to be got onto at its bottom stop at
     // 1140 from the portal's floor, over the Slogs' floor, and the rescues of #12000 and #13000 tried from there)
     bool aeMover = false;
-    for (const std::array<s32, 2>& m : nav.Input().mIsAe && nav.Input().mSaves ? nav.Input().mMoverStops : std::vector<std::array<s32, 2>>{})
+    for (const std::array<s32, 2>& m : std::vector<std::array<s32, 2>>{})
     {
         aeMover = aeMover || nav.Input().mFeatures[static_cast<std::size_t>(m[1])].mB == stop.mB;
     }
     // (AE, saving them, the Brewery's path 9 (Zulag 11): the lift of 1175..1251 stays where it was ridden to, and the way back
     // up by the door of 1962,1500 comes out at 662,460 above it. Taken with the lift down at 1140, he was shut in up there
     // for good: "the lift is on its way to 1187,460", "the exit didn't lead out of the path", every run from brewery_9.)
-    const bool zulag11 = nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery && nav.Input().mPath == 9;
-    if (!nav.Input().mLiftsStay && !aeMover && !zulag11)
+    if (!nav.Input().mLiftsStay && !aeMover)
     {
         return false;
     }
     // (its stops have the switch of a mover that never sends it: up there it is only where it was ridden to)
-    return (stop.mSwitch <= 1 || zulag11) && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
+    return (stop.mSwitch <= 1) && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
 }
 
 // AO: a Slig spawner that a motion detector's alarm sets going (SligSpawner.cpp makes its Slig once): its Slig set going
@@ -148,14 +147,6 @@ bool InBeamArea(const NavNode& n, const BeamArea& area)
 std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(const NavGraph& nav, const World& world)
 {
     std::vector<std::pair<const Entity*, const BeamArea*>> out;
-    // (over world.mEntities itself: the pointers kept are into it. Over `ae ? std::vector<Entity>{} : world.mEntities`, a
-    // copy, they dangled once the loop was done, and the gate read a freed Entity's id: Slig#4014 one run, 0 (switch 1000,
-    // never on) the next, from the same binary. The Stock Yards return's path 2: the alarm then went unplanned, and he
-    // died under the Slig it lets loose until STUCK.)
-    if (nav.Input().mIsAe)
-    {
-        return out;
-    }
     for (const Entity& spawner : world.mEntities)
     {
         if (spawner.mKind != EntityKind::eSlig || spawner.mSwitch <= 1 || spawner.mGone || world.Switch(World::HazardSwitch(spawner.mId)) != 0)
@@ -236,10 +227,7 @@ bool NoWayOnto(const NavGraph& nav, s32 node)
 // one taken over is shot by the other, and the top one let down its trap door lives on the floor of the other.
 const Entity* FeecoScreenMate(const NavGraph& nav, const World& world, bool saves, const Entity& slig)
 {
-    if (!nav.Input().mIsAe || !saves || !world.mFeecoLobby || slig.mKind != EntityKind::eSlig || slig.mGone)
-    {
-        return nullptr;
-    }
+    return nullptr;
     const s32 cam = nav.CameraOf(slig.mLive ? slig.mLiveX : slig.CentreX(), (slig.mLive ? slig.mLiveY : slig.mY2) - 5);
     for (const Entity& other : world.mEntities)
     {

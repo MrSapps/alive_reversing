@@ -49,10 +49,7 @@ void NavGraph::AddTheFallThatHeLivesThrough(Making& making)
         // (and short ones too: he drifts on as he falls whatever the height. Scrabania's path 1, off the end of
         // the floor at 697 at 3525, 99 down onto the mine at 3551,796.)
         const s32 rows = FloorDiv(fy, kAoCamH) - FloorDiv(n.mY, kAoCamH);
-        if (!mInput.mIsAe)
-        {
-            // (the height is what he falls: what is skipped between screens is not in it)
-            const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;
+        const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;
             const s32 outX = nx + dir * (frames * 277 / 100);
             // (on whatever floor is there at that height, and none past its end: Scrabania's path 2, off
             // 2388,700 to the right, 98 down to the lift at 798 whose platform ends at 2425, he came down
@@ -83,7 +80,6 @@ void NavGraph::AddTheFallThatHeLivesThrough(Making& making)
                     break;
                 }
             }
-        }
         if (to >= 0 && (!mNodes[to].mHazard || mNodes[to].mClear >= 0))
         {
             AddEdge(edges, from, to, EdgeKind::eFall, 20 + height / 4 + (crouched ? 10 : 0), -1, left);

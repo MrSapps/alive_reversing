@@ -36,7 +36,7 @@ std::optional<OneCellVerdict> Domain::Builder::TakeTheCellAndLoseTheMateAHungRim
     // (AO, saving them: the pair's other Slig, the one level with a hung rim whose beat leaves the screen, is no pair from there:
     // the rim is waited at hung for its window and the Slig taken over alone, HangRimWindow)
     pair = pairAll;
-    if (pairAll != 0 && !nav.Input().mIsAe && mSaves)
+    if (pairAll != 0 && mSaves)
     {
         const std::vector<u32> level = ChantLevelSligs(nav, world, d, static_cast<s32>(n), slig.mId, 0);
         if (level.size() == 1 && level[0] == pairAll && HangRimWindow(nav, world, slig.mId, static_cast<s32>(n), level))
@@ -66,13 +66,12 @@ std::optional<OneCellVerdict> Domain::Builder::NoteWhereTheCellIsOnItsScreenAndW
     // short of it and the task waits for him to be on it for good. Paramonia's path 9, the take-over from 245,266, 11
     // into the void of the ledge of 245..323 and the way back to path 8: stood at 258, "too many steps", twice.)
     const s32 nodeLocal = node.mX - (node.mX >= 0 ? node.mX / 1024 : (node.mX - 1023) / 1024) * 1024;
-    cell.mAtEdge = nav.AtScreenEdge(n) || (!nav.Input().mIsAe && (nodeLocal < 256 || nodeLocal > 624));
+    cell.mAtEdge = nav.AtScreenEdge(n) || ((nodeLocal < 256 || nodeLocal > 624));
     // (AO: or a screen the rest of its beat takes it onto, where it comes by under him: the Rupture Farms return's
     // path 18, the Slig of 2305..3651 seen first off on the right, taken over from the ledge of 2363,215 on the left)
     cell.mNodeCam = nav.CameraOf(node.mX, node.mY - 5);
     const s32& nodeCam = cell.mNodeCam;
-    cell.mBeatCam = !nav.Input().mIsAe && slig.mBeatMax > slig.mBeatMin && std::abs(sy - node.mY) <= 150 &&
-                         (nodeCam == nav.CameraOf(slig.mBeatMin, sy - 5) || nodeCam == nav.CameraOf(slig.mBeatMax, sy - 5));
+    cell.mBeatCam = slig.mBeatMax > slig.mBeatMin && std::abs(sy - node.mY) <= 150 && (nodeCam == nav.CameraOf(slig.mBeatMin, sy - 5) || nodeCam == nav.CameraOf(slig.mBeatMax, sy - 5));
     // (and not from a screen of its beat with an orb or claw of its own, unless that is gone: the orbs looked at
     // are those of the Slig's screen. Zulag 2's path 10: drawn off onto the next screen, it was to be taken over
     // from the ledge by the lever again, under the claw of 4401.)
@@ -86,7 +85,7 @@ std::optional<OneCellVerdict> Domain::Builder::NoteWhereTheCellIsOnItsScreenAndW
     // the wall of 390)
     cell.mByWall = false;
     bool& byWall = cell.mByWall;
-    for (const NavFeature& f : nav.Input().mIsAe ? NoneOf<NavFeature>() : nav.Input().mFeatures)
+    for (const NavFeature& f : nav.Input().mFeatures)
     {
         byWall = byWall || (f.mKind == FeatureKind::eBarrier && f.mBeam && f.mHalf == node.mHalf && node.mX >= f.mX1 - 40 && node.mX <= f.mX2 + 40 && node.mY >= f.mY1 && node.mY - 40 <= f.mY2);
     }
@@ -144,7 +143,7 @@ std::optional<OneCellVerdict> Domain::Builder::KeepOutOfSightOfTheMatesThatWould
     // 4722,1283 facing him over the pit; dead 68 frames on, twice, a5.)
     cell.mInMateSight = false;
     bool& inMateSight = cell.mInMateSight;
-    if (!nav.Input().mIsAe && mSaves && pair != 0)
+    if (mSaves && pair != 0)
     {
         const Entity* other = world.Find(pair);
         const s32 my = other ? (other->mLive ? other->mLiveY : other->mY2) : 0;
@@ -198,16 +197,14 @@ std::optional<OneCellVerdict> Domain::Builder::NoteTheCellOnTheSligsOwnFloorHidd
     // (Brain_PanicRunning) for its panic_timeout, which has to outlast the chant: 100 frames once it is found
     // (Abe::Motion_150_Chant). The Stock Yards' path 2, Secret Area C: Slig#9003 penned in 5460..5560 by the stopper
     // of 5376..5449, he in the zone of 5329..5434 at 5385,213 with his way down past it; "never left a way" x40, a10.)
-    cell.mOwnFloorHidden = !nav.Input().mIsAe && mSaves && pair == 0 && pairTop == 0 && std::abs(node.mY - sy) <= 40 && node.mHidden &&
-                                slig.mInputs[kSligPanicTimeout] >= 200 && StopperKeepsOff(world, sx, node.mX, sy, slig.mHalf);
+    cell.mOwnFloorHidden = mSaves && pair == 0 && pairTop == 0 && std::abs(node.mY - sy) <= 40 && node.mHidden && slig.mInputs[kSligPanicTimeout] >= 200 && StopperKeepsOff(world, sx, node.mX, sy, slig.mHalf);
     const bool& ownFloorHidden = cell.mOwnFloorHidden;
     // (AO, saving them: nor a cell of the region he is in that he only gets to over the Slig's own floor, through
     // its beat and out of any shadow: he is shot on the way to the chant. The Stock Yards' path 2: Slig#9003's spot
     // of 5660,317 from 4486,319, the way over the top floor through 5460..5560; 148 deaths, a11.)
     cell.mOverItsFloor = false;
     bool& overItsFloor = cell.mOverItsFloor;
-    if (!nav.Input().mIsAe && mSaves && !ownFloorHidden && mAbeNode >= 0 && d.mRegions[mAbeNode] == d.mRegions[n] && std::abs(node.mY - sy) > 40 &&
-        node.mHalf == slig.mHalf && !node.mRide && !node.mHazard && !node.mLow && !atEdge && nodeCam == cam && offPair && !inMateSight)
+    if (mSaves && !ownFloorHidden && mAbeNode >= 0 && d.mRegions[mAbeNode] == d.mRegions[n] && std::abs(node.mY - sy) > 40 && node.mHalf == slig.mHalf && !node.mRide && !node.mHazard && !node.mLow && !atEdge && nodeCam == cam && offPair && !inMateSight)
     {
         const s32 lo = (slig.mBeatMax > slig.mBeatMin ? slig.mBeatMin : sx) - 25;
         const s32 hi = (slig.mBeatMax > slig.mBeatMin ? slig.mBeatMax : sx) + 25;
@@ -239,7 +236,7 @@ std::optional<OneCellVerdict> Domain::Builder::NoteTheOtherSligsLevelWithTheCell
 
     // (AO, saving them: nor, while there is another way, a cell level with another Slig awake on its screen: Domain::
     // ChantLevelSligs. Taken from in the end, it wants that one dead first.)
-    cell.mLevelSligs = !nav.Input().mIsAe && mSaves && !ownFloorHidden ? ChantLevelSligs(nav, world, d, static_cast<s32>(n), slig.mId, pair) : std::vector<u32>{};
+    cell.mLevelSligs = mSaves && !ownFloorHidden ? ChantLevelSligs(nav, world, d, static_cast<s32>(n), slig.mId, pair) : std::vector<u32>{};
     std::vector<u32>& levelSligs = cell.mLevelSligs;
     // (AO, saving them: but the rim a hop over a gap hangs from, while each of those Sligs' beats leaves this screen: waited for
     // hung, up and chanted at when none of them is in sight, DomainStep::mWindow, BeatWayTask::Window. The Stock Yards' path 1,
@@ -389,7 +386,6 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToWalkIntoTheTriggerZoneOfSl
     const Entity& slig = *one.mSlig;
     const s32& sx = one.mSx;
     const s32& sy = one.mSy;
-    const std::size_t& k = cell.mK;
     const NavNode& node = *cell.mNode;
     std::vector<Goap::Fact>& pre = cell.mPre;
     DomainStep& step = cell.mStep;
@@ -400,7 +396,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToWalkIntoTheTriggerZoneOfSl
     // Slig ... Run into the next room and stand exactly in the middle of the screen ... A Slog will charge from the
     // left. Kill it with a SINGLE shot then turn to the right and kill the Slog charging from that side", Slig#7000
     // past UXB#7005 into the zone of 428..625.)
-    cell.mZoneFrom = !nav.Input().mIsAe && mSaves ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+    cell.mZoneFrom = mSaves ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
     const s32& zoneFrom = cell.mZoneFrom;
     for (const NavFeature& zone : zoneFrom >= 0 ? nav.Input().mFeatures : NoneOf<NavFeature>())
     {
@@ -485,8 +481,6 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToWalkOntoAMineThatNothingEl
     const World& world = mWorld;
     Domain& d = mD;
     const Entity& slig = *one.mSlig;
-    const s32& sx = one.mSx;
-    const s32& sy = one.mSy;
     const NavNode& node = *cell.mNode;
     std::vector<Goap::Fact>& pre = cell.mPre;
     DomainStep& step = cell.mStep;
@@ -496,7 +490,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToWalkOntoAMineThatNothingEl
     // the mine below him", the mine of 3511,1740 in front of the door the Mudokons are behind, with no rocks there.
     // (Measured: run off the end of its floor at 3524,1680 it came down past the mine, at 3481,1740, and walked back
     // right onto it, the two went up together, and he was back by his chant at 3485,1621.)
-    const s32 sligNode = nav.Input().mIsAe && mSaves ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+    const s32 sligNode = -1;
     for (const Entity& mine : sligNode >= 0 ? world.mEntities : NoneOf<Entity>())
     {
         if (mine.mKind != EntityKind::eMine || mine.mGone || mine.mSwitch <= 1 || mine.mHalf != slig.mHalf || d.mStart.Has({Key::Switch(mine.mSwitch), 1}))
@@ -536,7 +530,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToSetSlogsAndToShootTheSlogL
     // (AO: on a floor a Slog is loose on, it shoots that first, ClearSligTask's ambush: the Slog dealt with too.
     // Zulag 2's path 10: "possess the Slig and command the Slog to follow you", from the hidden ledge of
     // 1464,216 with the Slog after him below.)
-    const s32 sligAt = !nav.Input().mIsAe ? nav.NodeAt(sx, sy, slig.mHalf, 30) : -1;
+    const s32 sligAt = nav.NodeAt(sx, sy, slig.mHalf, 30);
     if (sligAt >= 0 && mLooseLines.count(nav.Nodes()[sligAt].mLine) != 0)
     {
         add("Take over Slig#" + std::to_string(slig.mId) + " from " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " and shoot the Slogs of its floor with it", pre,

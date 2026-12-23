@@ -61,7 +61,7 @@ std::optional<TaskStep> SligLockTask::CallASligWithTheLeverOrGiveUp(Going& going
             }
             // (AO, saving them: not with a portal on the lever's screen that the chant would open for a Mudokon by it: its
             // doves scared off first, from a cell within their reach)
-            if (!bot.IsAe() && bot.SavesMudokons() && !mScattered)
+            if (bot.SavesMudokons() && !mScattered)
             {
                 if (!mScatter)
                 {
@@ -103,7 +103,7 @@ std::optional<TaskStep> SligLockTask::CallASligWithTheLeverOrGiveUp(Going& going
             // once. Suite B, path 15: pulled from 587, the walk on to the hoist at 637 took 20 frames and the Slig dropped
             // in at 487 shot him at 637, 40 times. "Pull the lever from the right side and immediately lower yourself
             // down the ledge.")
-            const s32 leverAt = bot.IsAe() && bot.SavesMudokons() ? nav.NodeAt(lever->CentreX(), lever->mY2, lever->mHalf, 30) : -1;
+            const s32 leverAt = -1;
             s32 hoistSide = 0;
             s32 hoistOff = 1 << 30;
             for (s32 k = 0; leverAt >= 0 && k < static_cast<s32>(nav.Edges().size()); k++)

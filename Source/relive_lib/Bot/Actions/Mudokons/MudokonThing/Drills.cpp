@@ -116,7 +116,6 @@ void Domain::Builder::WantTheDrillsOfThatEdgeStoppedByASwitch(Rescuing& rescuing
         }
         const Goap::Fact stopped{Key::Switch(drill->mSwitch), drill->mInputs[1] ? 1 : 0};
         // (AO: only where a lever or pull ring here sets its switch: else it is timed, as Abe is)
-        if (!nav.Input().mIsAe)
         {
             bool settable = false;
             for (const Entity& by : world.mEntities)

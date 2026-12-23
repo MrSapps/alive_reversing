@@ -26,7 +26,7 @@ TaskStep ClearTheDropTask::Next(Bot& bot, const std::string& lastFailed)
     const World& world = bot.GetWorld();
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
-    if (bot.IsAe() || !bot.SavesMudokons() || mPark < 0 || mPark >= static_cast<s32>(nav.Nodes().size()))
+    if (!bot.SavesMudokons() || mPark < 0 || mPark >= static_cast<s32>(nav.Nodes().size()))
     {
         return TaskStep::Done();
     }

@@ -67,19 +67,10 @@ std::optional<TaskStep> RecruitTask::FailWhenTheMudokonIsGone(Talking& talking)
 // AE, saving them: twenty presses in a row that came to nothing end the talk (not pressing on at what goes nowhere).
 std::optional<TaskStep> RecruitTask::FailAfterTwentyPressesThatCameToNothing(Talking& talking)
 {
-    const std::string& lastFailed = talking.mLastFailed;
-    Bot& bot = talking.mBot;
 
     // (AE, saving them: not pressing on at what goes nowhere. The Barracks' Bombing Range: the reflex for wired #6002 tagging
     // along pressed and failed with "no reaction" for 29,000 frames, to the end of the run.)
-    if (bot.IsAe() && bot.SavesMudokons())
-    {
-        mPrimFails = lastFailed.empty() ? 0 : mPrimFails + 1;
-        if (mPrimFails > 20)
-        {
-            return TaskStep::Failed("twenty presses in a row came to nothing");
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -100,22 +91,11 @@ std::optional<TaskStep> RecruitTask::FinishWhenItFollowsHimAlready(Talking& talk
 std::optional<TaskStep> RecruitTask::WalkBackFromASleepingSligBeforeTheSlap(Talking& talking)
 {
     Bot& bot = talking.mBot;
-    const Entity*& mud = talking.mMud;
-    const AbeState& abe = bot.Abe();
 
     // (AE, saving them: a wired Mudokon is slapped, and talked to, outside the zone of every sleeping Slig on his floor: it runs after him, and a run is a
     // noise that wakes one within its wake-up distance. Walked back to the first cell outside it before. The Mines' path 1: the slap at 4487 with the
     // follower at 4462, 150 from the Slig of 4312.)
-    if (bot.IsAe() && bot.SavesMudokons() && mud->mMood == MudMood::eWired && mud->mLive && mBackSteps < 14)
-    {
-        const s32 back = BackFromSleeper(bot.GetWorld(), abe.mX, abe.mY, mud->mLiveX, mud->mHalf);
-        if (back >= 0)
-        {
-            mBackSteps++;
-            bot.Log("a wired Mudokon is too near a sleeping Slig for the slap: back to " + std::to_string(back));
-            return TaskStep::Do(Prim::MoveTo(back, Gait::eSneak));
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -161,18 +141,14 @@ std::optional<TaskStep> RecruitTask::StandUpWhenHeIsCrouchedByTheMudokonForNoRea
         }
         // (AE, saving them all: by it on its floor too, not under it on another. The Mudomo vault's path 15: under the angry
         // one at 1462,360, at 1287,719 on the floor below, stood up each time he crouched for the drill by him, and drilled)
-        const bool byIt = std::abs((mud->mLive ? mud->mLiveX : mud->CentreX()) - abe.mX) < 250 &&
-            (!bot.IsAe() || !bot.SavesMudokons() || std::abs((mud->mLive ? mud->mLiveY : mud->mY2) - abe.mY) < 100);
+        const bool byIt = std::abs((mud->mLive ? mud->mLiveX : mud->CentreX()) - abe.mX) < 250;
         // (AE, saving them: nor while the way to it has him down in a cover on purpose, timing the Sligs of the background,
         // GoToTask::ZDown. Bonewerkz' Secret 22: down at 637,360 for the walk to the Mudokon of 562 and stood up again here,
         // for 9,000 frames.)
-        const bool zDown = bot.IsAe() && bot.SavesMudokons() && mGo && mGo->ZDown();
-        // (AE, saving them, the Brewery: nor under a ceiling too low to stand under: up is pressed for nothing there, and he
+                // (AE, saving them, the Brewery: nor under a ceiling too low to stand under: up is pressed for nothing there, and he
         // rolls out to a cell to talk from, GoNearMud. Zulag 4's path 19: crouched in the tunnel at 812,640 by the lever,
         // twenty presses and the rescues of the three cured ones given up.)
-        const s32 lowAt = bot.AbeNode();
-        const bool low = bot.IsAe() && bot.SavesMudokons() && RecruitTask::CantSpeakAt(bot.Nav(), lowAt);
-        if (StandsUpByMud(abe.mMove == Move::eCrouch, drillBy, byIt, zDown, low, mGo && mGo->Ducked()))
+                if (StandsUpByMud(abe.mMove == Move::eCrouch, drillBy, byIt, false, false, mGo && mGo->Ducked()))
         {
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }

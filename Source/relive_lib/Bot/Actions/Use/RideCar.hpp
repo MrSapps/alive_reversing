@@ -102,9 +102,6 @@ public:
 private:
     // Whether a Slig of the track [lo, hi] along the car's floor lives
     static bool SligOfTrack(const Bot& bot, const Entity& car, s32 y, s32 lo, s32 hi);
-    // The place to let go of the key to stop on the last safe cell short of what lies behind the Sligs ahead (a Mudokon, a UXB, a beam),
-    // given the car at x going dir; false when no Slig of the track lives or the cell is not on
-    bool PassBegin(const Bot& bot, const Entity& car, s32 x, s32 y, s32 dir);
     // The key to hold along the pass, the step of it, or none
     TaskStep PassStep(Bot& bot, s32 x, s32 y, bool moved);
     PassPhase mPass = PassPhase::eNone;

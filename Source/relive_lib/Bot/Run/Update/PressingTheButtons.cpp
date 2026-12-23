@@ -69,7 +69,7 @@ void Bot::StepThePilot()
         // change into the Scrabs' nest's camera 11, he stopped at 7483 for the hoist with the Scrab after him a few frames
         // too near; come onto the screen standing at 7433 and on from there, the Scrab held up at the end of its floor at
         // 6783 and he was up the hoist first. "Keep running to the next room and jump to the ledge.")
-        if (mLetGoOnScreenChange && !mIsAe && mAbe.mTransition && !mAbe.mRiding && mPilotResult == PilotStatus::eRunning)
+        if (mLetGoOnScreenChange && mAbe.mTransition && !mAbe.mRiding && mPilotResult == PilotStatus::eRunning)
         {
             mBits = 0;
         }

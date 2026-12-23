@@ -58,7 +58,7 @@ std::optional<TaskStep> RescueTask::TurnTheSawThatHoldsUpTheLead(Rescuing& r)
     // side of it from the portal: turned the way that rests by its lever first, as on the way to a floor's end. RuptureFarms'
     // path 15, Secret Area B: the lever that slowed saw 11002 above speeds up the one of 5574..5598 on the floor of 1275,
     // between where they land and the portal, "flip the lever again".)
-    if (step.mKind == TaskStep::Kind::eFailed && !bot.IsAe() && bot.SavesMudokons() && mud && mud->mLive && mSawFlips < 2)
+    if (step.mKind == TaskStep::Kind::eFailed && bot.SavesMudokons() && mud && mud->mLive && mSawFlips < 2)
     {
         const SweepAt* gapless = GaplessSaw(world.mSweeps, mud->mLiveX, portal->CentreX(), mud->mLiveY, mud->mHalf);
         if (gapless && mud->mFollowing && SawFlipLever(bot, *gapless))

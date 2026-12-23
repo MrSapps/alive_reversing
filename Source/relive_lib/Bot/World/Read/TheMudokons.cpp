@@ -46,7 +46,6 @@ void GameView::ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity
 void GameView::ReadTheMudokons(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // The Mudokons that are about, each given to its TLV's entity: by id, or failing that the nearest
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -92,12 +91,7 @@ void GameView::ReadTheMudokons(Reading& reading)
         match->mLiveY = y;
         match->mLiveTop = pObj->VGetBoundingRect().y;
         match->mLiveFacingLeft = pObj->GetAnimation().GetFlipX();
-        match->mAct = pObj->mHealth > FP_FromInteger(0) ? MudAct(isAe, pObj->VGetMotion(eMotionType::eCurrentMotion)) : MudDoing::eDead;
-        if (isAe)
-        {
-            ReadAeMudokon(reading, pObj, match);
-        }
-        else
+        match->mAct = pObj->mHealth > FP_FromInteger(0) ? MudAct(false, pObj->VGetMotion(eMotionType::eCurrentMotion)) : MudDoing::eDead;
         {
             ReadAoMudokon(reading, pObj, match);
         }

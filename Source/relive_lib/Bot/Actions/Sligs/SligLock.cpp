@@ -148,7 +148,6 @@ bool SligLockTask::MudCall(Bot& bot, const Entity& lever, const Entity& slig, co
     const World& world = bot.GetWorld();
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
-    if (mWork < 0 || !bot.IsAe() || !bot.SavesMudokons() || !world.mBarracks || lever.mKind != EntityKind::eLever)
     {
         return false;
     }
@@ -270,10 +269,7 @@ bool SligLockTask::MudCall(Bot& bot, const Entity& lever, const Entity& slig, co
             mWorkFrames = 0;
             // (AE, saving them: the way to it, left once he was by it, is not the way below: the Barracks' Suite D, Lever#4004,
             // the walk from 437,619 to it taken for done below and the Slig called with him on its floor, 38 deaths, s22f41rb)
-            if (bot.IsAe() && bot.SavesMudokons())
-            {
-                mWorkGo.reset();
-            }
+            
             bot.Log("Mudokon#" + std::to_string(mWorker) + " waits at Lever#" + std::to_string(lever.mId) + ": down below to tell it to work");
             step = TaskStep::Do(Prim::Wait(1));
             return true;

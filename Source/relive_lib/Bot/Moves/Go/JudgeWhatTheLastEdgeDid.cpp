@@ -83,7 +83,7 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
             const bool about = PackAwakeAt(bot.GetWorld(), nav, abe.mX, abe.mY, abe.mHalfScale);
             // (AO, saving them: and that bird portal is not come out of again this visit: they wait by its exit and have him as
             // he comes out, meat or not. The Paramonian Temple's path 2, Secret A: the second trip in, killed at 7469 89 times.)
-            if (!bot.IsAe() && bot.SavesMudokons() && e.mKind == EdgeKind::ePortal && e.mFeature >= 0 && about)
+            if (bot.SavesMudokons() && e.mKind == EdgeKind::ePortal && e.mFeature >= 0 && about)
             {
                 bot.Log("Paramites that team up are about by the exit of the bird portal at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": not come through again");
                 for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
@@ -94,7 +94,7 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
                     }
                 }
             }
-            if (!bot.IsAe() && bot.SavesMudokons() && e.mKind == EdgeKind::ePortal && bot.GetWorld().ThrowablesAreMeat() && bot.GetWorld().mRocks > 0 && (about || Domain::PackAwakeNear(nav, bot.GetWorld(), cur)) && Domain::PackLevel(nav, bot.GetWorld(), cur))
+            if (bot.SavesMudokons() && e.mKind == EdgeKind::ePortal && bot.GetWorld().ThrowablesAreMeat() && bot.GetWorld().mRocks > 0 && (about || Domain::PackAwakeNear(nav, bot.GetWorld(), cur)) && Domain::PackLevel(nav, bot.GetWorld(), cur))
             {
                 mArrivalFeed = 1;
                 mArrivalFrames = 0;
@@ -145,32 +145,14 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
                     const s32 builtTo = e.mTo;
                     const EdgeKind kind = e.mKind;
                     const s32 feature = e.mFeature;
-                    // (AE, saving them, the Brewery's Zulag 9 shaft: a drop onto a trap door gone on down through it, open,
-                    // is learnt as a drop through it, NavGraph::LearnThroughTraps. "Bringing the two Mudokons down through the
-                    // series of gaps in the floors": #1005's way off 612,880 after #2011 was led down it, z9/runs/r1s1)
-                    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 17)
-                    {
-                        nav.LearnThroughTraps();
-                    }
                     nav.LearnEdge(mLastEdge, cur);
                     // (AO, saving them: let out by a bird portal on the floor of a pack up and about, a few cells from the cell the map has for its
                     // exit: that is out of it, not walked to that cell (back towards the pack, the way the meat went): the next step, from where he
                     // landed. The Paramonian Temple's path 2: landed at 7508, the map's exit cell is 7458, and the walk there took 50 frames.)
-                    if (DoneOnLanding(nav, bot.GetWorld(), kind, cur, builtTo, bot.IsAe(), bot.SavesMudokons()))
+                    if (DoneOnLanding(nav, bot.GetWorld(), kind, cur, builtTo, false, bot.SavesMudokons()))
                     {
                         mLastEdge = -1;
                         return TaskStep::Done();
-                    }
-                    if (kind == EdgeKind::ePortal && feature >= 0 && bot.IsAe() && bot.SavesMudokons())
-                    {
-                        for (s32 i = 0; i < static_cast<s32>(nav.Edges().size()); i++)
-                        {
-                            const NavEdge& other = nav.Edges()[i];
-                            if (i != mLastEdge && other.mKind == EdgeKind::ePortal && other.mFeature == feature && other.mTo == builtTo)
-                            {
-                                nav.LearnEdge(i, cur);
-                            }
-                        }
                     }
                 }
             }
@@ -189,10 +171,6 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
             // (AE, saving them: nor one from the cell of a door he has just come out of, which holds him a moment, after a rewind
             // as before it: banned the second time, Bonewerkz' Secret 22 was given up from the door of 187,360 after one death.)
             bool doorCell = false;
-            for (s32 k = 0; bot.IsAe() && bot.SavesMudokons() && k < nav.Nodes()[cur].mEdgeCount; k++)
-            {
-                doorCell = doorCell || nav.Edges()[nav.Nodes()[cur].mFirstEdge + k].mKind == EdgeKind::eDoor;
-            }
             if (!bot.KnockedLately(80) && !doorCell && bot.NoteBlocked(path[0]))
             {
                 bot.BanEdge(path[0]);

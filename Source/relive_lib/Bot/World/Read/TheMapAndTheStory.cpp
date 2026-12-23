@@ -83,7 +83,6 @@ void GameView::ReadTheSwitches(Reading& reading)
 void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // Who the pad drives, and the words of GameSpeak said since the last read (the game's event buffer: GameSpeak::PushEvent)
     {
@@ -98,20 +97,12 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
                                                                                               Speaker::eNone;
         Word events[32] = {};
         s32 index = -1;
-        if (isAe && gEventSystem)
-        {
-            index = gEventSystem->mLastEventIndex;
-            for (s32 i = 0; i < 32; i++)
-            {
-                events[i] = WordOf(true, static_cast<s32>(gEventSystem->EventAt(i)));
-            }
-        }
-        else if (!isAe && AO::gEventSystem)
+        if (AO::gEventSystem)
         {
             index = AO::gEventSystem->mLastEventIndex;
             for (s32 i = 0; i < 32; i++)
             {
-                events[i] = WordOf(false, static_cast<s32>(AO::gEventSystem->mEventBuffer[i]));
+                events[i] = WordOf(static_cast<s32>(AO::gEventSystem->mEventBuffer[i]));
             }
         }
         if (index >= 0 && index < 32)
@@ -127,13 +118,12 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
 {
     World& world = reading.mWorld;
     BaseMap& map = reading.mMap;
-    const bool isAe = reading.mGameIsAe;
 
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
-    world.mGameEnds = isAe && map.mCurrentLevel == EReliveLevelIds::eBrewery_Ender;
-    world.mScrabTurnsAgain = isAe ? 0 : 2;
+    world.mGameEnds = false;
+    world.mScrabTurnsAgain = 2;
     world.mShutDoors.clear();
     if (world.mPath)
     {
@@ -153,28 +143,16 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
             }
         }
     }
-    if (isAe && map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot)
-    {
-        if (!(SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0))
-        {
-            world.mSwitches[255] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[255];
-            world.mSwitches[254] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[254];
-        }
-        world.mSwitches[250] = (SwitchStates_Get(StorySwitch::VisitedBonewerkz()) != 0) ? 1 : world.mSwitches[250];
-        world.mSwitches[251] = (SwitchStates_Get(StorySwitch::VisitedBarracks()) != 0) ? 1 : world.mSwitches[251];
-        world.mSwitches[253] = (SwitchStates_Get(StorySwitch::VisitedFeecoEnder()) != 0) ? 1 : world.mSwitches[253];
-    }
 }
 
 // How many Mudokons are saved and killed so far, and whether the death gas is running.
 void GameView::ReadHowManyAreSavedAndKilled(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
-    world.mRescued = isAe ? gRescuedMudokons : AO::gRescuedMudokons;
-    world.mGasClock = isAe && gDeathGasTimer != 0;
-    world.mKilled = isAe ? gKilledMudokons : AO::gKilledMudokons;
+    world.mRescued = AO::gRescuedMudokons;
+    world.mGasClock = false;
+    world.mKilled = AO::gKilledMudokons;
 }
 
 // Which sleeping Slogs and Slog spawners the map says are used up.

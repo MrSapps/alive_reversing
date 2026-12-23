@@ -65,7 +65,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     const auto rideAt = [&](s32 line, s32 x) -> s32
     {
         const s32 foot = NodeOnLine(line, x);
-        const bool margin = !mInput.mIsAe && foot >= 0 && ((Mod(x, kAoCamW) > kAoLastCellX && Mod(x, kAoCamW) < kAoLastCellX + step && Mod(mNodes[foot].mX, kAoCamW) == kAoLastCellX) ||
+        const bool margin = foot >= 0 && ((Mod(x, kAoCamW) > kAoLastCellX && Mod(x, kAoCamW) < kAoLastCellX + step && Mod(mNodes[foot].mX, kAoCamW) == kAoLastCellX) ||
                                                            (Mod(x, kAoCamW) < kAoFirstCellX && Mod(x, kAoCamW) >= kAoFirstCellX - step && Mod(mNodes[foot].mX, kAoCamW) == kAoFirstCellX));
         return foot >= 0 && (std::abs(mNodes[foot].mX - x) <= step / 2 || margin) ? mNodes[foot].mTwin : -1;
     };
@@ -189,7 +189,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 // 6684 west over the gap of 6547..6674: worked out to come down at 6547, in the game it went past that end and
                 // fell, three deaths; off the cell past the edge, 6659, it is over, as at 3487 the other way)
                 s32 inY = 0;
-                if (line >= 0 && !mInput.mIsAe && FloorNear(lx - dir * 8, landY, false, 4, &inY) != line)
+                if (line >= 0 && FloorNear(lx - dir * 8, landY, false, 4, &inY) != line)
                 {
                     line = -1;
                 }
@@ -308,7 +308,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 // on that, by the hazard its box clears, below. Scrabania's path 2, "When both mines are together on the
                 // right furthest from you chant to blow them up ... Mount the Elum and jump the gap to the right": the
                 // round of the two by the bottom lift lies over the lift's floor, and the jump off it was never had.)
-                if (track.mXs.size() < 2 || (!mInput.mIsAe && track.mWakeSwitch > 1))
+                if (track.mXs.size() < 2 || (track.mWakeSwitch > 1))
                 {
                     continue;
                 }
@@ -359,9 +359,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     // mine met the beast. Scrabania's path 6, the mine of 3474..3628,1715..1752 over the floor of 3312..3687 under the
     // two Sligs at 1690, 8 deaths at 3412..3437 riding and the run stuck: "Chant to blow up the circling mine and the
     // Anti-Chant Droid ... hop in the well and join up with your Elum. Jump the gap and keep going right".
-    if (!mInput.mIsAe)
-    {
-        for (const BombCycle::Track& track : mineTracks)
+    for (const BombCycle::Track& track : mineTracks)
         {
             s32 mine = -1;
             for (std::size_t fi = 0; fi < mInput.mFeatures.size(); fi++)
@@ -404,7 +402,6 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 }
             }
         }
-    }
     // The ways out of the path that are walked into are ridden into as well
     const std::size_t exits = mExits.size();
     for (std::size_t i = 0; i < exits; i++)
@@ -418,9 +415,7 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     // (AO: on a background floor, at half size, the beast is only got off: a way into a path can put him there riding, and
     // nothing ridden goes on from there. Paramonia's path 9, "You appear on the next screen hidden in the shadows ... Tell
     // your Elum to wait then hop in the well": come in at 258,265 on the ledge of 245..323, off the nav graph, stuck.)
-    if (!mInput.mIsAe)
-    {
-        for (std::size_t i = 0; i < footCount; i++)
+    for (std::size_t i = 0; i < footCount; i++)
         {
             const NavNode& n = mNodes[i];
             if (!n.mHalf || n.mTwin >= 0 || (n.mHazard && n.mClear < 0) || n.mTrapDoor >= 0 || n.mLiftStop >= 0)
@@ -443,7 +438,6 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             mNodes.push_back(r);
             AddEdge(edges, mNodes[i].mTwin, static_cast<s32>(i), EdgeKind::eDismount, kDismountCost, -1, false);
         }
-    }
 }
 
 } // namespace Bot

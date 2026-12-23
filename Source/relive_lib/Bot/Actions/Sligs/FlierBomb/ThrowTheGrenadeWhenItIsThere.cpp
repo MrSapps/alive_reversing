@@ -27,7 +27,6 @@ std::optional<TaskStep> FlierBombTask::ThrowTheGrenadeWhenItIsThere(Flying& fly)
     const s32& bx = fly.mBx;
     const s32& by = fly.mBy;
     const Domain::FlierTarget*& target = fly.mTarget;
-    const SligAt*& live = fly.mLive;
     const FlierFlight::Shot& shot = *fly.mShot;
     const s32& fuse = fly.mFuse;
     const s32& fromX = fly.mFromX;

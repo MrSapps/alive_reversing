@@ -28,7 +28,6 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToPullALeverItCanGetTo(OneCe
     const Entity& slig = *one.mSlig;
     const s32& sx = one.mSx;
     const s32& sy = one.mSy;
-    const std::size_t& k = cell.mK;
 
     // Or walked first to a lever it can get to, by its floors, lifts and drops, and made to pull it there: what
     // he can't get to himself. Scrabania's path 7: "climb the left ledges to the screen above and chant to
@@ -40,7 +39,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToPullALeverItCanGetTo(OneCe
     // cells off. Paramonia's path 9, Slig#1008 at 661 past the edge at 624 of the floor of 245..622: no cell, so it
     // was never walked to shoot Slig#2003, and the way out that needs that one dead was never found. "Use him to
     // kill the other Slig on the right then destroy him".)
-    for (s32 k = 1; from < 0 && !nav.Input().mIsAe && nav.Input().mSligsPullLevers && k <= 3; k++)
+    for (s32 k = 1; from < 0 && nav.Input().mSligsPullLevers && k <= 3; k++)
     {
         for (const s32 side : {-1, 1})
         {

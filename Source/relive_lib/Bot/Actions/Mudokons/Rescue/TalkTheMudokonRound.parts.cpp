@@ -53,7 +53,7 @@ std::optional<TaskStep> RescueTask::FindTheCellsToTellItFromInAo(Rescuing& r, Ta
     // Domain's askFrom has it. The Stock Yards' path 2: #9006 sent off the ledge of 315 ahead of #10007, at 4636,675, told
     // from the 796 floor under it.)
     std::set<s32>& farTell = talking.mFarTell;
-    if (!mRecruit && !mUnderGo && !bot.IsAe() && bot.SavesMudokons() && !mud->mBlind && bot.AbeNode() >= 0 && mUnderGoes <= 3 && !AoNoWayOnto(bot, *mud))
+    if (!mRecruit && !mUnderGo && bot.SavesMudokons() && !mud->mBlind && bot.AbeNode() >= 0 && mUnderGoes <= 3 && !AoNoWayOnto(bot, *mud))
     {
         const s32 mudAt = bot.Nav().NodeAt(underX, underY, mud->mHalf, 30);
         if (mudAt >= 0 && Domain::AoFarOnto(bot.Nav(), bot.AbeNode(), mudAt))

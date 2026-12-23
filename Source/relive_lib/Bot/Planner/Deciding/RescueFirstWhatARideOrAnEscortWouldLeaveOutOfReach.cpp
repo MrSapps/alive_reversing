@@ -41,7 +41,7 @@ std::optional<bool> Bot::RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach(Repl
     // and #10006 by the portal of 3312 for good: "Bring all 3 blind Mudokons to the bird portal and chant ... Take the mine car
     // up the wall and across the ceiling, then up".)
     bool rides = false;
-    for (const s32 k : mIsAe && SavesMudokons() && !keptOn && best.mFound && bestGoalId.Is(GoalKind::eSaveMud) ? best.mSteps : NoneOf<s32>())
+    for (const s32 k : NoneOf<s32>())
     {
         rides = rides || domain.mSteps[actions[static_cast<std::size_t>(k)].mTag].mKind == StepKind::eRide;
     }
@@ -49,17 +49,6 @@ std::optional<bool> Bot::RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach(Repl
     // can be: his way down there goes off ledges he can't get back up. Zulag 7: #13009 at the bottom was gone for first,
     // and #1000, #3003 and #11000 were left up top for good, Domain's BlindSlogEscorts.)
     bool escortLeft = false;
-    if (!rides && mIsAe && SavesMudokons() && mWorld.mBrewery && !keptOn && best.mFound && bestGoalId.Is(GoalKind::eSaveMud))
-    {
-        for (const Goap::Action& a : actions)
-        {
-            escortLeft = escortLeft || domain.mSteps[a.mTag].mKind == StepKind::eBlindEscort;
-        }
-        for (const s32 k : escortLeft ? best.mSteps : NoneOf<s32>())
-        {
-            escortLeft = escortLeft && domain.mSteps[actions[static_cast<std::size_t>(k)].mTag].mKind != StepKind::eBlindEscort;
-        }
-    }
     if (rides || escortLeft)
     {
         const Goap::State after = Goap::Planner::Apply(domain.mStart, best, actions);

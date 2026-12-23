@@ -543,65 +543,13 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
             // (not again once the first bone is thrown (mBoneFirst): "down at once after it". Seed 1 with the path 2 work: the
             // bone thrown from 1387,620, then 150 frames waited for them to face their way, and by the follow me Slog#6003 was
             // back under the drop to 1362,720: no route, the lead begun again, -6.)
-            if (bot.IsAe() && bot.SavesMudokons() && muds.size() >= 3 && !mBoneFirst)
-            {
-                bool deaf = false;
-                bool ready = true;
-                ListenFacing(muds, mCross.mDir, deaf, ready);
-                if (deaf && mFaceHellos < 3)
-                {
-                    mFaceHellos++;
-                    mFaceWaits = 0;
-                    bot.Log("all o' ya, said to the " + std::to_string(muds.size()) + " blind Mudokons over the Slogs' floor of " + std::to_string(mCross.mFloorY) + " before the follow me");
-                    mRecruit = std::make_unique<RecruitTask>(lead->mId);
-                    mRecruit->SetAll(true);
-                    mRecruit->SetRemote(true);
-                    mRecruit->SetHelloOnly(true);
-                    mRecruit->SetSide(mCross.mDir);
-                    mPhase = 23;
-                    return Next(bot, lastFailed);
-                }
-                if (!ready && ++mFaceWaits < 150)
-                {
-                    return TaskStep::Do(Prim::Wait(1));
-                }
-                bot.Log("the " + std::to_string(muds.size()) + " blind Mudokons over the Slogs' floor of " + std::to_string(mCross.mFloorY) + (ready ? " listen, facing their way" : " not all listening and facing their way") + " (" +
-                        std::to_string(mFaceWaits) + " frames waited)");
-                mFaceHellos = 0;
-                mFaceWaits = 0;
-            }
+            
             // (Zulag 7: one of them where he stands, the first bone before the follow me and down at once after it. A blind
             // Mudokon following him turns to face him, and one on his cell has him on its right (Mudokon::NeedToTurnAround);
             // it stood there as the others walked into it while he threw the bone, turned to face them and walked off the other
             // way, and #11000 was left at 1437,620 short of the door (z2/runs/t19_s1, f=789738). With him gone at once it sets
             // off with the others.)
-            if (bot.IsAe() && bot.SavesMudokons() && muds.size() >= 3 && !mBoneFirst)
-            {
-                bool onHim = false;
-                for (const Entity* m : muds)
-                {
-                    onHim = onHim || (std::abs(m->mLiveX - bot.Abe().mX) <= 12 && std::abs(m->mLiveY - bot.Abe().mY) <= 10);
-                }
-                if (onHim)
-                {
-                    const s32 land = nav.Edges()[mCross.mFall].mTo;
-                    const s32 w1 = mCross.mDir < 0 ? mCross.mPenX2 - 120 : mCross.mPenX1 - 150;
-                    const s32 w2 = mCross.mDir < 0 ? mCross.mPenX2 + 150 : mCross.mPenX1 + 120;
-                    u32 aim = 0;
-                    s32 frames = 0;
-                    if (Domain::BoneThrow(nav, land, w1, w2, mCross.mFloorY, aim, frames, nullptr, nullptr, false, &world))
-                    {
-                        mBoneFirst = true;
-                        bot.Log("a blind Mudokon stands where he does: the first bone before the follow me, and down at once after it");
-                        if (!Feed(bot, step))
-                        {
-                            mBoneFirst = false;
-                            return step;
-                        }
-                        return Next(bot, lastFailed);
-                    }
-                }
-            }
+            
             bot.Log("all o' ya, follow me, to the blind Mudokons over the Slogs' floor of " + std::to_string(mCross.mFloorY));
             mRecruit = std::make_unique<RecruitTask>(lead->mId);
             mRecruit->SetAll(true);
@@ -660,35 +608,7 @@ TaskStep BlindEscortTask::Next(Bot& bot, const std::string& lastFailed)
             // while it is well off the cell he lands on. Seed 3 with the path 2 work, the floor of 1500: the bone from 1212,1400
             // came back off the wall to 1263, Slog#8002 ran from 1180 to it and stood at 1258 as he landed at 1237, turned on
             // him, and #1000 was killed with the bones run out: -6.)
-            if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && bot.Abe().mPath == 6 && mDropWaits < 150)
-            {
-                const s32 landX = nav.Nodes()[nav.Edges()[mCross.mFall].mTo].mX;
-                // (only for a bone come down, or coming down, by where he lands: one at the far end takes the Slog away)
-                bool boneBy = false;
-                for (const RockAt& bone : world.mBones)
-                {
-                    boneBy = boneBy || (std::abs(bone.mX - landX) < 60 && bone.mY <= mCross.mFloorY + 5 && bone.mY >= mCross.mFloorY - 200);
-                }
-                bool near = false;
-                // (begun, the wait goes on while the Slog is near, the bone or not: it took the bone at 1252 and walked on
-                // to 1236 as he would have landed at 1237, seed 3; down then, he and #11000 were killed)
-                for (const SlogAt& slog : boneBy || mDropWaits > 0 ? world.mSlogs : NoneOf<SlogAt>())
-                {
-                    if (std::abs(slog.mY - mCross.mFloorY) <= 20 && slog.mX >= mCross.mPenX1 - 30 && slog.mX <= mCross.mPenX2 + 30)
-                    {
-                        // (Slog.cpp's Motion_20_Eating)
-                        near = near || (!slog.mAsleep && slog.mMotion != 20 && std::abs(slog.mX - landX) < 120);
-                    }
-                }
-                if (near)
-                {
-                    if (mDropWaits++ == 0)
-                    {
-                        bot.Log("the Slog of the floor of " + std::to_string(mCross.mFloorY) + " is near where he lands at " + std::to_string(landX) + ", the bone by it and the Slog not at it yet: down once it eats");
-                    }
-                    return TaskStep::Do(Prim::Wait(1));
-                }
-            }
+            
             mDropWaits = 0;
             mDropRetries = 0;
             mDropRetryWait = 0;

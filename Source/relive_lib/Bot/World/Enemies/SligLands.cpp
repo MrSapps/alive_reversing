@@ -66,7 +66,7 @@ s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const N
     // 3462..3562 by the Slig asleep at 3612: rolled through it on the way to 3662, at 3474 the Slig woke, stood facing the
     // way he went, and shot him as he threw from 3662 in front of it, 142 deaths and the path never left. "Quickly roll into
     // the tube and arm the bomb and roll back out. The Slig will wake up")
-    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eRoll))
+    if ((e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eRoll))
     {
         return 0;
     }
@@ -102,7 +102,7 @@ s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const N
 bool Domain::WokenSligComesTo(const NavGraph& nav, const World& world, u32 sligId, s32 node)
 {
     const Entity* slig = world.Find(sligId);
-    if (nav.Input().mIsAe || !slig || node < 0)
+    if (!slig || node < 0)
     {
         return false;
     }
@@ -156,7 +156,7 @@ bool Domain::LiftPastSligs(const NavGraph& nav, const World& world, const NavEdg
     // (and a well gone into on a floor a Slig is awake on, on its screen: it shoots him on the way to it. Paramonia's path 9,
     // the well of 427,317 with the Slig of 583 that turns to and fro there, eleven deaths: "chant to take over the Slig in the
     // background. Use him to kill the other Slig on the right then destroy him ... then hop in the well".)
-    if (nav.Input().mIsAe || (e.mKind != EdgeKind::eLift && e.mKind != EdgeKind::eWell))
+    if ((e.mKind != EdgeKind::eLift && e.mKind != EdgeKind::eWell))
     {
         return false;
     }
@@ -289,7 +289,7 @@ bool Domain::FacesEdgeAsPlaced(const NavGraph& nav, const World& world, const Na
 {
     const NavNode& from = nav.Nodes()[e.mFrom];
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (nav.Input().mIsAe || nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(from.mX, from.mY - 5))
+    if (nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(from.mX, from.mY - 5))
     {
         return false;
     }
@@ -317,7 +317,7 @@ bool Domain::HoistsUpBySlig(const NavGraph& nav, const World& world, const NavEd
     // (the Rupture Farms return's path 16: up from the boom machine's floor of 1174 at 3562 onto the floor of 795 with Slig#9010
     // at 3462 facing it, shot as he stood up, 18 times over)
     const NavNode& to = nav.Nodes()[e.mTo];
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::eHoistUp || to.mHidden || to.mHiddenStill)
+    if (e.mKind != EdgeKind::eHoistUp || to.mHidden || to.mHiddenStill)
     {
         return false;
     }
@@ -374,7 +374,7 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
     // (AO: or in over a screen's edge, which shows him the Slig no sooner than it sees him. The Rupture Farms return's
     // path 4: in at 1264,317 in front of the Slig of 1513 that stands at its beat's end facing him across the lift,
     // shot at 1374 three hundred times. "Possess him then go right and kill both the Sligs in this room.")
-    const bool edge = overEdge && !nav.Input().mIsAe && e.mKind == EdgeKind::eWalk && std::abs(to.mX - from.mX) > 3 * NavGraph::GridStep(to.mHalf) &&
+    const bool edge = overEdge && e.mKind == EdgeKind::eWalk && std::abs(to.mX - from.mX) > 3 * NavGraph::GridStep(to.mHalf) &&
                       nav.CameraOf(to.mX, to.mY - 5) != nav.CameraOf(from.mX, from.mY - 5);
     // (hung from the end of its floor he is not seen: GoToTask::Sentry; hidden stood still where he lands is enough:
     // he stands. Zulag 9, out of the well at 412,460.)
@@ -418,7 +418,7 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
         // makes none), heard within its TLV's noise wake-up distance while its screen is the one shown (Slig::Brain_Sleeping), and
         // is then awake right by him. Rupture Farms' path 20: off the lift's top onto 615,715 by the Slig asleep at 590, it woke
         // and shot him; the guide kills it first, "toss a grenade down to the right to kill the Slig".)
-        if (slig.mAsleep && !slig.mPossessed && !edge && !nav.Input().mIsAe && e.mKind == EdgeKind::eHop && slig.mHalf == to.mHalf &&
+        if (slig.mAsleep && !slig.mPossessed && !edge && e.mKind == EdgeKind::eHop && slig.mHalf == to.mHalf &&
             std::abs(slig.mY - to.mY) * scale <= 30 && nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5) &&
             std::abs(slig.mX - to.mX) <= AoSleeperWakeX(world, slig.mId, to.mHalf))
         {
@@ -450,15 +450,6 @@ bool Domain::LandsBySlig(const NavGraph& nav, const World& world, const NavEdge&
                 continue;
             }
         }
-        // (a hop down beside one that looks one way and the other is timed to its turn where it is made, GoToTask:
-        // which way it looks now is no matter here, and a way that is there or not by that has him walk to and fro
-        // between two ways)
-        if (e.mKind == EdgeKind::eHop && nav.Input().mIsAe)
-        {
-            continue;
-        }
-        // (one turning round faces the way it turns to: Motion_5_TurnAroundStanding in both games. AO's Monsaic Lines'
-        // path 1: off the ledge at 9731 behind the Slig at 9681 as it turned, and it shot him as he landed.)
         const bool facesLeft = slig.mMotion == 5 ? !slig.mFacingLeft : slig.mFacingLeft;
         const bool sees = edge ? nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5) && !WallBetween(nav, slig.mX, to.mX, to.mY, to.mHalf)
                                : std::abs(slig.mX - to.mX) * scale < 250;
@@ -507,7 +498,7 @@ bool Domain::SligLandsOffLedgeEnd(const NavGraph& nav, const NavEdge& e)
 
 bool Domain::LandsByDoves(const NavGraph& nav, const World& world, const NavEdge& e)
 {
-    if (nav.Input().mIsAe || e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift)
+    if (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift)
     {
         return false;
     }
@@ -637,7 +628,7 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         // one a cell out. The Stock Yards' path 2: off 5649,317 between it and the pillar of 5624 onto 5604..5672,694,
         // where a fall edge has no cell to land on; "fall off the ledge to the right then again to the left".)
         // (and only where it comes down on that floor: walked off, it lands two cells out from the end, SligLandsOffLedgeEnd)
-        const bool ledgeEnd = !nav.Input().mIsAe && nav.Input().mSaves && SligLandsOffLedgeEnd(nav, e);
+        const bool ledgeEnd = nav.Input().mSaves && SligLandsOffLedgeEnd(nav, e);
         const bool ways = e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eLift || (e.mKind == EdgeKind::eFall && nav.Nodes()[e.mTo].mLiftStop < 0 && !lower) || ledgeEnd;
         // (a hazard gone for good is no bar: Scrabania's path 8, the mines the ring has blown up)
         const NavNode& onto = nav.Nodes()[e.mTo];
@@ -647,7 +638,7 @@ NavGraph::EdgeCost Domain::SligWays(const NavGraph& nav, const World& world, boo
         // over at 7555,315 sent down through the shut trap door of 7619..7643 to the lever under it, 2600 frames paced on it)
         s32 sw = 0;
         s32 value = 0;
-        const bool shutTrap = !nav.Input().mIsAe && e.mKind == EdgeKind::eFall && e.mFeature >= 0 &&
+        const bool shutTrap = e.mKind == EdgeKind::eFall && e.mFeature >= 0 &&
                               nav.Input().mFeatures[static_cast<std::size_t>(e.mFeature)].mKind == FeatureKind::eTrapDoor && nav.Condition(e, &sw, &value) && world.Switch(sw) != value;
         if (!ways || shutTrap || nav.Nodes()[e.mFrom].mRide || onto.mRide || hazard || (liveLifts && OntoLiftAway(nav, world, e)))
         {
@@ -688,7 +679,7 @@ NavGraph::EdgeCost Domain::SligWaysPastWalls(const NavGraph& nav, const World& w
     {
         s32 sw = 0;
         s32 value = 0;
-        if (!nav.Input().mIsAe && nav.BeamOf(e) >= 0 && nav.Condition(e, &sw, &value) && sw != openSwitch && world.Switch(sw) != value)
+        if (nav.BeamOf(e) >= 0 && nav.Condition(e, &sw, &value) && sw != openSwitch && world.Switch(sw) != value)
         {
             return -1;
         }

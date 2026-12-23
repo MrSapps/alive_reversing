@@ -20,8 +20,7 @@ namespace Bot {
 
 bool RescueTask::ZulagSevenGroupRide(const Bot& bot) const
 {
-    return bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && bot.Nav().Input().mPath == 6 && mAllHear && mLeadTo < 0 && mBlindRide >= 0 && mBlindStop >= 0 &&
-           bot.Nav().Nodes()[mBlindStop].mLiftStop >= 0;
+    return false;
 }
 
 std::vector<const Entity*> RescueTask::BlindGroupBy(const World& world, const Entity& mud, s32 reach)

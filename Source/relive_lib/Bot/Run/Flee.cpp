@@ -326,14 +326,6 @@ bool Bot::FlierThreat() const
                     // nec/smg30)
                     std::vector<s32> backWay;
                     const bool backNear = ShadowNear(mPlanNodes[0], 40, &backWay, &backCost);
-                    if (backNear && mIsAe && SavesMudokons() && mWorld.mBarracks)
-                    {
-                        backCost = 0;
-                        for (s32 edge : backWay)
-                        {
-                            backCost += nav.Edges()[edge].mCost;
-                        }
-                    }
                     const bool back = backNear && arrives(endAt) >= frames + backCost + 60;
                     bool onward = false;
                     std::vector<s32> on;
@@ -351,7 +343,6 @@ bool Bot::FlierThreat() const
                         // floor, as for the way to it. The Mines' path 6: WorkWheel#6006 at 1812,880 with the way on
                         // to WorkWheel#2006 at 1062,360 all along the flier's track, 40 cells: it never left that much
                         // time, and he hid at 1287,880 for 280,000 frames.)
-                        const bool toZone = mIsAe && SavesMudokons();
                         const s32 thingLine = nav.Nodes()[mPlanNodes[0]].mLine;
                         for (s32 edge : on)
                         {
@@ -367,26 +358,15 @@ bool Bot::FlierThreat() const
                             onAt = place;
                             std::vector<s32> zoneWay;
                             s32 zoneCost = 0;
-                            if (toZone && ShadowNear(nav.Edges()[edge].mTo, 16, &zoneWay, &zoneCost) &&
-                                (zoneWay.empty() ? n.mLine : nav.Nodes()[nav.Edges()[zoneWay.back()].mTo].mLine) != thingLine)
-                            {
-                                onCost += zoneCost;
-                                break;
-                            }
                         }
                         onward = arrives(endAt) >= frames + 60 && arrives(onAt) >= frames + onCost + 60 && (at - abeAt) * (at - onAt) >= 0;
                         onWhy = " (" + std::to_string(onCost) + " frames of it to " + std::to_string(onAt) + ", there in " + std::to_string(arrives(onAt)) + ")";
                     }
                     // (AE, saving them: hidden for a long while with only the way on after it never clear (FlierLoose),
                     // the thing itself is done whenever it is clear, and the way on is minded step by step after it)
-                    const bool loose = !back && !onward && mIsAe && SavesMudokons() && mFlierLooseNode == mPlanNodes[0];
-                    if (loose && arrives(endAt) >= frames + 60 && (at - abeAt) * (at - endAt) >= 0)
-                    {
-                        onward = true;
-                    }
                     if (!back && !onward)
                     {
-                        mFlierWhy = "at " + std::to_string(at) + " going " + std::to_string(dir) + ", he at " + std::to_string(abeAt) + ": the next thing at " + std::to_string(endAt) + " takes " + std::to_string(frames) + " frames and " + std::to_string(backCost) + " back, it is there in " + std::to_string(arrives(endAt)) + (on.empty() ? ", no way on" : ", way on of " + std::to_string(on.size()) + (mIsAe && SavesMudokons() ? onWhy : std::string())) + (loose ? ", the thing alone not clear either" : "");
+                        mFlierWhy = "at " + std::to_string(at) + " going " + std::to_string(dir) + ", he at " + std::to_string(abeAt) + ": the next thing at " + std::to_string(endAt) + " takes " + std::to_string(frames) + " frames and " + std::to_string(backCost) + " back, it is there in " + std::to_string(arrives(endAt)) + (on.empty() ? ", no way on" : ", way on of " + std::to_string(on.size()) + (std::string())) + ("");
                         mFlierWayOn = !on.empty();
                         return true;
                     }
@@ -488,7 +468,7 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
     // (gone to its near side, away from it, and into it there: SlogFleeTask::SetWell. One that throws him out on the
     // far side, towards it, past where it is by then.)
     std::map<s32, s32> wellIns;
-    for (std::size_t k = 0; !nav.Input().mIsAe && k < nav.Edges().size(); k++)
+    for (std::size_t k = 0; k < nav.Edges().size(); k++)
     {
         const NavEdge& w = nav.Edges()[k];
         const NavNode& in = nav.Nodes()[w.mFrom];
@@ -507,10 +487,7 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
                           }
                           if (std::abs(node.mY - floorY) <= 45)
                           {
-                              if (!graph->Input().mIsAe)
-                              {
-                                  return wellIns.count(n) != 0;
-                              }
+                              return wellIns.count(n) != 0;
                               const s32 cell = NavGraph::GridStep(half);
                               s32 missing = 0;
                               for (s32 x = std::min(node.mX, fromX0) + cell; x < std::max(node.mX, fromX0); x += cell)
@@ -520,12 +497,7 @@ bool Bot::SlogRefuge(const SlogAt& slog, s32 from, s32& refuge, bool& left, bool
                               return missing >= 3;
                           }
                           for (const SlogAt& other : worldNow->mSlogs)
-                          {
-                              if (graph->Input().mIsAe && !other.mAsleep && std::abs(other.mY - node.mY) <= 30 && std::abs(other.mX - node.mX) < 600)
-                              {
-                                  return false;
-                              }
-                          }
+                          {}
                           // (AO: nor up onto the floor of a Slig that is awake there: AoSligFloor)
                           if (AoSligFloor(*graph, *worldNow, node))
                           {
@@ -577,7 +549,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         return nullptr;
     }
     // (nor on his run from one to a ledge, RunJumpUp: the run is the way off)
-    if (!mIsAe && mAbe.mFrame <= mSlogRunUntil && mPilotActive && mPilot.Current().mKind == Prim::Kind::eRunJump)
+    if (mAbe.mFrame <= mSlogRunUntil && mPilotActive && mPilot.Current().mKind == Prim::Kind::eRunJump)
     {
         return nullptr;
     }
@@ -599,7 +571,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         {
             byBone = byBone || (std::abs(bone.mY - slog.mY) <= 20 && std::abs(bone.mX - slog.mX) <= 80 && (bone.mX - slog.mX) * (mAbe.mX - slog.mX) <= 0);
         }
-        if (mWorld.SlogFed(slog) || (mIsAe && slog.mMotion == 20) || byBone)
+        if (mWorld.SlogFed(slog) || byBone)
         {
             continue;
         }
@@ -609,23 +581,23 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         // way back, path 2: woken from 1414,218 and down in the pit past Mine#4013, he ran from it up to 315,218 instead of
         // crouching out of the blast, and the blast took him on the way.)
         // (nor while a grenade is rolled at one asleep and he rolls away from it, ZoneSlogTask: the roll is the way off)
-        if (!mIsAe && IsRollingAGrenadeAtASlog(mTask.get()))
+        if (IsRollingAGrenadeAtASlog(mTask.get()))
         {
             continue;
         }
         // (nor while a kennel's trigger zone is walked into to be back up on the ledge at once, Domain's KennelLure: its task
         // has the way off. The Rupture Farms return's path 11, camera 3: stood at 3437 as the Slog came out, this turned him to it
         // and stepped him back to 3462 for a run-up, into it, before the task's own jump; dead each time, rf/exp/br_k11.)
-        if (!mIsAe && mTask && mTask->Name().rfind("Set off the kennel of switch", 0) == 0)
+        if (mTask && mTask->Name().rfind("Set off the kennel of switch", 0) == 0)
         {
             continue;
         }
         // (nor while he dashes into a portal past one that keeps to its floor, SlogPortalDashTask: the dash is the way off)
-        if (!mIsAe && dynamic_cast<const SlogPortalDashTask*>(mTask.get()))
+        if (dynamic_cast<const SlogPortalDashTask*>(mTask.get()))
         {
             continue;
         }
-        const SlogMineTask* lure = !mIsAe ? dynamic_cast<const SlogMineTask*>(mTask.get()) : nullptr;
+        const SlogMineTask* lure = dynamic_cast<const SlogMineTask*>(mTask.get());
         const Entity* lureMine = lure ? mWorld.Find(lure->Mine()) : nullptr;
         if (lureMine && !lureMine->mGone && std::abs(lureMine->mY2 - slog.mY) <= 20)
         {
@@ -637,7 +609,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
             // (AO: one after him from further off too, a screen back: it follows him onto his. Zulag 2's path 10, the Slog
             // off the ledge over the door: run from onto the next screen, he ran on along the floor into its Slig's sight
             // instead of up to the hidden ledge of 1464,216.)
-            const s32 reach = !mIsAe && slog.mChasing ? 1100 : 500;
+            const s32 reach = slog.mChasing ? 1100 : 500;
             if ((slog.mAsleep && !slog.mWaking) || std::abs(slog.mY - mAbe.mY) > 30 || std::abs(slog.mX - mAbe.mX) >= reach)
             {
                 continue;
@@ -646,7 +618,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
             // 100 of it, a while): Scrabania's path 9, the Slog by the bird portal at 4650, "chant to open it then turn and
             // run". Fled from as he came onto its screen, he ran into the other one at 2544. The plan keeps him from
             // going by one, Domain's loose Slogs.)
-            if (!mIsAe && !slog.mChasing)
+            if (!slog.mChasing)
             {
                 continue;
             }
@@ -676,9 +648,9 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         const s32 slogNode = nav.NodeAt(slog.mX, slog.mY, mAbe.mHalfScale, 30);
         // (AO: one after him from the screen before is on his floor all the same, wherever the floor's line ends: it
         // follows him over)
-        const bool overScreens = !mIsAe && slog.mChasing && nav.CameraOf(slog.mX, slog.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5);
+        const bool overScreens = slog.mChasing && nav.CameraOf(slog.mX, slog.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5);
         // (AO: nor yet from one stood still on another screen, half a screen off or more, AoSlogStandsOff)
-        if (mAbe.mOnGround && AoSlogStandsOff(mIsAe, slog, mAbe.mX, overScreens))
+        if (mAbe.mOnGround && AoSlogStandsOff(false, slog, mAbe.mX, overScreens))
         {
             continue;
         }
@@ -708,7 +680,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         mWorld.mFleeing = true;
         auto flee = std::make_unique<SlogFleeTask>(refuge, left, fromX, mFleeEdge);
         // (to a well on its floor, in AO: into it there, SlogRefuge's wells)
-        for (std::size_t k = 0; !mIsAe && k < nav.Edges().size(); k++)
+        for (std::size_t k = 0; k < nav.Edges().size(); k++)
         {
             const NavEdge& w = nav.Edges()[k];
             if (w.mKind == EdgeKind::eWell && w.mFrom == refuge && std::abs(nav.Nodes()[w.mTo].mY - nav.Nodes()[refuge].mY) <= 45)
@@ -729,7 +701,7 @@ std::unique_ptr<Task> Bot::MakeScrabFlee()
     // what is quick, not towards it. (The Scrabanian Temple's door 8: the Scrab the lift of 32 brings up as he walks into
     // the zone of 31, "turn and run back to the right and roll under the stone wall as another Scrab chases you".)
     // (not from the Scrab being led away: that is the running from it, ScrabWellLureTask)
-    if (mIsAe || !mKnow || !mAbe.mOnGround || mScrabFlees >= 12 || dynamic_cast<const ScrabWellLureTask*>(mTask.get()) || dynamic_cast<const ScrabFightTask*>(mTask.get()))
+    if (!mKnow || !mAbe.mOnGround || mScrabFlees >= 12 || dynamic_cast<const ScrabWellLureTask*>(mTask.get()) || dynamic_cast<const ScrabFightTask*>(mTask.get()))
     {
         return nullptr;
     }
@@ -897,7 +869,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
     // the way out)
     // (nor with a grenade thrown from a shadow: the Slig it is for turns to its noise, and out of the shadow is
     // into its sight. The Barracks' path 7: shot as he left the shadow at 562 for this.)
-    if (mAmbushes < 8 && !(mIsAe && mAbe.mFrame < mKeepOnUntil) && !mWorld.mInvisible && mAbe.mMove != Move::eHang && !(LookNow() && mVary == Lookahead::Way::eQuiet) && !dynamic_cast<const GetRocksTask*>(mTask.get()) && !dynamic_cast<const GrenadeSligTask*>(mTask.get()) && !IsThrowingAGrenadeByAnOrb(mTask.get()) &&
+    if (mAmbushes < 8 && !mWorld.mInvisible && mAbe.mMove != Move::eHang && !(LookNow() && mVary == Lookahead::Way::eQuiet) && !dynamic_cast<const GetRocksTask*>(mTask.get()) && !dynamic_cast<const GrenadeSligTask*>(mTask.get()) && !IsThrowingAGrenadeByAnOrb(mTask.get()) &&
         !dynamic_cast<const SligCallTask*>(mTask.get()) && !(dynamic_cast<const SligLockTask*>(mTask.get()) && static_cast<const SligLockTask*>(mTask.get())->Luring()) &&
         // (arming a bomb for the Slig: up on its floor behind its back, timed to it, DisarmTask)
         !(dynamic_cast<const DisarmTask*>(mTask.get()) && static_cast<const DisarmTask*>(mTask.get())->Arming()) &&
@@ -920,20 +892,20 @@ std::unique_ptr<Task> Bot::MakeFlee()
         // (nor while he runs to the ledge a lever's spawner Slig walks under, to take it over from there as it comes: run off
         // its floor by the reflex, he stood at 465 watching the lift it came down on, and it shot him. The Rupture Farms
         // return's path 7, Domain::SpawnWalkOffCell.)
-        const bool spawnTake = !mIsAe && (mTaskAction.find(" it lets out and shoot ") != std::string::npos || (!mWalkOffAction.empty() && mTaskAction == mWalkOffAction));
+        const bool spawnTake = (mTaskAction.find(" it lets out and shoot ") != std::string::npos || (!mWalkOffAction.empty() && mTaskAction == mWalkOffAction));
         for (const SligAt& slig : luring || spawnTake ? NoneOf<SligAt>() : mWorld.mSligs)
         {
             // (AO: or one level with him across a gap on his screen, facing him: it shoots across, and the way is off its
             // screen. The Stock Yards' way back, path 3: up on the ledge of 3587..3687,697 out of the Slog's reach, the Slig
             // of the ledge over the tunnel walks to the end of its beat at 3425 and shoots him from there: "Run to the right
             // before the Slig arrives to kill you". Walked to the screen's edge at 3687, he was shot at 3625 each time.)
-            const s32 sligNode = !mIsAe && node >= 0 ? nav.NodeAt(slig.mX, slig.mY, slig.mHalf, 30) : -1;
+            const s32 sligNode = node >= 0 ? nav.NodeAt(slig.mX, slig.mY, slig.mHalf, 30) : -1;
             const bool across = sligNode >= 0 && nav.Nodes()[sligNode].mLine != nav.Nodes()[node].mLine && std::abs(slig.mY - mAbe.mY) <= 10 && slig.mFacingLeft == (mAbe.mX < slig.mX) &&
                                 !Domain::WallBetween(nav, slig.mX, mAbe.mX, mAbe.mY, mAbe.mHalfScale);
             const s32 near = (mAbe.mHalfScale ? 100 : 200) * (across ? 2 : 1);
             // (AO: or one coming down onto his floor from just over it, falling in or on a lift: Zulag 2's path 2, the Slig
             // the lever of 2513 lets fall onto the lift beside him, shot him as it stopped. Motions 7, 41 and 48.)
-            const bool coming = !mIsAe && slig.mY < mAbe.mY && mAbe.mY - slig.mY <= 150 && (slig.mMotion == 7 || slig.mMotion == 41 || slig.mMotion == 48);
+            const bool coming = slig.mY < mAbe.mY && mAbe.mY - slig.mY <= 150 && (slig.mMotion == 7 || slig.mMotion == 41 || slig.mMotion == 48);
             // (and he already off at a run from it: let be. Stopped for the hoist down beside him, he was shot.)
             if (coming && mAbe.mMove == Move::eRun)
             {
@@ -943,7 +915,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // is the way off. Rupture Farms' path 20: run from at 290 back to the hoist of 340, by the Slig of 590 that his
             // landing woke, with the exit at 240, he was shot.)
             const ExitTask* exiting = dynamic_cast<const ExitTask*>(mTask.get());
-            if (!mIsAe && exiting && Domain::ExitAway(nav, node, slig.mX) == exiting->ExitIndex())
+            if (exiting && Domain::ExitAway(nav, node, slig.mX) == exiting->ExitIndex())
             {
                 continue;
             }
@@ -960,52 +932,10 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // 4636,693, he was sent back up to 315 by this, and the way was shut for the visit.)
             const SequenceTask* sequence = dynamic_cast<const SequenceTask*>(mTask.get());
             const SwapFloorsTask* swapping = sequence ? dynamic_cast<const SwapFloorsTask*>(sequence->First()) : nullptr;
-            if (!mIsAe && swapping && ((across && std::abs(slig.mX - mAbe.mX) >= near / 2) || (slig.mId != 0 && slig.mId == swapping->Slig())))
+            if (swapping && ((across && std::abs(slig.mX - mAbe.mX) >= near / 2) || (slig.mId != 0 && slig.mId == swapping->Slig())))
             {
                 continue;
             }
-            // (AE, saving them, the Brewery: nor, while he opens a Slig lock, the Slig it calls as it falls in past the end of
-            // his floor, onto the floor under it. Zulag 4's path 19: the Slig of 938,544 seen at 937,600 next to him at
-            // 887,640; run from, he went down onto its floor at 720 and was shot.)
-            if (mIsAe && SavesMudokons() && mWorld.mBrewery && dynamic_cast<const SligLockTask*>(mTask.get()))
-            {
-                s32 x1 = 1 << 30;
-                s32 x2 = -(1 << 30);
-                for (const NavNode& n : nav.Nodes())
-                {
-                    if (n.mLine == nav.Nodes()[node].mLine)
-                    {
-                        x1 = std::min(x1, n.mX);
-                        x2 = std::max(x2, n.mX);
-                    }
-                }
-                const s32 margin = NavGraph::GridStep(mAbe.mHalfScale) / 2;
-                if (slig.mX < x1 - margin || slig.mX > x2 + margin)
-                {
-                    continue;
-                }
-            }
-            // (AE, saving them: nor where a teleporter has just let him out with the way on off that screen along its floor:
-            // the run off its end that the step in hand makes is the way off. Secret 22's top floor: run from the Slig of 587
-            // to an end of the fall from 787, the plates there took him round and round between it and 808,328.)
-            // (nor for a while after that run began: off the end of that floor the plates under it take him on. Secret 22: down
-            // on the plate of 862,460 by the Slig of 1012 he ran from it instead, round to 808,328 and the lever there.)
-            if (mIsAe && SavesMudokons() && (TeleRunning() || (mTeleOffDoneAt != 0 && mAbe.mFrame >= mTeleOffDoneAt && mAbe.mFrame - mTeleOffDoneAt < 150)))
-            {
-                continue;
-            }
-            // (level with him: on the background a floor 41 under a Slig's is another floor, as 82 is in front. The
-            // brewery's fourth Zulag: the lever's floor at 380 under the Sligs of 339 and 309.)
-            // (not one that stands with its back to him: he has come up behind it on purpose, and a run from
-            // there is what turns it round. The Barracks' path 7: at the boom machine, 150 behind the Slig that
-            // stands at 462 for 120 frames each way.)
-            // (unless he is in the next cell to it: that is not behind it for long, and his way is on past it. The
-            // Barracks' path 1, the Slig that stands at 1962,1400 between the ledge he comes up at and the well:
-            // sneaked up to from behind and on past its face, he was shot each time; at a run past it and into
-            // the well he is not.)
-            // (and the step of the plan in hand goes to where it stands or beyond, on its floor: one he has come
-            // up behind to go the other way is left be. The Barracks' bombing range: up behind the Slig on the
-            // ledge at 1162,399 and on into the tunnel over it, he ran from it instead and never got there.)
             bool past = false;
             {
                 const std::size_t arrow = mTaskAction.rfind("->");
@@ -1020,17 +950,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // (one turning round, Motion_5_TurnAroundStanding, faces the way it turns to: the turn is how it goes off the
             // end of its beat, with its back to him. The Barracks' path 1: out of the shadow at 1587 as the Slig at 1662
             // turned to go, he ran from it past it and was shot.)
-            const bool turning = mIsAe && slig.mMotion == 5;
-            const bool facingLeft = turning ? !slig.mFacingLeft : slig.mFacingLeft;
-            if (mIsAe && (slig.mMotion == 0 || turning) && facingLeft == (mAbe.mX > slig.mX) && !past)
-            {
-                continue;
-            }
-            // (AO: nor one the map has stand and listen, Slig::Brain_Idle, that stands with its back to him while he does not
-            // run: it walks no beat and turns only to a noise. Paramonia's path 2, the Slig of 1464 by the mine of 1491:
-            // "Sneak toward the Slig and crouch and roll a rock into the bomb"; sneaked up to 1364 behind it he was let be
-            // (measured), run from, it chased him to the lift and shot him there over and over.)
-            if (!mIsAe && slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX) && !past && mAbe.mMove != Move::eRun)
+            if (slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX) && !past && mAbe.mMove != Move::eRun)
             {
                 const Entity* standing = mWorld.Find(slig.mId);
                 if (standing && standing->mKind == EntityKind::eSlig && standing->mInputs[6] == 1)
@@ -1038,98 +958,8 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     continue;
                 }
             }
-            // (nor one beyond an open gate whose lever is by him on his side: the lever is what he is there for, and
-            // it shuts the gate on it. FeeCo's Executive Offices: landed beside the lever with both Sligs at the
-            // left side, he ran from them and never pulled it.)
-            if (mIsAe)
-            {
-                bool gateBetween = false;
-                for (const NavFeature& f : nav.Input().mFeatures)
-                {
-                    if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mBeam || f.mStartClosed || f.mSwitch <= 1 || f.mHalf != mAbe.mHalfScale || std::abs(f.mY1 - mAbe.mY) > 30 || mWorld.Switch(f.mSwitch) != 0)
-                    {
-                        continue;
-                    }
-                    const s32 gateX = (f.mX1 + f.mX2) / 2;
-                    if ((slig.mX - gateX) * (mAbe.mX - gateX) >= 0)
-                    {
-                        continue;
-                    }
-                    for (const Entity& lever : mWorld.mEntities)
-                    {
-                        gateBetween = gateBetween || (lever.mKind == EntityKind::eLever && lever.mSwitch == f.mSwitch && std::abs(lever.mY2 - mAbe.mY) <= 30 && (lever.CentreX() - gateX) * (mAbe.mX - gateX) > 0 && std::abs(lever.CentreX() - mAbe.mX) <= 150);
-                    }
-                }
-                if (gateBetween)
-                {
-                    continue;
-                }
-            }
-            // (nor one that walks away from him on a screen with shadows, while he sneaks after it: that is the way
-            // from one shadow to the next. FeeCo's Executive Offices: "Sneak behind the Slig to the shadow on the
-            // right of the Glukkon transporter". Turned back from it at 1687, he was in its sight when it turned.)
-            if (mIsAe && slig.mMotion == 2 && slig.mFacingLeft == (mAbe.mX > slig.mX) && mAbe.mMove != Move::eRun)
-            {
-                bool shadows = false;
-                const s32 cam = nav.CameraOf(mAbe.mX, mAbe.mY - 5);
-                for (const NavNode& n : nav.Nodes())
-                {
-                    shadows = shadows || (n.mHidden && n.mHalf == mAbe.mHalfScale && std::abs(n.mY - mAbe.mY) <= 30 && nav.CameraOf(n.mX, n.mY - 5) == cam);
-                }
-                if (shadows)
-                {
-                    continue;
-                }
-            }
-            // (AE, saving them: nor one well behind him as he is about to go off its screen away from it, his floor going on
-            // onto the next: on and off the screen, out of its sight. Necrum's path 5, secret 12: the lower Slig of 2762 woke as
-            // he rolled out at 2637, and sent back into the shadow at 2687 he was shot there five times. "Wait until he goes
-            // right again and sneak off the screen to the left.")
-            if (mIsAe && SavesMudokons() && std::abs(slig.mX - mAbe.mX) >= 100)
-            {
-                const s32 away = mAbe.mX > slig.mX ? 1 : -1;
-                const s32 camW = nav.Input().mCamW;
-                const s32 edge = camW > 0 ? (mAbe.mX / camW + (away > 0 ? 1 : 0)) * camW : 0;
-                if (camW > 0 && std::abs(edge - mAbe.mX) <= 50 && nav.NodeAt(edge + away * 37, mAbe.mY, mAbe.mHalfScale, 12) >= 0)
-                {
-                    continue;
-                }
-            }
-            // (a shadow a cell or two from him on his floor, short of the Slig: into it, and he stands still there.
-            // Zulag 9's sixth level: "drop and immediately sneak one step forward to the shadow"; sent back up the
-            // hoist instead, in its sight, he was shot.)
-            // (under a security orb, and one whose beat never leaves the screen, close by: no chanting it over, no
-            // waiting it out, and no getting off its floor before it is on him. FeeCo's path 7, 187 off: his plan's
-            // way down was the better.)
             bool orbHere = false;
             orbHere = orbHere || mWorld.OrbOnScreen(nav, nav.CameraOf(mAbe.mX, mAbe.mY - 5));
-            // (and stood still in one already: he stays. Run for the hoist from the shadow by the Brew machine, Zulag
-            // 9's sixth level, he went past the Slig and was shot.)
-            if (mIsAe && orbHere && BeatStaysOnScreen(slig) && (nav.Nodes()[node].mHidden || nav.Nodes()[node].mHiddenStill) && mAbe.mMove == Move::eIdle)
-            {
-                continue;
-            }
-            if (mIsAe && orbHere && std::abs(slig.mX - mAbe.mX) <= 125 && BeatStaysOnScreen(slig) && !nav.Nodes()[node].mHidden && !nav.Nodes()[node].mHiddenStill)
-            {
-                const s32 cellW = NavGraph::GridStep(mAbe.mHalfScale);
-                s32 shade = -1;
-                for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-                {
-                    const NavNode& h = nav.Nodes()[n];
-                    if ((h.mHidden || h.mHiddenStill) && h.mLine == nav.Nodes()[node].mLine && std::abs(h.mX - mAbe.mX) <= 2 * cellW && std::abs(h.mX - slig.mX) >= 50 &&
-                        (shade < 0 || std::abs(h.mX - mAbe.mX) < std::abs(nav.Nodes()[shade].mX - mAbe.mX)))
-                    {
-                        shade = static_cast<s32>(n);
-                    }
-                }
-                if (shade >= 0)
-                {
-                    mAmbushes++;
-                    Log("a Slig is awake next to Abe at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + ": into the shadow at " + std::to_string(nav.Nodes()[shade].mX) + " and still");
-                    return std::make_unique<GoToTask>("into the shadow by the Slig", [shade](s32 n)
-                                                      { return n == shade; });
-                }
-            }
             const NavGraph* graph = &nav;
             const s32 floorY = mAbe.mY;
             const auto away = [graph, floorY, across, cam](s32 n)
@@ -1154,10 +984,9 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // (nor from the cell behind one that stands with its back to him: he has just come up there to get by
             // it, and a step back off the floor is where he came from. The Barracks' path 1: up behind the Slig
             // at 1962,1400 and off the ledge again five times over, with the well three cells on past it.)
-            const bool behind = mIsAe && past && slig.mMotion == 0 && slig.mFacingLeft == (mAbe.mX > slig.mX);
-            const bool aoSaves = !mIsAe && SavesMudokons();
+            const bool aoSaves = SavesMudokons();
             const World& worldNow = mWorld;
-            const auto drop = [behind, aoSaves, &nav, &worldNow](const NavEdge& e)
+            const auto drop = [aoSaves, &nav, &worldNow](const NavEdge& e)
             {
                 // (AO, saving them: nor one that lands level with another awake Slig, which shoots him as he comes down. The Stock Yards' path 1,
                 // Secret B: off the top floor at 5640 from the Slig that woke by him, and down in the line of the one on the floor below, shot at
@@ -1167,7 +996,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     return false;
                 }
                 // (nor one down a lift's shaft onto the lift below: that is past the Slig as often as not)
-                return e.mKind == EdgeKind::eFall && !e.mHung && e.mWell < 0 && e.mShaft < 0 && !behind;
+                return e.mKind == EdgeKind::eFall && !e.mHung && e.mWell < 0 && e.mShaft < 0;
             };
             // (and a running jump up a hoist, which is quicker than the hoist: twenty frames from a stand three cells
             // from it. Bonewerkz' path 1: the Slig his landing wakes, and "run and jump to the middle platform".)
@@ -1176,7 +1005,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
                 return e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
             };
             // (AO: down a hoist from where he stands, the first thing: Zulag 2's path 2, at the hoist of 2488 by the lever)
-            const bool ao = !mIsAe;
+            const bool ao = true;
             const auto hoistDown = [ao, node, across](const NavEdge& e)
             {
                 return ao && !across && e.mKind == EdgeKind::eHoistDown && e.mFrom == node;
@@ -1211,7 +1040,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
             bool found = nav.FindPath(node, away, quickOnly, way);
             // (not one along its floor past it, under an orb: that is into its arms. Zulag 9's sixth level, from the
             // Brew machine at 687 to the hoist at 512 with the Slig at 542 between.)
-            for (s32 idx : found && mIsAe && orbHere ? way : std::vector<s32>{})
+            for (s32 idx : std::vector<s32>{})
             {
                 const NavNode& a = nav.Nodes()[nav.Edges()[idx].mFrom];
                 const NavNode& b = nav.Nodes()[nav.Edges()[idx].mTo];
@@ -1238,7 +1067,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
                 if (quick)
                 {
                     mAmbushes++;
-                    if (!mIsAe && slig.mId != 0)
+                    if (slig.mId != 0)
                     {
                         mWorld.mSligsFled[slig.mId]++;
                     }

@@ -899,7 +899,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     // (AO: one that comes out to walk, not to chase, keeps between the bounds of its number on the floor it drops
                     // onto, under where it is made: its beat, as a Slig of the map has. The Rupture Farms return's path 15: the four
                     // of switch 60 made at 1056 over the floor of 1175, two between 5561 and 5610, two between 5660 and 5710.)
-                    if (!isAe && e.mInputs[0] == 0)
+                    if (e.mInputs[0] == 0)
                     {
                         SpawnerBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mTopLeftY, e.mBeatMin, e.mBeatMax);
                     }
@@ -920,7 +920,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     // (AO: each digit is AO's own GameSpeakEvents (AliveLibAO/GameSpeak.hpp), which its SecurityDoor says
                     // only 5..8 of: 5 BS, 6 "look out", 7 BS2, 8 laugh; said with the buttons AE's Slig uses for them
                     // (AO's Slig::GetNextMotionIncGameSpeak). Zulag 2's voice print machine of 406..506, code 7557.)
-                    for (s16 k = 0; !isAe && k < length; k++)
+                    for (s16 k = 0; k < length; k++)
                     {
                         u32 digit = code;
                         for (s16 j = 0; j < length - 1 - k; j++)
@@ -933,22 +933,6 @@ void BuildEntities(BinaryPath& path, World& world)
                             case 6: buttons.push_back(7); break;
                             case 7: buttons.push_back(5); break;
                             case 8: buttons.push_back(8); break;
-                            default: keep = false; break;
-                        }
-                    }
-                    for (s16 k = 0; isAe && keep && k < length; k++)
-                    {
-                        switch (Code_LookUp(code, static_cast<u16>(k), static_cast<u16>(length)))
-                        {
-                            case GameSpeakEvents::eSlig_Hi: buttons.push_back(1); break;
-                            case GameSpeakEvents::eSlig_HereBoy: buttons.push_back(2); break;
-                            case GameSpeakEvents::eSlig_Freeze: buttons.push_back(3); break;
-                            case GameSpeakEvents::eSlig_GetEm: buttons.push_back(4); break;
-                            case GameSpeakEvents::eSlig_BS2: buttons.push_back(5); break;
-                            case GameSpeakEvents::eSlig_BS: buttons.push_back(6); break;
-                            case GameSpeakEvents::eSlig_LookOut: buttons.push_back(7); break;
-                            case GameSpeakEvents::eSlig_Laugh: buttons.push_back(8); break;
-                            // (something a Slig can't say: not one to open)
                             default: keep = false; break;
                         }
                     }
@@ -1183,7 +1167,7 @@ void MarkBallTriggers(NavInput& in, const World& world)
 {
     for (const Entity& ball : world.mEntities)
     {
-        if (!in.mIsAe && ball.mKind == EntityKind::eRollingBall && ball.mInputs[6] == 1 && ball.mInputs[1] > 1 && ball.mInputs[3] > ball.mInputs[2])
+        if (ball.mKind == EntityKind::eRollingBall && ball.mInputs[6] == 1 && ball.mInputs[1] > 1 && ball.mInputs[3] > ball.mInputs[2])
         {
             NavFeature f;
             f.mKind = FeatureKind::eDanger;
@@ -1244,7 +1228,7 @@ void MarkSentries(NavInput& in, const World& world)
 // past them and up to the lever of 153 at once, he pulled it with all three under him, and every way down was into them.
 void MarkPlateWebs(NavInput& in, const World& world)
 {
-    for (const Entity& plate : in.mIsAe ? NoneOf<Entity>() : world.mAoPlates)
+    for (const Entity& plate : world.mAoPlates)
     {
         if (plate.mGone || plate.mInputs[0] != 1 || plate.mSwitch <= 1)
         {
@@ -1303,9 +1287,9 @@ bool GameView::AoSligTlvSpent(bool created, bool destroyed, bool objectAbout)
     return created && destroyed && !objectAbout;
 }
 
-s32 GameView::TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen)
+s32 GameView::TrapDoorOpenFrames()
 {
-    return isAe ? std::max(1, tlvStayOpen) : 20;
+    return 20;
 }
 
 } // namespace Bot

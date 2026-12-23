@@ -52,7 +52,7 @@ std::optional<TaskStep> ScrabWaryTask::PreferAFallToAHopThatLandsOnTheTakeOffOfA
     // (AO: down by a hop that lands on the take-off cell of a running jump: the jump is then begun from a stand, a cell from the edge, and
     // falls short into the gap. By the fall that lands further out instead, which leaves the run-up. Measured, the Scrabanian Temple's
     // path 8: hop 1564,694 -> 1464,795 then the jump over 1373..1453: dead at 1382,912; down to 1514 and run, across.)
-    if (!bot.IsAe() && !entity && stint.mFirst == 0)
+    if (!entity && stint.mFirst == 0)
     {
         const s32 k = FallInsteadOfHop(nav, stint.mPath, hot);
         std::vector<s32> on;

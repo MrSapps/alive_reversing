@@ -45,7 +45,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToShootAnotherSligItCanGetTo
         // (AO, saving them: not one asleep of its own floor with a Mudokon between them, AoMudBetween: woken by the chant,
         // it shoots back, and the gunfire takes it. The Rupture Farms return's path 16: Slig#10002 asleep at 3412,1276 taken over to shoot
         // Slig#10016 at 3587, #10005 at 3462 shot four times out of four.)
-        if (!nav.Input().mIsAe && mSaves && other.mState == 1 && AoMudBetween(world, slig, other))
+        if (mSaves && other.mState == 1 && AoMudBetween(world, slig, other))
         {
             continue;
         }
@@ -56,7 +56,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToShootAnotherSligItCanGetTo
         if (!nav.FindPath(from, [&nav, tx, ty, tcam](s32 x)
                           { const NavNode& c = nav.Nodes()[x];
                             return std::abs(c.mY - ty) <= 30 && std::abs(c.mX - tx) <= 200 && std::abs(c.mX - tx) >= 50 && nav.CameraOf(c.mX, c.mY - 5) == tcam &&
-                                       (nav.Input().mIsAe || !WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
+                                       (!WallBetween(nav, c.mX, tx, c.mY, c.mHalf)); },
                           SligWays(nav, world, false), way))
         {
             continue;
@@ -67,7 +67,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToShootAnotherSligItCanGetTo
         // (shoot_possessed_sligs off): shot one after the other from where it stands, "drop down and waste them")
         std::vector<Goap::Fact> gives{{Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}};
         std::string names;
-        for (const Entity& more : !nav.Input().mIsAe && mSaves ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& more : mSaves ? world.mEntities : NoneOf<Entity>())
         {
             if (more.mKind == EntityKind::eSlig && more.mId != slig.mId && more.mId != other.mId && !more.mGone && more.mSwitch <= 1 && more.mHalf == other.mHalf &&
                 !d.mStart.Has({Key::Mud(more.mId), 2}) && std::abs((more.mLive ? more.mLiveY : more.mY2) - ty) <= 30 &&

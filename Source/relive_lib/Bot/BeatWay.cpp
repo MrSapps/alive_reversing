@@ -385,7 +385,7 @@ static void Poses(const NavGraph& nav, const std::vector<s32>& path, std::size_t
     // the go, and counted silent the Slig 6 frames short of leaving the screen heard it, turned and came back. The Stock Yards' path 2, the
     // running jump from 2388.)
     const NavEdge& firstEdge = nav.Edges()[path[0]];
-    const bool firstNoisy = !nav.Input().mIsAe && (firstEdge.mKind == EdgeKind::eRunJump || firstEdge.mKind == EdgeKind::eHop || firstEdge.mKind == EdgeKind::eFall || (firstEdge.mKind == EdgeKind::eWalk && run));
+    const bool firstNoisy = (firstEdge.mKind == EdgeKind::eRunJump || firstEdge.mKind == EdgeKind::eHop || firstEdge.mKind == EdgeKind::eFall || (firstEdge.mKind == EdgeKind::eWalk && run));
     stay(nav.Nodes()[firstEdge.mFrom], 4, firstNoisy);
     // (AO: a stretch that ends in a hop catching the far ledge of a gap ends hung there: out of the Sligs' line from the catch on,
     // BeatWayTask::HungEnd)
@@ -581,7 +581,7 @@ static void AllTracks(const NavGraph& nav, const World& world, bool half, std::v
         const Entity* e = world.Find(s.mId);
         for (std::size_t i = first; i < tracks.size(); i++)
         {
-            tracks[i].mDelay = nav.Input().mIsAe ? 0 : s.mSightDelay;
+            tracks[i].mDelay = s.mSightDelay;
             tracks[i].mChase = !e || e->mKind != EntityKind::eSlig || e->mInputs[1] != 0;
         }
         cycle = std::max(cycle, BeatCycle(world, s));
@@ -675,7 +675,7 @@ BeatWayTask::~BeatWayTask() = default;
 
 bool BeatWayTask::Wanted(Bot& bot, s32 goal)
 {
-    if (bot.IsAe() || goal < 0)
+    if (goal < 0)
     {
         return false;
     }
@@ -740,7 +740,7 @@ static s32 HangOffAt(const NavGraph& nav, const std::vector<BeatTrack>& tracks, 
     {
         wayCells.insert(nav.Edges()[k].mTo);
     }
-    if (nav.Input().mIsAe || cur < 0 || cur >= static_cast<s32>(nav.Nodes().size()))
+    if (cur < 0 || cur >= static_cast<s32>(nav.Nodes().size()))
     {
         return -1;
     }
@@ -790,7 +790,7 @@ s32 BeatWayTask::HangOffEdge(const NavGraph& nav, const World& world, bool half,
 
 bool BeatWayTask::HungEnd(const NavGraph& nav, const std::vector<s32>& path, std::size_t count)
 {
-    if (nav.Input().mIsAe || count == 0 || path.empty())
+    if (count == 0 || path.empty())
     {
         return false;
     }
@@ -1287,10 +1287,6 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     // column"); the way on to the portal under it stayed in its line.
     const auto upOff = [&](const std::vector<BeatTrack>& tr, bool dash, s32 lead)
     {
-        if (bot.IsAe())
-        {
-            return false;
-        }
         const std::set<s32> wayCells = [&]()
         {
             std::set<s32> on;
@@ -1349,7 +1345,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
         return found;
     }
     // (AO: one that opens unseen a little later, stood here unseen till then: before a dash, whose Slig speaks)
-    for (s32 lead = 4; !bot.IsAe() && !rest(cur) && lead <= 40; lead += 4)
+    for (s32 lead = 4; !rest(cur) && lead <= 40; lead += 4)
     {
         if (upOff(blind, false, lead))
         {
@@ -1360,9 +1356,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     // dash, which lets the Sligs that see him wait and watch, now if it is open now, else when it opens before T. The Stock Yards' path 1, hung at
     // 4536 and up: no unseen stretch to the far rim opened, standing was clear for 390 frames, and the Slig that came back along its beat shot him
     // there, with the dash open all that time. Forced at the start, he got to the rim unshot.)
-    if (!bot.IsAe())
-    {
-        s32 exposed = -1;
+    s32 exposed = -1;
         for (s32 n = 4; n <= kHorizon - kSlack - 1 && exposed < 0; n += 4)
         {
             poses.clear();
@@ -1395,7 +1389,6 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
                 return found;
             }
         }
-    }
     // (no way on over a whole cycle of their beats, as they are now: none to come. 600 frames at least (the Zulag 4 hub waits a few hundred), and
     // 1200 at most: it was 6000 waits of 2, and he stood 12000 frames at 1614,315 on the Rupture Farms return's path 18.)
     const s32 waitFor = std::min(1200, std::max(600, cycle + 60));
@@ -1422,7 +1415,7 @@ TaskStep BeatWayTask::Next(Bot& bot, const std::string& lastFailed)
     // Or (AO) over a gap at hand by a hop that catches its far ledge, hung there out of the Sligs' line (hung, he is not on their
     // level) until the Slig of that screen is gone (GoToTask::HangsForLedgeSlig), if the hop itself is unseen: HangOffEdge
     {
-        const s32 off = bot.IsAe() ? -1 : HangOffAt(nav, tracks, cur, mGoal, abe.mFacingLeft, bot.EdgeCostFn());
+        const s32 off = HangOffAt(nav, tracks, cur, mGoal, abe.mFacingLeft, bot.EdgeCostFn());
         if (off >= 0)
         {
             path = {off};

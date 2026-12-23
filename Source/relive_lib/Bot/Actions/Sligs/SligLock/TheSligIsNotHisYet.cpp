@@ -213,7 +213,6 @@ std::optional<TaskStep> SligLockTask::FindIfASligIsOnHisScreen(Going& going)
     const NavGraph& nav = bot.Nav();
     const Entity*& lock = going.mLock;
     const Entity*& slig = going.mSlig;
-    const Entity*& lever = going.mLever;
 
     // (the chant takes one on his screen)
     // (AE, saving them, one a lever calls for a Slig lock: not one that has no way on foot to the lock, walled in where
@@ -222,8 +221,7 @@ std::optional<TaskStep> SligLockTask::FindIfASligIsOnHisScreen(Going& going)
     // own screen and walked two screens to its lock, is one with a way. The Barracks' only: a lock is answered from
     // another floor too, out of SligWay's reach. Zulag 4's path 19: Slig#2008 on the floor of 720 answers SligLock#1003
     // from 637,719; taken for walled in, it was never chanted for, "the Slig wouldn't be taken over", STUCK, nec/smg28.)
-    const bool lockReach = lever && lock && lock->mKind == EntityKind::eSligLock && bot.IsAe() && bot.SavesMudokons() && world.mBarracks;
-    going.mAbout = false;
+        going.mAbout = false;
     bool& about = going.mAbout;
     for (const SligAt& s : world.mSligs)
     {
@@ -231,7 +229,7 @@ std::optional<TaskStep> SligLockTask::FindIfASligIsOnHisScreen(Going& going)
         {
             continue;
         }
-        const s32 at = lockReach ? nav.NodeAt(s.mX, s.mY, s.mHalf, 20) : -1;
+        const s32 at = -1;
         const bool walledIn = at >= 0 && Domain::SligWay(nav, at, [&nav, lock](s32 n)
                                                          { return Domain::AtSligLock(nav, *lock, n); }, nullptr, &world)
                                              .empty();

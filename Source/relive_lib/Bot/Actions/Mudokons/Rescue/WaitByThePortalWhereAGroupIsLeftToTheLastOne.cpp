@@ -34,7 +34,7 @@ std::optional<TaskStep> RescueTask::WaitByThePortalWhereAGroupIsLeftToTheLastOne
     {
         // (AO, saving them, a Shrykull portal's group (Domain's ShrykullGroups): one led to the portal's floor only is told to
         // wait there, not chanted for: the chant for the last one takes it in too (Mudokon::FindBirdPortal))
-        if (mDownOnly && !mud->mBlind && !bot.IsAe())
+        if (mDownOnly && !mud->mBlind)
         {
             if (mWaitSaid > 0 && ++mWaitSince < 30)
             {
@@ -74,33 +74,7 @@ std::optional<TaskStep> RescueTask::WaitByThePortalWhereAGroupIsLeftToTheLastOne
         {
             dovesThere = dovesThere || (std::abs(doves.mX - portal->CentreX()) <= 40 && std::abs(doves.mY - portal->mY2) <= 30);
         }
-        if (bot.IsAe() && bot.SavesMudokons() && !mShutTried && dovesThere)
-        {
-            mShutTried = true;
-            const NavGraph& g = bot.Nav();
-            const s32 cam = g.CameraOf(portal->CentreX(), portal->mY2 - 5);
-            for (const NavFeature& f : g.Input().mFeatures)
-            {
-                const bool open = f.mStartClosed ? world.Switch(f.mSwitch) != 0 : world.Switch(f.mSwitch) == 0;
-                if (f.mKind != FeatureKind::eTrapDoor || f.mSwitch <= 1 || !open || f.mHalf != portal->mHalf || std::abs(f.mY1 - portal->mY2) > 10 || f.mX2 < portal->mX1 - 50 || f.mX1 > portal->mX2 + 50 ||
-                    Domain::ZoneCycled(g, f.mSwitch, (f.mX1 + f.mX2) / 2, f.mY1))
-                {
-                    continue;
-                }
-                for (const Entity& lever : world.mEntities)
-                {
-                    if (lever.mKind == EntityKind::eLever && lever.mSwitch == f.mSwitch && g.CameraOf(lever.CentreX(), lever.mY2 - 5) == cam && !mShut)
-                    {
-                        bot.Log("the trap door of " + std::to_string(f.mX1) + ".." + std::to_string(f.mX2) + " by the portal is open: shut with Lever#" + std::to_string(lever.mId) + " before the chant");
-                        mShut = std::make_unique<UseTask>(lever.mId, f.mStartClosed ? 0 : 1);
-                    }
-                }
-            }
-            if (mShut)
-            {
-                return Next(bot, "");
-            }
-        }
+        
     }
     return std::nullopt;
 }

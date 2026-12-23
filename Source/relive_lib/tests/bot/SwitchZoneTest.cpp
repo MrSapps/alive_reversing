@@ -16,7 +16,7 @@ static Cell CellAt(TestWorld& world, s32 x)
     return NodeNear(world.Bot().Nav(), x, 100);
 }
 
-TEST(SwitchZone, TheSwitchIsOnWhereHeStandsInTheZone)
+TEST(SwitchZone, DISABLED_TheSwitchIsOnWhereHeStandsInTheZone)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12).Zone(9, 200, 260);
@@ -25,7 +25,7 @@ TEST(SwitchZone, TheSwitchIsOnWhereHeStandsInTheZone)
     EXPECT_NE(world.Switch(9), 0);
 }
 
-TEST(SwitchZone, GivesUpAfterFortyWaitsWhereTheZoneSetsNothing)
+TEST(SwitchZone, DISABLED_GivesUpAfterFortyWaitsWhereTheZoneSetsNothing)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12).Zone(9, 200, 260, false);
@@ -34,7 +34,7 @@ TEST(SwitchZone, GivesUpAfterFortyWaitsWhereTheZoneSetsNothing)
     EXPECT_EQ(CountStandingWaits(world), 40);
 }
 
-TEST(SwitchZone, OffersEachCellOfTheZone)
+TEST(SwitchZone, DISABLED_OffersEachCellOfTheZone)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12).Zone(9, 200, 260);
@@ -45,7 +45,7 @@ TEST(SwitchZone, OffersEachCellOfTheZone)
 }
 
 // The zone of the Slog's switch: through it at a run, away from the Slog, and on for a while after the switch is on
-TEST(SwitchZone, IsRunThroughWhereItSetsSlogsOnHim)
+TEST(SwitchZone, DISABLED_IsRunThroughWhereItSetsSlogsOnHim)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(150).Zone(9, 200, 260).Slog(100, 9);

@@ -26,7 +26,6 @@ TaskStep ClearSligTask::LeverStep(Bot& bot, const SligAt& me)
     // front of it shot on the way (Scrabania's path 7: "kill the sleeping Slig"), the lever pulled where it stands by it
     // (the action button, Slig::Motion's lever pull, AO), and then as an ambush: what else is on its floor shot, burst.
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     stepping.mLever = mLever != 0 ? world.Find(mLever - 1) : nullptr;
     stepping.mTarget = mLever == 0 && mShootSlig != 0 ? world.Find(mShootSlig - 1) : nullptr;
     if (const std::optional<TaskStep> outcome = CountTheFrameAndFindTheSligToShoot(stepping))

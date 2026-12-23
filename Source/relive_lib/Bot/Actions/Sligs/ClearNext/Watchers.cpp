@@ -70,15 +70,7 @@ std::optional<TaskStep> ClearSligTask::CountOnTheSligNotSeeingHimWhenItsBackIsTu
         // (and out of its sight again after, where there is somewhere near to be: at a run, and 40 for the climb
         // or the jump up. The Barracks' path 9: its three locks one after the other left him at the last of
         // them as the Slig came back.)
-        if (bot.IsAe() && !mBehind)
-        {
-            const s32 use = Domain::UseNode(nav, *entity, nullptr);
-            const s32 haven = use >= 0 ? Haven(nav, bot.EdgeCostFn(false, false, true), use) : -1;
-            if (haven >= 0)
-            {
-                need += std::abs(nav.Nodes()[haven].mX - x) * 10 / (entity->mHalf ? 30 : 60) + 40;
-            }
-        }
+        
         if (std::abs(abe.mY - y) <= 45 && abe.mHalfScale == entity->mHalf && left >= need)
         {
             if (!mBehind)

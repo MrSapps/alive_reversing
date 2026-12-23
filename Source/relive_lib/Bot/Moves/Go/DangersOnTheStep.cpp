@@ -93,7 +93,7 @@ static bool AoSwingHold(Bot& bot, const NavGraph& nav, const NavEdge& first, s32
     // pulled up onto the ledge of 2613,1178 with the bats of camera 2 at 2509..2587 behind him: "jumping to the ledge and
     // exiting the screen before those bats cause a problem". Not with one ahead: paramonia_temple path 3, held at 1289,777
     // before the walk to 1314 with the bats of 1407 and 1486.)
-    bool allBehind = balls.empty() && first.mKind == EdgeKind::eWalk && !nav.Input().mIsAe;
+    bool allBehind = balls.empty() && first.mKind == EdgeKind::eWalk;
     for (std::size_t i : bats)
     {
         const s32 dir = first.mLeft ? -1 : 1;
@@ -418,16 +418,6 @@ std::optional<TaskStep> GoToTask::KeepAWiredFollowerAwayFromASleepingSlig(Going&
     const s32& cur = going.mCur;
     std::vector<s32>& path = going.mPath;
     const NavEdge& first = *going.mFirst;
-
-    // (AE, saving them: nor with a wired follower onto the screen of a sleeping Slig: wired it runs, and a run makes a noise that wakes it within
-    // 6 cells. The Mines' path 1, the Slig of 4312, #21004 still wired at 4462. Failed here, before the edge of the screen: not found out by dying.)
-    if (bot.IsAe() && WiredFollowerPastASleeper(bot.GetWorld(), bot.SavesMudokons(), nav.CameraOf(nav.Nodes()[cur].mX, nav.Nodes()[cur].mY - 5),
-                                                nav.CameraOf(nav.Nodes()[first.mTo].mX, nav.Nodes()[first.mTo].mY - 5), nav))
-    {
-        return TaskStep::Failed("a wired Mudokon follows him onto the screen of a sleeping Slig");
-    }
-    // (AO: not onto the screen of Slig spawners while the alarm of a claw that lets them out is on: they are made as he comes,
-    // after him at once. Held on the cell before that screen till it has ended, the walk there at a sneak. Domain::AlarmLetsOut)
     {
         TaskStep held;
         if (AlarmHold(bot, nav, cur, path, held))
@@ -511,7 +501,7 @@ std::optional<TaskStep> GoToTask::StopPastTheFootSwitchWhoseRockFalls(Going& goi
             mPlateStopX = 0;
         }
     }
-    if (!bot.IsAe() && abe.mOnGround && abe.Settled())
+    if (abe.mOnGround && abe.Settled())
     {
         const s32 dir = first.mLeft ? -1 : 1;
         const s32 cell = NavGraph::GridStep(abe.mHalfScale);
@@ -560,7 +550,7 @@ std::optional<TaskStep> GoToTask::WaitForSwingingBallsAndBats(Going& going)
 
     // AO: swinging balls and bats about the next step: held back, crouched if need be, until it is clear (AoSwingHold).
     // paramonia_temple paths 3 and 7.
-    if (!bot.IsAe() && mSwingWaits < 3000)
+    if (mSwingWaits < 3000)
     {
         std::string why;
         bool clearUp = false;
@@ -591,7 +581,7 @@ std::optional<TaskStep> GoToTask::DoNotRollTowardsABackgroundSligThatFacesHim(Go
 
     // (AO: he doesn't roll out towards a Slig in the background that faces him or is turning, or to nearer than a
     // cell and a half behind one: see the walk below)
-    if (first.mKind == EdgeKind::eRoll && !bot.IsAe())
+    if (first.mKind == EdgeKind::eRoll)
     {
         const NavNode& here = nav.Nodes()[cur];
         const s32 way = first.mLeft ? -1 : 1;
@@ -621,46 +611,6 @@ std::optional<TaskStep> GoToTask::WalkInTheOpenOnlyToTheNextShadow(Going& going)
     const s32& cur = going.mCur;
     std::vector<s32>& path = going.mPath;
     const NavEdge& first = *going.mFirst;
-
-    // Out of a shadow on a floor Sligs walk under a security orb to a hoist beside it and up: only while every Slig of
-    // that floor on the screen walks away from him, the nearest forty off or more. (FeeCo's Executive Offices, the
-    // screen of the gate: from the shadow of 1853..1963 to the hoist at 1962 and up onto the small platform. Gone
-    // up as they stood at 1912, 75 off, he was shot off the hoist.)
-    // Along such a floor from out in the open: to the next shadow on the way and no further, to be timed out of
-    // it again as above. (Zulag 9's sixth level: drunk at the Brew machine at 687, then on left past the shadow at
-    // 662 into the Slig's sight.)
-    if (nav.Input().mIsAe && !bot.GetWorld().mInvisible && !nav.Nodes()[cur].mHidden && !nav.Nodes()[cur].mHiddenStill && first.mKind == EdgeKind::eWalk && mShadowWaits < 2000)
-    {
-        const NavNode& here = nav.Nodes()[cur];
-        const s32 cam = nav.CameraOf(here.mX, here.mY - 5);
-        bool orb = false;
-        orb = orb || bot.GetWorld().OrbOnScreen(nav, cam);
-        bool slig = false;
-        for (const SligAt& s : bot.GetWorld().mSligs)
-        {
-            slig = slig || (!s.mAsleep && !s.mPossessed && s.mHalf == here.mHalf && std::abs(s.mY - here.mY) <= 10 && nav.CameraOf(s.mX, s.mY - 5) == cam);
-        }
-        // (AE, saving Mudokons: under no orb as well, the Sligs shoot all the same. FeeCo's path 1, Secret 18: the
-        // shadows of 2587..2637 and 2737 are on the screen with no orb.)
-        orb = orb || bot.SavesMudokons();
-        // (AE, saving them, the Brewery's path 15, Secret 27: to the first cell of the shadow where all of him is in it, where
-        // he is timed out of it again (FloorLegSeen): stopped at its last, at 887 and 1262, its edge, he was shot at 1262, s27/r4)
-        const bool secret27 = bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 15;
-        for (std::size_t k = 0; orb && slig && k + 1 < path.size(); k++)
-        {
-            const NavEdge& in = nav.Edges()[path[k]];
-            const NavNode& stop = nav.Nodes()[in.mTo];
-            const NavNode& after = nav.Nodes()[nav.Edges()[path[k + 1]].mTo];
-            if (in.mKind != EdgeKind::eWalk || stop.mLine != here.mLine)
-            {
-                break;
-            }
-            if (secret27 ? stop.mHidden : (stop.mHidden || stop.mHiddenStill) && !after.mHidden && !after.mHiddenStill)
-            {
-                return TaskStep::Do(Prim::MoveTo(stop.mX, Gait::eSneak));
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -673,29 +623,6 @@ std::optional<TaskStep> GoToTask::LeaveTheFloorWhenTheTimerSligsLookAway(Going& 
     const s32& cur = going.mCur;
     std::vector<s32>& path = going.mPath;
     const NavEdge& first = *going.mFirst;
-
-    // (AE, saving them all: off a floor by a hop or a fall onto one with Sligs about that turn where they stand by their
-    // timers: only when each of them has its back to him for the frames it would see him on the way to the next shadow or
-    // well, by TimedSligsClear. Stood below to wait. Not up a hoist: that is waited for hung from its ledge, where the window
-    // is shorter than from the floor. Zulag 4's hop from 2102,309 and the fall to 2141,380 under the Sligs of 2206.)
-    // (and when that never comes, in 4000 frames: the step fails, and is tried again from further back, not gone blind)
-    if (bot.IsAe() && bot.SavesMudokons() && (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eFall) && !mHurry && abe.Settled() && abe.mOnGround)
-    {
-        std::string why;
-        if (!TimedSligsClear(bot.GetWorld(), nav, cur, path, why))
-        {
-            if (mTimedWaits >= 4000)
-            {
-                return TaskStep::Failed("the Sligs' backs never came together (" + why + ")");
-            }
-            if (mTimedWaits++ == 0)
-            {
-                bot.Log("at " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + ": on when the Sligs that turn where they stand have their backs turned long enough (" + why + ")");
-            }
-            mSteps--;
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
     return std::nullopt;
 }
 

@@ -61,13 +61,12 @@ void Domain::Builder::add(std::string name, std::vector<Goap::Fact> pre, std::ve
                 // World::mGatesGone: the trigger follows the switch, not the gate. The Mudanchee hub's slam door #9017
                 // and Lever#9005: pulled, its sw144 counted on still, so pulling it again looked to stop the drills
                 // of 151..171 it had stopped, and the plan in hand kept it, done at once six times.)
-                const bool goneGate = mSaves && mNav.Input().mIsAe && world.mGatesGone.count(f.first) != 0;
-                const s32 inNow = world.Switch(f.first, goneGate) != 0 ? 1 : 0;
+                const s32 inNow = world.Switch(f.first, false) != 0 ? 1 : 0;
                 // (AE, saving them: the output as the action finds it, stateOf: Bonewerkz' first annex, the rescue of #5000
                 // wants the walls of 107 on, so the levers' 105 and 106 are on then and its switch turns them off, and the
                 // walls with them. Taken as they are now (off), the rescue left the walls on for good across the floor of
                 // the lever of 128, the way out needed #5000 as it was, and the plan went for Secret 23 past the Sligs.)
-                const s32 outNow = (mSaves && mNav.Input().mIsAe ? stateOf(f.second) : world.Switch(f.second)) != 0 ? 1 : 0;
+                const s32 outNow = (world.Switch(f.second)) != 0 ? 1 : 0;
                 const s32 inAfter = effects[i].mValue != 0 ? 1 : 0;
                 const Goap::Fact with{Key::Switch(f.second), inAfter != inNow ? 1 - outNow : outNow};
                 bool have = false;
@@ -107,21 +106,6 @@ void Domain::Builder::add(std::string name, std::vector<Goap::Fact> pre, std::ve
             if (all && inputs >= 2 && !have)
             {
                 effects.push_back({Key::Switch(logic.mSwitch), 0});
-            }
-        }
-        // (AE, saving them: a gate taken away for good once it opened (World::mGatesGone) is open whatever its switch
-        // does after, as World counts it: what sets that switch otherwise leaves it as it is. The Mudanchee hub's
-        // slam door #9017 (sw144): Lever#9005 sets 144 off to stop the drills that Lever#9018 started with it, and
-        // the rescue it is pulled for walks through where the door was.)
-        if (mSaves && mNav.Input().mIsAe && !world.mGatesGone.empty())
-        {
-            for (std::size_t i = effects.size(); i-- > 0;)
-            {
-                const bool isSwitch = effects[i].mKey >= Key::Switch(0) && effects[i].mKey < Key::Switch(256);
-                if (isSwitch && world.mGatesGone.count(static_cast<s32>(effects[i].mKey - Key::Switch(0))) != 0)
-                {
-                    effects.erase(effects.begin() + static_cast<std::ptrdiff_t>(i));
-                }
             }
         }
         Goap::Action a;
@@ -318,29 +302,6 @@ Domain Domain::Builder::Run()
     FollowersBelow();
     LiftCalls();
     ShrykullZaps();
-    // (AE, saving them, the Brewery: with the Shrykull's power and a zap planned, no chant for a rescue first: a chant turns
-    // him into it (Abe::Motion_0_Idle_44EEB0), and the zap is gone. Zulag 7: the power from the three blind ones is for
-    // the Slogs of 1760, then the five past them are chanted for.)
-    if (mNav.Input().mIsAe && mNav.Input().mSaves && mWorld.mShrykull)
-    {
-        bool zap = false;
-        for (const Goap::Action& a : mD.mActions)
-        {
-            zap = zap || (a.mTag >= 0 && a.mTag < static_cast<s32>(mD.mSteps.size()) && mD.mSteps[a.mTag].mKind == StepKind::eShrykull);
-        }
-        for (Goap::Action& a : mD.mActions)
-        {
-            if (!zap)
-            {
-                break;
-            }
-            const StepKind kind = a.mTag >= 0 && a.mTag < static_cast<s32>(mD.mSteps.size()) ? mD.mSteps[a.mTag].mKind : StepKind::eCross;
-            if (kind == StepKind::eRescue || kind == StepKind::eBlindEscort || a.mName.rfind("Rescue ", 0) == 0)
-            {
-                a.mPre.push_back({Key::kShrykull, 0});
-            }
-        }
-    }
     SligsDeadBeforeRescues();
     ShrykullGroups();
     FartsFirstToHand();
@@ -422,9 +383,7 @@ Domain Domain::Builder::Run()
     }
     // (AO: a Slig taken over and walked over a kennel's invisible switch shoots the Slogs it lets out (ClearSligTask holds
     // facing it): the kennel's floor is open after, GameView's MarkAoKennels. The Rupture Farms return's path 18.)
-    if (!mNav.Input().mIsAe)
-    {
-        for (std::size_t ai = 0; ai < mD.mActions.size() && ai < mD.mSteps.size(); ai++)
+    for (std::size_t ai = 0; ai < mD.mActions.size() && ai < mD.mSteps.size(); ai++)
         {
             Goap::Action& a = mD.mActions[ai];
             const DomainStep& st = mD.mSteps[a.mTag];
@@ -460,12 +419,9 @@ Domain Domain::Builder::Run()
                 }
             }
         }
-    }
     // (AO: what kills a Slig sets its hazard switch too, which stands for it dead on the way out of a tunnel into its beat,
     // GameView's MarkAoTunnelSligs)
-    if (!mNav.Input().mIsAe)
-    {
-        for (Goap::Action& a : mD.mActions)
+    for (Goap::Action& a : mD.mActions)
         {
             std::vector<Goap::Fact> more;
             for (const Goap::Fact& f : a.mEffects)
@@ -479,13 +435,10 @@ Domain Domain::Builder::Run()
             }
             a.mEffects.insert(a.mEffects.end(), more.begin(), more.end());
         }
-    }
     // AO: what sets switch 70 ends the game. GameEnderController (made by the first Slig that comes in paused, as the
     // ones of the lever's spawners do) waits for it, then plays the ending's movie. The Boardroom's last screen: "pull
     // the lever to add a few more Sligs to the party". The path has no way out but back, so the goal is this.
-    if (!mNav.Input().mIsAe)
-    {
-        static const s32 kAoEndingSwitch = 70;
+    static const s32 kAoEndingSwitch = 70;
         for (Goap::Action& a : mD.mActions)
         {
             if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(kAoEndingSwitch), 1}) != a.mEffects.end())
@@ -497,7 +450,6 @@ Domain Domain::Builder::Run()
                 Goap::AddOnce(a.mEffects, {Key::kExited, 1});
             }
         }
-    }
     BlindSlogEscorts();
     BreweryHealRings();
     SickGathers();
@@ -505,10 +457,7 @@ Domain Domain::Builder::Run()
     PenDrops();
     FeecoBlindLedge();
     GasHazards();
-    if (!mNav.Input().mIsAe)
-    {
-        ChantsSpendRing(mD);
-    }
+    ChantsSpendRing(mD);
     return mD;
 }
 
@@ -657,10 +606,10 @@ void Domain::Builder::Start()
     // one down in front of a Slig that faces it, LandsBySlig, which GoToTask keeps off)
     // (and getting on the beast he rides is a way of its own, there only where it is: MountFrom)
     mZSights = ZSights(nav, world);
-    mShutZones = mSaves && !nav.Input().mIsAe ? ShuttingZones(nav, world) : std::vector<s32>{};
+    mShutZones = mSaves ? ShuttingZones(nav, world) : std::vector<s32>{};
     const std::vector<s32>& shutZones = mShutZones;
     const std::vector<AoScrabLift> scrabLifts = AoScrabLifts(nav, world);
-    mDoorDraws = nav.Input().mIsAe && mSaves ? FindDoorDraws(nav, world) : std::vector<DoorDraw>{};
+    mDoorDraws = std::vector<DoorDraw>{};
     const std::vector<DoorDraw>& doorDraws = mDoorDraws;
     d.mRegions = nav.Regions(&regionCount, [&](s32 edge)
                              { return OntoDoorDrawFloor(nav, doorDraws, nav.Edges()[edge]) || NarrowBeatLanding(nav, world, nav.Edges()[edge]) != 0 || LandsBySlig(nav, world, nav.Edges()[edge], nullptr, true) || nav.Edges()[edge].mKind == EdgeKind::eMount ||
@@ -673,8 +622,6 @@ void Domain::Builder::Start()
                                       OntoIdleAoSlogFloor(nav, world, nav.Edges()[edge]) || (mSaves && OntoChasingAoSlogFloor(nav, world, nav.Edges()[edge])) || OntoAoScrabFloor(nav, world, nav.Edges()[edge], scrabLifts) ||
                                       Domain::ParamiteWebHoist(nav, world, nav.Edges()[edge]) || OntoCorneredParamite(nav, world, nav.Edges()[edge]) ||
                                       world.mMineBlocked.count(edge) != 0 ||
-                                      // (AE, saving them: a hop over a scrap of floor, a way only once its landing's Mudokons are saved)
-                                      (nav.Input().mIsAe && mSaves && nav.Edges()[edge].mOverScrap) ||
                                       // (AO: and a hoist up where bats fly, dear, so that the plan weighs it against another way
                                       // (NavGraph::BatHung): taken as part of a walk about a region, it was never weighed. The
                                       // Stock Yards' way back, path 3: up past the bats to 3687,216 before the portal past the mines.)
@@ -706,7 +653,7 @@ void Domain::Builder::Start()
         }
     }
     // (AO: a Slog kennel's floor open, GameView's MarkAoKennels)
-    for (std::size_t i = 0; !nav.Input().mIsAe && i < world.mSlogSpawners.size(); i++)
+    for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
     {
         if (world.Switch(World::KennelSwitch(i)) != 0)
         {
@@ -715,7 +662,7 @@ void Domain::Builder::Start()
     }
     // (AO: a Slig spawner that starts out after him, its Slig dead or its switch off: the way onto its floor of its screen from
     // another, GameView::MarkChaseSpawnEntries)
-    for (const Entity& e : !nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& e : world.mEntities)
     {
         if (e.mKind == EntityKind::eSlig && e.mSwitch > 1 && e.mInputs[0] == 1 && world.Switch(World::ChaseSpawnSwitch(e.mId)) != 0)
         {
@@ -729,7 +676,7 @@ void Domain::Builder::Start()
     // (AO: a Slog the map has asleep, dead: its hazard switch, which the zone that wakes it (GameView's MarkZoneSlogs) and the
     // take-overs on its screen wait on. Without it the Rupture Farms return's path 8 kept the zone by the door of 390 shut after
     // the Slog of 291 was dead, and there was no way back out.)
-    for (std::size_t i = 0; !nav.Input().mIsAe && i < world.mAoSlogsAsleep.size(); i++)
+    for (std::size_t i = 0; i < world.mAoSlogsAsleep.size(); i++)
     {
         if (world.mAoSlogsAsleep[i].mGone)
         {
@@ -743,13 +690,6 @@ void Domain::Builder::Start()
     d.mStart.Set(world.ThrowablesAreMeat() ? Key::kMeat : Key::kRocks, world.mRocks);
     d.mStart.Set(Key::kInvis, world.mInvisEver ? 1 : 0);
     d.mStart.Set(Key::kInvisNow, world.mInvisCharge || world.mInvisible || world.mInvisComing ? 1 : 0);
-    // (AE, saving them all: on, and nearly run out, with none held: as good as none for what is planned now. The Mudomo
-    // vault's path 12: the power of the lock of 1380, used on the Fleeches of 1500, ran out on the way up to the Paramites
-    // it was planned for; the lock of 612,1160 on the way gives it again)
-    if (mSaves && nav.Input().mIsAe && world.mInvisible && !world.mInvisCharge && !world.mInvisComing && world.mInvisLeft < 150)
-    {
-        d.mStart.Set(Key::kInvisNow, 0);
-    }
     d.mStart.Set(Key::kShrykull, world.mShrykull ? 1 : 0);
     if (world.mRing)
     {
@@ -775,13 +715,6 @@ void Domain::Builder::Start()
 // that side can get at.)
 s32 Domain::Builder::CheapestApart(const NavEdge& e, bool barrier) const
 {
-    if (barrier && e.mFeature < 0 && mSaves && mNav.Input().mIsAe && mWorld.mBrewery && mNav.Input().mZulag2)
-    {
-        s32 sw = 0;
-        s32 value = 0;
-        mNav.Condition(e, &sw, &value);
-        return -100000 - sw * 2 - value;
-    }
     return barrier ? e.mFeature : (OntoLiftAway(mNav, mWorld, e) ? -2 - mNav.Nodes()[e.mTo].mLiftStop : -1);
 }
 
@@ -919,50 +852,6 @@ void Domain::Builder::Exits()
                 pre.push_back({Key::Switch(drill.mSwitch), drill.mInputs[1] ? 1 : 0});
             }
         }
-        // AE, saving them all: a way out on the floor of a Paramite on its own, with too little of that floor behind it
-        // for it to back off from him (ParamiteCornered, from where it is or where the map puts it while it is not
-        // about yet): only unseen. The Mudomo vault's path 12, door #8007 to the secret of path 15 at 787,1120, up the
-        // hoist at 912 by the Paramite of 887 with the floor ending at 750: he died there over 400 times. The
-        // walkthrough parks it first; the lock of 612,1160 makes him invisible, and that does as well.
-        if (mSaves && nav.Input().mIsAe && x.mNode >= 0 && nav.Nodes()[x.mNode].mLine >= 0)
-        {
-            const NavNode& at = nav.Nodes()[x.mNode];
-            const NavLine& line = nav.Input().mLines[at.mLine];
-            const s32 lo = std::min(line.mX1, line.mX2);
-            const s32 hi = std::max(line.mX1, line.mX2);
-            bool cornered = false;
-            for (const Entity& para : world.mEntities)
-            {
-                if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf)
-                {
-                    continue;
-                }
-                s32 px = para.CentreX();
-                s32 py = para.mY2;
-                bool taken = false;
-                for (const ParamiteAt& p : world.mParamites)
-                {
-                    if (p.mId == para.mId)
-                    {
-                        px = p.mX;
-                        py = p.mY;
-                        taken = p.mPossessed || p.Hidden();
-                    }
-                }
-                const s32 on = nav.NodeAt(px, py, at.mHalf, 30);
-                if (taken || on < 0 || nav.Nodes()[on].mLine != at.mLine || WallBetween(nav, px, at.mX, at.mY, at.mHalf) || GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
-                {
-                    continue;
-                }
-                const s32 room = px >= at.mX ? hi - at.mX : at.mX - lo;
-                cornered = cornered || room < 8 * NavGraph::GridStep(at.mHalf);
-            }
-            if (cornered)
-            {
-                Goap::AddOnce(pre, {Key::kInvisNow, 1});
-            }
-        }
-        // Fleeches asleep by the way out that a Scrab can be had to kill: dead first (they wake as he comes up)
         for (const Entity& fl : world.mEntities)
         {
             const NavNode& at = nav.Nodes()[x.mNode];
@@ -976,7 +865,7 @@ void Domain::Builder::Exits()
         for (const Entity& guard : world.mEntities)
         {
             const NavNode& at = nav.Nodes()[x.mNode];
-            if (!nav.Input().mIsAe && f.mKind == FeatureKind::eDoor && guard.mKind == EntityKind::eSlig && !guard.mGone && guard.mState != 1 && guard.mSwitch <= 1 && guard.mHalf == at.mHalf &&
+            if (f.mKind == FeatureKind::eDoor && guard.mKind == EntityKind::eSlig && !guard.mGone && guard.mState != 1 && guard.mSwitch <= 1 && guard.mHalf == at.mHalf &&
                 std::abs(guard.CentreX() - at.mX) <= NavGraph::GridStep(at.mHalf) && std::abs(guard.mY2 - at.mY) <= 20 && !d.mStart.Has({Key::Mud(guard.mId), 2}))
             {
                 pre.push_back({Key::Mud(guard.mId), 2});
@@ -984,7 +873,7 @@ void Domain::Builder::Exits()
         }
         // AO: a bird portal on a floor a Slig is awake on, on its screen: dead first. It is chanted open, and he stands there
         // the while. Paramonia's path 9, the portal of 1482 to the temple with the Slig of 1425: shot as he chanted.
-        if (!nav.Input().mIsAe && f.mKind == FeatureKind::ePortal && x.mNode >= 0)
+        if (f.mKind == FeatureKind::ePortal && x.mNode >= 0)
         {
             const NavNode& at = nav.Nodes()[x.mNode];
             // (from the map's Sligs too, as LiftPastSligs: one on a screen not loaded yet is there all the same)

@@ -41,9 +41,8 @@ bool Bot::HandForExit(const Domain& domain, const Goap::Fact& goal)
 // ("the drill leaves no time to get through"). #16003 and #16004 were saved first, the wheels could no longer be
 // worked, STUCK at 512,880, nec/smg33. The walkthrough: "take them right to the wheels first and Work them all at
 // once, then bring them back down the lift and right to the bird portal".)
-    const bool brewHands = mIsAe && SavesMudokons() && mWorld.mBrewery;
     const Goap::Fact asItIs{goal.mKey, 0};
-    for (const Goap::Action& a : brewHands ? domain.mActions : NoneOf<Goap::Action>())
+    for (const Goap::Action& a : NoneOf<Goap::Action>())
     {
         // (not its own rescue, which may set a switch too)
         bool hand = std::find(a.mPre.begin(), a.mPre.end(), asItIs) != a.mPre.end();

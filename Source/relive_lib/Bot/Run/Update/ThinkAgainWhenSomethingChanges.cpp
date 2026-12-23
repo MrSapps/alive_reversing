@@ -53,16 +53,7 @@ void Bot::NoteWhichSligsAndSlogsAreAbout(UpdateNotes& notes)
 // AE: knocked down, or getting up from it: noted with the frame.
 void Bot::NoteBeingKnockedDown()
 {
-    // (not out of the run-up of a running jump: there he would run on off the end of the floor with no jump.
-    // The Barracks' path 5: the run on the ledge at 1987,1660 woke the Slig under it, and he went off the
-    // ledge's end onto the flying mine below.)
-    // (Abe's Motion_71_Knockback and Motion_72_KnockbackGetUp)
-    if (mIsAe && (mAbe.mMotion == 71 || mAbe.mMotion == 72))
-    {
-        mKnocked = true;
-        mKnockFrame = mAbe.mFrame;
     }
-}
 
 // A naked Slig on his floor that can get to a locker for its pants: he is in a hurry.
 void Bot::NoteThatACrawlingSligWithALockerToGetToIsAboutHurry()
@@ -217,7 +208,7 @@ void Bot::RunOverAScrabWithARunningJump()
     // off the screen (a running jump goes some 100; from 150 short he came down in front of it). It strikes from 38
     // off, and the run only takes the jump on its frames 0, 4, 8 and 12 (Abe::Motion_35_RunLoop), some 25 apart: the
     // hop is held for the one that comes 45 to 70 short of it.
-    if (!mIsAe && mAuto && mPilotActive && mPilotForTask && !mReflex && !mAbe.mTransition && mState == BotState::eRunning && mAbe.mOnGround && mAbe.mMove == Move::eRun && mKnow)
+    if (mAuto && mPilotActive && mPilotForTask && !mReflex && !mAbe.mTransition && mState == BotState::eRunning && mAbe.mOnGround && mAbe.mMove == Move::eRun && mKnow)
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 dir = mAbe.mFacingLeft ? -1 : 1;
@@ -244,39 +235,7 @@ void Bot::RunOverAScrabWithARunningJump()
 // AE, the Brewery: at a run along a floor at a Sloggie that runs at him, over it with a running jump.
 void Bot::RunOverASloggieWithARunningJump()
 {
-    // AE, saving them, in the Brewery: at a run along a floor at a Sloggie that runs at him, over it with a running
-    // jump. Zulag 8's third lever (#6001): the Sloggie it lets out at 2525 comes along the floor at him, and the run
-    // to the running jump up onto the ledge over where it came out met it at 2424, bitten in 6 tries of 7. It leaps
-    // at him from 3 grid off when facing him and level with him, on its run's frames 4 and 7 (Slog.cpp), and level
-    // with it is up to the jump's 4th frame and from its 13th (his middle against its middle). Over it from 56 short
-    // as the jump began, he came down at 2486 with it turning behind him and was up the hoist of 2537 before it was
-    // back (s22/brew/zjd). Some 9.4 a frame closer on the ground and 12.5 in the air: taken from 70 to 140 short as
-    // the jump begins. The run takes the jump on its frames 0, 4, 8 and 12 only (Abe::Motion_33_RunLoop).
-    if (mIsAe && SavesMudokons() && mWorld.mBrewery && mAuto && mPilotActive && mPilotForTask && !mReflex && !mAbe.mTransition && mState == BotState::eRunning && mAbe.mOnGround && mAbe.mMotion == 33 &&
-        !mAbe.mHalfScale && mKnow)
-    {
-        const NavGraph& nav = mKnow->mNav;
-        const s32 dir = mAbe.mFacingLeft ? -1 : 1;
-        const s32 toCheck = (4 - mAbe.mAnimFrame % 4) % 4;
-        const s32 here = AbeNode();
-        // (where he comes down: some 100 on from where he leaves the floor, on the same floor)
-        const s32 land = nav.NodeAt(mAbe.mX + dir * ((toCheck + 1) * 624 / 100 + 100), mAbe.mY, false, 13);
-        for (const SlogAt& slog : mWorld.mSlogs)
-        {
-            // (how far off it is as the jump begins, the frame after the one it is taken on)
-            const s32 ahead = (slog.mX - mAbe.mX) * dir - (toCheck + 1) * 94 / 10;
-            if (!slog.mHalf || slog.mAsleep || !slog.mChasing || slog.mMotion != 2 || slog.mFacesLeft != (dir > 0) || std::abs(slog.mY - mAbe.mY) > 15 || ahead < 70 || ahead > 140 || land < 0 || here < 0 ||
-                nav.Nodes()[land].mLine != nav.Nodes()[here].mLine || nav.Nodes()[land].mHazard)
-            {
-                continue;
-            }
-            Log("at a run at the Sloggie at " + std::to_string(slog.mX) + "," + std::to_string(slog.mY) + ": over it with a running jump");
-            mPilot.Start(Prim::Wait(toCheck + 1, (dir < 0 ? Btn::eLeft : Btn::eRight) | Btn::eRun | Btn::eHop), mAbe);
-            mPilotForTask = true;
-            break;
-        }
     }
-}
 
 // The Sligs and Slogs about have changed: say where they are.
 void Bot::SayWhereTheSligsAndSlogsAre(UpdateNotes& notes)

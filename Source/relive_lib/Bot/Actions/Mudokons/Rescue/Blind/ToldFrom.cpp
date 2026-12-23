@@ -62,62 +62,13 @@ std::optional<bool> RescueTask::EndTheLiftBringingWhenItIsAtItsStop(LeadingBlind
 std::optional<bool> RescueTask::CheckThatItHearsTheHelloFromThere(LeadingBlind& leadingBlind)
 {
     Bot& bot = leadingBlind.mBot;
-    const Entity& mud = leadingBlind.mMud;
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const s32& mudX = leadingBlind.mMudX;
 
     // (AE, saving them: where another Mudokon of its screen would answer a hello said from here, the nearest he faces
     // that isn't listening to him yet (Domain::HelloReaches), the hello is said from a cell where it answers, and the
     // follow me from here after it: every one that listens follows. Seen once he is here, its screen loaded. The
     // Mines' path 4, the three blind ones of the ledge of 3412..3462,580: told from 3512,720, #17003 of 3437 and the
     // one beside it at 3462 both followed, and that one walked on into the gap at 3487 and the drill under it.)
-    if (bot.IsAe() && bot.SavesMudokons() && !mBlindHelloChecked && mBlindHello < 0 && mBlindTalk >= 0 && !mBlindTalkAll && mud.mLive && !mud.mFollowing && mud.mState / 100 != 4)
-    {
-        const Domain::Hearer me{mud.mLiveX, mud.mLiveY, mud.mLiveFacingLeft};
-        const s32 mudCam = nav.CameraOf(mudX, mud.mLiveY - 5);
-        const auto heard = [&nav, &world, &mud, &me](s32 n)
-        {
-            const NavNode& node = nav.Nodes()[n];
-            const s32 cam = nav.CameraOf(node.mX, node.mY - 5);
-            std::vector<Domain::Hearer> others;
-            for (const Entity& e : world.mEntities)
-            {
-                if (e.mKind == EntityKind::eMudokon && e.mId != mud.mId && e.mLive && !e.mGone && e.mHalf == mud.mHalf && e.mState / 100 != 4 && nav.CameraOf(e.mLiveX, e.mLiveY - 5) == cam)
-                {
-                    others.push_back(Domain::Hearer{e.mLiveX, e.mLiveY, e.mLiveFacingLeft});
-                }
-            }
-            return Domain::HelloReaches(node.mX, node.mY, Domain::FaceForHello(node.mX, me), me, others);
-        };
-        if (!heard(mBlindTalk))
-        {
-            std::vector<char> got(nav.Nodes().size(), 0);
-            std::vector<s32> path;
-            nav.FindPath(bot.AbeNode(), [&got](s32 n)
-                         {
-                             got[n] = 1;
-                             return false;
-                         }, bot.EdgeCostFn(), path);
-            const NavNode& talk = nav.Nodes()[mBlindTalk];
-            s32 best = 0;
-            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-            {
-                const NavNode& node = nav.Nodes()[n];
-                const s32 miss = std::abs(node.mX - talk.mX) + std::abs(node.mY - talk.mY);
-                if (got[n] && !node.mHazard && !node.mLow && node.mHalf == mud.mHalf && nav.CameraOf(node.mX, node.mY - 5) == mudCam && (mBlindHello < 0 || miss < best) && heard(static_cast<s32>(n)))
-                {
-                    mBlindHello = static_cast<s32>(n);
-                    best = miss;
-                }
-            }
-            if (mBlindHello >= 0)
-            {
-                mGo = GoToNode(mBlindHello);
-                bot.Log("another Mudokon would answer a hello from " + std::to_string(talk.mX) + "," + std::to_string(talk.mY) + ": said from " + std::to_string(nav.Nodes()[mBlindHello].mX) + "," + std::to_string(nav.Nodes()[mBlindHello].mY));
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 

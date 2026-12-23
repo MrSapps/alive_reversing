@@ -112,7 +112,7 @@ std::string Expect::Text() const
 
 static const u32 kSpeakKeys = Btn::eSpeak1 | Btn::eSpeak2 | Btn::eSpeak3 | Btn::eSpeak4 | Btn::eSpeak5 | Btn::eSpeak6 | Btn::eSpeak7 | Btn::eSpeak8;
 
-bool EffectCheck::KeyWord(bool isAe, Speaker who, u32 bits, Word& word)
+bool EffectCheck::KeyWord(Speaker who, u32 bits, Word& word)
 {
     bits &= kSpeakKeys;
     if (bits == 0 || who == Speaker::eNone)
@@ -135,7 +135,7 @@ bool EffectCheck::KeyWord(bool isAe, Speaker who, u32 bits, Word& word)
     static const Word kAeAbe[8] = {Word::eHello, Word::eFollowMe, Word::eWait, Word::eWork, Word::eNone, Word::eAllYa, Word::eSorry, Word::eStopIt};
     static const Word kSlig[8] = {Word::eSligHi, Word::eSligHereBoy, Word::eSligFreeze, Word::eSligGetEm, Word::eSligBS2, Word::eSligBS, Word::eSligLookOut, Word::eSligLaugh};
     static const Word kGlukkon[8] = {Word::eGlukkonHey, Word::eGlukkonCommere, Word::eGlukkonStayHere, Word::eGlukkonDoIt, Word::eGlukkonKillEm, Word::eGlukkonAllOYa, Word::eGlukkonHelp, Word::eGlukkonLaugh};
-    const Word* table = who == Speaker::eAbe ? (isAe ? kAeAbe : kAoAbe) : who == Speaker::eSlig ? (isAe ? kSlig : kAoSlig) : who == Speaker::eGlukkon && isAe ? kGlukkon : nullptr;
+    const Word* table = who == Speaker::eAbe ? (kAoAbe) : who == Speaker::eSlig ? (kAoSlig) : nullptr;
     if (key < 0)
     {
         // (keys together: whichever the game takes first, a word of theirs)
@@ -369,7 +369,7 @@ void EffectCheck::Frame(bool isAe, const AbeState& abe, const World& world, u32 
         }
     };
     Word word = Word::eNone;
-    if ((bits & kSpeakKeys) != 0 && KeyWord(isAe, world.mControlled, bits, word))
+    if ((bits & kSpeakKeys) != 0 && KeyWord(world.mControlled, bits, word))
     {
         Expect e;
         e.mKind = EffectKind::eSay;
@@ -429,19 +429,6 @@ void EffectCheck::Frame(bool isAe, const AbeState& abe, const World& world, u32 
             e.mKind = ThrowableAtFeet(world, abe.mX, abe.mY, abe.mHalfScale) ? EffectKind::ePickUp : EffectKind::eUse;
         }
         press(e, true);
-    }
-    // (AE's slap key, at a slap lock that is whole in front of him)
-    if (isAe && (down & Btn::eSpeak5) != 0 && abeDriven && abe.mMove == Move::eIdle)
-    {
-        const Entity* lock = LeverAt(world, abe.mX, abe.mY, abe.mFacingLeft, abe.mHalfScale, EntityKind::eSlapLock);
-        if (lock && world.mLocksIntact.count(lock->mId) != 0)
-        {
-            Expect e;
-            e.mKind = EffectKind::eSlapLock;
-            e.mSpeaker = Speaker::eAbe;
-            e.mEntity = lock->mId;
-            press(e, true);
-        }
     }
     if ((bits & Btn::eThrow) != 0 && abeDriven && world.mRocks > 0 && ((down & Btn::eThrow) != 0 ? abe.Settled() : true))
     {

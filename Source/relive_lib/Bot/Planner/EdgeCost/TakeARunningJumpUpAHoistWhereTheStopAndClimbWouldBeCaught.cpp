@@ -36,7 +36,7 @@ std::optional<s32> EdgeRules::TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldB
         // stop and the climb are twice the jump. The Scrabanian Temple's path 5, the hoist at 2613.)
         // (from its own run-up, not from far back along the floor: from the first cell of a screen he can't be
         // stood to set off, Scrabania's temple path 5 at 2313)
-        if (!know->mNav.Input().mIsAe && know->mNav.InBats(to.mX, to.mY) && e.mCost <= 402)
+        if (know->mNav.InBats(to.mX, to.mY) && e.mCost <= 402)
         {
             return 20;
         }
@@ -69,11 +69,11 @@ std::optional<s32> EdgeRules::TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldB
         {
             // (AO: or on a ledge over it, which it comes down off after him: the Scrabanian Temple's door 8, up to the
             // lever of 6002 by the hoist at 6509, caught as he climbed by the one that had jumped down behind him)
-            const bool overHead = !know->mNav.Input().mIsAe && scrab.mY < from.mY - 30 && from.mY - scrab.mY <= 150;
+            const bool overHead = scrab.mY < from.mY - 30 && from.mY - scrab.mY <= 150;
             // (AO: not a run-up that starts back at or past the Scrab, from where he is: that runs him into it. The
             // Scrabanian Temple's path 5, the Scrabs lured down off the ledge at 4586,1181: from under its hoist he ran back
             // to the jump from 4511 as one came down there, where the hoist was the way up, six times.)
-            const bool atScrab = !know->mNav.Input().mIsAe && from.mX != abeX && scrab.mY - from.mY <= 30 && from.mY - scrab.mY <= 150 && (scrab.mX - abeX) * (scrab.mX - from.mX) <= 0;
+            const bool atScrab = from.mX != abeX && scrab.mY - from.mY <= 30 && from.mY - scrab.mY <= 150 && (scrab.mX - abeX) * (scrab.mX - from.mX) <= 0;
             // (that one follows him along its ledge from far off: it was 2000 off as the way was worked out)
             if (!atScrab && !scrab.mPossessed && scrab.mHalf == from.mHalf && (std::abs(scrab.mY - from.mY) <= 30 || overHead) && std::abs(scrab.mX - from.mX) < (overHead ? 2500 : 700))
             {
@@ -112,7 +112,7 @@ std::optional<s32> EdgeRules::TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldB
             // climb: with that rule the Paramonian Temple's path 4 went to and fro under the hoist of 2438,1760 for the
             // run-up to a jump, the one Paramite of that floor eating at 2263.)
             if (!para.mPossessed && !para.Hidden() && para.mHalf == from.mHalf && std::abs(para.mY - from.mY) <= 40 && std::abs(para.mX - from.mX) < 700 &&
-                (know->mNav.Input().mIsAe || Domain::ParamitePack(know->mNav, *world, from.mX, from.mY, from.mHalf)))
+                (Domain::ParamitePack(know->mNav, *world, from.mX, from.mY, from.mHalf)))
             {
                 return 20;
             }

@@ -194,7 +194,6 @@ void Domain::Builder::GoUnseenWhereASligWatchesUnderAnOrb(Offering& offering)
     // Ghost Locks")
     if (node >= 0 && std::find(pre.begin(), pre.end(), Goap::Fact{Key::kInvisNow, 1}) == pre.end() && !(entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0))
     {
-        const NavNode& at = nav.Nodes()[node];
         offering.mWatched = false;
         offering.mOrbs = {};
         offering.mWatchers = {};

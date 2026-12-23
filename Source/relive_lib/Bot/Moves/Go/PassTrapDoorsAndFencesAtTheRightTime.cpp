@@ -393,13 +393,6 @@ std::optional<TaskStep> GoToTask::PassTrapDoorsAndFencesAtTheRightTime(Going& go
                     turns = turns || (Domain::AngryWorker(mud) && std::abs((mud.mLive ? mud.mLiveX : mud.CentreX()) - lever.CentreX()) < 60 && std::abs((mud.mLive ? mud.mLiveY : mud.mY2) - lever.mY2) < 40);
                 }
             }
-            // (AE, saving them, Zulag 2: and one a zone turns on and off while he is in it, switch 8's of 1700,1140. Walked
-            // into from 1737 to 1712 as it came on, he was got there twice in r18/r19)
-            if (!turns && bot.IsAe() && bot.SavesMudokons() && nav.Input().mZulag2)
-            {
-                const NavFeature& f = nav.Input().mFeatures[wall];
-                turns = Domain::ZoneCycled(nav, sw, (f.mX1 + f.mX2) / 2, f.mY1);
-            }
             if (!turns)
             {
                 continue;

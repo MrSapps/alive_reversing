@@ -102,7 +102,7 @@ std::optional<TaskStep> ScrabWaryTask::KeepWalkingTheWayAlreadyBegun(Waiting& wa
     {
         TaskStep step;
         const bool going = mGo != nullptr;
-        if (HurryOnTheFloor(bot.IsAe(), going, mWentAt))
+        if (HurryOnTheFloor(false, going, mWentAt))
         {
             mGo->SetHurry(true);
         }
@@ -303,7 +303,7 @@ TaskStep ScrabWaryTask::SetOffAlongTheWay(Waiting& waiting)
         mGo = GoToNode(target);
         // (AO: over a Scrab's floor with it after him: at a run, the jumps one after the other with no stop between, as ChainJumps does in a
         // hurry. A stop at a landing put the next jump's take-off a cell and a half on, into his own open portal.)
-        mGo->SetHurry(!bot.IsAe() && mWentAt != 0);
+        mGo->SetHurry(mWentAt != 0);
     }
     return StartWhatComesNextInTheSameFrame(waiting);
 }

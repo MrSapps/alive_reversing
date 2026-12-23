@@ -135,7 +135,6 @@ void Domain::Builder::OfferToGetInvisibilityAgainFromALockAlreadySlapped(Offerin
 {
     const std::string& name = offering.mName;
     const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
     const World& world = mWorld;
     const s32& node = offering.mNode;
     std::vector<Goap::Fact>& guards = offering.mGuards;
@@ -147,7 +146,7 @@ void Domain::Builder::OfferToGetInvisibilityAgainFromALockAlreadySlapped(Offerin
     // its screen comes back. The Mudomo vault's path 12 on the way back from path 11: the lock of 612,1160, slapped on the
     // way to path 15, on the way up to the Paramite of the ledge of 612,940; the guide's "slap the Ghost Lock to get the
     // invisibility ring. Chant, then climb past the Paramite")
-    if (entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0 && node >= 0 && world.mInvisEver && (entity.mSwitch <= 1 || (mSaves && nav.Input().mIsAe && world.Switch(entity.mSwitch) == 1)))
+    if (entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0 && node >= 0 && world.mInvisEver && (entity.mSwitch <= 1))
     {
         DomainStep again;
         again.mKind = StepKind::eInvisAgain;

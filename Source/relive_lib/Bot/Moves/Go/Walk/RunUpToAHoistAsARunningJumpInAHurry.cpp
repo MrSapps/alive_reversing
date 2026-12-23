@@ -31,7 +31,7 @@ std::optional<TaskStep> GoToTask::RunUpToAHoistAsARunningJumpInAHurry(Walking& w
     // catches it instead, with no stop under it. The Scrabs' nest, with the Scrab that jumps each gap after him: "jump to
     // the ledge on the right and climb up", down at 2513 off the gap and up at 2588. (Measured in the Barracks' war room:
     // from a stand, in the air two cells on, hung from the hoist's ledge a cell after.)
-    if (mHurry && !bot.IsAe() && abe.mOnGround)
+    if (mHurry && abe.mOnGround)
     {
         std::size_t k = 0;
         while (k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == first.mLeft)
@@ -78,7 +78,7 @@ std::optional<TaskStep> GoToTask::RunUpToAHoistAsARunningJumpInAHurry(Walking& w
                 jumpCatches = jumpCatches || (e.mKind == EdgeKind::eRunJump && e.mTo == nav.Edges()[path[k]].mTo);
             }
         }
-        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp && faces && (jumpCatches || bot.IsAe()))
+        if (k > 0 && k < path.size() && nav.Edges()[path[k]].mKind == EdgeKind::eHoistUp && faces && (jumpCatches))
         {
             const s32 dir = first.mLeft ? -1 : 1;
             const s32 cell = NavGraph::GridStep(abe.mHalfScale);

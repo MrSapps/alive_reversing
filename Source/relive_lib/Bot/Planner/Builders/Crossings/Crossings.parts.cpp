@@ -66,7 +66,7 @@ void Domain::Builder::NoteTheFloorsASlogThatIsAfterHimIsLooseOn(Ways& ways)
         // it is (AO Slog::Brain_1_Idle). Not on a floor with a way out between it and where he comes onto it, which he
         // takes before he is by it: Scrabania's path 9, the bird portal at 4561 with the Slog at 4650. On the floor of
         // the two at 2438 and 2544 there is none: "head right and jump in the well before the Slogs can react".)
-        const bool idleAo = !nav.Input().mIsAe && !slog.mChasing && !slog.mAsleep;
+        const bool idleAo = !slog.mChasing && !slog.mAsleep;
         const s32 at = (slog.mChasing || idleAo) && !slog.mAsleep && !world.SlogFed(slog) ? nav.NodeAt(slog.mX, slog.mY, false, 30) : -1;
         // (not on a floor with a stretch of Slogs' own: that is shut and opened by its bones. FeeCo's path 9, where
         // the last bone is thrown down and run from.)
@@ -89,7 +89,7 @@ void Domain::Builder::NoteTheFloorsASlogThatIsAfterHimIsLooseOn(Ways& ways)
     // by then. Scrabania's path 9: the two at 2438 and 2544, seen only as he came onto their screen at 2313.)
     for (const Entity& en : world.mEntities)
     {
-        if (nav.Input().mIsAe || en.mKind != EntityKind::eSlog || en.mGone || en.mLive)
+        if (en.mKind != EntityKind::eSlog || en.mGone || en.mLive)
         {
             continue;
         }
@@ -116,7 +116,7 @@ void Domain::Builder::PriceTheCrossingsThatLandByTheDovesOfABirdPortalInAo(Ways&
 
     // (AO, saving them: a crossing that lands him by the doves of a Mudokons' bird portal from out of their reach, dear:
     // LandsByDoves)
-    for (std::size_t k = crossFrom; mSaves && !nav.Input().mIsAe && k < d.mActions.size(); k++)
+    for (std::size_t k = crossFrom; mSaves && k < d.mActions.size(); k++)
     {
         const s32 tag = d.mActions[k].mTag;
         if (tag >= 0 && tag < static_cast<s32>(d.mSteps.size()) && d.mSteps[static_cast<std::size_t>(tag)].mKind == StepKind::eCross)

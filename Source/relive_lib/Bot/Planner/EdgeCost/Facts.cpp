@@ -45,10 +45,6 @@ void Bot::FindTheSwitchesThatKeepTurningOver(EdgeSituation& situation) const
     std::set<s32> cycling;
     // (a switch with no flips seen cycles only through a zone he is in)
     std::array<bool, 256> zoneHere{};
-    if (SavesMudokons() && mKnow && IsAe())
-    {
-        zoneHere = ZonesOver(mKnow->mNav.Input(), mAbe.mX, mAbe.mY);
-    }
     for (s32 i = 2; i < 256; i++)
     {
         if (mSwitchFlips[i].empty() && !zoneHere[static_cast<std::size_t>(i)])
@@ -234,7 +230,7 @@ void Bot::FindTheLiftsThePlanNeeds(EdgeSituation& situation) const
 
     // (and the lifts at a stop the plan needs them at: mPlanLiftStops, AO only)
     std::vector<s32> keepShafts;
-    for (const s32 stop : mIsAe || !know ? std::vector<s32>{} : mPlanLiftStops)
+    for (const s32 stop : !know ? std::vector<s32>{} : mPlanLiftStops)
     {
         if (stop < 0 || stop >= static_cast<s32>(know->mNav.Input().mFeatures.size()))
         {
@@ -305,7 +301,7 @@ void Bot::FindTheSligsThatWalkInPairs(EdgeSituation& situation) const
     // 1289..1639,796 on the only way to the exit: planned through, the way there was refused, "no route", and he stood on
     // the floor of the woken Slig at 4586,218 until it came back and shot him.)
     std::set<s32> sligPairs;
-    for (const Entity& slig : !mIsAe && mKnow ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& slig : mKnow ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (slig.mKind != EntityKind::eSlig || slig.mGone)
         {
@@ -337,7 +333,7 @@ void Bot::FindTheScrabsThatWereStopped(EdgeSituation& situation) const
     // up and run to the right jumping and grabbing the ledge". (Not by where he is: worked out from him, the cells
     // were left out near it and not far off, and he went to and fro between the two ways for good.)
     std::vector<std::array<s32, 3>> guards;
-    for (const ScrabAt& scrab : mIsAe || !mKnow ? NoneOf<ScrabAt>() : mWorld.mScrabs)
+    for (const ScrabAt& scrab : !mKnow ? NoneOf<ScrabAt>() : mWorld.mScrabs)
     {
         const Entity* en = scrab.mId != 0 ? mWorld.Find(scrab.mId) : nullptr;
         const bool stood = scrab.mMotion == 0 || scrab.mMotion == 26 || scrab.mMotion == 122;
@@ -370,11 +366,9 @@ void Bot::FindWhetherLiftsAreCalledBack(EdgeSituation& situation) const
 
     // (AE, with lifts called back with their levers here, World::mCallLifts: onto a stop of a lift's mover with the lift there is
     // open whichever way the mover's switch is, as Domain has it)
-    const bool callLifts = mIsAe && know && know->mCallLifts;
-    const bool savesAe = mIsAe && SavesMudokons();
 
-    situation.mCallLifts = callLifts;
-    situation.mSavesAe = savesAe;
+    situation.mCallLifts = false;
+    situation.mSavesAe = false;
 }
 
 // Whether any Slig shoots from the background.

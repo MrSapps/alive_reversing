@@ -32,7 +32,7 @@ std::unique_ptr<Task> Bot::PullALeverOrReadAStone(const Goap::Action& action, co
         Log(note + (wary ? "" : ": not enough, so by the old way"));
     }
     // (AO: more than one Scrab on the floor the way to it leads over: ScrabFightTask, as for a crossing)
-    if (!mIsAe && mKnow)
+    if (mKnow)
     {
         const Entity* thing = mWorld.Find(entity);
         const s32 at = thing ? Domain::UseNode(mKnow->mNav, *thing, nullptr) : -1;
@@ -52,7 +52,7 @@ std::unique_ptr<Task> Bot::PullALeverOrReadAStone(const Goap::Action& action, co
         ScrabWellLureTask::Lure lure;
         // (only from one that jumps gaps after him or strikes at once: one that waits is timed or lured off its
         // ledge, the Scrabanian Temple's path 7)
-        if (!mIsAe && at >= 0 && ScrabWellLureTask::FindDash(*this, at, lure) && (lure.mJumper || (lure.mFast && !wary)))
+        if (at >= 0 && ScrabWellLureTask::FindDash(*this, at, lure) && (lure.mJumper || (lure.mFast && !wary)))
         {
             return std::make_unique<ScrabWellLureTask>(lure);
         }
@@ -89,7 +89,7 @@ std::unique_ptr<Task> Bot::UseALeverThatMakesASlig(const Goap::Action& action, c
     // comes. Zulag 3's path 7, the lever of 74 and the Slig the lift brings down to it: "OOPS! A Slig is on that
     // elevator! ... chant and possess the Slig". Left to come, it shot him by the lever.)
     const Entity* thing = mWorld.Find(entity);
-    for (const Entity& spawner : !mIsAe && mKnow && thing && thing->mKind == EntityKind::eLever && value == 1 && thing->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& spawner : mKnow && thing && thing->mKind == EntityKind::eLever && value == 1 && thing->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == thing->mSwitch && !spawner.mLive && !spawner.mGone && spawner.mHalf == thing->mHalf &&
             mKnow->mNav.CameraOf(spawner.CentreX(), spawner.mY2 - 5) == mKnow->mNav.CameraOf(thing->CentreX(), thing->mY2 - 5))

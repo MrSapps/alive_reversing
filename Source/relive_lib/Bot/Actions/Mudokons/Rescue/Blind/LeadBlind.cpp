@@ -23,7 +23,6 @@ bool RescueTask::LeadBlind(Bot& bot, const Entity& mud, const Entity& portal, co
 {
     LeadingBlind leadingBlind{bot, mud, portal, lastFailed, step};
     const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
     leadingBlind.mCell = NavGraph::GridStep(mud.mHalf);
     if (const std::optional<bool> outcome = FinishOpeningTheTrapDoorUnderIt(leadingBlind))
     {

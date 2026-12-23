@@ -53,7 +53,6 @@ std::optional<bool> RescueTask::SayFollowMeAsTheDrillRises(LeadingBlind& leading
     TaskStep& step = leadingBlind.mStep;
     const Entity& mud = leadingBlind.mMud;
     const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
     const s32& mudX = leadingBlind.mMudX;
     const SweepAt*& sweep = leadingBlind.mSweep;
     const bool& listening = leadingBlind.mListening;
@@ -75,12 +74,8 @@ std::optional<bool> RescueTask::SayFollowMeAsTheDrillRises(LeadingBlind& leading
         // (AE, saving them, the Brewery's Zulag 7, along a floor: timed as it walks, BlindWalkClearOfSweep. #11000
         // from 887,720 under Drill#11003 to the lift's stop of 962: the drill clear of its head for some 46 frames
         // a stroke, the whole stretch with 14 to spare from 8 to 54 frames on wanted 47: "no time found", p6/r10.)
-        const bool walked = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && nav.Input().mPath == 6 && listening && std::abs(lowY - mudY) <= 5;
-        if (walked)
-        {
-            safe = BlindWalkClearOfSweep(*sweep, mudX, mudY, stopX);
-        }
-        for (s32 t = first; t <= last && safe && !walked; t++)
+                
+        for (s32 t = first; t <= last && safe; t++)
         {
             s32 lo = std::min(mudX, stopX) - 14;
             s32 hi = std::max(mudX, stopX) + 14;

@@ -518,32 +518,6 @@ SideTrip Domain::WeighSideTrip(const NavGraph& nav, const World& world, s32 entr
             trip.mMudokons++;
             trip.mRescuable += portal[e.mHalf ? 1 : 0] ? 1 : 0;
         }
-        else if (nav.Input().mIsAe && node >= 0)
-        {
-            // AE: one on a floor he can't get to, that walks (or drops) to a portal, with a cell he can get to on its
-            // screen and on the portal's: talked to and chanted for from there (Domain::PlanFromBelow, the chant in
-            // MudokonThing). The Mines' path 7, all twelve of them.
-            const auto seen = [&](s32 x, s32 y)
-            {
-                for (std::size_t i = 0; i < nav.Nodes().size(); i++)
-                {
-                    if (inReach(static_cast<s32>(i)) && nav.CameraOf(nav.Nodes()[i].mX, nav.Nodes()[i].mY - 5) == nav.CameraOf(x, y - 5))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            };
-            bool saved = false;
-            for (const Entity& p : seen(e.CentreX(), e.mY2) ? world.mEntities : NoneOf<Entity>())
-            {
-                std::vector<s32> way;
-                const s32 pnode = p.mKind == EntityKind::eBirdPortal && p.mRescuePortal && p.mHalf == e.mHalf && !saved ? UseNode(nav, p, nullptr) : -1;
-                saved = saved || (pnode >= 0 && seen(p.CentreX(), p.mY2) && nav.FindPath(node, pnode, [](const NavEdge& edge)
-                                                                              { return edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eFall ? edge.mCost : -1; }, way));
-            }
-            trip.mRescuable += saved ? 1 : 0;
-        }
     }
     for (const NavExit& x : nav.Exits())
     {

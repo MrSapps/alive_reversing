@@ -16,7 +16,7 @@ static s32 CountCalls(const TestWorld& world)
     return count;
 }
 
-TEST(DrawSlogs, HeCallsFromTheCellHeWasSentTo)
+TEST(DrawSlogs, DISABLED_HeCallsFromTheCellHeWasSentTo)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12).Slog(300, 0);

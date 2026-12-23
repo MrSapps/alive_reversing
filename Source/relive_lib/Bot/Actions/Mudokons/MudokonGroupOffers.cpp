@@ -54,36 +54,7 @@ void Domain::Builder::MudLevers()
             // 1549..1699,1400 that nothing gets him up onto, under the half-scale orb of 1735,1468, below)
             std::set<s32> cage;
             bool caged = false;
-            if (mSaves && nav.Input().mIsAe && world.mBrewery)
-            {
-                for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-                {
-                    const NavNode& node = nav.Nodes()[n];
-                    if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && std::abs(node.mX - mx) <= 2 * cell && std::abs(node.mY - mud.mY2) <= 70)
-                    {
-                        cage.insert(d.mRegions[n]);
-                    }
-                }
-                caged = !cage.empty();
-                for (const NavEdge& e : caged ? nav.Edges() : NoneOf<NavEdge>())
-                {
-                    caged = caged && !(cage.count(d.mRegions[e.mTo]) != 0 && cage.count(d.mRegions[e.mFrom]) == 0);
-                }
-                // (or on a floor with no way onto it, NoWayOnto: then all of that is its cage)
-                const s32 at = !caged ? UseNode(nav, mud, nullptr) : -1;
-                if (at >= 0 && NoWayOnto(nav, at))
-                {
-                    caged = true;
-                    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-                    {
-                        const NavNode& node = nav.Nodes()[n];
-                        if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && std::abs(node.mY - mud.mY2) <= 30)
-                        {
-                            cage.insert(d.mRegions[n]);
-                        }
-                    }
-                }
-            }
+            
             if (!orb && !caged)
             {
                 continue;
@@ -207,7 +178,7 @@ void Domain::Builder::LeadBees()
         // it from, worked out with ThrowArc; the sack's box is about it, over the top of its TLV. Paramonia's path 2,
         // measured: from the lift top at 1539,322 facing left, the lob (throw with right held) hit the sack of 1468,226 at
         // 1468,197 coming down, and it fell; thrown forward (passing 1468,245) or up (1488,232) it missed.
-        for (const Entity& sack : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+        for (const Entity& sack : world.mEntities)
         {
             if (sack.mKind != EntityKind::eHoneySack || sack.mGone || std::abs(sack.mX1 - honey.CentreX()) > 150 ||
                 nav.CameraOf(sack.mX1, sack.mY1) != nav.CameraOf(honey.CentreX(), honey.mY2 - 5))
@@ -382,7 +353,7 @@ void Domain::Builder::RingMuds()
     // (AO: and a ring fetched from the next path, by an exit into a path of the level with a giver, and back in the same way: the
     // Rupture Farms return's path 16, "Get some more Spirit Rings and return to clear that bomb out of the way", the giver of
     // path 18 by the way in. Dear: a path there and back.)
-    for (std::size_t x = 0; !nav.Input().mIsAe && !world.mRing && !byCamera.empty() && x < nav.Exits().size(); x++)
+    for (std::size_t x = 0; !world.mRing && !byCamera.empty() && x < nav.Exits().size(); x++)
     {
         const NavExit& exit = nav.Exits()[x];
         const NavFeature& f = nav.Input().mFeatures[exit.mFeature];
@@ -404,7 +375,7 @@ void Domain::Builder::RingMuds()
     // the same way, World::mGrenadePaths: a path that wants one and has none to be had for it. The Rupture Farms return's path 16,
     // "toss a grenade down" on Slig#9010 from the ledge of 695: the only boom machine of the path is below that ledge, and the
     // only way back up from it comes up in front of that Slig. The guide brings them from path 20's.)
-    for (std::size_t x = 0; !nav.Input().mIsAe && world.mRocks == 0 && !world.mRealRocks && !world.ThrowablesAreMeat() && x < nav.Exits().size(); x++)
+    for (std::size_t x = 0; world.mRocks == 0 && !world.mRealRocks && !world.ThrowablesAreMeat() && x < nav.Exits().size(); x++)
     {
         const NavExit& exit = nav.Exits()[x];
         const NavFeature& f = nav.Input().mFeatures[exit.mFeature];

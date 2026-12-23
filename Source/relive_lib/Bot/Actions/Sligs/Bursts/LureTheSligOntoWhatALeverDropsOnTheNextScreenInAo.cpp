@@ -36,7 +36,7 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOntoWhatALeverDropsOnT
     // 18: the Slig of 8582 by the portal of 8782, the barrel of 7731 and the lever of 7535 in the shadow of 7424..7546:
     // "you need to be running and stop just to the left of the lever and in the shadows ... he stops where a certain
     // barrel will land. Yank the lever". Without, six rescues: "a Slig that can't be taken over watches", a5.)
-    if (!nav.Input().mIsAe && mSaves && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0 && SligNode(nav, slig) >= 0)
+    if (mSaves && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0 && SligNode(nav, slig) >= 0)
     {
         for (const Entity& drop : world.mEntities)
         {

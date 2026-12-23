@@ -27,7 +27,6 @@ void Domain::Builder::BlindSlogEscorts()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery)
     {
         return;
     }
@@ -212,7 +211,6 @@ void Domain::Builder::SickGathers()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 9)
     {
         return;
     }
@@ -408,7 +406,6 @@ void Domain::Builder::FeecoBlindLedge()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe || !world.mFeeco || !nav.Input().mFeeco || nav.Input().mPath != 5)
     {
         return;
     }
@@ -485,8 +482,8 @@ void Domain::Builder::TrapGathers()
     // the shut door and told to wait, and the lever pulled under it. RuptureFarms' return path 12, #1003 of 555,215 past the
     // trap door of 123 at 1564,214, its ledge on to the portal of 2628 a crawl: "lead him to that same trap door. Tell him to
     // wait then go right and drop down and flip the lever to drop him down")
-    const bool ao = mSaves && !nav.Input().mIsAe;
-    if (!mSaves || (!ao && (!nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 5 || !world.mZapFailed.empty())))
+    const bool ao = mSaves;
+    if (!mSaves || (!ao))
     {
         return;
     }
@@ -657,7 +654,7 @@ void Domain::Builder::BreweryHealRings()
     // over the floor at 837,1500, "can't be had from here" all run. "Pull the lever ... Roll left off the edge and slap
     // some sense into the Mudokons.")
     // (and AO, for that rule too: one waiting on a self-closing trap door)
-    if (!mSaves || (nav.Input().mIsAe && !(world.mBrewery || world.mBarracks)))
+    if (!mSaves)
     {
         return;
     }
@@ -721,7 +718,7 @@ void Domain::Builder::BreweryHealRings()
             // (AO, saving them: and one left waiting on a self-closing trap door, led there to be dropped (TrapGathers): from
             // the door shut it is "can't be had from here", the door open only while it falls. The Rupture Farms return's
             // path 12, #1003 on the door of 123 at 1564,214)
-            bool gassed = world.mBrewery || (mSaves && !nav.Input().mIsAe && nav.Input().mFeatures[e.mFeature].mB > 0);
+            bool gassed = world.mBrewery || (mSaves && nav.Input().mFeatures[e.mFeature].mB > 0);
             for (const Entity& gas : world.mEntities)
             {
                 gassed = gassed || (gas.mKind == EntityKind::eLaughingGas && gas.mSwitch > 1 && mud->CentreX() >= gas.mX1 && mud->CentreX() <= gas.mX2 && mud->mY2 >= gas.mY1 && mud->mY2 <= gas.mY2 + 10 &&
@@ -902,15 +899,7 @@ void Domain::Builder::BreweryHealRings()
             // the sick ones. Gone for first, its cell at 1337,460 is in the open between the shadows, in the sight of the Sligs of
             // 1312..1412 and 1462..1770, and he was shot there; "Return to the tear extractor machine and talk to the Glukkon Voice
             // Lock ... Get Abe to run back to the Mudokons, picking up the yellow chant ring from the Mudokon in the background")
-            if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mPath == 15 && giver.mId == 3006)
-            {
-                pre.push_back({Key::Switch(113), 1});
-                // (and the Sligs of 460 shot, above)
-                if (secret27Slig != 0)
-                {
-                    pre.push_back({Key::Mud(secret27Slig), 2});
-                }
-            }
+            
             add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), pre, {{Key::kHealing, 1}}, 200, step);
         }
     }
@@ -921,7 +910,7 @@ void Domain::Builder::GreetOffs()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (nav.Input().mIsAe || !nav.Input().mSaves)
+    if (!nav.Input().mSaves)
     {
         return;
     }
@@ -1055,7 +1044,7 @@ void Domain::Builder::AloneChantsAfterLed()
 
 void Domain::Builder::SligsDeadBeforeRescues()
 {
-    if (!mSaves || mNav.Input().mIsAe)
+    if (!mSaves)
     {
         return;
     }
@@ -1132,8 +1121,8 @@ void Domain::Builder::ShrykullZaps(bool planned)
     // (AO, saving them: Slogs too, and a screen of Sligs alone is zapped as well (AO Shrykull::CanKill: Sligs, Slogs, mines,
     // UXBs, orbs in the camera). The Rupture Farms return's path 16: "three Sligs come running in from nowhere, so quickly
     // chant to kill them all".)
-    const bool aoSaves = !nav.Input().mIsAe && mSaves;
-    const bool slogs = (nav.Input().mIsAe && nav.Input().mSaves) || aoSaves;
+    const bool aoSaves = mSaves;
+    const bool slogs = aoSaves;
     const std::vector<std::pair<s32, std::vector<u32>>> onto = slogs && !aoSaves ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{};
     for (const Entity& e : world.mEntities)
     {
@@ -1241,7 +1230,7 @@ void Domain::Builder::ShrykullGroups()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || nav.Input().mIsAe)
+    if (!mSaves)
     {
         return;
     }
@@ -1429,7 +1418,6 @@ void Domain::Builder::BlindWheelCrews()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe)
     {
         return;
     }
@@ -1586,7 +1574,7 @@ void Domain::Builder::DrillsOverMudokons()
 // Mudokon 6 into a casualty rather than an escapee."
 void Domain::Builder::TrapDoorsUnderMudokons()
 {
-    if (!mSaves || mNav.Input().mIsAe)
+    if (!mSaves)
     {
         return;
     }

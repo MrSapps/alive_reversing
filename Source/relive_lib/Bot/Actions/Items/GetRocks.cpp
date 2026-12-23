@@ -18,7 +18,7 @@ namespace Bot {
 
 s32 GetRocksTask::PortalBeforeSack(const World& world, const NavGraph& nav, const AbeState& abe, bool portalLater, bool notOpen)
 {
-    if (nav.Input().mIsAe || !portalLater || world.mRocks > 0)
+    if (!portalLater || world.mRocks > 0)
     {
         return -1;
     }
@@ -58,7 +58,7 @@ s32 GetRocksTask::AoGuard(const Bot& bot, const Entity& sack, s32 under) const
 {
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
-    if (nav.Input().mIsAe || under < 0)
+    if (under < 0)
     {
         return -1;
     }
@@ -234,8 +234,7 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE, saving them, the Brewery: not one on a floor a Slog is awake on: the bone he threw it himself, which it eats.
         // Zulag 5: the bone thrown for the Slog lay at 788,460, in the pen; taken for what fell out of the sack, he went
         // down for it by the hop off 1037,360 and the Slog eating there had him, 80 times.)
-        const bool slogAt = bot.IsAe() && bot.SavesMudokons() && SlogBy(nav, world, r.mX, r.mY, r.mHalf);
-        if (!unpicked && !slogAt && r.mHalf == sack->mHalf && std::abs(r.mX - sack->CentreX()) < 500 && std::abs(r.mY - nav.Nodes()[cur].mY) < 200)
+                if (!unpicked && r.mHalf == sack->mHalf && std::abs(r.mX - sack->CentreX()) < 500 && std::abs(r.mY - nav.Nodes()[cur].mY) < 200)
         {
             rock = &r;
         }
@@ -502,12 +501,12 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // AO: a sack gives nothing while some of what it gave is out of his hands (MeatSack.cpp: the throwables' count):
     // meat thrown for a Paramite is gone once eaten, or after 600 frames lying (Meat.cpp). Waited out at the sack.
-    if (!bot.IsAe() && sack->mInputs[1] == 1 && world.mThrowablesOut > 0 && world.mRocks == 0 && mOutWaits < 700)
+    if (sack->mInputs[1] == 1 && world.mThrowablesOut > 0 && world.mRocks == 0 && mOutWaits < 700)
     {
         mOutWaits += 5;
         return TaskStep::Do(Prim::Wait(5));
     }
-    if (WaitsForWhatIsOut(bot.IsAe(), nav.Input().mSaves, world, *sack) && mOutWaits < 700)
+    if (WaitsForWhatIsOut(false, nav.Input().mSaves, world, *sack) && mOutWaits < 700)
     {
         if (mOutWaits == 0)
         {

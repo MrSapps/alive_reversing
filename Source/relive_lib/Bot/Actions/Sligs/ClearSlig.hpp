@@ -774,14 +774,6 @@ private:
     // AO: a Slog to set on a Slig behind a wall it cannot shoot through: "Here boy", along after it to the other's
     // screen, and "Get 'em" with the Slog facing it.
     std::optional<TaskStep> SetASlogOnTheOtherSlig(Stepping& stepping);
-    // Where the Slig in front is and the stretch of its beat seen so far: a cell either side at least.
-    std::optional<TaskStep> NoteTheBeatOfTheSligInFront(Stepping& stepping);
-    // The place over the other's beat furthest from the Mudokons on its floor, where the Slig stands and fires as it
-    // comes by.
-    std::optional<TaskStep> FindWhereToStandToShootFromBehind(Stepping& stepping);
-    // Walks to that place (a walking Slig stops a cell or so after the key is let go), then fires out of the screen
-    // once no Mudokon is as near.
-    std::optional<TaskStep> StandThereAndShootWhenTheShotIsClear(Stepping& stepping);
     // AE: a Slig in front at full size, from a half-scale floor: shot out of the screen (down and throw) once it is
     // the nearest thing and no Mudokon is as near; the Slig stands where the Mudokons are furthest.
     std::optional<TaskStep> ShootAFullSizeSligFromBehindFromAHalfScaleFloor(Stepping& stepping);

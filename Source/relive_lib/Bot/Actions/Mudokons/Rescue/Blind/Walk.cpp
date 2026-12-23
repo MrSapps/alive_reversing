@@ -83,12 +83,8 @@ std::optional<bool> RescueTask::GoOnWithTheWalkAheadOfIt(LeadingBlind& leadingBl
 // from here on.
 std::optional<bool> RescueTask::LeadTheOneInFrontOfItAtTheFeeCoDepot(LeadingBlind& leadingBlind)
 {
-    TaskStep& step = leadingBlind.mStep;
-    const Entity& mud = leadingBlind.mMud;
     Bot& bot = leadingBlind.mBot;
     const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const NavNode& stop = nav.Nodes()[mBlindStop];
 
     // (AE, saving them, FeeCo's path 5: one in front of it on the floor where it is to stop, the other of two that follow,
     // is the one led from here on. The ledge pair #2006 #2007, called down to 1912,720 and led on to the portal's floor
@@ -96,26 +92,7 @@ std::optional<bool> RescueTask::LeadTheOneInFrontOfItAtTheFeeCoDepot(LeadingBlin
     // pit to 980, the wait said by the other at 1950, too late; a Mudokon died and #2007 was given up (c48 from ender
     // 14, seed 2, fe/d5))
     // (3.11 left gated: ungated it swaps the led one in Zulag 7, where the blind ones keep within a cell or two of each other)
-    if (bot.IsAe() && bot.SavesMudokons() && world.mFeeco && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && bot.Abe().mPath == 5)
-    {
-        const Entity* front = BlindAheadOf(world, mud, stop.mY, mBlindDir);
-        // (and one ahead of it on its own floor, before that one is off it: from 2112,720 the wait isn't heard on the
-        // floor under him. Seed 5 from c58's ender 14 save: #2007 set off first from 1912,720 as #2006 was talked to,
-        // fell onto the portal's floor and walked on off it into the pit 12 frames on; the wait, said then, stopped
-        // #2006 on his floor, and a Mudokon died 31 times (fe3/d5).)
-        front = front ? front : BlindAheadOf(world, mud, mud.mLive ? mud.mLiveY : stop.mY, mBlindDir);
-        // (not again once the one behind has been gone back to: the lower pair, both at 1987,720 by the stop, were
-        // switched between back and forth)
-        if (front && !mBlindBackTo)
-        {
-            bot.Log("the blind Mudokon#" + std::to_string(front->mId) + " at " + std::to_string(front->mLiveX) + "," + std::to_string(front->mLiveY) + " is ahead of #" + std::to_string(mud.mId) +
-                    " on the floor it stops on: leading that one");
-            mBlindBehind = mud.mId;
-            mMud = front->mId;
-            step = TaskStep::Do(Prim::Wait(1));
-            return false;
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -134,7 +111,7 @@ std::optional<bool> RescueTask::KeepWalkingUntilItIsACellOrTwoFromTheStop(Leadin
     const s32 ahead = (stop.mX - mudX) * mBlindDir;
     // (AE, saving them: to stop on a trap door, wait is said half a cell short of its cell, not a cell and a half: it
     // takes about half a cell to stop, and the Mines' trap door of 3900..3951 was stopped short of)
-    const s32 sayAt = bot.IsAe() && bot.SavesMudokons() && mBlindTrap >= 0 ? cell / 2 : cell + cell / 2;
+    const s32 sayAt = cell + cell / 2;
     if (mud.mFollowing && ahead > sayAt && ++mBlindWaits < 900)
     {
         step = TaskStep::Do(Prim::Wait(1));

@@ -173,10 +173,8 @@ struct Domain::Builder final
     void DrillSlogs();
     void Orbs();
     void Fliers();
-    void SecretFlierPulls();
     // (AE, saving them, Zulag 2: the levers with no use of his own that a spawner's flying Slig pulls, Fliers)
     s32 CheapestApart(const NavEdge& e, bool barrier) const;
-    void BareLeverPulls(const Entity& spawner, s32 spot, s32 wayIn, bool wantsOn, s32 orbGone, const std::vector<Goap::Fact>& flierGone);
     void PenDrops();
     void SligLocks();
     void BrewMachines();
@@ -245,9 +243,8 @@ struct Domain::Builder final
         if (mAbeReach.empty() && mAbeNode >= 0)
         {
             // (AE, saving them: not by a hop over a scrap of floor onto Mudokons not saved, which are chanted for from above)
-            const bool scraps = mNav.Input().mIsAe && mSaves;
-            mAbeReach = mNav.CostsFrom(mAbeNode, [this, scraps](const NavEdge& e)
-                                       { return scraps && e.mOverScrap && !OverScrapMudokons(mNav, mWorld, e).empty() ? -1 : e.mCost; });
+            mAbeReach = mNav.CostsFrom(mAbeNode, [this](const NavEdge& e)
+            { return e.mCost; });
         }
         return node >= 0 && mAbeNode >= 0 && mAbeReach[node] >= 0;
     }
@@ -1019,9 +1016,6 @@ struct Domain::Builder final
     // AE, saving them, the Brewery: an electric wall on the way that another angry Mudokon's lever turns on: that one
     // saved first.
     void WantTheOtherAngryMudokonSavedFirst(Rescuing& rescuing);
-    // AE, saving them, the Brewery: a switch its way wants one way and then the other, with that lever on its way
-    // between them: the first is what the plan wants.
-    void FindWhetherTheLeverBetweenTheTwoWaysIsOnTheWay(Rescuing& rescuing, std::size_t at);
     // Each edge of the way across to the portal: the switches it wants, the lifts it is walked onto, the trap doors
     // that drop him, and what must not be turned on the way.
     void WantWhatEachWayAcrossNeeds(Rescuing& rescuing);

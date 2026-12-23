@@ -79,9 +79,9 @@ void Bot::RewindMiss(BaseMap& map)
     RewindTo(map, saved);
 }
 
-bool Bot::StrandTakeBack(bool isAe, bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries)
+bool Bot::StrandTakeBack(bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries)
 {
-    return !isAe && saves && optional && (failFlags & FailFlag::kNeverLeavesItsScreen) != 0 && screenNow != screenAtGoal && tries < 2;
+    return saves && optional && (failFlags & FailFlag::kNeverLeavesItsScreen) != 0 && screenNow != screenAtGoal && tries < 2;
 }
 
 void Bot::RewindStrand(BaseMap& map)
@@ -126,12 +126,9 @@ void Bot::RewindTo(BaseMap& map, Saved& saved)
     // (the counts of runs from what woke are of the stretch since the checkpoint, as they were when it was saved: a try from
     // it again has them all. Kept over the deaths, the eight runs from a Slig were used up in the first tries, and in the
     // rest he walked on into its sight. The Stock Yards' way back, path 3: the Slig across the gap from the ledge of 3587.)
-    if (!mIsAe)
-    {
-        mAmbushes = 0;
+    mAmbushes = 0;
         mSlogFlees = 0;
         mScrabFlees = 0;
-    }
 }
 
 // AE, save_all: the run through a door that shuts by itself is the TimedDoorTask's, and a rewind drops that task, its
@@ -145,21 +142,12 @@ void Bot::RewindTo(BaseMap& map, Saved& saved)
 // end of the floor at a run (a timed run)", and died there until STUCK at f=869,726, smg11.)
 void Bot::ForgetTimedRun(u32 toFrame)
 {
-    if (mIsAe && SavesMudokons())
-    {
-        mTimedRun = false;
-        if (mRunSetAt > static_cast<s32>(toFrame))
-        {
-            mRunUntil = 0;
-            mRunSetAt = 0;
-        }
     }
-}
 
 // (AE, saving them: the ways kept ruled out for good stay so when the others are let go)
 void Bot::KeepDeadly()
 {
-    if (!mIsAe && SavesMudokons() && mKnow)
+    if (SavesMudokons() && mKnow)
     {
         const auto pocket = mPocketBans.find({mAbe.mLevel, mAbe.mPath});
         if (pocket != mPocketBans.end())
@@ -167,10 +155,7 @@ void Bot::KeepDeadly()
             mKnow->mBannedEdges.insert(pocket->second.begin(), pocket->second.end());
         }
     }
-    if (!mIsAe || !SavesMudokons() || !mKnow)
-    {
-        return;
-    }
+    return;
     const auto deadly = mDeadlyEdges.find({mAbe.mLevel, mAbe.mPath});
     if (deadly != mDeadlyEdges.end())
     {
@@ -205,13 +190,13 @@ void Bot::PutMemoryBack(const Saved& saved)
             know.second.mBannedEdges.insert(deadly->second.begin(), deadly->second.end());
         }
         const auto pocket = mPocketBans.find(know.first);
-        if (!mIsAe && SavesMudokons() && pocket != mPocketBans.end())
+        if (SavesMudokons() && pocket != mPocketBans.end())
         {
             know.second.mBannedEdges.insert(pocket->second.begin(), pocket->second.end());
         }
     }
     // (AO, saving them: the Mudokons a stuck with no plan gave up on stay given up, whatever memory comes back: RewindStuck)
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         for (const auto& given : mStuckGoals)
         {
@@ -250,7 +235,7 @@ void Bot::RewindStuck(BaseMap& map)
         return;
     }
     // (AO, saving them: down through a timed trap door into where there is no plan: that door not again in this path)
-    if (TimedThroughDeadEnd(mIsAe, SavesMudokons(), key, mTimedThrough, mAbe.mY, whyKind, mTimedLeftAt, static_cast<s32>(mAbe.mFrame)))
+    if (TimedThroughDeadEnd(false, SavesMudokons(), key, mTimedThrough, mAbe.mY, whyKind, mTimedLeftAt, static_cast<s32>(mAbe.mFrame)))
     {
         const std::string thing = std::get<1>(mTimedThrough);
         mTimedDeadEnds.insert({key, thing});
@@ -262,30 +247,18 @@ void Bot::RewindStuck(BaseMap& map)
     // (AO, saving them: a run from a Slog to a ledge after which there was no plan: not again in this path. The Rupture Farms return's
     // path 15 with no grenade: its Slig taken over was spent with the Sligs of 5560 alive, and he was shut in west of them; the run
     // was taken again after each rewind, twelve times, and the run ended stuck.)
-    if (RunInDeadEnd(mIsAe, SavesMudokons(), key, mRunInTaken, whyKind))
+    if (RunInDeadEnd(false, SavesMudokons(), key, mRunInTaken, whyKind))
     {
         mRunInDeadEnds.insert(mRunInTaken);
         Log("after the run from the Slog there was no plan: not that run again in this path");
     }
     mRunInTaken = {-1, 0};
-    // AE, saving them all: stuck in a path gone into for its Mudokons only (a side trip), from the second time on: the
-    // trip is given up, and the run goes on from before he went in. The Mudomo vault's secret (path 15): its Fleeches
-    // got him wherever he was, and each way back led into them again.
-    if (mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(key) == 0 &&
-        (mStuckRewinds[key] >= 2 || mCheckpoints.size() < 2 || mCheckpoints[mCheckpoints.size() - 2].mPathKey != key) &&
-        GiveUpTrip(map, "stuck: " + why))
-    {
-        return;
-    }
-    // (AO, saving them: stuck in a pocket of a path just come into, DeadEndGoesBack: back to the last save before he came in, and
-    // that path not gone into from there again. Scrabania's path 8, out on foot by its left end into path 7's right end, which
-    // has no way on but the ride back: 6 of 348 cells, STUCK, aosa/by4 and br2.)
     std::vector<s32> saveKeys;
     for (const Saved& s : mCheckpoints)
     {
         saveKeys.push_back(s.mPathKey);
     }
-    const s32 pocketFrom = DeadEndGoesBack(mIsAe, SavesMudokons(), whyKind, mPocketKey == key, saveKeys, key);
+    const s32 pocketFrom = DeadEndGoesBack(false, SavesMudokons(), whyKind, mPocketKey == key, saveKeys, key);
     if (pocketFrom >= 0 && mPocketExits.insert({mAbe.mLevel, pocketFrom % 1000, mAbe.mPath}).second)
     {
         while (mCheckpoints.size() >= 2 && mCheckpoints.back().mPathKey == key)
@@ -311,7 +284,7 @@ void Bot::RewindStuck(BaseMap& map)
     }
     // (AO, saving them: the way out of the level shut on this visit, ShutGoesBack: back to the last save before he came in, and
     // into the path again from there)
-    if (!mIsAe && SavesMudokons() && whyKind == StuckWhy::eLevelShut)
+    if (SavesMudokons() && whyKind == StuckWhy::eLevelShut)
     {
         while (mCheckpoints.size() >= 2 && mCheckpoints.back().mPathKey == key)
         {
@@ -348,22 +321,7 @@ void Bot::RewindStuck(BaseMap& map)
     // there, as below, but found before the newest save is put aside, which may be it, and not past it from the fourth time
     // on either. Back to 1187,1260 (a save made stuck, the newest with more saved than the one before it, the one of
     // 2912,880 made just after the rescue thinned out), and from there to the path's start: 3 saved lost, p20/runs/base_sw.)
-    const bool keepRescue = mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mPath == 20;
     bool keptRescue = false;
-    if (keepRescue && mStuckRewinds[key] >= 3)
-    {
-        std::vector<std::pair<s32, s32>> saves;
-        for (const Saved& s : mCheckpoints)
-        {
-            saves.push_back({s.mPathKey, s.mRescued});
-        }
-        const s32 after = FirstSaveAfterRescue(saves, key);
-        if (after >= 0)
-        {
-            mCheckpoints.resize(static_cast<std::size_t>(after) + 1);
-            keptRescue = true;
-        }
-    }
     if (!keptRescue)
     {
         mCheckpoints.pop_back();
@@ -376,15 +334,10 @@ void Bot::RewindStuck(BaseMap& map)
     // saved, then stuck at 837,1260 three times and 0 saved after, sy/runs/a_sw)
     // (AO, saving them: stuck with no plan, straight to the path's first save: the newest ones are made stuck in the dead
     // end. The Stock Yards' path 2: f=133716 at 3562,799, twice, a11.)
-    const s32 backAt = StuckBackAt(mIsAe, SavesMudokons(), whyKind);
+    const s32 backAt = StuckBackAt(false, SavesMudokons(), whyKind);
     const bool aoNoPlan = backAt == 1;
     while (!keptRescue && mStuckRewinds[key] >= backAt && mCheckpoints.size() >= 2 && mCheckpoints[mCheckpoints.size() - 2].mPathKey == key)
     {
-        if (keepRescue && mCheckpoints.back().mRescued > mCheckpoints[mCheckpoints.size() - 2].mRescued)
-        {
-            keptRescue = true;
-            break;
-        }
         mCheckpoints.pop_back();
     }
     std::vector<u32> leftHere;
@@ -428,18 +381,6 @@ void Bot::RewindStuck(BaseMap& map)
         mSpotFails.clear();
         mForgaveSpot = {};
         mActionDeaths.clear();
-        // (AE, saving them, in the brewery: and the uses counted as done over and over in this path start from nought
-        // too: else the first use done again is given up at once. Zulag 3's path 9: Lever#1004 of the flying Slig's
-        // spawner, "done 6 times, and wanted again each time" on the first pull after each rewind, and no flying Slig
-        // for the bombs, nec/smg29.)
-        if (mIsAe && SavesMudokons() && mWorld.mBrewery)
-        {
-            const std::string prefix = std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " ";
-            for (auto it = mUsesDone.begin(); it != mUsesDone.end();)
-            {
-                it = it->first.rfind(prefix, 0) == 0 ? mUsesDone.erase(it) : std::next(it);
-            }
-        }
     }
     for (const u32 id : leftHere)
     {

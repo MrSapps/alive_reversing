@@ -23,7 +23,7 @@ namespace Bot {
 // need it dead (Mud 2) first. The Stock Yards' path 1: Slig#8007 off its floor's end, then Slig#8006 and its bomb from 5385,1276.
 void Domain::Builder::SligBurstsDeadFirst()
 {
-    if (mNav.Input().mIsAe || !mSaves)
+    if (!mSaves)
     {
         return;
     }
@@ -115,10 +115,7 @@ void Domain::Builder::SpawnedSligTakeOvers()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (nav.Input().mIsAe)
-    {
-        return;
-    }
+    
     // What lets them out: a lever, or (a zone that sets a switch when he is in it, an invisible switch) the first cell he
     // stands in in the zone
     struct Trigger final
@@ -351,15 +348,12 @@ void Domain::Builder::SpawnedSligTakeOvers()
 // below found no way out.) One pass over every action, so that no way of killing one is left out.
 void Domain::Builder::ChaseKillsOpenItsFloors()
 {
-    GiveChaseKillsTheirFloors(mWorld, mNav.Input().mIsAe, mD.mActions);
+    GiveChaseKillsTheirFloors(mWorld, false, mD.mActions);
 }
 
 void Domain::Builder::ChaseZoneGuardsWithNoWay()
 {
-    if (mNav.Input().mIsAe)
-    {
-        return;
-    }
+    
     for (const Entity& e : mWorld.mEntities)
     {
         if (e.mKind != EntityKind::eSlig || e.mSwitch <= 1 || e.mInputs[0] != 1 || e.mGone)
@@ -384,7 +378,7 @@ void Domain::Builder::ChaserBurst(const Entity& slig, s32 sw, s32 use, s32 at)
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (nav.Input().mIsAe || !mSaves || use < 0 || at < 0 || world.Switch(sw) != 0)
+    if (!mSaves || use < 0 || at < 0 || world.Switch(sw) != 0)
     {
         return;
     }

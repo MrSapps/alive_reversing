@@ -38,7 +38,7 @@ std::optional<TaskStep> GoToTask::ChantTheBirdPortalOpenBeforeGoingNear(Going& g
     // (and on with the chant once begun, he is not settled in it: the way went on to 1539, 51 off the bird portal of 1590, as
     // the chant from 1514 began, and its doves flew off. The Stock Yards' way back, path 2.)
     // (and not with throwables in hand under a claw: its zap drops them live round him, ClawScattersThrowables)
-    if (!bot.IsAe() && (abe.Settled() || (mNearPortalChants > 0 && abe.mMove == Move::eBusy)) && mNearPortalChants < 40 && !ClawScattersThrowables(bot.GetWorld(), nav, abe))
+    if ((abe.Settled() || (mNearPortalChants > 0 && abe.mMove == Move::eBusy)) && mNearPortalChants < 40 && !ClawScattersThrowables(bot.GetWorld(), nav, abe))
     {
         const NavNode& here = nav.Nodes()[first.mFrom];
         const NavNode& next = nav.Nodes()[first.mTo];

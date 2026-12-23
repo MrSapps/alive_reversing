@@ -35,22 +35,6 @@ std::optional<bool> Bot::WaitUntilHeIsHimselfAgainWhenHeIsInAGlukkon(Replanning&
             inGlukkon = inGlukkon || g.mPossessed;
         }
         const StepKind kind = domain.mSteps[first.mTag].mKind;
-        // (in a Glukkon, or just out of one: not chanting for anything else. The Scrab vault's path 2: begun as he
-        // chanted, the leading off of its Fleeches was put off twelve times and then had no way.)
-        // (a wall that is to get a Slig the Glukkon has by it is the Glukkon's to see to as well: "Kill 'em", ZapWaitTask)
-        if (mIsAe && mAbe.mMotion == 112 && (inGlukkon || mInGlukkon) && kind != StepKind::eVoiceLock && kind != StepKind::eSligLever && !(kind == StepKind::eZapWait && inGlukkon) && mGlukkonWaits < 120)
-        {
-            mGlukkonWaits++;
-            mTask.reset();
-            mTaskAction.clear();
-            // (let go of on purpose: no loss of it)
-            // (what it was in is done with: taken off by the game after its last errand, or chanted out of. No loss.)
-            mGlukkonLetGo = true;
-            mPilot.Start(Prim::Wait(10, inGlukkon && mGlukkonWaits > 40 ? static_cast<u32>(Btn::eChant) : 0u), mAbe);
-            mPilotActive = true;
-            mPilotForTask = false;
-            return true;
-        }
         mGlukkonWaits = mAbe.mMotion == 112 ? mGlukkonWaits : 0;
     }
     return std::nullopt;
@@ -110,7 +94,7 @@ std::optional<bool> Bot::JoinTheWalksThatFollowOneAnother(Replanning& re)
             // Rupture Farms' path 15, to and fro between 7783 and 8437 for a thousand frames.)
             // (nor on past one that ends on a lift's platform: the ride is between. Zulag 3's path 7, onto the lift at
             // 440,1274 and off it at 390,694: gone for in one, the ride was kept off and there was no way.)
-            if (e.mKind != EdgeKind::eWalk || e.mLeft != firstEdge.mLeft || (mIsAe && nav.Nodes()[e.mTo].mLine != nav.Nodes()[firstEdge.mTo].mLine) || nav.Nodes()[to].mLiftStop >= 0)
+            if (e.mKind != EdgeKind::eWalk || e.mLeft != firstEdge.mLeft || nav.Nodes()[to].mLiftStop >= 0)
             {
                 break;
             }
@@ -142,7 +126,7 @@ std::optional<bool> Bot::GoStraightOnToTheZoneThatLetsASligOut(Replanning& re)
     // over however soon on the way he sets the zone off. The Rupture Farms return's path 2: the walk to 3437,233 stopped at
     // 3459, in the zone of 200 from 3448, which let Slig#5006 out with the step that was to take it over not begun; it came
     // under him, and he was shot on the drop to the floor of 333 eleven times.)
-    if (mTask && doing == &first && !mIsAe)
+    if (mTask && doing == &first)
     {
         const s32 zone = ZoneTakeOverAfterWalks(best, actions, domain, mKnow->mNav);
         if (zone >= 0)
@@ -162,7 +146,7 @@ std::optional<bool> Bot::NoteTheTaskBegun(Replanning& re)
     const Goap::Action*& doing = re.mDoing;
 
     mTaskAction = doing->mName;
-    mTaskTakeOver = !mIsAe && SavesMudokons() ? TakeOverKey(domain, *doing) : 0;
+    mTaskTakeOver = SavesMudokons() ? TakeOverKey(domain, *doing) : 0;
     mGoalStandFrames = 0;
     mSaveMissesAtTaskStart = mSaveMisses;
     mTaskBeganAt = static_cast<u32>(mAbe.mFrame);

@@ -27,7 +27,6 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingTheLeverWithTheSlogs
     const World& world = mWorld;
     Domain& d = mD;
     const Entity& slig = *one.mSlig;
-    const std::size_t& k = cell.mK;
     const std::size_t& n = cell.mN;
     const NavNode& node = *cell.mNode;
     std::vector<Goap::Fact>& pre = cell.mPre;
@@ -46,7 +45,7 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingTheLeverWithTheSlogs
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
         const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog.mId)), 1};
-        if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == lever.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == leverCam && !d.mStart.Has(dead))
+        if (!slog.mGone && slog.mHalf == lever.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == leverCam && !d.mStart.Has(dead))
         {
             Goap::AddOnce(pullPre, dead);
         }
@@ -57,7 +56,7 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingTheLeverWithTheSlogs
     // Slig left to be, #3006 and #5009 were led past it and he was shot at 3423 each time.)
     std::vector<Goap::Fact> pullGives{{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}};
     std::vector<s32> pullWay;
-    if (mSaves && !nav.Input().mIsAe && nav.FindPath(from, use, SligWays(nav, world, false), pullWay))
+    if (mSaves && nav.FindPath(from, use, SligWays(nav, world, false), pullWay))
     {
         std::vector<s32> on{from};
         for (s32 idx : pullWay)

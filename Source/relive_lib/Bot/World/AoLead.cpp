@@ -23,7 +23,7 @@ namespace Bot {
 
 bool Domain::AoMudOnItsPortalsFloor(const NavGraph& nav, const World& world, s32 mudX, s32 mudY, bool half)
 {
-    for (const Entity& portal : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+    for (const Entity& portal : world.mEntities)
     {
         if (portal.mKind == EntityKind::eBirdPortal && portal.mHalf == half && portal.mRescuePortal && AoRunsToPortalAlone(mudX, mudY, portal.CentreX(), AoPortalFloorY(nav, portal.CentreX(), portal.mY2, portal.mHalf)))
         {
@@ -56,7 +56,7 @@ bool Domain::AoHelloFree(const NavGraph& nav, const World& world, u32 mudId, s32
 
 bool Domain::AoGapCell(const NavGraph& nav, s32 node)
 {
-    if (nav.Input().mIsAe || node < 0)
+    if (node < 0)
     {
         return false;
     }
@@ -148,7 +148,7 @@ s32 Domain::AoLeadByX(const NavGraph& nav, s32 mudNode, s32 portalX1, s32 portal
     const s32 mudLine = nav.Nodes()[static_cast<std::size_t>(mudNode)].mLine;
     // (the chant is long: from a cell out of every flying mine's reach over its whole lap, if the screen has one. The Scrabanian
     // Temple's path 6: chanted from 390,317 under the mines' lap, and hit.)
-    const std::vector<BombCycle::Track> mines = nav.Input().mIsAe ? std::vector<BombCycle::Track>{} : BombCycle::Tracks(nav.Input());
+    const std::vector<BombCycle::Track> mines = BombCycle::Tracks(nav.Input());
     s32 first = -1;
     for (const bool level : {true, false})
     {

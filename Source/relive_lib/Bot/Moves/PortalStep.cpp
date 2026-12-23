@@ -205,11 +205,6 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
         // from the Mines.)
         if (std::abs(abe.mX - px) < 3 * cell + cell / 5)
         {
-            // (sent off to chant over and over: the way brings him back nearer each time. Given up on, as above.)
-            if (++mPortalOffs > 8 && bot.IsAe() && bot.SavesMudokons())
-            {
-                return TaskStep::Failed("to and fro before the bird portal, never chanted open");
-            }
             mSteps--;
             return TaskStep::Do(Prim::MoveTo(px + side * 4 * cell, Gait::eWalk));
         }
@@ -217,7 +212,7 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
         {
             return TaskStep::Do(Prim::Face(first.mLeft));
         }
-        if (!bot.IsAe() && bot.SavesMudokons() && DovesGone(bot.GetWorld(), nav, portal, abe))
+        if (bot.SavesMudokons() && DovesGone(bot.GetWorld(), nav, portal, abe))
         {
             TaskStep off;
             if (DovesOffStep(bot, portal, off))
@@ -238,12 +233,12 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
     // 2412 before the open portal at 2462 for seventy thousand frames.)
     // (AO: no cell two off, a hole there: hopped into from three off, where the way into it begins (NavGraph), the hop going over
     // the hole. PortalHopX.)
-    const s32 hopX = bot.IsAe() ? px + side * 2 * cell : PortalHopX(nav, px, side, abe.mY, nav.Nodes()[cur].mHalf);
+    const s32 hopX = PortalHopX(nav, px, side, abe.mY, nav.Nodes()[cur].mHalf);
     // (AO, hurried (a Scrab or a pack awake on his floor after him): the way to the open portal is one move, the running jump from where he
     // is, a few cells short of it and as he runs, not a walk to a cell, a stop and a hop. The game takes a running jump into his own open
     // portal within three cells ahead (Abe::CheckForPortalAndRunJump), see PortalJump. The Scrabanian Temple's path 6, down onto the floor of
     // 797 and 75 px to the portal of 365 with the Scrab turning at 515.)
-    if (!bot.IsAe() && mHurry && abe.mOnGround)
+    if (mHurry && abe.mOnGround)
     {
         s32 takeoff = 0;
         if ((abe.Settled() || abe.mMove == Move::eRun) && PortalJump(bot.GetWorld(), nav, first, abe.mX, first.mLeft, abe.mHalfScale, &takeoff))
@@ -276,7 +271,7 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
     // (AO, saving them: with a pack of Paramites up and about on his floor, the way to the open portal's hop is a run into the running
     // jump from where he is, not a walk and a stop: the pack's meat is eaten in 220 frames from its first bite and each frame is
     // one they have. The Paramonian Temple's path 2: "run and jump into the portal" from 7683, the take-off 61 px from it.)
-    if (!bot.IsAe() && bot.SavesMudokons() && hopX >= 0 && abe.mOnGround && abe.Settled() && std::abs(abe.mX - hopX) >= 2 * cell && (abe.mX - hopX) * side > 0 &&
+    if (bot.SavesMudokons() && hopX >= 0 && abe.mOnGround && abe.Settled() && std::abs(abe.mX - hopX) >= 2 * cell && (abe.mX - hopX) * side > 0 &&
         bot.AbeNode() >= 0 && Domain::PackAwakeNear(nav, bot.GetWorld(), bot.AbeNode()))
     {
         if (mRunIntoJumpTold != -1000 - path[0])
@@ -290,13 +285,8 @@ TaskStep GoToTask::PortalStep(Bot& bot, const std::string& lastFailed, const Way
     const bool overHole = hopX < 0 && std::abs(abe.mX - px) <= 3 * cell + cell / 5;
     if (!overHole && std::abs(abe.mX - px) > 2 * cell + cell / 2 && (mPortalBacks < 2 || std::abs(abe.mX - px) > 3 * cell + cell / 2))
     {
-        // (sent nearer over and over: the way takes him off again each time (it goes into the portal from a cell
-        // further off). Given up on, to be planned again, not to and fro for good. Mudanchee vault's path 8 after a
-        // rewind: between 187 and 237 before the portal of 287,980.)
-        if (++mPortalBacks > 8 && bot.IsAe() && bot.SavesMudokons())
-        {
-            return TaskStep::Failed("to and fro before the open bird portal");
-        }
+        // (counted for the "< 2" above: sent nearer twice, he goes in from where he is)
+        mPortalBacks++;
         mSteps--;
         return TaskStep::Do(Prim::MoveTo(hopX >= 0 ? hopX : px + side * 3 * cell, Gait::eWalk));
     }
@@ -390,16 +380,6 @@ s32 GoToTask::TeleBehind(const Bot& bot, const NavGraph& nav, s32 cur, const std
     {
         const NavEdge& e = nav.Edges()[path[i]];
         const NavNode& to = nav.Nodes()[e.mTo];
-        if (bot.IsAe() && upLine < 0 && e.mKind == EdgeKind::eHoistUp && to.mHalf == land.mHalf && std::abs(to.mY - land.mY) <= (land.mHalf ? 35 : 45) &&
-            nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(land.mX, land.mY - 5))
-        {
-            upLine = to.mLine;
-            standX = to.mX;
-            lo = std::min(lo, standX);
-            hi = std::max(hi, standX);
-            extra += 25;
-            continue;
-        }
         if (upLine >= 0 && e.mKind == EdgeKind::eTeleport)
         {
             // (AE, saving them: up there, a half scale's 30 over the floor, the Sligs of the floor are not on his level
@@ -407,7 +387,7 @@ s32 GoToTask::TeleBehind(const Bot& bot, const NavGraph& nav, s32 cur, const std
             // out of their sight. Secret 22's platform at 615..667,400: the Slig of 430 faced him up there for 40 frames
             // and did not shoot, s22/var/d13; with the wait in, its back to the landing was 106 frames, a frame or two of
             // its walk each time, and every pull was forced.)
-            leave = bot.IsAe() && bot.SavesMudokons() ? 1 : 30;
+            leave = 30;
             break;
         }
         if (e.mKind == EdgeKind::eWalk && (to.mLine == land.mLine || (upLine >= 0 && to.mLine == upLine)))
@@ -526,7 +506,7 @@ s32 GoToTask::TeleBehind(const Bot& bot, const NavGraph& nav, s32 cur, const std
         // (AE, saving them: off its screen at a run, 5 of the 10 to spare given up: Secret 22's top floor, "Teleport when the
         // top Slig in the foreground turns left, and run right off the screen", its beat of 587..637 gives 42 of 43 at its
         // turn and never more; every pull there was the 400 frames' wait running out, with it anywhere, s22/var/v32k67)
-        const s32 spare = bot.IsAe() && bot.SavesMudokons() && mTeleOff ? 5 : 10;
+        const s32 spare = 10;
         const s32 need = transit + stay + spare - std::max(0, std::min(slig.mSightDelay, 30));
         why += "; Slig at " + std::to_string(slig.mX) + (slig.mFacingLeft ? " L" : " R") + " m" + std::to_string(slig.mMotion) + " beat " + std::to_string(endLo) + ".." + std::to_string(endHi);
         if (!walks)
@@ -576,29 +556,6 @@ TaskStep GoToTask::TeleportStep(Bot& bot, const std::string& lastFailed, const W
     // (only in Bonewerkz' path 7, Secret 22's, what it was made for: elsewhere SligComes as ever. The Barracks' path 9, the
     // teleporter of 1412,360: sent down by it twice where SligComes had got him through, s22f42rb and s22f43rb.)
     s32 behind = -1;
-    if (nav.Input().mIsAe && bot.SavesMudokons() && mTeleWaits < 400 && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBonewerkz) && bot.Abe().mPath == 7)
-    {
-        std::string why;
-        behind = TeleBehind(bot, nav, cur, path, why);
-        if (why != mTeleWhy)
-        {
-            mTeleWhy = why;
-            bot.Log("teleporter at " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + ": " + why);
-        }
-        if (behind == 0)
-        {
-            mTeleWaits++;
-            mSteps--;
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
-    if (behind < 0 && nav.Input().mIsAe && mTeleWaits < 400 && SligComes(bot, nav, nav.Nodes()[first.mTo]) < 120)
-    {
-        mTeleWaits++;
-        mSteps--;
-        return TaskStep::Do(Prim::Wait(3));
-    }
-    // Its lever is a cell to one side of where he stands in it
     const NavFeature& tele = nav.Input().mFeatures[first.mFeature];
     const s32 cell = NavGraph::GridStep(nav.Nodes()[cur].mHalf);
     for (const Entity& e : bot.GetWorld().mEntities)
@@ -629,28 +586,6 @@ TaskStep GoToTask::TeleportStep(Bot& bot, const std::string& lastFailed, const W
                 return TaskStep::Do(Prim::Face(left));
             }
             mLastEdge = path[0];
-            if (nav.Input().mIsAe && bot.SavesMudokons() && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBonewerkz) && bot.Abe().mPath == 7)
-            {
-                // (onto a floor with a Slig awake on its screen: on off it at a run, Secret 22's "run past the Slig there and
-                // jump up to the raised platform")
-                const NavNode& land = nav.Nodes()[first.mTo];
-                for (const SligAt& slig : bot.GetWorld().mSligs)
-                {
-                    if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == land.mHalf && std::abs(slig.mY - land.mY) <= (land.mHalf ? 35 : 45) &&
-                        nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(land.mX, land.mY - 5))
-                    {
-                        mHurry = true;
-                        // (and off its screen at a run, not sneaked, when that is the way on: Secret 22's top floor, sneaked
-                        // to 725 behind the Slig of 637 it turned and shot. Sneaked where the way stays on the screen: a
-                        // Slig with its back to him turns at a step it hears.)
-                        if (mTeleOff)
-                        {
-                            bot.TeleRun(abe.mFrame + 150, mTeleOffDir, land.mX, land.mY);
-                        }
-                    }
-                }
-                bot.Log("pulls the lever of the teleporter at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + (mHurry ? ", to run on" : ""));
-            }
             return TaskStep::Do(Prim::Press(Btn::eAction));
         }
     }
@@ -682,15 +617,6 @@ TaskStep GoToTask::TeleportStep(Bot& bot, const std::string& lastFailed, const W
             }
             return TaskStep::Do(Prim::MoveTo(e.CentreX(), Gait::eWalk));
         }
-    }
-    // (AE, saving them: a teleporter that is not his to work from where he stands is no way from there. Bonewerkz' Secret 22:
-    // the box of the one of 1062,460 reaches up over the floor of 359, and the raid from 1062,359 was given up for it.)
-    if (bot.IsAe() && bot.SavesMudokons() && !way.mPath.empty())
-    {
-        bot.Log("no lever nor plate for the teleporter at " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ": not a way from here");
-        bot.BanEdge(way.mPath[0]);
-        mSteps--;
-        return TaskStep::Do(Prim::Wait(1));
     }
     return TaskStep::Failed("no lever at the teleporter");
 }

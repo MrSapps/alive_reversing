@@ -43,7 +43,6 @@ s32 RescueTask::RoundGap(Bot& bot, s32 x1, s32 x2, s32 y)
 
 bool RescueTask::WaitForFliers(Bot& bot, s32 x1, s32 x2, s32 y, const char* what)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons() || mFlierWaits >= 400 || bot.GetWorld().mFliers.empty())
     {
         return false;
     }

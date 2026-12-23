@@ -60,7 +60,7 @@ TaskStep SligDropTask::Next(Bot& bot, const std::string& lastFailed)
         {
             continue;
         }
-        if (!Tracks(s.mId, mSlig, !bot.IsAe() && bot.SavesMudokons()))
+        if (!Tracks(s.mId, mSlig, bot.SavesMudokons()))
         {
             continue;
         }
@@ -81,13 +81,10 @@ TaskStep SligDropTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // (AE, saving them, in FeeCo: or stood on it at the end of its beat, its back to him: the lobby's Secret 26, the
         // Slig of 1587..1712,360 stands at 1712 over the trap door of 1700 before it turns)
-        if (pace == 0 && bot.IsAe() && bot.SavesMudokons() && world.mFeeco && s.mX >= door.mX1 && s.mX <= door.mX2 && s.mFacingLeft == (s.mX < bot.Abe().mX) && s.mMotion != 5)
-        {
-            on = &s;
-        }
+        
         // (AO, saving them: its own Slig turned round twice at the door's end of its beat and never was on the door: its
         // beat ends short of it, Domain::AoBeatReaches)
-        if (!bot.IsAe() && bot.SavesMudokons() && s.mId == mSlig && !s.mAsleep)
+        if (bot.SavesMudokons() && s.mId == mSlig && !s.mAsleep)
         {
             mBeenOn = mBeenOn || (s.mX >= door.mX1 + 4 && s.mX <= door.mX2 - 4);
             const s32 facing = s.mFacingLeft ? 1 : 0;
@@ -113,8 +110,7 @@ TaskStep SligDropTask::Next(Bot& bot, const std::string& lastFailed)
             bool below = false;
             for (const SligAt& s : world.mSligs)
             {
-                below = below || (bot.IsAe() && bot.SavesMudokons() && world.mFeeco && !slig->mGone && s.mHalf == door.mHalf && s.mY - door.mY1 > 40 && s.mY - door.mY1 < 160 &&
-                                  std::abs(s.mX - (door.mX1 + door.mX2) / 2) <= 60);
+                below = below;
             }
             if (!below)
             {
@@ -148,7 +144,7 @@ TaskStep SligDropTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (AO, saving them: the Slig asleep, a word wakes it to walk its beat (AO Slig::Brain_Sleeping: kEventSpeaking on its
     // screen), Domain's SligDrop. "Wait": the word a Mudokon at its work doesn't answer.)
-    if (!bot.IsAe() && bot.SavesMudokons() && bot.Abe().Settled() && mWakeWords < 5)
+    if (bot.SavesMudokons() && bot.Abe().Settled() && mWakeWords < 5)
     {
         bool asleep = false;
         for (const SligAt& s : world.mSligs)

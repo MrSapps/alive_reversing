@@ -72,7 +72,7 @@ TaskStep SackHopTask::Next(Bot& bot, const std::string& lastFailed)
     // clear of the mine, 70 frames at its end. Thrown untimed, he stood on at 3487 after it and the alarm's mine came round onto him,
     // six times, the stock-up was given up and he left for path 3 with one rock.)
     const BombCycle& bombs = bot.GetBombCycle();
-    const bool timed = !bot.IsAe() && bombs.Any();
+    const bool timed = bombs.Any();
     const s32 dwell = mThrowAway ? 70 : 0;
     if (timed && mSafe == -2)
     {

@@ -68,7 +68,7 @@ std::optional<WeighingVerdict> Bot::TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIs
                     steps += (steps.empty() ? "" : ", ") + actions[static_cast<std::size_t>(k)].mName;
                 }
                 Log(goal.first + ": no way out after " + std::to_string(plan.mSteps.size()) + " steps: " + Goap::Planner::Find(after, {{Key::kExited, 1}}, actions).mMiss +
-                    (mIsAe ? std::string() : " [" + steps + "] frontier:" + FrontierDiag(after, actions)));
+                    (" [" + steps + "] frontier:" + FrontierDiag(after, actions)));
             }
             return WeighingVerdict::eSkipThisGoal;
         }
@@ -89,36 +89,6 @@ std::optional<WeighingVerdict> Bot::TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIs
     {
         misses += goal.first + ": " + plan.mMiss + "; ";
         missedSave = missedSave || goal.mId.Is(GoalKind::eSaveMud);
-        // (diag, AE saving them: a Save Mudokon whose real plan fails though the estimate was fine, what its rescue
-        // actions need and how that stands now, once a path and goal)
-        if (mIsAe && SavesMudokons() && goal.mId.Is(GoalKind::eSaveMud) &&
-            mCantBeHadSaid.insert({mAbe.mLevel * 1000 + mAbe.mPath, goal.first + " real"}).second)
-        {
-            const std::string id = goal.first.substr(5);
-            std::string d = "(diag) no real plan for " + goal.first + ":";
-            for (const Goap::Action& a : actions)
-            {
-                if (a.mName.rfind("Rescue " + id + " ", 0) != 0)
-                {
-                    continue;
-                }
-                d += " [" + a.mName + " needs";
-                for (const Goap::Fact& f : a.mPre)
-                {
-                    d += " " + std::to_string(f.mKey) + "=" + std::to_string(f.mValue) + "(now " + std::to_string(domain.mStart.Get(f.mKey)) + ")";
-                }
-                d += "]";
-            }
-            for (const Entity& e : mWorld.mEntities)
-            {
-                if (e.mKind == EntityKind::eMudokon && ("Mudokon#" + std::to_string(e.mId)) == id)
-                {
-                    d += "; it is at " + std::to_string(e.mLiveX) + "," + std::to_string(e.mLiveY) + " live=" + std::to_string(e.mLive ? 1 : 0) +
-                         " following=" + std::to_string(e.mFollowing ? 1 : 0) + " mood=" + std::to_string(static_cast<s32>(e.mMood));
-                }
-            }
-            Log(d);
-        }
     }
     return std::nullopt;
 }

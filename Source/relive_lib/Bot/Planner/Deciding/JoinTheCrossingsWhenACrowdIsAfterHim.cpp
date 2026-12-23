@@ -22,7 +22,7 @@ namespace Bot {
 // AE, in every profile (the power and the Slig's sight are the game's): the power held or on, and the action is one that wants him unseen
 bool Bot::UnseenRunWanted(const Goap::Action& first) const
 {
-    return mIsAe && (mWorld.mInvisible || mWorld.mInvisCharge) && std::find(first.mPre.begin(), first.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != first.mPre.end();
+    return false;
 }
 
 // With a crowd after him (three Fleeches, Paramites on the hunt) or a run of crossings that want him unseen: every
@@ -110,10 +110,6 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
                 // straight on to the way out, past the lock of 612,1160 that gives the power again, the power used on
                 // the Fleeches ran out before the cornered Paramites above)
                 const std::vector<Goap::Fact>& nextPre = actions[best.mSteps[i]].mPre;
-                if (mIsAe && !unseenRun && std::find(nextPre.begin(), nextPre.end(), Goap::Fact{Key::kInvisNow, 1}) != nextPre.end())
-                {
-                    break;
-                }
                 to = nav.Edges()[next.mEdge].mTo;
                 merged++;
             }

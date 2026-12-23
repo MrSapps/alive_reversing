@@ -6,11 +6,10 @@ namespace Bot {
 void GameView::ReadAoScrabs(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's Scrabs: where they are and which of the path's, as AE's above. mMotion is in AE's numbers for what is
     // asked of it (0 stands, 26 howls; AO's are 1 and 20), anything else 100 on from AO's own.
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (!pObj || pObj->Type() != ReliveTypes::eScrab)
@@ -52,11 +51,10 @@ void GameView::ReadAoScrabs(Reading& reading)
 void GameView::ReadAoParamites(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's Paramites, as AE's above. AO's brains are put in AE's numbers (AO's 0 patrol, 1 up its web, 2 stung by
     // bees, 3 dead, 4 after him, 5 after meat): 0, 3, 1, 1, 2, 5. Its sub states and motions are AO's own.
-    for (s32 i = 0; !isAe && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         // (one dead is gone, while it still lies there dying: its TLV is only marked when the object goes, a while after,

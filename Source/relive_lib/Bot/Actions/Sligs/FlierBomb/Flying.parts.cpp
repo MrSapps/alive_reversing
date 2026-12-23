@@ -31,7 +31,7 @@ std::optional<TaskStep> FlierBombTask::FindTheSpawner(Flying& fly)
     {
         return TaskStep::Failed("no such entity");
     }
-    mFromSpawner = spawner->mKind == EntityKind::eFlierSpawner && bot.IsAe() && bot.SavesMudokons();
+    mFromSpawner = false;
     return std::nullopt;
 }
 
@@ -275,32 +275,13 @@ std::optional<TaskStep> FlierBombTask::LetGoOfTheChantInTheFirstFrameInTheFlying
 // reach first.
 std::optional<TaskStep> FlierBombTask::TakeZulagTwosMinesBeforeLever10000(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const Entity*& lever = fly.mLever;
 
     // (AE, saving them, the Brewery's Zulag 2: the first flying Slig, #7002's or #7003's, taken over for Lever#10000, gets the
     // mines in its reach first, while it is by its spawner: "Use him to blow up the other Slig ... and all of the mines, then
     // fly left past Abe. Fly past the lower electric gate and go down to pull a lever". The row of 2783..2849 is in no
     // other's reach and Abe has no grenades in the path; burst at #10000, there was none left for it and the pair #2004
     // and #2006, who need it gone, were "can't be had" for good, z2/runs/r40_s1.)
-    const bool zulag2 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2;
-    if (zulag2 && !mBombFirst && mPhase == 2 && mLever == 10000 && (mSpawner == 7002 || mSpawner == 7003) && lever && world.Switch(lever->mSwitch) == 0)
-    {
-        mBombFirst = true;
-        mLeverAfter = mLever;
-        mLever = 0;
-        mLeverKnown = false;
-        mTargetsIn = 0;
-        mShot = 0;
-        mState = FlierStage::eFindTheWay;
-        mLegFrames = 0;
-        mWay.clear();
-        mCorner = 0;
-        bot.Log("the mines in reach first, then Lever#10000");
-        return TaskStep::Do(Prim::Wait(1));
-    }
+        
     return std::nullopt;
 }
 
@@ -388,8 +369,6 @@ std::optional<TaskStep> FlierBombTask::FindTheSligItselfAndGiveItUpAfterThreeRou
 std::optional<TaskStep> FlierBombTask::TakeTheShot(Flying& fly)
 {
     Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
     const FlownAt& flown = *fly.mFlown;
     const Entity*& lever = fly.mLever;
     const s32& bx = fly.mBx;
@@ -408,7 +387,7 @@ std::optional<TaskStep> FlierBombTask::TakeTheShot(Flying& fly)
     mLastHeld = 0;
     // (AE, saving them, Zulag 2: never down onto the rows of mines on its floor. r16: the first flying Slig taken over there,
     // held at 2104,1153, went down onto the mine of 2100..2149 at 2107,1226 and was blown up)
-    fly.mOverMines = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2;
+    fly.mOverMines = false;
     if (mFrames % 300 == 0)
     {
         bot.Log("the flying Slig is at " + std::to_string(bx) + "," + std::to_string(by) + " going " + std::to_string(flown.mVelX100) + "," + std::to_string(flown.mVelY100) + ", state " + std::to_string(static_cast<s32>(mState)) + (lever ? " for the lever from " : " for Slig#" + std::to_string(mTarget) + " from ") + std::to_string(shot.mX) + "," + std::to_string(shot.mY));
@@ -449,17 +428,6 @@ std::optional<TaskStep> FlierBombTask::FindTheWayToWhereItWaits(Flying& fly)
         // out there first. The Barracks' path 7: waiting at 867,642 under the ledge of 620 for Slig#5005, there was no way
         // from there to anywhere, every throw of all three rounds was given up in six frames, and Slig#5005 was left.)
         static const s32 kNudges[8][2] = {{0, 15}, {15, 0}, {-15, 0}, {0, -15}, {0, 30}, {30, 0}, {-30, 0}, {0, -30}};
-        for (s32 i = 0; !way && bot.IsAe() && bot.SavesMudokons() && i < 8; i++)
-        {
-            const s32 nx = bx + kNudges[i][0];
-            const s32 ny = by + kNudges[i][1];
-            if (Domain::FlierWay(nav.Input(), flown.mHalf, nx, ny, shot.mWaitX + (shot.mFaceLeft ? runIn : -runIn), shot.mWaitY, &gates, mWay, &bot.GetWorld()))
-            {
-                way = true;
-                mWay.insert(mWay.begin(), {nx, ny});
-                bot.Log("no way through the air from " + std::to_string(bx) + "," + std::to_string(by) + ", but one from " + std::to_string(nx) + "," + std::to_string(ny) + ": out there first");
-            }
-        }
         if (!way)
         {
             bot.Log("no way through the air from " + std::to_string(bx) + "," + std::to_string(by) + " to " + std::to_string(shot.mWaitX) + "," + std::to_string(shot.mWaitY));

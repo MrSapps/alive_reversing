@@ -155,7 +155,7 @@ struct NavRouteMemo final
 
 struct NavInput final
 {
-    bool mIsAe = true;
+    bool mIsAe = false;
     // (AO) The path has a KillUnsavedMuds TLV: its count (0: none). As its camera loads the game sets the killed
     // count to this less the ones rescued (Factory::KillUnsavedMudsAO): the ones left in the level before it
     s32 mKillUnsaved = 0;
@@ -386,7 +386,7 @@ public:
     }
     static s32 ZoneTall(const NavInput& in, bool moving)
     {
-        return !in.mIsAe && in.mSaves ? (moving ? 55 : 52) : 40;
+        return in.mSaves ? (moving ? 55 : 52) : 40;
     }
 
     // The edge's kind by name, "ride " before it for a way the beast he rides goes

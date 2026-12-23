@@ -106,51 +106,7 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
     s32 trapSide = 0;
     s32 trapGate = 0;
     s32 limit = 0;
-    if (mPhase == 2 && bot.IsAe() && bot.SavesMudokons())
-    {
-        s32 trapSwitch = 0;
-        for (const Entity& off : world.mEntities)
-        {
-            if (off.mKind != EntityKind::eFootSwitch || off.mOp != 1 || !onFloor(off))
-            {
-                continue;
-            }
-            for (const NavFeature& gate : nav.Input().mFeatures)
-            {
-                if (gate.mKind == FeatureKind::eBarrier && gate.mSolid && gate.mSwitch == off.mSwitch)
-                {
-                    trapGate = (gate.mX1 + gate.mX2) / 2;
-                    trapSide = off.CentreX() < trapGate ? -1 : 1;
-                    trapSwitch = off.mSwitch;
-                }
-            }
-        }
-        if (trapSide != 0)
-        {
-            limit = trapGate - trapSide * 40;
-            for (const Entity& on : world.mEntities)
-            {
-                if (on.mKind == EntityKind::eFootSwitch && on.mOp != 1 && on.mSwitch == trapSwitch && onFloor(on) && trapSide * (on.CentreX() - trapGate) < 0)
-                {
-                    limit = trapSide < 0 ? std::max(limit, on.mX2 + 40) : std::min(limit, on.mX1 - 40);
-                }
-            }
-            bool shut = false;
-            for (const NavFeature& gate : nav.Input().mFeatures)
-            {
-                shut = shut || (gate.mKind == FeatureKind::eBarrier && gate.mSolid && gate.mSwitch == trapSwitch && world.Switch(gate.mSwitch) != (gate.mStartClosed ? 1 : 0));
-            }
-            if (shut && trapSide * (me->mX - trapGate) > 12)
-            {
-                // (it can't get out: it is left there, and another Scrab is used if there is one)
-                bot.Log("the Scrab is shut in at " + std::to_string(me->mX) + " with the floor not clear: letting it go");
-                bot.ScrabParked(mSelf, me->mX);
-                mShutIn = true;
-                mPhase = 4;
-                return TaskStep::Do(Prim::Wait(10));
-            }
-        }
-    }
+    
     // How far it may go towards the trap
     const auto room = [&]() -> s32
     {

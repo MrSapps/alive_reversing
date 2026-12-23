@@ -133,19 +133,6 @@ std::optional<TaskStep> GoToTask::RunOffTheEndOfTheFloorBeforeTheFallLandsOnTheW
     bool& chantFirst = walk.mChantFirst;
     bool& runIntoWall = walk.mRunIntoWall;
     const bool& onTheSameWay = walk.mOnTheSameWay;
-
-    if (last + 1 < path.size() && nav.Edges()[path[last + 1]].mKind == EdgeKind::eFall && nav.Edges()[path[last + 1]].mLeft == first.mLeft && !nav.Edges()[path[last + 1]].mCrouched &&
-        !first.mCrouched && first.mKind == EdgeKind::eWalk && (!unseenChase || onTheSameWay) && !chantFirst && runIntoWall && bot.SavesMudokons() && bot.IsAe())
-    {
-        // (the wall by the landing: not run off, but walked off at once from here, without the stop at the last cell, and out of the
-        // landing with the walk held: the hand run of Secret 13 was in the air 13 frames sooner than the bot that stopped at 887)
-        bot.Log("a wall by the landing: walked off from here without a stop");
-        Prim off = Prim::WalkOff(first.mLeft);
-        off.mWalkMax = std::abs(nav.Nodes()[nav.Edges()[path[last + 1]].mFrom].mX - here.mX) + 3 * cell;
-        off.mAfter = WalkOutOfLanding(bot, nav, path, last + 1, mPlanSecond);
-        mLastEdge = -1;
-        return TaskStep::Do(off);
-    }
     return std::nullopt;
 }
 
@@ -337,7 +324,7 @@ std::optional<TaskStep> GoToTask::RunIntoTheRollUnderTheLowThing(Walking& walk)
         // (AO, in a hurry, a roll that ends at the edge of a drop the way goes on down: on off it rolling and run on
         // as he lands, no stop crouched at the edge. "Begin rolling on the next screen and falling to the floor": the
         // Scrabs' nest's camera 10, whose Scrab's lead over him decides the hoist of camera 11.)
-        if (mHurry && (!bot.IsAe() || mRollOff) && lowEnd + 1 < path.size())
+        if (mHurry && lowEnd + 1 < path.size())
         {
             const NavEdge& off = nav.Edges()[path[lowEnd + 1]];
             // (on after it the same way along the floor, or the way ends with the landing: on from there)

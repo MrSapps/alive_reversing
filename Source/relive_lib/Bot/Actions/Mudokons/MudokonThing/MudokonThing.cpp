@@ -31,7 +31,6 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
 
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    bool& kills = mKills;
     Domain& d = mD;
     if (entity.mGone)
     {
@@ -101,22 +100,7 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     // (AE, saving them: one penned in with a Slog by gates its own steps flip, FeeCo's Secret 21: worked from the floor
     // above by SlogPenTask, from the cell he calls it from. Led along its floor as above, it walked into the Slog.)
     Domain::SlogPen pen;
-    if (entity.mBlind && mSaves && nav.Input().mIsAe && FindSlogPen(nav, world, entity, *best, pen))
-    {
-        DomainStep penStep = step;
-        penStep.mKind = StepKind::eSlogPen;
-        penStep.mEntity = entity.mId;
-        penStep.mOther = best->mId;
-        penStep.mEdge = pen.mCallCell;
-        std::vector<Goap::Fact> penPre{regionFact(pen.mCallCell), {Key::Mud(entity.mId), 0}};
-        if (best->mInputs[0] > 1)
-        {
-            penPre.push_back({Key::Switch(best->mInputs[0]), 1});
-        }
-        add("Lead " + name + " past the Slog of its pen to BirdPortal#" + std::to_string(best->mId), penPre, effects, 600, penStep);
-        d.mRescuable.push_back(entity.mId);
-        return;
-    }
+    
     WantASadOnesKeeperShotFirst(rescuing);
     WantASligUnderAnOrbOnItsFloorRidOfFirst(rescuing);
     // (AE, saving them, the Brewery's Zulag 10: with a Slig on its floor whose beat goes over more than one screen, the

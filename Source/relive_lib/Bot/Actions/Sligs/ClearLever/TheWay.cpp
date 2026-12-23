@@ -32,8 +32,8 @@ std::optional<TaskStep> ClearSligTask::PullTheLeverFromWhereItAlreadyStands(Step
     // (not with Slog kennels either side of it: from the side that leaves their Slogs as far to run as can be, walked to, see
     // Domain::KennelsAround)
     s32 kennelsMid = 0;
-    const bool kennelsAround = lever && !bot.IsAe() && Domain::KennelsAround(world, *lever, &kennelsMid);
-    if (lever && !bot.IsAe() && me.mX >= lever->mX1 && me.mX <= lever->mX2 && me.mY >= lever->mY1 - 12 && me.mY <= lever->mY2 + 12 && (!kennelsAround || at == use))
+    const bool kennelsAround = lever && Domain::KennelsAround(world, *lever, &kennelsMid);
+    if (lever && me.mX >= lever->mX1 && me.mX <= lever->mX2 && me.mY >= lever->mY1 - 12 && me.mY <= lever->mY2 + 12 && (!kennelsAround || at == use))
     {
         const s32 grid = NavGraph::GridStep(me.mHalf);
         const bool fromLeft = me.mX - lever->mX1 < grid;
@@ -43,7 +43,7 @@ std::optional<TaskStep> ClearSligTask::PullTheLeverFromWhereItAlreadyStands(Step
             const bool face = !fromLeft;
             if (me.mFacingLeft != face)
             {
-                return TaskStep::Do(!bot.IsAe() && me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(bot.IsAe() ? 4 : 2, face ? Btn::eLeft : Btn::eRight));
+                return TaskStep::Do(me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, face ? Btn::eLeft : Btn::eRight));
             }
             // (pressed afresh, let go between: see below)
             mLeverStepWait = !mLeverStepWait;
@@ -76,15 +76,12 @@ std::optional<TaskStep> ClearSligTask::TurnAndPullAtTheEndOfTheWay(Stepping& ste
         // lever of 113 in the Rupture Farms return's path 11 it went to and fro between 1439 and 1464 for 7000 frames)
         if (me.mFacingLeft != faceLeft)
         {
-            return TaskStep::Do(!bot.IsAe() && me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(bot.IsAe() ? 4 : 2, faceLeft ? Btn::eLeft : Btn::eRight));
+            return TaskStep::Do(me.mMotion != 0 ? Prim::Wait(1) : Prim::Wait(2, faceLeft ? Btn::eLeft : Btn::eRight));
         }
         // (pressed afresh, and let go between: a press held on from the walk in is never a new one, which the Slig's
         // lever pull wants (Input().IsAnyPressed). The Rupture Farms return's path 18: held at 8732 by the lever of 8718
         // for 4000 frames.)
-        if (bot.IsAe())
-        {
-            return TaskStep::Do(Prim::Wait(4, lever ? Btn::eAction : 0));
-        }
+        
         mLeverStepWait = !mLeverStepWait;
         return TaskStep::Do(Prim::Wait(4, lever && mLeverStepWait ? Btn::eAction : 0));
     }
@@ -127,7 +124,6 @@ std::optional<TaskStep> ClearSligTask::FindTheFirstStepOfTheWayThatIsNotDone(Ste
         first++;
     }
     const NavEdge& e = nav.Edges()[way[first]];
-    const NavNode& to = nav.Nodes()[e.mTo];
     return std::nullopt;
 }
 
@@ -173,7 +169,7 @@ std::optional<TaskStep> ClearSligTask::StepOntoALiftAndHoldTheWay(Stepping& step
             return TaskStep::Do(mLeverStepWait ? Prim::Wait(1, me.mX > middle ? Btn::eLeft : Btn::eRight) : Prim::Wait(10));
         }
         // (AO: the first lift it rides away from his level, to be brought back for him: above)
-        if (!bot.IsAe() && !lever && !mLiftReturning && mLiftBack < 0 && std::abs(bot.Abe().mY - nav.Nodes()[e.mFrom].mY) <= 30)
+        if (!lever && !mLiftReturning && mLiftBack < 0 && std::abs(bot.Abe().mY - nav.Nodes()[e.mFrom].mY) <= 30)
         {
             mLiftBack = e.mFrom;
         }
@@ -220,7 +216,7 @@ std::optional<TaskStep> ClearSligTask::WorkOutWhichWayItGoes(Stepping& stepping)
     // (AO, saving them: a hoist down at a ledge's end is walked off that end, held till it is down on the floor below,
     // where the next edge begins: Domain::SligWays. The Stock Yards' path 2: off 5649,317 to the left, "fall off the ledge
     // to the right then again to the left")
-    const bool hoistOff = !bot.IsAe() && nav.Input().mSaves && e.mKind == EdgeKind::eHoistDown;
+    const bool hoistOff = nav.Input().mSaves && e.mKind == EdgeKind::eHoistDown;
     stepping.mLeft = hoistOff ? NavGraph::FloorEndsBy(nav, e.mFrom) < 0 : e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall ? e.mLeft : x < me.mX;
     if (hoistOff && mLeverShotAt != -200000 - nav.Nodes()[e.mFrom].mX)
     {

@@ -52,7 +52,7 @@ void Bot::TellWhenABirdPortalsDovesAreGone()
 {
     // (AO, saving them: the bird portals on his screen, open, waiting for the chant or gone, and what made one go: told once on
     // the change. The Stock Yards' path 2, the portal of 3661: dead when he got to the column, and by what not found, a11.)
-    if (!mIsAe && SavesMudokons() && mKnow)
+    if (SavesMudokons() && mKnow)
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 abeCam = nav.CameraOf(mAbe.mX, mAbe.mY - 5);
@@ -98,35 +98,7 @@ void Bot::TellWhenABirdPortalsDovesAreGone()
 // AE, the Brewery: where each Mudokon was seen last, kept for a while after it is gone.
 void Bot::NoteWhereTheMudokonsAreInTheBrewery()
 {
-    if (mIsAe && SavesMudokons() && mWorld.mBrewery)
-    {
-        std::map<u32, MudSeen> now;
-        for (const Entity& e : mWorld.mEntities)
-        {
-            if (e.mKind != EntityKind::eMudokon || !e.mLive || e.mGone)
-            {
-                continue;
-            }
-            MudSeen& m = now[e.mId];
-            const auto was = mMudsSeen.find(e.mId);
-            m.mState = e.mState / 100 != 5 || was == mMudsSeen.end() ? e.mState : was->second.mState;
-            m.mFollowing = e.mFollowing;
-            m.mX = e.mLiveX;
-            m.mY = e.mLiveY;
-            m.mLastSeen = mAbe.mFrame;
-            m.mUpset = e.mMood == MudMood::eUpset;
-        }
-        // (one no longer there is kept a while: see MudSeen::mLastSeen)
-        for (const auto& was : mMudsSeen)
-        {
-            if (now.count(was.first) == 0 && was.second.mLastSeen + 150 >= mAbe.mFrame && was.second.mLastSeen <= mAbe.mFrame)
-            {
-                now[was.first] = was.second;
-            }
-        }
-        mMudsSeen = std::move(now);
     }
-}
 
 // AO, saving Mudokons: one that dies again and again while he is at other things is lost, no going back for it (and
 // who was rescued is named).
@@ -141,7 +113,7 @@ void Bot::FindWhetherAMudokonDiedThatDiesWhateverHeDoes(UpdateNotes& notes)
     {
         NameRescued();
     }
-    if (!mIsAe && SavesMudokons() && mWorld.mKilled > mLastKilled && mMudsAlivePath == mAbe.mLevel * 1000 + mAbe.mPath)
+    if (SavesMudokons() && mWorld.mKilled > mLastKilled && mMudsAlivePath == mAbe.mLevel * 1000 + mAbe.mPath)
     {
         bool any = false;
         bool other = false;
@@ -156,7 +128,7 @@ void Bot::FindWhetherAMudokonDiedThatDiesWhateverHeDoes(UpdateNotes& notes)
             s32& deaths = mAoMudDeaths[{mMudsAlivePath, e.mId}];
             // (not one that died with the Slig he is in on its screen: that is his shot, and the try is what is wrong)
             const bool ownSlig = mKnow && SligHeIsInSees(mWorld, mKnow->mNav, e);
-            const bool ownThrow = !mIsAe && OwnThrowAtDeath(mAbe.mFrame, mFlyingSeenAt);
+            const bool ownThrow = OwnThrowAtDeath(mAbe.mFrame, mFlyingSeenAt);
             deaths += AoMudDeathCount(atIt, ownSlig, ownThrow);
             Log("  (a Mudokon gone: " + std::to_string(e.mId) + " of " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + ", " + std::to_string(deaths) + " times with him at other things)");
             other = other || ownSlig || ownThrow || !AoMudDeathIsFate(deaths);
@@ -176,16 +148,6 @@ void Bot::NoteWhichMudokonsAreGone()
 {
     // (AE, saving them: which Mudokons are gone now, read before the list is made again: the deaths are counted for those)
     mDeadMudIds.clear();
-    if (mIsAe && SavesMudokons() && mWorld.mKilled > mLastKilled && mMudsAlivePath == mAbe.mLevel * 1000 + mAbe.mPath)
-    {
-        for (const Entity& e : mWorld.mEntities)
-        {
-            if (e.mKind == EntityKind::eMudokon && e.mGone && mMudsAlive.count(e.mId) != 0)
-            {
-                mDeadMudIds.push_back(e.mId);
-            }
-        }
-    }
 }
 
 // Which Mudokons of this path are alive now.
@@ -213,7 +175,7 @@ void Bot::FindWhetherTheWayOutWroteMudokonsOff(UpdateNotes& notes)
     // Factory::KillUnsavedMudsAO), are no death to go back from: the rewind is to before the way out with the same ones
     // left, and the way out was taken for what killed them. RuptureFarms' way to the Stock Yards with 2 of 28 saved:
     // "a Mudokon died (killed 26)", back, and stuck in path 19, aosa/a2.)
-    const bool writtenOff = !mIsAe && SavesMudokons() && mKnow && Domain::AoWrittenOff(mKnow->mNav.Input().mKillUnsaved, mWorld.mRescued, mLastKilled, mWorld.mKilled);
+    const bool writtenOff = SavesMudokons() && mKnow && Domain::AoWrittenOff(mKnow->mNav.Input().mKillUnsaved, mWorld.mRescued, mLastKilled, mWorld.mKilled);
     if (writtenOff)
     {
         Log("the level's way out wrote off the " + std::to_string(mWorld.mKilled - mLastKilled) + " Mudokons left behind in it (killed " + std::to_string(mWorld.mKilled) + "): no going back for them");

@@ -34,7 +34,6 @@ void NavGraph::CheckTheWayOverTheGapIsClear(Making& making)
     // he goes over it level and on down. Measured in the Barracks' path 5, the guide's Secret 19 ("jump into the
     // well"): off 3137,2180 over the floor of 3175..3200 down at 3237,2300, by the well at 3312. Without it the
     // Mudokons' floor was "a floor he can't get to", and the way back was the hops by the flying mines, 15 deaths.)
-    const bool overScrap = mInput.mIsAe && mInput.mSaves && FloorNear(n.mX + dir * step, n.mY, n.mHalf, 12, nullptr) < 0;
     making.mFlewOver = false;
     bool& flewOver = making.mFlewOver;
     for (s32 k = 1; k <= 3 && clear; k++)
@@ -42,7 +41,7 @@ void NavGraph::CheckTheWayOverTheGapIsClear(Making& making)
         s32 gy = 0;
         const s32 line = FloorNear(n.mX + dir * k * step, n.mY, n.mHalf, 12, &gy);
         const NavLine* scrap = line >= 0 ? &mInput.mLines[line] : nullptr;
-        clear = line < 0 || (overScrap && k >= 2 && (dir > 0 ? std::max(scrap->mX1, scrap->mX2) < n.mX + kDrop[0][0] / scale : std::min(scrap->mX1, scrap->mX2) > n.mX - kDrop[0][0] / scale));
+        clear = line < 0;
         flewOver = flewOver || line >= 0;
     }
     // A ledge at his own height four cells off is what he comes down on instead (Necrum's path 6, from
@@ -81,22 +80,6 @@ void NavGraph::AddAeHopsThatDriftIntoAWell(Making& making)
     const auto& kDrop = kHopDrop;
     const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
     const s32 scale = n.mHalf ? 2 : 1;
-
-    // (AE, in a run that saves Mudokons: no floor met on the way, he drifts on to the drop's last reach and
-    // straight down, and a well there takes him. Necrum's path 2, Secret 11, "hop to a well hidden on the
-    // screen below": off 562,960 to the right, measured, past the end of the floor at 980 (650) at 1030 and
-    // into the express well of 650..674 at 1240, out at 1162,1660.)
-    if (clear && !met && mInput.mIsAe && mInput.mSaves)
-    {
-        const s32 x = n.mX + dir * kDrop[rows - 1][0] / scale;
-        s32 gy = 0;
-        const s32 line = FloorBelow(x, n.mY + kDrop[rows - 1][1] / scale + 1, n.mHalf, &gy);
-        const s32 well = WellInFall(x, n.mY, line >= 0 ? gy + 30 / scale : n.mY + 2000, n.mHalf);
-        if (well >= 0 && !WallBetween(n.mX, x, n.mY + kDrop[rows - 1][1] / scale, n.mHalf))
-        {
-            AddWellEdges(edges, from, well, EdgeKind::eHop, kHopCost + 10, -1, left);
-        }
-    }
 }
 
 // AE, a run that saves Mudokons: a running jump off the end with a run-up, down past a well the hop off the end comes
@@ -109,46 +92,6 @@ void NavGraph::AddAeRunningJumpsPastAWellTheHopFallsIn(Making& making)
     s32& dir = making.mDir;
     bool& left = making.mLeft;
     bool& clear = making.mClear;
-
-    // (AE, in a run that saves Mudokons: a running jump off the end with a run-up of a cell or two, down onto a
-    // floor 60 to 110 under it, 125 out, past a well the hop off the end comes down in. Necrum's path 2, Secret
-    // 11, "hop across to the center raised platform, then jump to the right past the well": measured, from a
-    // stand at 2037,1640 run held a frame then hop, or from 2012 four frames, he is down at 2187,1700 past the well
-    // of 2150..2174, where the hop off 2062 goes into it.)
-    if (clear && mInput.mIsAe && mInput.mSaves && !n.mHalf)
-    {
-        const s32 x = n.mX + dir * 125;
-        s32 gy = 0;
-        const s32 line = FloorBelow(x, n.mY + 1, n.mHalf, &gy);
-        const s32 land = line >= 0 && gy - n.mY >= 60 && gy - n.mY <= 110 ? NodeAt(x, gy, n.mHalf, 12) : -1;
-        bool inWell = false;
-        bool hopWell = false;
-        for (const NavFeature& w : mInput.mFeatures)
-        {
-            if ((w.mKind == FeatureKind::eWellLocal || w.mKind == FeatureKind::eWellExpress) && w.mHalf == n.mHalf && std::abs(w.mY1 - gy) <= 40)
-            {
-                inWell = inWell || (land >= 0 && mNodes[land].mX >= w.mX1 - step / 2 && mNodes[land].mX <= w.mX2 + step / 2);
-                // (one the hop off the end comes down in: between the end and where he lands. Any well on
-                // the way at all, the Mudomo vault's path 11 had running jumps off 1762 and 1787,420 for the
-                // local well at 562,480 a screen away.)
-                hopWell = hopWell || (land >= 0 && (dir > 0 ? w.mX1 > n.mX && w.mX2 < mNodes[land].mX : w.mX2 < n.mX && w.mX1 > mNodes[land].mX));
-            }
-        }
-        if (land >= 0 && hopWell && !inWell && !mNodes[land].mHazard && !mNodes[land].mLow && !WallBetween(n.mX, x, n.mY, n.mHalf) && !WallBetween(mNodes[land].mX - dir * step, mNodes[land].mX, gy, n.mHalf))
-        {
-            for (s32 k = 1; k <= 2; k++)
-            {
-                const s32 bx = n.mX - dir * k * step;
-                const s32 b = NodeAt(bx, n.mY, n.mHalf, 4);
-                if (b < 0 || mNodes[b].mLine != n.mLine || std::abs(mNodes[b].mX - bx) > step / 2 || mNodes[b].mHazard || mNodes[b].mLow)
-                {
-                    break;
-                }
-                AddEdge(edges, b, land, EdgeKind::eRunJump, kRunJumpCost + 20, -1, left);
-                edges.back().mX = n.mX;
-            }
-        }
-    }
 }
 
 // A hop off the end of the floor down to a floor that is lower: three cells out level, then down, drifting on.
@@ -208,12 +151,6 @@ void NavGraph::AddAHopOverAHazardOrAGap(Making& making)
             {
                 overTrap = mNodes[mid].mTrapDoor;
             }
-            // (or a plate there, hopped over not to be stepped on: Zulag 13's at 1175..1199,1140 turns on the
-            // electric wall at 1250 that is off)
-            else if (mInput.mIsAe && FeatureAt(FeatureKind::ePlate, mx, my - 5, n.mHalf))
-            {
-                overPlate = true;
-            }
         }
         const s32 to = NodeOnLine(hopLine, hx);
         // (a trap door is a gap while it is open, and only then: shut it is floor, and walked over. Hopped
@@ -245,14 +182,13 @@ void NavGraph::AddHopsThatHangFromAnEdgeAndLetGo(Making& making)
     // (whatever is in the gap: there a lift's shaft, its platform up at another stop)
     // (AE too, from as far up as 180, measured: the Mines' path 4, the way into the guide's Secret 6, off 1612,460
     // to hang from the ledge at 1712 and down onto 1712,640 on his feet. Only for a run that saves Mudokons, NavInput::mSaves.)
-    for (std::size_t fi = 0; (!mInput.mIsAe || mInput.mSaves) && fi < mInput.mFeatures.size(); fi++)
+    for (std::size_t fi = 0; fi < mInput.mFeatures.size(); fi++)
     {
         const NavFeature& f = mInput.mFeatures[fi];
         // (AE, saving them: the top of a hoist too, from a shadow. FeeCo's lobby, Secret 26: "from the edge of the
         // shadows ... hop to hang from the far ledge. Drop down when he isn't looking": off 1837,360 he hangs at
         // 1737,359 from the hoist of 1725..1749 every time, measured, and the Slig of the floor at 360 doesn't see him there)
-        const bool hoistTop = mInput.mIsAe && mInput.mFeeco && n.mHidden && f.mKind == FeatureKind::eHoist;
-        if ((f.mKind != FeatureKind::eEdge && !hoistTop) || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
+        if ((f.mKind != FeatureKind::eEdge) || f.mHalf != n.mHalf || !(f.mDir == 2 || (f.mDir == 0) == (dir < 0)) || std::abs(f.mY1 - n.mY) > 12)
         {
             continue;
         }
@@ -269,12 +205,12 @@ void NavGraph::AddHopsThatHangFromAnEdgeAndLetGo(Making& making)
         // ledges under the edges of the Rupture Farms return's path 7, into a lever's pocket with no way out.)
         // (AE: the drop at his scale. Half scale, 140 down from the ledge is 280 of his: off the ledge at 292,320 of
         // the Mudanchee vault's path 2 he hung, let go and died on 460.)
-        const s32 drop = (by - f.mY1) * (mInput.mIsAe && n.mHalf ? 2 : 1);
-        if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && drop <= (mInput.mIsAe ? 180 : 130))
+        const s32 drop = (by - f.mY1) * (1);
+        if (below >= 0 && std::abs(mNodes[below].mX - hx) <= step && !mNodes[below].mHazard && by - f.mY1 >= 50 && drop <= (130))
         {
             // (from the shadow, before the way that is seen: off the end of the floor out of it, onto the ledge and
             // down its hoist. Costed as that one, he took it and was shot on the ledge, 11 times.)
-            AddEdge(edges, from, below, EdgeKind::eHop, hoistTop ? kHopCost / 2 : kHopCost + 80, -1, left);
+            AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
             edges.back().mHung = true;
         }
     }

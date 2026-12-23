@@ -55,7 +55,7 @@ std::optional<TaskStep> GoToTask::WalkTheEdge(Going& going)
                 return TaskStep::Do(Prim::Wait(2));
             }
             // (AO, saving them: leading, not ridden until the ones following are on the platform, for 300 frames at most)
-            if (mLeading && !bot.IsAe() && bot.SavesMudokons() && abe.Settled() && LeadLiftWaits(nav, bot.GetWorld(), abe, way.mCur))
+            if (mLeading && bot.SavesMudokons() && abe.Settled() && LeadLiftWaits(nav, bot.GetWorld(), abe, way.mCur))
             {
                 if (mLeadLiftWaits++ >= kLeadLiftWaitMax)
                 {
@@ -67,48 +67,6 @@ std::optional<TaskStep> GoToTask::WalkTheEdge(Going& going)
                 }
                 mSteps--;
                 return TaskStep::Do(Prim::Wait(2));
-            }
-            // (AE, saving them, the Brewery: through where a drill goes across the shaft only as it leaves the time for the
-            // ride. Zulag 7: "carefully go back up past the horizontal drill", Drill#11004 over the stop of 987,720.)
-            // (as late as 24 frames, or 4 sooner: the grab of the rope is some 8 frames before the platform moves, and the ride
-            // stops some 8 frames where it goes onto the next screen. Measured, p6/m/death: from 987,460 down, the platform
-            // was held at 560 for 8 frames, and Drill#11004 came back over the shaft as he got to the bottom: dead at 987,720.)
-            // (AE, saving them, the Brewery: through where a drill goes across the shaft only as it leaves the time for the
-            // ride, him and the one he takes along beside him. Zulag 7: "Watch out for the drill on the way down!", "carefully
-            // go back up past the horizontal drill", Drill#11004 over the stop of 987,720. Its screen comes on only as the
-            // platform gets to it, and the drill with it, at the same place in its stroke each time: ridden down in one go it
-            // came back over the shaft as he got to the bottom, dead at 987,720 every try (p6/m/death). So down, he is held
-            // on the rope short of it on its screen first (ShaftHoldStep).)
-            if (bot.IsAe() && bot.SavesMudokons() && nav.Input().mZulag7 && abe.Settled())
-            {
-                const NavFeature* drill = LiftSweep(nav, first);
-                const NavNode& from = nav.Nodes()[first.mFrom];
-                const NavNode& to = nav.Nodes()[first.mTo];
-                if (drill && to.mY > from.mY && bot.GetWorld().mSweeps.empty() && drill->mY1 - 40 > from.mY + 20)
-                {
-                    mShaftHold = 1;
-                    mShaftHoldY = drill->mY1 - 40;
-                    mShaftHoldEdge = path[0];
-                    mLiftDrillWaits = 0;
-                    bot.Log("the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " goes through a drill's way off this screen: held at " + std::to_string(mShaftHoldY) + " first");
-                    TaskStep held;
-                    ShaftHoldStep(bot, held);
-                    return held;
-                }
-                bool clear = true;
-                for (s32 late = 0; drill && late <= 10 && clear; late += 2)
-                {
-                    clear = RideClear(bot.GetWorld(), from.mX, from.mY, to.mY, from.mHalf, late + 6);
-                }
-                if (!clear && mLiftDrillWaits < 3000)
-                {
-                    if (mLiftDrillWaits++ == 0)
-                    {
-                        bot.Log("the lift from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " goes through a drill's way: ridden as it leaves the time");
-                    }
-                    mSteps--;
-                    return TaskStep::Do(Prim::Wait(1));
-                }
             }
             mLiftDrillWaits = 0;
             mLastEdge = path[0];

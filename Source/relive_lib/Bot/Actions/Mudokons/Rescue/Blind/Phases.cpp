@@ -116,7 +116,6 @@ bool RescueTask::WalkAheadOfItAndSayWaitBeforeItsStop(LeadingBlind& leadingBlind
         return *outcome;
     }
     // It stops when it walks off the screen with its back to Abe: so on ahead of it, if it has far to go
-    const NavNode& stop = nav.Nodes()[mBlindStop];
     if (const std::optional<bool> outcome = GoOnAheadOfItWhenItHasFarToGo(leadingBlind))
     {
         return *outcome;
@@ -163,19 +162,8 @@ bool RescueTask::WaitUntilItStandsStill(LeadingBlind& leadingBlind)
     // 31 times, and the pair was given up.)
     if (mBlindBehind != 0 && mBlindPhase == eBlindWaitingUntilItStands)
     {
-        const Entity* behind = world.Find(mBlindBehind);
         mBlindBehind = 0;
-        if (behind && behind->mLive && behind->mFollowing && bot.IsAe() && bot.SavesMudokons() && world.mFeeco)
-        {
-            bot.Log("the blind Mudokon#" + std::to_string(behind->mId) + " behind still follows: wait is said to it too");
-            mMud = behind->mId;
-            mBlindBackTo = true;
-            mBlindPhase = eBlindWalkingWithIt;
-            mBlindAhead = true;
-            mBlindWaits = 0;
-            step = TaskStep::Do(Prim::Wait(1));
-            return false;
-        }
+        
     }
     mBlindStill = mudX == mBlindLastX && !mud.mFollowing ? mBlindStill + 1 : 0;
     mBlindLastX = mudX;
@@ -187,8 +175,7 @@ bool RescueTask::WaitUntilItStandsStill(LeadingBlind& leadingBlind)
     }
     bot.Log("the blind Mudokon stands at " + std::to_string(mudX) + "," + std::to_string(mud.mLiveY));
     // (AE, saving them: on it is anywhere over the trap door, whichever cell it is nearest)
-    const bool overTrap = mBlindTrap >= 0 && bot.IsAe() && bot.SavesMudokons() && mudX >= nav.Input().mFeatures[mBlindTrap].mX1 + 4 && mudX <= nav.Input().mFeatures[mBlindTrap].mX2 - 4;
-    if (mBlindPhase == eBlindWaitingUntilItStands && mBlindTrap >= 0 && ((mudNode >= 0 && nav.Nodes()[mudNode].mTrapDoor == mBlindTrap) || overTrap))
+        if (mBlindPhase == eBlindWaitingUntilItStands && mBlindTrap >= 0 && ((mudNode >= 0 && nav.Nodes()[mudNode].mTrapDoor == mBlindTrap)))
     {
         mBlindPhase = eBlindOnTheTrapDoor;
     }
@@ -254,7 +241,7 @@ bool RescueTask::OpenTheTrapDoorUnderIt(LeadingBlind& leadingBlind)
     // (AE, saving them: or a lever whose switch a timer passes on to it: secret 6's trap door 17007 of 172, by
     // Lever#17002 of 170)
     s32 leverSwitch = 0;
-    const Entity* relay = bot.IsAe() && bot.SavesMudokons() ? Domain::SwitchLever(world, trap.mSwitch, mud.mHalf, &leverSwitch) : nullptr;
+    const Entity* relay = nullptr;
     if (relay && leverSwitch != trap.mSwitch)
     {
         const s32 node = Domain::UseNode(nav, *relay, nullptr);

@@ -50,7 +50,7 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOffItsScreenFromALedge
     // the claw of 3388, from the ledge of 3512,220 that the Slig of 4470 walks to 3536; dead twelve times, a5.)
     const s32 camLeft0 = sx / 1024 * 1024;
     const bool walksOff = mSaves && slig.mBeatMax > slig.mBeatMin && (slig.mBeatMin < camLeft0 || slig.mBeatMax > camLeft0 + 1024);
-    if (!nav.Input().mIsAe && !orbs.empty() && slig.mSwitch <= 1 && !walksOff)
+    if (!orbs.empty() && slig.mSwitch <= 1 && !walksOff)
     {
         const s32 camLeft = sx / 1024 * 1024;
         for (std::size_t n = 0; n < nav.Nodes().size(); n++)

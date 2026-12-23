@@ -28,16 +28,6 @@ NavGraph::EdgeCost Bot::MakeCellsHeDiedAtOftenDear(const EdgeSituation& situatio
     // (Brewery path 10): from 2437,1400 down to the floor of the lever at 1500, the hop down was dear by the bird portal there,
     // and the way round went up over the drills of 2287..2437,1240 he had died under forty times.
     std::set<std::pair<s32, s32>> deathCells;
-    if (mIsAe && know && know->mCallLifts)
-    {
-        for (const auto& cell : mDeathCells)
-        {
-            if (cell.second >= 6)
-            {
-                deathCells.insert(cell.first);
-            }
-        }
-    }
     const NavGraph::EdgeCost base00 = deathCells.empty() ? NavGraph::EdgeCost(firstBase) : NavGraph::EdgeCost([know, firstBase, deathCells](const NavEdge& e) -> s32
                                                                                                              {
                                                                                                                  const s32 cost = firstBase(e);
@@ -64,7 +54,7 @@ NavGraph::EdgeCost Bot::MakeLandingsByADovesScreenDear(const EdgeSituation& situ
     // shot there again and again, s22/brew/z9_57. The guide comes there by the door of 487,980 and the roll.)
     // (AO, saving them: a way that lands him within reach of the doves of a Mudokons' bird portal from out of it, not along a
     // floor, dear: they fly off, and the way back for them may land him there again (LandsByDoves))
-    const NavGraph::EdgeCost base00d = !(!mIsAe && SavesMudokons() && know) ? base00 : NavGraph::EdgeCost([know, world, base00](const NavEdge& e) -> s32
+    const NavGraph::EdgeCost base00d = !(SavesMudokons() && know) ? base00 : NavGraph::EdgeCost([know, world, base00](const NavEdge& e) -> s32
                                                                                                          {
                                                                                                              const s32 cost = base00(e);
                                                                                                              return cost >= 0 && Domain::LandsByDoves(know->mNav, *world, e) ? cost + Domain::kLandsByDovesCost : cost;
@@ -203,7 +193,7 @@ NavGraph::EdgeCost Bot::MakeWalkingOnATeleportersPlateDear(const EdgeSituation& 
         bool mHalf;
     };
     std::vector<PlateAt> telePlates;
-    for (const NavFeature& plate : mIsAe && SavesMudokons() && know ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
+    for (const NavFeature& plate : NoneOf<NavFeature>())
     {
         for (const NavFeature& tele : plate.mKind == FeatureKind::ePlate ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
         {
@@ -305,7 +295,7 @@ NavGraph::EdgeCost Bot::MakeAStepOntoAFloorWithAnAwakeSligDearInAo(const EdgeSit
     // path 3: from the landing at 340,313, the leap up the hoist of 440 and along the floor of 213 under the Slig of 565 to the next screen was
     // the shortest way to the stand at 1614,214; the way is the floor he is on, rolled out.)
     NavGraph::EdgeCost wrapped = base;
-    if (!mIsAe && SavesMudokons() && know && !mWorld.mSligs.empty())
+    if (SavesMudokons() && know && !mWorld.mSligs.empty())
     {
         wrapped = [know, world, base](const NavEdge& e) -> s32
         {
@@ -323,21 +313,6 @@ NavGraph::EdgeCost Bot::MakeAWayAnOpenPieceFoundNoWindowForDear(const EdgeSituat
     const auto& know = situation.mKnow;
     const auto& world = situation.mWorld;
     NavGraph::EdgeCost wrapped = previous;
-
-    // (AE, saving them: an edge an open piece found no window for, a way known closed for now: dear, so that another is taken if there is one)
-    if (mIsAe && SavesMudokons() && know && !mNoWindow.empty())
-    {
-        NavGraph::EdgeCost inner = wrapped;
-        const std::map<std::pair<s32, s32>, NoWindowStops>* marks = &mNoWindow;
-        const s32 ax = mAbe.mX;
-        const s32 ay = mAbe.mY;
-        wrapped = [know, world, marks, ax, ay, inner](const NavEdge& e) -> s32
-        {
-            const s32 cost = inner(e);
-            return cost >= 0 && NoWindowMarkHolds(*marks, know->mNav, *world, e, ax, ay) ? cost + kNoWindowCost : cost;
-        };
-    }
-
     return wrapped;
 }
 
@@ -348,25 +323,6 @@ NavGraph::EdgeCost Bot::PreferTheWayDownWithTheFewestOpenFrames(const EdgeSituat
     const auto& know = situation.mKnow;
     const auto& world = situation.mWorld;
     NavGraph::EdgeCost wrapped = previous;
-
-    // (AE, saving them: the way down onto a Slig's floor with the fewest open frames to the next safe place, AeOpenWayCost: by what fits, not by
-    // the cost of the walk. The Mines' path 5: the hop off the ledge at 2312 is 100 frames in the open to the car, the let-down beside it 80.)
-    if (mIsAe && SavesMudokons() && know && !mWorld.mSligs.empty() && !mWorld.mInvisible)
-    {
-        NavGraph::EdgeCost inner = wrapped;
-        const std::vector<SligBeat>* beats = &mBeats;
-        wrapped = [know, world, beats, inner](const NavEdge& e) -> s32
-        {
-            const s32 cost = inner(e);
-            if (cost < 0)
-            {
-                return cost;
-            }
-            const s32 extra = AeOpenWayCost(know->mNav, *world, *beats, e);
-            return extra < 0 ? -1 : cost + extra;
-        };
-    }
-
     return wrapped;
 }
 
@@ -419,13 +375,6 @@ NavGraph::EdgeCost Bot::MakeCellsInTheOpenOfBackgroundSligsDear(const EdgeSituat
         if (to.mZLow || to.mZCover)
         {
             return cost;
-        }
-        // (AE, saving them: a fall that lands in the open is that open twice over, he lands and gets up in it. FeeCo's
-        // path 4, the way back from Secret 21: off the ledge at 1387,620 to 1362,720 rather than the hoist down into the
-        // cover of 1387, shot as he got up.)
-        if (e.mKind == EdgeKind::eFall && know->mNav.Input().mIsAe && know->mNav.Input().mSaves)
-        {
-            cost += seen(to.mX, to.mY);
         }
         return cost + seen(to.mX, to.mY);
     };

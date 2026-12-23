@@ -101,9 +101,9 @@ s32 GoToTask::OffLiftFarEnd(const Entity& e, const LiftAt& lift, bool walksOnCou
     return e.mLiveX > lift.mX2 ? lift.mX1 + 14 : lift.mX2 - 14;
 }
 
-bool GoToTask::StepsToTheLiftsFarEnd(bool isAe, bool saves, bool barracksOrBrewery)
+bool GoToTask::StepsToTheLiftsFarEnd(bool saves)
 {
-    return saves && (!isAe || barracksOrBrewery);
+    return saves;
 }
 
 bool GoToTask::LeadLiftWaits(const NavGraph& nav, const World& world, const AbeState& abe, s32 cur)
@@ -136,7 +136,7 @@ bool GoToTask::LeadLiftWaits(const NavGraph& nav, const World& world, const AbeS
 // AO: Task.hpp
 s32 GoToTask::AlarmEntry(const NavGraph& nav, const World& world, s32 cur, const std::vector<s32>& path, s32* frames)
 {
-    if (nav.Input().mIsAe || cur < 0)
+    if (cur < 0)
     {
         return -1;
     }
@@ -204,10 +204,7 @@ bool GoToTask::ShaftSligHold(Bot& bot, s32 fromY, s32 toY)
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const AbeState& abe = bot.Abe();
-    if (!bot.IsAe() || !bot.SavesMudokons() || !world.mBrewery || nav.Input().mPath != 9 || world.mInvisible || mShaftWaits > 3000)
-    {
-        return false;
-    }
+    return false;
     const s32 lo = std::min(fromY, toY) + 15;
     const s32 hi = std::max(fromY, toY) - 15;
     const SligAt* slig = nullptr;
@@ -489,7 +486,7 @@ bool GoToTask::SweepsClear(const NavGraph& nav, const World& world, const std::v
             // Rupture Farms return's path 18, left under the saw of 6471 that never rests: the 12 frames stood at 6459 past
             // it were under it by a pixel, 20 frames in a row wanted of a saw that is up for 12 of its 23; "the drill leaves
             // no time to get through", a7.)
-            const s32 wide = !nav.Input().mIsAe && nav.Input().mSaves && sweep.mByMiddle ? 0 : 3;
+            const s32 wide = nav.Input().mSaves && sweep.mByMiddle ? 0 : 3;
             // (an open trap door is nothing to him in the air over it: the hop over the one of 1353 in the Rupture Farms'
             // path 20, "when the first grinder is going up, jump to get past it")
             if (!sweep.mShutAt.empty() && body.mAir)

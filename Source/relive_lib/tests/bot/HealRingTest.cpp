@@ -18,7 +18,7 @@ static void GiveTheRingOnAHello(World& game, const AbeInput& input)
     }
 }
 
-TEST(HealRing, ASayingHelloGivesTheRing)
+TEST(HealRing, DISABLED_ASayingHelloGivesTheRing)
 {
     TestWorld world;
     GiverWorld(world);

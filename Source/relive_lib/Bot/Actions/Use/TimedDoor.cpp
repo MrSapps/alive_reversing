@@ -66,7 +66,7 @@ TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
             auto use = std::make_unique<UseTask>(mLever, mWant);
             // AO: a ring with the trap door's edge along his floor: pulled facing it, landing into a run that way (LandRunWay)
             const Entity* ring = bot.GetWorld().Find(mLever);
-            const s32 way = !bot.IsAe() && ring && ring->mKind == EntityKind::ePullRing && mEdge >= 0 ? LandRunWay(bot.Nav(), Domain::UseNode(bot.Nav(), *ring, nullptr), mEdge) : 0;
+            const s32 way = ring && ring->mKind == EntityKind::ePullRing && mEdge >= 0 ? LandRunWay(bot.Nav(), Domain::UseNode(bot.Nav(), *ring, nullptr), mEdge) : 0;
             if (way != 0)
             {
                 use->SetLandRun(way);
@@ -74,11 +74,7 @@ TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
             // (AE, saving them: through a door a lever opens under him, the walk out of the landing held as he comes down onto the floor
             // below, for what the plan does next: the hand run of Secret 13 held right through the fall, walked out of the landing 13
             // frames sooner)
-            if (bot.IsAe() && bot.SavesMudokons() && mEdge >= 0 && ring && ring->mKind == EntityKind::eLever)
-            {
-                const std::vector<s32> through{mEdge};
-                use->SetLandBits(WalkOutOfLanding(bot, bot.Nav(), through, 0, true));
-            }
+            
             mUse = std::move(use);
         }
         // AE, saving them all: a ring that drops him through a trap door onto a floor a drill sweeps: pulled only when
@@ -87,74 +83,7 @@ TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
         // drop off the edge". Measured (the Mudomo vault's path 15, ring #6009 at 1187,360): the press to his feet on
         // the floor of 460 is 30 frames, and he is turned and crouched to roll some 35 later. Timed for the landing cell
         // only, he landed with the drill parked by the way out and coming back for him.
-        const Entity* ring = bot.GetWorld().Find(mLever);
-        if (bot.IsAe() && bot.SavesMudokons() && ring && ring->mKind == EntityKind::ePullRing && bot.GetWorld().Switch(ring->mSwitch) != mWant && mEdge >= 0 && bot.Abe().Settled() && bot.Abe().mMove == Move::eIdle &&
-            bot.AbeNode() == Domain::UseNode(bot.Nav(), *ring, nullptr) && mDrillWaits < 900)
-        {
-            const NavGraph& nav = bot.Nav();
-            const World& world = bot.GetWorld();
-            const s32 landNode = nav.Edges()[mEdge].mTo;
-            const NavNode& land = nav.Nodes()[landNode];
-            // (the stretch of the landing's floor each drill there reaches, over a whole stroke)
-            std::vector<std::pair<s32, s32>> reach;
-            for (const SweepAt& sweep : world.mSweeps)
-            {
-                s32 lo = 1 << 30;
-                s32 hi = -(1 << 30);
-                for (s32 t = 0; t < 700; t += 2)
-                {
-                    s32 x1 = 0;
-                    s32 y1 = 0;
-                    s32 x2 = 0;
-                    s32 y2 = 0;
-                    if (sweep.mHalf == land.mHalf && sweep.At(t, x1, y1, x2, y2) && y2 >= land.mY - (land.mHalf ? 30 : 60) && y1 <= land.mY)
-                    {
-                        lo = std::min(lo, x1);
-                        hi = std::max(hi, x2);
-                    }
-                }
-                if (lo <= hi && land.mX >= lo - 20 && land.mX <= hi + 20)
-                {
-                    reach.push_back({lo - 20, hi + 20});
-                }
-            }
-            std::vector<s32> way;
-            const auto out = [&nav, &reach, &land](s32 n)
-            {
-                const NavNode& c = nav.Nodes()[n];
-                bool under = false;
-                for (const auto& r : reach)
-                {
-                    under = under || (c.mX >= r.first && c.mX <= r.second);
-                }
-                return c.mLine != land.mLine || !under;
-            };
-            // (and the landing cell while he is there: the drill kills what has its middle within 3 of its box)
-            bool landHit = false;
-            for (const SweepAt& sweep : world.mSweeps)
-            {
-                landHit = landHit || (sweep.mHalf == land.mHalf && sweep.Hits(kRingDropFrames - 4, kRingDropFrames + kRingTurnFrames, land.mX - 7, land.mY - (land.mHalf ? 30 : 60), land.mX + 7, land.mY));
-            }
-            const bool found = !reach.empty() && nav.FindPath(landNode, out, bot.EdgeCostFn(), way) && !way.empty();
-            // (and once down, on along that way with no stop, off the drill's floor: "hold right to roll under the pipe
-            // and drop off the edge". Stopped to stand up at the edge, he came onto the screen below 20 frames later,
-            // which put its drills out of step with the Fleeches that come after him: DrillShelterTask.)
-            mOut = found ? nav.Edges()[way.back()].mTo : -1;
-            // (faced that way before the pull: he lands facing as he jumped, and turned crouched down there it was 8 frames
-            // more before the roll, which put the drill below 15 px off the Fleeches' fall)
-            if (mOut >= 0 && (nav.Nodes()[mOut].mX < land.mX) != bot.Abe().mFacingLeft)
-            {
-                return TaskStep::Do(Prim::Face(nav.Nodes()[mOut].mX < land.mX));
-            }
-            if (!reach.empty() && (landHit || (found && !GoToTask::SweepsClear(nav, world, way, way.size(), kRingDropFrames + kRingTurnFrames, true))))
-            {
-                if (mDrillWaits++ == 0)
-                {
-                    bot.Log("a drill sweeps the floor ring #" + std::to_string(mLever) + " drops him onto, at " + std::to_string(land.mX) + "," + std::to_string(land.mY) + ": pulled when his way off it will be clear");
-                }
-                return TaskStep::Do(Prim::Wait(1));
-            }
-        }
+        
         const TaskStep step = mUse->Next(bot, lastFailed);
         if (step.mKind == TaskStep::Kind::ePrim)
         {
@@ -172,7 +101,7 @@ TaskStep TimedDoorTask::Next(Bot& bot, const std::string& lastFailed)
         // was killed hoisting down to it by the Slig asleep there; that ledge was where the plan went next. ThroughDoor)
         const NavGraph* nav = &bot.Nav();
         const s32 edge = mEdge;
-        const bool anyUnder = !bot.IsAe() && mOut < 0;
+        const bool anyUnder = mOut < 0;
         mGo = std::make_unique<GoToTask>("through before it shuts", [to, nav, edge, anyUnder](s32 n)
                                          { return n == to || (anyUnder && ThroughDoor(*nav, edge, n)); });
         mGo->SetHurry(true);

@@ -68,7 +68,7 @@ TaskStep TrapGatherTask::Next(Bot& bot, const std::string& lastFailed)
             bot.Log("the group for the trap doors of switch " + std::to_string(mSwitch) + ": Mudokon#" + std::to_string(id) + " told to follow");
             mRecruit = std::make_unique<RecruitTask>(id);
             // (AO has no "all o' ya")
-            mRecruit->SetAll(nav.Input().mIsAe);
+            mRecruit->SetAll(false);
             return Next(bot, lastFailed);
         }
         bot.Log("the group follows him: to the trap doors at " + std::to_string(stage.mX) + "," + std::to_string(stage.mY));
@@ -106,7 +106,7 @@ TaskStep TrapGatherTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Do(Prim::Wait(10));
     }
     // All o' ya, wait (AO: wait)
-    if (mTalk == 0 && !nav.Input().mIsAe)
+    if (mTalk == 0)
     {
         mTalk = 1;
     }

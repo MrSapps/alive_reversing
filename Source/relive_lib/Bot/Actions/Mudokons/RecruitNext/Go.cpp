@@ -72,7 +72,7 @@ std::optional<TaskStep> RecruitTask::GoNearTheMudokonWhereHeCanTalkToIt(Talking&
             bot.Log("to Mudokon#" + std::to_string(mMud) + " by a thing that falls: same floor " + std::to_string(sameFloor) + ", past it " + std::to_string(pastFaller) + ", dx " + std::to_string(dx) + " of " +
                     std::to_string(minHalf * cell / 2) + ".." + std::to_string(maxHalf * cell / 2) + (wrongSide ? ", wrong side" : "") + (otherScreen ? ", other screen" : "") + (underFaller ? ", under it" : ""));
         }
-        mGo = GoNearMud(nav, bot.GetWorld(), mudNode, minHalf, maxHalf, side, bot.SavesMudokons(), got.empty() ? nullptr : &got, fallerBy, altLine, !bot.IsAe() && mAoHalf != 0 && !close ? mAoNode : -1);
+        mGo = GoNearMud(nav, bot.GetWorld(), mudNode, minHalf, maxHalf, side, bot.SavesMudokons(), got.empty() ? nullptr : &got, fallerBy, altLine, mAoHalf != 0 && !close ? mAoNode : -1);
         mGo->SetPullGates(mPullGates);
 
         return Next(bot, "");

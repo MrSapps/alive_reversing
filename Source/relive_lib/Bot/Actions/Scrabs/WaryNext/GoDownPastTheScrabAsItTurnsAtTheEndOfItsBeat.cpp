@@ -41,7 +41,7 @@ std::optional<TaskStep> ScrabWaryTask::GoDownPastTheScrabAsItTurnsAtTheEndOfItsB
     // (and while there is such a moment to wait for, no going anyway at another for a good while: the Stock Yards' path 6,
     // gone anyway before the Scrab came to turn under him, it saw him and was at him as he came down)
     waiting.mGuideArmed = false;
-    if (!bot.IsAe() && !entity && mWentAt == 0 && abe.mMove == Move::eIdle && abe.Settled())
+    if (!entity && mWentAt == 0 && abe.mMove == Move::eIdle && abe.Settled())
     {
         const NavNode& at = nav.Nodes()[cur];
         for (s32 k = at.mFirstEdge; k < at.mFirstEdge + at.mEdgeCount; k++)

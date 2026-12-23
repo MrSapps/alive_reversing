@@ -415,9 +415,9 @@ public:
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
     // (AE, saving them) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
-    static bool NoSaveInShelter(bool isAe, bool saves, bool inShelterTask)
+    static bool NoSaveInShelter(bool saves)
     {
-        return isAe && saves && inShelterTask;
+        return false;
     }
     // (AO, saving them) The Mudokons still here whose own rescue was tried and failed (a "Rescue Mudokon#id" in failed), and that
     // goable (no way to it now, or nothing to do for it) does not pass: the ones a round before leaving the path tries again, with the ways ruled out allowed again.
@@ -455,7 +455,7 @@ public:
     // (AO) Whether the plan has him take on the Shrykull's power from none (a bird portal's group rescue)
     static bool PlanGainsShrykull(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     // (AO) The lift stops the plan's steps want their lifts kept at (a lift's Key::LiftAt wanted, a crossing onto a stop)
-    static std::vector<s32> PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool isAe, bool saves);
+    static std::vector<s32> PlanLiftStops(const std::vector<s32>& steps, const std::vector<Goap::Action>& actions, const Domain& domain, const NavGraph* nav, bool saves);
     static bool PlanWastesRing(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const Domain& domain);
     // Saving them: what a save goal's plan is weighed by against another's, tier by tier (SaveGoalBefore)
     struct SaveGoalTiers final
@@ -798,9 +798,9 @@ public:
     // AE: Abe gone in the final Zulag is the end of the game, for every ending the bot is told to play for (the film plays whatever
     // was saved or killed). Only the Mudokon-saving profiles used to stop there, and an `any` run waited in brewery_ender with no Abe,
     // replayed the Exit 12 times and reported stuck with 1429 deaths.
-    static bool GameEndedWithAbeGone(bool isAe, Ending ending, bool automatic, bool running, bool restoring, bool abeValid, bool gameEnds)
+    static bool GameEndedWithAbeGone(Ending ending, bool automatic, bool running, bool restoring, bool abeValid)
     {
-        return isAe && ending <= Ending::eAverage && automatic && running && !restoring && !abeValid && gameEnds;
+        return false;
     }
     // The first save is not waited for standing still while he is moving on a mount (AO's Elum at a run) or a flying mine is on his screen
     // that can reach where he would stop: what moves comes to him there. AO's Scrabania path 3, loaded riding Elum at a run through
@@ -831,7 +831,7 @@ public:
     // Which game he is in
     bool IsAe() const
     {
-        return mIsAe;
+        return false;
     }
     // A Fleech (its entity) a Scrab was made to kill
     void NoBomb(u32 id)
@@ -889,10 +889,7 @@ public:
     // and he was hopped onto the doors of switch 167 (1625..1775) as they opened, 300 times over.
     bool SwitchCycledBefore(s32 sw) const
     {
-        if (sw <= 1 || sw >= 256 || !SavesMudokons() || !IsAe() || !mWorld.mBrewery || mAbe.mPath != 1)
-        {
-            return false;
-        }
+        return false;
         const std::vector<u32>& f = mSwitchFlips[sw];
         for (std::size_t i = 0; i + 2 < f.size(); i++)
         {
@@ -1080,7 +1077,7 @@ public:
     void WaryOfTheseSligs()
     {
         mWarySligKey = mSligCycle.Key();
-        mSligCycle.SetWary(!mIsAe && SavesMudokons());
+        mSligCycle.SetWary(SavesMudokons());
     }
     void KeepDeadly();
     void BanTheWayIn(StuckWhy why);
@@ -1208,9 +1205,9 @@ public:
         mSweepStopFrame = static_cast<s32>(mAbe.mFrame);
     }
     // AO, in a timed run: a hop down off the end of a floor, which the run off the end beats by the hop's crouch and spring
-    static bool AoTimedHopSlow(bool isAe, bool timedRun, const NavEdge& e, const NavNode& from, const NavNode& to)
+    static bool AoTimedHopSlow(bool timedRun, const NavEdge& e, const NavNode& from, const NavNode& to)
     {
-        return !isAe && timedRun && e.mKind == EdgeKind::eHop && to.mY > from.mY + 20;
+        return timedRun && e.mKind == EdgeKind::eHop && to.mY > from.mY + 20;
     }
     // "Stop it!" for Mudokons upset between slaps (StopItTask::Angry): a fight only when he is saving them. Killing them,
     // the ones upset are upset at him for a kill, and the reflex took ~1,190 of every 1,500 frames, so the kill never got done
@@ -1222,7 +1219,7 @@ public:
     // AE, the ending played for wants every Mudokon dead: one led as for a rescue is killed once it follows (RescueTask)
     bool KillsLed() const
     {
-        return mIsAe && mProfile.mEnding == Ending::eKillAll;
+        return false;
     }
     // AE, killing them: a Mudokon's death is heard by every sad one on its screen (Mudokon.cpp: kEventMudokonDied ->
     // eSuicidal_4, same camera and scale, Events.cpp IsEventInRange), which then beats itself dead. So a kill waits while
@@ -1250,7 +1247,7 @@ public:
     // killing them all as well. Off, kill_all was stuck in the Mines' path 1 and died at Mudomo vault 12's Paramite.)
     bool SavesMudokons() const
     {
-        return mProfile.mEnding == Ending::eSaveAll || (mIsAe && mProfile.mEnding == Ending::eKillAll);
+        return mProfile.mEnding == Ending::eSaveAll;
     }
     // AE, saving them: the ways down onto node's floor that a bird portal's doves keep him from (FallScaresPortal) let
     // for the rest of the visit (PathKnowledge::mDovesLet), for a task whose lever is down there and off the portal's
@@ -1446,7 +1443,7 @@ public:
         mCurrentEdge = edge;
         // (AO, saving them: a portal, well, teleporter, door or drop with no way back, as the one-way step he took last
         // in this path: Bot::RewindStuck)
-        if (!mIsAe && SavesMudokons() && mKnow && edge >= 0)
+        if (SavesMudokons() && mKnow && edge >= 0)
         {
             const NavEdge& e = mKnow->mNav.Edges()[static_cast<std::size_t>(edge)];
             if (e.mKind == EdgeKind::ePortal || e.mKind == EdgeKind::eWell || e.mKind == EdgeKind::eTeleport || e.mKind == EdgeKind::eDoor || e.mKind == EdgeKind::eFall)
@@ -2754,10 +2751,10 @@ public:
     // is nearer to him wherever he can talk from, which holds only until that one is rescued; it is left alone from where he
     // is until something changes, as any failure is (SpotBanned). The Rupture Farms return's path 8: #5012 by #5003.
     // (AO, saving them: whether a failed rescue or kill is taken back to before its goal was set out on, RewindStrand)
-    static bool StrandTakeBack(bool isAe, bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries);
-    static bool CountsTowardGivingUp(bool isAe, bool saves, u32 flags)
+    static bool StrandTakeBack(bool saves, bool optional, u32 failFlags, s32 screenNow, s32 screenAtGoal, s32 tries);
+    static bool CountsTowardGivingUp(bool saves, u32 flags)
     {
-        return isAe || !saves || (flags & FailFlag::kOtherMudNearer) == 0;
+        return !saves || (flags & FailFlag::kOtherMudNearer) == 0;
     }
     // (AE, saving them) A goal or a use is given up only in favour of something: another goal has a plan, or leaving does. With
     // neither, giving it up leaves nothing to do and the run STUCK: it is kept at, and a try that fails is a try that is made anew.
@@ -2872,7 +2869,7 @@ private:
     bool FollowingEndangers() const;
     bool mDawdled = false;
     bool mSkipPulse = false;
-    bool mIsAe = true;
+    bool mIsAe = false;
 
     BotState mState = BotState::eIdle;
     std::string mWhy;

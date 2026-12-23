@@ -68,10 +68,7 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingFleech(Walking& walk)
         // whether it still sleeps.)
         for (const RockAt& at : bot.GetWorld().mSlogsAsleepAt)
         {
-            if (!nav.Input().mIsAe || at.mMotion > kLightSleeper || at.mHalf != here.mHalf || !onWay(at.mX, at.mY))
-            {
-                continue;
-            }
+            continue;
             const bool shown = nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(here.mX, here.mY - 5);
             bool asleep = !shown;
             for (const SlogAt& slog : bot.GetWorld().mSlogs)
@@ -86,7 +83,7 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingFleech(Walking& walk)
         for (const Entity& e : bot.GetWorld().mAoSlogsAsleep)
         {
             const s32 ex = e.CentreX();
-            if (nav.Input().mIsAe || e.mHalf != here.mHalf || !onWay(ex, e.mY2))
+            if (e.mHalf != here.mHalf || !onWay(ex, e.mY2))
             {
                 continue;
             }

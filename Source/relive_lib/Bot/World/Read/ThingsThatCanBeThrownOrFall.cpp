@@ -8,14 +8,13 @@ void GameView::ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading)
 {
     World& world = reading.mWorld;
     BaseMap& map = reading.mMap;
-    const bool isAe = reading.mGameIsAe;
 
-    world.mRocks = isAe ? (gAbe ? gAbe->mBaseThrowableCount : 0) : (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
-    world.mAbeX = isAe ? (gAbe ? FP_GetExponent(gAbe->mXPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mXPos) : 0);
-    world.mAbeY = isAe ? (gAbe ? FP_GetExponent(gAbe->mYPos) : 0) : (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
+    world.mRocks = (AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0);
+    world.mAbeX = (AO::gAbe ? FP_GetExponent(AO::gAbe->mXPos) : 0);
+    world.mAbeY = (AO::gAbe ? FP_GetExponent(AO::gAbe->mYPos) : 0);
     world.mRealRocks = map.mThrowable == PathThrowable::eRock;
-    world.mThrowablesOut = !isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
-    world.mAeThrowablesOut = isAe && gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
+    world.mThrowablesOut = gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
+    world.mAeThrowablesOut = 0;
     // (from a frame none was out; a rewind back past it starts it again)
     if (world.mAeThrowablesOut == 0 || world.mAeOutSince < 0 || world.mAeOutSince > static_cast<s32>(sGnFrame))
     {
@@ -28,10 +27,9 @@ void GameView::ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading)
 void GameView::ReadAoLooseRocks(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mLooseRocks.clear();
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eRock && static_cast<const AO::Rock*>(pObj)->mState == AO::Rock::RockStates::eOnGround_3)
@@ -51,7 +49,6 @@ void GameView::ReadFallingItemsAndThrownThings(Reading& reading)
 {
     World& world = reading.mWorld;
     BaseMap& map = reading.mMap;
-    const bool isAe = reading.mGameIsAe;
 
     world.mRocksDown.clear();
     world.mRocksFlying.clear();
@@ -70,26 +67,12 @@ void GameView::ReadFallingItemsAndThrownThings(Reading& reading)
             faller.mBoxX2 = pObj->VGetBoundingRect().w;
             // (both games' FallingItem.cpp: it waits for its switch, then its interval, then falls, and starts over; AE's
             // switch 0 is none, AO's is read as any other)
-            if (isAe)
-            {
-                FallerTiming(*static_cast<const ::FallingItem*>(pObj), false, faller);
-            }
-            else
             {
                 FallerTiming(*static_cast<const AO::FallingItem*>(pObj), true, faller);
             }
             world.mFallers.push_back(faller);
         }
-        if (pObj && !pObj->GetDead() && isAe && pObj->Type() == ReliveTypes::eBone && pObj->GetAnimation().GetRender())
-        {
-            RockAt bone;
-            bone.mX = FP_GetExponent(pObj->mXPos);
-            bone.mY = FP_GetExponent(pObj->mYPos);
-            bone.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            bone.mShown = map.Is_Point_In_Current_Camera(pObj->mCurrentLevel, pObj->mCurrentPath, pObj->mXPos, pObj->mYPos, 0) != 0;
-            world.mBones.push_back(bone);
-        }
-        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock || pObj->Type() == ReliveTypes::eMeat || (isAe && pObj->Type() == ReliveTypes::eBone)))
+        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock || pObj->Type() == ReliveTypes::eMeat))
         {
             RockAt rock;
             rock.mX = FP_GetExponent(pObj->mXPos);

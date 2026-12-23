@@ -17,7 +17,7 @@ namespace Bot {
 // AO: see ScrabWaryTask::Stint::mRunUp
 s32 ScrabWaryTask::RunUpOf(const NavGraph& nav, const NavEdge& hop, const std::vector<char>& hot, s32* land)
 {
-    if (nav.Input().mIsAe || hop.mKind != EdgeKind::eHop || !hot[static_cast<std::size_t>(hop.mTo)] || hot[static_cast<std::size_t>(hop.mFrom)])
+    if (hop.mKind != EdgeKind::eHop || !hot[static_cast<std::size_t>(hop.mTo)] || hot[static_cast<std::size_t>(hop.mFrom)])
     {
         return -1;
     }
@@ -109,7 +109,7 @@ s32 ScrabWaryTask::RunOnAfter(const NavGraph& nav, const std::vector<s32>& path,
 
 s32 ScrabWaryTask::RunUpBase(const NavGraph& nav, s32 cur, const std::vector<char>& hot)
 {
-    if (nav.Input().mIsAe || cur < 0 || hot[static_cast<std::size_t>(cur)])
+    if (cur < 0 || hot[static_cast<std::size_t>(cur)])
     {
         return cur;
     }
@@ -292,7 +292,7 @@ static s32 WaryCost(const NavGraph& nav, const NavEdge& e)
         case EdgeKind::eHop:
             // (AO: over a gap at the height he is at, the stop for it too, which a running jump over it doesn't have:
             // the Scrabs' nest, the gap at 1476..1527, hopped from a stop at 1464 as the Scrab of the ledge came down)
-            return (cells > 6 ? 39 : 16) + (!nav.Input().mIsAe && cells >= 3 && std::abs(nav.Nodes()[e.mTo].mY - nav.Nodes()[e.mFrom].mY) <= 10 ? 25 : 0);
+            return (cells > 6 ? 39 : 16) + (cells >= 3 && std::abs(nav.Nodes()[e.mTo].mY - nav.Nodes()[e.mFrom].mY) <= 10 ? 25 : 0);
         case EdgeKind::eRunJump:
             return 3 + 4 * cells + 10;
         case EdgeKind::eWell:
@@ -324,7 +324,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
     {
         // (not by a portal: a stint runs to a cell, the portal is the plan's own step after it. The Scrabanian Temple's path 8: the way back to
         // the right ledge went out by the exit portal at 1489, the way to another area, and was lost there.)
-        return banned.count(static_cast<s32>(&e - nav.Edges().data())) || BansPortalEdge(bot.IsAe(), e.mKind, nav.Nodes()[static_cast<std::size_t>(e.mTo)].mX, nav.Nodes()[static_cast<std::size_t>(target)].mX) ? -1 : all(e);
+        return banned.count(static_cast<s32>(&e - nav.Edges().data())) || BansPortalEdge(false, e.mKind, nav.Nodes()[static_cast<std::size_t>(e.mTo)].mX, nav.Nodes()[static_cast<std::size_t>(target)].mX) ? -1 : all(e);
     };
     // By the time it takes, and the less of the Scrab's floor the better
     const auto onto = [&](const NavEdge& e) -> s32
@@ -403,7 +403,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
             stint.mLead += 13;
         }
         // (AO: a hop off a ledge's end with ledge behind it is run up to and jumped at a run, the run held through the landing)
-        if (stint.mFirst == 0 && !bot.IsAe() && first.mKind == EdgeKind::eHop && FallInsteadOfHop(nav, stint.mPath, hot) < 0)
+        if (stint.mFirst == 0 && first.mKind == EdgeKind::eHop && FallInsteadOfHop(nav, stint.mPath, hot) < 0)
         {
             s32 land = -1;
             const s32 start = RunUpOf(nav, first, hot, &land);
@@ -574,7 +574,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
                 // is while he waits to use a thing and makes for that place after. A crossing that only ends on
                 // its floor goes nowhere after by this plan: there the way out is the one that lies away from
                 // where the Scrab is now. A place with room to go on from before a corner, if both can be done.)
-                s32 spare = Spare(bot, trial, hot, forUse ? true : best);
+                s32 spare = Spare(bot, trial, hot, forUse || best);
                 if (spare >= 0 && room(out) >= 20)
                 {
                     spare += 10000;
@@ -610,7 +610,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanFor(const Bot& bot, s32 cur, s32 goal, c
     // (AO: a lever from either side too, whichever the stint is best from: the Scrabanian Temple's path 9, the lever of 33
     // at the end of the Scrab's floor, pulled from the side he comes in on with no turn)
     bool sides = entity && entity->mKind == EntityKind::eSlapLock;
-    if (entity && entity->mKind == EntityKind::eLever && !bot.IsAe())
+    if (entity && entity->mKind == EntityKind::eLever)
     {
         // (one on the Scrab's floor: not one past it, whose crossing is the stint, path 2's)
         const s32 at = Domain::UseNode(nav, *entity, nullptr);
@@ -629,7 +629,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanFor(const Bot& bot, s32 cur, s32 goal, c
         // Temple's path 5, "wait for the Scrab to be his furthest away from you on the right then run and jump off the
         // right edge and pull the lever as soon as you land", which drops him onto its floor)
         s32 drop = -1;
-        const bool leverDrop = entity && entity->mKind == EntityKind::eLever && !bot.IsAe() && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mSwitch;
+        const bool leverDrop = entity && entity->mKind == EntityKind::eLever && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mSwitch;
         if ((sides && entity->mKind == EntityKind::eSlapLock && entity->mInputs[1] > 1 && nav.Nodes()[target].mTrapDoor >= 0 && nav.Input().mFeatures[nav.Nodes()[target].mTrapDoor].mSwitch == entity->mInputs[1]) || leverDrop)
         {
             for (const NavEdge& e : nav.Edges())
@@ -988,7 +988,7 @@ ScrabWaryTask::Stint ScrabWaryTask::Plan(const Bot& bot, s32 cur, s32 target, bo
             }
         }
     }
-    if (!stint.mFound && !bot.IsAe())
+    if (!stint.mFound)
     {
         return first;
     }
@@ -1071,7 +1071,7 @@ bool ScrabWaryTask::Wanted(const Bot& bot, s32 goal, u32 entity, std::string* no
     // Scrabs to the lever on the ledge at 7708.)
     // (not where a Scrab can be sent away on its lift: that is the way then, Domain's eScrabLift. The Scrabanian
     // Temple's door 8, from the alcove behind the stone wall.)
-    if (stint.mSpare < kWaryLeast && !bot.IsAe() && !stint.mEdges.empty() && !Domain::AoScrabOnLift(nav, bot.GetWorld()))
+    if (stint.mSpare < kWaryLeast && !stint.mEdges.empty() && !Domain::AoScrabOnLift(nav, bot.GetWorld()))
     {
         std::vector<s32> plain;
         if (!nav.FindPath(cur, stint.mTarget, bot.EdgeCostFn(), plain))

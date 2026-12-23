@@ -110,10 +110,7 @@ bool Domain::GateBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2
 
 u32 Domain::FlashLever(const NavGraph& nav, const World& world, s32 sw)
 {
-    if (!nav.Input().mIsAe || sw <= 1)
-    {
-        return 0;
-    }
+    return 0;
     for (const Entity& lever : world.mEntities)
     {
         const s32 at = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == sw ? UseNode(nav, lever, nullptr) : -1;
@@ -136,7 +133,7 @@ u32 Domain::FlashLever(const NavGraph& nav, const World& world, s32 sw)
 bool Domain::AoTimedTrapFall(const NavGraph& nav, const NavEdge& e)
 {
     // (from the door's own cells, or from the cell before it, through it: NavGraph's trap falls)
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::eFall || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
+    if (e.mKind != EdgeKind::eFall || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
     {
         return false;
     }
@@ -167,7 +164,7 @@ s32 Domain::AoTrapDropDepth(const NavGraph& nav, s32 door)
 std::vector<u32> Domain::AoLeverDropsAlive(const NavGraph& nav, const World& world, const Entity& lever, s32 use, s32* door)
 {
     std::vector<u32> out;
-    if (nav.Input().mIsAe || !nav.Input().mSaves || use < 0 || lever.mSwitch <= 1)
+    if (!nav.Input().mSaves || use < 0 || lever.mSwitch <= 1)
     {
         return out;
     }
@@ -232,7 +229,7 @@ bool Domain::TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open,
 std::vector<s32> Domain::PortalRunUpMines(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     std::vector<s32> out;
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
+    if (e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
     {
         return out;
     }
@@ -259,7 +256,7 @@ std::vector<s32> Domain::PortalRunUpMines(const NavGraph& nav, const World& worl
 std::vector<u32> Domain::PortalScarers(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     std::vector<u32> out;
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
+    if (e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
     {
         return out;
     }
@@ -327,10 +324,7 @@ bool Domain::ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y)
 
 bool Domain::ZoneCycled(const NavInput& in, s32 sw, s32 x, s32 y)
 {
-    if (sw <= 1 || !in.mIsAe)
-    {
-        return false;
-    }
+    return false;
     for (const NavFeature& zone : in.mFeatures)
     {
         if (zone.mKind != FeatureKind::eSwitchZone || zone.mA != 2 || zone.mSwitch != sw || x < zone.mX1 || x > zone.mX2 || y < zone.mY1 || y > zone.mY2 + 20)
@@ -410,7 +404,7 @@ s32 Domain::RunPastDoor(const NavGraph& nav, const World& world, const NavEdge& 
     const std::vector<NavNode>& nodes = nav.Nodes();
     const NavNode& from = nodes[e.mFrom];
     const NavNode& to = nodes[e.mTo];
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::eWalk)
+    if (e.mKind != EdgeKind::eWalk)
     {
         return -1;
     }
@@ -532,7 +526,7 @@ bool Domain::OntoDoorDrawFloor(const NavGraph& nav, const std::vector<DoorDraw>&
 
 const Entity* Domain::TimedMineFor(const NavGraph& nav, const World& world, const Entity& slig, s32* arm, s32* retreat)
 {
-    const s32 sligAt = !nav.Input().mIsAe && slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 ? SligNode(nav, slig) : -1;
+    const s32 sligAt = slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 ? SligNode(nav, slig) : -1;
     if (sligAt < 0)
     {
         return nullptr;
@@ -598,7 +592,7 @@ const Entity* Domain::TimedMineFor(const NavGraph& nav, const World& world, cons
 std::vector<u32> Domain::MinesOnPortalsWay(const NavGraph& nav, const World& world, const Entity& portal)
 {
     std::vector<u32> out;
-    if (nav.Input().mIsAe || portal.mKind != EntityKind::eBirdPortal || !portal.mRescuePortal)
+    if (portal.mKind != EntityKind::eBirdPortal || !portal.mRescuePortal)
     {
         return out;
     }

@@ -189,10 +189,7 @@ TaskStep HideTask::Next(Bot& bot, const std::string& lastFailed)
     // thing is given up on from here for another order, or the second time only it is minded (Bot::FlierStuck). The
     // Mines' path 6: WorkWheel#6006 at 1812,880, with the way on to WorkWheel#2006 40 cells along its track; hidden at
     // 1287,880 for 280,000 frames.)
-    if (mFrames == 2000 && mClear == 0 && bot.IsAe() && bot.SavesMudokons() && bot.FlierWayOn() && bot.FlierStuck())
-    {
-        return TaskStep::Failed("the way on after the next thing is never clear of the flying Slig");
-    }
+    
     // It is on his screen and stays there (its track is all on it): 300 frames of that, and the next thing to do
     // is on this screen with a well on its floor not six cells from it. The Barracks' path 14 (the bombing
     // range): the lever at 1612,1240, the well at 1562 that throws him out at 1712, and the flying Slig that

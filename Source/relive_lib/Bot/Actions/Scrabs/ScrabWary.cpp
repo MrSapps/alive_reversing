@@ -75,7 +75,7 @@ std::vector<char> ScrabWaryTask::Hot(const Bot& bot, bool waitingOnly)
         for (const Domain::LooseScrab& scrab : scrabs)
         {
             if (scrab.mHalf == n.mHalf && std::abs(scrab.mY - n.mY) * (n.mHalf ? 2 : 1) <= 30 && !Domain::GateBetween(nav, world, scrab.mX, n.mX, n.mY, n.mHalf) && !Domain::WallBetween(nav, scrab.mX, n.mX, n.mY, n.mHalf) &&
-                !(!bot.IsAe() && StopperBetween(world, scrab.mX, n.mX, n.mY, n.mHalf)))
+                !(StopperBetween(world, scrab.mX, n.mX, n.mY, n.mHalf)))
             {
                 hot[i] = 1;
             }
@@ -284,7 +284,7 @@ bool ScrabWaryTask::OpenPortalStep(Bot& bot, const std::vector<char>& hot, TaskS
 {
     const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
-    if (bot.IsAe() || mPortalChants >= 40)
+    if (mPortalChants >= 40)
     {
         return false;
     }

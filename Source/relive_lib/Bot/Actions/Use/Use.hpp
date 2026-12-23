@@ -24,11 +24,6 @@ public:
         return "Use #" + std::to_string(mEntity);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
-    // The switch he has just set is the input of a clock (TimerTrigger) whose output has not followed yet: how
-    // many frames it takes at most, 0 when nothing is owed. Such a clock runs only while its screen is shown: the
-    // boilers of Bonewerkz, "turn the wheel ... then wait until the door opens".
-    // a switch logic with a clock hangs on the switch: what the lever sets is timed
-    static bool SetsAClock(const World& world, s32 sw);
     static s32 ClockOwed(const World& world, s32 sw, s32 want);
     // A lever: the side to stand on, if there is room there (-1 left of it, 1 right)
     void SetSide(s32 side)
@@ -48,9 +43,6 @@ public:
         bool mPullFacingLeft = false;
     };
     static s32 SideByFrames(const SideWay& left, const SideWay& right, s32 asked);
-    // The walk a way ends in: the cells walked after its last edge that is not a walk, and the way he faces then (the last edge's, or
-    // as he is when the way is no edge long)
-    static SideWay EndOfWay(const NavGraph& nav, const std::vector<s32>& path, bool facingLeftNow, bool pullFacingLeft);
     // The side to use it from, whatever side he comes from
     void FixSide(s32 side)
     {

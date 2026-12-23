@@ -117,26 +117,6 @@ void NavGraph::AddRollsOffTheEndOntoAFloorALittleLower(Making& making)
     s32& fy = making.mFy;
     bool& crouched = making.mCrouched;
     s32& belowLine = making.mBelowLine;
-
-    // (AE, saving them all: rolled off from crouched, a floor a little lower a cell out over a narrow gap, which a
-    // walk off misses. Measured in the Mudomo vault's path 12, the way back from its Secret 17: walked off 637,1220
-    // to the left he fell past the end of the floor at 1240 to his death at 1500; rolled off, he came down on it
-    // at 587. The walkthrough: "Roll back out at the lower left".)
-    if (mInput.mIsAe && mInput.mSaves && !n.mLow && !crouched)
-    {
-        s32 nearY = 0;
-        s32 nearHeight = 0;
-        const s32 nearX = nx + dir * step;
-        const s32 nearLine = FloorBelow(nearX, n.mY + 1, n.mHalf, &nearY, &nearHeight);
-        const s32 out = nearLine >= 0 && nearLine != belowLine ? NodeOnLine(nearLine, nearX) : -1;
-        const s32 scale = n.mHalf ? 2 : 1;
-        if (out >= 0 && nearHeight * scale >= 5 && nearHeight * scale <= 60 && std::abs(mNodes[out].mX - nearX) <= step / 2 && !mNodes[out].mHazard &&
-            (belowLine < 0 || (fy - n.mY) * scale >= kDeadlyFall) && !WallBetween(n.mX, nearX, n.mY, n.mHalf, n.mHalf ? 9 : 19))
-        {
-            AddEdge(edges, from, out, EdgeKind::eFall, 30 + nearHeight / 4, -1, left);
-            edges.back().mCrouched = true;
-        }
-    }
 }
 
 // A well on the floor he comes down on, or in the air on the way, swallows him however far he fell.
@@ -216,7 +196,7 @@ void NavGraph::MakeTheFallDeadlyWhereItKills(Making& making)
     // (the game counts what he falls in the world, the skip between screens and all, and forgives 240
     // of it once: the Scrabanian Temple's path 7, off 4436,213 to the floor at 795 a screen down, 342
     // seen, 582 in the world, dead)
-    s32 counted = n.mHalf || !mInput.mIsAe ? fy - n.mY : height;
+    s32 counted = fy - n.mY;
     if (mInput.mFallForgive > 0 && counted > mInput.mFallForgive)
     {
         counted -= mInput.mFallForgive;

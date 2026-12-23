@@ -263,7 +263,7 @@ std::vector<Domain::LooseScrab> Domain::LooseScrabs(const World& world, bool wai
 std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& world)
 {
     std::vector<AoScrabLift> out;
-    for (const ScrabAt& scrab : nav.Input().mIsAe ? NoneOf<ScrabAt>() : world.mScrabs)
+    for (const ScrabAt& scrab : world.mScrabs)
     {
         const LiftAt* on = nullptr;
         for (const LiftAt& lift : world.mLifts)
@@ -310,7 +310,7 @@ std::vector<AoScrabLift> AoScrabLifts(const NavGraph& nav, const World& world)
             scrabs.push_back(s);
         }
     }
-    for (const ScrabAt& scrab : nav.Input().mIsAe || !out.empty() ? NoneOf<ScrabAt>() : scrabs)
+    for (const ScrabAt& scrab : !out.empty() ? NoneOf<ScrabAt>() : scrabs)
     {
         const s32 at = scrab.mPossessed ? -1 : nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
         if (at < 0)

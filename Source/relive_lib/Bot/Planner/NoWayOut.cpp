@@ -71,7 +71,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         {
             cells += std::find(reach.begin(), reach.end(), region + 1) != reach.end() ? 1 : 0;
         }
-        mPocketKey = !mIsAe && IsPocket(static_cast<s32>(reach.size()), cells, static_cast<s32>(domain.mRegions.size()), mAbe.mX, mAbe.mY, mArrivedX, mArrivedY) ? mAbe.mLevel * 1000 + mAbe.mPath : -1;
+        mPocketKey = IsPocket(static_cast<s32>(reach.size()), cells, static_cast<s32>(domain.mRegions.size()), mAbe.mX, mAbe.mY, mArrivedX, mArrivedY) ? mAbe.mLevel * 1000 + mAbe.mPath : -1;
     }
     if (mWhyNoWayOut != mAbe.mPath || mWhyCount != others)
     {
@@ -123,7 +123,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     const auto BrewerySpawnFact = [&](const Goap::Fact& f)
     {
         bool spawns = false;
-        for (const Entity& e : mIsAe && SavesMudokons() && mWorld.mBrewery && f.mValue == 1 ? mWorld.mEntities : NoneOf<Entity>())
+        for (const Entity& e : NoneOf<Entity>())
         {
             spawns = spawns || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && Key::Switch(e.mSwitch) == f.mKey);
         }
@@ -237,7 +237,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
             uxb = uxb || (e.mKind == EntityKind::eUxb && Key::Switch(e.mSwitch) == fact.mKey);
             // (nor is a mine blown up to see what that does: it is a noise, and it wakes what sleeps. Bonewerkz'
             // path 2: the two Sligs of the background slept until a mine went off.)
-            uxb = uxb || (mIsAe && e.mKind == EntityKind::eMine && Key::Switch(e.mSwitch) == fact.mKey);
+            uxb = uxb;
             // (nor is a bone thrown to Slogs to see what that does: it is eaten, and there are four)
             uxb = uxb || (e.mKind == EntityKind::eSlog && Key::Switch(e.mSwitch) == fact.mKey);
         }
@@ -294,49 +294,6 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         }
         const Goap::Fact fact = entry.second;
         Goap::Plan sub = Goap::Planner::Find(domain.mStart, {fact}, actions);
-        // (a way that goes by Slogs that sleep is the last to be tried: what it wakes is there for all that
-        // comes after. Bonewerkz' boilers 3 and 4: the fourth's wheel, past the two Slogs on the
-        // platforms, was turned before the third's, and the door out of its room wants both; the way
-        // back to the third was the floor the Slogs were then loose on.)
-        if (sub.mFound && mIsAe)
-        {
-            bool wakes = false;
-            // (AE, saving them: and a lever or ring pulled along the floor of Slogs asleep from where he comes into its region:
-            // the walk to it goes by them. Bonewerkz' path 4, Try switch 131: in by the door to 1612,1660 and down onto the
-            // floor of the three asleep at 1551..1625,1760 on the way to PullRing#10002; they woke, 15 deaths a run. Not
-            // wanted for the way on: the guide never pulls it.)
-            s32 fromX = mAbe.mX;
-            s32 fromY = mAbe.mY;
-            for (s32 step : sub.mSteps)
-            {
-                const DomainStep& st = domain.mSteps[actions[step].mTag];
-                if (SavesMudokons() && st.mKind == StepKind::eUse)
-                {
-                    const Entity* used = mWorld.Find(st.mEntity);
-                    for (const RockAt& slog : used ? mWorld.mSlogsAsleepAt : NoneOf<RockAt>())
-                    {
-                        wakes = wakes || (slog.mHalf == mAbe.mHalfScale && std::abs(slog.mY - fromY) <= 120 && slog.mX >= std::min(fromX, used->CentreX()) - 150 &&
-                                          slog.mX <= std::max(fromX, used->CentreX()) + 150);
-                    }
-                }
-                if (st.mKind != StepKind::eCross || st.mEdge < 0 || st.mEdge >= static_cast<s32>(mKnow->mNav.Edges().size()))
-                {
-                    continue;
-                }
-                fromX = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo].mX;
-                fromY = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo].mY;
-                const NavNode& to = mKnow->mNav.Nodes()[mKnow->mNav.Edges()[st.mEdge].mTo];
-                for (const RockAt& slog : mWorld.mSlogsAsleepAt)
-                {
-                    wakes = wakes || (slog.mHalf == to.mHalf && std::abs(slog.mX - to.mX) <= 150 && std::abs(slog.mY - to.mY) <= 60);
-                }
-            }
-            if (wakes)
-            {
-                sub.mCost += 100000;
-            }
-        }
-        // (by the same weighing as the order they are looked at in: a Slig got rid of before an orb, see above)
         const bool deathFact = fact.mKey >= Key::Mud(0);
         bool orbFact = false;
         for (const Entity& e : deathFact ? NoneOf<Entity>() : mWorld.mEntities)
@@ -409,7 +366,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         saveKeys.push_back(s.mPathKey);
     }
     if (!best.mFound && !errandOpen && mAuto && mStuckRewinds[shutKey] < 12 &&
-        ShutGoesBack(mIsAe, SavesMudokons(), mLevel, mAbe.mPath, mWayOutPlanned == shutKey, saveKeys, shutKey, mShutRewinds[shutKey]))
+        ShutGoesBack(false, SavesMudokons(), mLevel, mAbe.mPath, mWayOutPlanned == shutKey, saveKeys, shutKey, mShutRewinds[shutKey]))
     {
         mShutRewinds[shutKey]++;
         Log("the way out of the level from this path, planned on coming in, is shut now: back to before this visit");
@@ -492,7 +449,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                 // ledge of 7697..7758 over the Scrab's floor, gone to as somewhere new once the race up to the lever
                 // ledge had been given up on. Its one way on is back past that Scrab, and 400 deaths came of that walk
                 // back instead of the race, which a sweep can find the moment for, SweepInstead.)
-                if (!mIsAe && !something)
+                if (!something)
                 {
                     bool out = false;
                     bool onward = false;
@@ -520,9 +477,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                 // The Scrabanian Temple's path 6: the bird portal at 3437,308 into its secret area, whose way out is timed
                 // by a mine the graph knows nothing of. Gone to as somewhere new while the door under the bells waited
                 // for its Scrab, he stood at 1339,213 until the bot went back past the newest save to the path's start.)
-                if (!mIsAe)
-                {
-                    bool leaves = false;
+                bool leaves = false;
                     for (const Goap::Action& a : domain.mActions)
                     {
                         const StepKind kind = domain.mSteps[a.mTag].mKind;
@@ -539,7 +494,6 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
                     {
                         continue;
                     }
-                }
             }
             const Goap::Fact fact{Key::kRegion, region};
             const Goap::Plan sub = Goap::Planner::Find(domain.mStart, {fact}, actions);
@@ -555,19 +509,6 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
             if (sub.mFound && !sub.mSteps.empty() && byDoor != doorPass)
             {
                 continue;
-            }
-            // (AE, saving them, in the brewery: nor one that leaves him where nothing known takes him back to where he is:
-            // looked about in, it is a trap. Zulag 3's path 9, the falls of 1337,1140 and 1287,1240 into the pocket of
-            // 1262,1440, whose way out wants the Sligs bombed first: gone to as somewhere new after each rewind to the path's
-            // start, stuck there twelve times, STUCK, nec/smg29 f=860665.)
-            // (one with a known way out of the path from there is not a trap)
-            if (sub.mFound && !sub.mSteps.empty() && mIsAe && SavesMudokons() && mWorld.mBrewery)
-            {
-                const Goap::State there = Goap::Planner::Apply(domain.mStart, sub, actions);
-                if (Goap::Planner::Short(there, {{Key::kRegion, domain.mStart.Get(Key::kRegion)}}, actions) < 0 && Goap::Planner::Short(there, {{Key::kExited, 1}}, actions) < 0)
-                {
-                    continue;
-                }
             }
             if (sub.mFound && !sub.mSteps.empty() && (!best.mFound || sub.mCost < best.mCost))
             {
@@ -589,7 +530,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     // the lever 2513 ruled out with the deaths to the Slig of the lift, and that Slig dead, switch 11's lever by the lift
     // was given up on.)
     // (and what killed him given up on, the step onto that lift with it: that Slig is dead)
-    if (!best.mFound && errandOpen && !mIsAe && mKnow && (!mKnow->mBannedEdges.empty() || !mFailedActions.empty()) && mAbe.mFrame - mForgaveFrame > 900)
+    if (!best.mFound && errandOpen && mKnow && (!mKnow->mBannedEdges.empty() || !mFailedActions.empty()) && mAbe.mFrame - mForgaveFrame > 900)
     {
         mForgaveFrame = mAbe.mFrame;
         Log("no way to the errand: " + std::to_string(mKnow->mBannedEdges.size()) + " ways ruled out and " + std::to_string(mFailedActions.size()) + " things given up here are allowed again");
@@ -608,7 +549,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     // (AO: not for an action given up once only for want of a moment, with no death (ScrabWaryTask::kNoMoment): that was
     // to try what else there is first, and there is nothing else. Allowed again with its count kept, it is gone for
     // anyway. The Scrabanian Temple's path 9, the lever of 1007 past the Scrab at 1425,716: given up at once and left.)
-    if (!best.mFound && errandOpen && !mIsAe)
+    if (!best.mFound && errandOpen)
     {
         bool again = false;
         for (const auto& kept : FailuresKept(mFailedActions, mActionDeaths, mFailedTotal))
@@ -653,7 +594,7 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
     // out under the saw of 6471 failed after its 900 frames' wait, which is this rung's own interval: forgiven and gone
     // for again 1,872 times, and what comes after this rung never did.)
     const bool forgiveDue = !mFailedActions.empty() && mAbe.mFrame - mForgaveFrame > 900;
-    const bool forgiveSpent = forgiveDue && !mIsAe && SavesMudokons() && !ForgiveAgain(mForgaveSpot, mAbe.mX, mAbe.mY, WorldStateKey());
+    const bool forgiveSpent = forgiveDue && SavesMudokons() && !ForgiveAgain(mForgaveSpot, mAbe.mX, mAbe.mY, WorldStateKey());
     if (forgiveSpent && mForgaveSpot.mCount == kSpotFails + 1)
     {
         Log("no plan: what failed here was tried again " + std::to_string(kSpotFails) + " times with nothing changed: no more of that");
@@ -731,37 +672,6 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
         mForgaveFrame = mAbe.mFrame;
         return ThinkAgain();
     }
-    // (with Slogs awake on his floor it is theirs to move: a run from them is what comes next, MakeFlee,
-    // as soon as nothing is between them and him. Bonewerkz' Executive Office: through the sensor
-    // that lets three out behind him there is no plan, the floors ahead being theirs, and that was
-    // the end, before the slam door they were behind was up.)
-    if (mIsAe && (mSlogStuckWaits == 0 || mAbe.mFrame - mSlogStuckFrame < 200))
-    {
-        for (const SlogAt& slog : mWorld.mSlogs)
-        {
-            if ((!slog.mAsleep || slog.mWaking) && std::abs(slog.mY - mAbe.mY) <= 30 && std::abs(slog.mX - mAbe.mX) < 800)
-            {
-                if (mSlogStuckWaits++ == 0)
-                {
-                    mSlogStuckFrame = mAbe.mFrame;
-                    Log("no plan, and Slogs awake on this floor: theirs to move");
-                }
-                if (std::unique_ptr<Task> flee = MakeSlogFlee())
-                {
-                    mTask = std::move(flee);
-                    mTaskAction.clear();
-                    return true;
-                }
-                return ThinkAgain();
-            }
-        }
-    }
-    // And a while longer where he stands, a dozen times in a path: what was just done may not have
-    // done all it does yet. (Bonewerkz' fourth boiler come to from the annex: its wheel sets a clock
-    // of 55 frames going that lets the Slogs out, the run from them by the well is what follows, and
-    // it was the end a frame before they were after him.)
-    // (thirty of them, a minute in all: Sligs that watch the only way on walk their beats. FeeCo's path 3
-    // in the run from the Mines: no way to its first door as he came in, and the end 900 frames on.)
     if (mNoPlanWaits[{mAbe.mLevel, mAbe.mPath}] < 30)
     {
         if (mNoPlanWaits[{mAbe.mLevel, mAbe.mPath}]++ == 0)
@@ -782,7 +692,7 @@ bool Bot::NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::s
     }
     // (what there was to plan with, for whoever reads the log)
     Log("the actions there were:\n" + domain.Text());
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         NoteStuckOpeners(mStuckOpeners[mAbe.mLevel * 1000 + mAbe.mPath], domain);
     }
@@ -1154,7 +1064,7 @@ std::string Bot::FrontierDiag(const Goap::State& s, const std::vector<Goap::Acti
 // (diag, saving them, AE's Barracks and AO: what its rescue actions need, and how that stands now, once a path)
 void Bot::CantBeHadDiag(const std::string& goal, GoalId goalId, const std::vector<Goap::Action>& actions, const Domain& domain)
 {
-    if (!SavesMudokons() || (mIsAe && !mWorld.mBarracks) || !goalId.Is(GoalKind::eSaveMud) ||
+    if (!SavesMudokons() || !goalId.Is(GoalKind::eSaveMud) ||
         !mCantBeHadSaid.insert({mAbe.mLevel * 1000 + mAbe.mPath, goal + " from " + std::to_string(domain.mStart.Get(1))}).second)
     {
         return;

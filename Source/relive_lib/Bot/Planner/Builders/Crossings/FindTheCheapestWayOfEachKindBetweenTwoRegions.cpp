@@ -53,7 +53,7 @@ void Domain::Builder::FindTheCheapestWayOfEachKindBetweenTwoRegions(Ways& ways)
         // (what was told apart before stays first: the rest only decides between ways that were alike)
         const s32 cost = (beatTo >= 0 && beatTo != SligBeat(nav, world, e.mFrom) ? 100 : 0) + (beside ? 4 : 0) + (e.mKind == EdgeKind::eHop && nav.Nodes()[e.mTo].mLiftStop < 0 ? 1 : 0) + (e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost ? 50 : 0) +
                          // (nor one that things that fall too often bar, FallersBar, where another way gets to the same place)
-                         (nav.Input().mIsAe && FallersBar(nav, world, e) ? 200 : 0) +
+                         (0) +
                          // (nor the running jump off a floor's end down to one under it, which is for a run from
                          // Slogs: the drop off that end, or the hop, stays the one a plan is made with)
                          (e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kRunDownCost ? 50 : 0) +
@@ -79,12 +79,12 @@ void Domain::Builder::FindTheCheapestWayOfEachKindBetweenTwoRegions(Ways& ways)
                          // 2162,1400 to 2137,1500 was the one, into the pocket between the drill of 2088 that comes down to 1505
                          // and the one along the floor of 1900..2126, and they had him on the way out of it four times; "Jump back
                          // over the drill to the left ledge, and roll to the left" is the hop to 2062,1400.)
-                         (mSaves && nav.Input().mIsAe && world.SweepOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, nav.Nodes()[e.mTo].mHalf) ? 20 : 0) +
+                         (0) +
                          // (AE, a run that saves Mudokons: nor one out of a cover from the Sligs in the background into the
                          // open, where another goes from it into a cover. Necrum's path 2, Secret 11, "jump down to the tall
                          // pipe": the drop from 1162,1660 to 1187,1780 left him three cells in the open and was never timed
                          // (GoToTask::ZLeap), the hop to 1262,1780 comes down in the pipe's cover.)
-                         (mSaves && nav.Input().mIsAe && nav.Nodes()[e.mFrom].mZCover && !nav.Nodes()[e.mTo].mZCover && BackgroundShooters(nav, world, e.mTo) ? 2 : 0);
+                         (0);
         // (and one onto the stop of a lift away, which waits for the lift brought there, apart from one that doesn't: Scrabania's
         // path 6, the beast's fall into the shaft of 4576 onto the lift at 1281 was kept, and its hop over the lift at the top
         // dropped, so the lift was brought down, and ridden back up, again and again)

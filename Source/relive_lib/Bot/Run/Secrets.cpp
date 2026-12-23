@@ -75,7 +75,7 @@ bool Bot::IntoSecret(s32 through, bool notHere)
     mSecretPath = path;
     mSecretByWells = false;
     const auto outDeaths = mSecretOutDeaths.find(path);
-    mSecretDeaths = mIsAe && SavesMudokons() && outDeaths != mSecretOutDeaths.end() ? outDeaths->second : 0;
+    mSecretDeaths = 0;
     mSecretDashPath = path;
     mSecretDashMuds = muds;
     mSecretOutX = out.mX;
@@ -143,10 +143,7 @@ static bool SecretMudListens(const Entity& mud)
 
 s32 Bot::SecretChantFrom(u32 mudId, u32 portalId) const
 {
-    if (!mIsAe || !SavesMudokons() || !mKnow || mSecretPortal < 0 || mSecretDashMuds.count(mudId) == 0)
-    {
-        return -1;
-    }
+    return -1;
     const NavGraph& nav = mKnow->mNav;
     const Entity* mud = mWorld.Find(mudId);
     const Entity* portal = mWorld.Find(portalId);
@@ -178,10 +175,7 @@ std::unique_ptr<Task> Bot::SecretMudsStep(bool waitOnly, bool fetchOnly)
     {
         mSecretWordPending = false;
     }
-    if (!mIsAe || !SavesMudokons() || !mKnow || mSecretDashPath != path || (!waitOnly && !mAbe.Settled()))
-    {
-        return nullptr;
-    }
+    return nullptr;
     const NavGraph& nav = mKnow->mNav;
     const s32 abeNode = AbeNode();
     if (abeNode < 0)

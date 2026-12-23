@@ -23,10 +23,8 @@ namespace Bot {
 // left out.
 void Domain::Builder::PenDrops()
 {
-    const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!mSaves || !nav.Input().mIsAe || !world.mBrewery || nav.Input().mPath != 3)
     {
         return;
     }
@@ -51,7 +49,6 @@ void Domain::Builder::PenDrops()
 s32 Domain::Builder::PenZone(s32 node) const
 {
     const NavGraph& nav = mNav;
-    if (!mSaves || !nav.Input().mIsAe || node < 0)
     {
         return -1;
     }
@@ -95,7 +92,6 @@ void Domain::Builder::SlogPens()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    std::map<u32, FleechLure>& lures = mLures;
     // Slogs that are awake on a stretch of floor, in a level with bones (GameView's MarkSlogPens): a bone thrown
     // onto it from a cell over it. From 50 or more over their floor: a Slog that can't get at him goes for a bone
     // at once, one he stands by has him first. Where the bone comes to lie is known before it is thrown (ThrowArc:
@@ -111,7 +107,7 @@ void Domain::Builder::SlogPens()
         // rolled through to 1887, the three came after him onto the next screen and had him at 2003, 19 deaths a seed, p6/r2.
         // "Go back to the last lift and go all the way down, then chant to kill the Slogs. Roll through the tunnel".)
         std::set<s32> followed;
-        for (const auto& onto : nav.Input().mIsAe && nav.Input().mSaves ? SlogsFollowOnto(nav, world) : std::vector<std::pair<s32, std::vector<u32>>>{})
+        for (const auto& onto : std::vector<std::pair<s32, std::vector<u32>>>{})
         {
             d.mStart.Set(Key::Switch(onto.first), 0);
             followed.insert(onto.first);
@@ -620,7 +616,6 @@ bool Domain::Builder::DrawSlog(s32 slogX, bool half, const std::function<bool(s3
     {
         const NavEdge& e1 = nav.Edges()[i];
         const NavNode& from = nav.Nodes()[e1.mFrom];
-        const NavNode& land = nav.Nodes()[e1.mTo];
         // (a drop off the lip that goes the way: the running jump is made off the same lip and lands kRunJumpOut out, the edge's own landing is
         // nearer than that)
         const s32 landX = from.mX + (e1.mLeft ? -1 : 1) * kRunJumpOut;
@@ -654,7 +649,7 @@ bool Domain::Builder::DrawSlog(s32 slogX, bool half, const std::function<bool(s3
 bool Domain::Builder::SlogPortalDashesOn(u32 slogId, bool half, const std::function<bool(s32)>& onFloor, s32 slogX)
 {
     const NavGraph& nav = mNav;
-    if (nav.Input().mIsAe || !mSaves)
+    if (!mSaves)
     {
         return false;
     }
@@ -734,7 +729,7 @@ void Domain::Builder::AwakeSlogDashes()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe || !mSaves)
+    if (!mSaves)
     {
         return;
     }
@@ -770,7 +765,7 @@ void Domain::Builder::SlogMineLures()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    for (const SlogMine& lure : SlogMines(world, nav.Input().mIsAe))
+    for (const SlogMine& lure : SlogMines(world, false))
     {
         const Entity* slog = LureSlog(world, lure.mSlog);
         const Entity* mine = world.Find(lure.mMine);
@@ -818,7 +813,7 @@ void Domain::Builder::KennelLure(const Entity& slig)
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe || world.Switch(slig.mSwitch) != 0)
+    if (world.Switch(slig.mSwitch) != 0)
     {
         return;
     }
@@ -919,7 +914,7 @@ void Domain::Builder::ZoneSlogs()
     Domain& d = mD;
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
-        if (nav.Input().mIsAe || slog.mGone || slog.mInputs[5] <= 1 || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        if (slog.mGone || slog.mInputs[5] <= 1 || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
         {
             continue;
         }
@@ -980,7 +975,7 @@ void Domain::Builder::ZoneSlogs()
     // frames before each), and 52..60 fewer than 48.)
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
-        if (nav.Input().mIsAe || slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
+        if (slog.mGone || d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}))
         {
             continue;
         }

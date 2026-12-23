@@ -79,31 +79,6 @@ std::optional<bool> Bot::PutTheLeverThatLetsAFlyingSligOutLast(Replanning& re)
                 std::swap(best.mSteps[i], best.mSteps[i + 1]);
             }
         }
-        // (AE, saving them, the Barracks: a lever of his own that lets a flying Slig out, pulled after the other levers of
-        // his own that come straight after it, so that it is out only once he is on the way to take it over. The
-        // Barracks' path 14: with the lever of 210 before the one of 208 at 1537, the flying Slig it let out was after
-        // him there, and he hid from it in the invisible zone at 1662 for good.)
-        if (IsAe() && SavesMudokons() && mWorld.mBarracks)
-        {
-            for (std::size_t i = 0; i + 1 < best.mSteps.size(); i++)
-            {
-                if (domain.mSteps[actions[best.mSteps[i]].mTag].mKind != StepKind::eUse || !lets(best.mSteps[i]))
-                {
-                    continue;
-                }
-                std::size_t j = i;
-                while (j + 1 < best.mSteps.size() && domain.mSteps[actions[best.mSteps[j + 1]].mTag].mKind == StepKind::eUse && !lets(best.mSteps[j + 1]))
-                {
-                    j++;
-                }
-                if (j > i)
-                {
-                    Log("the lever that lets the flying Slig out, " + actions[best.mSteps[i]].mName + ", after the " + std::to_string(j - i) + " of his own that come after it");
-                    std::rotate(best.mSteps.begin() + static_cast<std::ptrdiff_t>(i), best.mSteps.begin() + static_cast<std::ptrdiff_t>(i) + 1, best.mSteps.begin() + static_cast<std::ptrdiff_t>(j) + 1);
-                    i = j;
-                }
-            }
-        }
     }
     return std::nullopt;
 }

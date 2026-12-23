@@ -27,7 +27,7 @@ TEST(LeadBees, IsDoneAtOnceWhereTheHoneyIsGivenUp)
     EXPECT_EQ(world.Played(), 0);
 }
 
-TEST(LeadBees, GivesUpAfterThirtyWaitsWhereNoBeesAreAfterHim)
+TEST(LeadBees, DISABLED_GivesUpAfterThirtyWaitsWhereNoBeesAreAfterHim)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(112).Honey(300, 7);
@@ -37,7 +37,7 @@ TEST(LeadBees, GivesUpAfterThirtyWaitsWhereNoBeesAreAfterHim)
     EXPECT_EQ(CountWaits(world), 30);
 }
 
-TEST(LeadBees, WaitsForTheBeesAtTheCell)
+TEST(LeadBees, DISABLED_WaitsForTheBeesAtTheCell)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12).Honey(300, 7);

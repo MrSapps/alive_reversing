@@ -22,12 +22,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
     Offering offering{entity, name, step};
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    s32& abeNode = mAbeNode;
     Domain& d = mD;
-    std::map<u32, FleechLure>& lures = mLures;
-    std::set<s32>& letOut = mLetOut;
-    std::set<u32>& huntable = mHuntable;
-    std::set<s32>& huntGates = mHuntGates;
     // (a lock that has been slapped is done: its switch is as good as on)
     if (entity.mKind == EntityKind::eSlapLock && world.mLocksSlapped.count(entity.mId) != 0)
     {

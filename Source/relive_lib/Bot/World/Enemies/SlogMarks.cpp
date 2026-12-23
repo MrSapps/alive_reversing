@@ -250,7 +250,7 @@ void MarkSlogPens(NavInput* in, World& world, bool bones)
 // is dead
 void MarkSlogMines(NavInput& in, const World& world)
 {
-    for (const Domain::SlogMine& lure : Domain::SlogMines(world, in.mIsAe))
+    for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
     {
         NavFeature f;
         f.mKind = FeatureKind::eDanger;
@@ -272,10 +272,6 @@ void MarkSlogMines(NavInput& in, const World& world)
 // to the right and slaughter all the Slogs as they charge out of their kennel. Pull the lever".
 void MarkAoKennels(NavInput& in, const World& world)
 {
-    if (in.mIsAe)
-    {
-        return;
-    }
     const std::size_t count = in.mFeatures.size();
     for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
     {
@@ -310,7 +306,7 @@ void MarkAoKennels(NavInput& in, const World& world)
 // the door of 390 sets the Slog of 291 on him; walked or rolled through, he was had at 483.
 void MarkZoneSlogs(NavInput& in, const World& world)
 {
-    for (std::size_t i = 0; !in.mIsAe && i < world.mAoSlogsAsleep.size(); i++)
+    for (std::size_t i = 0; i < world.mAoSlogsAsleep.size(); i++)
     {
         const Entity& slog = world.mAoSlogsAsleep[i];
         const relive::Path_TLV* pTlv = i < world.mAoSlogAsleepTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mAoSlogAsleepTlvs[i]) : nullptr;

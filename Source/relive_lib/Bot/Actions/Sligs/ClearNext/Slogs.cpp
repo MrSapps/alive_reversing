@@ -61,7 +61,6 @@ std::optional<TaskStep> ClearSligTask::StandFacingTheWayTheKennelsFace(Clearing&
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const AbeState& abe = bot.Abe();
     const SligAt*& me = clearing.mMe;
     const SlogAt*& near = clearing.mNear;
@@ -71,7 +70,7 @@ std::optional<TaskStep> ClearSligTask::StandFacingTheWayTheKennelsFace(Clearing&
     // where its Slogs come out, facing the left one, the Slog behind runs past and needs 23 frames to bite, the left one's 45, and a shot
     // takes 12.)
     bool fixedLeft = false;
-    const bool fixed = !nav.Input().mIsAe && !mZoneKennels.empty() && Domain::AoKennelFixedFacing(world, mZoneKennels, me->mX, &fixedLeft);
+    const bool fixed = !mZoneKennels.empty() && Domain::AoKennelFixedFacing(world, mZoneKennels, me->mX, &fixedLeft);
     if (fixed && (near || (mSlogLastFrame >= 0 && static_cast<s32>(abe.mFrame) - mSlogLastFrame < 60)))
     {
         if (mFixedTold != me->mX)
@@ -132,7 +131,6 @@ std::optional<TaskStep> ClearSligTask::StandReadyForTheNextSlogWhenNoneIsInSight
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
     const SlogAt*& near = clearing.mNear;
 
@@ -140,7 +138,7 @@ std::optional<TaskStep> ClearSligTask::StandReadyForTheNextSlogWhenNoneIsInSight
     // kennels either side: "shoot the Slog coming in from the left with a SINGLE shot. Turn and shoot the Slog now
     // coming from behind you", the Rupture Farms return's path 11, the lever of 113. Still firing left at the one
     // it had shot, it turned for the one from the right too late and that one got it.)
-    if (!near && !nav.Input().mIsAe)
+    if (!near)
     {
         mFireFrames = 0;
         // (and turned already to a kennel still letting them out on the other side from the one it shot: they
@@ -166,7 +164,6 @@ std::optional<TaskStep> ClearSligTask::TurnAwayFromAKennelTowardsTheSlogThatWait
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
     const SlogAt*& near = clearing.mNear;
 
@@ -178,8 +175,7 @@ std::optional<TaskStep> ClearSligTask::TurnAwayFromAKennelTowardsTheSlogThatWait
     // 3612, 100 from the kennel of 3709, with the Slog waiting under the ledge at 3369; walked to 3362 first
     // by hand (rf/exp/br_k10.txt), it shot all 33.)
     s32 kennelX = 0;
-    if (!nav.Input().mIsAe && near && near->mMotion != 2 && near->mMotion != 7 && std::abs(near->mX - me->mX) > 120 &&
-        KennelGoing(world, *me, &kennelX, left ? 1 : -1) && std::abs(kennelX - me->mX) < 250)
+    if (near && near->mMotion != 2 && near->mMotion != 7 && std::abs(near->mX - me->mX) > 120 && KennelGoing(world, *me, &kennelX, left ? 1 : -1) && std::abs(kennelX - me->mX) < 250)
     {
         mFireFrames = 0;
         if (me->mFacingLeft != left)
@@ -196,7 +192,6 @@ std::optional<TaskStep> ClearSligTask::TurnToTheSlogAndFire(Clearing& clearing)
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
     const bool& left = clearing.mSlogIsOnTheLeft;
 
@@ -207,13 +202,12 @@ std::optional<TaskStep> ClearSligTask::TurnToTheSlogAndFire(Clearing& clearing)
         // the Slogs with right held through the pull and the turn, it stepped towards them instead of shooting and
         // the first got it.)
         // (and held through a lever's pull, to turn the moment it is done: TurnPress)
-        if (!nav.Input().mIsAe)
         {
             return TaskStep::Do(TurnPress(*me, left));
         }
         return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));
     }
-    return TaskStep::Do(nav.Input().mIsAe ? Prim::Wait(2, Btn::eThrow) : Fire(world, *me));
+    return TaskStep::Do(Fire(world, *me));
 }
 
 // A Slog is near (or was a moment ago): the Slig turns to it and fires; AO, it waits ready for the next when none is
@@ -256,7 +250,6 @@ std::optional<TaskStep> ClearSligTask::HoldFacingAKennelThatStillLetsSlogsOut(Cl
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
 
     // (AO: and while a kennel by it that its lever set going still has Slogs to let out: held there facing it, not on
@@ -265,7 +258,7 @@ std::optional<TaskStep> ClearSligTask::HoldFacingAKennelThatStillLetsSlogsOut(Cl
     s32 kennelX = 0;
     // (the one on the other side from the Slog it shot last first, as above)
     const s32 otherSide = mSlogLastFrame < 0 ? 0 : mSlogLastX < me->mX ? 1 : -1;
-    if (!nav.Input().mIsAe && (KennelGoing(world, *me, &kennelX, otherSide) || KennelGoing(world, *me, &kennelX)))
+    if ((KennelGoing(world, *me, &kennelX, otherSide) || KennelGoing(world, *me, &kennelX)))
     {
         if (mLeverShotAt != -2 - kennelX)
         {
@@ -290,7 +283,6 @@ std::optional<TaskStep> ClearSligTask::HoldInTheKennelsZoneWhileOneIsNotSpent(Cl
 {
     Bot& bot = clearing.mBot;
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
 
     // (AO, walked into the kennels' zone: held there, whichever the way it faces, while a kennel of it is not spent: their switch is on a few
@@ -302,7 +294,7 @@ std::optional<TaskStep> ClearSligTask::HoldInTheKennelsZoneWhileOneIsNotSpent(Cl
         const std::size_t i = static_cast<std::size_t>(k);
         unspent = unspent || !(i < world.mSlogSpawnersSpent.size() && world.mSlogSpawnersSpent[i]);
     }
-    if (!nav.Input().mIsAe && unspent && mZoneCell == 0)
+    if (unspent && mZoneCell == 0)
     {
         bool stoodLeft = false;
         if (Domain::AoKennelFixedFacing(world, mZoneKennels, me->mX, &stoodLeft) && me->mFacingLeft != stoodLeft)
@@ -344,7 +336,7 @@ std::optional<TaskStep> ClearSligTask::CallASlogThatIsAwakeFarOffAlongTheLevel(C
     // (AO Slog::Brain_1_Idle: it listens to whoever says it), to be shot as it comes. The Paramonian Temple's path 1:
     // the Slog of 2526 ran after him onto the screen before, and left loose there it met him at the foot of the well
     // at 1389 over and over.)
-    if (!nav.Input().mIsAe && mSetSlog == 0 && mFarCalls < 600)
+    if (mSetSlog == 0 && mFarCalls < 600)
     {
         // (and only one it could walk to along its floors: not one in a pen or on a floor of its own)
         bool far = false;
@@ -389,7 +381,6 @@ std::optional<TaskStep> ClearSligTask::CallASlogThatIsAwakeFarOffAlongTheLevel(C
 std::optional<TaskStep> ClearSligTask::ShootTheSlogsOnTheSligsLevelFirst(Clearing& clearing)
 {
     Bot& bot = clearing.mBot;
-    const NavGraph& nav = bot.Nav();
 
     // (and before the lever or the Slig it is to shoot too, at either scale: the Scrabanian Temple's path 3, the lever of
     // 4009 lets the Slogs out of the kennel at the half-scale Slig, "Pull the lever to light the torch then start firing
@@ -399,7 +390,7 @@ std::optional<TaskStep> ClearSligTask::ShootTheSlogsOnTheSligsLevelFirst(Clearin
     // under them)
     // (AO: a kennel lets out up to 33, the Rupture Farms return's path 18: longer at it; and up to 99 and then 24 more,
     // the Rupture Farms return's path 11's two kennel levers: longer still)
-    if (mAmbush && !mMine && !mLockTried && mSlogShots < (nav.Input().mIsAe ? 1500 : 30000) && !(mSetSlog != 0 && mSetPhase < SetPhase::eCalledBack))
+    if (mAmbush && !mMine && !mLockTried && mSlogShots < (30000) && !(mSetSlog != 0 && mSetPhase < SetPhase::eCalledBack))
     {
         if (const std::optional<TaskStep> outcome = FindTheNearestSlogOnTheSligsLevel(clearing))
         {

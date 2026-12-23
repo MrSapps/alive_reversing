@@ -55,10 +55,7 @@ bool Bot::ZulagOneSpent(s32 tries, u32 frames)
 
 bool Bot::ZulagOneTrying() const
 {
-    if (mZulagOneGivenUp || !mIsAe || !SavesMudokons() || !mWorld.mBrewery || mAbe.mLevel != static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mPath != 1)
-    {
-        return false;
-    }
+    return false;
     for (const Entity& e : mWorld.mEntities)
     {
         if (e.mKind == EntityKind::eMudokon && !e.mGone)
@@ -115,7 +112,7 @@ bool Bot::GiveUpZulagOne(BaseMap& map, const std::string& why)
 bool Bot::Zulag2Chase() const
 {
     bool chase = false;
-    for (const FlierAt& flier : mIsAe && SavesMudokons() && mWorld.mBrewery && mKnow && mKnow->mNav.Input().mZulag2 ? mWorld.mFliers : std::vector<FlierAt>())
+    for (const FlierAt& flier : std::vector<FlierAt>())
     {
         chase = chase || flier.mEntity == 0;
     }
@@ -229,20 +226,7 @@ void Bot::TryFailed(BaseMap& map, const std::string& what)
     {
         // (AE, saving them: once at a place, not once a path: the same newest save again is the end)
         const std::tuple<s32, s32, s32> at(mAbe.mLevel * 1000 + mAbe.mPath, mCheckpoints.back().mX / 25, mCheckpoints.back().mY / 20);
-        if (SavesMudokons() && mIsAe)
-        {
-            // (and no more than a few places in a path: each give-up leaves the one obstacle and finds the next)
-            std::size_t gaveUp = 0;
-            for (const std::tuple<s32, s32, s32>& place : mLookGaveUpAt)
-            {
-                gaveUp += std::get<0>(place) == std::get<0>(at) ? 1 : 0;
-            }
-            if (gaveUp >= 4 || !mLookGaveUpAt.insert(at).second)
-            {
-                return false;
-            }
-        }
-        if (!mLookGivenUp.insert(mAbe.mLevel * 1000 + mAbe.mPath).second && !(SavesMudokons() && mIsAe))
+        if (!mLookGivenUp.insert(mAbe.mLevel * 1000 + mAbe.mPath).second)
         {
             return false;
         }
@@ -396,7 +380,7 @@ void Bot::OnDeath(BaseMap& map)
         }
         return;
     }
-    const s32 secretPath = mIsAe && SavesMudokons() && mSecretPortal >= 0 && mSecretPortal != kSecretByWell && mSecretByWells ? mSecretPath : -1;
+    const s32 secretPath = -1;
     SecretFailed();
     const bool look = mAuto && LookNow();
     if (!look)
@@ -466,7 +450,7 @@ void Bot::OnDeath(BaseMap& map)
     {
         mResort = 0;
     }
-    const bool sweeping = !mIsAe && mResort > 0;
+    const bool sweeping = mResort > 0;
     // (AE and AO, saving them: a Mudokon's death under the task, or the very death again from the same save, is no further
     // death of Abe's at this place: the six that give up the only way to a Mudokon are his own, each a different one.
     // CountsAsAbesDeath. FeeCo Depot's path 4: the same death at 1262,720 six times over from one save, "Cross well ...:
@@ -491,7 +475,7 @@ void Bot::OnDeath(BaseMap& map)
     // given up: after that each death at it gives it up again.)
     // (not a crossing: a way given up for good there may be the only one, and the deaths at one place see to those.
     // Candidate 25's full run, nec/smg25: "giving up on Cross walk 912,460->937,460: Abe has died 12 times at it".)
-    const s32 actionDeaths = counts && mIsAe && SavesMudokons() && mWorld.mBrewery && mTask && !mTaskAction.empty() && mTaskAction.rfind("Cross ", 0) != 0 ? ++mBreweryActionDeaths[mTaskAction] : 0;
+    const s32 actionDeaths = 0;
     if (counts && !sweeping && deathsHere < 6 && actionDeaths >= 8 && mFailedActions[mTaskAction] < 2)
     {
         mFailedActions[mTaskAction] = 2;
@@ -514,7 +498,7 @@ void Bot::OnDeath(BaseMap& map)
         // (by the map: the one that got him went up with him, and is not about to be seen. One that goes round from the
         // start, or that its switch has set going.)
         bool flying = false;
-        for (const Entity& bomb : mIsAe || !mKnow ? NoneOf<Entity>() : mWorld.mEntities)
+        for (const Entity& bomb : !mKnow ? NoneOf<Entity>() : mWorld.mEntities)
         {
             flying = flying || (bomb.mKind == EntityKind::eMovingBomb && !bomb.mGone && bomb.mHalf == mAbe.mHalfScale && (bomb.mInputs[0] <= 1 || mWorld.Switch(bomb.mInputs[0], true) != 0) &&
                                 mKnow->mNav.CameraOf(bomb.CentreX(), bomb.mY2 - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5));
@@ -533,27 +517,10 @@ void Bot::OnDeath(BaseMap& map)
         }
         // (AE, saving them: not an action the goal has no plan without, MayGiveUp: with it given up, nothing is left to do. The Barracks'
         // path 1, RND 62: the throw at Slig#12006 given up after six deaths at 237, its only way out; "no way out known", STUCK.)
-        const bool onlyWay = mIsAe && SavesMudokons() && mTask && mAltFor == mTaskAction && !MayGiveUp(mAltHas ? 1 : 0, false);
-        if (onlyWay && mFailedActions[mTaskAction] < 2)
-        {
-            Log("not giving up on " + mTaskAction + ": Abe has died " + std::to_string(deathsHere) + " times at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY) + ", but the goal has no plan without it");
-        }
-        if (mTask && !mTaskAction.empty() && !onlyWay)
+        if (mTask && !mTaskAction.empty())
         {
             mFailedActions[mTaskAction] = 2;
             Log("giving up on " + mTaskAction + ": Abe has died " + std::to_string(deathsHere) + " times at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY));
-            // (AE, saving them: and not again from somewhere else in the path either. The Barracks' path 5: the hoist down
-            // at 2687,2179 into region 75, given up after six deaths at 2687,2412 and let go again as soon as the rewind
-            // put him back at 2562,1760, far enough off; 38 deaths and the run's time gone.)
-            // (AE, saving them: and when it was on the way somewhere new, that place is not looked for again: it was only a
-            // look about. The Barracks' path 5: the hoist down at 2687,2179 into region 75, given up after six deaths and
-            // gone for again as somewhere new after each rewind put him far enough off; 38 deaths. Not for good otherwise:
-            // the Mines' path 4, the lift called back with Lever#11000, given up after six and done on a later try.)
-            if (mIsAe && SavesMudokons() && mKeptGoalId.Is(GoalKind::eSomewhereNew) && mRegionTries[mRegionGoal] < 3)
-            {
-                mRegionTries[mRegionGoal] = 3;
-                Log("no more looking about in region " + std::to_string(mRegionGoal.second) + ": the way there killed him");
-            }
             if (mKnow)
             {
                 mKnow->mDeathGiveUp = true;
@@ -568,31 +535,6 @@ void Bot::OnDeath(BaseMap& map)
             Stuck(StuckWhy::eOther, why);
         }
         return;
-    }
-    // (AE, saving them: a switch only tried for what it may open, that a Slog awake by him killed him on the way to: not
-    // tried again in this path. Bonewerkz' path 4, Try switch 131: PullRing#10002 past the floor of the three Slogs of
-    // 1551..1625,1760, which woke; 15 deaths a run, and the way on (wheel 133) never wanted it.)
-    if (mIsAe && SavesMudokons() && mExploring >= 1000 && mExplored.count({mAbe.mLevel * 1000 + mAbe.mPath, mExploring}) == 0)
-    {
-        bool slogBy = false;
-        for (const SlogAt& slog : mWorld.mSlogs)
-        {
-            slogBy = slogBy || (!slog.mAsleep && std::abs(slog.mX - mAbe.mX) < 300 && std::abs(slog.mY - mAbe.mY) < 100);
-        }
-        if (slogBy)
-        {
-            Log("switch " + std::to_string(mExploring - 1000) + " was tried for what it may open, and a Slog got Abe on the way: no more of it in this path");
-            mExplored.insert({mAbe.mLevel * 1000 + mAbe.mPath, mExploring});
-            // (and what was being done for it is not gone on with from the rewind: it went on, 14 more deaths)
-            if (mTask && !mTaskAction.empty())
-            {
-                mFailedActions[mTaskAction] = 2;
-            }
-            if (mKnow)
-            {
-                mKnow->mDeathGiveUp = true;
-            }
-        }
     }
     mPilotActive = false;
     mBits = 0;
@@ -615,7 +557,7 @@ void Bot::OnDeath(BaseMap& map)
     // (AE, saving them: a Mudokon that is not the action's died: not a death of its. The Barracks' blast that took another's and his own.)
     const auto notOwnAt = mActionNotOwnAt.find(mTaskAction);
     const bool diedHereBefore = notOwnAt != mActionNotOwnAt.end() && notOwnAt->second[0] == mAbe.mX && notOwnAt->second[1] == mAbe.mY;
-    const bool ownDeath = DeathIsTasks(mIsAe, SavesMudokons(), mMudDeath, mTaskAction, mDeadMudIds, diedHereBefore);
+    const bool ownDeath = DeathIsTasks(false, SavesMudokons(), mMudDeath, mTaskAction, mDeadMudIds, diedHereBefore);
     if (!ownDeath)
     {
         mActionNotOwnAt[mTaskAction] = {mAbe.mX, mAbe.mY};
@@ -633,7 +575,7 @@ void Bot::OnDeath(BaseMap& map)
     if (mTask && mTaskOptional && !mTaskAction.empty())
     {
         const auto last = mActionDeathAt.find(mTaskAction);
-        sameDeath = last != mActionDeathAt.end() && SameDeathAgain(mIsAe, SavesMudokons(), last->second, static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY, mActionSameDeaths[mTaskAction]);
+        sameDeath = last != mActionDeathAt.end() && SameDeathAgain(false, SavesMudokons(), last->second, static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY, mActionSameDeaths[mTaskAction]);
         mActionDeathAt[mTaskAction] = {static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY};
         if (sameDeath)
         {
@@ -645,14 +587,9 @@ void Bot::OnDeath(BaseMap& map)
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": it killed Abe " + std::to_string(mActionDeaths[mTaskAction]) + " times");
-        if (!mIsAe && SavesMudokons())
+        if (SavesMudokons())
         {
             mDeathGiveUps[mAbe.mLevel * 1000 + mAbe.mPath].insert(mTaskAction);
-        }
-        // (AE, every Mudokon to save: a rescue given up for Mudokons killed alone, once, is tried again after the next saved)
-        if (mIsAe && SavesMudokons() && mTaskAction.rfind("Rescue ", 0) == 0 && mActionMudDeaths[mTaskAction] >= mActionDeaths[mTaskAction] && mMudRetried.count(mTaskAction) == 0)
-        {
-            mMudGiveUps.insert(mTaskAction);
         }
     }
     mMissRewind = false;
@@ -660,11 +597,6 @@ void Bot::OnDeath(BaseMap& map)
     // AE, saving them all: a side trip that has killed him 15 times is given up (the Mudomo vault's secret, path 15: its
     // Fleeches and drills had him 92 times in 20,000 frames, each rewind a new try from a save in it)
     if (ZulagOneTrying() && ZulagOneSpent(++mZulagOneTries, mZulagOneFrames) && GiveUpZulagOne(map, std::to_string(mZulagOneTries) + " deaths"))
-    {
-        return;
-    }
-    if (!sweeping && mIsAe && SavesMudokons() && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(mAbe.mLevel * 1000 + mAbe.mPath) == 0 &&
-        ++mTripDeaths[mAbe.mLevel * 1000 + mAbe.mPath] >= kTripDeaths && GiveUpTrip(map, "died " + std::to_string(kTripDeaths) + " times in it"))
     {
         return;
     }
@@ -735,7 +667,7 @@ void Bot::OnDeath(BaseMap& map)
     // from the save before the throw: there the rescues are planned again. RuptureFarms' path 16 on seeds 3 and 4: the grenade
     // for Slig#9009 missed (it stood by Mudokon#9008 to beat it), "Leave the path" was planned, he died on it, and from the
     // save before the lever was pulled the way out was kept: 9008, 10011 and 10012 left behind.)
-    if (!mKeptPlan.empty() && KeptWayOutStale(mIsAe, SavesMudokons(), mKeptLeftSaves, mKeptMadeAt, saved.mCheckpoint.mFrame))
+    if (!mKeptPlan.empty() && KeptWayOutStale(false, SavesMudokons(), mKeptLeftSaves, mKeptMadeAt, saved.mCheckpoint.mFrame))
     {
         Log("the way out kept was planned after this save, with rescues left unplanned: thought out again");
         mKeptPlan.clear();
@@ -769,7 +701,7 @@ void Bot::OnDeath(BaseMap& map)
 // at an action keep it out). False where there is none to rule out or it is out already.
 bool Bot::RuleOutTheDeadlyAction()
 {
-    if (mIsAe || !SavesMudokons() || !mTask || mTaskAction.empty() || mCheckpoints.empty() || mRuledOut.count({mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}) != 0)
+    if (!SavesMudokons() || !mTask || mTaskAction.empty() || mCheckpoints.empty() || mRuledOut.count({mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}) != 0)
     {
         return false;
     }
@@ -789,7 +721,7 @@ bool Bot::SweepInstead(BaseMap& map, const std::string& why)
     // hand he lives when it comes onto the screen 32 or 33 frames after him, and dies at 21, 22, 34 and 38.)
     // (not while a give-up still leaves another plan: Zulag 3's path 5, a running jump past a mine that no moment
     // saves, swept from the first deaths on, never went off for the grenades that blow it up.)
-    if (mIsAe || mCheckpoints.empty() || mResort >= kSweepTries || (mAuto && LookNow()))
+    if (mCheckpoints.empty() || mResort >= kSweepTries || (mAuto && LookNow()))
     {
         return false;
     }
@@ -853,7 +785,7 @@ bool Bot::DeathsMayBan(s32 edge) const
     const EdgeKind kind = mKnow->mNav.Edges()[edge].mKind;
     const bool theirs = kind == EdgeKind::eWalk || kind == EdgeKind::eFall || kind == EdgeKind::eLift;
     const bool hisOther = OtherWayThan(edge);
-    return DeathsMayBanBy(mIsAe, SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
+    return DeathsMayBanBy(false, SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
 }
 
 s32 Bot::CountUse(const std::string& key)
@@ -1000,7 +932,7 @@ s32 Bot::FirstSaveAfterRescue(const std::vector<std::pair<s32, s32>>& saves, s32
 void Bot::BanTheWayIn(StuckWhy why)
 {
     const s32 key = mAbe.mLevel * 1000 + mAbe.mPath;
-    if (!mIsAe && SavesMudokons() && mKnow && mStuckRewinds[key] >= 3 && mLastOneWay.first == key && mLastOneWay.second >= 0 && why == StuckWhy::eNoPlan &&
+    if (SavesMudokons() && mKnow && mStuckRewinds[key] >= 3 && mLastOneWay.first == key && mLastOneWay.second >= 0 && why == StuckWhy::eNoPlan &&
         mPocketBans[{mAbe.mLevel, mAbe.mPath}].insert(mLastOneWay.second).second)
     {
         Log("the way in by edge " + std::to_string(mLastOneWay.second) + " led to no plan: not that way again");
@@ -1033,7 +965,7 @@ u64 Bot::PathEntrySeen() const
         seen = (seen ^ static_cast<u64>(mWorld.Switch(sw) & 0xff)) * 1099511628211ull;
     }
     seen = (seen ^ static_cast<u64>(mWorld.mRocks + 1)) * 1099511628211ull;
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         seen = (seen ^ static_cast<u64>(mWorld.mRescued + 1)) * 1099511628211ull;
         seen = (seen ^ static_cast<u64>(mWorld.mKilled + 1)) * 1099511628211ull;
@@ -1062,7 +994,7 @@ void Bot::StuckGoalsAgain(const Domain& domain)
 {
     const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
     const auto stuck = mStuckGoals.find(here);
-    if (mIsAe || !SavesMudokons() || stuck == mStuckGoals.end())
+    if (!SavesMudokons() || stuck == mStuckGoals.end())
     {
         return;
     }
@@ -1194,12 +1126,12 @@ bool Bot::FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 fai
 
 void Bot::NoteFleeTurn()
 {
-    if (mIsAe || mTaskAction.empty())
+    if (mTaskAction.empty())
     {
         return;
     }
     const s32 turns = ++mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}];
-    if (FleeTurnsGiveUp(mIsAe, mTaskAction, turns, mFailedActions[mTaskAction]))
+    if (FleeTurnsGiveUp(false, mTaskAction, turns, mFailedActions[mTaskAction]))
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": the reflex off a floor turned him back from it " + std::to_string(turns) + " times");

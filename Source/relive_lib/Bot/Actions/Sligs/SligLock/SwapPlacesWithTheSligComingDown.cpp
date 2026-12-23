@@ -35,7 +35,7 @@ std::optional<TaskStep> SligLockTask::SwapPlacesWithTheSligComingDown(Going& goi
     // switched places go ahead and possess him": by the hoist back up, and up it as the Slig comes down onto his floor
     // after him, chanted from there, where it can't get at him. The chant takes 100 frames, and chanted below it came
     // down and shot him first. Zulag 2's path 2, the hoist of 2488 up to the lever's ledge.)
-    if (!bot.IsAe() && mPhase == 1 && mDropped && mSwapState < 3 && slig->mInputs[0] == 1 && lever && bot.Abe().Settled())
+    if (mPhase == 1 && mDropped && mSwapState < 3 && slig->mInputs[0] == 1 && lever && bot.Abe().Settled())
     {
         const s32 at = bot.AbeNode();
         const s32 stand = Domain::UseNode(nav, *lever, nullptr);

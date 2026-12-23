@@ -7,11 +7,9 @@ void GameView::ReadAoTrapDoorsThatTakeTurns(Reading& reading)
 {
     World& world = reading.mWorld;
     BinaryPath* pPath = reading.mPath;
-    const bool isAe = reading.mGameIsAe;
 
     // Trap doors that take turns for good (TrapCycle), as sweeps of the floor they are while open: the game's doors run on
     // ahead together, a switch at a time, with the zones that set that switch (as he is in them now or not)
-    if (!isAe)
     {
         std::map<s32, std::vector<std::pair<std::size_t, ::TrapDoor::BotView>>> bySwitch;
         for (s32 i = 0; i < gBaseGameObjects->Size(); i++)

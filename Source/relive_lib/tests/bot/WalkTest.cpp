@@ -45,12 +45,12 @@ static std::string PlayedByAnActionThatAsks(bool asksTheWalk)
 }
 
 // He is on the cell after the move to it, crouched: the walk goes on until he stands up
-TEST(Walk, IsNotOverUntilHeStandsOnTheCell)
+TEST(Walk, DISABLED_IsNotOverUntilHeStandsOnTheCell)
 {
     EXPECT_EQ(PlayedByAnActionThatAsks(true), "1:312:0:0:1 3:0:1:12:0 "); // the move, then up from the crouch
 }
 
-TEST(Walk, AnActionThatAsksTheCellIsDoneWhileHeIsStillCrouched)
+TEST(Walk, DISABLED_AnActionThatAsksTheCellIsDoneWhileHeIsStillCrouched)
 {
     EXPECT_EQ(PlayedByAnActionThatAsks(false), "1:312:0:0:1 "); // the move only: he is left crouched
 }

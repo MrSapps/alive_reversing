@@ -39,25 +39,7 @@ std::optional<TaskStep> RescueTask::StopTheDrillsBetweenABlindMudokonAndItsPorta
         // 1587..2012,1140 come down by the lift of 1387 to the portal of 1812; the drill of 1900..2126 on that floor,
         // always on, is right of the portal and not on their way, and every rescue of theirs was given up for it.)
         s32 fromX = mx;
-        if (bot.IsAe() && bot.SavesMudokons() && std::abs(portal->mY2 - my) > 20)
-        {
-            const NavGraph& nav = bot.Nav();
-            const s32 mudNode = Domain::UseNode(nav, *mud, nullptr);
-            const s32 at = nav.NodeAt(px, portal->mY2, portal->mHalf, 30);
-            std::vector<s32> way;
-            if (at >= 0 && Domain::BlindWay(nav, world, mudNode, *portal, false, way, true))
-            {
-                for (const s32 idx : way)
-                {
-                    const NavNode& n = nav.Nodes()[nav.Edges()[idx].mTo];
-                    if (n.mLine == nav.Nodes()[at].mLine)
-                    {
-                        fromX = n.mX;
-                        break;
-                    }
-                }
-            }
-        }
+        
         for (const Entity& drill : world.mEntities)
         {
             // (with Mudokons to save, those on the portal's floor wherever it starts from: led down onto that floor

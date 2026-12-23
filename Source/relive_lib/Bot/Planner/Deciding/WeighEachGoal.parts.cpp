@@ -95,7 +95,7 @@ std::optional<WeighingVerdict> Bot::SkipAMudokonSomethingElseNeedsAsItIs(Replann
     // Something else has a use for this Mudokon as it is (its rescue sets a switch, or it is one of the hands
     // for a set of wheels): it is left for that, whether or not the whole way out is known yet
     // (AE, with every Mudokon to save: only for what can't be had another way once it is saved, Domain::WantedAsItIs)
-    const bool wanted = Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, mIsAe && SavesMudokons(), brewSpare ? &unfailed : nullptr, onlyWhatWasUsed) || HandForExit(domain, goal.second[0]);
+    const bool wanted = Domain::WantedAsItIs(domain.mStart, goal.second[0], actions, false, brewSpare ? &unfailed : nullptr, onlyWhatWasUsed) || HandForExit(domain, goal.second[0]);
     if (wanted)
     {
         misses += goal.first + ": something else needs it as it is; ";
@@ -154,7 +154,7 @@ std::optional<WeighingVerdict> Bot::SpareTheSligsOtherGoalsWantAlive(Replanning&
 
     weighing.mLeftNoPlan = false;
     bool& leftNoPlan = weighing.mLeftNoPlan;
-    if (!mIsAe && SavesMudokons() && plan.mFound)
+    if (SavesMudokons() && plan.mFound)
     {
         std::string why;
         plan = PlanSparingWantedSligs(domain.mStart, guessedWay != guessedWays.end() ? guessedWay->second : goal.second, actions, plan, aloneGoals, sligKeys, &why);
@@ -175,30 +175,6 @@ std::optional<WeighingVerdict> Bot::SearchLongerWhereTheFirstSearchGaveUp(Replan
     std::vector<Goap::Action>& actions = re.mActions;
     const GoalSpec& goal = *weighing.mGoal;
     Goap::Plan& plan = weighing.mPlan;
-
-    // (AE, saving them, the Brewery's path 20, Zulag 13: a Mudokon's rescue that 5,000 states don't find is looked for
-    // again in 200,000, as the way off to path 15 is (longTrip). Seed 2 with the path 2 work: after a death on the way
-    // to FootSwitch#5005, #1014 and #1017 got "search gave up after 5000 states" for the rest of the visit, were left,
-    // and with them the Shrykull that opens path 15 (Secret 27): -5. Not again for a while once that failed too.)
-    if (!plan.mFound && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 &&
-        plan.mGaveUp)
-    {
-        const u32 key = goal.second[0].mKey;
-        const auto failed = mLongSearchFailed.find(key);
-        if (failed == mLongSearchFailed.end() || mAbe.mFrame < failed->second || mAbe.mFrame - failed->second > 1500)
-        {
-            plan = Goap::Planner::Find(domain.mStart, goal.second, actions, 200000);
-            Log(goal.first + ": the longer search " + (plan.mFound ? "found it, " + std::to_string(plan.mSteps.size()) + " steps" : "didn't find it either: " + plan.mMiss));
-            if (plan.mFound)
-            {
-                mLongSearchFailed.erase(key);
-            }
-            else
-            {
-                mLongSearchFailed[key] = mAbe.mFrame;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -221,38 +197,6 @@ std::optional<WeighingVerdict> Bot::NotDownWhereThereIsNoComingBackUnlessTheWayB
     // that you hang from the far edge.") Back to where the hop was from, with the rest of the goal.
     weighing.mFacts = guessedWay != guessedWays.end() ? guessedWay->second : goal.second;
     std::vector<Goap::Fact>& facts = weighing.mFacts;
-    for (std::size_t k = 0; mIsAe && SavesMudokons() && mKnow && plan.mFound && k < plan.mSteps.size(); k++)
-    {
-        const Goap::Action& a = actions[plan.mSteps[k]];
-        const DomainStep& st = domain.mSteps[a.mTag];
-        if (st.mKind != StepKind::eCross || st.mEdge < 0)
-        {
-            continue;
-        }
-        const NavEdge& e = mKnow->mNav.Edges()[st.mEdge];
-        const NavNode& from = mKnow->mNav.Nodes()[e.mFrom];
-        if (e.mKind != EdgeKind::eHop || !e.mHung || mKnow->mNav.Nodes()[e.mTo].mY <= from.mY + 30)
-        {
-            continue;
-        }
-        s32 region = -1;
-        for (const Goap::Fact& p : a.mPre)
-        {
-            region = p.mKey == Key::kRegion ? p.mValue : region;
-        }
-        if (region < 0 || Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kRegion, region}}, actions).mFound)
-        {
-            break;
-        }
-        facts.push_back({Key::kRegion, region});
-        plan = Goap::Planner::Find(domain.mStart, facts, actions);
-        if (!plan.mFound)
-        {
-            misses += goal.first + ": no coming back from it; ";
-            missedSave = missedSave || goal.mId.Is(GoalKind::eSaveMud);
-        }
-        break;
-    }
     if (!plan.mFound && facts.size() > goal.second.size())
     {
         return WeighingVerdict::eSkipThisGoal;
@@ -269,24 +213,6 @@ std::optional<WeighingVerdict> Bot::SeeToTheLooseSlogBeforeARescueThatLeavesNoWa
     const GoalSpec& goal = *weighing.mGoal;
     Goap::Plan& plan = weighing.mPlan;
     std::vector<Goap::Fact>& facts = weighing.mFacts;
-
-    // (AE, saving them: with a Slog loose after him, a rescue that leaves him with no way out is planned again with the
-    // Slog seen to first. Bonewerkz' Secret 23: up on the ledge at 2412,1141 with the Slog of 1562 under him, the plan
-    // was the running jump in and the chant, with no coming back down onto its floor after; the bone under the crates
-    // of 2525 first, as the walkthrough does, was never looked at, and all five were left.)
-    if (mIsAe && SavesMudokons() && wayOut && plan.mFound && !plan.mSteps.empty() && domain.mStart.Has({Key::kSlogLoose, 1}) &&
-        !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
-    {
-        std::vector<Goap::Fact> withSlog = facts;
-        withSlog.push_back({Key::kSlogLoose, 0});
-        const Goap::Plan again = Goap::Planner::Find(domain.mStart, withSlog, actions);
-        if (again.mFound && Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, again, actions), {{Key::kExited, 1}}, actions).mFound)
-        {
-            Log(goal.first + ": with the Slog seen to first, so that there is a way out after");
-            plan = again;
-            facts = withSlog;
-        }
-    }
     return std::nullopt;
 }
 
@@ -314,14 +240,13 @@ std::optional<WeighingVerdict> Bot::PlanWithTheWayOutWhereARescueLeavesNone(Repl
     if (SavesMudokons() && wayOut && !byGuess && plan.mFound && !plan.mSteps.empty() &&
         !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
     {
-        const Goap::Plan upTo = PlanWithWayOut(domain.mStart, facts, actions, !mIsAe);
+        const Goap::Plan upTo = PlanWithWayOut(domain.mStart, facts, actions, true);
         if (upTo.mFound)
         {
             Log(goal.first + ": planned with the way out, so that there is one after (" + std::to_string(upTo.mSteps.size()) + " steps)");
             plan = upTo;
         }
-        else if (!mIsAe)
-        {
+        else {
             Log(goal.first + ": not planned with the way out either: " + upTo.mMiss + " (" + std::to_string(upTo.mExpanded) + " states)");
             // (AO, saving them: what the way out lacks, done as a goal of its own first, then the rescue: RuptureFarms' path 15,
             // #15016 and #15005 in Secret A: the way back up the hoist at 1564,693 needs Slig#2002 dead, which is plannable
@@ -357,13 +282,13 @@ std::optional<WeighingVerdict> Bot::NoteWhatThePlanDoesToTheRest(Replanning& re,
     // lets out no matter: the Shrykull is for what comes. The Rupture Farms return's path 16, #6002 led to #8005 at the portal
     // of 2: "Three Sligs come running in from nowhere so quickly chant to kill them all"; gone west first for #1003, he
     // never came back for them.)
-    weighing.mGainsShrykull = !mIsAe && SavesMudokons() && plan.mFound && PlanGainsShrykull(plan, actions, domain);
+    weighing.mGainsShrykull = SavesMudokons() && plan.mFound && PlanGainsShrykull(plan, actions, domain);
     const bool& gainsShrykull = weighing.mGainsShrykull;
     weighing.mLetsOut = SavesMudokons() && plan.mFound && !gainsShrykull && PlanLetsOutSligs(plan, actions, mWorld);
     // (AO, saving them: and a plan that lets a held ring go on a chant for something else, after any that doesn't: it is had
     // for what only it does. The Rupture Farms return's path 16: brought in for Mine#6022 by #6002, it went on the take-over of
     // Slig#7012 on the way west, and #6002 and #8005's Shrykull were never had.)
-    weighing.mWastesRing = !mIsAe && SavesMudokons() && plan.mFound && PlanWastesRing(plan, actions, domain);
+    weighing.mWastesRing = SavesMudokons() && plan.mFound && PlanWastesRing(plan, actions, domain);
     return std::nullopt;
 }
 
@@ -379,7 +304,7 @@ std::optional<WeighingVerdict> Bot::ListTheOtherRescuesThePlanMustNotStrand(Repl
     // west sets the switch of door 9001, the only way back east, and HEAD's first goal there was that one, with ten to save
     // behind the door. Domain::StrandsSaves)
     std::vector<std::vector<Goap::Fact>>& otherSaves = weighing.mOtherSaves;
-    for (const auto& g : !mIsAe && SavesMudokons() && plan.mFound && goal.mId.Is(GoalKind::eSaveMud) ? goals : NoneOf<GoalSpec>())
+    for (const auto& g : SavesMudokons() && plan.mFound && goal.mId.Is(GoalKind::eSaveMud) ? goals : NoneOf<GoalSpec>())
     {
         if (&g != &goal && g.mId.Is(GoalKind::eSaveMud))
         {

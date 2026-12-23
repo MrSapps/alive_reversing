@@ -149,42 +149,25 @@ bool Bot::BeamHolds() const
     // (AO: not with a flying mine about him: the detectors' alarm sets them going, and one going already has done its
     // worst there. The Stock Yards' way back, the screen of lever 22: kept still for the beam under the loop of the mine
     // it had set off, it came round onto him.)
-    if (!mIsAe)
-    {
-        for (const BombCycle::Seen& bomb : mWorld.mBombs)
+    for (const BombCycle::Seen& bomb : mWorld.mBombs)
         {
             if (std::abs(bomb.mX / 256 - mAbe.mX) <= 200 && std::abs(bomb.mY / 256 - mAbe.mY) <= 150)
             {
                 return false;
             }
         }
-    }
     // (AO: nor while a Slog is lured onto a mine (SlogMineTask): it is on its way, and kept still for a beam in the pit he
     // was stood at 415 for 33 frames as it came, short of the cell out of the blast. The Stock Yards' way back, path 2.)
-    if (!mIsAe && dynamic_cast<const SlogMineTask*>(mTask.get()) != nullptr)
+    if (dynamic_cast<const SlogMineTask*>(mTask.get()) != nullptr)
     {
         return false;
     }
-    // (AE, saving them: nor for the beam of a Greeter shut away from him by a slam door on its floor: it comes after him
-    // only as far as the door, and zaps no further than 60 from itself. Necrum's path 5, secret 12: the Greeter of 2375
-    // behind the slam door of 2450, its beam over the door onto 2562 where he runs to jump for the ledge.)
-    if (mIsAe && SavesMudokons() && mKnow && PennedGreeterBeams())
-    {
-        return false;
-    }
-    // Only where holding still is a thing he can do: standing, crouched, or walking (he stops at the next cell)
     const bool still = mAbe.mMove == Move::eIdle || mAbe.mMove == Move::eCrouch;
     if (!still && mAbe.mMove != Move::eWalk && mAbe.mMove != Move::eSneak)
     {
         return false;
     }
     const Prim& prim = mPilot.Current();
-    // (AE: a button act, a held Wait or a Press, that has begun is let play out. Held back in its last frames by the beam and let go 26 frames
-    // later, the Pilot played its owed frame: a second slap on the UXB, in the beam, that turned it on again. The Mines' path 5, 2887.)
-    if (mIsAe && mPilot.Begun() && ((prim.mKind == Prim::Kind::eWait && prim.mBits != 0) || prim.mKind == Prim::Kind::ePress))
-    {
-        return false;
-    }
     const s32 facing = mAbe.mFacingLeft ? -1 : 1;
     s32 dir = 0;
     s32 travel = 0;
@@ -203,14 +186,6 @@ bool Bot::BeamHolds() const
             // (a cell at a time: 25 on and about 13 frames to be standing again)
             travel = prim.mGait == Gait::eRun ? 120 : 25;
             frames = prim.mGait == Gait::eRun ? 24 : 13;
-            // (AE: a walk in its loop is let go of only at a footfall, 18 frames on at most, and the stop is 4 more: held for a beam
-            // due in 13 frames, he walked on 11 frames and 45 px into it. The Mines' path 5, back from the UXB of 2437 with the beam
-            // of 2300..2527 coming up behind him at 4 px a frame to his 2.8: it woke the Slig of 2762 at 2323.)
-            if (mIsAe && !still && prim.mGait != Gait::eRun && prim.mGait != Gait::eRoll)
-            {
-                travel = 60;
-                frames = 22;
-            }
             if (prim.mGait == Gait::eRoll)
             {
                 // (begun by BeamRoll when it fitted: it is let run)

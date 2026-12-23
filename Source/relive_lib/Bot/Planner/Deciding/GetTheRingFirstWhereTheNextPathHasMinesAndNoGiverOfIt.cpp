@@ -51,7 +51,7 @@ std::optional<bool> Bot::GetTheRingFirstWhereTheNextPathHasMinesAndNoGiverOfIt(R
     // own: the ring got first, as it is kept over the paths of a level (Abe::VScreenChanged lets it go only between
     // levels). The Rupture Farms return's path 18 into path 16, the giver of 365 by the way out: "Get some more Spirit
     // Rings and return to clear that bomb out of the way", Mine#6022 by #6002, which nothing else there clears.)
-    if (!mIsAe && !mWorld.mRing && !mWorld.mShrykull && !endGame.mFound && !rideOut.mFound && mKnow && mLevel.Level() == mAbe.mLevel)
+    if (!mWorld.mRing && !mWorld.mShrykull && !endGame.mFound && !rideOut.mFound && mKnow && mLevel.Level() == mAbe.mLevel)
     {
         const NavGraph& nav = mKnow->mNav;
         const DomainStep& last = domain.mSteps[actions[static_cast<std::size_t>(plan.mSteps.back())].mTag];

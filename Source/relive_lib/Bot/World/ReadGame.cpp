@@ -288,7 +288,7 @@ static Move ClassifyAO(s16 motion)
 
 Move GameView::ClassifyMotion(bool isAe, s16 motion)
 {
-    return isAe ? ClassifyAE(motion) : ClassifyAO(motion);
+    return ClassifyAO(motion);
 }
 
 std::string GameView::LevelName(s32 level)
@@ -299,21 +299,17 @@ std::string GameView::LevelName(s32 level)
 bool GameView::ChantMotion(bool isAe, s16 motion)
 {
     // (with the Shrykull's power the chant turns him into it: that is the chant's doing too)
-    return isAe ? motion == static_cast<s16>(eAbeMotions::Motion_112_Chant) || motion == static_cast<s16>(eAbeMotions::Motion_113_ChantEnd) ||
-                      motion == static_cast<s16>(eAbeMotions::Motion_119_ToShrykull) || motion == static_cast<s16>(eAbeMotions::Motion_120_EndShrykull) :
-                  motion == static_cast<s16>(AO::eAbeMotions::Motion_150_Chant) || motion == static_cast<s16>(AO::eAbeMotions::Motion_151_ChantEnd) ||
+    return motion == static_cast<s16>(AO::eAbeMotions::Motion_150_Chant) || motion == static_cast<s16>(AO::eAbeMotions::Motion_151_ChantEnd) ||
                       motion == static_cast<s16>(AO::eAbeMotions::Motion_162_ToShrykull) || motion == static_cast<s16>(AO::eAbeMotions::Motion_163_ShrykullEnd);
 }
 
-Word GameView::WordOf(bool isAe, s32 event)
+Word GameView::WordOf(s32 event)
 {
     if (event < 0)
     {
         return Word::eNone;
     }
-    if (!isAe)
-    {
-        switch (static_cast<AO::GameSpeakEvents>(event))
+    switch (static_cast<AO::GameSpeakEvents>(event))
         {
             case AO::GameSpeakEvents::eAbe_WhistleHigh: return Word::eWhistleHigh;
             case AO::GameSpeakEvents::eAbe_WhistleLow: return Word::eWhistleLow;
@@ -333,7 +329,6 @@ Word GameView::WordOf(bool isAe, s32 event)
             case AO::GameSpeakEvents::eSlig_Freeze: return Word::eSligFreeze;
             default: return Word::eOther;
         }
-    }
     switch (static_cast<GameSpeakEvents>(event))
     {
         case GameSpeakEvents::eAbe_Fart: return Word::eFart;
@@ -436,8 +431,7 @@ MudDoing GameView::MudAct(bool isAe, s32 motion)
 AbeState GameView::ReadAbe(BaseMap& map)
 {
     AbeState s;
-    const bool isAe = GetGameType() == GameType::eAe;
-    BaseAliveGameObject* pAbe = isAe ? static_cast<BaseAliveGameObject*>(gAbe) : static_cast<BaseAliveGameObject*>(AO::gAbe);
+    BaseAliveGameObject* pAbe = static_cast<BaseAliveGameObject*>(AO::gAbe);
     s.mFrame = sGnFrame;
     s.mLevel = static_cast<s32>(map.mCurrentLevel);
     s.mPath = map.mCurrentPath;
@@ -462,9 +456,9 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mBoxBottom = pAbe->VGetBoundingRect().h;
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
-    s.mMove = ClassifyMotion(isAe, s.mMotion);
-    s.mChanting = ChantMotion(isAe, s.mMotion);
-    s.mThrough = ThroughOf(isAe, s.mMotion);
+    s.mMove = ClassifyMotion(false, s.mMotion);
+    s.mChanting = ChantMotion(false, s.mMotion);
+    s.mThrough = ThroughOf(false, s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;
     if (!(pAbe->mHealth > FP_FromInteger(0)))
     {
@@ -472,7 +466,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
     }
     s.mOnGround = pAbe->BaseAliveGameObjectCollisionLine != nullptr;
     // (on Elum, it is what moves: his place is put to its own as it goes, Elum::VUpdate)
-    if (!isAe && AO::gElum && sControlledCharacter == AO::gElum)
+    if (AO::gElum && sControlledCharacter == AO::gElum)
     {
         s.mRiding = true;
         s.mVelXFp = AO::gElum->mVelX.fpValue;
@@ -485,8 +479,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
         s.mBoxX2 = std::max<s32>(s.mBoxX2, elum.w);
         s.mBoxBottom = std::max<s32>(s.mBoxBottom, elum.h);
     }
-    s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr
-                 || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
+    s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
     return s;
 }
 

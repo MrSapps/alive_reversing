@@ -71,22 +71,7 @@ std::optional<TaskStep> SligLockTask::ShootTheSligsThatWouldShootItOnItsFloor(Go
             // and it ducks under it (Mudokon's Brain_1_Chisle); one that won't is not shot through. The top floor's Slig, gone
             // after with #7001 and #8001 at their work between them: "be sure to yell 'Look out!' if he's around Mudokons
             // when you shoot him".)
-            if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 10 && me->mFacingLeft == left && !ClearSligTask::LevelShotClear(world, *me, targetX, 0))
-            {
-                if (mLookOutWait > 0)
-                {
-                    mLookOutWait -= 2;
-                    return TaskStep::Do(Prim::Wait(2));
-                }
-                if (mLookOuts < 4 && me->mMotion == 0)
-                {
-                    mLookOuts++;
-                    mLookOutWait = 50;
-                    bot.Log("the Slig says \"look out\" to the Mudokons in the way of its shot at " + std::to_string(targetX));
-                    return TaskStep::Do(Prim::Wait(2, Btn::eSpeak7));
-                }
-                return TaskStep::Do(Prim::Wait(2));
-            }
+            
             mLookOuts = 0;
             return TaskStep::Do(Prim::Wait(2, me->mFacingLeft == left ? static_cast<u32>(Btn::eThrow) : static_cast<u32>(left ? Btn::eLeft : Btn::eRight)));
         }

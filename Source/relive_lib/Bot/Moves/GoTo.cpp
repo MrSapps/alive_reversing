@@ -57,7 +57,7 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // 2288,316, the edge to camera 1, chained from the wall's cells by 2338, came out at 1639 and walked back, then stood at
     // 2338 waiting to stop going to and fro, 1300 frames, and gave the path up; twice, with the walk over the edge taken as
     // one with a condition the second time.)
-    if (target >= 0 && across < 0 && !nav.Input().mIsAe && nav.AtScreenEdge(target))
+    if (target >= 0 && across < 0 && nav.AtScreenEdge(target))
     {
         const NavNode& t = nav.Nodes()[target];
         for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount; k++)
@@ -73,7 +73,7 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // comes down there from a running jump on the beast, or slides there from a run, goes over the edge onto the next
     // screen, and walked back from there, he went back over it and off the floor he came from. Paramonia's path 5, the
     // jump planned onto 3337 came down at 3311 and out at 2663.)
-    if (target >= 0 && across < 0 && regions && !nav.Input().mIsAe && !nav.AtScreenEdge(target))
+    if (target >= 0 && across < 0 && regions && !nav.AtScreenEdge(target))
     {
         const NavNode& t = nav.Nodes()[target];
         for (s32 k = t.mFirstEdge; k < t.mFirstEdge + t.mEdgeCount && across < 0; k++)
@@ -110,7 +110,7 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // (or, of another region, where he sets off from another screen than its: it is then the side he goes over to, not the
     // one he comes from. Zulag 3's Door #2, path 5: 615 is region 10 and 1264 over its edge region 11, and he comes from 590.)
     const bool goesOver = from >= 0 && across >= 0 && nav.CameraOf(nav.Nodes()[from].mX, nav.Nodes()[from].mY - 5) != nav.CameraOf(nav.Nodes()[across].mX, nav.Nodes()[across].mY - 5);
-    if (across >= 0 && !nav.Input().mIsAe && nav.AtScreenEdge(across) && (overOurs || goesOver))
+    if (across >= 0 && nav.AtScreenEdge(across) && (overOurs || goesOver))
     {
         const NavNode& a = nav.Nodes()[across];
         const s32 cam = nav.CameraOf(a.mX, a.mY - 5);
@@ -131,7 +131,7 @@ std::function<bool(s32 node)> GoToTask::CellGoal(const NavGraph& nav, s32 target
     // an end of it, and the target's own cell is stood in at the end. Taken for the goal, at the target after the crossing the way to it
     // was as near as the way back, and he went back, over and over. The Scrabanian Temple's path 1: 1264 -> 615 with the walk on to
     // 590 as near as the walk back to 1264, "turned back 6 times".)
-    if (from >= 0 && across >= 0 && !nav.Input().mIsAe && nav.CameraOf(nav.Nodes()[from].mX, nav.Nodes()[from].mY - 5) == nav.CameraOf(nav.Nodes()[across].mX, nav.Nodes()[across].mY - 5) &&
+    if (from >= 0 && across >= 0 && nav.CameraOf(nav.Nodes()[from].mX, nav.Nodes()[from].mY - 5) == nav.CameraOf(nav.Nodes()[across].mX, nav.Nodes()[across].mY - 5) &&
         nav.CameraOf(nav.Nodes()[across].mX, nav.Nodes()[across].mY - 5) != nav.CameraOf(nav.Nodes()[target].mX, nav.Nodes()[target].mY - 5))
     {
         return [target, beside](s32 node)
@@ -171,43 +171,6 @@ const SligAt* GoToTask::Sentry(const World& world, s32 x, s32 y, bool half)
 
 bool GoToTask::WiredFollowerPastASleeper(const World& world, bool saves, s32 camFrom, s32 camTo, const NavGraph& nav)
 {
-    if (!saves || nav.Input().mIsAe == false || camFrom == camTo)
-    {
-        return false;
-    }
-    bool wired = false;
-    for (const Entity& e : world.mEntities)
-    {
-        wired = wired || (e.mKind == EntityKind::eMudokon && !e.mGone && e.mLive && e.mFollowing && e.mMood == MudMood::eWired);
-    }
-    if (!wired)
-    {
-        return false;
-    }
-    for (const SligAt& slig : world.mSligs)
-    {
-        if (slig.mAsleep && !slig.mPossessed && nav.CameraOf(slig.mX, slig.mY - 5) == camTo)
-        {
-            return true;
-        }
-    }
-    // (and the map's sleepers not seen yet, unless the game has them as awake)
-    for (const Entity& e : world.mEntities)
-    {
-        if (e.mKind != EntityKind::eSlig || e.mGone || e.mState != 1 || nav.CameraOf(e.CentreX(), e.mY2 - 5) != camTo)
-        {
-            continue;
-        }
-        bool awake = false;
-        for (const SligAt& live : world.mSligs)
-        {
-            awake = awake || (live.mId == e.mId && (!live.mAsleep || live.mPossessed));
-        }
-        if (!awake)
-        {
-            return true;
-        }
-    }
     return false;
 }
 

@@ -17,89 +17,7 @@ namespace Bot {
 // What Sligs the grenades to be had in this path are for (World::mNoGrenadeFor), for the planning to come
 void Bot::NoteGrenadeTargets(const PathKnowledge* know, s32 abeNode)
 {
-    // A Slig a grenade is to be thrown at, and no grenade to be had yet: none on him, none had in this path so
-    // far, and no way to its machine as things are. Its floor is then a floor like any other, got by as
-    // such Sligs are elsewhere. (The Barracks' path 1 from its first screen: the machine is twelve screens on,
-    // behind the Slig that stands guard at 2137,1739, and with that Slig's floor shut until it was blown up
-    // there was no plan at all. The walkthrough: "roll off the edge to land hanging below the Slig. Once he
-    // turns away from you again, hoist up and quickly run and jump up to the next ledge above him".)
-    if (mIsAe && know)
-    {
-        mWorld.mNoGrenadeFor.clear();
-        const Entity* machine = nullptr;
-        for (const Entity& e : mWorld.mEntities)
-        {
-            if (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 2 && !e.mGone && (!machine || std::abs(e.CentreX() - mAbe.mX) + std::abs(e.mY2 - mAbe.mY) < std::abs(machine->CentreX() - mAbe.mX) + std::abs(machine->mY2 - mAbe.mY)))
-            {
-                machine = &e;
-            }
-        }
-        mWorld.mBoomReached = mWorld.mBoomReached || (machine && mWorld.mRocks > 0);
-        if (machine && !mWorld.mBoomReached)
-        {
-            std::set<u32> flown;
-            for (const Entity& spawner : mWorld.mEntities)
-            {
-                if (spawner.mKind == EntityKind::eFlierSpawner)
-                {
-                    for (const Domain::FlierTarget& target : Domain::FlierTargets(know->mNav.Input(), mWorld, spawner))
-                    {
-                        flown.insert(target.mSlig);
-                    }
-                }
-            }
-            // (a machine there is a way to as things are, with those floors kept off, is one to go to first: the
-            // boom machine's rooms of that path, where the machine is a screen further off than the Sligs the
-            // grenades are for)
-            bool reached = false;
-            {
-                const NavGraph& nav = know->mNav;
-                std::set<s32> machines;
-                for (const Entity& e : mWorld.mEntities)
-                {
-                    if (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 2 && !e.mGone)
-                    {
-                        machines.insert(Domain::UseNode(nav, e, nullptr));
-                    }
-                }
-                std::vector<char> seen(nav.Nodes().size(), 0);
-                std::vector<s32> open;
-                if (abeNode >= 0)
-                {
-                    open.push_back(abeNode);
-                    seen[abeNode] = 1;
-                }
-                while (!open.empty() && !reached)
-                {
-                    const s32 cur = open.back();
-                    open.pop_back();
-                    reached = machines.count(cur) != 0;
-                    for (s32 k = 0; k < nav.Nodes()[cur].mEdgeCount; k++)
-                    {
-                        const NavEdge& e = nav.Edges()[nav.Nodes()[cur].mFirstEdge + k];
-                        s32 switchId = 0;
-                        s32 openValue = 0;
-                        if (seen[e.mTo] || (nav.Condition(e, &switchId, &openValue) && mWorld.Switch(switchId) != openValue) ||
-                            (e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eDanger && nav.Input().mFeatures[e.mClear].mSwitch > 1 && mWorld.Switch(nav.Input().mFeatures[e.mClear].mSwitch) == 0))
-                        {
-                            continue;
-                        }
-                        seen[e.mTo] = 1;
-                        open.push_back(e.mTo);
-                    }
-                }
-            }
-            for (const Domain::GrenadeTarget& target : Domain::GrenadeTargets(know->mNav.Input(), mWorld, &know->mNav))
-            {
-                const Entity* slig = mWorld.Find(target.mSlig);
-                if (!reached && slig && slig->mKind == EntityKind::eSlig && flown.count(target.mSlig) == 0)
-                {
-                    mWorld.mNoGrenadeFor.insert(World::HazardSwitch(target.mSlig));
-                }
-            }
-        }
     }
-}
 
 bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
 {
@@ -110,7 +28,7 @@ bool Bot::RockReserve(const Domain& domain, std::vector<Goap::Action>& actions)
     // "make sure to go back and reload your rock supply. You'll want 2 rocks before you continue")
     // (not where stocking up has killed him over and over: done without, as the stock-up before leaving is)
     const s32 pathKey = mAbe.mLevel * 1000 + mAbe.mPath;
-    if (mIsAe || !mKnow || mWorld.ThrowablesAreMeat() || mLevel.Level() != mAbe.mLevel || mStockDeaths[pathKey] >= kStockDeaths)
+    if (!mKnow || mWorld.ThrowablesAreMeat() || mLevel.Level() != mAbe.mLevel || mStockDeaths[pathKey] >= kStockDeaths)
     {
         return false;
     }

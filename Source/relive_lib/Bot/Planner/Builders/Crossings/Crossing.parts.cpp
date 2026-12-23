@@ -113,7 +113,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedHisRegionAndTheMudokonsOfThe
     // (AE, saving them: a hop over a scrap of floor, NavEdge::mOverScrap, once the Mudokons of the floor it lands on are
     // saved, as Bot's costs have it: till then they are chanted for from above. The Barracks' path 5, Secret 19's pair
     // at 3237,2300 under 3137,2180: planned as a way to them, the rescue found it refused and was given up, bk_v118.)
-    for (const u32 id : nav.Input().mIsAe && mSaves ? OverScrapMudokons(nav, world, e) : std::vector<u32>{})
+    for (const u32 id : std::vector<u32>{})
     {
         pre.push_back({Key::Mud(id), 1});
     }
@@ -133,7 +133,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligByATimedMineDeadBefor
     // (AO: on from the floor of a Slig that a timed mine by it can get, off the far side of it from that mine: with it
     // dead first. Walked by under its nose it wakes and shoots: the Rupture Farms return's path 4, the Slig of 3612 by
     // the mine of 3587, on the way to path 8 at 3687.)
-    for (const Entity& slig : nav.Input().mIsAe ? NoneOf<Entity>() : world.mEntities)
+    for (const Entity& slig : world.mEntities)
     {
         s32 arm = -1;
         const Entity* mine = slig.mKind == EntityKind::eSlig && !d.mStart.Has({Key::Mud(slig.mId), 2}) ? TimedMineFor(nav, world, slig, &arm, nullptr) : nullptr;
@@ -232,14 +232,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSwitchOfTheConditionTheEd
             const bool liftHere = moverStop && world.LiftAtStop(nav.Input().mFeatures[stop].mX1, nav.Input().mFeatures[stop].mX2, nav.Nodes()[e.mTo].mY, nav.Input().mFeatures[stop].mA != 0);
             // (AE, with lifts called back with their levers (World::mCallLifts, LiftCalls): the lift there or brought there, whichever
             // way the switch of its mover is)
-            if (moverStop && nav.Input().mIsAe && world.mCallLifts)
-            {
-                if (!liftHere)
-                {
-                    pre.push_back({Key::LiftAt(stop), 1});
-                }
-            }
-            else if (moverStop && world.Switch(condSwitch) == condValue && !liftHere)
+            if (moverStop && world.Switch(condSwitch) == condValue && !liftHere)
             {
                 pre.push_back({Key::LiftAt(stop), 1});
             }
@@ -279,7 +272,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheOtherDangersTheEdgeCarrie
     // (AO: and so does a step into a mine that an electric wall's beam reaches too: the wall's is the one it carries,
     // and the mine's was lost. The Boardroom's camera 4: the wall of 61 at 1552 and the mine of 1527..1551 in the cell
     // beside it; with the wall off, the walk from 1564 onto the mine was planned, six times, six deaths.)
-    if (!nav.Input().mIsAe && e.mFence >= 0 && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eHazard && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch)
+    if (e.mFence >= 0 && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eHazard && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch)
     {
         pre.push_back({Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1});
     }
@@ -299,9 +292,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheKennelOfTheZoneHeEntersLe
     // condition the edge carries: the Rupture Farms return's path 11, the hop 3412->3487 off the cell of a mine the ring had
     // blown up, into the zone of kennel 119 (3429..3704): its condition was the mine's, and the kennel's Slog and Slig had
     // him a dozen times)
-    if (!nav.Input().mIsAe)
-    {
-        const NavNode& to = nav.Nodes()[e.mTo];
+    const NavNode& to = nav.Nodes()[e.mTo];
         const NavNode& from = nav.Nodes()[e.mFrom];
         for (const NavFeature& f : nav.Input().mFeatures)
         {
@@ -321,7 +312,6 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheKennelOfTheZoneHeEntersLe
                 Goap::AddOnce(pre, kennel);
             }
         }
-    }
     return std::nullopt;
 }
 
@@ -431,7 +421,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheScarersAndTheMinesOfABird
     // Slig dead, PortalScarers. RuptureFarms' return path 16: the portal of 3365,795, the only way out from under the floors of
     // 795, by the beat of Slig#9010 there; gone into for #10000, 15 to 23 deaths a seed on the way out and then stuck, back to the
     // path's first save with the rescues lost.)
-    if (!nav.Input().mIsAe && mSaves && e.mKind == EdgeKind::ePortal)
+    if (mSaves && e.mKind == EdgeKind::ePortal)
     {
         for (const u32 id : PortalScarers(nav, world, e))
         {
@@ -441,7 +431,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheScarersAndTheMinesOfABird
     // (AO, saving them: a bird portal gone into from cells before it, over a mine on the way to it: with that mine blown first,
     // PortalRunUpMines. The Stock Yards' path 3, "Cross portal 4511,795->290,314" over Mine#2008 at 4587: 12 deaths at 4561
     // every case before both portal edges were banned, and then the mine was blown and the portal gone into from 4561.)
-    if (!nav.Input().mIsAe && mSaves && e.mKind == EdgeKind::ePortal)
+    if (mSaves && e.mKind == EdgeKind::ePortal)
     {
         for (const s32 sw : PortalRunUpMines(nav, world, e))
         {
@@ -467,7 +457,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfTheBeatARunningJump
     // shadows: with that Slig dead, as the way onto that floor from the other side has it. RuptureFarms' return path 7: "Cross runjump
     // 3312,1275->4336,1274" over the mines, run along the beat of Slig#6008 with nothing in its needs, shot at 3575 three times on
     // every seed and given up; the grenade at it from the screen before was in the domain all along.)
-    if (!nav.Input().mIsAe && mSaves && e.mKind == EdgeKind::eRunJump)
+    if (mSaves && e.mKind == EdgeKind::eRunJump)
     {
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];
@@ -534,7 +524,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsHeHasRunFromOrThatAr
     // it shoots across. The Rupture Farms return's path 15, the walk west from 4336,213 across the platform of Slig#3009:
     // planned as it stood there, he came up beside it three times and was shot; and back from the east along 4749..4661,213
     // across the gaps from it, shot eleven times. It was only ever passed with it drawn down off the platform by chance.)
-    for (const SligAt& at : mSaves && !nav.Input().mIsAe ? world.mSligs : NoneOf<SligAt>())
+    for (const SligAt& at : mSaves ? world.mSligs : NoneOf<SligAt>())
     {
         const Entity* slig = at.mId != 0 ? world.Find(at.mId) : nullptr;
         const s32 on = nav.NodeAt(at.mX, at.mY, at.mHalf, 30);
@@ -552,7 +542,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsHeHasRunFromOrThatAr
     {
         const Entity* slig = world.Find(fled.first);
         const NavNode& onto = nav.Nodes()[e.mTo];
-        if (nav.Input().mIsAe || fled.second < 1 || !slig || slig->mKind != EntityKind::eSlig || slig->mGone || slig->mHalf != onto.mHalf || d.mStart.Has({Key::Mud(slig->mId), 2}))
+        if (fled.second < 1 || !slig || slig->mKind != EntityKind::eSlig || slig->mGone || slig->mHalf != onto.mHalf || d.mStart.Has({Key::Mud(slig->mId), 2}))
         {
             continue;
         }
@@ -606,7 +596,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBr
             // Scrabanian Temple's path 3, down at 1464,1295 into the beat 1280..1553 of the Slig that shoots on
             // sight, under the orb, shot 240 times. "Sneak to the left and pull the lever to crush the foreground
             // Slig when he approaches the X-crack.")
-            const bool smash = !nav.Input().mIsAe && SmashableSlig(nav, world, slig) && std::abs(slig.mY2 - to.mY) <= 30 && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax;
+            const bool smash = SmashableSlig(nav, world, slig) && std::abs(slig.mY2 - to.mY) <= 30 && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax;
             if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig) && !smash)
             {
                 continue;
@@ -668,7 +658,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsAHoistUpOrASpawnersZ
     // every time he comes in)
     {
         std::vector<u32> upFacing;
-        if (!nav.Input().mIsAe && HoistsUpBySlig(nav, world, e, &upFacing))
+        if (HoistsUpBySlig(nav, world, e, &upFacing))
         {
             for (u32 id : upFacing)
             {
@@ -766,13 +756,13 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWaysWithTheSligsItLandsBy
         // this one along. The Rupture Farms return's path 15: "Cross fall 4536,795->4611,1172" refused where it was
         // planned, twice, and the way with Slig#12004 dead was gone with it.)
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) +
-                (mSaves && !nav.Input().mIsAe ? ", the Slig it lands by dead first" : ""),
+                (mSaves ? ", the Slig it lands by dead first" : ""),
             dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
     }
     // (AO: in over a screen's edge in front of one, twice that: it has him in its sight as soon as he has it in his, and
     // a way down off its floor elsewhere is the better. The Rupture Farms return's path 4: in at 2313,675 in front of the
     // Slig of 2651 across the claw's gap, shot over and over, with the floor of 774 under it the guide's way on.)
-    crossing.mOverEdge = !facingGuards.empty() && !nav.Input().mIsAe && !LandsBySlig(nav, world, e);
+    crossing.mOverEdge = !facingGuards.empty() && !LandsBySlig(nav, world, e);
     const bool& overEdge = crossing.mOverEdge;
     crossing.mFacingCost = facingGuards.empty() || sligFloor ? 0 : overEdge ? 2 * kFacingLandCost : kFacingLandCost;
     if (!landGuards.empty() && !sligFloor)
@@ -810,17 +800,6 @@ std::optional<CrossingVerdict> Domain::Builder::PriceALandingOnTheBeatOfASligOrW
     // floor, with five Slogs awake on it, and not by the jump over it.)
     crossing.mSlogFloor = 0;
     s32& slogFloor = crossing.mSlogFloor;
-    if (nav.Input().mIsAe)
-    {
-        const NavNode& onto = nav.Nodes()[e.mTo];
-        for (const SlogAt& slog : world.mSlogs)
-        {
-            if (!slog.mAsleep && slog.mChasing && !world.SlogFed(slog) && std::abs(slog.mY - onto.mY) <= 30 && std::abs(slog.mX - onto.mX) < 700 && !WallBetween(nav, slog.mX, onto.mX, onto.mY, onto.mHalf) && !GateBetween(nav, world, slog.mX, onto.mX, onto.mY, onto.mHalf))
-            {
-                slogFloor = 3000;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -930,16 +909,6 @@ std::optional<CrossingVerdict> Domain::Builder::GiveTheLiftHeLeavesAtItsStopInAe
     const NavGraph& nav = mNav;
     const NavEdge& e = *crossing.mE;
     std::vector<Goap::Fact>& gives = crossing.mGives;
-
-    // (AE, a run that saves Mudokons: off a lift at a stop its mover brings it to, the lift is there, for the walk back
-    // onto it (Key::LiftAt). The Mines' path 4: up the lift of 161 from 1920 and off at 462,1500 for the portal at
-    // 1812,1500; the way out after is back onto that stop, and as the lift was planned it stayed at 1920: "the way out
-    // needs it as it is" for every Mudokon there.)
-    if (mSaves && nav.Input().mIsAe && e.mKind != EdgeKind::eLift && nav.Nodes()[e.mFrom].mLiftStop >= 0 && nav.Nodes()[e.mTo].mLiftStop < 0 &&
-        nav.Input().mFeatures[nav.Nodes()[e.mFrom].mLiftStop].mSwitch > 1)
-    {
-        gives.push_back({Key::LiftAt(nav.Nodes()[e.mFrom].mLiftStop), 1});
-    }
     return std::nullopt;
 }
 
@@ -1036,7 +1005,7 @@ std::optional<CrossingVerdict> Domain::Builder::TakeTheCornerOfAPackOutOfTheNeed
 
     // (AO, saving them: not a bird portal out onto the floor of a pack that is up, which carries a piece of meat to spend: its arrival
     // throw takes the Paramite of the corner with the rest, so the corner's own condition is not asked of it, PackCornerOf)
-    if (mSaves && !nav.Input().mIsAe && e.mKind == EdgeKind::ePortal && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eDanger &&
+    if (mSaves && e.mKind == EdgeKind::ePortal && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mKind == FeatureKind::eDanger &&
         PackCornerOf(nav, world, e.mTo, nav.Input().mFeatures[e.mClear].mSwitch))
     {
         const Goap::Fact corner{Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1};
@@ -1091,7 +1060,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheCrossingUnlessASligThatNe
     // by the walk from 6384 in front of Slig#4008 at 5485 facing right, shot some 80 frames later, 121 times in a run. The
     // guide goes by the floor under it.)
     bool neverTurns = false;
-    for (const u32 id : mSaves && !nav.Input().mIsAe && !sligFloor ? facing : std::vector<u32>())
+    for (const u32 id : mSaves && !sligFloor ? facing : std::vector<u32>())
     {
         neverTurns = neverTurns || world.mSligNeverTurns.count(id) != 0 || (overEdge && FacesEdgeAsPlaced(nav, world, e, id));
         // (nor down onto another screen in front of one the map has face the landing: its screen is not loaded while he
@@ -1107,7 +1076,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheCrossingUnlessASligThatNe
         // thrown at once to the right as he lands, GoToTask::ArrivalFeedStep, and he rolls past them as they go for it. The
         // Paramonian Temple's path 2, Secret A: "This time when you enter immediately throw the meat to your right and drop and
         // roll, passing the Paramites as they charge towards the meat", each of the three trips in. Without, they have him at once.)
-        if (mSaves && !nav.Input().mIsAe && e.mKind == EdgeKind::ePortal && PackAwakeNear(nav, world, e.mTo) && d.mActions.back().mSpend.mKey == 0)
+        if (mSaves && e.mKind == EdgeKind::ePortal && PackAwakeNear(nav, world, e.mTo) && d.mActions.back().mSpend.mKey == 0)
         {
             d.mActions.back().mSpend = {Key::kMeat, 1};
             d.mActions.back().mEffects.push_back({Key::kPackArrival, 1});
@@ -1159,7 +1128,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWayThroughAPairOfSligsDea
     // them alive: their take-overs may be from past that stretch only. The Stock Yards' path 1: the pair of 1289..1639,796,
     // taken over from 1389,698 past it, on the only way to the exit; with them dead first there was no plan, and walked
     // through, as in the runs before the pairs, he went on.)
-    if (!nav.Input().mIsAe && barrier && condValue == 1 && condSwitch > 1)
+    if (barrier && condValue == 1 && condSwitch > 1)
     {
         const Entity* first = nullptr;
         for (const Entity& s : world.mEntities)
@@ -1218,7 +1187,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWayPastAMovingBombTimedAg
     // kept, the bomb's swapped the same way. Zulag 3's Door #2, path 5: the lever of 329 turns off the wall at 580 and
     // sets #1006 going off the far ledge for good, round the gap under it; "Wait for the mine on the right to go down
     // then jump the gap". With only the grenade for it, he came in with one, needed two more, and had no plan.)
-    else if (!nav.Input().mIsAe && e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch && world.GoingFrom(nav.Input().mFeatures[e.mClear].mSwitch) > 1 &&
+    else if (e.mClear >= 0 && nav.Input().mFeatures[e.mClear].mSwitch != condSwitch && world.GoingFrom(nav.Input().mFeatures[e.mClear].mSwitch) > 1 &&
              std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(nav.Input().mFeatures[e.mClear].mSwitch), 1}) != pre.end())
     {
         const s32 hazard = nav.Input().mFeatures[e.mClear].mSwitch;

@@ -339,10 +339,7 @@ Domain::FleechLead Domain::LeadFleeches(const NavGraph& nav, const World& world,
 
 bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry)
 {
-    if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mOp != 2 || lever.mSwitch <= 1)
-    {
-        return false;
-    }
+    return false;
     WallFry out;
     out.mStand = UseNode(nav, lever, &out.mFaceLeft);
     if (out.mStand < 0)
@@ -477,10 +474,7 @@ bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity&
 
 bool Domain::FleechDrops(const NavGraph& nav, const World& world, const Entity& lever, FleechDrop* drop)
 {
-    if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mOp != 2 || lever.mSwitch <= 1)
-    {
-        return false;
-    }
+    return false;
     const s32 sw = lever.mSwitch;
     FleechDrop out;
     // Its trap door: on the lever's ledge, by it, opened by a clock each time the switch changes

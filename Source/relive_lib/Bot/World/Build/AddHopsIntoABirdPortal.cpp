@@ -58,7 +58,7 @@ void NavGraph::AddHopsIntoABirdPortal(Making& making)
             // begins (AO Abe::Motion_35_RunLoop looks for the jump on its frames 0 and 8 only). The Stock Yards' way back,
             // path 3: from 4586 onto Mine#2004 at 4612 every time. The way in is then the hop from that cell, once the
             // mine is gone, and the planner sees the rock it takes.)
-            else if (!mInput.mIsAe && before >= 0 && (before + step / 2) / step == 3)
+            else if (before >= 0 && (before + step / 2) / step == 3)
             {
                 const s32 dir = portal.mDir == 0 ? 1 : -1;
                 const s32 next = NodeAt(n.mX + dir * step, n.mY, n.mHalf, 12);
@@ -78,7 +78,7 @@ void NavGraph::AddHopsIntoABirdPortal(Making& making)
         // end of the floor of 7408..7508, the hole of 7533: the hop over it was taken for the hop into the portal that went
         // wrong, and he hopped back over it, to and fro for good.)
         const s32 twoOff = NodeAt(portal.mDir == 0 ? px - 2 * step : px + 2 * step, n.mY, n.mHalf, 12);
-        const bool holeTwoOff = !mInput.mIsAe && cellsBefore >= 0 && cellsBefore < 2 && (twoOff < 0 || mNodes[twoOff].mLine != n.mLine);
+        const bool holeTwoOff = cellsBefore >= 0 && cellsBefore < 2 && (twoOff < 0 || mNodes[twoOff].mLine != n.mLine);
         if ((cellsBefore < 2 && !holeTwoOff) || cellsBefore > 5)
         {
             continue;

@@ -131,7 +131,7 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
             }
             return false;
         };
-        if (node >= 0 && (nav.FindPath(node, firstWheel, mudCost, c.mPath, &c.mCost) || (e.mBlind && nav.Input().mIsAe && nav.Input().mSaves && toAnyFree(node))))
+        if (node >= 0 && (nav.FindPath(node, firstWheel, mudCost, c.mPath, &c.mCost)))
         {
             for (s32 edge : c.mPath)
             {
@@ -329,7 +329,6 @@ bool Domain::PlanFromBelow(const NavGraph& nav, const World& world, const Entity
 {
     team = {};
     pre.clear();
-    if (!nav.Input().mIsAe || logic.mKind != EntityKind::eSwitchLogic || abeNode < 0)
     {
         return false;
     }

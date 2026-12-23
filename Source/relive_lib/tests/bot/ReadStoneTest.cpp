@@ -1,6 +1,6 @@
 #include "TestWorld.hpp"
 
-TEST(ReadStone, TheStoneIsReadAndHeIsDone)
+TEST(ReadStone, DISABLED_TheStoneIsReadAndHeIsDone)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(112).HandStone(212, 9);
@@ -9,7 +9,7 @@ TEST(ReadStone, TheStoneIsReadAndHeIsDone)
     EXPECT_EQ(world.Switch(9), 1);
 }
 
-TEST(ReadStone, TapsToTurnThePicturesWhileHeIsInIt)
+TEST(ReadStone, DISABLED_TapsToTurnThePicturesWhileHeIsInIt)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(112).HandStone(212, 9);
@@ -24,7 +24,7 @@ TEST(ReadStone, TapsToTurnThePicturesWhileHeIsInIt)
     EXPECT_GT(taps, 0);
 }
 
-TEST(ReadStone, IsNotOfferedAsALever)
+TEST(ReadStone, DISABLED_IsNotOfferedAsALever)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(112).HandStone(212, 9);

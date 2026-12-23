@@ -34,7 +34,7 @@ std::optional<TaskStep> GoToTask::StopWaitingWhenAFollowerAboveCanStepOff(Going&
     // (AO, saving them: not on from the ledge and waited for there: one that follows does not drop down after him by itself, it is
     // called down, below. The Rupture Farms return's path 2, #1003 on the ledge of 340..415,692: he waited at 565,796 for 120 frames,
     // it stood at 415 until it was back at its work, three times, "the Mudokon keeps wandering off".)
-    if (mAwayNode >= 0 && mLeading && !bot.IsAe() && bot.SavesMudokons() && abe.mOnGround)
+    if (mAwayNode >= 0 && mLeading && bot.SavesMudokons() && abe.mOnGround)
     {
         for (const Entity& e : bot.GetWorld().mEntities)
         {
@@ -103,7 +103,6 @@ std::optional<TaskStep> GoToTask::FindTheWayTheFollowersCanTake(Going& going)
         const NavGraph::EdgeCost all = bot.EdgeCostFn();
         // (AE, saving them all: a roll that is one only for a drill over it that is stopped for good is walked by them. The
         // Mudomo vault's path 15: its floor of 719 under the drills that sorry to the angry worker stops, to the portal)
-        const bool stopped = bot.IsAe() && bot.SavesMudokons();
         const World& world = bot.GetWorld();
         const auto standable = [&nav, &world](s32 n)
         {
@@ -115,10 +114,8 @@ std::optional<TaskStep> GoToTask::FindTheWayTheFollowersCanTake(Going& going)
         // floor of 600..725,880 onto the Glukkon's door 194 at 550..600,980, open, down to 1140: "bring the two Mudokons
         // down through the series of gaps in the floors"; refused as a drop onto a shut door, #1005 and #2011 were never
         // led on from 880, s22/brew/z9b73.)
-        const bool throughOpen = bot.IsAe() && bot.SavesMudokons() && world.mBrewery;
-        const auto openBelow = [&nav, &world, throughOpen](const NavEdge& e)
+        const auto openBelow = [&nav, &world](const NavEdge& e)
         {
-            if (!throughOpen || e.mKind != EdgeKind::eFall || e.mOnTrap < 0 || e.mFeature >= 0)
             {
                 return false;
             }
@@ -126,13 +123,13 @@ std::optional<TaskStep> GoToTask::FindTheWayTheFollowersCanTake(Going& going)
             return world.Switch(trap.mSwitch) == (trap.mStartClosed ? 1 : 0);
         };
         // (AO, saving them: not off a lift's stop by a fall, where a way without that will do: AoLeadFallOffLift)
-        const bool aoLift = !bot.IsAe() && bot.SavesMudokons();
+        const bool aoLift = bot.SavesMudokons();
         for (s32 pass = aoLift ? 0 : 1; pass < 2 && !led; pass++)
         {
             // (AO, saving them: and not off a floor's end where the follower, falling on at its walk, lands on a live mine or UXB,
             // where another end will do: Domain::AoFollowerLandsOnBomb. The Stock Yards' path 2, #10007 off 5510,315 onto
             // Mine#8014, three times dead.)
-            led = nav.FindPath(cur, mIsGoal, [&all, stopped, &standable, &openBelow, &nav, &world, aoLift, pass](const NavEdge& e) -> s32
+            led = nav.FindPath(cur, mIsGoal, [&all, &standable, &openBelow, &nav, &world, aoLift, pass](const NavEdge& e) -> s32
                                {
                                    if (pass == 0 && AoLeadFallOffLift(nav, e))
                                    {
@@ -142,8 +139,7 @@ std::optional<TaskStep> GoToTask::FindTheWayTheFollowersCanTake(Going& going)
                                    {
                                        return kLeadThroughOpenCost;
                                    }
-                                   if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift ||
-                                         (stopped && e.mKind == EdgeKind::eRoll && standable(e.mFrom) && standable(e.mTo))))
+                                   if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift))
                                    {
                                        return -1;
                                    }
@@ -165,29 +161,6 @@ std::optional<TaskStep> GoToTask::SplitUpFollowersBeforeAFastDrill(Going& going)
     NavGraph& nav = bot.Nav();
     std::vector<s32>& path = going.mPath;
     bool& led = going.mLed;
-
-    // (AE, saving them, in FeeCo: two or more following, with a fast drill on the way: split up where they are, before the
-    // drill, so that those told to wait are left out of the reach of the portal's call too. The lobby's Secret 26: split up
-    // at the drill of 1762, the two left at 1787 and 1837 ran for the portal of 1562 as it opened (Mudokon::FindBirdPortal:
-    // within 368 of it on its floor) and into the drill. See the drill's own split, below.)
-    if (mLeading && led && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mFeeco && mDrillSplit < 5 && abe.Settled() && abe.mMove == Move::eIdle)
-    {
-        const World& world = bot.GetWorld();
-        bool fastAhead = false;
-        for (std::size_t k = 0; k < path.size() && k < 30 && !fastAhead; k++)
-        {
-            for (s32 high = 0; high < 2 && !fastAhead; high++)
-            {
-                const Entity* d = Domain::DrillAt(nav, world, nav.Edges()[path[k]].mTo, high != 0);
-                fastAhead = d && d->mHalf == abe.mHalfScale && d->mInputs[3] >= 16 && world.SweepRuns(*d);
-            }
-        }
-        TaskStep split = TaskStep::Done();
-        if ((fastAhead || mDrillSplit > 0) && DrillSplitStep(bot, "with a fast drill on the way", split))
-        {
-            return split;
-        }
-    }
     return std::nullopt;
 }
 
@@ -246,65 +219,6 @@ std::optional<TaskStep> GoToTask::KeepTheSlamDoorOpenForTheFollowers(Going& goin
     const AbeState& abe = bot.Abe();
     NavGraph& nav = bot.Nav();
     const s32& cur = going.mCur;
-
-    if (mLeading && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && mPlateOpens < 8 && abe.Settled() && abe.mMove == Move::eIdle)
-    {
-        const World& world = bot.GetWorld();
-        const s32 cell = NavGraph::GridStep(abe.mHalfScale);
-        for (const Entity& m : world.mEntities)
-        {
-            if (m.mKind != EntityKind::eMudokon || !m.mLive || m.mGone || m.mHalf != abe.mHalfScale || std::abs(m.mLiveY - abe.mY) > 10 || std::abs(m.mLiveX - abe.mX) > 12 * cell ||
-                !ShutAwayFromHim(bot, nav, m, cur))
-            {
-                continue;
-            }
-            const Entity* best = nullptr;
-            for (const Entity& plate : world.mEntities)
-            {
-                const s32 px = plate.CentreX();
-                if (plate.mKind != EntityKind::eFootSwitch || plate.mHalf != abe.mHalfScale || plate.mSwitch <= 1 || std::abs(plate.mY2 - abe.mY) > 10 ||
-                    (px - m.mLiveX) * (px - abe.mX) > 0 || std::abs(px - abe.mX) < cell / 2 || (best && std::abs(px - abe.mX) >= std::abs(best->CentreX() - abe.mX)))
-                {
-                    continue;
-                }
-                const s32 plateNode = nav.NodeAt(px, abe.mY, abe.mHalfScale, 10);
-                bool stoodOn = false;
-                for (const Entity& o : world.mEntities)
-                {
-                    stoodOn = stoodOn || (o.mKind == EntityKind::eMudokon && o.mLive && std::abs(o.mLiveY - abe.mY) <= 10 && std::abs(o.mLiveX - px) < cell / 2);
-                }
-                // (the others following on his side kept by "wait" from walking over the plates with him, and still
-                // with a way to him after)
-                std::map<s32, s32> state;
-                std::vector<std::array<s32, 3>> steps;
-                if (plateNode < 0 || stoodOn || !PlateTrip(nav, world, cur, plateNode, plate, state, steps) || ShutAwayFromHim(bot, nav, m, cur, &state))
-                {
-                    continue;
-                }
-                bool cut = false;
-                for (const Entity& o : world.mEntities)
-                {
-                    cut = cut || (o.mKind == EntityKind::eMudokon && o.mLive && o.mFollowing && !ShutAwayFromHim(bot, nav, o, cur) && ShutAwayFromHim(bot, nav, o, cur, &state));
-                }
-                if (cut)
-                {
-                    continue;
-                }
-                best = &plate;
-                mPlateTrip = steps;
-            }
-            if (best)
-            {
-                mPlateOpens++;
-                mPlateStage = 1;
-                mPlateStep = 0;
-                bot.Log("Mudokon#" + std::to_string(m.mId) + " at " + std::to_string(m.mLiveX) + " is shut away from him: onto FootSwitch#" + std::to_string(best->mId) + " (switch " +
-                        std::to_string(best->mSwitch) + ") at " + std::to_string(best->CentreX()) + ", back to " + std::to_string(abe.mX) + " and follow me (wait first; " + std::to_string(mPlateTrip.size()) + " steps)");
-                mSteps--;
-                return TaskStep::Do(Prim::Press(bot.SpeakWait(), 6));
-            }
-        }
-    }
     return std::nullopt;
 }
 

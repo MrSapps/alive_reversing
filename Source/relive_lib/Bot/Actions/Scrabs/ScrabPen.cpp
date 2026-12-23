@@ -78,14 +78,7 @@ TaskStep ScrabPenTask::Next(Bot& bot, const std::string& lastFailed)
             muds = muds || (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == gate.mHalf && std::abs(e.mY2 - gate.mY2) * (gate.mHalf ? 2 : 1) <= 30 && nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam);
         }
     }
-    if (bot.IsAe() && bot.SavesMudokons() && !shut && muds)
-    {
-        TaskStep parked;
-        if (Park(bot, lastFailed, gate, at, shutValue, parked))
-        {
-            return parked;
-        }
-    }
+    
     if (!mGo && bot.AbeNode() != at && bot.Abe().Settled() && std::abs(bot.Abe().mX - nav.Nodes()[at].mX) > 2 * NavGraph::GridStep(nav.Nodes()[at].mHalf))
     {
         mGo = GoToNode(at);
@@ -145,10 +138,7 @@ TaskStep ScrabPenTask::Next(Bot& bot, const std::string& lastFailed)
         if (count == 0 || asWanted)
         {
             TaskStep reset;
-            if (mParks > 0 && bot.IsAe() && bot.SavesMudokons() && ResetDrills(bot, gate, reset))
-            {
-                return reset;
-            }
+            
             return TaskStep::Done();
         }
         // One on each side: opened while both are on his screen they fight, and one is left
@@ -273,33 +263,7 @@ bool ScrabPenTask::Park(Bot& bot, const std::string& lastFailed, const NavFeatur
             mParkHopWait = false;
             mParkFar = false;
             mParkAwayFrames = 0;
-            if (mParkJump >= 0 && nav.Input().mIsAe && bot.SavesMudokons())
-            {
-                const NavNode& rf = nav.Nodes()[nav.Edges()[mParkJump].mFrom];
-                for (std::size_t e = 0; e < nav.Edges().size(); e++)
-                {
-                    const NavEdge& h = nav.Edges()[e];
-                    const NavNode& hf = nav.Nodes()[h.mFrom];
-                    const NavNode& ht = nav.Nodes()[h.mTo];
-                    if (h.mKind == EdgeKind::eHop && h.mLeft == nav.Edges()[mParkJump].mLeft && hf.mLine == rf.mLine && ht.mLine != hf.mLine && ht.mY > hf.mY + 30 &&
-                        Domain::ScrabReaches(nav, world, ht.mX, ht.mY, ht.mHalf) && std::abs(ht.mY - nav.Nodes()[at].mY) <= 120 && (ht.mX - gx) * side < 0 &&
-                        (!mParkHop || std::abs(ht.mX - nav.Nodes()[at].mX) < std::abs(nav.Nodes()[nav.Edges()[mParkJump].mTo].mX - nav.Nodes()[at].mX)))
-                    {
-                        mParkJump = static_cast<s32>(e);
-                        mParkHop = true;
-                        mParkLandX = ht.mX;
-                    }
-                }
-                // (AE, saving them, by the hop: the Scrab is walked the other way, to the lever's end of its floor, and let
-                // go there. Let go at the far end, past the gate, it shook off his hold, turned from the wall, paused (20) and
-                // walked back his way while his own chant played out (no kEventAbeOhm while unpossessing); unless it roared
-                // at random (30 in 256) it saw him as he landed (Scrab::CanSeeAbe: no facing, only 45 above it), stood and
-                // ran, and slid into him before his chant held it: the Mudanchee vault's path 2, Secret 15, the run from the
-                // Mines, nec/pen/fd. Let go at the lever's end it turns there and walks back the other way, and he hops as it
-                // walks off from where he comes down: seen as he lands, it stops and turns round first (Brain_1's Idle_1),
-                // his chant holds it before it runs. From the lever it is taken over again and walked behind the gate.)
-                mParkFar = mParkHop;
-            }
+            
             if (mParkJump >= 0)
             {
                 mParkFrom = nav.Edges()[mParkJump].mFrom;

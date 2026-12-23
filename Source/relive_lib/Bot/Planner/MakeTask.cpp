@@ -100,7 +100,7 @@ std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& ac
         // cell, below: BeatWayTask)
         const s32 start = SwapFloorsTask::StartOf(mKnow->mNav, step.mSwap - 1);
         std::unique_ptr<Task> way;
-        if (!mIsAe && BeatWayTask::Wanted(*this, start))
+        if (BeatWayTask::Wanted(*this, start))
         {
             way = std::make_unique<BeatWayTask>(action.mName, start);
         }
@@ -560,7 +560,7 @@ std::unique_ptr<Task> Bot::ZoneTask(const Goap::Action& action, const DomainStep
     // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
     // Domain's SpawnedSligTakeOvers)
     // (or, mEntity, the chaser it lets out onto his floor, taken over as it comes and burst: Domain's ChaserBurst)
-    for (const Entity& spawner : !mIsAe && (step.mTarget != 0 || step.mEntity != 0) ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& spawner : (step.mTarget != 0 || step.mEntity != 0) ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (spawner.mKind == EntityKind::eSlig && spawner.mSwitch == static_cast<s32>(step.mOther) && !spawner.mLive && !spawner.mGone &&
             (step.mEntity == 0 || spawner.mId == step.mEntity))

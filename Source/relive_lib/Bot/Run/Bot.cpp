@@ -324,21 +324,6 @@ Prim Bot::Keen(Prim prim) const
         prim.mSlide = mAbe.mMove == Move::eIdle && mAbe.Settled() && cells >= 4 && cells <= 8 && cells % 2 == 0;
         return prim;
     }
-    // With a flying Slig within two screens of him what would be walked is run, and a run is begun with five cells
-    // to go, not six (Pilot): once it is after him it bombs where he was some 50 frames before, on its screen or
-    // off it. The Barracks' path 14: the five cells to the lever of 208 walked in 45 frames, he was bombed as he
-    // turned from it.
-    if (prim.mKind == Prim::Kind::eMoveTo && !prim.mSlide && prim.mRunUp == 0 && (prim.mGait == Gait::eWalk || prim.mGait == Gait::eRun) && mIsAe && !mWorld.mInvisible)
-    {
-        for (const FlierAt& f : mWorld.mFliers)
-        {
-            if (f.mHalf == mAbe.mHalfScale && std::abs(f.mX - mAbe.mX) < 750 && std::abs(f.mY - mAbe.mY) < 300)
-            {
-                prim.mGait = Gait::eRun;
-                prim.mKeen = true;
-            }
-        }
-    }
     return prim;
 }
 
@@ -346,10 +331,7 @@ Prim Bot::Keen(Prim prim) const
 // up and down at 2212,460 for good, by nothing GoToTask says)
 void Bot::SayStandUp(const Prim& prim, const std::string& who)
 {
-    if (!IsAe() || !SavesMudokons() || prim.mKind != Prim::Kind::ePress || (prim.mBits & Btn::eUp) == 0 || mAbe.mMove != Move::eCrouch)
-    {
-        return;
-    }
+    return;
     const std::string said = "stood up at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY) + " by " + who;
     if (said != mStandUpSaid)
     {
@@ -385,7 +367,7 @@ void Bot::Think(BaseMap& map)
     // whatever has become of him: measured in the Boardroom (rf/exp/br_h1.txt), the lever pulled on landing, he was shot
     // by the Sligs it brings 30 frames later and the movie (DRAG, BADEND) began 30 frames after that. Being shot there is
     // the story ("they come in and knock you out"), not a death to take back: the bot took it back every time.
-    if (!mIsAe && mAuto && mState == BotState::eRunning && mWorld.Switch(70, true) != 0)
+    if (mAuto && mState == BotState::eRunning && mWorld.Switch(70, true) != 0)
     {
         Log("switch 70 is on: the game is ending");
         mState = BotState::eDone;
@@ -400,7 +382,7 @@ void Bot::Think(BaseMap& map)
     // are in brewery_ender. Left running, the Exit "ran 20000 frames without an end", he was "off the nav graph at 0,0",
     // and the rewinds that followed put a save back with no Abe: the new one Abe::CreateFromSaveState makes zeroes the
     // tally (Engine::Init_GameStates). nec/p4full: GDENDING with 253 rescued, then "rescued 1" and STUCK, rescued=0.
-    if (GameEndedWithAbeGone(mIsAe, mProfile.mEnding, mAuto, mState == BotState::eRunning, mRestoring, mAbe.mValid, mWorld.mGameEnds))
+    if (GameEndedWithAbeGone(mProfile.mEnding, mAuto, mState == BotState::eRunning, mRestoring, mAbe.mValid))
     {
         Log("Abe is gone in the final Zulag: the game is ending, rescued " + std::to_string(mWorld.mRescued) + " killed " + std::to_string(mWorld.mKilled));
         mState = BotState::eDone;
@@ -454,28 +436,6 @@ void Bot::Think(BaseMap& map)
     }
 
     mFlierRun = false;
-    if (mKnow && mIsAe && !mWorld.mFliers.empty())
-    {
-        bool hidden = false;
-        for (const NavNode& n : mKnow->mNav.Nodes())
-        {
-            hidden = hidden || n.mHidden;
-        }
-        // (one that is a threat as FlierThreat has it: not one he only runs by or that is nowhere near. The Mines'
-        // way out went 800 frames sooner with this for any flying Slig, and into its explosions.)
-        // (and on his screen now: it sees what is on its screen)
-        bool onScreen = false;
-        for (const FlierAt& flier : mWorld.mFliers)
-        {
-            onScreen = onScreen || (flier.mHalf == mAbe.mHalfScale && mKnow->mNav.CameraOf(flier.mX, flier.mY) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5));
-        }
-        // (at half size only, which is where it was measured to help: FeeCo's Executive Offices, three screens of
-        // flying Sligs got through. At full size the Mines' way out, path 6, went into its explosions three
-        // times with it. Open: which of what a timed run changes it is that helps there, and why not here.)
-        mFlierRun = mAbe.mHalfScale && !hidden && onScreen && FlierThreat();
-    }
-    // The Glukkon he was in is no more, and he is out of his trance: what it was for cannot be done now. As a
-    // death of his own: back to the last checkpoint.
     {
         bool inGlukkon = false;
         for (const GlukkonAt& g : mWorld.mGlukkons)
@@ -518,7 +478,7 @@ void Bot::Think(BaseMap& map)
         // 1589,1172 on the ledge over him, it came down to 1489 and shot him as he stood waiting at 80 frames)
         // (nor with an awake Slog as near as holds a save off: the Rupture Farms return's path 18, begun at 5560,314 with the
         // Slog of 5793 after him, he stood the wait out and was bitten 108 frames in)
-        if (mAuto && !mIsAe && mCheckpoints.empty() && mStartWaits < 150 && mKnow &&
+        if (mAuto && mCheckpoints.empty() && mStartWaits < 150 && mKnow &&
             (NoWaitForFirstSave(mKnow->mNav, mWorld.mSligs, mWorld.mSlogs, mAbe.mX, mAbe.mY, mAbe.mHalfScale) ||
              NoWaitForFirstSaveForWhatMoves(mAbe.mRiding, mWorld.mBombs, mAbe.mX, mAbe.mY, mAbe.mHalfScale)))
         {
@@ -590,11 +550,6 @@ void Bot::Think(BaseMap& map)
                 break;
             }
             Log(std::string(step.mKind == TaskStep::Kind::eDone ? "done: " : "gave up: ") + mReflex->Name() + (step.mWhy.empty() ? "" : ": " + step.mWhy));
-            if (mIsAe && SavesMudokons() && step.mKind == TaskStep::Kind::eFailed && dynamic_cast<const HideTask*>(mReflex.get()) && AbeNode() >= 0 &&
-                ++mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, AbeNode()}] == 3)
-            {
-                Log("the flying Slig never went by in three hides here: no more hides at this cell, the plan goes on");
-            }
             mReflex.reset();
             mReflexesRun++;
             // What was being done is planned anew from where he is now
@@ -642,28 +597,12 @@ void Bot::Think(BaseMap& map)
         }
         // (AO: nor 2,000 frames with nothing new to say, to and fro or stood still: the Paramonian Temple's path 4, stood by
         // a Paramite eating in the way for 16,000 frames; its path 6, rolled over a screen's edge and back for 10,000)
-        const bool stalled = !mIsAe && mAbe.mFrame - std::max(mLastRealLog, mTask->mBegan) > 2000;
+        const bool stalled = mAbe.mFrame - std::max(mLastRealLog, mTask->mBegan) > 2000;
         // (AE, saving them, the Barracks: a switch tried only for what it may do, and Abe on the one cell for 5,000 frames of
         // it: given up, and not tried again in the path. More than the 4,000 a wait in a shadow for a Slig to go can be. Path
         // 1's boom machine floor, Try switch 14015, the orb of 62,1240 to be burst for the sake of it: stood at 262,1240
         // between the two Sligs of that floor for 20,000 frames, then again, 40,000 of the run's frames, s22f44rb.)
         bool tryStill = false;
-        if (mIsAe && SavesMudokons() && mWorld.mBarracks && mExploring >= 1000)
-        {
-            const s32 node = AbeNode();
-            if (node != mTryStillNode || mAbe.mFrame < mTryStillSince)
-            {
-                mTryStillNode = node;
-                mTryStillSince = mAbe.mFrame;
-            }
-            tryStill = mAbe.mFrame - std::max(mTryStillSince, mTask->mBegan) > 5000;
-            if (tryStill && NoteStallGivenUp(mAbe.mLevel * 1000 + mAbe.mPath, mExploring))
-            {
-                Log("switch " + std::to_string(mExploring - 1000) + " tried for what it may do, and 5000 frames on one cell for it: no more of it in this path");
-            }
-        }
-        // (saving them: Abe still in a flying Slig with nothing in the plan for it: burst before his own steps, which he
-        // can't take in his trance)
         const bool flierLeft = SavesMudokons() && FlierLeftOver(mWorld.mFlown.mLive, mTask->Name(), mKeptPlan) && mFlierLetGo < 600;
         if (!mWorld.mFlown.mLive)
         {
@@ -699,7 +638,7 @@ void Bot::Think(BaseMap& map)
                 break;
             case TaskStep::Kind::eDone:
                 Log("done: " + mTask->Name());
-                if (!mIsAe && SavesMudokons() && !TimedPullThing(mTask->Name()).empty())
+                if (SavesMudokons() && !TimedPullThing(mTask->Name()).empty())
                 {
                     mTimedThrough = {mAbe.mLevel * 1000 + mAbe.mPath, TimedPullThing(mTask->Name()), mAbe.mY};
                     mTimedLeftAt = -1;
@@ -708,7 +647,7 @@ void Bot::Think(BaseMap& map)
                 // that it is not planned again for good. The Stock Yards' path 4, camera 6: "Cross hop 1314,215->615,218"
                 // done 8 times a frame for 33,000 frames; the stall check is kept off by those very lines.) (Only a planned
                 // action's own task: "wait to land" as a path is come into is done at once a few frames running, rightly.)
-                if (!mIsAe && mAuto && mTask->Name() == mTaskAction && mTask->Name() == mDoneAgainName && mAbe.mFrame - mDoneAgainFrame <= 1 && mAbe.mX == mDoneAgainX && mAbe.mY == mDoneAgainY)
+                if (mAuto && mTask->Name() == mTaskAction && mTask->Name() == mDoneAgainName && mAbe.mFrame - mDoneAgainFrame <= 1 && mAbe.mX == mDoneAgainX && mAbe.mY == mDoneAgainY)
                 {
                     mDoneAgain++;
                 }
@@ -716,40 +655,8 @@ void Bot::Think(BaseMap& map)
                 {
                     mDoneAgain = 0;
                 }
-                // (what was left out for a flying Slig, FlierStuck, is let in again once something else is used)
-                if (mIsAe && SavesMudokons() && mTask->Name().rfind("Use #", 0) == 0)
                 {
-                    mFlierHeld.clear();
-                }
-                // (AE, a run that saves Mudokons: a use done over and over, whose switch is back as it was each time it is planned
-                // again, is given up for good. The Mines' path 4, Secret 7: the four wheels by the lift of 179, turned one by one,
-                // each off again once the next was turned; 21001 and 21002 by turns for 30,000 frames.)
-                // (not the lever of a flying Slig spawner in the Brewery, up to 20 times: the spawner turns its switch off again each
-                // time its flying Slig is lost, and the lever is pulled anew for the next. Zulag 11 (path 9) in the full run c41: Lever#1004
-                // given up after 6, "no flying Slig came to be taken over", and all 6 Mudokons of the path "can't be had".)
-                {
-                    // (AE, saving them: a use whose effect something seen took back is not done over and over: the flying Slig it let out
-                    // was seen to go, UsesDoneAfter. It was "20 for a spawner's lever in the Brewery" here, a gate on the level.)
-                    if (mIsAe && SavesMudokons() && mAuto && mTask->Name().rfind("Use #", 0) == 0 && mTaskAction.rfind("Use ", 0) == 0 && mTaskAction.find(" and at once ") == std::string::npos)
-                    {
-                        const std::string usesKey = std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " " + mTaskAction;
-                        const s32 count = CountUse(usesKey);
-                        // (and never when it leaves nothing to do: MayGiveUp)
-                        if (count >= 6 && !MayGiveUp(mOthersHavePlans ? 1 : 0, false))
-                        {
-                            Log("action_failed: " + mTask->Name() + ": done " + std::to_string(count) + " times, but nothing else has a plan: kept at");
-                            mUsesDone[usesKey] = 5;
-                        }
                     }
-                    if (mIsAe && SavesMudokons() && mAuto && mTask->Name().rfind("Use #", 0) == 0 && mTaskAction.rfind("Use ", 0) == 0 && mTaskAction.find(" and at once ") == std::string::npos &&
-                        mUsesDone[std::to_string(mAbe.mLevel) + "/" + std::to_string(mAbe.mPath) + " " + mTaskAction] >= 6)
-                    {
-                        Log("action_failed: " + mTask->Name() + ": done 6 times, and wanted again each time");
-                        mFailedActions[mTaskAction] = 2;
-                        mFailedTotal[mTaskAction] = 6;
-                        mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
-                    }
-                }
                 mDoneAgainName = mTask->Name();
                 mDoneAgainFrame = mAbe.mFrame;
                 mDoneAgainX = mAbe.mX;
@@ -779,7 +686,7 @@ void Bot::Think(BaseMap& map)
                     // times do not change, so the second such miss is the last, for every way through that door by that pull in this path.
                     // RuptureFarms' path 15, ring #6000: the door of 8632..8682 is open some 35 frames from the pull, he is 45 from the pull
                     // to its edge; tried 8 to 10 times a run, and gone back to path 15 for, a25..a30.)
-                    if (!mIsAe && SavesMudokons())
+                    if (SavesMudokons())
                     {
                         const std::string thing = TimedPullMissed(mTask->Name(), step.mWhy, step.mFail);
                         if (!thing.empty() && ++mTimedMissed[{mAbe.mLevel * 1000 + mAbe.mPath, thing}] == kTimedMissesMax)
@@ -787,44 +694,7 @@ void Bot::Think(BaseMap& map)
                             Log("the door " + thing + " opens is shut again before he can be through it, " + std::to_string(kTimedMissesMax) + " times: not tried again in this path");
                         }
                     }
-                    // (AE, saving them: the same action failed the same way from the same cell a second time is stuck, back past the
-                    // newest save, not planned a third time over 5000 frames each. barracks_ender 11's Lever#6008 pull, 7 times.)
-                    if (mIsAe && SavesMudokons() && (step.mFail == FailWhy::eStuckOnCell) &&
-                        SameFailureAgain(++mSameFailures[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction, AbeNode()}]))
-                    {
-                        Log("action_failed: " + mTaskAction + " failed the same way from the same cell again");
-                        const std::string again = "the same failure again: " + mTaskAction + ": " + step.mWhy;
-                        mTask.reset();
-                        Stuck(StuckWhy::eOther, again);
-                        break;
-                    }
-                    // (AE, saving them, the Barracks' path 14, Secret 20: its bird portal not opened, its doves scared off by a blast
-                    // somewhere on the path as he came: the secret's Mudokons, those of the screen of the one gone for, given up on
-                    // here, not gone for over and over, s20/runs/n7s2)
-                    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow && mAbe.mPath == 14 && ((step.mFail == FailWhy::ePortalShut) || (step.mFail == FailWhy::eMapFlierLost)) &&
-                        mKeptGoalId.Is(GoalKind::eSaveMud))
-                    {
-                        const Entity* mud = mWorld.Find(mKeptGoalId.mSubject);
-                        const s32 cam = mud ? mKnow->mNav.CameraOf(mud->CentreX(), mud->mY2 - 5) : -1;
-                        std::string ids;
-                        for (const Entity& e : mud ? mWorld.mEntities : NoneOf<Entity>())
-                        {
-                            if (e.mKind == EntityKind::eMudokon && !e.mGone && mKnow->mNav.CameraOf(e.CentreX(), e.mY2 - 5) == cam &&
-                                mSecretsGivenUp.insert({mAbe.mLevel * 1000 + mAbe.mPath, e.mId}).second)
-                            {
-                                ids += " #" + std::to_string(e.mId);
-                            }
-                        }
-                        if (!ids.empty())
-                        {
-                            Log("Secret 20 failed (" + step.mWhy + "): its Mudokons" + ids + " given up on");
-                        }
-                    }
-                    // (AE, saving them, the Barracks: out of steps waiting under Sligs in the background, which are never all looking
-                    // away for long enough: those of the screen are burst first from here on. Block 1, path 10, past the orb #5006:
-                    // "Payback time. Possess the Sligs and kill them"; the rescues of 937,340 and 712,340 waited 9,000 frames each.)
-                    // (or the way out of a cover there given up for them: the same screen, #5017 led from 937,340 by the drop to 887)
-                    if (SavesMudokons() && (!mIsAe || mWorld.mBarracks) && mKnow && ((step.mFail == FailWhy::eTooManySteps) || ((step.mFlags & FailFlag::kShotLeavingCover) != 0)))
+                    if (SavesMudokons() && mKnow && ((step.mFail == FailWhy::eTooManySteps) || ((step.mFlags & FailFlag::kShotLeavingCover) != 0)))
                     {
                         const s32 cam = mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
                         bool zHere = false;
@@ -837,10 +707,7 @@ void Bot::Think(BaseMap& map)
                             Log("  the Sligs in the background of this screen are to be burst first");
                             // (AO: at once, not after the plan in hand has run out of steps a second time: RuptureFarms' path
                             // 18, the burst of the lone one waited another 9,200 frames, zs_t1)
-                            if (!mIsAe)
-                            {
-                                mKeptPlan.clear();
-                            }
+                            mKeptPlan.clear();
                         }
                     }
                     // (AO, saving them: a rescue or a kill a Slig that never leaves its screen keeps him from, gone to from another screen:
@@ -848,7 +715,7 @@ void Bot::Think(BaseMap& map)
                     // #7010: through the portal of 4561,795 to 290,314, the Slig of 565,214 watching the bird portal and no place to chant at
                     // it from out of another's sight; left there, the way out was past the Slig awake at 365,313 to the mines of 1364,214,
                     // and he died there 85 times. Dying at the rescue instead, the rewind had put him back by the portal and he left east.)
-                    if (StrandTakeBack(mIsAe, SavesMudokons(), mTaskOptional, step.mFlags, ScreenKey(), mGoalBegunScreen, mStrandRewinds[mAbe.mLevel * 1000 + mAbe.mPath]))
+                    if (StrandTakeBack(SavesMudokons(), mTaskOptional, step.mFlags, ScreenKey(), mGoalBegunScreen, mStrandRewinds[mAbe.mLevel * 1000 + mAbe.mPath]))
                     {
                         mStrandRewinds[mAbe.mLevel * 1000 + mAbe.mPath]++;
                         mFailedActions[mTaskAction] = 2;
@@ -867,11 +734,10 @@ void Bot::Think(BaseMap& map)
                     // sent for: the spawner's lever is pulled anew for the next, up to 8 times. Zulag 11 in the full run c41: the pull of
                     // Lever#9005 given up after its second flying Slig was got by the other one on its round by the lever, and the
                     // path's 6 Mudokons with it.)
-                    const bool flierLost = mIsAe && SavesMudokons() && mWorld.mBrewery && ((step.mFlags & FailFlag::kSpawnerOff) != 0) && mFailedTotal[mTaskAction] < 8;
                     // (AE, saving them: no window of an open piece in 4,000 frames is the Sligs' doing: no count toward giving the action up, the ride
                     // that other goals hang on is waited for again, never banned)
                     const bool noWindow = (step.mFlags & FailFlag::kNoWindow) != 0;
-                    if (!flierLost && !noWindow)
+                    if (!noWindow)
                     {
                         mFailedActions[mTaskAction]++;
                     }
@@ -881,25 +747,12 @@ void Bot::Think(BaseMap& map)
                     // 237,1140 failed twelve times in six frames, and after the Mudokons, with it given up on, there
                     // was no way out of the path.)
                     bool counted = true;
-                    if (mIsAe && SavesMudokons() && (step.mFail == FailWhy::eNoRoute))
-                    {
-                        const auto last = mNoRouteCounted.find(mTaskAction);
-                        if (last != mNoRouteCounted.end() && mAbe.mFrame - last->second.first < 600 && std::abs(last->second.second.first - mAbe.mX) <= 100 &&
-                            std::abs(last->second.second.second - mAbe.mY) <= 60)
-                        {
-                            counted = false;
-                        }
-                        else
-                        {
-                            mNoRouteCounted[mTaskAction] = {mAbe.mFrame, {mAbe.mX, mAbe.mY}};
-                        }
-                    }
-                    if (counted && !noWindow && CountsTowardGivingUp(mIsAe, SavesMudokons(), step.mFlags))
+                    if (counted && !noWindow && CountsTowardGivingUp(SavesMudokons(), step.mFlags))
                     {
                         mFailedTotal[mTaskAction]++;
                     }
                     // (no way for a lift being somewhere else: AO's only go where they are ridden, so it holds until one has)
-                    if (mKnow && !mKnow->mNav.Input().mIsAe && ((step.mFlags & FailFlag::kLiftAway) != 0))
+                    if (mKnow && ((step.mFlags & FailFlag::kLiftAway) != 0))
                     {
                         mLiftAwayFails[mTaskAction] = LiftsKey();
                     }
@@ -909,36 +762,13 @@ void Bot::Think(BaseMap& map)
                     {
                         mFailedActions[mTaskAction] = 2;
                     }
-                    // (AE, saving them: a sack that gave nothing to three jumps with nothing in his hands gives nothing from there:
-                    // for good, at once. sixteen tries of 1,000 frames at Zulag 7's RockSack#9002, s22/brew/z7b11.)
-                    if (mIsAe && SavesMudokons() && (step.mFail == FailWhy::eSackEmpty) && mWorld.mRocks == 0 && mWorld.mAeThrowablesOut == 0)
-                    {
-                        mFailedActions[mTaskAction] = 2;
-                        mFailedTotal[mTaskAction] = 6;
-                    }
-                    // (what will be no different from anywhere else or at any other time: for good, at once)
                     if (((step.mFlags & FailFlag::kNeverLeavesScreen) != 0) || ((step.mFlags & FailFlag::kExitLedNowhere) != 0))
                     {
                         mFailedActions[mTaskAction] = 2;
                         mFailedTotal[mTaskAction] = 6;
                     }
-                    // (AE, saving them: and for the rest of the run, and no path it is the way to is a way on from here. The
-                    // Barracks' path 7, come into from a save: the door to path 2 at 1037,980, not been in, is no way out, so
-                    // back to path 15 and in again, six times, and the run was stuck.)
-                    // (only in the Barracks: elsewhere a door can fail once and work later. FeeCo's path 4 on the second visit, the
-                    // door at 2162,900 to path 9: failed once, held for good, and the other ways led into a pocket of path 9.)
-                    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mKnow && ((step.mFlags & FailFlag::kExitLedNowhere) != 0))
-                    {
-                        for (const NavExit& x : mKnow->mNav.Exits())
-                        {
-                            if (Domain::ExitName(mKnow->mNav, x) == mTaskAction && mExitsNowhere.insert({mAbe.mLevel, mAbe.mPath, x.mFeature}).second)
-                            {
-                                Log(mTaskAction + " leads nowhere: not gone for again");
-                            }
-                        }
-                    }
                     mFailedWhere[mTaskAction] = {mAbe.mX, mAbe.mY};
-                    if (!mIsAe && SavesMudokons() && !mTaskAction.empty() && mTaskAction.rfind("Exit ", 0) != 0)
+                    if (SavesMudokons() && !mTaskAction.empty() && mTaskAction.rfind("Exit ", 0) != 0)
                     {
                         SpotFail& f = mSpotFails[{mAbe.mLevel * 1000 + mAbe.mPath, Domain::FailKey(mTaskAction)}];
                         NoteSpotFail(f, mAbe.mX, mAbe.mY, WorldStateKey());

@@ -276,7 +276,6 @@ void Domain::Builder::FleechThing(const Entity& entity, const std::string& name,
 // Mudokons' side. Those Mudokons are rescued only once the Fleeches are dead.
 void Domain::Builder::WallFries()
 {
-    if (!mNav.Input().mIsAe || !mSaves)
     {
         return;
     }
@@ -335,7 +334,6 @@ void Domain::Builder::WallFries()
 // on the door's floor had him 20 times, and the wired Mudokons with him died in the electric walls.
 void Domain::Builder::FleechDropRescues()
 {
-    if (!mNav.Input().mIsAe || !mSaves || !mWorld.mBrewery)
     {
         return;
     }

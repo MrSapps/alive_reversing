@@ -29,7 +29,7 @@ void Domain::Builder::FindWhereItIsNow(Rescuing& rescuing)
     s32& led = rescuing.mLed;
     // (AO, saving them: one in the air, falling, as where it lands: the floor under it. The Rupture Farms return's path 12,
     // #1003 dropped through the trap door of 123 had no rescue as the plan was made again, and he left the path)
-    if (led < 0 && mSaves && !nav.Input().mIsAe && entity.mLive && std::abs(entity.mLiveY - entity.mY2) > 20)
+    if (led < 0 && mSaves && entity.mLive && std::abs(entity.mLiveY - entity.mY2) > 20)
     {
         s32 floorY = 0;
         s32 fall = 0;
@@ -90,7 +90,7 @@ void Domain::Builder::StartFromTheCellItWalksFrom(Rescuing& rescuing)
     rescuing.mWalks = std::vector<bool>(nav.Nodes().size(), false);
     std::vector<bool>& walks = rescuing.mWalks;
     walks[node] = true;
-    rescuing.mAoSaves = mSaves && !nav.Input().mIsAe;
+    rescuing.mAoSaves = mSaves;
 }
 
 // A hoist down onto another screen: the rescue calls it off from his screen first.

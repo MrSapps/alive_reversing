@@ -96,28 +96,12 @@ std::optional<TaskStep> RescueTask::NoteWhereThePortalAndItsDovesAre(Rescuing& r
 // start, there and back.
 std::optional<TaskStep> RescueTask::KeepOffTheWaysIntoADrillsReach(Rescuing& r, OffTheScreen& away)
 {
-    Bot& bot = r.mBot;
-    const NavGraph*& g = away.mG;
-    const s32& cam = away.mCam;
 
     // (AE, saving them: the ways onto the portal's screen from off it that he can't stop on and that land in a drill's
     // reach are kept off from the start, there and back: the drill isn't about until its screen is, and such a way
     // is banned then, half way. Bonewerkz' Secret 24: off by the well of 1037,880 to 1959,558, whose way back
     // lands at 937,980 under the drill of 926..949: banned there, he had no way back, and the Mudokon was lost.)
-    if (bot.IsAe() && bot.SavesMudokons())
-    {
-        for (s32 e = 0; e < static_cast<s32>(g->Edges().size()); e++)
-        {
-            const NavEdge& be = g->Edges()[e];
-            if (be.mKind != EdgeKind::eWalk && be.mKind != EdgeKind::eRoll && g->Nodes()[be.mTo].mSweep >= 0 &&
-                g->CameraOf(g->Nodes()[be.mTo].mX, g->Nodes()[be.mTo].mY - 5) == cam && g->CameraOf(g->Nodes()[be.mFrom].mX, g->Nodes()[be.mFrom].mY - 5) != cam &&
-                bot.BanBlindDrill(e))
-            {
-                bot.Log("(kept off: " + std::string(EdgeKindName(be.mKind)) + " " + std::to_string(g->Nodes()[be.mFrom].mX) + "," + std::to_string(g->Nodes()[be.mFrom].mY) + "->" +
-                        std::to_string(g->Nodes()[be.mTo].mX) + "," + std::to_string(g->Nodes()[be.mTo].mY) + ", into a drill's reach on the portal's screen)");
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 

@@ -54,7 +54,7 @@ void NavGraph::FallThroughATrapDoor(Making& making, s32 from, const NavNode& ove
         // through the door at 8646,316 to 794, both dead; its path 16 from 313 to 673 on a soft landing lived)
         const auto tooFar = [&](s32 x, s32 y)
         {
-            return !mInput.mIsAe && mInput.mFallForgive > 0 && !over.mHalf && y - over.mY - mInput.mFallForgive >= kDeadlyFall && !FeatureAt(FeatureKind::eSoftLanding, x, y, over.mHalf);
+            return mInput.mFallForgive > 0 && !over.mHalf && y - over.mY - mInput.mFallForgive >= kDeadlyFall && !FeatureAt(FeatureKind::eSoftLanding, x, y, over.mHalf);
         };
         deadly = deadly || tooFar(over.mX, fy);
         // AE: walked on into it open he drifts on as he falls, some 22 across for each 100 down, and comes down
@@ -62,36 +62,13 @@ void NavGraph::FallThroughATrapDoor(Making& making, s32 from, const NavNode& ove
         // left, at 617 by 750 and down on the ledge at 662,880 ("drop through the gap with the down arrow. When
         // you land, sneak right"), not on the floor at 980 by the Slogs.
         s32 to = NodeOnLine(below, over.mX);
-        if (mInput.mIsAe && from >= 0 && mNodes[from].mX != over.mX && (fy - over.mY) * (over.mHalf ? 2 : 1) >= 300)
-        {
-            const s32 dir = over.mX > mNodes[from].mX ? 1 : -1;
-            for (s32 dx = step / 2; dx <= (fy - over.mY) * 22 / 100 + step; dx += 5)
-            {
-                s32 ly = 0;
-                const s32 xs = over.mX + dir * dx;
-                const s32 line = FloorBelow(xs, over.mY + 20, over.mHalf, &ly);
-                if (line < 0 || line == below || ly >= fy)
-                {
-                    continue;
-                }
-                if (std::abs((ly - over.mY) * 22 / 100 - dx) <= step / 2 && !WallBetween(over.mX, xs, ly, over.mHalf, over.mHalf ? 10 : 20))
-                {
-                    const s32 on = NodeOnLine(line, xs);
-                    if (on >= 0)
-                    {
-                        to = on;
-                    }
-                    break;
-                }
-            }
-        }
         if (!deadly)
         {
             AddEdge(edges, from, to, EdgeKind::eFall, kWalkCost + (fy - over.mY) / 6, trap, left);
         }
         // AO, saving them: run at, he comes down further on (RunIntoTrap). From the cell beside it and from up to four
         // back along that floor, as a run under way (the run is begun from a stand at any of them).
-        if (!mInput.mIsAe && mInput.mSaves && from >= 0 && mNodes[from].mX != over.mX && mNodes[from].mTrapDoor < 0)
+        if (mInput.mSaves && from >= 0 && mNodes[from].mX != over.mX && mNodes[from].mTrapDoor < 0)
         {
             const s32 dir = over.mX > mNodes[from].mX ? 1 : -1;
             const s32 ranTo = RunIntoTrap(over, trap, dir);

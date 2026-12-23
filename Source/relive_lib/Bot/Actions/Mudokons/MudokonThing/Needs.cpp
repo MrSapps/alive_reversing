@@ -36,26 +36,19 @@ void Domain::Builder::WaitForTheFeedOfThePackToBeOver(Rescuing& rescuing)
 // AE, saving them: a Greeter on the portal's floor zaps any Mudokon that moves in its beam: dead first.
 void Domain::Builder::WantAGreeterOnThePortalsFloorDead(Rescuing& rescuing)
 {
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = rescuing.mNode;
     const Entity*& best = rescuing.mBest;
     std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them: a Greeter on the portal's floor zaps any Mudokon that moves in its beam: dead first. Necrum's path
     // 5, secret 12: "prompting the Greeter to chase you and blow himself up. Go say Hello and Sorry to the Mudokons")
-    for (const Entity& greeter : mSaves && nav.Input().mIsAe ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& greeter : NoneOf<Entity>())
     {
         if (greeter.mKind == EntityKind::eGreeter && !greeter.mGone && greeter.mHalf == best->mHalf && std::abs(greeter.mY2 - best->mY2) <= 30 && std::abs(greeter.CentreX() - best->CentreX()) <= 300)
         {
             // (the Brewery's Zulag 4 (path 18): not one on another screen that isn't between him and the portal. Greeter#1008
             // at 662, kept on its screen by its bounds, is 300 from portal #3004 at 962, and with it the rescues of #4005 and
             // #4010 waited for a second Slig to be called, which shot one of them, wired, as it came down: lost every run.)
-            if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 18 &&
-                GreeterOffTheWay(greeter.CentreX(), nav.Nodes()[node].mX, best->CentreX(), nav.CameraOf(greeter.CentreX(), greeter.mY2 - 5) == nav.CameraOf(best->CentreX(), best->mY2 - 5)))
-            {
-                continue;
-            }
+            
             pre.push_back({Key::Mud(greeter.mId), 2});
         }
     }
@@ -64,65 +57,23 @@ void Domain::Builder::WantAGreeterOnThePortalsFloorDead(Rescuing& rescuing)
 // AE, saving them: drills kept going by an angry worker's wheel: sorry to that one first.
 void Domain::Builder::WantAnAngryWorkersWheelStoppedForTheDrillsOnTheFloor(Rescuing& rescuing)
 {
-    const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = rescuing.mNode;
-    const Entity*& best = rescuing.mBest;
-    std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them: drills at work on the portal's floor between the Mudokon and the portal that an angry worker's
     // wheel keeps going: "sorry" to that one first, and his wheel stops them. The Mudomo vault's path 15: the drills of
     // sw23 over the floor of 719 run while Mudokon#6002 turns wheel #6017, which goes off when it is let go.)
-    if (!entity.mBlind && mSaves && nav.Input().mIsAe)
-    {
-        const s32 ex = nav.Nodes()[node].mX;
-        const s32 px = best->CentreX();
-        for (const Entity& drill : world.mEntities)
-        {
-            if (!world.DrillRunsAt(drill, entity.mHalf, std::min(ex, px), std::max(ex, px), best->mY2) || drill.mSwitch <= 1)
-            {
-                continue;
-            }
-            for (const Entity& wheel : world.mEntities)
-            {
-                for (const Entity& angry : wheel.mKind == EntityKind::eWorkWheel && wheel.mSwitch == drill.mSwitch ? world.mEntities : NoneOf<Entity>())
-                {
-                    const Goap::Fact calm{Key::Calm(angry.mId), 1};
-                    if (angry.mKind == EntityKind::eMudokon && !angry.mGone && AngryWorker(angry) && std::abs((angry.mLive ? angry.mLiveX : angry.CentreX()) - wheel.CentreX()) < 60 &&
-                        std::abs((angry.mLive ? angry.mLiveY : angry.mY2) - wheel.mY2) < 40)
-                    {
-                        Goap::AddOnce(pre, calm);
-                    }
-                }
-            }
-        }
-    }
+    
 }
 
 // AE, saving them: an upset one on a floor Sligs walk that electric walls can get: with them got first.
 void Domain::Builder::WantTheSligsOnAnUpsetOnesFloorFriedFirst(Rescuing& rescuing)
 {
-    const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = rescuing.mNode;
-    std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them: an upset one on a floor Sligs walk that electric walls can get: with them got first. It stands and
     // sighs every so often of itself (Mudokon::Brain_2_CrouchScrub, sad), and a Slig of its floor facing it shoots it while
     // it is on Abe's screen (Slig::Brain_Walking, "Is a mud being noisy"). The Barracks' Trophy Room: the sad ones the ghost
     // lock of 551,460 drops to the floor of 460; the Slig walking it shot #2009 at 549 as Abe waited on the ledge of 412,360,
     // 41 killed in all. "Chant to become invisible ... pull the lever to fry the Sligs ... Now go back, say Sorry".)
-    if (mSaves && nav.Input().mIsAe && world.mBarracks && entity.mLive && entity.mMood == MudMood::eUpset)
-    {
-        const auto zap = mZapLines.find(nav.Nodes()[node].mLine);
-        for (const u32 id : zap != mZapLines.end() ? zap->second : std::vector<u32>{})
-        {
-            const Goap::Fact got{Key::Mud(id), 2};
-            Goap::AddOnce(pre, got);
-        }
-    }
+    
 }
 
 // The chant is on the portal's screen, and a security orb there zaps him for it: each such orb blown up first.
@@ -140,7 +91,7 @@ void Domain::Builder::WantTheOrbsOnThePortalsScreenBlownUp(Rescuing& rescuing)
     // chant and drops what he carries; the worker portal, not chanted at when it gets to ActivePortal_6, is dead).
     // RuptureFarms' path 15: chanted for the two of 6473 and 6573,1280 under the claw of 6448,1125, eight times, and
     // then the grenades were gone for and the chant for ever, a4.)
-    if (mSaves && ((nav.Input().mIsAe && world.mBarracks) || !nav.Input().mIsAe))
+    if (mSaves)
     {
         const s32 portalCam = nav.CameraOf(best->CentreX(), best->mY2 - 5);
         for (const Entity& orb : world.mEntities)
@@ -158,45 +109,12 @@ void Domain::Builder::WantTheOrbsOnThePortalsScreenBlownUp(Rescuing& rescuing)
 // the portal is off first.
 void Domain::Builder::WantTheWallsBetweenTheOthersAndThePortalOff(Rescuing& rescuing)
 {
-    const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const Entity*& best = rescuing.mBest;
-    std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them: every Mudokon on the portal's screen runs for it at the chant, through what is in the way: an electric
     // wall on between another one and the portal is off first. The Barracks' Suite B, path 15: chanted for #2018 at 587,200,
     // #2005 between the walls of switch 221 at 475 and 550 ran into the one at 550, 15 times. "Possess the Slig, then have
     // him open the Slig Voice Lock ... chant to save the pair".)
-    if (mSaves && nav.Input().mIsAe && world.mBarracks)
-    {
-        const s32 portalCam = nav.CameraOf(best->CentreX(), best->mY2 - 5);
-        const s32 px = best->CentreX();
-        for (const Entity& other : world.mEntities)
-        {
-            if (other.mKind != EntityKind::eMudokon || other.mGone || other.mId == entity.mId || other.mHalf != best->mHalf)
-            {
-                continue;
-            }
-            const s32 ox = other.mLive ? other.mLiveX : other.CentreX();
-            const s32 oy = other.mLive ? other.mLiveY : other.mY2;
-            if (nav.CameraOf(ox, oy - 5) != portalCam || std::abs(oy - best->mY2) > 30)
-            {
-                continue;
-            }
-            for (const NavFeature& wall : nav.Input().mFeatures)
-            {
-                const s32 wx = (wall.mX1 + wall.mX2) / 2;
-                if (wall.mKind != FeatureKind::eBarrier || !wall.mBeam || wall.mSwitch <= 1 || wall.mHalf != best->mHalf || wx <= std::min(ox, px) || wx >= std::max(ox, px) ||
-                    oy < wall.mY1 - 10 || oy - 30 > wall.mY2)
-                {
-                    continue;
-                }
-                const Goap::Fact off{Key::Switch(wall.mSwitch), wall.mStartClosed ? 1 : 0};
-                Goap::AddOnce(pre, off);
-            }
-        }
-    }
+    
 }
 
 // The portal is not there until its switch is on.
@@ -228,7 +146,7 @@ void Domain::Builder::WantTheSligsLevelWithItsWayDeadOrAsleep(Rescuing& rescuing
     // asleep (AO Slig::Brain_Sleeping), one awake shoots along its floor. RuptureFarms' path 15: #4002 led by the Slig
     // asleep at 9781,316 to the lift, "hello" at 9606, awake 7 frames on, a5. Path 18: the six led to the portal of 8782
     // by the Slig of 8582, #7018 shot four times. "With the Sligs out of the way, Mudokons 6 & 7 are easy.")
-    if (mSaves && !nav.Input().mIsAe && !entity.mBlind)
+    if (mSaves && !entity.mBlind)
     {
         std::vector<s32> on{node};
         for (s32 idx : bestAcross)
@@ -283,30 +201,12 @@ void Domain::Builder::WantTheSligsLevelWithItsWayDeadOrAsleep(Rescuing& rescuing
 // AE, saving them, the Brewery: a trap door its way lands on shut and then drops through open wants it open.
 void Domain::Builder::WantATrapDoorItsWayLandsOnOpenWhenItDropsThroughToo(Rescuing& rescuing)
 {
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them, the Brewery: a trap door its way lands on shut and then drops through open wants it open only:
     // open, the drop onto it goes on through, where the way goes next anyway. Zulag 9's shaft: #1005 and #2011 led down
     // "through the series of gaps in the floors", off the ledge of 612,880 onto trap door 194 and down through it to
     // 1140, planned as 194=0 and 194=1 at once, "can't be had from here" for good, s22/brew/z9h70.)
-    if (mSaves && nav.Input().mIsAe && world.mBrewery)
-    {
-        for (const NavFeature& trap : nav.Input().mFeatures)
-        {
-            if (trap.mKind != FeatureKind::eTrapDoor || trap.mSwitch <= 1)
-            {
-                continue;
-            }
-            const Goap::Fact open{Key::Switch(trap.mSwitch), trap.mStartClosed ? 1 : 0};
-            const Goap::Fact shut{Key::Switch(trap.mSwitch), trap.mStartClosed ? 0 : 1};
-            if (std::find(pre.begin(), pre.end(), open) != pre.end())
-            {
-                pre.erase(std::remove(pre.begin(), pre.end(), shut), pre.end());
-            }
-        }
-    }
+    
 }
 
 // AE, saving them: a sad one kept for good by a Slig under an orb: that Slig shot by a raid first.
@@ -332,35 +232,12 @@ void Domain::Builder::WantASadOnesKeeperShotFirst(Rescuing& rescuing)
 // rid of first.
 void Domain::Builder::WantASligUnderAnOrbOnItsFloorRidOfFirst(Rescuing& rescuing)
 {
-    const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
-    std::vector<Goap::Fact>& pre = rescuing.mPre;
 
     // (AE, saving them, in FeeCo: a Slig on its floor and screen, with an orb there so that it can't be taken over, and its
     // beat all on that screen, is rid of first (lured off it, SligBursts): RescueTask's ClearSlig gives up on it. The lobby's
     // Secret 26, Slig#23005 of 1962..2162,460 under the orb of 2166,300: planned without the lure, every rescue failed with
     // "a Slig that can't be taken over watches ... and never leaves its screen".)
-    if (mSaves && nav.Input().mIsAe && world.mFeeco)
-    {
-        const s32 mudCam = nav.CameraOf(entity.mLive ? entity.mLiveX : entity.CentreX(), (entity.mLive ? entity.mLiveY : entity.mY2) - 5);
-        for (const Entity& slig : world.mEntities)
-        {
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != entity.mHalf || slig.mBeatMax <= slig.mBeatMin ||
-                std::abs(slig.mY2 - (entity.mLive ? entity.mLiveY : entity.mY2)) > 30 || nav.CameraOf(slig.mBeatMin, slig.mY2 - 5) != mudCam || nav.CameraOf(slig.mBeatMax, slig.mY2 - 5) != mudCam ||
-                d.mStart.Has({Key::Mud(slig.mId), 2}))
-            {
-                continue;
-            }
-            bool orb = false;
-            orb = orb || world.OrbOnScreen(nav, mudCam);
-            if (orb)
-            {
-                pre.push_back({Key::Mud(slig.mId), 2});
-            }
-        }
-    }
+    
 }
 
 // AO, saving them: a way to its portal through the zone of a Slog kennel wants the kennel's Slogs dealt with first.
@@ -376,7 +253,7 @@ void Domain::Builder::WantTheSlogKennelsOnItsWayEmptiedFirst(Rescuing& rescuing)
     // (AO, saving them: a way to its portal through the zone of a Slog kennel, which is shut to him until the kennel has let out all
     // its Slogs, wants that done first. The Rupture Farms return's path 10: planned as it was, Slig#5004 was grenaded for the
     // rescue and the kennel's floor stayed shut for good, "no route ... shut by 800000".)
-    if (mSaves && !nav.Input().mIsAe && !world.mSlogSpawners.empty())
+    if (mSaves && !world.mSlogSpawners.empty())
     {
         for (const Goap::Fact& need : LeadWayKennels(nav, world, entity, *best))
         {
@@ -398,7 +275,7 @@ void Domain::Builder::WantTheSlogsAsleepNearItDeadFirst(Rescuing& rescuing)
     std::vector<Goap::Fact>& pre = rescuing.mPre;
     std::vector<Goap::Fact>& sleepersDead = rescuing.mSleepersDead;
 
-    if (mSaves && !nav.Input().mIsAe)
+    if (mSaves)
     {
         for (const u32 slog : AoSleepersUnder(world, entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, nav.Input().mCamW))
         {
@@ -434,7 +311,7 @@ void Domain::Builder::WantTheSligsOfTheBackgroundThatShootGoneFirst(Rescuing& re
     // stretch pass unseen, wants it gone first: any bullet of a burst at Abe kills the Mudokon beside him, and the whole pair's time in the open is more
     // than any window. The Rupture Farms return's path 18, #10022 at 440: led from 390 under the Slig#10005 of 354..503, shot at 465 on every try;
     // the guide: "chant and explode that tiny Slig in the background" first.)
-    if (mSaves && !nav.Input().mIsAe)
+    if (mSaves)
     {
         for (const Goap::Fact& need : LeadWayShooters(nav, world, entity, *best))
         {
@@ -450,7 +327,6 @@ void Domain::Builder::WantTheSligsOfTheBackgroundThatShootGoneFirst(Rescuing& re
 void Domain::Builder::WantTheRingUsedUpWhereTheChantWouldBlowBombsUp(Rescuing& rescuing)
 {
     const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
     const World& world = mWorld;
     const Entity*& best = rescuing.mBest;
     std::vector<Goap::Fact>& pre = rescuing.mPre;
@@ -460,7 +336,7 @@ void Domain::Builder::WantTheRingUsedUpWhereTheChantWouldBlowBombsUp(Rescuing& r
     // of them first, or run out. The Rupture Farms return's path 18, #1005 of 1443 and the portal of 1303..1327, the mines right of
     // it: sent for the ring for another's rescue, he came back to this one with it, and 24 frames after "follow me" both were
     // dead, 14 times on two seeds, a32. From a fresh start of the path, with no ring, the same rescue works.)
-    if (mSaves && !nav.Input().mIsAe && BombsByTheChant(world, entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, best->CentreX()))
+    if (mSaves && BombsByTheChant(world, entity.mLive ? entity.mLiveX : entity.CentreX(), entity.mLive ? entity.mLiveY : entity.mY2, entity.mHalf, best->CentreX()))
     {
         pre.push_back({Key::kRing, 0});
     }
@@ -478,7 +354,7 @@ void Domain::Builder::WantTheMinesOnThePortalsWayGoneFirst(Rescuing& rescuing)
     // (AO, saving them: no portal is opened, by a chant or a lead to it, with a live mine or bomb on its floor on the way of the Mudokons that run to it when
     // it opens: gone first. The Rupture Farms return's path 16, the room under the trap door: #10000, #10005 and #10006 all run for the portal of 3636
     // past Mine#10011 of 3513, and "Rescue #10000 by a chant from 3637,1174" with it live had two of them dead, five to seven deaths a case.)
-    if (mSaves && !nav.Input().mIsAe)
+    if (mSaves)
     {
         for (const u32 mine : MinesOnPortalsWay(nav, world, *best))
         {

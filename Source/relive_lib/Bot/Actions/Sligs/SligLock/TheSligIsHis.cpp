@@ -33,15 +33,12 @@ std::optional<TaskStep> SligLockTask::NoteTheSligIsHis(Going& going)
         mWaits = 0;
     }
     mPhase = 2;
-    const std::vector<NavNode>& nodes = nav.Nodes();
-    const std::vector<NavEdge>& edges = nav.Edges();
     return std::nullopt;
 }
 
 // It is on a lift that was called: keep the button held until it has moved.
 std::optional<TaskStep> SligLockTask::KeepTheButtonHeldWhileTheLiftRides(Going& going)
 {
-    Bot& bot = going.mBot;
     const SligAt*& me = going.mMe;
 
     if (mRide != 0)
@@ -193,7 +190,7 @@ std::optional<TaskStep> SligLockTask::WaitForTheSligTheLockLetsOut(Going& going)
     // (AO: open, and a spawner on its screen that the lock sets going: its Slig waited for and shot as it comes onto
     // this floor, before it is burst. Zulag 2's start: "The electricity is shut down and a Slig drops down. When he
     // falls off the ledge shoot him then kill yourself"; burst at once, that Slig shot Abe at 340,694.)
-    if (open && !hunt && !bot.IsAe() && mSpawnWait < 900)
+    if (open && !hunt && mSpawnWait < 900)
     {
         const s32 cam = nav.CameraOf(me->mX, me->mY - 5);
         bool spawner = false;
@@ -268,8 +265,7 @@ std::optional<TaskStep> SligLockTask::BurstTheSligOrKeepItForTheNextLock(Going& 
         // would find the lift it rode down left there. Zulag 10: levers 72, 74 and 62 one after another.)
         // (AE, saving them, the Brewery's Zulag 10: not one that has gone on to kill after its lever: it is where that took it,
         // the top floor, with no way back to the levers. Burst, and a new one called for the next.)
-        const bool killedAfter = !mKill.empty() && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 10;
-        if (!killedAfter && bot.PlanLater("with Slig#" + std::to_string(mSlig)) && mBurst == 0)
+                if (bot.PlanLater("with Slig#" + std::to_string(mSlig)) && mBurst == 0)
         {
             bot.Log("the Slig is kept for what the plan has it do next");
             return TaskStep::Done();
@@ -346,10 +342,10 @@ std::optional<TaskStep> SligLockTask::SpeakToTheLock(Going& going)
             return TaskStep::Do(Prim::Wait(2));
         }
         const u32 say = Say(lock->mState, code->second, me->mMotion == 0, mHi, mSaid);
-        mLetGo = say != 0 && !bot.IsAe();
+        mLetGo = say != 0;
         // (AO: held through the Slig's speaking stance, which says the word only if its shoulder button is still held
         // at the stance's last frame, AO's Slig::Motion_18_GameSpeak; let go after 2, it said nothing. Zulag 2's lock.)
-        return TaskStep::Do(Prim::Wait(say != 0 && !bot.IsAe() ? 12 : 2, say));
+        return TaskStep::Do(Prim::Wait(say != 0 ? 12 : 2, say));
     }
     return std::nullopt;
 }
@@ -410,7 +406,7 @@ std::optional<TaskStep> SligLockTask::GoOnToAnotherLockWhenThereIsNoWay(Going& g
     // (AO: none to what it was taken over for, and a shut lock it can get to: on to that instead, it is his and spent
     // either way. Zulag 2's path 2: come after him down off the lift's ledge, the Slig could not get back up to the lever
     // of 2427,231; "have him go to the left to the voice print machine".)
-    for (const Entity& other : way.empty() && !hunt && !bot.IsAe() ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& other : way.empty() && !hunt ? world.mEntities : NoneOf<Entity>())
     {
         if (other.mKind == EntityKind::eSligLock && other.mId != mLock && other.mSwitch > 1 && world.Switch(other.mSwitch) == 0 && world.mLockCodes.count(other.mId) != 0 &&
             !Domain::SligWay(nav, node, [&nav, &other](s32 n)
@@ -431,7 +427,6 @@ std::optional<TaskStep> SligLockTask::GoOnToAnotherLockWhenThereIsNoWay(Going& g
 // No way to the lock or the lever: the step failed.
 std::optional<TaskStep> SligLockTask::GiveUpWhenThereIsNoWay(Going& going)
 {
-    Bot& bot = going.mBot;
     const bool& pulls = going.mPulls;
     const SligAt*& me = going.mMe;
     std::vector<s32>& way = going.mWay;
@@ -563,7 +558,7 @@ std::optional<TaskStep> SligLockTask::StepDownWhenNoSligFacesWhereItLands(Going&
         {
             return TaskStep::Do(Prim::Wait(1));
         }
-        if (!DropClear(nav, world, to.mX, to.mY, to.mHalf, to.mX < me->mX, bot.IsAe() && bot.SavesMudokons() && mDropWaits < 900, bot.IsAe() && bot.SavesMudokons() && world.mBrewery) && mDropWaits < 2400)
+        if (!DropClear(nav, world, to.mX, to.mY, to.mHalf, to.mX < me->mX, false, false) && mDropWaits < 2400)
         {
             mStuck = 0;
             if (mDropWaits++ == 0)
@@ -572,10 +567,7 @@ std::optional<TaskStep> SligLockTask::StepDownWhenNoSligFacesWhereItLands(Going&
             }
             return TaskStep::Do(Prim::Wait(2));
         }
-        if (mDropWaits > 0 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery)
-        {
-            bot.Log("the Slig drops off " + std::to_string(me->mX) + "," + std::to_string(me->mY) + " after " + std::to_string(mDropWaits) + " waits");
-        }
+        
         return TaskStep::Do(Prim::Wait(2, to.mX < me->mX ? Btn::eLeft : Btn::eRight));
     }
     return std::nullopt;
@@ -647,7 +639,6 @@ std::optional<TaskStep> SligLockTask::StopAtTheEndOfTheWalk(Going& going)
 // Walks on a step in the direction of the way.
 std::optional<TaskStep> SligLockTask::WalkOnTowardsTheEndOfTheWalk(Going& going)
 {
-    Bot& bot = going.mBot;
     const bool& left = going.mLeft;
 
     return TaskStep::Do(Prim::Wait(2, left ? Btn::eLeft : Btn::eRight));

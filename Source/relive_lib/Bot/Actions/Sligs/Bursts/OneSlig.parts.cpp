@@ -34,7 +34,7 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOfAKennelOutAndSkipTho
     }
     // (AO: one a spawner has made, there now: as any other. Zulag 3's path 7, the Slig the lever of 74 sends down on the
     // lift at 415: "OOPS! A Slig is on that elevator! ... chant and possess the Slig", taken over as it comes down.)
-    one.mMade = !nav.Input().mIsAe && slig.mSwitch > 1 && slig.mLive && world.Switch(slig.mSwitch) != 0;
+    one.mMade = slig.mSwitch > 1 && slig.mLive && world.Switch(slig.mSwitch) != 0;
     const bool& made = one.mMade;
     if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch > 1 && !made && !d.mStart.Has({Key::Mud(slig.mId), 2}))
     {
@@ -68,10 +68,9 @@ std::optional<OneSligVerdict> Domain::Builder::FindTheMateOfAPairOnItsScreen(One
     // (AE, saving them, in FeeCo as well: the lobby's Secret 26, "possess both Sligs from up here", the one taken over
     // first shot by the other. Measured from 1562,360 with both on 460.)
     one.mScreenMate = FeecoScreenMate(nav, world, mSaves, slig);
-    const Entity*& screenMate = one.mScreenMate;
     one.mPair = 0;
     u32& pair = one.mPair;
-    if (!alone && (!nav.Input().mIsAe || screenMate))
+    if (!alone)
     {
         s32 others = 0;
         for (const Entity& other : world.mEntities)
@@ -89,7 +88,7 @@ std::optional<OneSligVerdict> Domain::Builder::FindTheMateOfAPairOnItsScreen(One
         // view of another Slig there will be some gunfire and we don't want our friend to eat a bullet. Eliminate one of
         // the Sligs by pulling the lever and dropping him through the trap door.")
         const Entity* mate = pair != 0 ? world.Find(pair) : nullptr;
-        if (!nav.Input().mIsAe && nav.Input().mSaves && mate && AoPairShotCrossesMud(world, slig, *mate))
+        if (nav.Input().mSaves && mate && AoPairShotCrossesMud(world, slig, *mate))
         {
             return OneSligVerdict::eSkipThisSlig;
         }
@@ -101,36 +100,13 @@ std::optional<OneSligVerdict> Domain::Builder::FindTheMateOfAPairOnItsScreen(One
 // nearest first.
 std::optional<OneSligVerdict> Domain::Builder::FindTheChainOfSligsInTheBackgroundThatShootFromACover(OneSlig& one)
 {
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
-    const Entity& slig = *one.mSlig;
-    const s32& cam = one.mCam;
-    bool& alone = one.mAlone;
-    u32& pair = one.mPair;
 
     // (AE, saving them, the Barracks: Sligs in the background, two or more on a screen: taken over one at a time from
     // a cover he stands in, where they can't shoot him as he chants, the nearest first (Abe::FindObjectToPossess takes
     // the nearest), each burst before the next. Block 1, path 10's first screen: the two of 1933..1959,339 and
     // 2102..2154,399 over the boom machine, never both looking away for the 80 frames out from under it and up.)
-    std::vector<const Entity*>& zOthers = one.mZOthers;
     one.mZChain = false;
-    bool& zChain = one.mZChain;
-    if (!alone && pair == 0 && nav.Input().mIsAe && mSaves && world.mBarracks && slig.mHalf)
-    {
-        const SligAt* self = LiveSligAt(world, slig);
-        zChain = self && self->mZShoot && !self->mPossessed && !self->mAsleep;
-        for (const Entity& other : world.mEntities)
-        {
-            if (zChain && other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
-                nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam && !d.mStart.Has({Key::Mud(other.mId), 2}))
-            {
-                const SligAt* live = LiveSligAt(world, other);
-                zChain = live && live->mZShoot && !live->mPossessed && !live->mAsleep;
-                zOthers.push_back(&other);
-            }
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -154,7 +130,7 @@ std::optional<OneSligVerdict> Domain::Builder::DecideWhetherTheSligsMatesLeaveIt
     // path 16: Slig#10016 asleep at 3587,1276 taken over and burst from 3562,1174, Slig#10002 asleep at 3412 woke, and #10005 at
     // 3462 between them was killed four times out of four.)
     bool crossfire = false;
-    for (const Entity& other : !nav.Input().mIsAe && mSaves ? world.mEntities : NoneOf<Entity>())
+    for (const Entity& other : mSaves ? world.mEntities : NoneOf<Entity>())
     {
         crossfire = crossfire || (other.mId != slig.mId && other.mKind == EntityKind::eSlig && !other.mGone && other.mSwitch <= 1 && other.mHalf == slig.mHalf &&
                                   !d.mStart.Has({Key::Mud(other.mId), 2}) && nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam &&
@@ -183,7 +159,6 @@ std::optional<OneSligVerdict> Domain::Builder::DecideWhetherTheSligsMatesLeaveIt
 // (zLone).
 std::optional<OneSligVerdict> Domain::Builder::FindIfALoneSligInTheBackgroundShootsIntoTheForeground(OneSlig& one)
 {
-    const NavGraph& nav = mNav;
     const World& world = mWorld;
     const Entity& slig = *one.mSlig;
     bool& alone = one.mAlone;
@@ -194,11 +169,11 @@ std::optional<OneSligVerdict> Domain::Builder::FindIfALoneSligInTheBackgroundSho
     // The guide, RuptureFarms: "Before you crouch and roll under the wall you had better chant and explode that tiny Slig
     // in the background". Without, the rescues past the wall waited by the cover for its back to be turned long enough,
     // "too many steps" four times, a36.)
-    const SligAt* zSelf = !nav.Input().mIsAe && mSaves && alone && pair == 0 && slig.mHalf ? LiveSligAt(world, slig) : nullptr;
+    const SligAt* zSelf = mSaves && alone && pair == 0 && slig.mHalf ? LiveSligAt(world, slig) : nullptr;
     // (and one not seen now, its screen not loaded, as the map has it: a lead that wants it gone is planned from other screens too. The Rupture Farms
     // return's path 18: #10022's rescue is planned from the other side of the level, where Slig#10005 is not loaded.)
     one.mZLone = (zSelf && zSelf->mZShoot && !zSelf->mPossessed && !zSelf->mAsleep) ||
-                       (!nav.Input().mIsAe && mSaves && alone && pair == 0 && slig.mHalf && !slig.mLive && slig.mInputs[7] == 1 && slig.mState != 1 && LiveSligAt(world, slig) == nullptr);
+                       (mSaves && alone && pair == 0 && slig.mHalf && !slig.mLive && slig.mInputs[7] == 1 && slig.mState != 1 && LiveSligAt(world, slig) == nullptr);
     return std::nullopt;
 }
 
@@ -233,8 +208,7 @@ std::optional<OneSligVerdict> Domain::Builder::WorkOutIfTheOtherScaleOrASwapOfFl
     // (one action with the take-over, DomainStep::mSwap: between the two the floor it is down on is no place for anything
     // else of the plan, and he is taken to be where the jump starts from, which is one region with the ledge's end)
     SwapSpot& swap = one.mSwap;
-    one.mSwaps = !nav.Input().mIsAe && mSaves && pair == 0 && SwapSpotOf(nav, world, slig, swap) &&
-                       d.mRegions[nav.Edges()[static_cast<std::size_t>(swap.mEdge)].mFrom] == d.mRegions[swap.mTop];
+    one.mSwaps = mSaves && pair == 0 && SwapSpotOf(nav, world, slig, swap) && d.mRegions[nav.Edges()[static_cast<std::size_t>(swap.mEdge)].mFrom] == d.mRegions[swap.mTop];
     const bool& swaps = one.mSwaps;
     // (down there now: seen on a floor it comes down on)
     one.mSwapped = false;

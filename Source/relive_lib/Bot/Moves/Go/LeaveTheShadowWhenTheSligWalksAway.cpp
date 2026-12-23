@@ -40,7 +40,7 @@ std::optional<TaskStep> GoToTask::LeaveTheShadowWhenTheSligWalksAway(Going& goin
     // times a seed, "Cross fall 3637,795->3562,1174". Not for the way down onto that floor: the landing is a noise it turns to
     // whichever way it walks, so a wait up there for it to walk away bought nothing; it was tried, the Rupture Farms' path 16
     // first visit lost 3 of 10 to the timing it shifted.)
-    if (!atGoal && !led && !zOther && !mDropTimed && !nav.Input().mIsAe && bot.SavesMudokons() && mBeatWaits < 1500 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible &&
+    if (!atGoal && !led && !zOther && !mDropTimed && bot.SavesMudokons() && mBeatWaits < 1500 && !bot.GetWorld().mSligs.empty() && !bot.GetWorld().mInvisible &&
         (nav.Nodes()[cur].mHidden || nav.Nodes()[cur].mHiddenStill))
     {
         std::vector<s32> way;

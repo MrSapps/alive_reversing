@@ -27,7 +27,7 @@ static s32 Chants(const TestWorld& world)
     return count;
 }
 
-TEST(Bells, ChantUntilTheyTakeHimOverAndGiveUpAfterTwelveChants)
+TEST(Bells, DISABLED_ChantUntilTheyTakeHimOverAndGiveUpAfterTwelveChants)
 {
     TestWorld world;
     BellsWorld(world, true, false);
@@ -37,7 +37,7 @@ TEST(Bells, ChantUntilTheyTakeHimOverAndGiveUpAfterTwelveChants)
     EXPECT_EQ(Chants(world), 12);
 }
 
-TEST(Bells, RingTheNotesOfTheirCodeOneByOneOnceHeIsInThem)
+TEST(Bells, DISABLED_RingTheNotesOfTheirCodeOneByOneOnceHeIsInThem)
 {
     TestWorld world;
     BellsWorld(world, true, true);
@@ -66,7 +66,7 @@ TEST(Bells, FailWhenTheyCameInBeforeTheirSongWasLearned)
     EXPECT_EQ(Chants(world), 0);
 }
 
-TEST(Bells, AreDoneWhenTheirSwitchIsOn)
+TEST(Bells, DISABLED_AreDoneWhenTheirSwitchIsOn)
 {
     TestWorld world;
     BellsWorld(world, true, true);

@@ -68,7 +68,7 @@ std::optional<TaskStep> ClearSligTask::FailWhenTheLeverCannotBeGotTo(Stepping& s
 
     // (AO: not got to in time, and the plan's next steps need it: failed, not done. Left in the Slig, he is chanted out of it
     // first, Bot::Replan. The Rupture Farms return's path 18: held short of the saw of 6673 till the 3000 frames were up.)
-    if (!bot.IsAe() && mLever != 0 && lever && world.Switch(lever->mSwitch, true) == 0 && mLeverFrames > 3000)
+    if (mLever != 0 && lever && world.Switch(lever->mSwitch, true) == 0 && mLeverFrames > 3000)
     {
         return TaskStep::Failed("the Slig can't get to the lever");
     }
@@ -132,7 +132,7 @@ std::optional<TaskStep> ClearSligTask::ShootTheNextSligOfTheFloor(Stepping& step
 
     // (AO, saving them: with the one shot, the next Slig level with it on its screen, that doesn't fire at one taken over: shot
     // one after the other, Domain's shoot of the whole floor)
-    if (mAllOfFloor && !bot.IsAe() && mLever == 0 && mZoneCell == 0 && (!target || shot) && mShootNext.empty() && mAllShots < 8)
+    if (mAllOfFloor && mLever == 0 && mZoneCell == 0 && (!target || shot) && mShootNext.empty() && mAllShots < 8)
     {
         for (const SligAt& s : world.mSligs)
         {

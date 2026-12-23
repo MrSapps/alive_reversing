@@ -37,7 +37,7 @@ std::optional<bool> Bot::HoldBackOneOfTwoGoalsThatUndoEachOther(Replanning& re)
     // put in order, the Save goal of the two held back until something has changed (the other done), and given up on in this
     // path if they come to it again after that. RuptureFarms' path 15 on seed 2: "Save Mudokon#18001" from 6634,791 (the fall
     // to 1174, where it has no plan) and "Stock up on grenades" from 6684,1174 (the hoist back up), 13,865 times each, a27s2.)
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         const s32 here = mAbe.mLevel * 1000 + mAbe.mPath;
         const u64 seen = PathEntrySeen();

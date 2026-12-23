@@ -31,7 +31,7 @@ bool ScrabWellLureTask::Find(const Bot& bot, s32 to, Lure& lure)
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const s32 cur = bot.AbeNode();
-    if (bot.IsAe() || cur < 0 || to < 0 || cur == to)
+    if (cur < 0 || to < 0 || cur == to)
     {
         return false;
     }
@@ -154,7 +154,7 @@ bool ScrabWellLureTask::FindDash(const Bot& bot, s32 to, Lure& lure)
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const s32 cur = bot.AbeNode();
-    if (bot.IsAe() || cur < 0 || to < 0 || cur == to)
+    if (cur < 0 || to < 0 || cur == to)
     {
         return false;
     }

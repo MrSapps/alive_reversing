@@ -21,7 +21,7 @@ bool RescueTask::ChantPortalGone(const World& world, const NavGraph& nav, const 
 {
     // (a Mudokons' portal is no feature of the map's, NavGraph: only Abe's own are. Told as GoToTask::DovesGone tells one.)
     const s32 px = portal.CentreX();
-    if (nav.Input().mIsAe || nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(abe.mX, abe.mY - 5))
+    if (nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(abe.mX, abe.mY - 5))
     {
         return false;
     }
@@ -266,7 +266,7 @@ void RescueTask::SwapMud(u32 id)
 std::set<s32> RescueTask::AoFarTellCells(const NavGraph& nav, s32 mudNode, bool half, s32 portalX, const World* world)
 {
     std::set<s32> cells;
-    if (nav.Input().mIsAe || mudNode < 0)
+    if (mudNode < 0)
     {
         return cells;
     }
@@ -349,7 +349,7 @@ std::set<s32> RescueTask::AoFarTellCells(const NavGraph& nav, s32 mudNode, bool 
 
 s32 RescueTask::HangTripFoot(const NavGraph& nav, s32 from, s32 cam, const NavGraph::EdgeCost& cost, s32* footCost)
 {
-    if (nav.Input().mIsAe || from < 0 || from >= static_cast<s32>(nav.Nodes().size()))
+    if (from < 0 || from >= static_cast<s32>(nav.Nodes().size()))
     {
         return -1;
     }

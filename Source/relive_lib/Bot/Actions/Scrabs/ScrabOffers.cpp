@@ -147,7 +147,7 @@ void Domain::Builder::Scrabs()
         std::vector<LooseScrab> loose = LooseScrabs(world);
         // (AO: those that wait before they strike are lured off too: the Scrabanian Temple's path 7, "when the Scrab
         // chases you run to the right ledge and jump up", the one on the lever's ledge, 45 frames' wait)
-        for (const LooseScrab& waits : nav.Input().mIsAe ? std::vector<LooseScrab>() : LooseScrabs(world, true))
+        for (const LooseScrab& waits : LooseScrabs(world, true))
         {
             loose.push_back(waits);
         }
@@ -160,7 +160,7 @@ void Domain::Builder::Scrabs()
         const auto reachedAny = [&](s32 node)
         {
             const NavNode& n = nav.Nodes()[node];
-            return ScrabReaches(nav, world, n.mX, n.mY, n.mHalf, true, nullptr, nullptr, nullptr, !nav.Input().mIsAe);
+            return ScrabReaches(nav, world, n.mX, n.mY, n.mHalf, true, nullptr, nullptr, nullptr, true);
         };
         const auto scrabsIn = [&](s32 zone)
         {
@@ -217,28 +217,7 @@ void Domain::Builder::Scrabs()
             // was in neither stretch, no plan until it walked back right, 60 to 200 frames of the 888 the drills over the
             // Mudokons leave, and one of them cut down: nec/sa15s1, nec/pen2)
             s32 nearGate = 0;
-            if (nav.Input().mIsAe && nav.Input().mSaves && scrabsIn(zl) + scrabsIn(zr) == 0)
-            {
-                std::set<s32> walked{nl};
-                std::vector<s32> todo{nl};
-                while (!todo.empty())
-                {
-                    const s32 n = todo.back();
-                    todo.pop_back();
-                    for (const NavEdge& e : nav.Edges())
-                    {
-                        if (e.mKind == EdgeKind::eWalk && e.mFrom == n && walked.insert(e.mTo).second)
-                        {
-                            todo.push_back(e.mTo);
-                        }
-                    }
-                }
-                for (const LooseScrab& scrab : loose)
-                {
-                    const s32 at = nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30);
-                    nearGate += at >= 0 && walked.count(at) ? 1 : 0;
-                }
-            }
+            
             if (zl == zr || (scrabsIn(zl) + scrabsIn(zr) + nearGate == 0 && !landings.count(zl) && !landings.count(zr)))
             {
                 continue;
@@ -320,7 +299,7 @@ void Domain::Builder::Scrabs()
             bool clear = true;
             for (std::size_t i = 0; i < nav.Nodes().size() && clear; i++)
             {
-                clear = ScrabZone(nav, static_cast<s32>(i)) != zone || !reachedAny(static_cast<s32>(i)) || (mSaves && nav.Input().mIsAe && InShutGate(nav, world, static_cast<s32>(i)));
+                clear = ScrabZone(nav, static_cast<s32>(i)) != zone || !reachedAny(static_cast<s32>(i));
             }
             d.mStart.Set(Key::ScrabClear(zone), clear ? 1 : 0);
         }
@@ -334,7 +313,7 @@ void Domain::Builder::Scrabs()
                 case StepKind::eCross:
                     node = nav.Edges()[st.mEdge].mFrom;
                     // (AO: onto it from where none can get at him, OntoAoScrabFloor: where it leads)
-                    if (!nav.Input().mIsAe && !reached(node))
+                    if (!reached(node))
                     {
                         node = nav.Edges()[st.mEdge].mTo;
                     }

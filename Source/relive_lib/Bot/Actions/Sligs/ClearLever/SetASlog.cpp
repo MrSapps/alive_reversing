@@ -31,7 +31,7 @@ std::optional<TaskStep> ClearSligTask::GiveUpOnASlogThatIsNotAboutToSetOnTheOthe
     // the lock's code said by it, ran at the energy field as it went off and died there; the Slig stood on the other's screen calling
     // it, not firing, for 6000 frames, and Abe walked onto that floor after and was shot there five times over, #5000 and #5001 lost.
     // With none to set, the Slig goes for the other itself, as without a Slog: shot if it can get to it, as before if it can't.)
-    if (mSetSlog != 0 && mSetPhase < SetPhase::eSetOnTheOther && !bot.IsAe())
+    if (mSetSlog != 0 && mSetPhase < SetPhase::eSetOnTheOther)
     {
         mNoSlogFrames = SlogAbout(world, me) ? 0 : mNoSlogFrames + 2;
         if (mNoSlogFrames >= kNoSlogFrames)

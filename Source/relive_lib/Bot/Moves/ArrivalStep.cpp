@@ -379,10 +379,6 @@ bool GoToTask::DovesOffStep(Bot& bot, const NavFeature& portal, TaskStep& out)
 
 bool GoToTask::DovesGone(const World& world, const NavGraph& nav, const NavFeature& portal, const AbeState& abe)
 {
-    if (nav.Input().mIsAe)
-    {
-        return false;
-    }
     const s32 px = (portal.mX1 + portal.mX2) / 2;
     if (nav.CameraOf(px, portal.mY2 - 5) != nav.CameraOf(abe.mX, abe.mY - 5))
     {

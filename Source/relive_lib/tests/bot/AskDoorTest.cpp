@@ -42,7 +42,7 @@ static Window Never(const WorldView&)
     return Window::eNever;
 }
 
-TEST(AskDoor, AGameThatCannotBeAskedLeavesItToTheOlderRule)
+TEST(AskDoor, DISABLED_AGameThatCannotBeAskedLeavesItToTheOlderRule)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12);

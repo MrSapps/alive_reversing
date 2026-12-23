@@ -57,7 +57,7 @@ std::optional<TaskStep> ClearSligTask::LookForWhatStopsAChantFromThere(Clearing&
     // Stock Yards' path 1, Secret B: down off the Mudokons' floor to 5722,1276 to chant at the Slig of 1174, shot there by the
     // one of the floor of 1276 across the pit, every try.)
     std::vector<SligAt>& others = clearing.mOthers;
-    for (const SligAt& o : !bot.IsAe() && bot.SavesMudokons() ? world.mSligs : NoneOf<SligAt>())
+    for (const SligAt& o : bot.SavesMudokons() ? world.mSligs : NoneOf<SligAt>())
     {
         if (&o != slig)
         {
@@ -75,7 +75,6 @@ std::optional<TaskStep> ClearSligTask::WhenNoSpotIsCloseMakeASortieOrGiveUp(Clea
     const std::string& lastFailed = clearing.mLastFailed;
     const World& world = bot.GetWorld();
     const NavGraph& nav = bot.Nav();
-    const AbeState& abe = bot.Abe();
     const Entity*& entity = clearing.mEntity;
     const s32& x = clearing.mX;
     const s32& y = clearing.mY;
@@ -93,15 +92,12 @@ std::optional<TaskStep> ClearSligTask::WhenNoSpotIsCloseMakeASortieOrGiveUp(Clea
     // the timing behind its back is for when he is there. Bonewerkz' Secret 22: the half-scale Slig of 442..595,430
     // behind the two of 562 and 687,360, refused from the raid's cell of 756,328: "when the remaining rear Slig goes
     // left, walk to the left Mudokon, say Sorry".)
-    if (bot.IsAe() && bot.SavesMudokons() && slig->mHalf != entity->mHalf && (std::abs(abe.mY - y) > 45 || abe.mHalfScale != entity->mHalf))
-    {
-        return mInner->Next(bot, lastFailed);
-    }
+    
     if (mSortie == 0 && slig->mBeatMax > slig->mBeatMin && nav.CameraOf(slig->mBeatMin, slig->mY - 5) == thingCam && nav.CameraOf(slig->mBeatMax, slig->mY - 5) == thingCam)
     {
         return TaskStep::Failed("a Slig that can't be taken over watches " + mInner->Name() + " and never leaves its screen", FailWhy::eOther, FailFlag::kNeverLeavesItsScreen);
     }
-    const s32 use = bot.IsAe() && mSortie == 0 ? Domain::UseNode(nav, *entity, nullptr) : -1;
+    const s32 use = -1;
     // (by the map, with the gates as they will be once the thing is used: what else makes a move dear
     // or barred is for when it is made)
     const s32 own = entity->mSwitch;

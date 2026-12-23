@@ -215,9 +215,7 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
                         // (AE, saving them all: or a roll that is one only for a drill going over it, with no ceiling: the Mudomo
                         // vault's path 15, the portal at 1262,719 under the drills that sorry to its angry worker stops. Chanted
                         // for from the portal's own cell, its doves were scared off, every time.)
-                        const bool drillRoll = e.mKind == EdgeKind::eRoll && nav.Input().mIsAe && nav.Input().mSaves &&
-                            !nav.CeilingOver(n.mX, n.mY, n.mHalf) && !nav.CeilingOver(nav.Nodes()[e.mTo].mX, nav.Nodes()[e.mTo].mY, n.mHalf);
-                        if ((e.mKind == EdgeKind::eWalk || drillRoll) && nav.Nodes()[e.mTo].mLine == n.mLine && (nav.Nodes()[e.mTo].mX - n.mX) * side > 0 && !nav.Condition(e, &sw, &value))
+                        if ((e.mKind == EdgeKind::eWalk) && nav.Nodes()[e.mTo].mLine == n.mLine && (nav.Nodes()[e.mTo].mX - n.mX) * side > 0 && !nav.Condition(e, &sw, &value))
                         {
                             next = e.mTo;
                         }
@@ -257,7 +255,7 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
             s32 jumpFrom = -1;
             s32 takeoffX = 0;
             bool jumpLeft = false;
-            if (node >= 0 && !nav.Input().mIsAe && (fy - entity.mY2) * (entity.mHalf ? 2 : 1) > 76 && SackJump(nav, entity, &jumpFrom, &takeoffX, &jumpLeft))
+            if (node >= 0 && (fy - entity.mY2) * (entity.mHalf ? 2 : 1) > 76 && SackJump(nav, entity, &jumpFrom, &takeoffX, &jumpLeft))
             {
                 node = jumpFrom;
                 left = jumpLeft;

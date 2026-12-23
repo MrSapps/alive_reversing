@@ -24,8 +24,6 @@ TaskStep ClearSligTask::Next(Bot& bot, const std::string& lastFailed)
     const SligAt*& me = clearing.mMe;
 
     const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
-    const AbeState& abe = bot.Abe();
     clearing.mEntity = mAmbush ? nullptr : world.Find(mEntity);
     const Entity*& entity = clearing.mEntity;
     if (mAmbush)

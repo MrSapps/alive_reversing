@@ -91,7 +91,7 @@ std::optional<TaskStep> GoToTask::ChantTheBirdPortalOpenBeforeDroppingToIt(Going
     // behind it, no cell out of its reach; he landed, it was gone, and he pushed at the wall to get back from it for
     // seven thousand frames. Hand checked (build-bot/sy4/pt2.txt): chanted from 1464,683 it opened, then down at 1489 and a
     // hop took him in.)
-    if (!nav.Input().mIsAe && (first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eFall) && path.size() >= 2 && abe.mMove != Move::eHang)
+    if ((first.mKind == EdgeKind::eHoistDown || first.mKind == EdgeKind::eFall) && path.size() >= 2 && abe.mMove != Move::eHang)
     {
         const NavEdge& then = nav.Edges()[path[1]];
         if (then.mKind == EdgeKind::ePortal && then.mFeature >= 0 && then.mFeature < static_cast<s32>(nav.Input().mFeatures.size()))
@@ -147,40 +147,6 @@ std::optional<TaskStep> GoToTask::RunOnFromTheTeleporterOntoASligFloor(Going& go
     NavGraph& nav = bot.Nav();
     std::vector<s32>& path = going.mPath;
     const NavEdge& first = *going.mFirst;
-
-    // AE, saving them, run on from a teleporter onto a Slig's floor: what is walked to the end of that floor and off it is run
-    // off it without a stop. Secret 22's top floor: "run right off the screen. Don't stop, just keep running and you'll land
-    // on the pressure-plate-activated teleporter." Stopped at the edge of 787 to wait for the Slig under it, the one of the
-    // floor of 359 on the next screen shot him.
-    if (bot.IsAe() && bot.SavesMudokons() && (mTeleRunOff || (bot.TeleRunning() && abe.mOnGround && (first.mKind == EdgeKind::eWalk || first.mKind == EdgeKind::eFall || first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eHoistDown))))
-    {
-        if (!mTeleRunOff)
-        {
-            const bool left = nav.Nodes()[first.mTo].mX < nav.Nodes()[first.mFrom].mX;
-            bool off = false;
-            for (std::size_t i = 0; i < path.size(); i++)
-            {
-                const NavEdge& e = nav.Edges()[path[i]];
-                const bool eLeft = nav.Nodes()[e.mTo].mX < nav.Nodes()[e.mFrom].mX;
-                if (e.mKind == EdgeKind::eWalk && eLeft == left)
-                {
-                    continue;
-                }
-                off = (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown) && (eLeft == left || e.mKind == EdgeKind::eHoistDown) &&
-                      nav.Nodes()[e.mTo].mY > nav.Nodes()[e.mFrom].mY + 30;
-                break;
-            }
-            if (off)
-            {
-                bot.Log("off the end of the floor at a run to the " + std::string(left ? "left" : "right") + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
-                mTeleRunOff = MakeRunOffTask(left);
-            }
-        }
-        if (mTeleRunOff)
-        {
-            return TeleRunOffStep(bot, lastFailed);
-        }
-    }
     return std::nullopt;
 }
 
@@ -195,7 +161,7 @@ std::optional<TaskStep> GoToTask::NoSecondNoiseWhileASligListens(Going& going)
     // level and screen, is the shot, in an invisible zone or not. So a hop, a running jump or a roll is not begun while a Slig of his level
     // on his screen listens: he stands still until it has turned its back again, at 600 frames at most. The Stock Yards' path 3: the roll out of
     // the tunnel turns the Slig of the mine field, and a hop landed within its 120 frames of listening was shot the frame after.)
-    if (!bot.IsAe() && bot.SavesMudokons() && (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eRunJump || first.mKind == EdgeKind::eRoll) &&
+    if (bot.SavesMudokons() && (first.mKind == EdgeKind::eHop || first.mKind == EdgeKind::eRunJump || first.mKind == EdgeKind::eRoll) &&
         ListeningSligOnLevel(nav, bot.GetWorld().mSligs, nav.Nodes()[first.mFrom]))
     {
         if (mListenWaits++ < kListenWaitMax)

@@ -31,7 +31,7 @@ void NavGraph::LookForTheFloorFurtherOffWhereTheScreenEnds(Making& making)
         // (AO: none there, the first floor in the height of the start controller of the camera he comes into,
         // VSetXSpawn's fallback. The Rupture Farms return's path 4: off 3687,774 he comes out on the floor of
         // 4336,733, 41 over him, on the way to path 8.)
-        if (nearLine < 0 && !mInput.mIsAe)
+        if (nearLine < 0)
         {
             const s32 camLeft = FloorDiv(nx, kAoCamW) * kAoCamW;
             const s32 camTop = FloorDiv(n.mY, kAoCamH) * kAoCamH;

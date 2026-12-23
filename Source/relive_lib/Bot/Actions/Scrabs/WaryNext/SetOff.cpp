@@ -64,7 +64,7 @@ std::optional<TaskStep> ScrabWaryTask::RunAndJumpAsOneOverItsFloorWithTheScrabNe
     // take-off to wait, from a run he slides on past it; the run and the jump as one, now. The Scrabanian Temple's door
     // 8: to 6434 for the jump up to the lever's ledge, he slid on to the hoist at 6509 and was caught by the Scrab
     // behind him.)
-    if (!bot.IsAe() && stint.mFirst > 0 && !hot[cur] && nav.Edges()[stint.mPath[stint.mFirst]].mKind == EdgeKind::eRunJump)
+    if (stint.mFirst > 0 && !hot[cur] && nav.Edges()[stint.mPath[stint.mFirst]].mKind == EdgeKind::eRunJump)
     {
         bool scrabNear = false;
         for (const ScrabAt& scrab : world.mScrabs)

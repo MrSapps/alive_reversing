@@ -21,8 +21,6 @@ namespace Bot {
 std::optional<TaskStep> ClearSligTask::LetGoOfTheChantWhenInTheSlig(Clearing& clearing)
 {
     Bot& bot = clearing.mBot;
-    const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
     const SligAt*& me = clearing.mMe;
 
     // In the Slig: let go of the chant first
@@ -40,13 +38,7 @@ std::optional<TaskStep> ClearSligTask::LetGoOfTheChantWhenInTheSlig(Clearing& cl
         // 812,1140 woke as he came out of the well onto the ledge of 1062,1240 and was burst there, and #33006 under the
         // Slig of 3012..3287 was given up. The walkthrough: "possess that Slig in the foreground. Have him go through the
         // same teleporter ... try to shoot the Slig in the foreground (down + O)".)
-        if (mAmbush && !mMine && bot.IsAe() && bot.SavesMudokons() && RaidFromHere(nav, world, *me))
-        {
-            mRaid = true;
-            mRaidLines.clear();
-            mRaidLine = -1;
-            bot.Log("it has teleporters on its floor, and a Slig keeps a Mudokon for good: sent round to shoot it");
-        }
+        
         return TaskStep::Do(Prim::Wait(45));
     }
     return std::nullopt;

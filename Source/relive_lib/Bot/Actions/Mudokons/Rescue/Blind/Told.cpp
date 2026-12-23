@@ -141,24 +141,8 @@ std::optional<bool> RescueTask::WorkOutWhereItIsToldFromWhenNoCellAheadOfItIsFre
 std::optional<bool> RescueTask::LeadItBackFromTheEdgeOfItsScreenFirst(LeadingBlind& leadingBlind)
 {
     Bot& bot = leadingBlind.mBot;
-    const Entity& mud = leadingBlind.mMud;
-    const NavGraph& nav = bot.Nav();
-    const s32& cell = leadingBlind.mCell;
-    const s32& mudNode = leadingBlind.mMudNode;
-    const s32& mudX = leadingBlind.mMudX;
-    const s32& mudY = leadingBlind.mMudY;
 
-    if (bot.IsAe() && bot.SavesMudokons() && mBlindDir != 0 && mBlindTrap < 0 && mBlindRide < 0 && nav.CameraOf(mudX + mBlindDir * 2 * cell, mudY - 5) != nav.CameraOf(mudX, mudY - 5))
-    {
-        const s32 back = nav.NodeAt(mudX - mBlindDir * 3 * cell, nav.Nodes()[mudNode].mY, mud.mHalf, 12);
-        if (back >= 0 && nav.Nodes()[back].mLine == nav.Nodes()[mudNode].mLine && !nav.Nodes()[back].mHazard)
-        {
-            mBlindDir = -mBlindDir;
-            mBlindStop = back;
-            mBlindTalk = -1; // picked for the other way
-            bot.Log("the blind Mudokon is by the edge of its screen: first back from it");
-        }
-    }
+    
     return std::nullopt;
 }
 

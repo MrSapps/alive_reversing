@@ -73,8 +73,7 @@ std::optional<OneCellVerdict> Domain::Builder::NeedTheMatesAndSlogsTheChantWakes
     // Slog of 1555,796 woke and did Slog_JumpUpwards under him, and the Slig was his.)
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
-        if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == node.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nodeCam && !d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}) &&
-            node.mY >= slog.mY2 - 60)
+        if (!slog.mGone && slog.mHalf == node.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nodeCam && !d.mStart.Has({Key::Switch(World::HazardSwitch(slog.mId)), 1}) && node.mY >= slog.mY2 - 60)
         {
             pre.push_back({Key::Switch(World::HazardSwitch(slog.mId)), 1});
         }

@@ -37,7 +37,7 @@ s32 Domain::MountFrom(const NavGraph& nav, const World& world, s32 node)
             // and comes down onto the platform by him. Paramonia's path 5: "lower the elevator to the bottom. Call your Elum
             // and head to the top"; measured, from the lift at 8707,2247 the Elum at 8757,2150 came down to 8707,2246.)
             const s32 drop = at.mY - mount.mY;
-            if (!nav.Input().mIsAe && drop > 40 && drop <= 150 && nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(mount.mX, mount.mY - 5) &&
+            if (drop > 40 && drop <= 150 && nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(mount.mX, mount.mY - 5) &&
                 std::abs(mount.mX - (stop.mX1 + stop.mX2) / 2) <= 125)
             {
                 // (the ends of its own floor: the line of the cell nearest it, not another at that height across the shaft. The
@@ -180,7 +180,7 @@ bool Domain::StrandsSavesWithoutErrands(const Goap::State& start, const Goap::Pl
 
 bool Domain::WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y)
 {
-    return !nav.Input().mIsAe && slig.mInputs[kSligShootsPossessed] == 0 && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
+    return slig.mInputs[kSligShootsPossessed] == 0 && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
 }
 
 // A cell a Slig is lured off its screen from. (AO, saving them: not one in the open under a Slig of the background that shoots whatever is in
@@ -189,7 +189,7 @@ bool Domain::WalkedPast(const NavGraph& nav, const World& world, const Entity& s
 bool Domain::LureCellOk(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& n = nav.Nodes()[static_cast<std::size_t>(node)];
-    if (n.mHalf || nav.Input().mIsAe)
+    if (n.mHalf)
     {
         return true;
     }

@@ -43,8 +43,7 @@ void Domain::Builder::FindTheSligsThatMustBeDeadBeforeItIsUsed(Offering& offerin
             // (AO: one asleep right by it, which the pull wakes, and it shoots him where he stands: dead first, and no plain
             // use at all. Zulag 2's path 3, the lever of 2500 with the Slig asleep at 2531 on it, under the claw of 2327.)
             const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
-            if (!nav.Input().mIsAe && slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 &&
-                std::abs(sx - at.mX) <= 3 * NavGraph::GridStep(at.mHalf) && !d.mStart.Has({Key::Mud(slig.mId), 2}))
+            if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && std::abs(sx - at.mX) <= 3 * NavGraph::GridStep(at.mHalf) && !d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
                 sligGuards.push_back({Key::Mud(slig.mId), 2});
                 wakes = true;
@@ -54,7 +53,7 @@ void Domain::Builder::FindTheSligsThatMustBeDeadBeforeItIsUsed(Offering& offerin
         // no plain use. Paramonia's path 1: the lever of 3376 pulled first, the Slig asleep at 2513 was awake as he came
         // onto its screen, by the rock sack and the bomb the walkthrough has kill it, and shot him; with the plain use
         // only dearer, it was still the one taken.)
-        for (const Entity& slig : !nav.Input().mIsAe && entity.mSwitch == 120 ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& slig : entity.mSwitch == 120 ? world.mEntities : NoneOf<Entity>())
         {
             if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState == 1 && !d.mStart.Has({Key::Mud(slig.mId), 2}))
             {
@@ -66,7 +65,7 @@ void Domain::Builder::FindTheSligsThatMustBeDeadBeforeItIsUsed(Offering& offerin
         // gone first, and no plain use. The lobby's Secret 26, Lever#22014 at 1637,460 under the Slig of 1562..1712,460 and
         // the one of 1587..1712,360: pulled first from the shadows, shot at 1653..1800,460 eighteen times. "With both Sligs
         // on the ground, you can safely possess them each in turn and kill them. Go down to the ground and pull the lever.")
-        for (const Entity& slig : mSaves && nav.Input().mIsAe && world.mFeeco ? world.mEntities : NoneOf<Entity>())
+        for (const Entity& slig : NoneOf<Entity>())
         {
             const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
             if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && slig.mBeatMax > slig.mBeatMin &&

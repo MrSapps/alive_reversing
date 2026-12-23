@@ -80,14 +80,7 @@ std::optional<TaskStep> FlierBombTask::ChooseWhatToFlyTo(Flying& fly)
         {
             // (AE, saving them, the Brewery's path 3: burst first, not left in it: he stood in his trance at the spawner and
             // every walk after was stuck. Zulag 8, the lever of 27 at 2963.)
-            if (flown.mLive && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 3 && mGiveUpChants < 600)
-            {
-                if (mGiveUpChants++ == 0)
-                {
-                    bot.Log("the flying Slig does not get the lever pulled: bursting it");
-                }
-                return TaskStep::Do(Prim::Wait(1, Btn::eChant));
-            }
+            
             return TaskStep::Failed("the flying Slig does not get the lever pulled");
         }
     }
@@ -137,15 +130,7 @@ std::optional<TaskStep> FlierBombTask::ChooseWhatToFlyTo(Flying& fly)
             // (AE, saving them, the Brewery's Zulag 2: a mine thrown at from nowhere with room over it to rise out of the
             // blast last. Mine#4002 from 1895,1180, under the floor of 1800..1975 at 1140: the mines' blast reached it
             // there, 8 frames after the grenade, z2/runs/t32; from 2095, with the others gone, there is room.)
-            if (t.mMine && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
-            {
-                bool room = false;
-                for (const FlierFlight::Shot& s : t.mShots)
-                {
-                    room = room || Domain::FlierRoomAbove(nav.Input(), flown.mHalf, s.mWaitX, s.mWaitY);
-                }
-                d += room ? 0 : 50000;
-            }
+            
             return d;
         };
         for (const Domain::FlierTarget& t : targets)

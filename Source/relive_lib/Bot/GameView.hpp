@@ -144,7 +144,7 @@ public:
     // What that motion of his goes into or through
     static Through ThroughOf(bool isAe, s16 motion);
     // A word of the game's GameSpeak buffer (AO's or AE's GameSpeakEvents, as a number) as a Word
-    static Word WordOf(bool isAe, s32 event);
+    static Word WordOf(s32 event);
     // What a live Mudokon with that motion is doing
     static MudDoing MudAct(bool isAe, s32 motion);
     static std::string LevelName(s32 level);
@@ -167,7 +167,7 @@ public:
     // time in AE, and always 20 in AO, whatever its TLV says (TrapDoor's constructor)
     // AO: where a kennel makes its Slog, which way it comes out facing, and at what scale: {x, 1 if left, 1 if half}
     static std::array<s32, 3> KennelSpawn(const relive::Path_SlogSpawner& tlv);
-    static s32 TrapDoorOpenFrames(bool isAe, s32 tlvStayOpen);
+    static s32 TrapDoorOpenFrames();
     // AO: a Slig's TLV left marked made (created and destroyed both set) with no Slig object of it about is gone for this
     // visit. Its Slig died and its destructor marked another TLV: it looks its own up by its top left corner, and the
     // first Slig TLV whose box holds that point is taken (two Sligs' boxes that touch). Neither the camera's load nor a

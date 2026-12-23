@@ -82,7 +82,6 @@ u32 LandingBits(const Bot& bot, const NavGraph& nav, const std::vector<s32>& pat
 // goes on with, or where it ends with the fall, of the walk the plan's next thing is reached by. Walked, not run: a wall may be near.
 u32 WalkOutOfLanding(Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t at, bool second)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons() || at >= path.size())
     {
         return 0;
     }
@@ -539,28 +538,7 @@ bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, TaskStep
     // at 1412 told to shoot the one of 1312 at 1220 as it turned, and shot by it; that one was then the floor's last, left on
     // its beat by the ring giver of 1337, and shot him there eight times, nec/c68 from z13/brewery_20.json. Told once that one
     // has its back to it, as in c65's run: "Kill 'em", what is at 1406, to the Slig at 1498.)
-    if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 15 && orders.mFaceWaits < 600)
-    {
-        const SligAt* target = nullptr;
-        for (const SligAt& o : world.mSligs)
-        {
-            if (&o != slig && !o.mPossessed && !o.mHalf && std::abs(o.mY - slig->mY) <= 20 && std::abs(o.mX - slogX) <= 40 &&
-                (!target || std::abs(o.mX - slogX) < std::abs(target->mX - slogX)))
-            {
-                target = &o;
-            }
-        }
-        if (target && target->mFacingLeft == (slig->mX < target->mX))
-        {
-            if (orders.mFaceWaits++ == 0)
-            {
-                bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": the Slig at " + std::to_string(target->mX) + " faces its own: \"Kill 'em\" once it turns its back");
-            }
-            step = TaskStep::Do(Prim::Wait(1));
-            return true;
-        }
-        orders.mFaceWaits = 0;
-    }
+    
     if (spam)
     {
         const s32 now = bot.Abe().mFrame;
@@ -591,20 +569,19 @@ bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, TaskStep
         orders.mOrderFrame = now;
     }
     // (Zulag 14 (path 4): every order, with the Mudokons of the floor: where it was told and what was by)
-    const bool zulag14 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.Nav().Input().mPath == 4;
-    if (!spam || !orders.mLogged || zulag14)
+        if (!spam || !orders.mLogged)
     {
         orders.mLogged = true;
         std::string muds;
         // (and the Sligs: which is which, how they stand)
-        std::string sligs = zulag14 ? ", Sligs" : "";
+        std::string sligs = "";
         const std::vector<SligAt> noSligs;
-        for (const SligAt& o : zulag14 ? world.mSligs : noSligs)
+        for (const SligAt& o : noSligs)
         {
             sligs += " " + std::string(&o == slig ? "own" : "") + "#" + std::to_string(o.mId) + "@" + std::to_string(o.mX) + "," + std::to_string(o.mY) + (o.mFacingLeft ? "L" : "R") + "m" + std::to_string(o.mMotion);
         }
         const std::vector<Entity> none;
-        for (const Entity& mud : zulag14 ? world.mEntities : none)
+        for (const Entity& mud : none)
         {
             if (mud.mKind == EntityKind::eMudokon && std::abs((mud.mLive ? mud.mLiveY : mud.mY2) - me.mY) <= 40 && std::abs((mud.mLive ? mud.mLiveX : mud.CentreX()) - me.mX) <= 600)
             {
@@ -612,7 +589,7 @@ bool GlukkonGuard(Bot& bot, const GlukkonAt& me, GlukkonOrders& orders, TaskStep
             }
         }
         bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": \"Kill 'em\", what is at " + std::to_string(slogX) + ", to the Slig at " + std::to_string(slig->mX) +
-                (zulag14 ? (spam ? " (for " + std::to_string(spawnX) + ")" : " (a Slog)") + (muds.empty() ? "" : ", Mudokons" + muds) + sligs : ""));
+                (""));
     }
     orders.mQuiet = 30;
     step = TaskStep::Do(Prim::Wait(3, Btn::eSpeak5));
@@ -849,7 +826,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
         return RecruitTask::TalkScaresDoves(nav.Input(), world, node);
     };
     bool dovesFree = false;
-    for (const NavNode& node : sameScreen && (!world.mPortalsIdle.empty() || !nav.Input().mIsAe) ? nav.Nodes() : NoneOf<NavNode>())
+    for (const NavNode& node : sameScreen ? nav.Nodes() : NoneOf<NavNode>())
     {
         const s32 dx = std::abs(node.mX - mudX);
         dovesFree = dovesFree || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && !scares(node));
@@ -857,8 +834,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
     // (AE, saving them, the Brewery: and where there is one, a cell he can stand up in to talk: none in a tunnel, where he
     // can only crouch and says nothing. Zulag 4's path 19: the three cured ones back at their scrubbing at 862,640, told
     // from 812 in the tunnel by the lever, twenty presses and the rescues given up.)
-    const bool standFree = sameScreen && nav.Input().mIsAe && GoToTask::StandCellBy(nav, line, mudX, minHalfCells, maxHalfCells, half, side, mudCam);
-    // (AE, saving them, the Barracks: and in a cover from the Sligs in the background, where there is one: they shoot
+        // (AE, saving them, the Barracks: and in a cover from the Sligs in the background, where there is one: they shoot
     // him while he talks. Block 1's #6027 of 437,380, told from 462, 3 px out of the cover of 362..473: shot there three
     // times, and given up. From 412, the other side of it, he is wholly in it.)
     bool coverFree = false;
@@ -873,7 +849,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
     // onto that screen from the one before he was past it at 2313, sent back to it he went over the edge again, to and fro, six
     // times each way and the rescue given up, every try.)
     bool inView = false;
-    for (const NavNode& node : nav.Input().mIsAe ? NoneOf<NavNode>() : nav.Nodes())
+    for (const NavNode& node : nav.Nodes())
     {
         const s32 dx = std::abs(node.mX - mudX);
         inView = inView || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && !RecruitTask::AoPastScreenEdge(node));
@@ -884,7 +860,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
         return std::make_unique<GoToTask>("to the Mudokon", [exactNode](s32 n)
                                           { return n == exactNode; });
     }
-    const auto accept = [&nav, &world, line, altLine, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, standFree, scares, coverFree, inView](s32 n, bool dovesFree)
+    const auto accept = [&nav, &world, line, altLine, mudX, half, minHalfCells, maxHalfCells, side, clearOne, mudCam, sweepFree, fallerFree, scares, coverFree, inView](s32 n, bool dovesFree)
                                       {
                                           const NavNode& node = nav.Nodes()[n];
                                           const s32 dx = std::abs(node.mX - mudX);
@@ -896,10 +872,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
                                           {
                                               return false;
                                           }
-                                          if (standFree && node.mLow)
-                                          {
-                                              return false;
-                                          }
+                                          
                                           // (nor in a cell a drill may come down on that a switch sets going and is at rest
                                           // now: the brewery's third Zulag, whose Mudokons sit between two pairs of them,
                                           // worked by the angry ones at the levers over it. Not the ones that run all the
@@ -936,7 +909,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
     // (AO: out of reach of the doves only where such a cell passes the rest too: the cells by the mine of the Rupture Farms' path 15
     // Secret D, gone but still a hazard of the graph's, left none but the one 65 off the portal, and with that refused, no way at all)
     bool dovesOk = dovesFree;
-    for (s32 n = 0; dovesOk && !nav.Input().mIsAe && n < static_cast<s32>(nav.Nodes().size()); n++)
+    for (s32 n = 0; dovesOk && n < static_cast<s32>(nav.Nodes().size()); n++)
     {
         if (accept(n, true))
         {
@@ -952,7 +925,7 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
 // next screen, 937..1162,359, its beat its own, kept the two of 562 and 687,360 from being had); else those on Abe's screen
 SligScreen SligScreenOf(const Bot& bot)
 {
-    return bot.IsAe() && bot.SavesMudokons() ? SligScreen::eTheMudokons : SligScreen::eAbes;
+    return SligScreen::eAbes;
 }
 
 // A Slig walks the floor the Mudokon is on, and shoots at anything said in front of it (the Mudokon's answer

@@ -32,12 +32,12 @@ std::unique_ptr<Task> Bot::TakeOverASligAndBurstIt(const Domain& domain, const G
     // timed by their beats as a crossing's way is, BeatWayTask, given up on when they never leave a way. The Stock Yards'
     // path 2, Slig#8009 taken over from 5635,694 past Slig#9003's beat on the floor of 213: he stood at 5410 for 1700
     // frames and was shot, 39 deaths; the crossing there gives up after a beat cycle and takes over Slig#9003 instead.)
-    if (!mIsAe && BeatWayTask::Wanted(*this, at))
+    if (BeatWayTask::Wanted(*this, at))
     {
         go = std::make_unique<BeatWayTask>(action.mName, at);
     }
     // (AO, from a rim he hangs under: hung there for the window, GoToTask::SetWindow)
-    if (!mIsAe && step.mWindow && at >= 0)
+    if (step.mWindow && at >= 0)
     {
         auto hung = std::make_unique<GoToTask>(action.mName, [at](s32 n)
                                                { return n == at; });
@@ -95,7 +95,7 @@ std::unique_ptr<Task> Bot::WakeTheSligWithARunFirst(const Goap::Action& action, 
     const Entity* slig = mWorld.Find(step.mEntity);
     const NavGraph& nav = mKnow->mNav;
     std::unique_ptr<Task> go;
-    if (!nav.Input().mIsAe && slig && slig->mState == 1 && at >= 0 && SligAsleepNow(mWorld, step.mEntity))
+    if (slig && slig->mState == 1 && at >= 0 && SligAsleepNow(mWorld, step.mEntity))
     {
         const s32 sx = slig->mLive ? slig->mLiveX : slig->CentreX();
         const s32 sy = slig->mLive ? slig->mLiveY : slig->mY2;
@@ -184,7 +184,7 @@ std::unique_ptr<Task> Bot::LureASligOffItsScreenToTakeItOver(const Goap::Action&
     // LureSligTask::BesideAJoinsEnd)
     const NavGraph& lureNav = mKnow->mNav;
     s32 joinFromX = -1;
-    if (!mIsAe && SavesMudokons() && at >= 0 && at < static_cast<s32>(lureNav.Nodes().size()))
+    if (SavesMudokons() && at >= 0 && at < static_cast<s32>(lureNav.Nodes().size()))
     {
         const NavNode& seen = lureNav.Nodes()[at];
         for (s32 k = 0; k < seen.mEdgeCount && joinFromX < 0; k++)

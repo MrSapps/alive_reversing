@@ -176,57 +176,6 @@ std::optional<bool> Bot::PutTheBreweryLeversAfterTheFartsTheSligWalksInto(Replan
     std::vector<Goap::Action>& actions = re.mActions;
     Goap::Plan& best = re.mBest;
     std::vector<Goap::Fact>& bestFacts = re.mBestFacts;
-
-    // (AE, saving them, in the brewery: a lever that has a Slig made pulled after the farts the plan flies, where the
-    // plan is still done that way: the Slig walks the floor he goes back along from the machine. Zulag 9's third
-    // executive office: Lever#9015 pulled, then the orb's fart from Brew#13005, and back up to the Glukkon by the
-    // floor of 980 into the beat the made Slig walks, 1612..1762: shot at 1587, s22/brew/z9o65. The guide: "Fart and
-    // possess it, then fly right and blow up the Chant Protector. Run and climb to the right upper ledge, jump the gap
-    // on the right and pull the upper lever.")
-    if (mIsAe && SavesMudokons() && mWorld.mBrewery && best.mFound && best.mSteps.size() > 1)
-    {
-        const auto valid = [&](const std::vector<s32>& steps)
-        {
-            Goap::State state = domain.mStart;
-            for (s32 step : steps)
-            {
-                if (!Goap::Planner::Can(state, actions[step]))
-                {
-                    return false;
-                }
-                Goap::Planner::Do(state, actions[step]);
-            }
-            return state.HasAll(bestFacts);
-        };
-        for (std::size_t i = 0; i + 1 < best.mSteps.size(); i++)
-        {
-            const DomainStep& use = domain.mSteps[actions[best.mSteps[i]].mTag];
-            const Entity* lever = use.mKind == StepKind::eUse ? mWorld.Find(use.mEntity) : nullptr;
-            bool spawns = false;
-            for (const Entity& e : lever && lever->mKind == EntityKind::eLever && lever->mSwitch > 1 ? mWorld.mEntities : NoneOf<Entity>())
-            {
-                spawns = spawns || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch == lever->mSwitch);
-            }
-            for (std::size_t j = best.mSteps.size(); spawns && j-- > i + 1;)
-            {
-                if (domain.mSteps[actions[best.mSteps[j]].mTag].mKind != StepKind::eFartBomb)
-                {
-                    continue;
-                }
-                std::vector<s32> moved = best.mSteps;
-                std::rotate(moved.begin() + static_cast<std::ptrdiff_t>(i), moved.begin() + static_cast<std::ptrdiff_t>(i) + 1, moved.begin() + static_cast<std::ptrdiff_t>(j) + 1);
-                if (valid(moved))
-                {
-                    if (actions[best.mSteps[0]].mName != mTaskAction)
-                    {
-                        Log(actions[best.mSteps[i]].mName + " after " + actions[best.mSteps[j]].mName + ": it has a Slig made");
-                    }
-                    best.mSteps = moved;
-                    spawns = false;
-                }
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -245,7 +194,7 @@ std::optional<bool> Bot::WriteDownThePlan(Replanning& re)
         mPlanText += (mPlanText.empty() ? "" : ", ") + actions[stepIdx].mName;
         mKeptPlan.push_back(actions[stepIdx].mName);
     }
-    mPlanLiftStops = PlanLiftStops(best.mSteps, actions, domain, mKnow ? &mKnow->mNav : nullptr, mIsAe, SavesMudokons());
+    mPlanLiftStops = PlanLiftStops(best.mSteps, actions, domain, mKnow ? &mKnow->mNav : nullptr, SavesMudokons());
     // Where the next two things to do are (the crossings on the way to them don't count)
     mPlanNodes.clear();
     mPlanEntity = 0;
@@ -299,22 +248,6 @@ std::optional<bool> Bot::NoteWhetherGivingTheGoalUpWouldLeaveSomething(Replannin
     mStockGoal = bestGoalId.Is(GoalKind::eStockUp);
     re.mFirst = &actions[best.mSteps[0]];
     const Goap::Action& first = *re.mFirst;
-    // (AE, saving them: whether giving this plan's goal up would leave something to do, MayGiveUp: another goal has a plan, or
-    // leaving does)
-    if (mIsAe && SavesMudokons())
-    {
-        mOthersHavePlans = plansFound >= 2 || Goap::Planner::Find(domain.mStart, {{Key::kExited, 1}}, actions).mFound;
-        // (and, for an action Abe has died doing, whether the goal still has a plan without it: its deaths give it up only then)
-        mAltFor.clear();
-        if (mDiedDoing.count(first.mName) != 0)
-        {
-            mAltHas = PlanWithout(domain.mStart, bestFacts, actions, static_cast<std::size_t>(best.mSteps[0]));
-            mAltFor = first.mName;
-        }
-    }
-    // (AE, saving them: a flying Slig lost with its spawner off, and the plan made after it has Mudokons less to save than the plan
-    // before: nothing of his sets the spawner on again, so the loss is taken back, not accepted. Zulag 2's #2005: both flying Sligs
-    // gone, the five Mudokons of the path "can't be had from here" and the path left, nec/f_m11)
     if (mFlierLossAt != 0)
     {
         const s32 used = mLossRewinds[LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath, mFlierLossAction)];

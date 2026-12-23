@@ -40,8 +40,6 @@ void NavGraph::AddHopsOverAGapToALedgeOnTheFarSide(Making& making)
         // 3512,1420 to the ledge of 3550..3574,1380, 40 up where his floor ends at 3550, he hangs from it (tried
         // in the game; from 3537, one cell off, he goes by under it). Without it the top was only the running jump
         // from 3362, which fell short onto the middle floor, and #8000 was not saved.)
-        const bool lowStep = mInput.mIsAe && mInput.mSaves && FloorNear(n.mX + dir * 2 * step, n.mY, n.mHalf, 12, nullptr) < 0 &&
-                             FloorNear(n.mX + dir * step, n.mY, n.mHalf, 12, nullptr) >= 0;
         for (s32 k = 1; k <= 4 && gap && !caught; k++)
         {
             gap = !WallBetween(x, x + dir * step, n.mY, n.mHalf);
@@ -50,7 +48,7 @@ void NavGraph::AddHopsOverAGapToALedgeOnTheFarSide(Making& making)
             {
                 const NavFeature& f = mInput.mFeatures[i];
                 const s32 rise = (n.mY - f.mY1) * (n.mHalf ? 2 : 1);
-                if (f.mKind == FeatureKind::eEdge && f.mA && (f.mAnyScale || f.mHalf == n.mHalf) && (f.mDir == 2 || (f.mDir == 0) == left) && x >= f.mX1 - 2 && x <= f.mX2 + 2 && rise <= 85 && rise >= -40 && (bare || (rise >= kHighLedge && k <= 3) || (lowStep && k == 2 && rise >= 30)))
+                if (f.mKind == FeatureKind::eEdge && f.mA && (f.mAnyScale || f.mHalf == n.mHalf) && (f.mDir == 2 || (f.mDir == 0) == left) && x >= f.mX1 - 2 && x <= f.mX2 + 2 && rise <= 85 && rise >= -40 && (bare || (rise >= kHighLedge && k <= 3)))
                 {
                     // (by where he has begun to drop, the ledge is out of reach by as much as he has
                     // dropped: three cells out he is still level, by 88 he is 51 down. The Barracks'

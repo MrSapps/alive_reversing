@@ -46,7 +46,7 @@ const SligAt* HushSlig(const Bot& bot)
 // (over: switches as they would be after a trip of his to a foot switch, PlateTrip)
 bool ShutAwayFromHim(Bot& bot, const NavGraph& nav, const Entity& mud, s32 abeNode, const std::map<s32, s32>* over)
 {
-    return bot.IsAe() && bot.SavesMudokons() && GoToTask::ShutAway(nav, bot.GetWorld(), mud, abeNode, over);
+    return false;
 }
 
 } // namespace Bot

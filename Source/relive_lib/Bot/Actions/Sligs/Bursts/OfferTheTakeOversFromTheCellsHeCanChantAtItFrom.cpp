@@ -43,7 +43,7 @@ std::optional<OneSligVerdict> Domain::Builder::OfferTheTakeOversFromTheCellsHeCa
     {
         cellOrder[k] = k;
     }
-    if (!nav.Input().mIsAe && mSaves && made && slig.mInputs[0] == 1 && mAbeNode >= 0 && AbeReaches(mAbeNode))
+    if (mSaves && made && slig.mInputs[0] == 1 && mAbeNode >= 0 && AbeReaches(mAbeNode))
     {
         std::stable_sort(cellOrder.begin(), cellOrder.end(), [this](std::size_t a, std::size_t b)
                          { const s32 ca = mAbeReach[a] < 0 ? 1 << 30 : mAbeReach[a];

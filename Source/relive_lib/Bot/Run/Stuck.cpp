@@ -24,7 +24,7 @@ void Bot::CheckEffects()
     std::vector<Expect> failed;
     std::vector<Expect> met;
     const Task* by = mPilotActive && mPilotForTask ? (mReflex ? mReflex.get() : mTask.get()) : nullptr;
-    mEffects.Frame(mIsAe, mAbe, mWorld, mBits, failed, reinterpret_cast<std::uintptr_t>(by), &met);
+    mEffects.Frame(false, mAbe, mWorld, mBits, failed, reinterpret_cast<std::uintptr_t>(by), &met);
     const std::uintptr_t current = reinterpret_cast<std::uintptr_t>(mReflex ? mReflex.get() : mTask.get());
     // (gone back past it, that press never happened; its task over, there is nothing to fail)
     if (mEffectFailed && (mAbe.mFrame < mEffectFail.mHeld || mEffectFail.mBy != current))
@@ -108,108 +108,6 @@ void Bot::Stuck(StuckWhy kind, const std::string& why)
     // (twelve: from the third on each is from the first save of the path, a try of it all over again)
     if (mAuto && mState == BotState::eRunning && mCheckpoints.size() >= 2 && mStuckRewinds[key] < 12)
     {
-        // (AE, saving them: stuck a second time where he was stuck before, the ways ruled out there then are kept ruled out
-        // for good, as deadly ones are (mDeadlyEdges): it is a pocket that has no way on, and gone into again it is the
-        // end. Fewer Mudokons, not the end of the run. The Barracks' Block 2: down into 2212..2337,1760 from the floor of
-        // 1660, and west only by a roll that wakes the Slig asleep at 2012 under the mine; 12 times, then STUCK.)
-        // (and the ways into that pocket from outside it, where it is what he can get to from there with those ruled out:
-        // not gone into again. Block 2's pocket of 2212..2687,1760 has no way out but the roll west, and Secret 19's
-        // well back down into it; kept out of it, its Mudokons are left.)
-        if (mIsAe && SavesMudokons() && mKnow && ++mStuckSpots[{key, mAbe.mX / 25, mAbe.mY / 25}] >= 2 && !mKnow->mBannedEdges.empty())
-        {
-            std::set<s32>& kept = mDeadlyEdges[{mAbe.mLevel, mAbe.mPath}];
-            const std::size_t had = kept.size();
-            kept.insert(mKnow->mBannedEdges.begin(), mKnow->mBannedEdges.end());
-            mKnow->mBannedEdges.insert(kept.begin(), kept.end());
-            const NavGraph& nav = mKnow->mNav;
-            const s32 at = AbeNode();
-            // (the ways the planner takes, as it takes them: the bans, the switches as they are, the Sligs that watch)
-            const NavGraph::EdgeCost cost = EdgeCostFn(false, false, false);
-            std::size_t ins = 0;
-            if (at >= 0)
-            {
-                std::vector<bool> in(nav.Nodes().size(), false);
-                std::vector<s32> todo{at};
-                in[static_cast<std::size_t>(at)] = true;
-                while (!todo.empty())
-                {
-                    const NavNode& n = nav.Nodes()[static_cast<std::size_t>(todo.back())];
-                    todo.pop_back();
-                    for (s32 k = 0; k < n.mEdgeCount; k++)
-                    {
-                        const s32 ei = n.mFirstEdge + k;
-                        const s32 to = nav.Edges()[static_cast<std::size_t>(ei)].mTo;
-                        // (as the planner has them: taken for ways out, the floor of 3437,1400 by Secret 19 was in the
-                        // pocket, and the way from it down into the pocket was left)
-                        if (kept.count(ei) == 0 && cost(nav.Edges()[static_cast<std::size_t>(ei)]) >= 0 && to >= 0 && !in[static_cast<std::size_t>(to)])
-                        {
-                            in[static_cast<std::size_t>(to)] = true;
-                            todo.push_back(to);
-                        }
-                    }
-                }
-                // (only a pocket the bans make: one of them a way out of it, and it a small part of the path. Not where
-                // the way out is only shut for now: full run sbk38, stuck at 1012,1380 in Block 2 with nothing of its own
-                // ruled out, the 39 ways into what he could get to were kept out, and from the path's door there was
-                // nowhere to go, STUCK.)
-                bool made = false;
-                std::size_t size = 0;
-                for (std::size_t ei = 0; ei < nav.Edges().size(); ei++)
-                {
-                    const NavEdge& e = nav.Edges()[ei];
-                    made = made || (e.mFrom >= 0 && e.mTo >= 0 && in[static_cast<std::size_t>(e.mFrom)] && !in[static_cast<std::size_t>(e.mTo)] && mKnow->mBannedEdges.count(static_cast<s32>(ei)) != 0);
-                }
-                for (const bool b : in)
-                {
-                    size += b ? 1 : 0;
-                }
-                if (!made || size * 3 > nav.Nodes().size())
-                {
-                    Log("  (what he can get to from there, " + std::to_string(size) + " of " + std::to_string(nav.Nodes().size()) + " cells, is not a pocket the bans make)");
-                    std::fill(in.begin(), in.end(), false);
-                    // (then the floor he stands on, along it on foot, if it is a small one: the ways onto it are kept out.
-                    // Block 2's ledge of 1012,1380, its fall and hop off under flying mines that left no time: back to the
-                    // path's door and out to it again, twelve times, STUCK.)
-                    std::vector<s32> floor{at};
-                    in[static_cast<std::size_t>(at)] = true;
-                    for (std::size_t q = 0; q < floor.size(); q++)
-                    {
-                        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(floor[q])];
-                        for (s32 k = 0; k < n.mEdgeCount; k++)
-                        {
-                            const NavEdge& e = nav.Edges()[static_cast<std::size_t>(n.mFirstEdge + k)];
-                            if ((e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eRoll) && e.mTo >= 0 && !in[static_cast<std::size_t>(e.mTo)])
-                            {
-                                in[static_cast<std::size_t>(e.mTo)] = true;
-                                floor.push_back(e.mTo);
-                            }
-                        }
-                    }
-                    if (floor.size() * 10 > nav.Nodes().size())
-                    {
-                        Log("  (nor is his floor, " + std::to_string(floor.size()) + " cells: the ways into it are left)");
-                        std::fill(in.begin(), in.end(), false);
-                    }
-                    else
-                    {
-                        Log("  (his floor, " + std::to_string(floor.size()) + " cells, is kept out of instead)");
-                    }
-                }
-                for (std::size_t ei = 0; ei < nav.Edges().size(); ei++)
-                {
-                    const NavEdge& e = nav.Edges()[ei];
-                    if (e.mFrom >= 0 && e.mTo >= 0 && !in[static_cast<std::size_t>(e.mFrom)] && in[static_cast<std::size_t>(e.mTo)] && kept.insert(static_cast<s32>(ei)).second)
-                    {
-                        ins++;
-                        Log("  the way " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(nav.Nodes()[e.mTo].mX) + "," +
-                            std::to_string(nav.Nodes()[e.mTo].mY) + " into it kept ruled out");
-                    }
-                }
-            }
-            Log("stuck at " + std::to_string(mAbe.mX) + "," + std::to_string(mAbe.mY) + " again: its " + std::to_string(kept.size() - had - ins) + " ways ruled out are kept ruled out, and the " +
-                std::to_string(ins) + " ways into it");
-            mKnow->mBannedEdges.insert(kept.begin(), kept.end());
-        }
         mStuckRewinds[key]++;
         mStuckRewind = why;
         mStuckRewindKind = kind;
@@ -231,11 +129,8 @@ void Bot::StuckNow(const std::string& why)
 
 bool Bot::Resting()
 {
-    if (!mIsAe || mAbe.mHealthFp >= 0x10000)
-    {
-        mRestFrames = 0;
+    mRestFrames = 0;
         return false;
-    }
     const s32 at = AbeNode();
     if (mAbe.mHealthFp <= 0 || !mAbe.Settled() || !mAbe.mOnGround || mWorld.mInvisible || mRestFrames > 400 || !mKnow || at < 0)
     {
@@ -403,7 +298,7 @@ Goap::Fact Bot::OpenerHeld(const std::set<std::pair<u32, s32>>& openers, const G
 // (killed 25)" after each of these and a try of the oldest checkpoint gone with it, a11)
 void Bot::PutStuckCountsBack(const Saved& saved)
 {
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         mLastKilled = saved.mKilled;
         mLastRescued = saved.mRescued;

@@ -48,7 +48,7 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
     bool coming = false;
     // (AO: those that wait before they strike too, as Domain lures them: the Scrabanian Temple's path 7)
     std::vector<Domain::LooseScrab> loose = Domain::LooseScrabs(world);
-    for (const Domain::LooseScrab& waits : bot.IsAe() ? std::vector<Domain::LooseScrab>() : Domain::LooseScrabs(world, true))
+    for (const Domain::LooseScrab& waits : Domain::LooseScrabs(world, true))
     {
         loose.push_back(waits);
     }
@@ -64,7 +64,7 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
         const ScrabAt* live = world.ScrabOf(scrab.mId);
         // (Scrab.hpp: 2 runs, 10 from a stand into a run, 16 from a walk into one; AO's are 100 + Motion_3_Run and
         // Motion_11_StandToRun)
-        const bool runs = live && (bot.IsAe() ? (live->mMotion == 2 || live->mMotion == 10 || live->mMotion == 16) : (live->mMotion == 103 || live->mMotion == 111));
+        const bool runs = live && ((live->mMotion == 103 || live->mMotion == 111));
         coming = coming || (runs && live->mFacesLeft == (top.mX < live->mX));
     }
     // Web Paramites (Domain::ParamiteWebHoist): the ones still to come down over the ledge, or down and on it or over
@@ -209,7 +209,7 @@ TaskStep ScrabLureTask::Next(Bot& bot, const std::string& lastFailed)
                 mJumped = true;
                 return TaskStep::Do(Prim::RunJump(jump.mX, jump.mLeft));
             }
-            if (!bot.IsAe() && !mParamites)
+            if (!mParamites)
             {
                 s32 watch = -1;
                 const s32 topCam = nav.CameraOf(top.mX, top.mY - 5);

@@ -145,10 +145,7 @@ static double AoVoidSkipY(double y, double velY)
 ThrowArc::Flight ThrowArc::Throw(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine)
 {
     // A frame on which the rock is sure to set the mine off, whatever came of the frames it only may have
-    if (!in.mIsAe)
-    {
-        return FlyGrenade(in, x, y, half, left, kind, mine);
-    }
+    return FlyGrenade(in, x, y, half, left, kind, mine);
     Flight flight = Fly(in, x, y, half, left, kind, mine, true);
     if (mine && flight.mHit < 0)
     {
@@ -360,7 +357,7 @@ ThrowArc::Flight ThrowArc::Fly(const NavInput& in, s32 x, s32 y, bool half, bool
     Flight flight;
     const ThrowStart& start = kThrows[static_cast<s32>(kind)];
     const double scale = half ? 0.5 : 1.0;
-    const double pull = in.mIsAe ? kPullAe : kPullAo;
+    const double pull = kPullAo;
     const s32 floorType = half ? eBgFloor : eFloor;
     const s32 ceilingType = half ? eBgCeiling : eCeiling;
     const s32 wallLeft = half ? eBgWallLeft : eWallLeft;
@@ -556,7 +553,7 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             px += velX;
             py += velY;
             // (AO: over the gap to the next screen; the floors met are looked for from where it was, as the game does)
-            if (!in.mIsAe && skipVoid)
+            if (skipVoid)
             {
                 px = AoVoidSkipX(px, velX);
                 // (only on its way into the gap: the game never has one there, but a map made up with its floors in the gap
@@ -570,7 +567,7 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             double landY = 0.0;
             // (AE's comes back down off a floor it flies up under, as fast along; AO's goes through it)
             // (going up from a floor it has just come back off, it is not under that floor)
-            const NavLine* line = velY > 0.0 ? FirstCrossed(in, fromX, fromY, px, py, floorType, floorType, &hitX, &hitY) : in.mIsAe ? FirstCrossed(in, fromX, fromY - 0.01, px, py, floorType, floorType, &hitX, &hitY) : nullptr;
+            const NavLine* line = velY > 0.0 ? FirstCrossed(in, fromX, fromY, px, py, floorType, floorType, &hitX, &hitY) : nullptr;
             if (line && velY <= 0.0)
             {
                 px = hitX;
@@ -586,27 +583,7 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
                     resting = true;
                     velY = 0.0;
                 }
-                else if (in.mIsAe && LandsOn(*line, fromY, py0, &landY))
-                {
-                    // AE's that is put on the floor to the last bit does not come up off it again. It is sent
-                    // up at half the speed; the next frame's way up starts on that floor, which the game takes
-                    // for one it has come up under and sends it down again, onto the floor at once: there and
-                    // back at half the speed each time until it is slower than one down, at the place it landed
-                    // (twice halved along by then). Traced in the Barracks' path 7: thrown from 662,100 it met
-                    // the floor at 968,200, was there for five frames and slid to 970; thrown far from 687,100
-                    // it met the ledge at 1004,100 a little over it and bounced on past 1119.
-                    px = hitX;
-                    velX /= 4.0;
-                    velY = 0.0;
-                    resting = true;
-                }
-                else
-                {
-                    // (AE's: a little over the floor, where the game put it)
-                    if (in.mIsAe)
-                    {
-                        py = landY;
-                    }
+                else {
                     velY = -velY / 2.0;
                     velX /= 2.0;
                 }

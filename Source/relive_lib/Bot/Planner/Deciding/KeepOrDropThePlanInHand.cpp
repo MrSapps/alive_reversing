@@ -37,7 +37,7 @@ std::optional<bool> Bot::KeepThePlanInHandUnlessAMudokonIsFreeNow(Replanning& re
     // then bring them ahead to the next portal and free them".)
     std::set<u32>& wantedNow = re.mWantedNow;
     mGriefWaited = false;
-    for (const auto& entry : mIsAe && SavesMudokons() ? order : NoneOf<std::pair<s32, std::size_t>>())
+    for (const auto& entry : NoneOf<std::pair<s32, std::size_t>>())
     {
         const Goap::Fact& fact = goals[entry.second].second[0];
         if (Domain::WantedAsItIs(domain.mStart, fact, actions, false))
@@ -100,16 +100,6 @@ std::optional<bool> Bot::DropAWayOutThatIsNotThePathOffTheWay(Replanning& re)
 {
     std::vector<Goap::Action>& actions = re.mActions;
     Goap::Plan& best = re.mBest;
-
-    // (AE, saving them, the Brewery's path 20: not a way out kept from before a path off the way worth the detour was open. The
-    // plan [Use WorkWheel#9004 sw116 on, Exit 2737,980 to path 25] was made while the wheel's switch was an errand that let no
-    // other way out be had; kept on once it was turned, the way to Secret 27's door (path 15) was never planned, c48 seed 1)
-    if (best.mFound && !best.mSteps.empty() && mIsAe && SavesMudokons() && mWorld.mBrewery && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && mAbe.mPath == 20 &&
-        mKeptGoalId.Is(GoalKind::eLeavePath) && !mSideTripExits.empty() && mSideTripExits.count(actions[static_cast<std::size_t>(best.mSteps.back())].mName) == 0)
-    {
-        Log("the way out kept is not the path off the way: thought out again");
-        best = Goap::Plan{};
-    }
     return std::nullopt;
 }
 

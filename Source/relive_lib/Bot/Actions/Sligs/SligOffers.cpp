@@ -35,7 +35,7 @@ void Domain::Builder::PairShootsOn(const Entity& slig, u32 pair, const NavNode& 
         }
         return y;
     };
-    const Entity* mate = !nav.Input().mIsAe && mSaves && nav.Input().mSligsPullLevers ? world.Find(pair) : nullptr;
+    const Entity* mate = mSaves && nav.Input().mSligsPullLevers ? world.Find(pair) : nullptr;
     if (!mate)
     {
         return;
@@ -170,10 +170,7 @@ void Domain::Builder::RunPasts()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (nav.Input().mIsAe)
-    {
-        return;
-    }
+    
     const std::set<s32> alarmCams = AlarmCams(nav, world);
     const std::vector<NavEdge>& edges = nav.Edges();
     const std::vector<NavNode>& nodes = nav.Nodes();
@@ -317,7 +314,6 @@ void Domain::Builder::SligRollPasts()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!nav.Input().mIsAe)
     {
         return;
     }
@@ -524,7 +520,6 @@ void Domain::Builder::HangDrillSligs()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!nav.Input().mIsAe)
     {
         return;
     }
@@ -698,10 +693,7 @@ void Domain::Builder::PlateAmbushes()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe)
-    {
-        return;
-    }
+    
     // (the webs that are dead: their floors open, GameView's MarkPlateWebs)
     for (const Entity& web : world.mEntities)
     {
@@ -824,10 +816,7 @@ void Domain::Builder::PlateLures()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    if (nav.Input().mIsAe)
-    {
-        return;
-    }
+    
     for (const Entity& para : world.mEntities)
     {
         if (para.mKind != EntityKind::eParamite || para.mInputs[0] != 0 || para.mInputs[5] == 0)
@@ -936,7 +925,6 @@ void Domain::Builder::PlateLures()
 // the Slig of 1287, and it shot him the moment he was out, 160 times over.)
 void Domain::Builder::CarStopSligs()
 {
-    if (!mSaves || !mNav.Input().mIsAe || mShotFromBehind.empty())
     {
         return;
     }

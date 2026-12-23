@@ -122,7 +122,6 @@ void Domain::Builder::GoUnseenOnAFloorOfAScrabThatNoGateCanBeShutOn(Offering& of
     Domain& d = mD;
     const s32& node = offering.mNode;
     bool& freesOn = offering.mFreesOn;
-    std::vector<Goap::Fact>& pre = offering.mPre;
 
     if (!freesOn && node >= 0)
     {
@@ -142,10 +141,7 @@ void Domain::Builder::GoUnseenOnAFloorOfAScrabThatNoGateCanBeShutOn(Offering& of
             }
             // (AE: AO has no power to go unseen, and its Scrab floors are crossed timed, ScrabWaryTask. The
             // Scrabanian Temple's path 9, the lever of 33 on the floor of the Scrab in the background.)
-            if (mixed && nav.Input().mIsAe)
-            {
-                pre.push_back({Key::kInvisNow, 1});
-            }
+            
         }
     }
 }
@@ -217,13 +213,12 @@ void Domain::Builder::MakeItDearWhereAGlukkonAndSligsAre(Offering& offering)
 void Domain::Builder::MakeItDearWhereItSetsASlogKennelGoing(Offering& offering)
 {
     const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
     const World& world = mWorld;
     s32& useCost = offering.mUseCost;
 
     // (AO: dear, a lever that sets a Slog kennel going by it: that is for a Slig taken over to pull, and shoot what
     // comes out, Builder::SligBursts' pull. Not never: there may be no Slig for it.)
-    if (!nav.Input().mIsAe && SetsKennel(world, entity))
+    if (SetsKennel(world, entity))
     {
         useCost += 3000;
     }
@@ -233,42 +228,13 @@ void Domain::Builder::MakeItDearWhereItSetsASlogKennelGoing(Offering& offering)
 // behind gates.
 void Domain::Builder::OfferToUseItWithTheParamitesOfItsFloorAbout(Offering& offering)
 {
-    const Entity& entity = offering.mEntity;
-    const std::string& name = offering.mName;
-    DomainStep& step = offering.mStep;
-    const NavGraph& nav = mNav;
-    std::vector<Goap::Fact>& packGuards = offering.mPackGuards;
-    std::vector<Goap::Fact>& packShut = offering.mPackShut;
-    bool& packGated = offering.mPackGated;
-    std::vector<Goap::Fact>& pre = offering.mPre;
-    std::vector<Goap::Fact>& gives = offering.mGives;
-    s32& useCost = offering.mUseCost;
 
     // With Paramites loose on its floor and nothing that rids it of them: all the same, dear, so that
     // any other way is taken first. One alone keeps off him until it is cornered, and the tries
     // differ. (The second Mudomo vault in the run from the Mines: the second Paramite stayed loose
     // on the locks' floor, nothing was offered for it, and there the run ended. For now: the run
     // is to get on, its deaths are counted later.)
-    if (!packGuards.empty() && nav.Input().mIsAe)
-    {
-        std::vector<Goap::Fact> bare;
-        for (const Goap::Fact& f : pre)
-        {
-            if (std::find(packGuards.begin(), packGuards.end(), f) == packGuards.end())
-            {
-                bare.push_back(f);
-            }
-        }
-        add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on with the Paramites of its floor about", bare, gives, 6000, step);
-        // (or with them shut out behind gates: the second Mudomo vault's locks, each between two foot switches
-        // and two gates, "stop on the first pressure plate beside the Ghost Lock to trap them outside")
-        if (packGated && !packShut.empty())
-        {
-            std::vector<Goap::Fact> shutOut = bare;
-            shutOut.insert(shutOut.end(), packShut.begin(), packShut.end());
-            add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on with the Paramites shut out", shutOut, gives, useCost + 100, step);
-        }
-    }
+    
 }
 
 // With the one Paramite that keeps off him drawn off with meat first.

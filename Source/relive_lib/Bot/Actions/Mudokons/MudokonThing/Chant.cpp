@@ -39,7 +39,7 @@ void Domain::Builder::WorkOutWhetherItRunsToThePortalAloneOrIsOnASlogsFloor(Resc
     s32 amx = 0;
     s32 amy = 0;
     MudAt(entity, amx, amy);
-    rescuing.mAoAlone = !nav.Input().mIsAe && bestNode >= 0 && AoRunsToPortalAlone(amx, amy, best->CentreX(), nav.Nodes()[bestNode].mY);
+    rescuing.mAoAlone = bestNode >= 0 && AoRunsToPortalAlone(amx, amy, best->CentreX(), nav.Nodes()[bestNode].mY);
     // (AO: or one on the floor of a Slog that a zone wakes, which is loose once he is up on its ledge: chanted for from another floor of
     // its screen, any scale. The Stock Yards' path 4, Secret F: #10002 chanted for from the background floor of 1542,1175, over the door.)
     const s32 slogFloorSwitch = AoZoneSlogFloor(nav, world, node);
@@ -56,11 +56,10 @@ void Domain::Builder::WorkOutWhetherItRunsToThePortalAloneOrIsOnASlogsFloor(Resc
 void Domain::Builder::NoteTheRescueAnAoMudokonIsLedTo(Rescuing& rescuing)
 {
     const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
     const Entity*& best = rescuing.mBest;
     const bool& aoAlone = rescuing.mAoAlone;
 
-    if (mSaves && !nav.Input().mIsAe && !aoAlone && !entity.mBlind)
+    if (mSaves && !aoAlone && !entity.mBlind)
     {
         mLedRescues.push_back({entity.mId, best->mId});
     }
@@ -79,7 +78,7 @@ void Domain::Builder::FindWhetherASligASpawnerMadeIsLevelWithTheCell(Rescuing& r
     // over, chanting for #18022 from 5610..5685,1175. "Throw grenades down the hole until the remaining Sligs are dead".)
     rescuing.mSpawnedThere = false;
     bool& spawnedThere = rescuing.mSpawnedThere;
-    for (const SligAt& s : !nav.Input().mIsAe && mSaves ? world.mSligs : NoneOf<SligAt>())
+    for (const SligAt& s : mSaves ? world.mSligs : NoneOf<SligAt>())
     {
         const Entity* of = s.mId != 0 ? world.Find(s.mId) : nullptr;
         // (but one that walks no chase, known for which spawner's it is, is in the rescue's preconditions: SpawnedSligsLevel below)
@@ -133,7 +132,7 @@ void Domain::Builder::FindTheNearestCellOfEachRegionItCanBeChantedForFrom(Rescui
             continue;
         }
         // (AO: no doves to scare, and the chant has to come at once: in Abe's own region the cell nearest to him)
-        const bool mine = !nav.Input().mIsAe && d.mRegions[at] == d.mRegions[mAbeNode];
+        const bool mine = d.mRegions[at] == d.mRegions[mAbeNode];
         const s32 ox = mine ? nav.Nodes()[mAbeNode].mX : px;
         const s32 oy = mine ? nav.Nodes()[mAbeNode].mY : py;
         auto it = spots.find(d.mRegions[at]);
@@ -277,9 +276,9 @@ void Domain::Builder::OfferToRescueByAChantFromAnotherPlace(Rescuing& rescuing)
     const bool& onSlogFloor = rescuing.mOnSlogFloor;
     const bool& helloScares = rescuing.mHelloScares;
 
-    if (mSaves && (nav.Input().mIsAe || aoAlone) && !entity.mBlind && (!AbeReaches(node) || helloScares || onSlogFloor || !sleepersDead.empty()) && mAbeNode >= 0)
+    if (mSaves && (aoAlone) && !entity.mBlind && (!AbeReaches(node) || helloScares || onSlogFloor || !sleepersDead.empty()) && mAbeNode >= 0)
     {
-        rescuing.mAlone = !nav.Input().mIsAe && AbeReaches(node);
+        rescuing.mAlone = AbeReaches(node);
         rescuing.mMx = 0;
         s32& mx = rescuing.mMx;
         rescuing.mMy = 0;
@@ -294,7 +293,7 @@ void Domain::Builder::OfferToRescueByAChantFromAnotherPlace(Rescuing& rescuing)
         // (AO: the cell out of every flying mine's reach over its whole lap, if the screen has one: the chant is long, and a
         // mine on the screen would come by him in it. Else the nearest, as before.)
         rescuing.mSafeSpots = {};
-        rescuing.mChantMines = nav.Input().mIsAe ? std::vector<BombCycle::Track>{} : BombCycle::Tracks(nav.Input());
+        rescuing.mChantMines = BombCycle::Tracks(nav.Input());
         FindTheNearestCellOfEachRegionItCanBeChantedForFrom(rescuing);
         PreferTheCellsOutOfEveryFlyingMinesReach(rescuing);
         // One at a wheel on its floor leaves it, and what the wheels turned together held goes back (Brain_3_TurnWheel

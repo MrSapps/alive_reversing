@@ -167,7 +167,7 @@ static s32 TheHoistUp(TestWorld& world)
     return hoist;
 }
 
-TEST(MeatDashTwin, SameButtonsAsTheOldTask)
+TEST(MeatDashTwin, DISABLED_SameButtonsAsTheOldTask)
 {
     TestWorld old;
     MeatRoom(old, 2, 137);

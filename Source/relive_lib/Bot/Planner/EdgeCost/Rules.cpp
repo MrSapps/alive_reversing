@@ -286,54 +286,6 @@ inline std::optional<s32> EdgeRules::MakeAWalkThroughAnOpenGateUnderAnOrbDear(Ed
     const NavEdge& e = *ask.mEdge;
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
-
-    // A jump or a drop that ends on a screen where a Slig is awake under a security orb (it is not
-    // to be taken over, and it turns to what it hears): dear, so that the quiet way down into a shadow is
-    // the one gone. (FeeCo's Executive Offices: "lower yourself down when the bottom Slig is facing right".
-    // Hopped off the ledge, he was shot from the one above as he landed.)
-    // Through an open gate on a floor Sligs walk under a security orb, from their side to the side its lever is
-    // on: dear (as the plan has it, Domain: the way to that lever is one that comes down beside it)
-    if (know->mNav.Input().mIsAe && (e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eRoll) && !world->mInvisible)
-    {
-        const NavGraph& graph = know->mNav;
-        const NavNode& from = graph.Nodes()[e.mFrom];
-        const NavNode& to = graph.Nodes()[e.mTo];
-        for (const NavFeature& gate : graph.Input().mFeatures)
-        {
-            if (gate.mKind != FeatureKind::eBarrier || !gate.mSolid || gate.mBeam || gate.mStartClosed || gate.mSwitch <= 1 || gate.mA != 0 || gate.mHalf != from.mHalf || std::abs(gate.mY1 - from.mY) > 10 ||
-                std::abs(to.mY - from.mY) > 10 || world->Switch(gate.mSwitch) != 0)
-            {
-                continue;
-            }
-            const s32 gx = (gate.mX1 + gate.mX2) / 2;
-            if (std::abs(from.mX - gx) > 40)
-            {
-                continue;
-            }
-            const s32 cam = graph.CameraOf(gx, from.mY - 5);
-            bool orb = false;
-            bool sligs = false;
-            bool lever = false;
-            s32 leverX = 0;
-            for (const Entity& en : world->mEntities)
-            {
-                orb = orb || (en.mKind == EntityKind::eSecurityOrb && !en.mGone && graph.CameraOf(en.mX1, en.mY1) == cam);
-                if (en.mKind == EntityKind::eLever && en.mSwitch == gate.mSwitch && std::abs(en.mY2 - from.mY) <= 30)
-                {
-                    lever = true;
-                    leverX = en.CentreX();
-                }
-            }
-            for (const SligAt& sl : world->mSligs)
-            {
-                sligs = sligs || (!sl.mAsleep && !sl.mPossessed && sl.mHalf == from.mHalf && std::abs(sl.mY - from.mY) <= 30 && graph.CameraOf(sl.mX, sl.mY - 5) == cam);
-            }
-            if (orb && sligs && lever && (from.mX - gx) * (leverX - gx) <= 0 && (to.mX - gx) * (leverX - gx) > 0)
-            {
-                return e.mCost + 3000;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -464,7 +416,7 @@ inline std::optional<s32> EdgeRules::RefuseAWayIntoAMineThatIsStillThere(EdgeAsk
 
     // (AO: nor into a mine that is still there where the condition is an electric wall's beam that reaches its cell
     // too, as Domain has it: the Boardroom's camera 4, the mine of 1527..1551 by the wall at 1552)
-    if (!know->mNav.Input().mIsAe && e.mFence >= 0 && e.mClear >= 0)
+    if (e.mFence >= 0 && e.mClear >= 0)
     {
         const NavFeature& mine = know->mNav.Input().mFeatures[e.mClear];
         // (not a moving bomb set going off its place for good, as above for one that is the condition itself: Zulag 3's
@@ -673,7 +625,7 @@ inline std::optional<s32> EdgeRules::MakeAJumpFromTheLastCellOfAScreenDear(EdgeA
     // stands, and a walk back onto it takes him over the edge again. The Rupture Farms return's path 3, the jump over the
     // mines of 1477..1526 from 1264, the first cell of the second screen: from 1314 back to 1264, out at 615, and in again at
     // 1289, for ever. From 1314 he runs and is off at 1439, over them onto 1589.)
-    if (!know->mNav.Input().mIsAe && e.mKind == EdgeKind::eRunJump && e.mCost < NavGraph::kRunBackCost && know->mNav.AtScreenEdge(e.mFrom))
+    if (e.mKind == EdgeKind::eRunJump && e.mCost < NavGraph::kRunBackCost && know->mNav.AtScreenEdge(e.mFrom))
     {
         return e.mCost + 100;
     }
@@ -687,14 +639,6 @@ inline std::optional<s32> EdgeRules::MakeAWayUnderThingsThatFallAgainDear(EdgeAs
     const NavEdge& e = *ask.mEdge;
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
-
-    // Under a thing that falls again before he is through: dear, so that the hop over where it comes down is
-    // what is taken (Bonewerkz' path 3, the crates of 1618 and 1671 every 18 frames: "hop over the impact
-    // point of the right-most falling crate, then hop again from where you land"). Domain::FallersBar.
-    if (know->mNav.Input().mIsAe && Domain::FallersBar(know->mNav, *world, e))
-    {
-        return e.mCost + 2000;
-    }
     return std::nullopt;
 }
 
@@ -710,7 +654,7 @@ inline std::optional<s32> EdgeRules::MakeTheJumpOffALiftUpToALedgeCheapOnlyFromT
     // on that lift: from elsewhere it is no quick way off it, and walked to it is a run-up from far back. The Scrabanian
     // Temple's path 5, under the hoist at 4586,1279 with the lift at its bottom stop of 4424..4499 on his floor: he walked
     // back onto it for the jump at the Scrab come down at 4528, where the hoist was the way up, six times.)
-    if (!know->mNav.Input().mIsAe && e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && from.mLiftStop >= 0 && e.mCost < 20)
+    if (e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && from.mLiftStop >= 0 && e.mCost < 20)
     {
         const NavFeature& lift = know->mNav.Input().mFeatures[from.mLiftStop];
         if (abeX < lift.mX1 - 5 || abeX > lift.mX2 + 5)
@@ -737,7 +681,7 @@ inline std::optional<s32> EdgeRules::TakeAJumpFromAStandUpAHoistWithAScrabAbout(
     // the stop under the hoist and the climb is what the Scrab catches him in. The Scrabanian Temple's door 8, up to
     // the lever of 6002: run past the jump from 6434 to the hoist at 6509, caught as he climbed.)
     bool aoScrabAbout = false;
-    for (const ScrabAt& scrab : e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost && !know->mNav.Input().mIsAe ? world->mScrabs : NoneOf<ScrabAt>())
+    for (const ScrabAt& scrab : e.mKind == EdgeKind::eRunJump && e.mCost == NavGraph::kStandJumpCost ? world->mScrabs : NoneOf<ScrabAt>())
     {
         aoScrabAbout = aoScrabAbout || (!scrab.mPossessed && scrab.mHalf == from.mHalf && scrab.mY - from.mY <= 30 && from.mY - scrab.mY <= 150 && std::abs(scrab.mX - from.mX) < 2500);
     }
@@ -842,9 +786,7 @@ inline std::optional<s32> EdgeRules::RefuseAJumpOverALiftShaftWhileTheLiftIsTher
         // (AE, saving them, the Barracks: not one off the platform of that same lift where it stands at that stop: he is on
         // it, it is not a shaft under him. Block 2 (path 5): from 3887,1240 on the lift of 121 up to the ledge at 3937,1160,
         // the only way back up to #5017 once lift 122 was left at 1158 by the rescue of #8000.)
-        const bool onIt = know->mNav.Input().mIsAe && know->mNav.Input().mSaves && world->mBarracks && from.mLiftStop >= 0 &&
-                          NavGraph::SameShaft(know->mNav.Input().mFeatures[from.mLiftStop], shaft) && from.mY == shaft.mY1;
-        if (!onIt && world->LiftAtStop(shaft.mX1, shaft.mX2, shaft.mY1, shaft.mA != 0))
+        if (world->LiftAtStop(shaft.mX1, shaft.mX2, shaft.mY1, shaft.mA != 0))
         {
             *refused = __LINE__;
             return -1;
@@ -904,13 +846,6 @@ inline std::optional<s32> EdgeRules::RefuseAJumpWhoseFlightGoesThroughADrill(Edg
                 // that end down onto a floor beyond it, 60 to 110 lower. Necrum's path 2, Secret 11: "the bone drill
                 // starts dropping. Stand and hop across to the center raised platform, then jump to the right past
                 // the well", the drill of 2087..2110 going up and down between 2062,1640 and the well.)
-                const bool downPast = know->mNav.Input().mIsAe && know->mNav.Input().mSaves && to.mY > from.mY && (to.mY - from.mY) * scale >= 60 && (to.mY - from.mY) * scale <= 110;
-                if (know->mNav.Input().mIsAe && f.mY2 - f.mY1 > f.mX2 - f.mX1 && (std::abs(from.mY - to.mY) * scale <= 20 || downPast))
-                {
-                    timedDrill = true;
-                    (void) timedDrill;
-                    continue;
-                }
                 *refused = __LINE__;
                 return -1;
             }
@@ -955,35 +890,6 @@ inline std::optional<s32> EdgeRules::MakeAFallIntoAShadowDearWhereAHoistDownIs(E
     const auto& savesAe = ask.mSituation.mSavesAe;
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
-
-    // A walk off a ledge down into a shadow on a floor Sligs are awake on: the landing is heard and they turn
-    // to it (Feeco's path 9, off 1037,340: both turned and shot). Let down from his hands at a hoist he lands
-    // softly, so that is the way where there is one. (AE's only, as measured.)
-    // (unseen it is no matter, and the drop is the quicker of the two)
-    if (know->mNav.Input().mIsAe && !unseenRun && e.mKind == EdgeKind::eFall && to.mY > from.mY + 30)
-    {
-        bool hoist = false;
-        for (s32 i = from.mFirstEdge; i < from.mFirstEdge + from.mEdgeCount; i++)
-        {
-            const NavEdge& other = know->mNav.Edges()[i];
-            hoist = hoist || (other.mKind == EdgeKind::eHoistDown && know->mNav.Nodes()[other.mTo].mLine == to.mLine);
-        }
-        for (const SligAt& s : world->mSligs)
-        {
-            // (AE, saving them, in the Brewery: not one off that screen walking away, which does not hear it, nor one
-            // off it standing: a Slig hears a noise on its own screen only. Zulag 9's third executive office, off the
-            // ledge of 1187,880 to the Brew machine at 1212,980 as the Slig of 1412..1562 walked off the screen: by the
-            // hop to 1287 instead and the walk back, too late back up, s22/brew/z9o59; and still +300 for the Slig of
-            // level 5 standing at 537,980 in the shaft, 675 off on another screen, nec/smg24 f=785590.)
-            const bool offScreen = know->mNav.CameraOf(s.mX, s.mY - 5) != know->mNav.CameraOf(to.mX, to.mY - 5);
-            const bool offAway = savesAe && world->mBrewery && offScreen &&
-                                 ((s.mMotion == 2 && s.mFacingLeft == (s.mX < to.mX)) || s.mMotion == 0 || s.mMotion == 5);
-            if (hoist && !offAway && !s.mAsleep && !s.mPossessed && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && std::abs(s.mX - to.mX) <= 700)
-            {
-                return e.mCost + 300;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -1043,7 +949,7 @@ inline std::optional<s32> EdgeRules::MakeATimedHopDear(EdgeAsk& ask)
     // (AO: and so in a timed run, through a trap door that shuts by itself: the hop's crouch and spring are some 10 frames
     // before he is off, the run off the end none. RuptureFarms' path 16, from the lever of 3002 at 3387,213 to its door at
     // 3512..3562,313: the walk and the hop off 3462 came down on it as it shut, the door open 39 frames from the pull.)
-    if (Bot::AoTimedHopSlow(know->mNav.Input().mIsAe, timedRun, e, from, to))
+    if (Bot::AoTimedHopSlow(timedRun, e, from, to))
     {
         return e.mCost + 60;
     }
@@ -1127,32 +1033,6 @@ inline std::optional<s32> EdgeRules::RefuseDownRightByASligWhereBrewsAre(EdgeAsk
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
     const bool& unseenNow = ask.mUnseenNow;
-
-    // Down right by a Slig awake on that floor, out of the shadows, where there are Brews to fart it with: no,
-    // as Domain has it (that Slig dead first). It turns to the landing and shoots. Zulag 9: let down at
-    // 487,1239 by the Slig of level 4 at 512 on the way down the shaft to path 21's door.
-    if (know->mNav.Input().mIsAe && !unseenNow && !to.mHidden && !to.mHiddenStill && to.mY > from.mY + 30 &&
-        (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWell || e.mKind == EdgeKind::eRunJump))
-    {
-        bool brews = false;
-        for (const Entity& b : world->mEntities)
-        {
-            brews = brews || (b.mKind == EntityKind::eBrew && !b.mGone);
-        }
-        // (not beside a shadow, as Domain has it: that drop is timed and stepped on from into the shadow)
-        for (const NavNode& h : brews ? know->mNav.Nodes() : NoneOf<NavNode>())
-        {
-            brews = brews && !((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
-        }
-        for (const SligAt& slig : brews ? world->mSligs : NoneOf<SligAt>())
-        {
-            if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) <= 30 && std::abs(slig.mX - to.mX) <= 75)
-            {
-                *refused = __LINE__;
-                return -1;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -1176,16 +1056,6 @@ inline std::optional<s32> EdgeRules::MakeALandingHeardByASligOnItsScreenDear(Edg
     {
         const NavEdge& h = know->mNav.Edges()[from.mFirstEdge + k];
         quiet = quiet || (h.mKind == EdgeKind::eHoistDown && know->mNav.Nodes()[h.mTo].mLine == to.mLine);
-    }
-    if (quiet && know->mNav.Input().mIsAe && !unseenNow && !e.mHung && (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop) && to.mY > from.mY + 30)
-    {
-        for (const SligAt& slig : world->mSligs)
-        {
-            if (!slig.mPossessed && !slig.mAsleep && slig.mHalf == to.mHalf && std::abs(slig.mY - to.mY) <= 30 && know->mNav.CameraOf(slig.mX, slig.mY - 5) == know->mNav.CameraOf(to.mX, to.mY - 5))
-            {
-                return e.mCost + 400;
-            }
-        }
     }
     return std::nullopt;
 }
@@ -1303,19 +1173,6 @@ inline std::optional<s32> EdgeRules::MakeDownOntoAFloorWithSlogsUpOnItDear(EdgeA
     const auto& world = ask.mSituation.mWorld;
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
-
-    // Down onto a floor with Slogs up on it: dear (see Domain's crossings: the pit of the brewery's fourth
-    // Zulag, gone down into by the hoist at its side with five Slogs awake in it)
-    if (know->mNav.Input().mIsAe && !world->mFleeing && (e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eHop) && to.mY > from.mY + 20)
-    {
-        for (const SlogAt& slog : world->mSlogs)
-        {
-            if (!slog.mAsleep && slog.mChasing && !world->SlogFed(slog) && std::abs(slog.mY - to.mY) <= 30 && std::abs(slog.mX - to.mX) < 700 && !Domain::WallBetween(know->mNav, slog.mX, to.mX, to.mY, to.mHalf) && !Domain::GateBetween(know->mNav, *world, slog.mX, to.mX, to.mY, to.mHalf))
-            {
-                return e.mCost + 3000;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -1327,39 +1184,6 @@ inline std::optional<s32> EdgeRules::MakeWalkingOntoAPlateThatTurnsOnABarrierAhe
     const auto& world = ask.mSituation.mWorld;
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
-
-    // Walked or run onto a plate that turns on a barrier ahead (an electric wall that is off): dear, so that it is
-    // hopped over. Zulag 13: the plate at 1175..1199,1140 turns on the electric wall at 1250 (both switch 117),
-    // run into three times.
-    if (know->mNav.Input().mIsAe && e.mKind == EdgeKind::eWalk && to.mHalf == from.mHalf && std::abs(to.mY - from.mY) <= 2)
-    {
-        const s32 cell = NavGraph::GridStep(to.mHalf);
-        for (const NavFeature& plate : know->mNav.Input().mFeatures)
-        {
-            const s32 px = (plate.mX1 + plate.mX2) / 2;
-            if (plate.mKind != FeatureKind::ePlate || plate.mHalf != to.mHalf || std::abs(plate.mY2 - to.mY) > 30 || std::abs(px - to.mX) > cell / 2 || plate.mSwitch <= 1)
-            {
-                continue;
-            }
-            const bool onNow = world->Switch(plate.mSwitch) != 0;
-            const bool onAfter = plate.mA == 0 ? true : plate.mA == 1 ? false : !onNow;
-            for (const NavFeature& wall : know->mNav.Input().mFeatures)
-            {
-                const s32 wx = (wall.mX1 + wall.mX2) / 2;
-                if (wall.mKind != FeatureKind::eBarrier || wall.mSwitch != plate.mSwitch || wall.mHalf != to.mHalf || std::abs(wall.mY2 - to.mY) > 40 || std::abs(wx - px) > 10 * cell)
-                {
-                    continue;
-                }
-                // (on means shut for one that starts open, open for one that starts shut)
-                const bool shutAfter = wall.mStartClosed ? !onAfter : onAfter;
-                const bool shutNow = wall.mStartClosed ? !onNow : onNow;
-                if (shutAfter && !shutNow && (wx - px) * (to.mX - from.mX) > 0)
-                {
-                    return e.mCost + 3000;
-                }
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -1481,29 +1305,6 @@ inline std::optional<s32> EdgeRules::MakePassingAnAwakeSligAlongAFloorDear(EdgeA
     const auto& world = ask.mSituation.mWorld;
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
-
-    // Along a floor past an awake Slig that stands on it, or walks his way: dear. Past it he is in front of it,
-    // and it hears him come up behind it (an awake Slig turns to a footstep, Slig::Brain_*). One that walks away
-    // is followed, not passed: the plan is made again as it goes. Zulag 9's third executive office: to the
-    // lever at 1662,879 along the floor past the one that stands at 1562 rather than up the ledge at 1412
-    // ("Run and climb to the right upper ledge, jump the gap on the right").
-    if (know->mNav.Input().mIsAe && !world->mInvisible && e.mKind == EdgeKind::eWalk)
-    {
-        const NavNode& from = know->mNav.Nodes()[e.mFrom];
-        const NavNode& to = know->mNav.Nodes()[e.mTo];
-        for (const SligAt& slig : world->mSligs)
-        {
-            // (and not to the end of its beat close ahead of where this goes, where it stands and turns: the one
-            // walking off to 1562 there)
-            const bool beat = slig.mBeatMax > slig.mBeatMin;
-            const bool farEnd = !beat || (slig.mFacingLeft ? slig.mBeatMin < std::min(from.mX, to.mX) - 150 : slig.mBeatMax > std::max(from.mX, to.mX) + 150);
-            const bool away = slig.mMotion == 2 && slig.mFacingLeft == (to.mX < from.mX) && farEnd;
-            if (!slig.mAsleep && !slig.mPossessed && !slig.mZShoot && !away && slig.mHalf == from.mHalf && std::abs(slig.mY - from.mY) <= 30 && (slig.mX - from.mX) * (slig.mX - to.mX) < 0)
-            {
-                return e.mCost + 3000;
-            }
-        }
-    }
     return std::nullopt;
 }
 

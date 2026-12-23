@@ -29,7 +29,7 @@ std::optional<TaskStep> ClearSligTask::WaitForAMeatSawToBeUp(Stepping& stepping)
     // (AO: under a meat saw (a sweep, GameView) only when it won't come down while it is there: stopped short of it until
     // then. It grinds what has its middle within its box, MeatSaw::GrindUpObjects; a Slig walks some 2.8 a frame. The
     // Rupture Farms return's path 18, the saws of 6471 and 6673 on the way to the lever of 8755: the Slig ground up.)
-    for (const SweepAt& saw : e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe ? world.mSweeps : NoneOf<SweepAt>())
+    for (const SweepAt& saw : e.mKind == EdgeKind::eWalk ? world.mSweeps : NoneOf<SweepAt>())
     {
         s32 x1 = 0;
         s32 y1 = 0;
@@ -90,7 +90,7 @@ std::optional<TaskStep> ClearSligTask::HoldFacingAKennelAheadWhileItLetsSlogsOut
     // walking Slig can't shoot until it has stopped, and the first was on it in 12 frames. The Rupture Farms return's path
     // 18, the kennel of 7768 its invisible switch of 7508..7740 sets going: "slaughter all the Slogs as they charge out of
     // their kennel. Pull the lever".)
-    for (std::size_t i = 0; e.mKind == EdgeKind::eWalk && !nav.Input().mIsAe && i < world.mSlogSpawners.size(); i++)
+    for (std::size_t i = 0; e.mKind == EdgeKind::eWalk && i < world.mSlogSpawners.size(); i++)
     {
         const std::array<s32, 4>& sp = world.mSlogSpawners[i];
         const bool spent = i < world.mSlogSpawnersSpent.size() && world.mSlogSpawnersSpent[i];
@@ -190,7 +190,7 @@ std::optional<TaskStep> ClearSligTask::RunOffALedgesEndWhereAMineWouldCatchAWalk
     // run there along the floor up to it and off it)
     stepping.mRunOff = false;
     bool& runOff = stepping.mRunOff;
-    if (!bot.IsAe() && nav.Input().mSaves)
+    if (nav.Input().mSaves)
     {
         std::size_t k = first;
         while (k < way.size() && nav.Edges()[way[k]].mKind == EdgeKind::eWalk && nav.Edges()[way[k]].mLeft == left)

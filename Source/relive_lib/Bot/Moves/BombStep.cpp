@@ -153,7 +153,7 @@ bool GoToTask::MineOnLeg(const std::vector<BombCycle::Seen>& bombs, s32 fromX, s
 
 bool GoToTask::ClawScattersThrowables(const World& world, const NavGraph& nav, const AbeState& abe)
 {
-    return !nav.Input().mIsAe && world.mRocks > 0 && ClawOnScreen(world, nav, abe);
+    return world.mRocks > 0 && ClawOnScreen(world, nav, abe);
 }
 
 void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::size_t first, std::size_t count, bool rolled, bool rest, std::vector<Body>& out, bool ran, s32 dwell, bool sneaks, std::size_t upright)
@@ -175,11 +175,6 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
         // path 5, Secret 19's way back, the well of 3312,2300 to 2437,1760 under the flying mine of the 1639 row: taken along a
         // straight line into it and stood at 2437, "the flying mines never leave the time for that". Measured, bk/runs/b5/w3:
         // out at 2461,1731 six frames after he was gone, hung at 2437,1659 twelve after that, and the mine went by him hung.)
-        const bool wellAe = nav.Input().mIsAe && nav.Input().mSaves && e.mKind == EdgeKind::eWell;
-        if (last && wellAe)
-        {
-            break;
-        }
         const NavNode& a = nav.Nodes()[last ? e.mTo : e.mFrom];
         const NavNode& b = nav.Nodes()[e.mTo];
         // (the first `upright` edges of a run into a roll are run on his feet: the roll begins after them)
@@ -207,7 +202,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                     // (AO, measured by hand on Zulag 3's path 5 at 340 and 465, rf/exp/z5_h6.txt and z5_hh_d.txt: down from
                     // the start to standing below in 46, the first 27 over the edge and hung; up from the jump to standing
                     // on top in 42)
-                    frames = (nav.Input().mIsAe ? 54 : kind == EdgeKind::eHoistDown ? 46 : 42) + (before == EdgeKind::eRoll ? 8 : 0);
+                    frames = (kind == EdgeKind::eHoistDown ? 46 : 42) + (before == EdgeKind::eRoll ? 8 : 0);
                     break;
                 case EdgeKind::eLift:
                     // (measured in the Barracks' path 5: 7 frames until it moves, then 4 a frame)
@@ -264,7 +259,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
         // stand at 2012 run held, off at 2062 nine frames on, 1376..1369 over the drill four to eight frames after that, and
         // down at 2161 thirteen after. Taken as its edge's cost along a straight line, he jumped as the drill came down from
         // the top and it had him at 2087,1376, six times.)
-        const bool lands = !last && (!nav.Input().mIsAe || nav.Input().mSaves) && kind == EdgeKind::eRunJump && !grabs && !catches && e.mFeature < 0 && std::abs(a.mY - b.mY) * scale <= 20;
+        const bool lands = !last && kind == EdgeKind::eRunJump && !grabs && !catches && e.mFeature < 0 && std::abs(a.mY - b.mY) * scale <= 20;
         if (grabs)
         {
             frames = run + 35;
@@ -302,7 +297,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
         for (s32 f = 0; f < frames; f++)
         {
             Body body;
-            body.mX = wellAe ? a.mX : a.mX + (b.mX - a.mX) * f / frames;
+            body.mX = a.mX + (b.mX - a.mX) * f / frames;
             // (a hoist: on the lower floor until he jumps, then no lower than he hangs)
             // (measured in the Mines' path 4 at 2062,1500, a drill along the floor 15 to 35 above it: there 3
             // frames before the jump starts, and his feet are 23 up 14 frames into it and out of its reach 17 in)
@@ -312,10 +307,9 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
             // With it, that hoist is clear only at a run after it: BombStep's hoist run.)
             // (for the run after a hoist only (BombStep's hoist run): Bodies times the drills too, and the Mines' path 4 hoist
             // at 2062,1500 under its drill went another way with it, full run sbk37)
-            const bool upOver = ran && nav.Input().mIsAe && nav.Input().mSaves && e.mKind == EdgeKind::eHoistUp && climbs;
-            const s32 onFloor = upOver ? 12 : e.mKind == EdgeKind::eHoistUp ? frames - 34 : nav.Input().mIsAe ? 40 : frames - 27;
+            const s32 onFloor = e.mKind == EdgeKind::eHoistUp ? frames - 34 : frames - 27;
             const bool hangs = climbs && (e.mKind == EdgeKind::eHoistUp ? f >= onFloor : f < frames - onFloor);
-            body.mY = wellAe ? a.mY : climbs ? (hangs ? std::min(a.mY, b.mY) + tall + 4 : std::max(a.mY, b.mY)) : a.mY + (b.mY - a.mY) * f / frames;
+            body.mY = climbs ? (hangs ? std::min(a.mY, b.mY) + tall + 4 : std::max(a.mY, b.mY)) : a.mY + (b.mY - a.mY) * f / frames;
             body.mTall = tall;
             body.mHalf = a.mHalf;
             body.mLeft = e.mLeft;
@@ -325,14 +319,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
             // (going into a well he stands at its mouth: as at the end, 14. The Barracks' path 5, the well of 3312,2300 by the
             // moving bomb stopped at the end of its track, 3338..3363: at 26 its box and his met by a pixel, and it never
             // cleared, bk/runs/b5/b5_v121; there, it didn't go off, bk/runs/b5/w4)
-            body.mBack = last || wellAe ? 14 : low ? 24 : 26;
-            // (and the walk that ends at a well's mouth, as he comes to a stand there: 20. The same well, its last cell from
-            // 3287: at 26, 3309 met the stopped bomb's box as it rocks, 3333..3363, and the way never cleared, b5_v123; on
-            // foot to 3312 by it, it didn't go off, w4)
-            if (!last && kind == EdgeKind::eWalk && nav.Input().mIsAe && nav.Input().mSaves && i + 1 < path.size() && nav.Edges()[path[i + 1]].mKind == EdgeKind::eWell)
-            {
-                body.mBack = 20;
-            }
+            body.mBack = last ? 14 : low ? 24 : 26;
             body.mFront = body.mBack;
             if (last)
             {
@@ -342,12 +329,6 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
             {
                 body.mBack = 25;
                 body.mFront = 25;
-                if (upOver && f >= 18)
-                {
-                    body.mY = std::min(a.mY, b.mY);
-                    body.mUp = 46;
-                    body.mDown = 42;
-                }
             }
             else if (grabs)
             {
@@ -506,7 +487,7 @@ void GoToTask::Bodies(const NavGraph& nav, const std::vector<s32>& path, std::si
                 }
             }
             // (not a well's mouth, where he stands: see above)
-            else if (kind != EdgeKind::eWalk && kind != EdgeKind::eRoll && !wellAe)
+            else if (kind != EdgeKind::eWalk && kind != EdgeKind::eRoll)
             {
                 body.mUp = 68;
                 body.mBack = 35;
@@ -966,11 +947,6 @@ bool GoToTask::BombsClear(const NavGraph& nav, const BombCycle& bombs, const std
     if (gap < 0)
     {
         Bodies(nav, path, 0, count, rolled, true, bodies, ran, dwell);
-        if (nav.Input().mIsAe && nav.Input().mSaves && !ran && !rolled && !path.empty() && nav.Edges()[path[0]].mKind == EdgeKind::eWalk)
-        {
-            sneaked.assign(bodies.begin(), bodies.begin() + std::min<std::ptrdiff_t>(static_cast<std::ptrdiff_t>(bodies.size()), delay));
-            Bodies(nav, path, 0, count, rolled, true, sneaked, ran, dwell, true);
-        }
     }
     else
     {
@@ -1078,7 +1054,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     mBombDuck = false;
     // (AO: down a hoist from a ledge the mines do not reach, onto a floor under which they pass, and on off its end by a fall: timed as one move, DescentGap,
     // from the start with the widest gap over a lap, which he waits for where he is safe. The Scrabanian Temple's path 6, 390,213 down to 390,317 and off.)
-    if (!nav.Input().mIsAe && path.size() >= 2 && abe.Settled() && mDescendWaits < 1500 && nav.Edges()[path[0]].mKind == EdgeKind::eHoistDown && nav.Edges()[path[1]].mKind == EdgeKind::eFall &&
+    if (path.size() >= 2 && abe.Settled() && mDescendWaits < 1500 && nav.Edges()[path[0]].mKind == EdgeKind::eHoistDown && nav.Edges()[path[1]].mKind == EdgeKind::eFall &&
         nav.Edges()[path[1]].mFrom == nav.Edges()[path[0]].mTo && nav.Edges()[path[0]].mFrom == cur && !nav.Nodes()[cur].mHalf && DescentTimable(bombs))
     {
         s32 now = DescentGap(nav, bombs, cur, path[0], abe.mFacingLeft, 1);
@@ -1140,7 +1116,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // (AE, saving them, the Barracks: the same, the stand for a lever's pull. Block 2's Lever#10005 at 1012,1380 under the
     // mine of the 1320..1336 row: hopped to as the hop was clear, he got there 2 to 40 frames before the mine and was had
     // at the lever, crouched or pulling, 18 times.)
-    const s32 dwell = GoToTask::LeverDwell(nav.Input().mIsAe, bot.SavesMudokons(), mStand, downTurns);
+    const s32 dwell = GoToTask::LeverDwell(mStand, downTurns);
     // The last place before it that none reaches: up to there as ever
     bool duck = false;
     bool found = false;
@@ -1176,7 +1152,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // (AO, on foot: a climb or drop from there is timed too, with what comes after it up to the next place out of their
         // way, not gone on with blind. Zulag 3's Door #2, path 5: from the lever of 329 back up at 340 and over to 415 as the
         // mine of 393,652 came down there, 23 deaths; it never leaves the time for that, and the way up at 465 does.)
-        if (!nav.Input().mIsAe && !nav.Nodes()[cur].mRide && walks == 0 && !jumps && !path.empty())
+        if (!nav.Nodes()[cur].mRide && walks == 0 && !jumps && !path.empty())
         {
             span = 1;
             bool stopDuck = false;
@@ -1192,7 +1168,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // (AO: clear if it starts a few frames late too, as a run from a stand does: Zulag 3's Door #2, path 5, the run
         // jump from the lever of 329..404 under the mine whose track's foot is along his floor, met at 365)
         bool clear = true;
-        for (s32 late = 0; clear && waits && span > 0 && abe.Settled() && late <= (nav.Input().mIsAe ? 0 : 6); late++)
+        for (s32 late = 0; clear && waits && span > 0 && abe.Settled() && late <= (6); late++)
         {
             clear = BombsClear(nav, bombs, path, span, false, 0, late, walks > 0 && nav.Nodes()[cur].mRide);
         }
@@ -1247,7 +1223,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // (a running jump or hop from there too: after the climb at 340 was given up, the running jump from the lever's floor
         // went on blind the same way, "on by runjump over 1 edges, not clear, no wait or way off found", and onto the far
         // floor at 565 into the mine of 604, 11 deaths)
-        if (!nav.Input().mIsAe && waits && !nav.Nodes()[cur].mRide && span > 0 && abe.Settled() && !clear && walks == 0 &&
+        if (waits && !nav.Nodes()[cur].mRide && span > 0 && abe.Settled() && !clear && walks == 0 &&
             (nav.Edges()[path[0]].mKind == EdgeKind::eHoistUp || nav.Edges()[path[0]].mKind == EdgeKind::eRunJump || nav.Edges()[path[0]].mKind == EdgeKind::eHop))
         {
             // (first off to where they are longest in coming, if anywhere is better than here: given up with bans alone, every
@@ -1331,7 +1307,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // he is while it stays clear a while, not walked on blind. Scrabania's path 9, from the ring Mudokon to the well at
         // 1414 under the mine that waits at both ends of the room: "not clear, no wait or way off found", and "clear" by
         // its least waits, walked into it at 1564 and 1489 again and again.)
-        if (!nav.Input().mIsAe && waits && !nav.Nodes()[cur].mRide && span > 0 && walks > 0 && abe.Settled() && mBombWait < 600)
+        if (waits && !nav.Nodes()[cur].mRide && span > 0 && walks > 0 && abe.Settled() && mBombWait < 600)
         {
             if (clear && bombs.Hovers() && !WayClearOfMines(nav, bombs, cur, nav.Edges()[path[walks - 1]].mTo, false))
             {
@@ -1367,7 +1343,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         if (waits && !nav.Nodes()[cur].mRide && span > 0)
         {
             // (AO: a diagnostic, Zulag 3's Door #2, path 5: what the way on from where they come went by)
-            if (!nav.Input().mIsAe && abe.Settled())
+            if (abe.Settled())
             {
                 const NavEdge& first = nav.Edges()[path[0]];
                 bot.Log(std::string("mines: in their way at ") + std::to_string(here.mX) + "," + std::to_string(here.mY) + ", on by " + EdgeKindName(first.mKind) + " over " + std::to_string(span) +
@@ -1398,11 +1374,10 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // him: both clear of the mines too. Block 2's #5017 led left along 980 over the shut trap doors of 120, killed under
     // the mine of 4321..4341 a cell behind Abe as he waited at 4287: "Make sure you stop on the left edge of each platform
     // (the sections between the closed trapdoors) so that he'll be clear of the Flying Mines too.")
-    const bool trailed = mLeading && nav.Input().mIsAe && bot.SavesMudokons();
     const auto trailStop = [&](std::size_t k)
     {
         bool d = false;
-        return !trailed || BombStop(nav, bombs, nav.Edges()[path[k - 1]].mFrom, d);
+        return true;
     };
     // (no further than his screen: the mines of the next are not about until it is, and what there is to do there is
     // made out there. Scrabania's path 3: across the first screen at a run, onto the second, and on)
@@ -1432,7 +1407,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // (AO: and round to a hoist's way first, up or down: measured on Zulag 3's path 5, 10 to 12 frames at 340 and 465.
         // Not counted, he jumped up at 340 the moment the lever of 329 was pulled, turned to it while the mine of 393,652
         // came down, and was in it at 173.)
-        else if (!nav.Input().mIsAe && !faces && (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown) && e.mFeature >= 0 &&
+        else if (!faces && (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown) && e.mFeature >= 0 &&
                  nav.Input().mFeatures[static_cast<std::size_t>(e.mFeature)].mDir != 2)
         {
             before += 12;
@@ -1441,7 +1416,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // (and the one he leads, over the same cells some 10 frames after him: see trailed above)
     const auto trail = [&](s32 later)
     {
-        return !trailed || BombsClear(nav, bombs, path, count, false, before, later + 10, false, -1, count == path.size() ? dwell : 0);
+        return true;
     };
     // A mine of that stretch not seen for a lap yet, or not there yet: watched from here
     bodies.clear();
@@ -1453,8 +1428,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // (AE, saving them: or on his way, walking, stopped first. The Barracks' path 5 on the way back west: he walked into
     // 2212,1760 from 2362 with #10900 ahead and the Slig asleep at 2012, and walking was never idle there; on the roll, which
     // woke that Slig.)
-    const bool stopFirst = nav.Input().mIsAe && bot.SavesMudokons() && !abe.mRiding && (abe.mMove == Move::eWalk || abe.mMove == Move::eRun || abe.mMove == Move::eSneak);
-    if (!mBombSligTried && (abe.mMove == Move::eIdle || stopFirst) && !here.mLow)
+    if (!mBombSligTried && (abe.mMove == Move::eIdle) && !here.mLow)
     {
         const World& world = bot.GetWorld();
         const s32 abeCam = nav.CameraOf(abe.mX, abe.mY - 5);
@@ -1487,7 +1461,6 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                 // until it goes off where its blast misses him. The Barracks' path 5 on the way back west, from 2212,1760 with
                 // #10900 rounding 2125..2175 and the Slig asleep at 2012: at 130 never, "never" the time to roll under it, the roll
                 // woke that Slig, and #14000, #8000 and #5017 were given up.)
-                const bool across = nav.Input().mIsAe && bot.SavesMudokons() && (s.mX < bx) != (abe.mX < bx);
                 // (AE, saving them: on the Slig's side of it and nearer, back along his floor first, out of its reach, where
                 // he can stand on the same screen. The walkthrough does it on the way in: "possess the sleeping Slig. Use him
                 // to blow up the Flying Mine", the Barracks' path 5, from the west, with #10900 rounding 2125..2175 and the
@@ -1496,27 +1469,10 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                 // (a cell over the Slig's floor: the chant wakes one asleep, and on his floor it shoots him first)
                 bool back = false;
                 s32 backNode = -1;
-                if (std::abs(abe.mX - bx) < 130 && !across && nav.Input().mIsAe && bot.SavesMudokons() && !abe.mRiding && !abe.mHalfScale && !s.mHalf)
-                {
-                    s32 best = 1 << 30;
-                    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-                    {
-                        const NavNode& c = nav.Nodes()[n];
-                        const s32 cost = std::abs(c.mX - abe.mX) + std::abs(c.mY - abe.mY);
-                        if (c.mHalf || c.mLow || c.mHazard || c.mY > s.mY - 60 || c.mY < s.mY - 160 || std::abs(c.mX - bx) < 130 || cost > 300 || cost >= best ||
-                            nav.CameraOf(c.mX, c.mY - 5) != abeCam)
-                        {
-                            continue;
-                        }
-                        best = cost;
-                        backNode = static_cast<s32>(n);
-                    }
-                    back = backNode >= 0;
-                }
                 const s32 scale = s.mHalf ? 2 : 1;
                 const s32 from = nav.NodeAt(s.mX, s.mY, s.mHalf, 12);
                 const s32 to = nav.NodeAt(bx, s.mY, s.mHalf, 30);
-                if (std::abs(abe.mX - bx) < 130 && !across && !back)
+                if (std::abs(abe.mX - bx) < 130 && !back)
                 {
                     continue;
                 }
@@ -1572,15 +1528,6 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // row: the fall to 987,1500 and the hop to 937,1400 waited on 1,500 frames each, then banned, and he was stuck up
         // there. "Pull the lever, and crouch again. Roll left off the edge".)
         const NavEdge& off = nav.Edges()[path[0]];
-        if (bot.IsAe() && bot.SavesMudokons() && GoToTask::RollsOffUnderMines(nav, bombs, cur, off))
-        {
-            {
-                bot.Log("crouched under the flying mines at the edge: rolled off it" + std::string(abe.mFacingLeft == off.mLeft ? "" : " (turned first)") + " to " + std::to_string(nav.Nodes()[off.mTo].mX) + "," + std::to_string(nav.Nodes()[off.mTo].mY));
-            }
-            mBombWait = 0;
-            step = TaskStep::Do(Prim::Press(off.mLeft ? Btn::eLeft : Btn::eRight));
-            return true;
-        }
         std::size_t lead = 0;
         while (lead < count)
         {
@@ -1595,7 +1542,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // sneak instead. Zulag 3's Door #2, path 5: rolled from 615 onto the second screen at 1289, the Slig asleep at 1364
         // woke and shot him.)
         bool sleeperAhead = false;
-        for (const SligAt& slig : nav.Input().mIsAe ? NoneOf<SligAt>() : bot.GetWorld().Threats())
+        for (const SligAt& slig : bot.GetWorld().Threats())
         {
             const s32 wake = (slig.mWake > 0 ? slig.mWake : 6 * NavGraph::GridStep(slig.mHalf)) + 2 * NavGraph::GridStep(slig.mHalf);
             for (std::size_t k = 0; slig.mAsleep && !slig.mPossessed && k < count && k < path.size(); k++)
@@ -1632,10 +1579,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     {
         // (set to go: no second thoughts)
         go = true;
-        if (!nav.Input().mIsAe)
-        {
-            bot.Log("mines: set to go at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " till f=" + std::to_string(mBombUpAt));
-        }
+        bot.Log("mines: set to go at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + " till f=" + std::to_string(mBombUpAt));
     }
     else
     {
@@ -1644,23 +1588,6 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         {
             mBombUp = cur;
             mBombUpAt = abe.mFrame + static_cast<u32>(before) + 6;
-        }
-        // (AE, saving them: up a hoist onto a floor a mine sweeps all along once a lap, and along it at a run as soon as he
-        // is up (mRollTo, as after a roll under a drill). The Barracks' Block 2, up at 2437,1760 and over to 2362 for the
-        // fall: the mine of the 1639 row crosses all of 2325..2475 each 107 frames, and up and along at a walk is 128.)
-        if (!go && !crouched && nav.Input().mIsAe && bot.SavesMudokons() && count >= 2 && nav.Edges()[path[0]].mKind == EdgeKind::eHoistUp &&
-            nav.Edges()[path[1]].mKind == EdgeKind::eWalk && BombsClear(nav, bombs, path, count, false, before, 0, true))
-        {
-            std::size_t k = 1;
-            while (k < count && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == nav.Edges()[path[1]].mLeft)
-            {
-                k++;
-            }
-            mRollTo = nav.Edges()[path[k - 1]].mTo;
-            mRollOn = 0;
-            mHoistRun = true;
-            bot.Log("the flying mines leave the time to go up and on at a run: up, and at a run to " + std::to_string(nav.Nodes()[mRollTo].mX));
-            go = true;
         }
     }
     // (or at a run, along a floor, where a walk never has the time (below): Scrabania's path 3, "3 mines circling this
@@ -1741,7 +1668,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         bot.Log("the flying mines leave the time to roll on to " + std::to_string(nav.Nodes()[mRollTo].mX) + " after the roll: on");
         go = true;
     }
-    if (!go && mRunOnly && !trailed && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
+    if (!go && mRunOnly && walks && !crouched && BombsClear(nav, bombs, path, count, false, before, 0, true))
     {
         if (RunOn(bot, path, count, screen, roll, step))
         {
@@ -1757,7 +1684,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         // A diagnostic for Zulag 3's Door #2, path 5, where clear moments that were not killed him.)
         // (AE, saving Mudokons too: the Barracks' Block 2, Secret 19's floor at 2087..2212,1760: sneaked into the mine
         // turning back over him at 2137)
-        if ((!nav.Input().mIsAe || bot.SavesMudokons()) && bombs.Count() > 0)
+        if (bombs.Count() > 0)
         {
             const NavEdge& first = nav.Edges()[path[0]];
             std::string what = "mines clear for " + std::string(EdgeKindName(first.mKind)) + " " + std::to_string(nav.Nodes()[first.mFrom].mX) + "," + std::to_string(nav.Nodes()[first.mFrom].mY) + "->" +
@@ -1796,37 +1723,13 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         }
         for (s32 later = 1; later <= 600 && !ever && walks && !crouched; later++)
         {
-            mRunOnly = !trailed && BombsClear(nav, bombs, path, count, false, before, later, true);
+            mRunOnly = BombsClear(nav, bombs, path, count, false, before, later, true);
             ever = mRunOnly;
         }
         if (mRunOnly)
         {
             bot.Log("the flying mines never leave the time for that at a walk: at a run");
         }
-        // (AE, saving them: a roll and the cells on foot after it the same way rolled through as well, as GoToTask goes on
-        // at a roll from the crouch a roll ends in (mRollTo). Low, 34 high, he is under a mine's round that he can't walk
-        // under. The Barracks' path 5, west from 2212,1760 under #10900's round of 2125..2175,1700..1740: a walk there is
-        // 55 high and 41 frames in its reach after the roll, "never"; on the way in, east, four walks then the roll had
-        // the time. Never there, the roll, the one way west, was barred, and #14000, #8000 and #5017 given up.)
-        if (!ever && !crouched && nav.Input().mIsAe && bot.SavesMudokons() && count >= 2 && nav.Edges()[path[0]].mKind == EdgeKind::eRoll)
-        {
-            bool along = true;
-            for (std::size_t k = 1; k < count && k < path.size(); k++)
-            {
-                along = along && nav.Edges()[path[k]].mKind == EdgeKind::eWalk && nav.Edges()[path[k]].mLeft == nav.Edges()[path[0]].mLeft;
-            }
-            for (s32 later = 1; later <= 600 && !ever && along; later++)
-            {
-                ever = BombsClear(nav, bombs, path, count, true, before, later);
-            }
-            mRollAlong = ever;
-            if (ever)
-            {
-                bot.Log("the flying mines never leave the time for that at a walk after the roll: rolled on");
-            }
-        }
-        // (or, with a mine the way sets going after him, at a run off into the gap ahead and hung from its far edge
-        // while it goes over: Scrabania's path 7)
         const s32 gap = ever || bombs.Sleepers().empty() ? -1 : HangGap(nav, path, count);
         for (s32 hang = 0; gap >= 0 && hang <= 200; hang += 2)
         {
@@ -1859,42 +1762,7 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
         {
             // (another way, then)
             bot.Log("the flying mines never leave the time for that");
-            // (AE, saving them: which edges, and how he stands, for the log)
-            if (nav.Input().mIsAe && bot.SavesMudokons())
-            {
-                std::string way;
-                for (std::size_t i = 0; i < count && i < path.size(); i++)
-                {
-                    const NavEdge& e = nav.Edges()[path[i]];
-                    way += std::string(i ? " " : "") + EdgeKindName(e.mKind) + ">" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY);
-                }
-                bot.Log("(" + std::to_string(count) + " edges: " + way + "; crouched " + std::to_string(crouched ? 1 : 0) + ", duck " + std::to_string(duck ? 1 : 0) + ", walks " + std::to_string(walks ? 1 : 0) + ")");
-                // (and what meets him first, set off now: which mine, where, and where he is then)
-                std::vector<Body> now;
-                Bodies(nav, path, 0, count, false, true, now);
-                for (std::size_t k = 0; k < now.size(); k++)
-                {
-                    u32 who = 0;
-                    BombCycle::Box where;
-                    if (bombs.HitsAnyWait(now[k].mHalf, before + 2 + static_cast<s32>(k), BombBody(now[k]), &who, &where))
-                    {
-                        bot.Log("(first met " + std::to_string(k) + " frames in at " + std::to_string(now[k].mX) + "," + std::to_string(now[k].mY) + " by #" + std::to_string(who) + " at " +
-                                std::to_string(where.mX1) + ".." + std::to_string(where.mX2) + "," + std::to_string(where.mY1) + ".." + std::to_string(where.mY2) + ")");
-                        break;
-                    }
-                }
-            }
-            // (AE, saving them: the last edge of the stretch that is a way up or down rather than along the floor, not the
-            // first, which may be the only way on. The Barracks' path 5, west under the flying mine #10900 that rounds
-            // 2125..2175,1700..1740: roll 2212->2187, walk to 2137 and up there through its round. The roll was banned, it
-            // is the one way west, and #14000, #8000 and #5017 were given up with it; on along the floor, under its round
-            // as on the way in, to the hoist of 2012, is clear of it.)
             std::size_t block = 0;
-            for (std::size_t i = 1; nav.Input().mIsAe && bot.SavesMudokons() && i < count && i < path.size(); i++)
-            {
-                const EdgeKind kind = nav.Edges()[path[i]].mKind;
-                block = kind != EdgeKind::eWalk && kind != EdgeKind::eRoll ? i : block;
-            }
             if (block > 0)
             {
                 const NavEdge& e = nav.Edges()[path[block]];

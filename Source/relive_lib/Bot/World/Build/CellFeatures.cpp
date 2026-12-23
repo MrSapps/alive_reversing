@@ -25,8 +25,7 @@ void NavGraph::AddAHoistUp(Making& making)
     // (at full scale only: at half he rises half as far. FeeCo's executive offices, path 11: the hoist of 879..892,328..374
     // over the floor at 886,389 was jumped at in place under a flying Slig, never caught, until the hoist was banned
     // and the jump the guide has, "jump up to the top level across the middle", was taken)
-    if (FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 10, n.mHalf, &featureIdx) ||
-        (mInput.mIsAe && mInput.mSaves && !n.mHalf && FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 20, n.mHalf, &featureIdx)))
+    if (FeatureAt(FeatureKind::eHoist, n.mX, n.mY - 10, n.mHalf, &featureIdx))
     {
         s32 fy = 0;
         const s32 above = FloorAbove(n.mX, n.mY, n.mHalf, 20, &fy);
@@ -74,7 +73,7 @@ void NavGraph::AddAHoistDown(Making& making)
         // (unless he comes down on a soft landing, which he lives through however far: Rupture Farms' path 20, the way back from
         // Secret Area F, "Drop down to the ledge where that Slig used to be ... Drop down and go left", let go from 565,715
         // to the floor at 1272 a screen down, onto the soft landing of 554..579)
-        else if (below >= 0 && !(!mInput.mIsAe && !n.mHalf && AoHangDropDeadly(fy - n.mY, mInput.mFallForgive) && !FeatureAt(FeatureKind::eSoftLanding, n.mX, fy, n.mHalf)) && !DeepByLift(n, fy))
+        else if (below >= 0 && !(!n.mHalf && AoHangDropDeadly(fy - n.mY, mInput.mFallForgive) && !FeatureAt(FeatureKind::eSoftLanding, n.mX, fy, n.mHalf)) && !DeepByLift(n, fy))
         {
             AddEdge(edges, from, NodeOnLine(below, n.mX), EdgeKind::eHoistDown, kHoistCost + (fy - n.mY) / 6, featureIdx, mInput.mFeatures[featureIdx].mDir == 0);
         }

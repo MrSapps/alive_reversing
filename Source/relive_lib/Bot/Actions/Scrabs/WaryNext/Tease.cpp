@@ -126,7 +126,7 @@ std::optional<TaskStep> ScrabWaryTask::HangFromTheLedgeToTeaseTheScrabOver(Waiti
 
     // (AO: no moment, with the Scrab on the floor ahead of him and a hoist down to it from where he waits: it is teased over to his
     // side first, TeaseStep)
-    if (!bot.IsAe() && !entity && mTease == 0 && mTeases < 3 && mWaits >= 40 && stint.mFirst == 0 && abe.Settled() && abe.mMove == Move::eIdle && !bitten && (after || !enough))
+    if (!entity && mTease == 0 && mTeases < 3 && mWaits >= 40 && stint.mFirst == 0 && abe.Settled() && abe.mMove == Move::eIdle && !bitten && (after || !enough))
     {
         if (const std::optional<TaskStep> outcome = FindTheHoistDownOntoItsFloor(waiting))
         {

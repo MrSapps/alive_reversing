@@ -109,11 +109,6 @@ std::optional<TaskStep> FlierBombTask::WaitForAPensMudokonToDropOnceItsLeverIsPu
 // Zulag 2: #2005's lever pulled, on to Lever#2002 before it is burst.
 std::optional<TaskStep> FlierBombTask::GoOnToLever2002BeforeItIsBurstInZulagTwo(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlownAt& flown = *fly.mFlown;
-    const Entity*& lever = fly.mLever;
 
     // (AE, saving them, Zulag 2: #2005's, its lever pulled, on to Lever#2002 before it is burst, if that is still to pull.
     // Burst, its spawner turns switch 4 off and there is no flying Slig left for #2002's trap door, which the pair #2004
@@ -122,56 +117,18 @@ std::optional<TaskStep> FlierBombTask::GoOnToLever2002BeforeItIsBurstInZulagTwo(
     // (Kept from #13000 itself, before the cage: burst there, the flying Slig on its round by #13000 was left, and its
     // grenades got the cage's three as he chanted at 2512,459, z2/runs/f52_s1/s2. Kept, it blows that one up on the way,
     // "by the Mudokons in the cage, pull the lever, and blow up the other flying Slig", below.)
-    if (lever && flown.mLive && mPhase != 3 && !mOnToSecond && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2 && mSpawner == 2005)
-    {
-        const Entity* second = world.Find(2002);
-        if (second && second->mKind == EntityKind::eLever && second->mId != mLever && world.Switch(second->mSwitch) == 0)
-        {
-            mOnToSecond = true;
-            // (and the one by #13000 is not let be from before: waited for ten seconds on the way to #13000, it was still let
-            // be as this one flew past it to #2002, and it got it, z2/runs/f53_s1)
-            mFoeIgnoreFrames = 0;
-            mFoeWaitFrames = 0;
-            mLever = second->mId;
-            mLeverKnown = false;
-            mShot = 0;
-            mState = FlierStage::eFindTheWay;
-            mLegFrames = 0;
-            mWay.clear();
-            mCorner = 0;
-            bot.Log("the lever is pulled: on to Lever#2002 with the flying Slig before it is burst");
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
+    
     return std::nullopt;
 }
 
 // Zulag 2: Lever#2002 pulled, on to the Sligs over the portal for the pair.
 std::optional<TaskStep> FlierBombTask::GoOnToTheSligsOverThePortalAfterLever2002InZulagTwo(Flying& fly)
 {
-    Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const NavGraph& nav = *fly.mNav;
-    const FlownAt& flown = *fly.mFlown;
-    const Entity*& lever = fly.mLever;
 
     // (and with #2002 pulled, on to the Sligs it is to bomb for the pair too, #4001 and #4002 over their portal, as the plan
     // for them has it: "Have the flying Slig of FlierSpawner#2005 pull Lever#2002 sw7 on, ..., Bomb Sligs #4001 #4002
     // with the flying Slig of FlierSpawner#2005", z2/runs/f20_s1)
-    if (lever && flown.mLive && mPhase != 3 && mOnToSecond && !mOnToSligs && mLever == 2002 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mZulag2)
-    {
-        mOnToSligs = true;
-        mLever = 0;
-        mLeverKnown = false;
-        mTargetsIn = 0;
-        mShot = 0;
-        mState = FlierStage::eFindTheWay;
-        mLegFrames = 0;
-        mWay.clear();
-        mCorner = 0;
-        bot.Log("Lever#2002 is pulled: on to the Sligs with the flying Slig before it is burst");
-        return TaskStep::Do(Prim::Wait(1));
-    }
+    
     return std::nullopt;
 }
 
@@ -199,34 +156,12 @@ std::optional<TaskStep> FlierBombTask::FinishWhenThePlansNextStepIsItsOwn(Flying
 std::optional<TaskStep> FlierBombTask::HoldTheChantForTheOtherFlyingSligThenBurstByIt(Flying& fly)
 {
     Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const FlownAt& flown = *fly.mFlown;
     const Entity*& lever = fly.mLever;
     const Entity*& lock = fly.mLock;
-    const s32& bx = fly.mBx;
-    const s32& by = fly.mBy;
 
     // (AE, saving them: the orb got by a grenade, the chant held a while for the other flying Slig about, its blast being the
     // chant's only use now: the other one is left to come by and the chant is not wasted on a screen it will shoot)
-    if (mPhase != 3 && mOrb && mOrbGrenaded && bot.IsAe() && bot.SavesMudokons() && mBurstWait < 450)
-    {
-        const FlierAt* other = nullptr;
-        for (const FlierAt& f : world.mFliers)
-        {
-            if (f.mHalf == flown.mHalf && (std::abs(f.mX - bx) > 20 || std::abs(f.mY - by) > 20) && std::abs(f.mX - bx) < 400 && std::abs(f.mY - by) < 200)
-            {
-                other = &f;
-            }
-        }
-        if (other)
-        {
-            if (mBurstWait++ == 0)
-            {
-                bot.Log("the orb is gone: the chant held for the other flying Slig at " + std::to_string(other->mX) + "," + std::to_string(other->mY) + " to come by");
-            }
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
+    
     if (mPhase != 3)
     {
         mPhase = 3;

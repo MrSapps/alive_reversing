@@ -103,7 +103,7 @@ std::optional<TaskStep> ScrabWaryTask::WorkOutWhetherToGoAnywayWithNoMoment(Wait
     // good. The Scrabanian Temple's path 2, at 1539,798 with the Scrab of 1464 facing him: 9000 frames a wait, over and
     // over, for 600,000 frames.)
     const bool afterForGood = after && mWaits >= 3 * GoAnywayAfter(bot);
-    waiting.mGoAnyway = !bot.IsAe() && mWaits >= GoAnywayAfter(bot) && (!after || afterForGood) && !bitten && nearBest && (!guideArmed || mWaits >= 3 * GoAnywayAfter(bot)) && BeatAllowsGoAnyway(mBeatDecides, mWaits, GoAnywayAfter(bot)) && !mChaseDecides;
+    waiting.mGoAnyway = mWaits >= GoAnywayAfter(bot) && (!after || afterForGood) && !bitten && nearBest && (!guideArmed || mWaits >= 3 * GoAnywayAfter(bot)) && BeatAllowsGoAnyway(mBeatDecides, mWaits, GoAnywayAfter(bot)) && !mChaseDecides;
     return std::nullopt;
 }
 
@@ -143,7 +143,7 @@ std::optional<TaskStep> ScrabWaryTask::WorkOutWhetherTheScrabWalksAwayAtTheMomen
     const Stint& stint = planned;
     bool& bitten = waiting.mBitten;
 
-    if (!bot.IsAe() && !entity && !bitten && stint.mFirst == 0 && mTease <= 0 && stint.mTarget >= 0)
+    if (!entity && !bitten && stint.mFirst == 0 && mTease <= 0 && stint.mTarget >= 0)
     {
         const NavEdge& dropEdge = nav.Edges()[stint.mPath[0]];
         if (const std::optional<TaskStep> outcome = WorkOutWhetherTheScrabWalksAwayFromTheLandingNow(waiting))
@@ -164,7 +164,6 @@ std::optional<TaskStep> ScrabWaryTask::WorkOutWhetherTheScrabWalksAwayAtTheMomen
         }
         // (with a Scrab on the line he comes down on, only its walk away decides: neither the sum of the frames to spare nor going
         // anyway, for a good while. Measured, the Scrabanian Temple's path 8: the go is the Scrab walking away near its floor's end.)
-        const NavNode& land = nav.Nodes()[dropEdge.mTo];
         if (const std::optional<TaskStep> outcome = TrustOnlyTheScrabsWalkAwayWhenOneIsOnHisLine(waiting))
         {
             return *outcome;

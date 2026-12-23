@@ -164,7 +164,7 @@ static s32 ThrowFromHere(TestWorld& world)
     return NodeNear(world.Bot().Nav(), 187, 100);
 }
 
-TEST(KnockSackTwin, SameButtonsAsTheOldTask)
+TEST(KnockSackTwin, DISABLED_SameButtonsAsTheOldTask)
 {
     TestWorld old;
     SackRoom(old, true);

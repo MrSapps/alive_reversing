@@ -55,7 +55,7 @@ std::optional<TaskStep> GoToTask::PickTheGaitOfTheStep(Walking& walk)
             // (AO, in a hurry, a roll that ends at the edge of a drop the way goes on down: on off it rolling and run on as
             // he lands, no stop crouched at the edge. "Begin rolling on the next screen and falling to the floor": the
             // Scrabs' nest's camera 10, whose Scrab's lead over him decides the hoist of camera 11.)
-            if (mHurry && (!bot.IsAe() || mRollOff) && rollEnd + 1 < path.size())
+            if (mHurry && rollEnd + 1 < path.size())
             {
                 const NavEdge& off = nav.Edges()[path[rollEnd + 1]];
                 // (on after it the same way along the floor, or the way ends with the landing: on from there)

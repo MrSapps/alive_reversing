@@ -6,11 +6,10 @@ namespace Bot {
 void GameView::ReadAoBats(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mScrabs.clear();
     world.mBats.clear();
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eBat)
@@ -25,10 +24,9 @@ void GameView::ReadAoBats(Reading& reading)
 void GameView::ReadAoZBalls(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mZBalls.clear();
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eZBall)

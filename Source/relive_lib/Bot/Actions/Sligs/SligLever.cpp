@@ -104,195 +104,6 @@ static bool GateOnSligs(const NavGraph& nav, const World& world, const Entity& l
     return false;
 }
 
-bool SligLeverTask::SligIntoHole(Bot& bot, const Entity& lever, const GlukkonAt& me, TaskStep& step)
-{
-    const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
-    const s32 cell = NavGraph::GridStep(me.mHalf);
-    const s32 cam = nav.CameraOf(me.mX, me.mY - 5);
-    if (!mHoleSet)
-    {
-        mHoleSet = true;
-        bool drops = false;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            if (f.mKind == FeatureKind::eTrapDoor && f.mSwitch == lever.mSwitch && f.mHalf == me.mHalf && f.mY1 < me.mY - 30 && f.mY1 > me.mY - 200 && nav.CameraOf((f.mX1 + f.mX2) / 2, f.mY1 - 5) == cam)
-            {
-                drops = true;
-                // (under it and on past it, on the Glukkon's floor, the way away from the lever: the Slig called from there
-                // walks out over it)
-                const bool right = (f.mX1 + f.mX2) / 2 > lever.CentreX();
-                const s32 x = right ? f.mX2 + cell : f.mX1 - cell;
-                const s32 node = nav.NodeAt(x, me.mY, me.mHalf, 12);
-                if (node >= 0 && std::abs(nav.Nodes()[node].mX - x) <= cell)
-                {
-                    mDropX = nav.Nodes()[node].mX;
-                    mDropY = f.mY1;
-                }
-            }
-        }
-        s32 best = -1;
-        for (const NavFeature& f : drops ? nav.Input().mFeatures : NoneOf<NavFeature>())
-        {
-            if (f.mKind != FeatureKind::eTrapDoor || f.mHalf != me.mHalf || std::abs(f.mY1 - me.mY) > 12 || f.mSwitch <= 1 || world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0))
-            {
-                continue;
-            }
-            bool death = false;
-            for (const NavFeature& g : nav.Input().mFeatures)
-            {
-                death = death || (g.mKind == FeatureKind::eDeathDrop && g.mX1 <= f.mX1 && g.mX2 >= f.mX2 && g.mY1 > f.mY1);
-            }
-            // (it stands past the hole on the side away from the Glukkon, on that floor)
-            const bool leftOf = (f.mX1 + f.mX2) / 2 < me.mX;
-            const s32 x = leftOf ? f.mX1 - cell / 2 - 1 : f.mX2 + cell / 2 + 1;
-            const s32 node = nav.NodeAt(x, me.mY, me.mHalf, 12);
-            if (!death || node < 0 || std::abs(nav.Nodes()[node].mX - x) > cell || (best >= 0 && std::abs(x - me.mX) >= std::abs(mHoleX - me.mX)))
-            {
-                continue;
-            }
-            best = node;
-            mHoleX = nav.Nodes()[node].mX;
-            mHoleY = nav.Nodes()[node].mY;
-        }
-        if (best >= 0)
-        {
-            bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": Lever#" + std::to_string(lever.mId) + " drops a Slig onto its floor: to be called after it into the hole by " + std::to_string(mHoleX));
-        }
-    }
-    if (mHoleX == 0)
-    {
-        return false;
-    }
-    if ((mHoleFrames += 2) > 4000)
-    {
-        bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": the Slig never went into the hole");
-        return false;
-    }
-    // The Slig of its floor nearest it
-    const SligAt* slig = nullptr;
-    for (const SligAt& s : world.mSligs)
-    {
-        if (!s.mPossessed && !s.mAsleep && s.mHalf == me.mHalf && std::abs(s.mY - me.mY) <= 20 && std::abs(s.mX - me.mX) < 400 && (!slig || std::abs(s.mX - me.mX) < std::abs(slig->mX - me.mX)))
-        {
-            slig = &s;
-        }
-    }
-    if (!slig)
-    {
-        // (still to come down: up on the floor of the lever's trap door, called down through it from past it below.
-        // Measured: left to itself, Slig#10007 hadn't come down 600 frames on, s22/brew/z9h81.)
-        const SligAt* up = nullptr;
-        for (const SligAt& s : mHolePhase == 0 && mDropX != 0 ? world.mSligs : NoneOf<SligAt>())
-        {
-            if (!s.mPossessed && !s.mAsleep && s.mHalf == me.mHalf && std::abs(s.mY - mDropY) <= 20 && nav.CameraOf(s.mX, s.mY - 5) == cam)
-            {
-                up = &s;
-            }
-        }
-        if (up)
-        {
-            if (GlukkonStep(bot, me, mDropX, me.mY, mLost, mOrdersGiven, step))
-            {
-                return true;
-            }
-            if (me.mMotion != 0)
-            {
-                step = TaskStep::Do(Prim::Wait(2));
-                return true;
-            }
-            // (facing it: it hears "Hey" only from one that faces it, Slig::HeardGlukkonToListenTo. Measured: called with
-            // its back to the Slig at 1662,1400 from 1762,1499, 4000 frames, s22/brew/z9h82)
-            if (me.mFacingLeft != (up->mX < me.mX) && std::abs(up->mX - me.mX) > 12)
-            {
-                step = TaskStep::Do(Prim::Wait(2, up->mX < me.mX ? Btn::eLeft : Btn::eRight));
-                return true;
-            }
-            const s32 now = static_cast<s32>(bot.Abe().mFrame);
-            if (now - mHoleSaidAt >= 60)
-            {
-                if (mHoleSaidAt < 0)
-                {
-                    bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": calls the Slig at " + std::to_string(up->mX) + " down through the trap door");
-                }
-                mHoleSaidAt = now;
-                const bool hey = (now / 60) % 3 == 0;
-                step = TaskStep::Do(Prim::Wait(3, hey ? Btn::eSpeak1 : Btn::eSpeak2));
-                return true;
-            }
-            step = TaskStep::Do(Prim::Wait(2));
-            return true;
-        }
-        if (mHolePhase == 0 && mHoleFrames < 600)
-        {
-            step = TaskStep::Do(Prim::Wait(2));
-            return true;
-        }
-        bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + (mHolePhase == 0 ? ": no Slig came down" : ": the Slig is down the hole"));
-        return false;
-    }
-    if (me.mMotion != 0 && mHolePhase != 2)
-    {
-        step = TaskStep::Do(Prim::Wait(2));
-        return true;
-    }
-    const s32 frame = static_cast<s32>(bot.Abe().mFrame);
-    switch (mHolePhase)
-    {
-        case 0: // "Hey", facing it
-            if (me.mFacingLeft != (slig->mX < me.mX) && std::abs(slig->mX - me.mX) > 12)
-            {
-                step = TaskStep::Do(Prim::Wait(2, slig->mX < me.mX ? Btn::eLeft : Btn::eRight));
-                return true;
-            }
-            if (slig->mMotion != 0)
-            {
-                step = TaskStep::Do(Prim::Wait(2));
-                return true;
-            }
-            mHolePhase = 1;
-            mHoleSaidAt = frame;
-            step = TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
-            return true;
-        case 1: // "Come here"
-            if (frame - mHoleSaidAt < 50)
-            {
-                step = TaskStep::Do(Prim::Wait(2));
-                return true;
-            }
-            bot.Log("the Glukkon at " + std::to_string(me.mX) + "," + std::to_string(me.mY) + ": \"Come here\" to the Slig at " + std::to_string(slig->mX) + ", then over the hole");
-            mHolePhase = 2;
-            mHoleSaidAt = frame;
-            step = TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
-            return true;
-        default: // over the hole and beyond, "Come here" again now and then
-        {
-            if (GlukkonStep(bot, me, mHoleX, mHoleY, mLost, mOrdersGiven, step))
-            {
-                return true;
-            }
-            if (me.mMotion != 0)
-            {
-                step = TaskStep::Do(Prim::Wait(2));
-                return true;
-            }
-            if (me.mFacingLeft != (slig->mX < me.mX) && std::abs(slig->mX - me.mX) > 12)
-            {
-                step = TaskStep::Do(Prim::Wait(2, slig->mX < me.mX ? Btn::eLeft : Btn::eRight));
-                return true;
-            }
-            if (frame - mHoleSaidAt >= 60)
-            {
-                mHoleSaidAt = frame;
-                step = TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));
-                return true;
-            }
-            step = TaskStep::Do(Prim::Wait(2));
-            return true;
-        }
-    }
-}
-
 TaskStep SligLeverTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();
@@ -358,14 +169,7 @@ TaskStep SligLeverTask::Next(Bot& bot, const std::string& lastFailed)
         // executive office: "Tell the Slig to move to beside the lever, pull it, then follow you through the gap to the
         // floor. Bring him left and make him fall into the same hole by saying "C'mere" from the other side". Left on
         // the floor of 1500 by the door, Slig#10007 shot him on his way out, s22/brew/z9h80.)
-        if (!spawns && mGateX == 0 && me && bot.IsAe() && bot.SavesMudokons() && world.mBrewery)
-        {
-            TaskStep hole;
-            if (SligIntoHole(bot, *lever, *me, hole))
-            {
-                return hole;
-            }
-        }
+        
         if (!spawns)
         {
             return TaskStep::Done();
@@ -515,15 +319,7 @@ TaskStep SligLeverTask::Next(Bot& bot, const std::string& lastFailed)
     // (AE, saving them: not one that has something shut between it and a lever on its floor: told "Come here" it never gets
     // there. The Barracks' war room: a Slig brought along stood at 737 with the Glukkon, the lever of 6008 at 637 behind
     // the slam door at 687; "Come here" to it for 6000 frames, over and over, and no call for help for the one behind it.)
-    if (slig && bot.IsAe() && bot.SavesMudokons() && std::abs(stand.mY - lever->mY2) <= 40 && !Domain::FloorOpen(nav.Input(), world, slig->mX, lever->CentreX(), me->mY + 4, me->mHalf))
-    {
-        if (mShutSaid != static_cast<s32>(slig->mX))
-        {
-            mShutSaid = static_cast<s32>(slig->mX);
-            bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": the Slig at " + std::to_string(slig->mX) + " has something shut between it and the lever: another one");
-        }
-        slig = nullptr;
-    }
+    
     // (or one beyond what is shut that has the lever on its side: it hears him through a gate, and the lever is
     // what it is wanted for. The Barracks' war room: the Slig at 662 behind the gate with Lever#6008, told "Do it"
     // from 737. With only those he can get to counted, he called for help there for 90,000 frames.)
@@ -593,12 +389,7 @@ TaskStep SligLeverTask::Next(Bot& bot, const std::string& lastFailed)
     if (!atLever)
     {
         // (log only: every 300 frames, which Slig it waits on, for a task that hangs)
-        if (bot.IsAe() && bot.SavesMudokons() && (mWaitSaidFrame < 0 || bot.Abe().mFrame - mWaitSaidFrame >= 300))
-        {
-            mWaitSaidFrame = bot.Abe().mFrame;
-            bot.Log("the Glukkon at " + std::to_string(me->mX) + "," + std::to_string(me->mY) + ": Slig at " + std::to_string(slig->mX) + " (motion " + std::to_string(slig->mMotion) + ") for Lever#" +
-                    std::to_string(mLever) + " at " + std::to_string(lever->CentreX()) + ", said " + std::to_string(mSaid) + ", orders " + std::to_string(mOrders));
-        }
+        
         mSaid = mOrders % 4 == 0 ? 0 : 3;
         mQuiet = 60;
         return TaskStep::Do(Prim::Wait(3, Btn::eSpeak2));

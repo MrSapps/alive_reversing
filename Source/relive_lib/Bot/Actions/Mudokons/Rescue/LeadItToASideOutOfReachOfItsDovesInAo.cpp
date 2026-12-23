@@ -33,7 +33,7 @@ std::optional<TaskStep> RescueTask::LeadItToASideOutOfReachOfItsDovesInAo(Rescui
     // not its middle. RuptureFarms' path 16, the portal of 2527..2551,314: led to 2463, 64 off its left edge, its doves
     // flew off as he came, and every chant there opened nothing, the Mudokon of 1389 never saved.)
     leading.mLeadNode = node;
-    if (!bot.IsAe() && bot.SavesMudokons())
+    if (bot.SavesMudokons())
     {
         // The parts of this, in the order they run (what each is for: over each part):
         struct Part final

@@ -71,8 +71,6 @@ std::optional<TaskStep> FlierBombTask::SayHiAndTheCodeAtTheLock(Flying& fly)
 std::optional<TaskStep> FlierBombTask::BurstUnderTheOrb(Flying& fly)
 {
     Bot& bot = *fly.mBot;
-    const World& world = *fly.mWorld;
-    const FlownAt& flown = *fly.mFlown;
     const Entity*& orb = fly.mOrb;
     const s32& bx = fly.mBx;
     const s32& by = fly.mBy;
@@ -85,32 +83,7 @@ std::optional<TaskStep> FlierBombTask::BurstUnderTheOrb(Flying& fly)
         // and it dies with the orb. (A flying Slig chanted out of only gibs, FlyingSlig::BlowUp: no AirExplosion, and the orb
         // zaps only for Abe's own chant, so this chant does not burst the orb; a grenade does, above.) The Barracks' path 14: burst under orb #5001 with the one of 1186..1551 left, it shot every
         // Mudokon led onto its screen for portal #5002. "Release another flying Slig. Blow him and yourself up.")
-        if (std::abs(shot.mX - bx) <= 20 && std::abs(shot.mY - by) <= 20 && bot.IsAe() && bot.SavesMudokons() && world.mBarracks && mBurstWait < 450)
-        {
-            const FlierAt* other = nullptr;
-            for (const FlierAt& f : world.mFliers)
-            {
-                if (f.mHalf == flown.mHalf && (std::abs(f.mX - bx) > 20 || std::abs(f.mY - by) > 20) && std::abs(f.mX - bx) < 400 && std::abs(f.mY - by) < 200)
-                {
-                    other = &f;
-                }
-            }
-            if (other)
-            {
-                const s32 fx = other->mX + other->mVelX * 21 / 256;
-                const s32 fy = other->mY + other->mVelY * 21 / 256;
-                const bool inBlast = std::abs(fx - bx) <= 50 && fy - (by - 5) >= -50 && fy - (by - 5) <= 25 && std::abs(other->mX - bx) <= 110;
-                if (!inBlast)
-                {
-                    if (mBurstWait++ == 0)
-                    {
-                        bot.Log("at " + std::to_string(bx) + "," + std::to_string(by) + ": the chant held until the other flying Slig at " + std::to_string(other->mX) + "," + std::to_string(other->mY) + " will be in the blast");
-                    }
-                    return SteerTo(fly, shot.mX, shot.mY);
-                }
-                bot.Log("the other flying Slig at " + std::to_string(other->mX) + "," + std::to_string(other->mY) + " going " + std::to_string(other->mVelX) + "," + std::to_string(other->mVelY) + " will be in the blast: the chant");
-            }
-        }
+        
         if (std::abs(shot.mX - bx) <= 20 && std::abs(shot.mY - by) <= 20)
         {
             bot.Log("at " + std::to_string(bx) + "," + std::to_string(by) + ": bursting the flying Slig by SecurityOrb#" + std::to_string(mOrb) + " at " + std::to_string(orb->mX1) + "," + std::to_string(orb->mY1));

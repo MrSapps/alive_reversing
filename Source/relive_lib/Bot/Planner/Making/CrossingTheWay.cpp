@@ -147,7 +147,7 @@ std::unique_ptr<Task> Bot::TimeTheWayPastTheScrabs(const Domain& domain, const G
     // the gap in this room and the gap in the middle of the next and jump to the ledge on the right and climb up.")
     // (not where a stretch of a Scrab's floor on the way is timed: path 5's, after its Scrabs are lured down)
     ScrabWellLureTask::Lure lure;
-    if (!mIsAe && ScrabWellLureTask::FindDash(*this, to, lure) && (!wary || lure.mJumper))
+    if (ScrabWellLureTask::FindDash(*this, to, lure) && (!wary || lure.mJumper))
     {
         return std::make_unique<ScrabWellLureTask>(lure);
     }
@@ -160,7 +160,7 @@ std::unique_ptr<Task> Bot::TimeTheWayPastTheScrabs(const Domain& domain, const G
     // (AO: no way but over a Scrab's floor and none of the above for it: over it at a run. The Scrabs' nest, up
     // from its safe zone at 3612: "jump up to the elevator and ride it to the top. Run to the right as a Scrab moves
     // in from the shadows on the left".)
-    if (!mIsAe && !wary && AbeNode() >= 0)
+    if (!wary && AbeNode() >= 0)
     {
         std::vector<s32> plain;
         std::vector<s32> past;
@@ -173,7 +173,7 @@ std::unique_ptr<Task> Bot::TimeTheWayPastTheScrabs(const Domain& domain, const G
             return go;
         }
     }
-    if (!mIsAe && ScrabWellLureTask::Find(*this, to, lure))
+    if (ScrabWellLureTask::Find(*this, to, lure))
     {
         Log("a Scrab on the way at " + std::to_string(mKnow->mNav.Nodes()[lure.mEntry].mX) + ", a well behind at " + std::to_string(mKnow->mNav.Nodes()[mKnow->mNav.Edges()[lure.mWell].mFrom].mX) + " that throws him back past it: it is led away to that first");
         return std::make_unique<ScrabWellLureTask>(lure);
@@ -187,7 +187,7 @@ std::unique_ptr<Task> Bot::GoOverAScreensEdge(const Domain& domain, const Goap::
     // (AO: a cell by a screen's edge gone to over that edge from the screen before: only a cell of its region on its own
     // screen will do. CellGoal takes the cell across the edge as good, which is the one he stands in then, so the
     // crossing was made at once, over and over, 8 times a frame. The Paramonian Temple's path 1, 1639 -> 2288.)
-    if (!mIsAe && step.mOther == 0 && AbeNode() >= 0 && to >= 0 && to < static_cast<s32>(domain.mRegions.size()) && mKnow->mNav.AtScreenEdge(to))
+    if (step.mOther == 0 && AbeNode() >= 0 && to >= 0 && to < static_cast<s32>(domain.mRegions.size()) && mKnow->mNav.AtScreenEdge(to))
     {
         const NavGraph& nav = mKnow->mNav;
         const s32 at = AbeNode();
@@ -222,7 +222,7 @@ std::function<bool(s32)> Bot::GoalOfTheCrossing(const Domain& domain, const Goap
     // that region then.)
     std::function<bool(s32)> goal = GoToTask::CellGoal(mKnow->mNav, to, &domain.mRegions, AbeNode());
     const s32 here = AbeNode();
-    if (!mIsAe && step.mOther == 0 && here >= 0 && to >= 0 && goal(here) && here < static_cast<s32>(domain.mRegions.size()) && to < static_cast<s32>(domain.mRegions.size()) &&
+    if (step.mOther == 0 && here >= 0 && to >= 0 && goal(here) && here < static_cast<s32>(domain.mRegions.size()) && to < static_cast<s32>(domain.mRegions.size()) &&
         domain.mRegions[here] != domain.mRegions[to])
     {
         Log("the cell he stands in is taken for the end of " + action.mName + ", but is of another region: to that region's cells");
@@ -239,7 +239,7 @@ std::function<bool(s32)> Bot::GoalOfTheCrossing(const Domain& domain, const Goap
     // (only with a danger at the landing, an awake or waking Slog on its floor within reach (DangerAtLanding): that is what the walk back
     // to the graph cell was bitten in. Otherwise the walk is made, and the next step starts from the cell the graph has: a doves round trip
     // planned from a cell 76 off a bird portal killed him on the Scrabanian Temple's path 1.)
-    if (!mIsAe && step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && to >= 0 && DangerAtLanding(mKnow->mNav, mWorld.mSlogs, to))
+    if (step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && to >= 0 && DangerAtLanding(mKnow->mNav, mWorld.mSlogs, to))
     {
         const NavGraph* graph = &mKnow->mNav;
         const s32 destNode = to;
@@ -255,7 +255,7 @@ bool Bot::EndWhereTheBirdPortalLetsHimOut(const Domain& domain, const Goap::Acti
     bool landing = false;
     // (AO, saving them: through a bird portal, done where it lets him out where that is where the next crossing of the plan
     // starts, or with an awake Slig on the landing's screen: PortalLandingGoal)
-    if (!mIsAe && SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && !mKeptPlan.empty() &&
+    if (SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKnow->mNav.Edges()[step.mEdge].mKind == EdgeKind::ePortal && !mKeptPlan.empty() &&
         mKeptPlan[0] == action.mName)
     {
         s32 nextEdge = -1;
@@ -314,7 +314,7 @@ std::unique_ptr<Task> Bot::HoistUpThatAGreetingFollows(const Domain& domain, con
     mErrandHangNode = -1;
     mErrandAction.clear();
     mErrandHandedOver = false;
-    if (!mIsAe && SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKeptPlan.size() >= 2 && mKeptPlan[0] == action.mName)
+    if (SavesMudokons() && step.mOther == 0 && step.mEdge >= 0 && mKeptPlan.size() >= 2 && mKeptPlan[0] == action.mName)
     {
         for (const Goap::Action& other : domain.mActions)
         {

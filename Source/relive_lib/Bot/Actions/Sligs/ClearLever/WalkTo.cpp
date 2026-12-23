@@ -62,7 +62,7 @@ std::optional<TaskStep> ClearSligTask::WalkToTheSideOfTheLeverItCanGetTo(Steppin
     s32& use = stepping.mUse;
 
     // (AO: from the side of it it can get to, not through an electric wall that is on: Domain's take-over with a lever)
-    if (lever && !bot.IsAe() && at >= 0)
+    if (lever && at >= 0)
     {
         bool sideLeft = false;
         const s32 side = Domain::SligUseNode(nav, world, *lever, at, 0, true, &sideLeft);
@@ -93,7 +93,7 @@ std::optional<TaskStep> ClearSligTask::WalkToTheEndOfTheLeverAwayFromItsKennel(S
     // to the kennel at 335, the first Slog out at pull + 13 and on it at pull + 30; from 440, facing left, all twelve were shot at 339..368.)
     stepping.mKennelSide = 0;
     s32& kennelSide = stepping.mKennelSide;
-    if (lever && !bot.IsAe() && at >= 0 && !mAllOfFloor)
+    if (lever && at >= 0 && !mAllOfFloor)
     {
         kennelSide = ClearSligTask::KennelSide(world, *lever);
         if (kennelSide != 0)
@@ -170,7 +170,7 @@ std::optional<TaskStep> ClearSligTask::WalkToWhereTheErrandIsDone(Stepping& step
         // (AO, saving them: no way on to the one it was to shoot, as the lifts stand now: not stood there for it till the time is
         // up. The Rupture Farms return's path 7: Slig#3003, Lever#3011 pulled, stood at 2338,314 with Slig#8003 four floors down,
         // "2000 frames with nothing new", a22.)
-        else if (!bot.IsAe() && bot.SavesMudokons() && !targetAt && NoWayOnIsTheEnd(mNoWayOn += 2))
+        else if (bot.SavesMudokons() && !targetAt && NoWayOnIsTheEnd(mNoWayOn += 2))
         {
             bot.Log("the Slig has no way on to Slig#" + std::to_string(target->mId) + " from " + std::to_string(me.mX) + "," + std::to_string(me.mY));
             mLeverFrames = 3001;
@@ -200,7 +200,7 @@ std::optional<TaskStep> ClearSligTask::WalkToTheFloorOfAnotherSligToShootItOnThe
     // (not with a Slig to shoot instead of a lever: that one is what it goes to. The Rupture Farms return's path 4, on its
     // way to the Slig of 2651 across the claw's gap, the one walked to and fro by the lift of 1439,675 for 3000 frames for
     // those on the floor under it.)
-    for (const SligAt& s : at >= 0 && use >= 0 && (lever || bot.IsAe()) ? world.mSligs : NoneOf<SligAt>())
+    for (const SligAt& s : at >= 0 && use >= 0 && (lever) ? world.mSligs : NoneOf<SligAt>())
     {
         if (s.mPossessed || s.mHalf != me.mHalf || std::abs(s.mY - me.mY) <= 45 || std::abs(s.mX - me.mX) > 640)
         {

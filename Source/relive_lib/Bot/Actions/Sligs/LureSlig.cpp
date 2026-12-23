@@ -130,7 +130,7 @@ TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
         // (awake a while, its back to the way he runs, at the far end of its beat from it: woken and gone at once, he came
         // down by it and was shot)
         mAwake += 2;
-        const bool aoSaves = !bot.IsAe() && bot.SavesMudokons();
+        const bool aoSaves = bot.SavesMudokons();
         // (AO, saving them: where it has been seen to walk, and how long it has stood with its back to the way he runs)
         mSeenMin = mSeenMax > 0 ? std::min(mSeenMin, slig->mX) : slig->mX;
         mSeenMax = std::max(mSeenMax, slig->mX);
@@ -170,7 +170,7 @@ TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
         // "the Slig did not come after him" was said of one that came. Run on over the next screen, then stood and waited for,
         // until it is seen off its screen on his floor behind him: the plan is made again with it there. Zulag 2's path 10: off
         // the ledge of 4486 at f=265,247, a screen on at 2663 at 265,356, the Slig at 3392 at 265,446.)
-        if (!bot.IsAe() && bot.SavesMudokons())
+        if (bot.SavesMudokons())
         {
             bool came = false;
             for (const SligAt& s : world.mSligs)
@@ -266,24 +266,7 @@ TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
         // (AE: its "Freeze" is motion 30. He waits for it facing the way off, so that the run off begins at once: off the
         // screen within its wait to shoot, or it is gone with the screen and never comes. FeeCo's lobby, Secret 26: off
         // 1887 facing left it came after him from a start 102..117 frames on, not when he turned first.)
-        if (bot.IsAe() && (slig->mMotion == 30 || slig->mMotion == 6))
-        {
-            bot.Log("seen by the Slig at " + std::to_string(slig->mX) + ": back off its screen");
-            mPhase = 1;
-        }
-        else if (bot.IsAe())
-        {
-            if (abe.mFacingLeft != mLeft && abe.Settled())
-            {
-                return TaskStep::Do(Prim::Face(mLeft));
-            }
-            if ((mAwake += 2) < 1200)
-            {
-                return TaskStep::Do(Prim::Wait(2));
-            }
-            return TaskStep::Failed("the Slig did not see him");
-        }
-        else if (slig->mMotion == 31 || slig->mMotion == 6)
+        if (slig->mMotion == 31 || slig->mMotion == 6)
         {
             bot.Log("seen by the Slig at " + std::to_string(slig->mX) + ": back off its screen");
             mPhase = 1;
@@ -324,28 +307,7 @@ TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
         // and up it: off the screen at a run and on from there, the run slid on past the hoist to 1787 and he came back to it
         // with the Slig on his heels, which stood under him at 1812 and shot. FeeCo's lobby, Secret 26, the lure of Slig#23005:
         // measured, at a run to 1812 and up, he was up as it came onto the screen, and it ran on into the drill of 1762.)
-        if (bot.IsAe() && bot.SavesMudokons() && mRunTo < 0)
-        {
-            mRunTo = 0;
-            std::vector<s32> way;
-            const s32 hide = mHide;
-            if (bot.AbeNode() >= 0 && nav.FindPath(bot.AbeNode(), [hide](s32 n) { return n == hide; }, bot.EdgeCostFn(), way))
-            {
-                for (std::size_t k = 0; k < way.size(); k++)
-                {
-                    const NavEdge& e = nav.Edges()[way[k]];
-                    if (e.mKind == EdgeKind::eHoistUp)
-                    {
-                        mRunTo = nav.Nodes()[e.mFrom].mX;
-                        break;
-                    }
-                    if (e.mKind != EdgeKind::eWalk)
-                    {
-                        break;
-                    }
-                }
-            }
-        }
+        
         if (mRunTo > 0)
         {
             if (std::abs(abe.mX - mRunTo) > 3 || !abe.Settled())
@@ -426,7 +388,7 @@ TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
         // its stop at the pull. Its box and the thing's only have to meet, FallingItem.cpp: 20 either way.)
         // (AO: one sliding to a stand is still on its way: where it comes to rest. The Rupture Farms' path 18, the dropper of
         // 7731: pulled with the Slig sliding at 7749 it was under it as it landed; at 7742 it slid on past, and shot him.)
-        const bool sliding = slig && !bot.IsAe() && slig->mMotion == 9 && mSmashLastX >= 0;
+        const bool sliding = slig && slig->mMotion == 9 && mSmashLastX >= 0;
         const s32 restX = sliding ? SlideStopX(slig->mX, (slig->mX - mSmashLastX) / 2) : slig ? slig->mX : 0;
         mSmashLastX = slig ? slig->mX : -1;
         const bool stopped = slig && slig->mMotion != 4 && slig->mMotion != 2 && std::abs(restX - drop->CentreX()) <= 20;
@@ -446,13 +408,6 @@ TaskStep LureSligTask::Seen(Bot& bot, const std::string& lastFailed)
             bot.Log("the Slig at " + std::to_string(slig->mX) + " motion " + std::to_string(slig->mMotion));
         }
         return TaskStep::Do(Prim::Wait(2));
-    }
-    // Waited for in that cell, until it has come onto this screen and stopped
-    // (AE: or until it is no more, run into a drill on the way. FeeCo's lobby, Secret 26: the drill of 1762.)
-    if (const Entity* gone = bot.IsAe() ? world.Find(mSlig) : nullptr; gone && gone->mGone)
-    {
-        bot.Log("the Slig that came after him is no more");
-        return TaskStep::Done();
     }
     const s32 hideCam = nav.CameraOf(nav.Nodes()[mHide].mX, nav.Nodes()[mHide].mY - 5);
     bool followed = false;

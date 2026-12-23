@@ -124,7 +124,7 @@ bool SlogPenTask::GoTo(Bot& bot, s32 node, const std::string& lastFailed, TaskSt
     // (AE, saving them: the one of the screen the jump lands on. From the lever of 3287 he stood at 3387, on the screen
     // of the Slig of 3175, and walked out to the hop at 3487 untimed: the Slig of cam 20 shot him there, 32 deaths in the
     // full run from the Mines)
-    const SligAt* z = PenZSlig(bot, bot.IsAe() && bot.SavesMudokons() && jump && !left ? jump->mTo : -1, false);
+    const SligAt* z = PenZSlig(bot, -1, false);
     // (only over a gap that starts short of the end of its beat: past it, after the lever of 3287, he waited for this
     // timing out in the open at 3312 and was shot; by hand he walked on at once)
     const s32 zHi = z ? (z->mBeatMax > z->mBeatMin ? z->mBeatMax : z->mX) : 0;
@@ -136,13 +136,7 @@ bool SlogPenTask::GoTo(Bot& bot, s32 node, const std::string& lastFailed, TaskSt
         // (AE, saving them: from the jump's own start first when that is in cover too. Off the lever of 3287 he stood at
         // 3393 with the Slig of cam 20 walking right, 26 to go: the run from there, 19 short of 3412, came down at 3462 in
         // the open, and the Slig shot him at 3487, 32 deaths in the full run from the Mines)
-        const NavNode& start = nav.Nodes()[jump->mFrom];
-        if (bot.IsAe() && bot.SavesMudokons() && from.mX != start.mX && start.mLine == from.mLine && nav.ZCovered(start.mX, start.mY, -26, 26, 52) &&
-            nav.ZCovered(abe.mX, abe.mY, -26, 26, 52))
-        {
-            step = TaskStep::Do(Prim::MoveTo(start.mX));
-            return true;
-        }
+        
         const s32 hi = z->mBeatMax > z->mBeatMin ? z->mBeatMax : 3227;
         const bool goNow = !z->mFacingLeft && z->mPauseLeftNow == 0 && hi - z->mX >= 25 && hi - z->mX <= 37;
         if (!goNow && ++mZWaits < 2000)

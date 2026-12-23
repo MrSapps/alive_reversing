@@ -31,7 +31,7 @@ std::optional<TaskStep> ClearSligTask::WaitForTheSligTheOpenLockLetsOut(Clearing
     // kill yourself". Burst at once, the one the spawner of 547,576 let out came down onto the floor of 798 and shot
     // him on the way to the hoist at 340, the run stuck after 190 deaths.)
     const Entity* openLock = mLockId != 0 && !mLockTask ? world.Find(mLockId) : nullptr;
-    if (!nav.Input().mIsAe && openLock && world.Switch(openLock->mSwitch) != 0 && mLockSpawnWait < 900)
+    if (openLock && world.Switch(openLock->mSwitch) != 0 && mLockSpawnWait < 900)
     {
         const s32 myCam = nav.CameraOf(me->mX, me->mY - 5);
         bool spawner = false;
@@ -136,16 +136,7 @@ std::optional<TaskStep> ClearSligTask::WalkIntoTheFlyingMine(Clearing& clearing)
                 // mine goes off where it touches the Slig (MovingBomb::HitObject). The Barracks' path 5, Abe at 2212,1760 and
                 // #10900 rounding 2125..2175: at 2175 its blast reaches 2235, over him.)
                 const s32 bx = bomb.mX / 256;
-                const AbeState& abe = bot.Abe();
-                if (bot.IsAe() && bot.SavesMudokons() && (me->mX < bx) != (abe.mX < bx))
-                {
-                    const bool reaches = abe.mX > bx ? bx + 60 >= abe.mBoxX1 - 4 : bx - 60 <= abe.mBoxX2 + 4;
-                    if (reaches && std::abs(me->mX - bx) <= 80)
-                    {
-                        mMineFrames -= 5;
-                        return TaskStep::Do(Prim::Wait(1));
-                    }
-                }
+                
                 return TaskStep::Do(Prim::Wait(6, bx > me->mX ? Btn::eRight : Btn::eLeft));
             }
         }
@@ -221,7 +212,7 @@ std::optional<TaskStep> ClearSligTask::ShootWhatItCanGetAtOnItsFloor(Clearing& c
         // (AO Bullet::ShootObject). Held, facing it, till what it shoots comes nearer than the Mudokon. RuptureFarms'
         // path 16: Slig#7011 taken over at 6434,313 shot at Slig#7012 at 6734 past the scrubbing Mudokon#7006 at
         // 6685, which died each time; #7012's beat comes to 6584.)
-        if (!bot.IsAe() && bot.SavesMudokons() && mAoMudHolds < 900 && AoMudInLine(world, *me, targetX, mShootIt ? mEntity : 0))
+        if (bot.SavesMudokons() && mAoMudHolds < 900 && AoMudInLine(world, *me, targetX, mShootIt ? mEntity : 0))
         {
             if (mAoMudHolds == 0)
             {

@@ -28,7 +28,7 @@ std::optional<bool> Bot::FindTheGoalsOneSligsKillsAreWeighedAgainst(Replanning& 
     // (AO, saving them: the goals one plan's Slig kills are weighed against, and the Sligs there are, PlanSparingWantedSligs)
     std::vector<std::vector<Goap::Fact>>& aloneGoals = re.mAloneGoals;
     std::set<u32>& sligKeys = re.mSligKeys;
-    if (!mIsAe && SavesMudokons())
+    if (SavesMudokons())
     {
         for (const auto& g : goals)
         {
@@ -73,7 +73,7 @@ std::optional<bool> Bot::PlanAgainWithFarPairsOfSligsTrusted(Replanning& re)
     std::map<u32, std::vector<Goap::Fact>>& guessedWays = re.mGuessedWays;
     std::vector<std::vector<Goap::Fact>>& guessedSaves = re.mGuessedSaves;
     std::vector<Goap::Action>& guessActions = re.mGuessActions;
-    if (!keptOn && !mIsAe && SavesMudokons() && mKnow && domain.mFarGuessed)
+    if (!keptOn && SavesMudokons() && mKnow && domain.mFarGuessed)
     {
         mWorld.mFarGuess = true;
         const Domain guess = BuildDomain(know, abeNode);
@@ -118,9 +118,9 @@ std::optional<bool> Bot::LeaveOutActionsThatFailedBefore(Replanning& re)
     // #16004 were saved first, the wheels could no longer be worked, STUCK at 512,880, nec/smg33. The walkthrough: "take
     // them right to the wheels first and Work them all at once".)
     // (AE, saving them, FeeCo's path 5: a Mudokon is left as it is only for what the way out needs, Domain::WantedAsItIs)
-    re.mOnlyWhatWasUsed = mIsAe && SavesMudokons() && mWorld.mFeeco && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && mAbe.mPath == 5;
+    re.mOnlyWhatWasUsed = false;
     std::vector<Goap::Action>& unfailed = re.mUnfailed;
-    re.mBrewSpare = mIsAe && SavesMudokons() && mWorld.mBrewery;
+    re.mBrewSpare = false;
     const bool& brewSpare = re.mBrewSpare;
     for (const Goap::Action& a : brewSpare ? actions : std::vector<Goap::Action>{})
     {

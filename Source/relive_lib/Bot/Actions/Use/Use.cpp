@@ -62,18 +62,6 @@ s32 UseTask::ClockOwed(const World& world, s32 sw, s32 want)
     return owed;
 }
 
-bool UseTask::SetsAClock(const World& world, s32 sw)
-{
-    for (const Entity& e : world.mEntities)
-    {
-        if (e.mKind == EntityKind::eSwitchLogic && e.mHoldOnly && e.mInputs[0] == sw && e.mInputs[5] > 0)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead)
 {
     const World& world = bot.GetWorld();
@@ -106,10 +94,10 @@ bool UseTask::DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead)
     // Scrabanian Temple's path 3 from 1508 to 1425 in 30 frames: over the 69 frames of a timed pull the 3 put it 20 out,
     // and it never came right), and whether that is under it (its box and the Slig's, half a cell either way)
     const bool walking = slig->mMotion == 2;
-    const s32 pace = bot.IsAe() ? 300 : 277;
+    const s32 pace = 277;
     // (AO's stops at the pull, 15 frames into it, and stands there as the rock comes down: the Scrabanian Temple's path
     // 3, pulled with it at 1430 walking to the crack at 1341, it stopped at 1389 and stood some 55 frames)
-    const s32 walks = bot.IsAe() ? frames : std::min(frames, ahead + 15);
+    const s32 walks = std::min(frames, ahead + 15);
     const s32 walked = walking ? (slig->mFacingLeft ? -1 : 1) * walks * pace / 100 / scale : 0;
     return walking && std::abs(slig->mX + walked - drop->CentreX()) <= 12 / scale;
 }
@@ -123,28 +111,6 @@ s32 UseTask::SideByFrames(const SideWay& left, const SideWay& right, s32 asked)
     const s32 l = frames(left);
     const s32 r = frames(right);
     return l < r ? -1 : r < l ? 1 : asked;
-}
-
-UseTask::SideWay UseTask::EndOfWay(const NavGraph& nav, const std::vector<s32>& path, bool facingLeftNow, bool pullFacingLeft)
-{
-    SideWay way;
-    way.mPullFacingLeft = pullFacingLeft;
-    way.mArrivesFacingLeft = facingLeftNow;
-    for (std::size_t k = path.size(); k > 0 && nav.Edges()[path[k - 1]].mKind == EdgeKind::eWalk; k--)
-    {
-        way.mCells++;
-    }
-    if (!path.empty())
-    {
-        way.mArrivesFacingLeft = nav.Edges()[path.back()].mLeft;
-        // (the edge before the walk, a drop or a jump, leaves him facing the way it went)
-        if (way.mCells > 0)
-        {
-            // (with nothing before the walk, the way he stands now)
-            way.mTurnFirst = path.size() > static_cast<std::size_t>(way.mCells) ? nav.Edges()[path[path.size() - static_cast<std::size_t>(way.mCells) - 1]].mLeft != way.mArrivesFacingLeft : facingLeftNow != way.mArrivesFacingLeft;
-        }
-    }
-    return way;
 }
 
 TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
@@ -204,8 +170,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     // drill of 974..1076,1100 over it each time further on, until he stood up into it as it turned, every try (e3, x2).)
     // (only for a use that sets it away from that value: one for the value itself is done as before, the Mudomo trial's)
     const auto gone = bot.GetWorld().mGatesGone.find(entity->mSwitch);
-    const bool goneGate = bot.IsAe() && bot.SavesMudokons() && gone != bot.GetWorld().mGatesGone.end() && gone->second != mWant;
-    const s32 switchNow = bot.GetWorld().Switch(entity->mSwitch, goneGate);
+        const s32 switchNow = bot.GetWorld().Switch(entity->mSwitch, false);
     // (used, and back into the cover it was timed from: whatever its switch does after, a dropper's goes off again)
     if (mBackToCover)
     {
@@ -266,7 +231,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         // (AO, saving them: from the side no meat saw comes down on, where the other has one: RuptureFarms' path 15, Secret A,
         // Lever#15009 of 1489 pulled from 1464 under the saw of 1447..1473, which never rests as switch 14 is off; from 1514
         // nothing comes down on him. Waited for at 1439, "2000 frames with nothing new", every seed.)
-        if (!bot.IsAe() && bot.SavesMudokons() && entity->mKind == EntityKind::eLever)
+        if (bot.SavesMudokons() && entity->mKind == EntityKind::eLever)
         {
             mSide = SweepFreeSide(bot.Nav(), bot.GetWorld().mSweeps, *entity, mSide);
         }
@@ -300,7 +265,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         // (AO: from the side the Slig comes from, his back to it as he faces the lever, to run on past the lever off
         // its floor at once: turned round first, he was shot. Zulag 2's path 2, the lever of 2513,694 and the Slig of
         // the spawner at 2613 that comes down the lift beside it: pulled from 2538, and run off the ledge at 2476.)
-        for (const Entity& slig : bot.IsAe() ? NoneOf<Entity>() : bot.GetWorld().mEntities)
+        for (const Entity& slig : bot.GetWorld().mEntities)
         {
             if (entity->mKind != EntityKind::eLever || slig.mKind != EntityKind::eSlig || slig.mSwitch != entity->mSwitch || slig.mSwitch <= 1 || slig.mInputs[0] != 1 || mWant != 1 ||
                 bot.Nav().CameraOf(slig.CentreX(), slig.mY2) != bot.Nav().CameraOf(entity->CentreX(), entity->mY2 - 5))
@@ -387,31 +352,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     // lever's floor, which the task may be begun before. Mudanchee's Secret 13, landed at 937 beside the lever of 912 facing it, he
     // walked on to 887 and turned again, 32 frames)
     // (only for a lever that sets a clock going: what it sets is timed, and the frames of his way to it count)
-    if (bot.IsAe() && entity->mKind == EntityKind::eLever && !mSideAsked && !mSideRuled && !mSideByFrames && !mPulled && bot.AbeNode() >= 0 && SetsAClock(bot.GetWorld(), entity->mSwitch))
-    {
-        bool faces[2] = {false, false};
-        const s32 nodes[2] = {Domain::UseNode(bot.Nav(), *entity, &faces[0], -1), Domain::UseNode(bot.Nav(), *entity, &faces[1], 1)};
-        SideWay ways[2];
-        bool found = nodes[0] >= 0 && nodes[1] >= 0 && nodes[0] != nodes[1];
-        for (s32 i = 0; i < 2 && found; i++)
-        {
-            std::vector<s32> way;
-            const s32 goal = nodes[i];
-            found = bot.AbeNode() == goal || bot.Nav().FindPath(bot.AbeNode(), [goal](s32 n)
-                                                                  { return n == goal; }, bot.EdgeCostFn(), way);
-            ways[i] = EndOfWay(bot.Nav(), way, bot.Abe().mFacingLeft, faces[i]);
-        }
-        if (found)
-        {
-            mSideByFrames = true;
-            const s32 was = mSide;
-            mSide = SideByFrames(ways[0], ways[1], mSide);
-            if (mSide != was)
-            {
-                bot.Log("lever #" + std::to_string(mEntity) + " pulled from its " + (mSide > 0 ? "right" : "left") + ", the side he arrives on by the frames");
-            }
-        }
-    }
+    
     bool faceLeft = false;
     const s32 node = Domain::UseNode(bot.Nav(), *entity, &faceLeft, mSide);
     // Under a drill that goes over his head: stood up only for as long as it is away
@@ -438,8 +379,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // (AE, saving them: not for one this does not stop: it has no last stroke. The Mudanchee hub's Lever#9005, sw144,
         // under the drill of 974..1076,1100 that is on for good, sw1)
-        const bool notStopped = over && bot.IsAe() && bot.SavesMudokons() && over->mSwitch != entity->mSwitch;
-        if (over && !notStopped && mArrived && ++mDucks < 400)
+                if (over && mArrived && ++mDucks < 400)
         {
             // (it has its stroke to finish)
             return bot.Abe().mMove == Move::eCrouch || !bot.Abe().Settled() ? TaskStep::Do(Prim::Wait(2)) : TaskStep::Do(Prim::Press(Btn::eDown));
@@ -449,8 +389,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             const s32 owed = mArrived ? ClockOwed(bot.GetWorld(), entity->mSwitch, mWant) : 0;
             // (AE, saving them all: not where it has dropped him, through the trap door it opened. The Mudomo vault's
             // path 15: ring #6009 drops him onto a drill's floor, and he stood there for its clock of 375 until drilled.)
-            const bool dropped = bot.IsAe() && bot.SavesMudokons() && node >= 0 && bot.Abe().mY > bot.Nav().Nodes()[node].mY + 20;
-            if (owed > 0 && mClockWaits < owed + 90 && !dropped)
+                        if (owed > 0 && mClockWaits < owed + 90)
             {
                 if (mClockWaits == 0)
                 {
@@ -483,7 +422,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             // (and stood there for the pull: some 33 frames, measured in Scrabania's path 6 at the lever of 16)
             mGo->SetStand(33);
             // (AO, saving them: and the way there timed by sweeps for that stand too, SweptUseCell)
-            if (!bot.IsAe() && bot.SavesMudokons() && mSawSteps > 0)
+            if (bot.SavesMudokons() && mSawSteps > 0)
             {
                 mGo->SetDwell(33);
             }
@@ -503,28 +442,11 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     const AbeState& abe = bot.Abe();
     // (AE, saving them: a word to the secret's Mudokons due before the next leg, said where they stand now he is here, not after the
     // pull: Mudanchee's Secret 13, "wait" at 937 before he turns to the lever)
-    if (bot.IsAe() && entity->mKind == EntityKind::eLever && bot.AbeNode() == node)
-    {
-        if (mWord)
-        {
-            const TaskStep step = mWord->Next(bot, lastFailed);
-            if (step.mKind == TaskStep::Kind::ePrim)
-            {
-                mTries--;
-                return step;
-            }
-            mWord.reset();
-        }
-        else if ((mWord = bot.SecretWordStep()) != nullptr || bot.SecretWordPending())
-        {
-            mTries--;
-            return mWord ? mWord->Next(bot, lastFailed) : TaskStep::Do(Prim::Wait(1));
-        }
-    }
+    
     // (AO, saving them: a sweep that comes down on his cell before the pull is done, out of its way first, to the nearest cell
     // of his floor it is clear of (RescueTask::SweepFreeWait), and back as the way back is timed for the pull's stand too.
     // RuptureFarms' path 15, Secret A: the lever of 1489 pulled from 1464, under the meat saw of 1447..1473: six deaths.)
-    if (!bot.IsAe() && bot.SavesMudokons() && entity->mKind == EntityKind::eLever && mSawSteps < 4 && abe.Settled() && bot.AbeNode() == node && SweptUseCell(bot.Nav(), bot.GetWorld().mSweeps, node, 33))
+    if (bot.SavesMudokons() && entity->mKind == EntityKind::eLever && mSawSteps < 4 && abe.Settled() && bot.AbeNode() == node && SweptUseCell(bot.Nav(), bot.GetWorld().mSweeps, node, 33))
     {
         const s32 safe = RescueTask::SweepFreeWait(bot.Nav(), bot.GetWorld().mSweeps, node, bot.Nav().Nodes()[node].mX, 33);
         if (safe >= 0 && safe != node && std::abs(bot.Nav().Nodes()[safe].mX - bot.Nav().Nodes()[node].mX) <= 4 * NavGraph::GridStep(bot.Nav().Nodes()[node].mHalf))
@@ -715,7 +637,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                     bool seen = !bot.GetSligCycle().Known();
                     // (AO, saving them: with no period to go by, by where each of them is on its beat: its back to him and far
                     // enough from the end it walks to, SligCycle::AwayFor, which SeenBy goes by then)
-                    if (seen && !bot.IsAe() && bot.SavesMudokons() && bot.GetSligCycle().Watched() >= SligCycle::kWaryWatched)
+                    if (seen && bot.SavesMudokons() && bot.GetSligCycle().Watched() >= SligCycle::kWaryWatched)
                     {
                         bot.WaryOfTheseSligs();
                         seen = false;
@@ -733,7 +655,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
                         mTries--;
                         // (AO, saving them: waiting does not change the phase of two Sligs that walk the same period; a word from the cover
                         // makes the one below stop and listen, and go on out of step. Three times, a quarter of the wait apart.)
-                        if (!bot.IsAe() && bot.SavesMudokons() && mWhenWaits % 1500 == 0 && abe.Settled())
+                        if (bot.SavesMudokons() && mWhenWaits % 1500 == 0 && abe.Settled())
                         {
                             bot.Log("no moment for #" + std::to_string(mEntity) + "'s lever in " + std::to_string(mWhenWaits) + " frames: a word from the cover to shift the Sligs' phase");
                             return TaskStep::Do(Prim::Wait(6, Btn::eSpeak1));
@@ -788,29 +710,9 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             // stood and pulled with the time for both before the next. Block 2's Lever#10005 at 1012,1380 under the mine of the
             // 1320..1336 row (lap 74): pulled as he got there, the mine had him six times. "Wait until the Flying Mine moves
             // away from your end, stand, pull the lever, and crouch again.")
-            if (bot.IsAe() && bot.SavesMudokons() && bot.GetBombCycle().Any() && mMineWaits < 1500)
-            {
-                static const s32 kStandAndPull = 30;
-                const bool crouched = abe.mMove == Move::eCrouch;
-                const s32 clear = GoToTask::MinesClearFor(bot.Nav(), bot.GetBombCycle(), node, 0, kStandAndPull + (crouched ? 10 : 0));
-                if (clear <= kStandAndPull + (crouched ? 10 : 0))
-                {
-                    if (mMineWaits++ == 0)
-                    {
-                        bot.Log("a flying mine comes through the pull of #" + std::to_string(mEntity) + " in " + std::to_string(clear) + " frames: crouched till it has gone by");
-                    }
-                    mTries--;
-                    return TaskStep::Do(crouched || !abe.Settled() ? Prim::Wait(1) : Prim::Press(Btn::eDown));
-                }
-                if (crouched)
-                {
-                    bot.Log("the flying mines leave the time to stand and pull #" + std::to_string(mEntity) + ": up");
-                    mTries--;
-                    return TaskStep::Do(Prim::Press(Btn::eUp));
-                }
-            }
+            
             mPulled = mRunOff != 0;
-            mClimbing = !bot.IsAe() && mClimbs > 0 && !mPulled && mWant == 1;
+            mClimbing = mClimbs > 0 && !mPulled && mWant == 1;
             {
                 Prim pull = Prim::Press(Btn::eAction);
                 pull.mAfter = mLandBits;
@@ -828,7 +730,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
             const Entity* slog = nullptr;
             for (const Entity& s : bot.GetWorld().mAoSlogsAsleep)
             {
-                if (!bot.IsAe() && !s.mGone && s.mHalf == abe.mHalfScale && std::abs(s.mY2 - abe.mY) <= 30 && std::abs(s.CentreX() - abe.mX) < 400)
+                if (!s.mGone && s.mHalf == abe.mHalfScale && std::abs(s.mY2 - abe.mY) <= 30 && std::abs(s.CentreX() - abe.mX) < 400)
                 {
                     slog = &s;
                 }

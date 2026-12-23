@@ -47,13 +47,6 @@ std::optional<bool> Bot::DecideTheWayOutOrExplore(Replanning& re)
         // given up after its drills had him, the way out from the floor of its bird portal is up a hoist a drill goes over
         // for good once the Fleeches are dead, 10,000 frames waited there.
         const s32 tripKey = mAbe.mLevel * 1000 + mAbe.mPath;
-        if (mIsAe && SavesMudokons() && plan.mFound && mSideTrips.count(mAbe.mPath) != 0 && mTripsGivenUp.count(tripKey) == 0 &&
-            mTripRescued.count(tripKey) != 0 && mTripRescued[tripKey] == mWorld.mRescued && missedSave &&
-            GiveUpTrip(map, "none of its Mudokons can be had now"))
-        {
-            // (rewound: planned again from there on the next frame)
-            return false;
-        }
         if (plan.mFound && !plan.mSteps.empty() && (!errandOpen || mNewPathWanted == mAbe.mPath))
         {
             // The parts of this, in the order they run (what each is for: over each part):

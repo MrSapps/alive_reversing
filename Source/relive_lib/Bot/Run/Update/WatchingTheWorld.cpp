@@ -29,50 +29,7 @@ namespace Bot {
 // frame.
 void Bot::WatchTheFlyingSligsAndTheDrills()
 {
-    if (mIsAe && SavesMudokons())
-    {
-        const s32 path = mAbe.mLevel * 1000 + mAbe.mPath;
-        if (path != mFlierClockPath)
-        {
-            mFlierClock.Clear();
-            mFlierClockPath = path;
-            mFliersGoneAt = 0;
-            mAnyFliersBefore = false;
-            mFlierLooseNode = -1;
-            mFlierHeld.clear();
-            mSweepSeen.clear();
-        }
-        mFlierClock.See(static_cast<s32>(mAbe.mFrame), mWorld.mFliers);
-        mFliersGoneAt = FliersGoneAt(mFliersGoneAt, mAnyFliersBefore, !mWorld.mFliers.empty(), mWorld.mFlown.mLive, static_cast<u32>(mAbe.mFrame));
-        mAnyFliersBefore = !mWorld.mFliers.empty();
-        for (const SweepAt& sweep : mWorld.mSweeps)
-        {
-            if (sweep.mId == 0)
-            {
-                continue;
-            }
-            std::vector<SweepSeen>& seen = mSweepSeen[sweep.mId];
-            // (a rewind takes the frame back: what was after it never happened)
-            while (!seen.empty() && seen.back().mFrame >= static_cast<s32>(mAbe.mFrame))
-            {
-                seen.pop_back();
-            }
-            SweepSeen now;
-            now.mFrame = static_cast<s32>(mAbe.mFrame);
-            now.mX1 = sweep.mX1;
-            now.mY1 = sweep.mY1;
-            now.mX2 = sweep.mX2;
-            now.mY2 = sweep.mY2;
-            now.mMoving = sweep.mPhase != 0;
-            now.mMode = sweep.Mode();
-            seen.push_back(now);
-            if (seen.size() > 800)
-            {
-                seen.erase(seen.begin(), seen.begin() + 200);
-            }
-        }
     }
-}
 
 // For each switch, the frames it was seen to turn over (the last eight).
 void Bot::NoteWhenEachSwitchTurnedOver()
@@ -136,13 +93,6 @@ void Bot::NoteWhichGatesAreGoneForGood()
             // flying Slig is gone. The slam door of 1600,960 and spawner #2005 are both switch 4: taken for on for good, #2005 was
             // planned for Lever#2002 with its switch off, "no flying Slig came to be taken over", z2/runs/d2.end.json.)
             bool spawners = false;
-            if (IsAe() && SavesMudokons() && mKnow->mNav.Input().mZulag2)
-            {
-                for (const Entity& e : mWorld.mEntities)
-                {
-                    spawners = spawners || (e.mKind == EntityKind::eFlierSpawner && e.mSwitch == f.mSwitch);
-                }
-            }
             if (!doors && !spawners && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mA == 1 && f.mSwitch > 1 && mWorld.mGatesGone.count(f.mSwitch) == 0 && (mWorld.Switch(f.mSwitch, true) != 0) == f.mStartClosed)
             {
                 mWorld.mGatesGone[f.mSwitch] = mWorld.Switch(f.mSwitch, true);
@@ -174,7 +124,7 @@ void Bot::WatchTheSligsInTheBackground()
         }
         // (AO, saving them: wary of the Sligs of a screen he has had to time a lever against from a cover, UseTask: the ways on
         // from that cover are in their sight too. Not of every screen's: that is as it was.)
-        mSligCycle.SetWary(!mIsAe && SavesMudokons() && key >= 0 && key == mWarySligKey);
+        mSligCycle.SetWary(SavesMudokons() && key >= 0 && key == mWarySligKey);
         mSligCycle.Observe(mAbe.mFrame, key, seen);
         NoteStands();
     }
@@ -190,7 +140,7 @@ void Bot::WatchTheFlyingMines()
     }
     // (AO: one that has gone off is on its track no more. Scrabania's path 6: the circling mine the ring blew up was
     // "missing" from its track, and waited for on the beast under the fire of the Sligs in the background)
-    for (const Entity& e : mKnow && !mKnow->mNav.Input().mIsAe ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& e : mKnow ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (e.mKind == EntityKind::eMovingBomb)
         {

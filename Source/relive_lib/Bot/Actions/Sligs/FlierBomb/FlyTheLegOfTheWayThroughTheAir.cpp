@@ -23,8 +23,6 @@ std::optional<TaskStep> FlierBombTask::FlyTheLegOfTheWayThroughTheAir(Flying& fl
     Bot& bot = *fly.mBot;
     const s32& bx = fly.mBx;
     const s32& by = fly.mBy;
-    const s32& tx = fly.mTx;
-    const s32& ty = fly.mTy;
     const s32& goalX = fly.mGoalX;
     const s32& goalY = fly.mGoalY;
     const bool& hereCovered = fly.mHereCovered;

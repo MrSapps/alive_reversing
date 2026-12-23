@@ -74,7 +74,7 @@ std::optional<TaskStep> ScrabWaryTask::WhenNoWayOverItsFloorIsFound(Waiting& wai
         // looked at. Waited for, a while. The Scrabanian Temple's door 8, the one on the floor under the lift of 28
         // walking off to the right and back.)
         // (AO, after 300 frames of it: anyway, as goAnyway below)
-        if (!bot.IsAe() && mFoundAt >= 0 && static_cast<s32>(bot.Abe().mFrame) - mFoundAt >= GoAnywayAfter(bot) && mWentAt == 0)
+        if (mFoundAt >= 0 && static_cast<s32>(bot.Abe().mFrame) - mFoundAt >= GoAnywayAfter(bot) && mWentAt == 0)
         {
             bot.Log("no moment the Scrab leaves for a while: going for it anyway");
             std::vector<s32> on;

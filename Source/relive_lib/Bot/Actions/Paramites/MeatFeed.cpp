@@ -78,7 +78,7 @@ TaskStep MeatFeedTask::Next(Bot& bot, const std::string& lastFailed)
                 // two cells and more. The Paramonian Temple's escape, cam 11: the hop from the ledge comes down in the door
                 // at 440, the Paramites are under the ledge, and the walkthrough throws the meat on past the door.)
                 const NavNode& end = nav.Nodes()[mTarget];
-                if (!bot.IsAe() && std::abs(end.mY - onto.mY) <= 10 && std::abs(end.mX - onto.mX) <= 2 * cell)
+                if (std::abs(end.mY - onto.mY) <= 10 && std::abs(end.mX - onto.mX) <= 2 * cell)
                 {
                     for (ThrowSpot::Kind kind : {ThrowSpot::eUp, ThrowSpot::eForward, ThrowSpot::eLob})
                     {

@@ -51,7 +51,7 @@ bool ScrabFightTask::Find(const Bot& bot, s32 to, Fight& fight)
     const NavGraph& nav = bot.Nav();
     const World& world = bot.GetWorld();
     const s32 here = bot.AbeNode();
-    if (bot.IsAe() || here < 0 || to < 0 || !bot.Abe().mOnGround || world.mInvisible)
+    if (here < 0 || to < 0 || !bot.Abe().mOnGround || world.mInvisible)
     {
         return false;
     }

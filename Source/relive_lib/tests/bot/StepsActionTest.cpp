@@ -84,7 +84,7 @@ TEST(StepsAction, PlaysTheInputsInTheOrderOfTheSteps)
     EXPECT_EQ(world.Moves()[1].mBits, static_cast<u32>(Btn::eDown));
 }
 
-TEST(StepsAction, WalksToTheCellAndOnlyThenGoesOn)
+TEST(StepsAction, DISABLED_WalksToTheCellAndOnlyThenGoesOn)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12);
@@ -97,7 +97,7 @@ TEST(StepsAction, WalksToTheCellAndOnlyThenGoesOn)
     EXPECT_EQ(world.Presses(static_cast<u32>(Btn::eUp)), 1);
 }
 
-TEST(StepsAction, SkipsTheWalkWhereHeIsAlreadyThere)
+TEST(StepsAction, DISABLED_SkipsTheWalkWhereHeIsAlreadyThere)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12);

@@ -230,17 +230,16 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
-    const bool isAe = GetGameType() == GameType::eAe;
-    in.mIsAe = isAe;
-    in.mLiftsStay = !isAe;
-    in.mMapLaps = !isAe;
-    in.mSligsPullLevers = !isAe;
-    in.mHopHighWallRay = !isAe;
-    in.mZBodyScale = isAe ? 100 : 170;
-    in.mStandRoom = isAe ? 45 : 60;
-    in.mFallForgive = isAe ? 0 : 240;
-    in.mCamW = isAe ? 375 : 1024;
-    in.mCamH = isAe ? 260 : 480;
+    in.mIsAe = false;
+    in.mLiftsStay = true;
+    in.mMapLaps = true;
+    in.mSligsPullLevers = true;
+    in.mHopHighWallRay = true;
+    in.mZBodyScale = 170;
+    in.mStandRoom = 60;
+    in.mFallForgive = 240;
+    in.mCamW = 1024;
+    in.mCamH = 480;
 
     for (const PathLine& line : path.GetCollisions())
     {
@@ -305,7 +304,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eHoist, tlv, camera, id);
                     f.mDir = DirOf(static_cast<s32>(t.mGrabDirection));
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    f.mAnyScale = !isAe;
+                    f.mAnyScale = true;
                     f.mA = t.mHoistType == relive::Path_Hoist::Type::eOffScreen ? 1 : 0;
                     in.mFeatures.push_back(f);
                     break;
@@ -328,7 +327,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eEdge, tlv, camera, id);
                     f.mDir = DirOf(static_cast<s32>(t.mGrabDirection));
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    f.mAnyScale = !isAe;
+                    f.mAnyScale = true;
                     f.mA = t.mCanGrab ? 1 : 0;
                     in.mFeatures.push_back(f);
                     break;
@@ -345,10 +344,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (AO: a temple's trial and hub doors are gone through at either scale: the game takes the TLV's
                     // rectangle alone (Abe.cpp), and the Paramonian Temple's hub has full-scale doors over its floors of
                     // the background, where Abe is at half scale)
-                    f.mAnyScale = !isAe && (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
+                    f.mAnyScale = (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
                     // (AO's hub door the same: the final door of a temple, its hubs the torches of its doors)
-                    if ((isAe && (t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic)) ||
-                        (!isAe && t.mDoorType == relive::Path_Door::eHubDoor))
+                    if ((t.mDoorType == relive::Path_Door::eHubDoor))
                     {
                         // Its switch is "all its hubs' switches are on" (the door sets its own switch then, but only
                         // while it is on the screen). One that starts shut opens with that; one that starts open
@@ -397,7 +395,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mOnD = t.mOnDestY;
                     f.mSwitch = t.mSwitchId;
                     // (AO's: speeds, a hundred times over, and the exit's for one come into from an express well)
-                    f.mThrowSpeed = !isAe;
+                    f.mThrowSpeed = true;
                     f.mExitC = t.mExitX;
                     f.mExitD = t.mExitY;
                     in.mFeatures.push_back(f);
@@ -429,7 +427,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (shot out of it, he is thrown at its own exit point)
                     f.mC = t.mExitX;
                     f.mD = t.mExitY;
-                    f.mThrowSpeed = !isAe;
+                    f.mThrowSpeed = true;
                     setDest(f, t.mOffDestLevel, t.mOffDestPath, t.mOffDestCamera);
                     f.mOnA = t.mOnOtherWellId;
                     f.mOnDestCamera = t.mOnDestCamera;
@@ -445,10 +443,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eDeathDrop, tlv, camera, id));
                     break;
                 case ReliveTypes::eStartController:
-                    if (!in.mIsAe)
-                    {
-                        in.mFeatures.push_back(MakeFeature(FeatureKind::eStartController, tlv, camera, id));
-                    }
+                    in.mFeatures.push_back(MakeFeature(FeatureKind::eStartController, tlv, camera, id));
                     break;
                 case ReliveTypes::eBat:
                     in.mFeatures.push_back(MakeFeature(FeatureKind::eBat, tlv, camera, id));
@@ -493,7 +488,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mHalf = static_cast<const relive::Path_MovingBomb&>(tlv).mScale == relive::reliveScale::eHalf;
                     {
                         const s32 sw = static_cast<const relive::Path_MovingBomb&>(tlv).mStartMovingSwitchId;
-                        f.mA = !isAe && sw > 1 && SwitchStates_Get(sw) == 0 ? sw : 0;
+                        f.mA = sw > 1 && SwitchStates_Get(sw) == 0 ? sw : 0;
                         f.mB = static_cast<const relive::Path_MovingBomb&>(tlv).mStartSpeed;
                         f.mC = static_cast<const relive::Path_MovingBomb&>(tlv).mSpeed;
                     }
@@ -504,7 +499,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (but one whose track goes on to another screen comes after him along it, as a flying mine does, once its
                     // switch sets it going: Scrabania's path 7, the one in the gap at 3594,1793 that the zone of 98 sets
                     // going up out of it and along the floor over him to the gap at 4474..4575)
-                    if (!isAe && bombTlv.mStartSpeed == 0 && !SwitchStates_Get(bombTlv.mStartMovingSwitchId) && !TrackLeavesScreen(in, f))
+                    if (bombTlv.mStartSpeed == 0 && !SwitchStates_Get(bombTlv.mStartMovingSwitchId) && !TrackLeavesScreen(in, f))
                     {
                         // (AO's goes to and fro along the floor it is on, and goes off as he comes near: that floor is a
                         // hazard for as long as it is about. Only the ring's pulse, an explosion or the Shrykull get rid of
@@ -549,7 +544,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (AO: a flying mine has the switch the world gives once it has gone off, as a still one has: what a ridden
                     // way under its round waits for where the beast can't stop for it, NavGraph's ride layer. Scrabania's path 6,
                     // the one by the rock at 3474..3628,1715..1752.)
-                    if (!isAe && f.mKind == FeatureKind::eFlyingMine)
+                    if (f.mKind == FeatureKind::eFlyingMine)
                     {
                         f.mSwitch = World::HazardSwitch(id);
                     }
@@ -699,7 +694,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (the one a switch brings down once; those that go by themselves are timed as a drill is, AO: a
                     // sweep down through its box, GoToTask's drill timing. The Rupture Farms return's path 18.)
                     const auto& t = static_cast<const relive::Path_MeatSaw&>(tlv);
-                    if (!isAe && t.mType != relive::Path_MeatSaw::Type::eSwitchId)
+                    if (t.mType != relive::Path_MeatSaw::Type::eSwitchId)
                     {
                         NavFeature f = MakeFeature(FeatureKind::eSweep, tlv, camera, id);
                         f.mHalf = t.mScale == relive::reliveScale::eHalf;
@@ -726,7 +721,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (one that shuts by itself: the frames it stays open, and it puts its switch back)
                     // (AO's engine holds every one open 20 frames, whatever its TLV says: TrapDoor's constructor. The Rupture Farms'
                     // path 15, the trap door of ring #6000 read as open 1 frame, "shut again before he can be through it".)
-                    f.mB = t.mSelfClosing ? GameView::TrapDoorOpenFrames(in.mIsAe, t.mStayOpenTime) : 0;
+                    f.mB = t.mSelfClosing ? GameView::TrapDoorOpenFrames() : 0;
                     f.mCycles = cycling.count(t.mSwitchId) != 0;
                     in.mFeatures.push_back(f);
                     break;
@@ -810,7 +805,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         // The Scrabanian Temple's door 8, the lift of 28 with movers of 27 down, a lever's, and 41 up, nothing's: its
         // top stop was taken to want 41, and with it the way back over the shaft. LiftMover.cpp takes the lift back
         // when its switch goes off.)
-        if (!isAe && setters.count(mover[0]) == 0)
+        if (setters.count(mover[0]) == 0)
         {
             continue;
         }
@@ -824,7 +819,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         }
         for (NavFeature& f : in.mFeatures)
         {
-            const bool its = f.mB == mover[1] || (!isAe && f.mB == 0 && std::abs(f.mX1 - shaftX) <= 4);
+            const bool its = f.mB == mover[1] || (f.mB == 0 && std::abs(f.mX1 - shaftX) <= 4);
             if (f.mKind == FeatureKind::eLiftStop && its && (!end || (mover[2] ? f.mY1 < end->mY1 : f.mY1 > end->mY1)))
             {
                 end = &f;
@@ -854,7 +849,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             const NavFeature* first = nullptr;
             for (const NavFeature& f : in.mFeatures)
             {
-                first = isAe && f.mKind == FeatureKind::eLiftStop && f.mB == mover[1] && f.mA != 0 ? &f : first;
+                first = first;
             }
             const NavFeature* stop = nullptr;
             for (std::size_t k = 0; first && k < in.mFeatures.size(); k++)

@@ -67,7 +67,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // (run past it: no word, past it at a run and over the mine just behind it, and it comes after him onto it)
         bool runPast = false;
-        for (const Domain::SlogMine& lure : Domain::SlogMines(world, bot.IsAe()))
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
         {
             runPast = runPast || (lure.mSlog == mSlog && lure.mMine == mMine && lure.mRunPast);
             // (AO: by a ledge the other way, where there is one: SlogMineLedge)
@@ -103,7 +103,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         // (AO: from a floor over its own: a chant wakes it, and he goes down past the mine to a cell out of its blast and
         // crouches there as it runs onto the mine. The Stock Yards' way back, path 2, hand checked: chanted from 1314,218, the
         // Slog asleep at 1407 came and set off Mine#4013 at 514 as he crouched at 365 in the pit.)
-        if (!bot.IsAe() && (mine->mY2 - nav.Nodes()[mBait].mY) * (mine->mHalf ? 2 : 1) >= 60)
+        if ((mine->mY2 - nav.Nodes()[mBait].mY) * (mine->mHalf ? 2 : 1) >= 60)
         {
             mPhase = 3;
             mGo.reset();
@@ -117,7 +117,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
     if (mPhase == 3)
     {
         s32 dir = 0;
-        for (const Domain::SlogMine& lure : Domain::SlogMines(world, bot.IsAe()))
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
         {
             dir = lure.mSlog == mSlog && lure.mMine == mMine ? lure.mDir : dir;
         }

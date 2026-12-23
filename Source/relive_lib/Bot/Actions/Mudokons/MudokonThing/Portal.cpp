@@ -110,7 +110,7 @@ void Domain::Builder::WorkOutWhatEachEdgeCostsOnTheWayAcross(Rescuing& rescuing)
     // (the Brewery: a way that goes as the switches are now before one that wants them changed. Zulag 9's shaft,
     // trap door 194 left open after #2011 was led down through it: #1005's way was still the one over it shut, and
     // nothing at hand shuts it, "can't be had from here" with the way down through it open, s22/brew/z9h86)
-    const bool asNow = (mSaves && nav.Input().mIsAe && world.mBrewery) || ownWay;
+    const bool asNow = ownWay;
     rescuing.mMudCost = [&nav, &world, asNow, aoSaves, this, &rescuing](const NavEdge& e)
     {
         if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eLift || IsAHoistDownOntoAnotherScreenItIsCalledOff(rescuing, e)))
@@ -148,7 +148,7 @@ void Domain::Builder::ConsiderEachBirdPortalOfARescue(Rescuing& rescuing)
         {
             // It is walked there a stretch at a time, see RescueTask::LeadBlind
             std::vector<s32> way;
-            if (!(portal.mInputs[1] > 1 && world.Switch(portal.mInputs[1])) && BlindWay(nav, world, node, portal, false, way, mSaves && nav.Input().mIsAe) && (!best || way.size() < blindWay.size()))
+            if (!(portal.mInputs[1] > 1 && world.Switch(portal.mInputs[1])) && BlindWay(nav, world, node, portal, false, way, false) && (!best || way.size() < blindWay.size()))
             {
                 best = &portal;
                 blindWay = way;
@@ -174,7 +174,7 @@ void Domain::Builder::ConsiderEachBirdPortalOfARescue(Rescuing& rescuing)
         // RuptureFarms' path 16, #7006 of 6685 to the portal of 5400 past the electric wall of 26 and UXB#6001: wanted with
         // the Slig of its floor alive, not once it was burst, and "the Mudokon keeps wandering off", aosa/s2. The way open
         // as things are before one that wants something changed.)
-        rescuing.mOwnWay = mSaves && !nav.Input().mIsAe && d.mRegions[pnode] == d.mRegions[node];
+        rescuing.mOwnWay = mSaves && d.mRegions[pnode] == d.mRegions[node];
         const bool& ownWay = rescuing.mOwnWay;
         if (d.mRegions[pnode] != d.mRegions[node] || ownWay)
         {
@@ -208,12 +208,10 @@ void Domain::Builder::FindThePortalItIsLedTo(Rescuing& rescuing)
 void Domain::Builder::WorkOutWhatTheRescueGives(Rescuing& rescuing)
 {
     const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
 
     // (AE, killing them: led as for a rescue, it is killed where it is had (RescueTask hands it to a KillTask once it follows):
     // dead, not saved. Not one whose rescue sets a switch: that one is saved, the way on can need it.)
-    const bool killedLed = mKills && mSaves && nav.Input().mIsAe && entity.mSwitch <= 1;
-    rescuing.mEffects = std::vector<Goap::Fact>{{Key::Mud(entity.mId), killedLed ? 2 : 1}};
+        rescuing.mEffects = std::vector<Goap::Fact>{{Key::Mud(entity.mId), 1}};
     std::vector<Goap::Fact>& effects = rescuing.mEffects;
     if (entity.mSwitch > 1)
     {
@@ -224,12 +222,7 @@ void Domain::Builder::WorkOutWhatTheRescueGives(Rescuing& rescuing)
 // AE, saving them: on a ledge he has no way up onto, told from under it, where a fall off it lands on its screen.
 void Domain::Builder::WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(Rescuing& rescuing)
 {
-    const Entity& entity = rescuing.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
     const s32& node = rescuing.mNode;
-    const Entity*& best = rescuing.mBest;
 
     // (AE, saving them, the Barracks: on a ledge he has no way up onto, told from under it, where a fall off it lands on its
     // screen, and it comes down to him as it follows (RescueTask, RecruitTask::SetRemote). Block 1's lone #4018 on the
@@ -238,42 +231,7 @@ void Domain::Builder::WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(Res
     // of 1500, its way down the trap door of 191 that one of them opens with Lever#10012: "Have Abe go right, get the
     // Mudokons down to the floor, then lead them left and chant them free")
     rescuing.mAskFrom = node;
-    s32& askFrom = rescuing.mAskFrom;
-    if (mSaves && nav.Input().mIsAe && (world.mBarracks || world.mBrewery) && !entity.mBlind)
-    {
-        const s32 region = d.mRegions[node];
-        bool wayIn = false;
-        for (const NavEdge& e : nav.Edges())
-        {
-            wayIn = wayIn || (d.mRegions[e.mTo] == region && d.mRegions[e.mFrom] != region);
-        }
-        wayIn = wayIn && !(world.mBrewery && NoWayOnto(nav, node));
-        // (the Brewery: nor where the ways in are all from cells he can't get to himself whatever is shut, and a trap door
-        // drops it to him: asked from under it, on any screen, once the trap door is open (a flying Slig pulls its lever).
-        // Zulag 2's pair over the trap door of 7 at 1812,980, Zulag 8's four over theirs at 620, "can't be had from here".)
-        const bool trapOnly = wayIn && world.mBrewery && nav.Input().mZulag2 && OutOfReach(nav, mAbeNode, node);
-        wayIn = wayIn && !trapOnly;
-        if (!wayIn)
-        {
-            const s32 cam = nav.CameraOf(nav.Nodes()[node].mX, nav.Nodes()[node].mY - 5);
-            const s32 scale = nav.Nodes()[node].mHalf ? 2 : 1;
-            s32 bestFall = -1;
-            for (const NavEdge& e : nav.Edges())
-            {
-                const NavNode& to = nav.Nodes()[e.mTo];
-                const s32 drop = (to.mY - nav.Nodes()[e.mFrom].mY) * scale;
-                if (e.mKind == EdgeKind::eFall && d.mRegions[e.mFrom] == region && d.mRegions[e.mTo] != region && drop > 0 && drop <= 200 && !to.mHazard &&
-                    (trapOnly ? TrapDrop(nav, e) : nav.CameraOf(to.mX, to.mY - 5) == cam) && (bestFall < 0 || std::abs(to.mX - best->CentreX()) < std::abs(nav.Nodes()[bestFall].mX - best->CentreX())))
-                {
-                    bestFall = e.mTo;
-                }
-            }
-            if (bestFall >= 0)
-            {
-                askFrom = bestFall;
-            }
-        }
-    }
+    
 }
 
 } // namespace Bot

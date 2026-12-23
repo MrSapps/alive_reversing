@@ -210,10 +210,7 @@ bool Domain::FlierTrack(const NavInput& in, s32 fx, s32 fy, s32& x1, s32& y1, s3
 
 std::vector<NavLine> Domain::FlierGates(const NavInput& in, bool half, const World* world, std::vector<s32>* which)
 {
-    if (!(in.mIsAe && in.mSaves && in.mZulag2))
-    {
-        return FartFlight::Gates(in, half, world, which);
-    }
+    return FartFlight::Gates(in, half, world, which);
     std::vector<s32> all;
     const std::vector<NavLine> lines = FartFlight::Gates(in, half, world, &all);
     std::vector<NavLine> kept;
@@ -375,20 +372,6 @@ bool Domain::BoneThrow(const NavGraph& nav, s32 node, s32 x1, s32 x2, s32 floorY
 
 s32 Domain::FlierSpot(const NavGraph& nav, const World& world, const Entity& spawner, const std::vector<u8>& reach, bool ownOnly)
 {
-    // (AE, saving them, Zulag 2: #2005's from the top of the lift at 1512,720, where base had it, when he gets there: with the
-    // mines of 1240 gone the cage's floor is reached too, and from 2487,459 there, under the round of the flying Slig by
-    // Lever#13000, he died 6 and 12 times and #13000, the cage and #2002 were given up, z2/runs/f46_s1)
-    if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mZulag2 && spawner.mId == 2005)
-    {
-        // (whether he can get there as things are or not: the way from 1887,1140 is through the electric walls of switch 8
-        // at 1687 and 1712, which go on and off by turns, and as things were it was off, so the cage's floor was had instead;
-        // the planner crosses those walls as it did in base, z2/runs/d51_s1)
-        const s32 top = nav.NodeAt(1512, 720, spawner.mHalf, 10);
-        if (top >= 0)
-        {
-            return top;
-        }
-    }
     const s32 cam = nav.CameraOf(spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2);
     // Where he isn't seen, if there is such a cell; else the cell furthest from the track it flies along (the
     // Barracks' path 1: the ledge at 2187,860, which is where the walkthrough takes it over from)
@@ -472,33 +455,6 @@ s32 Domain::FlierSpot(const NavGraph& nav, const World& world, const Entity& spa
         }
         if (node.mHidden)
         {
-            // (AE, saving them, Zulag 2: not on the spawner's own screen, where its flying Slig comes out on him and the
-            // grenades get him as he chants (a chanting Abe is not hidden by shadows), but the hidden cell furthest from it
-            // sideways, the higher of two. "Run left from the flying Sligs ... climb to the upper right ledge on this
-            // screen and go right, then possess a flying Slig from safety here": 1887,1140, not 3062,1240 by the lever.)
-            if (nav.Input().mIsAe && nav.Input().mSaves && nav.Input().mZulag2 && nav.CameraOf(node.mX, node.mY - 5) == cam)
-            {
-                s32 far = -1;
-                for (std::size_t m = 0; m < nav.Nodes().size(); m++)
-                {
-                    const NavNode& o = nav.Nodes()[m];
-                    if (!reach[m] || !o.mHidden || o.mHazard || o.mLow || o.mHalf != spawner.mHalf || o.mTrapDoor >= 0 || o.mLiftStop >= 0 || cams.count(nav.CameraOf(o.mX, o.mY - 5)) == 0 ||
-                        nav.CameraOf(o.mX, o.mY - 5) == cam)
-                    {
-                        continue;
-                    }
-                    const NavNode* f = far >= 0 ? &nav.Nodes()[static_cast<std::size_t>(far)] : nullptr;
-                    const s32 dx = std::abs(o.mX - spawner.CentreX());
-                    if (!f || dx > std::abs(f->mX - spawner.CentreX()) || (dx == std::abs(f->mX - spawner.CentreX()) && o.mY < f->mY))
-                    {
-                        far = static_cast<s32>(m);
-                    }
-                }
-                if (far >= 0)
-                {
-                    return far;
-                }
-            }
             return static_cast<s32>(n);
         }
         // (out of the sight of all of the tracks, their ends and their middles: the Barracks' path 14,
@@ -620,8 +576,6 @@ FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world,
     // at 1592, it never got it pulled, z2/runs/r26_s1; from 1682 on its right it was, r27_s1)
     // (AE, saving them, the Barracks' path 14, Secret 20: the same for an electric wall that is on. The lever of 70 at 563 has
     // one at 662 on its right: from 609 its run in from 634 had it fried there, s20/runs/fly.)
-    const bool fences = in.mIsAe && in.mSaves && world.mBarracks && in.mPath == 14;
-    if ((!in.mIsAe || !in.mSaves || !world.mBrewery || (in.mPath != 3 && !in.mZulag2)) && !fences)
     {
         return pull;
     }
@@ -643,7 +597,7 @@ FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world,
         walled = walled || (off > 0 && off < room);
         nearest = off > 0 ? std::min(nearest, off) : nearest;
     }
-    for (const NavLine& line : fences ? FartFlight::Gates(in, lever.mHalf, &world) : std::vector<NavLine>{})
+    for (const NavLine& line : std::vector<NavLine>{})
     {
         if (line.mType != 1 || pull.mY < std::min(line.mY1, line.mY2) || pull.mY > std::max(line.mY1, line.mY2) + 20)
         {
@@ -798,7 +752,7 @@ bool Domain::FlierWay(const NavInput& built, bool half, s32 fromX, s32 fromY, s3
     // (AE, saving them, the Brewery's path 3: as far again, past the pens and back along the top to the motion detector's
     // tunnel and down to the last pen, some 4,300 from the spawner. Zulag 8: "Go through the tunnel at the end ... descend to
     // drop the last Mudokon down".)
-    const s32 reach = in.mIsAe && in.mSaves && world && world->mBrewery && in.mPath == 3 ? 5500 : 4000;
+    const s32 reach = 4000;
     if (!FartFlight::Route(in, half, FartFlight::Point{fromX, fromY}, FartFlight::Point{toX, toY}, reach, way, nullptr, &more))
     {
         // The way is looked for on a grid 25 wide, and a gap it fits through with little to spare may lie
@@ -882,13 +836,10 @@ bool Domain::GrenadeGetsMud(const NavInput& in, const World& world, const Grenad
     s32 x2 = shot.mLandX + 30 * scale;
     s32 y1 = ey - 30 * scale;
     s32 y2 = ey + 15 * scale;
-    if (!in.mIsAe)
-    {
-        x1 -= ((x1 % 1024) + 1024) % 1024 < 256 ? 656 : 0;
+    x1 -= ((x1 % 1024) + 1024) % 1024 < 256 ? 656 : 0;
         x2 += ((x2 % 1024) + 1024) % 1024 > 624 ? 656 : 0;
         y1 -= ((y1 % 480) + 480) % 480 < 120 ? 240 : 0;
         y2 += ((y2 % 480) + 480) % 480 > 360 ? 240 : 0;
-    }
     for (const Entity& mud : world.mEntities)
     {
         if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.mHalf != half)
@@ -962,7 +913,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // screen then toss a grenade to the left to kill him".)
         bool orb = lockerSligs || (spawned && in.mSaves && slig.mInputs[0] == 1);
         // (AO's boom machine is a sack to the rest of the bot, mInputs[1] 0: known by its TLV)
-        for (std::size_t k = 0; !in.mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+        for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
         {
             const Entity& e = world.mEntities[k];
             machine = machine || (e.mKind == EntityKind::eRockSack && !e.mGone && e.mHalf == slig.mHalf && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine);
@@ -986,7 +937,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // frames with him on the ledge of 690 a screen up. "stand about in the middle of the ledge and start throwing grenades down
         // the hole until the remaining Sligs are dead")
         bool stays = letOut;
-        if (!stays && spawnerOut && !in.mIsAe && in.mSaves && slig.mInputs[0] != 1 && slig.mState != 1 && dropY >= 0 && ZoneSetsSpawner(in, slig) &&
+        if (!stays && spawnerOut && in.mSaves && slig.mInputs[0] != 1 && slig.mState != 1 && dropY >= 0 && ZoneSetsSpawner(in, slig) &&
             screen(world.mAbeX, world.mAbeY - 5) != screen(slig.CentreX(), dropY - 5))
         {
             for (const SligAt& s : world.mSligs)
@@ -1024,7 +975,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // it went over to 4655 and went off 44 frames after he was in, the Slig still with its back to him (it turns
         // 57..71 frames after he comes in, and shoots some 50 after that). Thrown from in its screen it went off 5..10
         // frames before the shot.
-        const bool offScreen = !orb && !stays && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState != 1;
+        const bool offScreen = !orb && !stays && slig.mKind == EntityKind::eSlig && slig.mState != 1;
         // (AO: or one asleep, from the screen over its own only, as the grenade is dropped in on it from there (below): for where
         // it has to be dead, as by where he lands, which wakes it (LandsBySlig). Rupture Farms' path 20: "First we need to eliminate
         // the guard below so toss a grenade down to the right to kill the Slig", from the lift's top.)
@@ -1041,8 +992,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // #4002 was lost. Not any one asleep: one left asleep is sneaked by, and grenades for those changed the order of the
         // rescues in RuptureFarms' path 16, #7006 and #10011, and lost four.) (Such a one is thrown at as any other, not only from
         // the screen over it.)
-        const bool sleeper = !orb && !in.mIsAe && in.mSaves && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && LiftStopWakes(in, slig);
-        const bool asleepAo = !orb && !in.mIsAe && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && !sleeper;
+        const bool sleeper = !orb && in.mSaves && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && LiftStopWakes(in, slig);
+        const bool asleepAo = !orb && slig.mKind == EntityKind::eSlig && slig.mState == 1 && !seenAwake && !sleeper;
         if (!orb && !offScreen && !asleepAo && !sleeper && !stays)
         {
             continue;
@@ -1060,7 +1011,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         {
             if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == slig.mHalf)
             {
-                (in.mIsAe ? off : claws).push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, in.mIsAe ? world.mOrbBox : world.mClawBox));
+                (claws).push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, world.mClawBox));
             }
         }
         GrenadeTarget target;
@@ -1089,7 +1040,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // it shoots what else is on that floor. RuptureFarms' path 16, Slig #9009 by #9008 on the floor of 3220..3572,795 with
         // the shadow of 3457..3536 and the claw at 3377: no throw at it was built, he burst the claw from 3487 on its floor and
         // it shot him and #9008, over and over. "When the Slig approaches the left wall toss a grenade at him".)
-        const bool walksBeat = !in.mIsAe && orb && !lockerSligs && slig.mState != 1;
+        const bool walksBeat = orb && !lockerSligs && slig.mState != 1;
         // (AE: one awake that walks a beat with a shadow on its floor and the boom machine on that floor inside the beat, which he
         // comes to for a grenade, passing it twice a time: thrown at from the shadow of its own floor, crouched there until it
         // has gone off. The Barracks' path 1, Slig#13005 walking 87..187 on the floor of 1240 with the machine's button at 87: "from
@@ -1097,25 +1048,6 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         bool fromShadow = false;
         s32 beatLo = 0;
         s32 beatHi = 0;
-        if (in.mIsAe && shadow && orb && !lockerSligs && slig.mState != 1 && !offScreen && !stays && !spawned)
-        {
-            // (its beat as the map gives it, or as it was seen to walk it)
-            beatLo = slig.mBeatMin;
-            beatHi = slig.mBeatMax;
-            for (const SligAt& s : world.mSligs)
-            {
-                if (s.mId == slig.mId && s.mSeen && !s.mPossessed && beatHi <= beatLo && s.mLearnedMax > s.mLearnedMin)
-                {
-                    beatLo = s.mLearnedMin;
-                    beatHi = s.mLearnedMax;
-                }
-            }
-            for (const Entity& e : beatHi > beatLo ? world.mEntities : NoneOf<Entity>())
-            {
-                fromShadow = fromShadow || (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 2 && !e.mGone && e.mHalf == slig.mHalf && std::abs(e.mY2 - floor->mY1) <= 40 &&
-                                            e.CentreX() >= beatLo - 25 && e.CentreX() <= beatHi + 25);
-            }
-        }
         if (shadow && !offScreen && !walksBeat && !fromShadow && !asleepAo && !stays)
         {
             continue;
@@ -1137,7 +1069,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             // from the screen before (mOffScreen): an AO Slig is there only while he is on its screen, put back where the map
             // has it as he comes in. Rupture Farms' path 15, Secret C: the Slig of 6511,1174 under the floor of 791 ("If you
             // get killed then Abe can lob a grenade down to finish the job").
-            const bool above = !in.mIsAe && slig.mKind == EntityKind::eSlig && line.mY1 < target.mFloorY && line.mY1 / in.mCamH + 1 == (target.mFloorY - 5) / in.mCamH;
+            const bool above = slig.mKind == EntityKind::eSlig && line.mY1 < target.mFloorY && line.mY1 / in.mCamH + 1 == (target.mFloorY - 5) / in.mCamH;
             // (AO, saving them: or, one the portal's chant wakes (WokenByPortal), from a floor level with its own across a gap on its
             // screen: asleep it sees nothing, and he comes to the throw at a sneak. Rupture Farms' path 15, Secret A: Slig#16007 asleep
             // at 1589,1174 over the portal of 1591,1280, "Drop down and sneak 1 step to the right, crouch, arm the grenade, and throw it
@@ -1192,7 +1124,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 }
                 // (AO: not from the cell a lift is worked from, where he holds its lever and throws nothing (Abe::Motion_135_LiftGrabIdle):
                 // Rupture Farms' path 20, the throw at Slig#3003 from 490,212 on the lift's top, pressed for 2000 frames)
-                const s32 at = nav && !in.mIsAe ? nav->NodeAt(x, line.mY1, slig.mHalf, 12) : -1;
+                const s32 at = nav ? nav->NodeAt(x, line.mY1, slig.mHalf, 12) : -1;
                 bool liftLever = false;
                 // (only for one asleep thrown at from over it: from the lift's top of Rupture Farms' return path 3, the throw at
                 // Slig#5004 under its orb was planned and made from the floor beside it, and so as before)
@@ -1210,7 +1142,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 // ledge of 8722..8795,694, "toss a grenade to the left to blow up the Slig": a standing throw left from that
                 // ledge comes back off the wall of 8670 and goes off on the ledge, by him; crouched at 8757 it rolled off the
                 // ledge's end and went off at 8751 on the floor of 794, and the Slig was dead. Measured.)
-                const bool crouchOk = !in.mIsAe;
+                const bool crouchOk = true;
                 for (s32 way = 0; way < (crouchOk ? 10 : 8); way++)
                 {
                     GrenadeShot shot;
@@ -1332,7 +1264,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
     // As an orb of their own there, its id the bomb's.)
     std::vector<Entity> candidates = world.mEntities;
     std::vector<std::pair<s32, s32>> bombAt(candidates.size(), {0, 0});
-    for (const NavFeature& stop : in.mIsAe ? NoneOf<NavFeature>() : in.mFeatures)
+    for (const NavFeature& stop : in.mFeatures)
     {
         if (stop.mKind != FeatureKind::eBombStopper)
         {
@@ -1384,8 +1316,8 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         {
             const Entity& e = world.mEntities[k];
             // (AO's boom machine is a sack to the rest of the bot, mInputs[1] 0: known by its TLV)
-            const bool aoMachine = !in.mIsAe && k < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine;
-            machine = machine || (e.mKind == EntityKind::eRockSack && (in.mIsAe ? e.mInputs[1] == 2 : aoMachine) && !e.mGone && e.mHalf == orb.mHalf);
+            const bool aoMachine = k < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvType == ReliveTypes::eBoomMachine;
+            machine = machine || (e.mKind == EntityKind::eRockSack && (aoMachine) && !e.mGone && e.mHalf == orb.mHalf);
         }
         if (!machine)
         {
@@ -1401,7 +1333,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
             // fell down the gap to the floor below, to go off by the Mudokon there and him: 4 of 4 throws.)
             if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && e.mHalf == orb.mHalf)
             {
-                off.push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, in.mIsAe ? world.mOrbBox : world.mClawBox));
+                off.push_back(ThrowArc::BoxOf(e.mX1, e.mY1, e.mHalf, world.mClawBox));
             }
         }
         OrbTarget target;
@@ -1470,7 +1402,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
                         for (s32 k = 0; k < 9 && good; k++)
                         {
                             const ThrowArc::Point& end = flights[k % 3]->mPoints[ThrowArc::kFuse - hold + (k / 3 - 1) * 2];
-                            good = BlastGetsOrb(end.mX, end.mY, orb.mX1, orb.mY1, orb.mHalf, !in.mIsAe);
+                            good = BlastGetsOrb(end.mX, end.mY, orb.mX1, orb.mY1, orb.mHalf, true);
                         }
                         const ThrowArc::Point at = flights[1]->mPoints[ThrowArc::kFuse - hold];
                         // (not from where it goes off by him: his box is in the blast 85 from it, and under it)
@@ -1502,7 +1434,7 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         std::stable_sort(target.mShots.begin(), target.mShots.end(), [](const OrbShot& a, const OrbShot& b)
                          { return a.mHidden && !b.mHidden; });
         // (AO: a throw from a cell at a screen's edge is the last choice; the moving bombs are AO's alone, timed by their lap)
-        target.mAvoidsAScreensEdge = !in.mIsAe;
+        target.mAvoidsAScreensEdge = true;
         if (!target.mShots.empty())
         {
             targets.push_back(target);
@@ -1551,7 +1483,7 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
     std::vector<s32> which;
     // (AE, saving them, the Brewery: not the electric walls a zone turns on and off, FlierGates; the flying Slig waits
     // for them to go off, FlierBombTask)
-    const std::vector<NavLine> shut = in.mIsAe && in.mSaves && in.mZulag2 ? FlierGates(in, spawner.mHalf, &world, &which) : FartFlight::Gates(in, spawner.mHalf, &world, &which);
+    const std::vector<NavLine> shut = FartFlight::Gates(in, spawner.mHalf, &world, &which);
     const auto screen = [&in](s32 x, s32 y)
     {
         return std::make_pair(x / in.mCamW, y / in.mCamH);
@@ -1633,23 +1565,6 @@ std::vector<Domain::FlierTarget> Domain::FlierTargets(const NavInput& marked, co
                     {
                         tries.push_back(other);
                     }
-                }
-            }
-        }
-        // (AE, saving them, the Brewery's Zulag 2: not from just in at the side of the screen it comes from, 20 in instead. The
-        // game's screen is still the one before there, and the grenade finds no mine: Mine#4002 at 1987 from 1879, 4 into
-        // the screen of 1875, from the spawner at 1825; three grenades and it was given up, and the pair #2004/#2006 with
-        // it, z2/runs/r28_s1.)
-        if (in.mIsAe && in.mSaves && in.mZulag2)
-        {
-            for (FlierFlight::Shot& shot : tries)
-            {
-                if (AtScreenEdge(shot.mX, from.mX, in.mCamW))
-                {
-                    const s32 dx = from.mX < shot.mX ? 20 - shot.mX % in.mCamW : in.mCamW - 20 - shot.mX % in.mCamW;
-                    shot.mX += dx;
-                    shot.mWaitX += dx;
-                    shot.mLandX += dx;
                 }
             }
         }
@@ -1899,7 +1814,7 @@ void MarkGrenadeTargets(NavInput& in, const World& world)
     {
         const Entity* slig = world.Find(target.mSlig);
         // (AO: one asleep is gone by quietly, as ever: its floor isn't shut till it is dead)
-        if (!in.mIsAe && slig && slig->mState == 1)
+        if (slig && slig->mState == 1)
         {
             continue;
         }

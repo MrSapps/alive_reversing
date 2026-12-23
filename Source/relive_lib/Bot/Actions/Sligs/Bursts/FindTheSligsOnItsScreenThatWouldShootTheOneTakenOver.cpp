@@ -55,7 +55,7 @@ std::optional<OneSligVerdict> Domain::Builder::FindTheSligsOnItsScreenThatWouldS
     bool& farGuessed = d.mFarGuessed;
     one.mSpares = [&nav, &world, sx, abeNear, farGuess, &farGuessed](const Entity& other)
     {
-        if (nav.Input().mIsAe || !nav.Input().mSaves || other.mInputs[kSligShootsPossessed] != 0 || other.mInputs[3] <= 0)
+        if (!nav.Input().mSaves || other.mInputs[kSligShootsPossessed] != 0 || other.mInputs[3] <= 0)
         {
             return false;
         }
@@ -97,7 +97,7 @@ std::optional<OneSligVerdict> Domain::Builder::FindTheSligsOnItsScreenThatWouldS
                           nav.CameraOf(other.mLive ? other.mLiveX : other.CentreX(), (other.mLive ? other.mLiveY : other.mY2) - 5) == cam;
         const bool spared = same && spares(other);
         const s32 oy = other.mLive ? other.mLiveY : other.mY2;
-        if (same && !spared && !nav.Input().mIsAe && mSaves && oy - sy > 40 && oy - sy <= 200 && other.mState != 1 && !d.mStart.Has({Key::Mud(other.mId), 2}))
+        if (same && !spared && mSaves && oy - sy > 40 && oy - sy <= 200 && other.mState != 1 && !d.mStart.Has({Key::Mud(other.mId), 2}))
         {
             offFloorMates.push_back({Key::Mud(other.mId), 2});
         }

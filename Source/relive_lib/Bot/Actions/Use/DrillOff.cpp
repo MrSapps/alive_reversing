@@ -38,7 +38,6 @@ static std::vector<const Entity*> DrillTargets(const Bot& bot, const Entity& dri
 
 u32 DrillOffTask::Wanted(const Bot& bot, s32 frames)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons())
     {
         return 0;
     }

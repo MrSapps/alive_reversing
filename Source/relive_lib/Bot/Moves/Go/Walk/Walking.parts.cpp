@@ -34,7 +34,7 @@ std::optional<TaskStep> GoToTask::RunStraightFromTheFirstCellOfAScreenIntoARunni
     // mines of 1477..1526 from 1264: from 1314 back to 1264, out at 615 and in again at 1289, for ever. Measured by hand
     // (rfr/h3k*.txt, h3j*.txt): at a run from 615 over the edge, or from a stand at 1314, off at 1439 or 1464 he is over them
     // onto 1589..1614.)
-    if (!bot.IsAe() && abe.mOnGround)
+    if (abe.mOnGround)
     {
         for (std::size_t k = 0; k < path.size() && k < 6; k++)
         {
@@ -86,7 +86,7 @@ std::optional<TaskStep> GoToTask::RunOnTowardsARunningJumpInAHurry(Walking& walk
     // (AO: in a hurry, with his own bird portal open at the end of the walk: a running jump asked for with it three cells ahead is taken into it
     // (Abe::CheckForPortalAndRunJump), and that is the way in with a Scrab after him, no walk back to a cell to stand in it. The Scrabanian
     // Temple's path 8, the last way back: landed at 1514 past the portal's cell of 1489, and caught on the walk back.)
-    if (!bot.IsAe() && mHurry && abe.mOnGround && !led)
+    if (mHurry && abe.mOnGround && !led)
     {
         const bool left = first.mLeft;
         for (std::size_t k = 0; k < path.size() && k < 8; k++)
@@ -124,7 +124,7 @@ std::optional<TaskStep> GoToTask::RunIntoARunningJumpFromTheWalk(Walking& walk)
     const NavEdge& first = way.mFirst;
     Bot& bot = *walk.mBot;
 
-    if (!bot.IsAe() && abe.mOnGround && !led && !bot.GetBombCycle().Any())
+    if (abe.mOnGround && !led && !bot.GetBombCycle().Any())
     {
         s32 k = RunIntoJump(nav, path, abe.mX, abe.mHalfScale);
         // (not past a Slig seen on that floor: the walk's own way by it, sneaked or waited for, is the way)
@@ -187,7 +187,7 @@ std::optional<TaskStep> GoToTask::WalkBackACellForARunUp(Walking& walk)
     Bot& bot = *walk.mBot;
 
     // (AO: back a cell for a run up to a running jump (RunJumpStep): the walk to its takeoff and the jump in one, at a run)
-    if (mJumpBackedUp && !bot.IsAe() && path.size() >= 2 && nav.Edges()[path[1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[1]].mLeft == first.mLeft)
+    if (mJumpBackedUp && path.size() >= 2 && nav.Edges()[path[1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[1]].mLeft == first.mLeft)
     {
         mJumpBackedUp = false;
         const NavEdge& jumpEdge = nav.Edges()[path[1]];
@@ -369,7 +369,7 @@ std::optional<TaskStep> GoToTask::LeaveRoomToStopAfterAScreenCrossing(Walking& w
     std::size_t& last = walk.mLast;
     const bool& runOnInto = walk.mRunOnInto;
 
-    if (!bot.IsAe() && !runOnInto)
+    if (!runOnInto)
     {
         const s32 step = NavGraph::GridStep(nav.Nodes()[cur].mHalf);
         for (std::size_t k = 0; k <= last; k++)
@@ -446,29 +446,6 @@ std::optional<TaskStep> GoToTask::RunPastAGuardSligIntoAWellInAE(Walking& walk)
     const NavEdge& first = way.mFirst;
     Bot& bot = *walk.mBot;
     std::size_t& last = walk.mLast;
-
-    // AE: a Slig that stands guard on this floor between him and a well, its back to him: through it at a
-    // run and into the well without stopping. The run is heard, and it turns to it, which is nine frames it
-    // sees nothing in; by then he is past it and sliding into the well, where nothing hurts him. Measured
-    // in the Barracks' first path, up the hoist at 1987,1400 behind the guard at 1962 with the well at
-    // 1912: in the well 12 frames after the run began, not hit. (Hopped, he lands on the well and stands
-    // there: dead. Walked or sneaked he is in front of it for a second.)
-    if (bot.IsAe() && last + 1 < path.size())
-    {
-        const NavEdge& into = nav.Edges()[path[last + 1]];
-        const NavNode& from = nav.Nodes()[cur];
-        const NavNode& end = nav.Nodes()[nav.Edges()[path[last]].mTo];
-        const s32 way = first.mLeft ? -1 : 1;
-        const SligAt* guard = Sentry(bot.GetWorld(), from.mX, from.mY, from.mHalf);
-        if (into.mKind == EdgeKind::eWell && into.mWell >= 0 && guard && (guard->mX - from.mX) * way > 0 && (end.mX - guard->mX) * way > 0 && (end.mX - from.mX) * way >= 3 * NavGraph::GridStep(from.mHalf) &&
-            guard->mFacingLeft == first.mLeft)
-        {
-            const NavFeature& well = nav.Input().mFeatures[into.mWell];
-            bot.Log("past the Slig that stands at " + std::to_string(guard->mX) + " at a run and into the well at " + std::to_string(end.mX) + " without stopping");
-            mLastEdge = path[last + 1];
-            return TaskStep::Do(Prim::RunWell(way > 0 ? well.mX1 : well.mX2, way < 0));
-        }
-    }
     return std::nullopt;
 }
 
@@ -511,7 +488,7 @@ std::optional<TaskStep> GoToTask::RunOverAnAngerSwitchAheadOfAnAwakeSlog(Walking
     // over the switch and on. Snuck up to it, he was caught as he got going. Zulag 2's path 10, the Slog on the ledge
     // over the door and the switch of 453..578: "Run to the right and jump to a hidden ledge above the Employee
     // Status Screen".)
-    for (const Entity& slog : nav.Input().mIsAe ? NoneOf<Entity>() : bot.GetWorld().mEntities)
+    for (const Entity& slog : bot.GetWorld().mEntities)
     {
         if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[5] <= 1 || bot.GetWorld().Switch(slog.mInputs[5]) != 0)
         {
@@ -610,7 +587,7 @@ std::optional<TaskStep> GoToTask::DoNotStopAtTheFirstCellOfTheNextScreen(Walking
     // cover into the open. Scrabania's path 6, from the lift at 4611,1757 to the well of 3562: run in over 3687, he slid to
     // 3587 and was shot at 3645 by the Slig of 3603 going back for the cover of 3662, 30 deaths and stuck. Walked
     // in, the guide's "walk behind the rock".)
-    if (!bot.IsAe() && !abe.mRiding && !Domain::ZShotScreen(nav, bot.GetWorld(), cur))
+    if (!abe.mRiding && !Domain::ZShotScreen(nav, bot.GetWorld(), cur))
     {
         for (std::size_t i = 0; i < last && i + 1 < path.size(); i++)
         {
@@ -640,7 +617,7 @@ std::optional<TaskStep> GoToTask::DoNotStopRightBeforeAScreenCrossing(Walking& w
     Bot& bot = *walk.mBot;
     std::size_t& last = walk.mLast;
 
-    if (!bot.IsAe() && last + 1 < path.size() && !CrossesAScreenEdge(walk, last) && CrossesAScreenEdge(walk, last + 1) && nav.Edges()[path[last + 1]].mLeft == first.mLeft)
+    if (last + 1 < path.size() && !CrossesAScreenEdge(walk, last) && CrossesAScreenEdge(walk, last + 1) && nav.Edges()[path[last + 1]].mLeft == first.mLeft)
     {
         last++;
     }
@@ -661,7 +638,7 @@ std::optional<TaskStep> GoToTask::WalkOnOffTheEndOfTheFloorOntoTheOtherScreen(Wa
 
     // (and where the way goes on down off the end of the floor at that edge, onto the other screen: walked on off it, as
     // the fall it is. Monsaic Lines' path 1: stopped for at 6384,657, he slid over onto 5754,677 and walked back for it.)
-    if (!bot.IsAe() && last + 1 < path.size())
+    if (last + 1 < path.size())
     {
         const NavEdge& off = nav.Edges()[path[last + 1]];
         if (off.mKind == EdgeKind::eFall && off.mLeft == first.mLeft && std::abs(nav.Nodes()[off.mTo].mX - nav.Nodes()[off.mFrom].mX) > 3 * NavGraph::GridStep(nav.Nodes()[cur].mHalf))
@@ -684,7 +661,7 @@ std::optional<TaskStep> GoToTask::DoNotStopRightBeforeAWalkOffTheScreen(Walking&
     Bot& bot = *walk.mBot;
     std::size_t& last = walk.mLast;
 
-    if (!bot.IsAe() && last + 1 < path.size())
+    if (last + 1 < path.size())
     {
         const NavEdge& over = nav.Edges()[path[last]];
         const NavEdge& on = nav.Edges()[path[last + 1]];
@@ -708,27 +685,6 @@ std::optional<TaskStep> GoToTask::RunToTheMouthOfALowStretchWhileUnseen(Walking&
     std::size_t& run = walk.mRun;
     std::size_t& last = walk.mLast;
     const NavNode& here = *walk.mHere;
-
-    // (AE, saving them all: unseen for a while only, and a low stretch the same way where the walk ends: run to its mouth
-    // and on down into the roll, with no stop there. FeeCo's path 3, the power of the lock of 1087,1880 (95 frames and
-    // the fade): run to 999, rolled to 937 and stopped, 11 frames coming up out of it and a crouch before the roll on
-    // under the fence at 912; the power out at 924 and he was shot at 837 by the Slig of 1037.)
-    if (bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mInvisible && bot.UnseenMerged() && last == run && first.mKind == EdgeKind::eWalk && last + 1 < path.size() &&
-        nav.Edges()[path[last + 1]].mKind == EdgeKind::eRoll && nav.Edges()[path[last + 1]].mLeft == first.mLeft)
-    {
-        std::size_t end = last + 1;
-        while (end + 1 < path.size() && nav.Edges()[path[end + 1]].mKind == EdgeKind::eRoll && nav.Edges()[path[end + 1]].mLeft == first.mLeft)
-        {
-            end++;
-        }
-        const s32 mouth = nav.Nodes()[nav.Edges()[path[last]].mTo].mX;
-        if (std::abs(mouth - here.mX) >= 2 * NavGraph::GridStep(here.mHalf))
-        {
-            Prim roll = Prim::MoveTo(nav.Nodes()[nav.Edges()[path[end]].mTo].mX, Gait::eRoll);
-            roll.mRunUp = mouth;
-            return TaskStep::Do(roll);
-        }
-    }
     return std::nullopt;
 }
 
@@ -831,7 +787,7 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingSligInAO(Walking& walk)
 
     // (AO: and a Slig asleep, which a step heard within its TLV's wake distance wakes (Slig::Brain_Sleeping, a walk's
     // noise): Zulag 3's Door #3, path 7, walked past the one at 1453 on the way back to the door, woken, and shot there)
-    for (const Entity& e : nav.Input().mIsAe ? NoneOf<Entity>() : bot.GetWorld().mEntities)
+    for (const Entity& e : bot.GetWorld().mEntities)
     {
         if (e.mKind != EntityKind::eSlig || e.mGone || e.mState != 1 || e.mHalf != here.mHalf || e.mSwitch > 1)
         {
@@ -916,7 +872,7 @@ std::optional<TaskStep> GoToTask::WaitForAScrabOnALedgeOverHisFloor(Walking& wal
     // lever". Gone at once, it came down at his back as he climbed to the lever.)
     // (not in a hurry: a dash past one is the run without a wait, ScrabWellLureTask's, the nest's camera 10 with the Scrab of
     // its floor coming)
-    if (!bot.IsAe() && mLedgeScrabWaits < 600 && !mHurry)
+    if (mLedgeScrabWaits < 600 && !mHurry)
     {
         const s32 way = first.mLeft ? -1 : 1;
         for (const ScrabAt& scrab : bot.GetWorld().mScrabs)
@@ -990,7 +946,7 @@ std::optional<TaskStep> GoToTask::RunFromEachScrabOnHisFloor(Walking& walk)
                              nav.NodeAt(scrab.mX, here.mY, here.mHalf, 30) >= 0;
         // (AO: or on a ledge over his floor, which it comes down off to him as he goes by under it, and on after him: the
         // Scrabanian Temple's door 8, walked to the lever of 6002 under the one on the ledge at 694, it jumped down on him)
-        const bool overHead = !bot.IsAe() && scrab.mY < here.mY - 30 && here.mY - scrab.mY <= 150 && nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) >= 0;
+        const bool overHead = scrab.mY < here.mY - 30 && here.mY - scrab.mY <= 150 && nav.NodeAt(scrab.mX, scrab.mY, scrab.mHalf, 30) >= 0;
         if (!scrab.mPossessed && scrab.mHalf == here.mHalf && (std::abs(scrab.mY - here.mY) <= 30 || dropsIn || overHead) && std::abs(scrab.mX - here.mX) < 700)
         {
             // (one shut in behind a gate is no reason to wake the Fleeches he is sneaking by: the
@@ -1078,7 +1034,7 @@ std::optional<TaskStep> GoToTask::RunFromAPackOfParamitesInSight(Walking& walk)
 
     // (AO, saving them: a pack up and about on his floor within its sight, eating or not: no stopping to walk. After meat for a
     // pack he has 258 frames from its first bite before it is done and runs for him: the Paramonian Temple's path 2.)
-    if (!bot.IsAe() && bot.SavesMudokons() && bot.AbeNode() >= 0 && Domain::PackAwakeNear(nav, bot.GetWorld(), bot.AbeNode()))
+    if (bot.SavesMudokons() && bot.AbeNode() >= 0 && Domain::PackAwakeNear(nav, bot.GetWorld(), bot.AbeNode()))
     {
         sneak = false;
         fleech = true;
@@ -1156,9 +1112,7 @@ std::optional<TaskStep> GoToTask::SneakToTheFirstCellOutOfTheVoid(Walking& walk)
         // its own screen: on the way's way to the first cell out of the void. The Stock Yards' way back, path 2: a sneak to
         // 665 between 615 and 1264, stood at 615 with it done, and "too many steps".)
         s32 toX = to.mX;
-        if (!bot.IsAe())
-        {
-            const auto inVoid = [](s32 x)
+        const auto inVoid = [](s32 x)
             {
                 const s32 camX = (x >= 0 ? x / 1024 : (x - 1023) / 1024) * 1024;
                 return x - camX < 256 || x - camX > 624;
@@ -1177,7 +1131,6 @@ std::optional<TaskStep> GoToTask::SneakToTheFirstCellOutOfTheVoid(Walking& walk)
             {
                 toX = to.mX;
             }
-        }
         return TaskStep::Do(Prim::MoveTo(toX, Gait::eSneak));
     }
     return std::nullopt;
@@ -1240,7 +1193,7 @@ std::optional<TaskStep> GoToTask::NoteTheWalkFlagsForTheLog(Walking& walk)
     bool& nearsItAny = walk.mNearsItAny;
     const NavNode& to = *walk.mTo;
 
-    if (!nav.Input().mIsAe && bot.SavesMudokons())
+    if (bot.SavesMudokons())
     {
         mWalkFlags = std::string("from ") + std::to_string(here.mX) + " to " + std::to_string(to.mX) + (sneak ? " sneak" : "") + (outrun ? " outrun" : "") + (overhead ? " overhead" : "") + (zHold ? " zHold" : "") +
                      (zRun ? " zRun" : "") + (mHurry ? " hurry" : "") + (pastItAny ? " pastIt" : "") + (nearsItAny ? " nearsIt" : "");
@@ -1273,9 +1226,7 @@ std::optional<TaskStep> GoToTask::NoteHowHeGoesPastASligAsleepAtTheWaysEnd(Walki
     Gait& gait = walk.mGait;
 
     // (AO, a diagnostic: the way he goes past a Slig asleep in reach of the way's end, Zulag 3's Door #2, path 5)
-    if (!nav.Input().mIsAe)
-    {
-        for (const SligAt& slig : bot.GetWorld().Threats())
+    for (const SligAt& slig : bot.GetWorld().Threats())
         {
             if (slig.mAsleep && !slig.mPossessed && nav.CameraOf(to.mX, to.mY - 5) == nav.CameraOf(slig.mX, slig.mY - 5) && std::abs(to.mX - slig.mX) <= 8 * cell)
             {
@@ -1284,7 +1235,6 @@ std::optional<TaskStep> GoToTask::NoteHowHeGoesPastASligAsleepAtTheWaysEnd(Walki
                 break;
             }
         }
-    }
     return std::nullopt;
 }
 
@@ -1315,9 +1265,7 @@ std::optional<TaskStep> GoToTask::WalkPastASleepingSlogAFewCellsAtATime(Walking&
         // move to there is no move at all: Zulag 3's path 13, from 1289 to 1214 on the way to 515 by the Slog asleep at
         // 1555, stood at 1289 for 400 frames at a time. Nor to a screen's first or last cell (the one that walks over the
         // edge): a move from 1289 to 1264 is none either (rfr/t1.txt). Over the edge it is the first cell past those.)
-        if (!nav.Input().mIsAe)
-        {
-            s32 best = -1;
+        s32 best = -1;
             for (std::size_t k = 0; k <= last; k++)
             {
                 const s32 n = nav.Edges()[path[k]].mTo;
@@ -1341,7 +1289,6 @@ std::optional<TaskStep> GoToTask::WalkPastASleepingSlogAFewCellsAtATime(Walking&
                 best = nav.AtScreenEdge(n) ? best : x;
             }
             moveX = best < 0 ? moveX : best;
-        }
     }
     return std::nullopt;
 }
@@ -1406,12 +1353,6 @@ std::optional<TaskStep> GoToTask::RunOutFromUnderAFallingThing(Walking& walk)
 {
     Bot& bot = *walk.mBot;
     Gait& gait = walk.mGait;
-
-    // (out from under a thing that falls: at a run. "Pull the lever, and run back out.")
-    if (mFallerUnder && bot.IsAe())
-    {
-        gait = Gait::eRun;
-    }
     return std::nullopt;
 }
 
@@ -1430,7 +1371,7 @@ std::optional<TaskStep> GoToTask::RunPastAPackToABirdPortal(Walking& walk)
     // (AO, saving them: with a pack of Paramites up and about on his floor, a walk to a cell a few before an open bird portal is not
     // stopped at: on from where he is in the run into the running jump, as PortalStep does from a stop. The Paramonian Temple's
     // path 2, from the chant at 7683 to 7583 and the stop there before the hop at 7508: 100 px in 40 frames of their 220.)
-    if (!bot.IsAe() && bot.SavesMudokons() && abe.mOnGround && bot.AbeNode() >= 0 && Domain::PackAwakeNear(nav, bot.GetWorld(), bot.AbeNode()))
+    if (bot.SavesMudokons() && abe.mOnGround && bot.AbeNode() >= 0 && Domain::PackAwakeNear(nav, bot.GetWorld(), bot.AbeNode()))
     {
         const s32 side = first.mLeft ? -1 : 1;
         for (s32 k = 0; k <= 4; k++)
@@ -1490,12 +1431,11 @@ std::optional<TaskStep> GoToTask::MakeTheMove(Walking& walk)
     Prim move = Prim::MoveTo(moveX, gait);
     // (and into the run from the turn, Abe::Motion_2_StandingTurn's fifth frame with run held: five frames
     // sooner out than the whole turn and a step, which is what the crates of Bonewerkz' path 3 leave)
-    const bool outFromUnder = mFallerUnder && bot.IsAe() && abe.mMove == Move::eIdle && abe.Settled() && abe.mFacingLeft != first.mLeft;
 
     // Unseen the clock is running: a stretch of four cells or six from a stand is run and slid to a stop
     {
         const s32 cells = std::abs(moveX - abe.mX) / cell;
-        move.mSlide = outFromUnder || (gait == Gait::eRun && bot.GetWorld().mInvisible && abe.mMove == Move::eIdle && abe.Settled() && std::abs(abe.mX - here.mX) <= 2 && cells >= 4 && cells <= 8 && cells % 2 == 0);
+        move.mSlide = (gait == Gait::eRun && bot.GetWorld().mInvisible && abe.mMove == Move::eIdle && abe.Settled() && std::abs(abe.mX - here.mX) <= 2 && cells >= 4 && cells <= 8 && cells % 2 == 0);
     }
     return TaskStep::Do(move);
     return std::nullopt;

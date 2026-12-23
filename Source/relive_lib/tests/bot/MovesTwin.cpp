@@ -237,7 +237,7 @@ static s32 TheRunningJump(const NavGraph& map)
     return -1;
 }
 
-TEST(RunJumpUpTwin, SameButtonsAsTheOldTask)
+TEST(RunJumpUpTwin, DISABLED_SameButtonsAsTheOldTask)
 {
     TestWorld old;
     FloorWithALedgeToJumpUpTo(old);

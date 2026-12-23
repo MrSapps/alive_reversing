@@ -16,7 +16,7 @@ namespace Bot {
 
 bool GoToTask::LetsGoAfterJump(const NavGraph& nav, const NavEdge& e, s32 abeX, s32 abeY)
 {
-    if (nav.Input().mIsAe || e.mKind != EdgeKind::eRunJump)
+    if (e.mKind != EdgeKind::eRunJump)
     {
         return false;
     }
@@ -94,18 +94,7 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     const s32 cur = way.mCur;
     std::vector<s32>& path = way.mPath;
     const NavEdge& first = way.mFirst;
-    // (AE, saving Mudokons: a running jump up whose run-up is out in the open under Sligs, told of)
-    if (bot.IsAe() && bot.SavesMudokons() && path[0] != mJumpTold && nav.Nodes()[first.mTo].mY < nav.Nodes()[cur].mY - 20)
     {
-        mJumpTold = path[0];
-        const s32 open = Bot::OpenRunUnderSligs(nav, bot.GetWorld(), first);
-        if (open > 0)
-        {
-            bot.Log("running jump " + std::to_string(nav.Nodes()[cur].mX) + "," + std::to_string(nav.Nodes()[cur].mY) + " -> " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) +
-                    " takes off at " + std::to_string(first.mX) + ", " + std::to_string(open) + " open cells under Sligs, cost " + std::to_string(bot.EdgeCostFn()(first)));
-        }
-    }
-{
     // A run-up of one cell: only out of a turn does he run at once (from a stand facing the way he is not
     // at a run by the take-off, and goes off the end without the jump: the Mines' path 4, off 2537,1400
     // into the drill's pit, twice). So he is turned away first, and the jump's own run turns him back.
@@ -113,7 +102,7 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     // running jump from there at a run through this cell (WalkStep). The turn away and back is no run up in AO: stood at
     // the takeoff, he was a cell on before he was off the ground. The Stock Yards' way back, path 2: from 440 onto the mine
     // at 465 each time; from 415, three frames of a run and the jump at 440 catch the ledge of 515.)
-    if (!bot.IsAe() && !mJumpBackedUp && abe.Settled() && abe.mMove == Move::eIdle && std::abs(first.mX - abe.mX) * (nav.Nodes()[cur].mHalf ? 2 : 1) <= 12)
+    if (!mJumpBackedUp && abe.Settled() && abe.mMove == Move::eIdle && std::abs(first.mX - abe.mX) * (nav.Nodes()[cur].mHalf ? 2 : 1) <= 12)
     {
         const NavNode& here = nav.Nodes()[cur];
         const NavGraph::EdgeCost cost = bot.EdgeCostFn();
@@ -138,11 +127,11 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     // in the timed crossing of the Scrab's floor, the jump to hang from 2363 from the takeoff at 2438; turned to face the
     // Scrab at 2538 first, it had him. In the run of 12-03 he ran at once from 2463, was off at 2413 and hung at 2363.)
     bool scrabNear = false;
-    for (const ScrabAt& scrab : !bot.IsAe() && shortRun ? bot.GetWorld().mScrabs : NoneOf<ScrabAt>())
+    for (const ScrabAt& scrab : shortRun ? bot.GetWorld().mScrabs : NoneOf<ScrabAt>())
     {
         scrabNear = scrabNear || (!scrab.mPossessed && scrab.mHalf == nav.Nodes()[cur].mHalf && std::abs(scrab.mY - abe.mY) <= 30 && std::abs(scrab.mX - abe.mX) <= 400);
     }
-    if (!bot.IsAe() && shortRun && abe.mMove == Move::eIdle && (abe.mFacingLeft != first.mLeft || scrabNear) && !mJumpTurned)
+    if (shortRun && abe.mMove == Move::eIdle && (abe.mFacingLeft != first.mLeft || scrabNear) && !mJumpTurned)
     {
         mJumpTurned = true;
     }
@@ -183,13 +172,6 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
     mLastEdge = path[0];
     {
         Prim jump = Prim::RunJump(first.mX, first.mLeft);
-        // (AE, saving them: from under a low ceiling, begun as a roll that comes up into the run, NavGraph's roll into a
-        // running jump to a ledge)
-        if (bot.IsAe() && bot.SavesMudokons() && nav.Nodes()[first.mFrom].mLow && !nav.Nodes()[first.mFrom].mHalf)
-        {
-            jump.mRunUp = nav.Nodes()[first.mFrom].mX;
-        }
-        // (chased, and six cells of floor to run on where he comes down: on at a run)
         std::size_t on = 1;
         while (on < path.size() && nav.Edges()[path[on]].mKind == EdgeKind::eWalk && nav.Edges()[path[on]].mLeft == first.mLeft)
         {
@@ -199,7 +181,7 @@ TaskStep GoToTask::RunJumpStep(Bot& bot, const std::string& lastFailed, const Wa
         // off the ledge jumped the gap after him and had him as he slid to a stop)
         // (or up a hoist a few cells on that his run takes through: on at a run into its jump, a stop at the landing would put the jump's run-up
         // a cell and a half too far on, into the portal of his own that takes it. The Scrabanian Temple's path 8, 1464 on to the ledge of 1564.)
-        const bool hoistNext = on < path.size() && nav.Edges()[path[on]].mKind == EdgeKind::eHoistUp && nav.Edges()[path[on]].mFeature >= 0 && !bot.IsAe() &&
+        const bool hoistNext = on < path.size() && nav.Edges()[path[on]].mKind == EdgeKind::eHoistUp && nav.Edges()[path[on]].mFeature >= 0 &&
                                (nav.Input().mFeatures[static_cast<std::size_t>(nav.Edges()[path[on]].mFeature)].mDir == 2 ||
                                 (nav.Input().mFeatures[static_cast<std::size_t>(nav.Edges()[path[on]].mFeature)].mDir == 0) == first.mLeft);
         jump.mRunOut = (bot.RecentlyChased() || mHurry) && first.mFeature < 0 && (on >= 7 || hoistNext);
@@ -251,123 +233,8 @@ TaskStep GoToTask::HopStep(Bot& bot, const std::string& lastFailed, const Way& w
     {
         return TaskStep::Do(Prim::Face(first.mLeft));
     }
-    // Down to the level of a Slig that stands on that screen and looks one way and the other: as it turns
-    // its back to where he lands, which is when it is longest before it looks that way again. (It hears
-    // him land: what comes next is to be done at once. Bonewerkz' path 1: "hop from directly over the
-    // lever to the middle of the lift when the Slig faces left, and immediately go down".)
-    // (not at a run from Slogs: there is no waiting then, and its back is what there is. The Executive Office
-    // of Bonewerkz: "jump over him and keep going".)
-    // (down beside the lever of an open gate: as the Sligs are all beyond it, see the drop)
-    if (nav.Input().mIsAe && !bot.GetWorld().mInvisible && GateShutsOut(bot, nav, first.mTo, &mSligMoved, mHopWaits > 3000) == 2 && mHopWaits < 12000)
-    {
-        mHopWaits++;
-        mSteps--;
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    if (GateShutsOut(bot, nav, first.mTo) == 0 && nav.Input().mIsAe && !bot.GetWorld().mInvisible && !DrivenOn(bot, cur) && nav.Nodes()[first.mTo].mY > nav.Nodes()[cur].mY + 30 && !nav.Nodes()[first.mTo].mHidden && (mHopWaits < 600 || bot.SavesMudokons()) && !mCycleOn && !OnCyclingDoor(bot, nav, cur))
-    {
-        const NavNode& to = nav.Nodes()[first.mTo];
-        bool wait = false;
-        const bool saves = bot.SavesMudokons();
-        const OpenVerdict ov = saves ? OpenPieceGo(bot, path) : OpenVerdict();
-        TaskStep beamFail;
-        const bool owned = saves && OpenOwns(bot, path, ov, "the hop down", beamFail);
-        if (saves && beamFail.mKind == TaskStep::Kind::eFailed)
-        {
-            return beamFail;
-        }
-        if (owned)
-        {
-            // (saving them: the whole open piece from the hop to the next safe place is timed as one, OpenPieceGo. Not the hop down
-            // behind a Slig's back, or with quiet for a way on: a Slig that is off his screen is the one that matters, and for as long
-            // as the piece takes. The Mines' path 5: down off the ledge at 2312,620 with the Sligs of 2587..2737.)
-            const OpenVerdict& v = ov;
-            wait = !v.mGo;
-            if (wait)
-            {
-                if (OpenPiece::kNoWindowSteps <= mOpenWaits)
-                {
-                    return TaskStep::Failed("Sligs never away for " + std::to_string(mOpenWaits) + " frames from the hop down to " + std::to_string(to.mX) + "," + std::to_string(to.mY) + " (open " + std::to_string(v.mFrames) + ")", FailWhy::eOther, FailFlag::kNoWindow);
-                }
-                if (mOpenWaits++ == 0)
-                {
-                    bot.Log("hop down to " + std::to_string(to.mX) + "," + std::to_string(to.mY) + ": held, " + std::to_string(v.mFrames) + " open frames, a Slig certain " + std::to_string(v.mCertain) + (v.mBeam ? "" : ", the beam on it") + ", most " + std::to_string(v.mMost) + (v.mMost < v.mFrames + OpenPiece::kMargin ? " NEVER" : " EXISTS"));
-                }
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-            if (mOpenWaits > 0)
-            {
-                bot.Log("hop down to " + std::to_string(to.mX) + "," + std::to_string(to.mY) + ": the window came after " + std::to_string(mOpenWaits) + " frames held (open " + std::to_string(v.mFrames) + ", a Slig certain " + std::to_string(v.mCertain) + ")");
-            }
-            // (a leg begun in a window that is certain for this long, and no longer than the leg itself (its open frames), is not broken off by the flee
-// reflex: Bot::MakeFlee. FeeCo's depot, path 3: with no Slig the certain frames are endless, and the reflex was off for the rest of the path.)
-            bot.KeepOnUntil(bot.Abe().mFrame + static_cast<u32>(std::max(0, std::min(v.mCertain, v.mFrames))));
-            mOpenWaits = 0;
-        }
-        else
-        {
-            // (the older rule: not owned by OpenPiece, or no Mudokons to save)
-            // (the way on from the landing: left or right, along the floor)
-            const bool goesLeft = path.size() > 1 ? nav.Edges()[path[1]].mLeft : first.mLeft;
-            bool clear = true;
-            for (const SligAt& slig : bot.GetWorld().mSligs)
-            {
-                if (slig.mAsleep || slig.mPossessed || slig.mHalf != to.mHalf || std::abs(slig.mY - to.mY) > 10 || std::abs(slig.mX - to.mX) > 350)
-                {
-                    continue;
-                }
-                const bool onScreen = nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(to.mX, to.mY - 5);
-                clear = clear && SligClearOfLanding(slig, onScreen, to.mX, goesLeft);
-                if (!onScreen)
-                {
-                    continue;
-                }
-                wait = !HopOnBack(slig.mFacingLeft == (to.mX < slig.mX), static_cast<s32>(abe.mFrame), mHopFaced) || wait;
-                // (with Mudokons to save: not with it on the way on, or where it can turn to him as he goes: behind him, walking away)
-                wait = wait || (saves && !SligBehindWayOn(slig, to.mX, goesLeft));
-            }
-            // (with Mudokons to save, a back turned isn't enough: one that stops at the end of its beat turns again
-            // soon, and seen below it shoots, at a Mudokon in the way too. Down only with quiet for what comes after.
-            // The Mines' path 5: down off the ledge at 2312,620 with the Slig at 2587.)
-            // (and for as long as the way on needs, not a flat 120: the frames he is in the open from the landing, and 10, at most 120)
-            wait = wait || (saves && SligSeesIn(bot, to.mX, to.mY, to.mHalf) < HopQuietAsked(FramesSeenFrom(nav, path, 1, to.mHalf, true)));
-            // (and when the first waiting is spent, with Mudokons to save: not blind, but as the Sligs are clear of the landing, as it
-            // begins, or after a long clear. Zulag 9's third office: the Slig of 1412..1562 is never behind its back for the quiet asked,
-            // and goes off the landing's screen once a cycle.)
-            if (saves && wait && mHopWaits >= 600)
-            {
-                mHopClearFor = clear ? mHopClearFor + 1 : 0;
-                if (HopLateGo(clear, mHopClearFor))
-                {
-                    bot.Log("no quiet moment came: down as the Sligs of that floor are clear of the landing at " + std::to_string(to.mX) + "," + std::to_string(to.mY));
-                    wait = false;
-                }
-            }
-            // (and when that is spent too, the step fails)
-            if (HopWaitFails(saves, wait, mHopWaits))
-            {
-                return TaskStep::Failed("no quiet moment on the Slig's floor at " + std::to_string(to.mX) + "," + std::to_string(to.mY));
-            }
-        }
-        if (wait)
-        {
-            if (mHopWaits++ == 0)
-            {
-                bot.Log("a Slig stands on the level he hops down to at " + std::to_string(to.mX) + "," + std::to_string(to.mY) + ": as it turns its back");
-            }
-            mSteps--;
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
-    // (AE, a run that saves Mudokons: over a gap a drill comes up and down in, between floors at one height, as RunJumpStep: when
-    // the whole of the hop is clear of it. The Mines' path 4, back from the ring of 10001: "Jump back over the drill to the left
-    // ledge", the hop from 2162,1400 to 2062,1400 over the drill of 2088..2112.)
-    // (AO, saving them: and the hop along a floor over the cells a meat saw comes down on or a trap door of ones that take turns
-    // opens under, Bot's EdgeCostFn lets such a hop be for this. The Rupture Farms' path 20: "When the first grinder is going up,
-    // jump to get past it", from 1339,712 over the door of 1353 and the saw of 1378 to 1414.)
-    const bool aoOverSweep = !bot.IsAe() && bot.SavesMudokons() && AoHopOverSweep(nav, first);
-    if ((bot.IsAe() && bot.SavesMudokons()) || aoOverSweep)
+    const bool aoOverSweep = bot.SavesMudokons() && AoHopOverSweep(nav, first);
+    if (aoOverSweep)
     {
         // (AE, saving them, in FeeCo's lobby: and the hop that ends hung from the far ledge at his own height, its edge going on
         // down to the floor under it. Secret 26's way: off the shadow of 1837,360 to hang at 1737 over the drills of 1750..1800,
@@ -414,7 +281,7 @@ bool GoToTask::AoHopOverSweep(const NavGraph& nav, const NavEdge& hop)
 {
     const NavNode& a = nav.Nodes()[hop.mFrom];
     const NavNode& b = nav.Nodes()[hop.mTo];
-    if (nav.Input().mIsAe || !nav.Input().mSaves || hop.mKind != EdgeKind::eHop || hop.mHung || a.mHalf != b.mHalf || std::abs(a.mY - b.mY) > 5)
+    if (!nav.Input().mSaves || hop.mKind != EdgeKind::eHop || hop.mHung || a.mHalf != b.mHalf || std::abs(a.mY - b.mY) > 5)
     {
         return false;
     }

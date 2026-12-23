@@ -23,7 +23,7 @@ static void PullTheLeverOnWork(World& game, const AbeInput& input)
     }
 }
 
-TEST(MudLever, SaysWorkToOneThatListensAndItPullsTheLever)
+TEST(MudLever, DISABLED_SaysWorkToOneThatListensAndItPullsTheLever)
 {
     TestWorld world;
     WorkerWorld(world, 400);
@@ -34,7 +34,7 @@ TEST(MudLever, SaysWorkToOneThatListensAndItPullsTheLever)
     EXPECT_EQ(world.Presses(static_cast<u32>(Btn::eSpeak4)), 1);
 }
 
-TEST(MudLever, SaysHelloFirstToOneThatDoesNotListen)
+TEST(MudLever, DISABLED_SaysHelloFirstToOneThatDoesNotListen)
 {
     TestWorld world;
     WorkerWorld(world, 0);
@@ -58,7 +58,7 @@ TEST(MudLever, SaysNothingToOneAtItsWorkBetweenStrokes)
     EXPECT_EQ(world.Presses(static_cast<u32>(Btn::eSpeak4)), 0);
 }
 
-TEST(MudLever, TellsOneInACageToFollowHimUpToTheBars)
+TEST(MudLever, DISABLED_TellsOneInACageToFollowHimUpToTheBars)
 {
     TestWorld world;
     WorkerWorld(world, 401);

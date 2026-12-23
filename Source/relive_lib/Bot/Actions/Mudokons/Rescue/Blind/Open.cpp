@@ -151,27 +151,6 @@ std::optional<bool> RescueTask::FindWhereItIsToldFromForTheDrill(LeadingBlind& l
                 talk = n;
             }
         }
-        // (AE, saving them, the Brewery's Zulag 7: else from any cell of that floor's height on past the stop,
-        // two cells on or one, off its way: #11000 from 887,720 under Drill#11003, its way up the lift of
-        // 950..1025 at once, no cell of it two on past the stop: "no way for the blind Mudokon", and with it
-        // #1000 and #3003 given up, z7/runs/r1_s1. The guide: "At the bottom, again have the blind Mudokon
-        // walk under each drill in turn. Stop on the lift".)
-        for (s32 want = 2; talk < 0 && want >= 1 && nav.Input().mZulag7 && bot.IsAe() && bot.SavesMudokons(); want--)
-        {
-            const NavNode& stopAt = nav.Nodes()[stopNode];
-            s32 best = -1;
-            for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-            {
-                const NavNode& node = nav.Nodes()[n];
-                const s32 off = (node.mX - stopX) * dir;
-                if (node.mHalf == stopAt.mHalf && std::abs(node.mY - stopAt.mY) <= 5 && off >= want * cell && off <= 4 * cell && (best < 0 || off < (nav.Nodes()[best].mX - stopX) * dir) &&
-                    !IsUnderADrillThatRunsForGood(leadingBlind, static_cast<s32>(n)) && !node.mHazard && !node.mLow && nav.FindPath(bot.AbeNode(), static_cast<s32>(n), bot.EdgeCostFn(), path))
-                {
-                    best = static_cast<s32>(n);
-                }
-            }
-            talk = best;
-        }
         if (talk >= 0)
         {
             mBlindDir = dir;

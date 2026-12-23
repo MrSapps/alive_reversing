@@ -40,7 +40,7 @@ void Bot::LearnWhatTheScrabsDo()
         // (AO: one at a running jump, 100 + Motion_13_RunJumpBegin/14_RunJumpEnd, is after him over the gaps: the
         // Scrabs' nest's)
         // (over a gap at its height: a jump down off a ledge is no chase over gaps, the Scrabanian Temple's path 7)
-        if (!mIsAe && !scrab.mPossessed && scrab.mId != 0)
+        if (!scrab.mPossessed && scrab.mId != 0)
         {
             if (scrab.mMotion == 113 && mScrabJumpFrom.count(scrab.mId) == 0)
             {

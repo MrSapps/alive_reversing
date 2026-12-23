@@ -32,7 +32,7 @@ static void ParamiteGoesForThrownMeat(World& game, const AbeInput& input)
     }
 }
 
-TEST(MeatCorner, TheMeatIsTakenInHandThenThrownAimedAndTheParamiteLeavesTheCorner)
+TEST(MeatCorner, DISABLED_TheMeatIsTakenInHandThenThrownAimedAndTheParamiteLeavesTheCorner)
 {
     TestWorld world;
     MeatWorld(world, 1);

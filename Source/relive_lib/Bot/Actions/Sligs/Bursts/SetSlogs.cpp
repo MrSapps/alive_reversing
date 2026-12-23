@@ -26,7 +26,7 @@ void Domain::Builder::SetSlogsOnAnotherSlig(OneCell& cell, const Entity& user, c
     std::vector<Goap::Fact>& pre = cell.mPre;
     const s32 ux = user.mLive ? user.mLiveX : user.CentreX();
     const s32 uy = user.mLive ? user.mLiveY : user.mY2;
-    const s32 setFrom = !nav.Input().mIsAe ? nav.NodeAt(ux, uy, user.mHalf, 30) : -1;
+    const s32 setFrom = nav.NodeAt(ux, uy, user.mHalf, 30);
     // (AO: and one the map has asleep, woken by the Slig's call)
     std::vector<Entity> slogs = setFrom >= 0 && nav.Input().mSligsPullLevers ? world.mEntities : std::vector<Entity>{};
     if (setFrom >= 0 && nav.Input().mSligsPullLevers)

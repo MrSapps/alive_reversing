@@ -182,7 +182,7 @@ const Entity* ClearSligTask::NextTeleporter(const NavGraph& nav, const World& wo
         }
         // (AE, saving them: one a lever works. One its plate works is no way on for a Slig: the plate is Abe's only. Bonewerkz'
         // Secret 22, the plate of 962,359.)
-        bool lever = !(nav.Input().mIsAe && nav.Input().mSaves);
+        bool lever = true;
         for (const Entity& l : lever ? NoneOf<Entity>() : world.mEntities)
         {
             lever = lever || (l.mKind == EntityKind::eLever && l.mSwitch == t.mSwitch && t.mSwitch > 1 && l.mHalf == t.mHalf && std::abs(l.mY2 - t.mY2) <= 30);
@@ -213,7 +213,6 @@ const Entity* ClearSligTask::NextTeleporter(const NavGraph& nav, const World& wo
 
 s32 ClearSligTask::RaidDrop(const NavGraph& nav, const World& world, s32 line, const std::vector<s32>& seen)
 {
-    if (!nav.Input().mIsAe || !nav.Input().mSaves || line < 0)
     {
         return -1;
     }
@@ -386,7 +385,7 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
     // (AE, saving them: the stretch of that floor it can walk, not all of it. Bonewerkz' Secret 22: the floor of 460 runs
     // under three screens with a wall at 787 between the second and the third; taken over at 987, the Slig walked into that
     // wall for the teleporter of 512 for 11,000 frames.)
-    const s32 start = bot.IsAe() && bot.SavesMudokons() ? nav.NodeAt(me.mX, me.mY, me.mHalf) : -1;
+    const s32 start = -1;
     if (start >= 0)
     {
         // (by its walks, and over a screen's edge to the next cell of the floor on the next screen)
@@ -447,40 +446,25 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
             // (AE: one hit already, shaking (Slig's Motion_37_Possess, the same motion) or falling to bits (Motion_44_Smash),
             // is no target: a shot out of the screen leaves out one in Motion_37 (Bullet::ShootObject) and takes the next
             // nearest. The Mines' path 1: the Slig of 3187 hit, the shots after went to #33006 lying by it, and it died.)
-            if (nav.Input().mIsAe && (s.mMotion == 37 || s.mMotion == 44))
-            {
-                hitOne = hitOne || (std::abs(s.mY - me.mY) < 120 && s.mX >= x1 - 450 && s.mX <= x2 + 450);
-                continue;
-            }
+            
             if (s.mHalf == me.mHalf && std::abs(s.mY - me.mY) <= 45 && s.mX >= x1 - 25 && s.mX <= x2 + 25)
             {
                 // (AE, saving them: one on its own screen only. Bonewerkz' Secret 22: the floor of 460 runs under three
                 // screens, and the Slig taken over at 987 walked left for the one of the next screen into the wall at 787,
                 // for 11,000 frames.)
-                if (bot.IsAe() && bot.SavesMudokons() && nav.CameraOf(s.mX, s.mY - 5) != nav.CameraOf(me.mX, me.mY - 5))
-                {
-                    continue;
-                }
+                
                 take(s.mX, false, &s);
             }
             else if (me.mHalf && !s.mHalf && std::abs(s.mY - me.mY) < 120 && s.mX >= x1 - 450 && s.mX <= x2 + 450)
             {
                 // (AE, saving them: only one it can stand behind, within a shot's reach of its floor. Bonewerkz' Secret 22: the
                 // Slig of 1037,360 a cell past the end of the background floor of 899, waited for 2400 frames.)
-                if (bot.IsAe() && bot.SavesMudokons() && (s.mX < x1 - 25 || s.mX > x2 + 25))
-                {
-                    continue;
-                }
+                
                 take(s.mX, true, &s);
             }
         }
         // (AE, saving them: the Slig it came for, seen alive in reach: where, for when it walks out of reach, AwayCheck)
-        if (bot.IsAe() && bot.SavesMudokons() && have && takenSlig)
-        {
-            mSeenAlive = true;
-            mSeenX = takenSlig->mX;
-            mSeenY = takenSlig->mY;
-        }
+        
         for (const Entity& e : world.mEntities)
         {
             // Mudokons, when they are to die: those back here, and those in front that it can get behind
@@ -499,21 +483,7 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
         }
     }
     // (AE, saving them: what it is after, as that changes)
-    if (bot.IsAe() && bot.SavesMudokons())
-    {
-        std::string seen;
-        for (const SligAt& s : world.mSligs)
-        {
-            seen += " " + std::to_string(s.mX) + "," + std::to_string(s.mY) + (s.mHalf ? "h" : "") + "m" + std::to_string(s.mMotion) + (s.mPossessed ? "p" : "");
-        }
-        const std::string why = std::string("the Slig on ") + std::to_string(x1) + ".." + std::to_string(x2) + "," + std::to_string(me.mY) + (have ? std::string(inFront ? " shoots out of the screen at " : " shoots along its floor at ") + std::to_string(targetX) : std::string(" has nothing to shoot (f" + std::to_string(mFloorFrames) + ";" + seen + ")"));
-        if (why != mRaidWhy)
-        {
-            mRaidWhy = why;
-            mRaidLooksOnto = false;
-            bot.Log(why);
-        }
-    }
+    
     if (have && !inFront)
     {
         // (a shot goes as far as the edge of the screen shown, Bullet.cpp: onto the screen of what it is for first.
@@ -533,44 +503,7 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
         // with; it is waited for at a place on its beat clear of the Mudokons the shot could take, and shot as it comes by.
         // Bonewerkz' Secret 22: followed to and fro over 587..637 for 2,000 frames, never shot, while it beat the Mudokon of
         // 562 to death.)
-        if (bot.IsAe() && bot.SavesMudokons() && !mShootIt)
-        {
-            if (mTargetSeen++ == 0 || std::abs(targetX - (mTargetLo + mTargetHi) / 2) > 200)
-            {
-                mTargetLo = mTargetHi = targetX;
-            }
-            mTargetLo = std::min(mTargetLo, targetX);
-            mTargetHi = std::max(mTargetHi, targetX);
-            if (mTargetSeen > 15 && mTargetHi - mTargetLo >= 20)
-            {
-                s32 best = standX;
-                s32 bestClear = -1;
-                for (s32 x = mTargetLo; x <= mTargetHi; x += 5)
-                {
-                    s32 clearBy = 1000;
-                    for (const Entity& e : world.mEntities)
-                    {
-                        if (e.mKind == EntityKind::eMudokon && e.mLive && !e.mGone && !e.mHalf && std::abs(e.mLiveY - me.mY) < 260 && !nav.ZCovered(e.mLiveX, e.mLiveY, -12, 12, 55))
-                        {
-                            clearBy = std::min(clearBy, std::abs(e.mLiveX - x));
-                        }
-                    }
-                    // (the middle of the beat where all else is even: it comes by there both ways)
-                    const s32 score = std::min(clearBy, 60) * 4 - std::abs(x - (mTargetLo + mTargetHi) / 2);
-                    if (score > bestClear && x >= x1 && x <= x2)
-                    {
-                        bestClear = score;
-                        best = x;
-                    }
-                }
-                if (best != mAmbushX)
-                {
-                    mAmbushX = best;
-                    bot.Log("the Slig waits at " + std::to_string(best) + " for the one on " + std::to_string(mTargetLo) + ".." + std::to_string(mTargetHi) + " to come by");
-                }
-                standX = best;
-            }
-        }
+        
         const s32 dx = standX - me.mX;
         if (std::abs(dx) > grid)
         {
@@ -589,18 +522,14 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
         // (Bullet::ShootObject). Bonewerkz' Secret 22: the Mudokon of 687 under the cover of 611..776 by the Slig of 587..637,
         // the shot never taken for 2,200 frames.)
         const bool clear = mShootIt ? std::max(std::abs(targetX - me.mX), std::abs(ahead - me.mX)) <= 30
-                           : bot.IsAe() && bot.SavesMudokons() ? RaidShotClear(nav, world, me, targetX, ahead)
-                                                                : BehindShotClear(world, me, targetX, ahead);
+                           : BehindShotClear(world, me, targetX, ahead);
         if (clear)
         {
             // (AE, every Mudokon to save: one shot a press. Down and fire still held at the last frame of Motion_42_ShootZ
             // shoot again (Slig.cpp), and that second shot, with the Slig hit by the first shaking and left out, takes
             // the next nearest. The Mines' path 1: the Slig of 3187 hit as it beat #33006 at 3162,1400, and the second
             // shot killed #33006; three times over, and #6001's rescue, under way, was given up.)
-            if (bot.IsAe() && bot.SavesMudokons() && !mShootIt && (me.mMotion == 42 || me.mMotion == 43))
-            {
-                return TaskStep::Do(Prim::Wait(4));
-            }
+            
             mRaidShot = true;
             return TaskStep::Do(Prim::Wait(4, Btn::eDown | Btn::eThrow));
         }
@@ -611,31 +540,7 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
     // looked for on the next screen, nor on by the teleporter, nor burst: waited for at the end of its stretch nearest it, facing its way,
     // for kAwayBudget frames. The Mines' path 1: Slig#33009 walked off to 3053 past the reach end of 3098 and the raider, taking it for gone,
     // looked onto the next screen and was burst with it alive: #33006 lost on 2 of 4 timings.)
-    if (bot.IsAe() && bot.SavesMudokons() && mFloorFrames < 2400)
-    {
-        const Away away = AwayCheck(world.mSligs, mSeenAlive, mSeenX, mSeenY, me, x1, x2, mAwayFrames);
-        if (away.mKind != Away::Kind::eNo)
-        {
-            mAwayFrames += 4;
-            mSeenX = away.mX;
-            mSeenY = away.mY;
-            if (!mAwayLogged)
-            {
-                mAwayLogged = true;
-                bot.Log("the Slig it came for is away at " + std::to_string(away.mX) + ": waited for at the end of its stretch");
-            }
-            if (away.mKind == Away::Kind::eWait)
-            {
-                return TaskStep::Do(Prim::Wait(4));
-            }
-            return TaskStep::Do(Prim::Wait(away.mKind == Away::Kind::eTurn ? 2 : 4, away.mLeft ? Btn::eLeft : Btn::eRight));
-        }
-        if (mAwayFrames >= kAwayBudget && mSeenAlive && mAwayLogged)
-        {
-            mAwayLogged = false;
-            bot.Log("the Slig it came for stayed away " + std::to_string(mAwayFrames) + " frames: given up on");
-        }
-    }
+    
     // (and no shots, nor going on, while one hit is still going down: it is gone in a moment)
     if (hitOne && mHitWait < 200)
     {
@@ -653,37 +558,7 @@ TaskStep ClearSligTask::RaidStep(Bot& bot, const SligAt& me)
     // went otherwise.)
     // (nor onto further screens once it has shot: what it was sent for is done, and it is burst. The Mines' path 1, on the floor
     // of 3123..3563 after the Slig of 3187.)
-    if (bot.IsAe() && bot.SavesMudokons() && mFloorFrames < 2400 && !(tele && mPullTries < 6))
-    {
-        const s32 here = nav.CameraOf(me.mX, me.mY - 5);
-        mRaidCams.insert(here);
-        const s32 camW = nav.Input().mCamW;
-        for (s32 x = x1; camW > 0 && !mRaidShot && x <= x2; x += camW / 2)
-        {
-            const s32 cam = nav.CameraOf(x, me.mY - 5);
-            if (mRaidCams.count(cam) == 0)
-            {
-                if (!mRaidLooksOnto)
-                {
-                    mRaidWhy = "the Slig looks onto the next screen of its floor";
-                    mRaidLooksOnto = true;
-                    bot.Log(mRaidWhy + " at " + std::to_string(x));
-                }
-                return TaskStep::Do(Prim::Wait(4, x < me.mX ? Btn::eLeft : Btn::eRight));
-            }
-        }
-        // (and back off a screen with an orb on it before the chant: the orb's bolt at the chant)
-        bool orb = false;
-        for (const Entity& e : world.mEntities)
-        {
-            orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.CentreX(), e.mY2 - 5) == here);
-        }
-        if (orb && mRaidHome >= 0 && here != mRaidHome)
-        {
-            const s32 homeX = (mRaidHome % 256) * camW + camW / 2;
-            return TaskStep::Do(Prim::Wait(4, homeX < me.mX ? Btn::eLeft : Btn::eRight));
-        }
-    }
+    
     if (tele && mPullTries < 6)
     {
         if (me.mX < tele->mX1 || me.mX > tele->mX2)

@@ -69,29 +69,6 @@ void Domain::Builder::WaitForAnElectricWallToGetASligOfItsFloor(Ways& ways)
                 {
                     continue;
                 }
-                // (AE, saving them, the Brewery's path 5 (Zulag 6): only a wall that flashes on by a lever pulled from a zone that
-                // puts it off again, and that pulled over and over, timed to the Slig (ZapPulseTask): "Pull the lever repeatedly
-                // until you hear the Slig above get zapped". Lever sw37 at 1225,600 and its wall at 1350,460, under the zone of
-                // 1125..1503,600: planned as on for good, the wait never ended. And not the wall of 1050 (switch 36): the Slig
-                // of 1100..1375 never walks into it.)
-                if (mSaves && nav.Input().mIsAe && world.mBrewery && nav.Input().mPath == 5)
-                {
-                    const Entity* lever = world.mZapFailed.count(slig.mId) != 0 ? nullptr : world.Find(Domain::FlashLever(nav, world, wall.mSwitch));
-                    const s32 use = lever ? UseNode(nav, *lever, nullptr) : -1;
-                    if (use < 0 || d.mRegions[use] < 0)
-                    {
-                        continue;
-                    }
-                    std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];
-                    Goap::AddOnce(line, slig.mId);
-                    DomainStep pulse;
-                    pulse.mKind = StepKind::eZapPulse;
-                    pulse.mEntity = lever->mId;
-                    pulse.mOther = slig.mId;
-                    pulse.mEdge = wall.mX1;
-                    add("Pulse Lever#" + std::to_string(lever->mId) + " sw" + std::to_string(wall.mSwitch) + " to zap Slig#" + std::to_string(slig.mId), {regionFact(use), {Key::Mud(slig.mId), 0}}, {{Key::Mud(slig.mId), 2}}, 400, pulse);
-                    continue;
-                }
                 std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];
                 Goap::AddOnce(line, slig.mId);
                 DomainStep wait;

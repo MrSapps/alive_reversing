@@ -35,7 +35,7 @@ std::vector<ThrowSpot> Domain::ThrowSpots(const NavGraph& nav, s32 x, s32 y, boo
         // stop slides him over onto the next screen. The Stock Yards' way back, path 3: the throw at the mines by the bird
         // portal from the left end of the ledge at 4336,697 took him over onto the Slig's screen, where it shot him.)
         if (n.mHalf != half || (n.mHazard && n.mClear < 0) || (n.mSweep >= 0 && (!world || world->SweepOver(n.mX, n.mY, n.mHalf))) ||
-            (!nav.Input().mIsAe && nav.AtScreenEdge(static_cast<s32>(i))))
+            (nav.AtScreenEdge(static_cast<s32>(i))))
         {
             continue;
         }
@@ -74,7 +74,7 @@ std::vector<ThrowSpot> Domain::ThrowSpots(const NavGraph& nav, s32 x, s32 y, boo
                 continue;
             }
             // (AO: nor from where the grenade's own blast reaches him, where it lies when it goes off)
-            if (!nav.Input().mIsAe && !flight.mPoints.empty())
+            if (!flight.mPoints.empty())
             {
                 const ThrowArc::Point& end = flight.mPoints.back();
                 if (std::abs(end.mX - n.mX) * scale <= ThrowArc::kGrenadeKillX && (n.mY - end.mY) * scale >= -ThrowArc::kGrenadeKillUp && (n.mY - end.mY) * scale <= ThrowArc::kGrenadeKillDown)

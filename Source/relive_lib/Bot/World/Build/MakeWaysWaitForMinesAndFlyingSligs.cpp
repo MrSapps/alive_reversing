@@ -58,7 +58,7 @@ void NavGraph::MakeWaysWaitForMinesAndFlyingSligs(Making& making)
                     for (const NavFeature& g : mInput.mFeatures)
                     {
                         // (AO only: AE's runs were planned with all of them)
-                        if (!mInput.mIsAe && (((g.mA == 2 || g.mA == 4) && !level) || (g.mA == 3 && level)))
+                        if ((((g.mA == 2 || g.mA == 4) && !level) || (g.mA == 3 && level)))
                         {
                             continue;
                         }

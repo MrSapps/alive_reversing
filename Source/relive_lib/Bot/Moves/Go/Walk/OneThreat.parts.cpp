@@ -27,13 +27,6 @@ std::optional<OneThreatVerdict> GoToTask::SkipASligOnASortieThatIsOffHisScreen(O
     const NavNode& here = *walk.mHere;
     bool& dash = walk.mDash;
     const SligAt& slig = *threat.mSlig;
-
-    // A sortie, and this one has walked off his screen: nothing of it to mind until it is back
-    if (bot.IsAe() && bot.Dashing() && slig.mSeen && ClearSligTask::SligAbout(nav, slig, here.mX, here.mY, here.mHalf) == 3)
-    {
-        dash = true;
-        return OneThreatVerdict::eSkipThisSlig;
-    }
     return std::nullopt;
 }
 
@@ -63,7 +56,7 @@ std::optional<OneThreatVerdict> GoToTask::SneakPastASleepingSligOnAnotherFloorOf
     // by: behind its back while it walks ahead of him, and past it at a run when it stands at the
     // end of its beat, so that it is behind him when it shoots. He doesn't start towards one that
     // faces him. Rupture Farms' path 18, first screen.
-    if (!bot.IsAe() && !slig.mPossessed && !slig.mAsleep && slig.mHalf != here.mHalf && nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(here.mX, here.mY - 5))
+    if (!slig.mPossessed && !slig.mAsleep && slig.mHalf != here.mHalf && nav.CameraOf(slig.mX, slig.mY - 5) == nav.CameraOf(here.mX, here.mY - 5))
     {
         // (one that shoots into the foreground is ZCrossing's alone: not waited for here, which stood him in the open in the middle of a leg)
         if (slig.mZShoot && !abe.mRiding)
@@ -135,7 +128,7 @@ std::optional<OneThreatVerdict> GoToTask::NoteTheSligsReachAndWhereItSeesHim(One
     // away right. Its beat leaves no time for any two of those at once.)
     threat.mOpen = [&](const NavNode& n)
     {
-        return !n.mHidden && (bot.IsAe() || slig.mAsleep || !AoStillCover(nav, n)) && close(n.mX);
+        return !n.mHidden && (slig.mAsleep || !AoStillCover(nav, n)) && close(n.mX);
     };
     return std::nullopt;
 }
@@ -191,7 +184,7 @@ std::optional<OneThreatVerdict> GoToTask::NoteWhetherHeWouldBePastItFromFrontToB
     // (nor past it from behind as it walks on, into its sight on its screen: it turns at its beat's end, or at his
     // footsteps, with him in front of it. Scrabania's path 6: on after the Slig walking to the lever at 1389, by its
     // beat's end at 1395, and past it to the lever.)
-    if (!nav.Input().mIsAe && !slig.mAsleep && slig.mFacingLeft == (here.mX > slig.mX))
+    if (!slig.mAsleep && slig.mFacingLeft == (here.mX > slig.mX))
     {
         for (std::size_t i = 0; i <= last; i++)
         {
@@ -449,13 +442,6 @@ std::optional<OneThreatVerdict> GoToTask::TimeTheOpenWayByItsStandingStill(OneTh
     std::size_t& lastOpen = threat.mLastOpen;
     bool& behind = threat.mBehind;
     Stood*& stood = threat.mStood;
-
-    if (bot.IsAe() && (slig.mMotion == 0 || slig.mMotion == 5))
-    {
-        const s32 need = (static_cast<s32>(lastOpen) + 2) * cell * 10 / 25 + 12;
-        const bool long_ = behind && stood && stood->mSince != stood->mLast && slig.mBeatPause - static_cast<s32>(stood->mLast - stood->mSince) >= need + 12;
-        behind = long_;
-    }
     return std::nullopt;
 }
 
@@ -475,47 +461,6 @@ std::optional<OneThreatVerdict> GoToTask::TimeTheOpenWayByItsBeatInAE(OneThreat&
     const SligAt& slig = *threat.mSlig;
     std::size_t& lastOpen = threat.mLastOpen;
     bool& behind = threat.mBehind;
-
-    // And two more ways of being out of its sight for as long as the way to the next cover takes (at a
-    // sneak's 2.5 a frame), where its beat is known: it walks ahead of him the way he goes, at 2.77,
-    // with enough of its beat left (the cells in front of it are behind it by the time he is in
-    // them); or it is on another screen than his whole way and will not be on one of them before he
-    // is across (AE: it sees what is on its own screen). Feeco's path 9 with its two Sligs out of
-    // step: never both with their backs to him, but one leads him while the other is a screen off.
-    if (bot.IsAe() && !behind && slig.mBeatMax > slig.mBeatMin)
-    {
-        // (one that can shoot him is ZCrossing's, whole: its legs are timed, not waited for or trailed here. This keeps the other-size case.)
-        if (slig.mZShoot && !abe.mRiding)
-        {
-            return OneThreatVerdict::eSkipThisSlig;
-        }
-        const s32 way = first.mLeft ? -1 : 1;
-        const s32 need = (static_cast<s32>(lastOpen) + 2) * cell * 10 / 25 + 12;
-        const bool walking = slig.mMotion != 0 && slig.mMotion != 5;
-        const s32 left = slig.mFacingLeft ? slig.mX - slig.mBeatMin : slig.mBeatMax - slig.mX;
-        if (walking && slig.mFacingLeft == first.mLeft && (slig.mX - here.mX) * way > cell / 2 && std::max(0, left) * 100 / 277 + slig.mBeatPause >= need)
-        {
-            behind = true;
-        }
-        const s32 camW = nav.Input().mCamW;
-        const s32 farX = nav.Nodes()[nav.Edges()[path[std::min(last, lastOpen + 1)]].mTo].mX;
-        const s32 lo = std::min(here.mX, farX) / camW;
-        const s32 hi = std::max(here.mX, farX) / camW;
-        const s32 at = slig.mX / camW;
-        if (at < lo || at > hi)
-        {
-            // (coming: as far as the edge of the nearest of his screens. Going: its beat's end, its
-            // wait there and the way back first.)
-            const s32 edge = at > hi ? (hi + 1) * camW : lo * camW;
-            const bool coming = slig.mFacingLeft == (at > hi);
-            const s32 frames = coming ? std::abs(slig.mX - edge) * 100 / 277
-                                      : (std::max(0, left) * 2 + std::abs(slig.mX - edge)) * 100 / 277 + slig.mBeatPause;
-            if (frames >= need)
-            {
-                behind = true;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -534,7 +479,7 @@ std::optional<OneThreatVerdict> GoToTask::TimeTheOpenWayByItsBeatInAO(OneThreat&
     std::size_t& lastOpen = threat.mLastOpen;
     bool& behind = threat.mBehind;
 
-    if (!bot.IsAe() && slig.mBeatMax > slig.mBeatMin)
+    if (slig.mBeatMax > slig.mBeatMin)
     {
         const s32 way = first.mLeft ? -1 : 1;
         // (as far as it walks: over a screen's edge AO's floors go on 624 nearer than their x, NavGraph::AlongX)
@@ -575,7 +520,7 @@ std::optional<OneThreatVerdict> GoToTask::WaitInCoverWhileItWatches(OneThreat& t
     const bool& safeHere = threat.mSafeHere;
     // (one not about yet can't be watched: nothing to wait for)
     // (AE's are waited out for longer: two out of step come right only once in a while)
-    if (!behind && safeHere && slig.mSeen && mHiding < (bot.IsAe() ? 4000 : 1500))
+    if (!behind && safeHere && slig.mSeen && mHiding < (1500))
     {
         mHiding += 6;
         mSteps--;

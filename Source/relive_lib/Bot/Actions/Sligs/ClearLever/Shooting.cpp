@@ -14,113 +14,10 @@
 
 namespace Bot {
 
-// Where the Slig in front is and the stretch of its beat seen so far: a cell either side at least.
-std::optional<TaskStep> ClearSligTask::NoteTheBeatOfTheSligInFront(Stepping& stepping)
-{
-    Bot& bot = stepping.mBot;
-    const SligAt& me = stepping.mMe;
-    const NavGraph& nav = bot.Nav();
-    const Entity*& target = stepping.mTarget;
-    const SligAt*& targetAt = stepping.mTargetAt;
-
-    stepping.mLine = LineAt(nav, me.mX, me.mY, me.mHalf);
-    stepping.mSligInFrontX = targetAt ? targetAt->mX : target->mLive ? target->mLiveX : target->CentreX();
-    const s32& tx = stepping.mSligInFrontX;
-    stepping.mSligInFrontY = targetAt ? targetAt->mY : target->mLive ? target->mLiveY : target->mY2;
-    // (its beat as seen so far: a cell either side at least)
-    if (mLeverShotAt != -1)
-    {
-        mLeverShotAt = -1;
-        mBeatSeenMin = tx;
-        mBeatSeenMax = tx;
-        bot.Log("the Slig goes over the beat of the one at " + std::to_string(tx) + " in front, to shoot it from behind");
-    }
-    mBeatSeenMin = std::min(mBeatSeenMin, tx);
-    mBeatSeenMax = std::max(mBeatSeenMax, tx);
-    return std::nullopt;
-}
-
-// The place over the other's beat furthest from the Mudokons on its floor, where the Slig stands and fires as it
-// comes by.
-std::optional<TaskStep> ClearSligTask::FindWhereToStandToShootFromBehind(Stepping& stepping)
-{
-    const SligAt& me = stepping.mMe;
-    Bot& bot = stepping.mBot;
-    const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
-    const s32& line = stepping.mLine;
-    const s32& ty = stepping.mSligInFrontY;
-
-    stepping.mGrid = NavGraph::GridStep(me.mHalf);
-    const s32& grid = stepping.mGrid;
-    stepping.mStandX = me.mX;
-    s32& standX = stepping.mStandX;
-    s32 bestClear = -1;
-    for (const NavNode& n : line >= 0 ? nav.Nodes() : NoneOf<NavNode>())
-    {
-        if (n.mLine != line || n.mHalf != me.mHalf || n.mX < mBeatSeenMin - 2 * grid || n.mX > mBeatSeenMax + 2 * grid)
-        {
-            continue;
-        }
-        s32 clear = 1 << 20;
-        for (const Entity& mud : world.mEntities)
-        {
-            const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
-            const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
-            if (mud.mKind == EntityKind::eMudokon && !mud.mGone && !mud.mHalf && std::abs(my - ty) <= 30)
-            {
-                clear = std::min(clear, std::abs(mx - n.mX));
-            }
-        }
-        if (clear > bestClear || (clear == bestClear && std::abs(n.mX - me.mX) < std::abs(standX - me.mX)))
-        {
-            bestClear = clear;
-            standX = n.mX;
-        }
-    }
-    return std::nullopt;
-}
-
-// Walks to that place (a walking Slig stops a cell or so after the key is let go), then fires out of the screen once
-// no Mudokon is as near.
-std::optional<TaskStep> ClearSligTask::StandThereAndShootWhenTheShotIsClear(Stepping& stepping)
-{
-    const SligAt& me = stepping.mMe;
-    Bot& bot = stepping.mBot;
-    const World& world = bot.GetWorld();
-    const SligAt*& targetAt = stepping.mTargetAt;
-    const s32& tx = stepping.mSligInFrontX;
-    const s32& grid = stepping.mGrid;
-    s32& standX = stepping.mStandX;
-
-    const s32 dx = standX - me.mX;
-    // (a walking Slig stops a cell or so after the key is let go)
-    if (std::abs(dx) > 2 * grid)
-    {
-        mHasLastTarget = false;
-        return TaskStep::Do(Prim::Wait(2, dx < 0 ? Btn::eLeft : Btn::eRight));
-    }
-    s32 ahead = tx;
-    if (mHasLastTarget && std::abs(tx - mLastTargetX) <= 20)
-    {
-        ahead = tx + ((tx - mLastTargetX) * 10) / 2;
-    }
-    mLastTargetX = tx;
-    mHasLastTarget = true;
-    if (targetAt && me.mMotion == 0 && BehindShotClear(world, me, tx, ahead))
-    {
-        return TaskStep::Do(Prim::Wait(2, Btn::eDown | Btn::eThrow));
-    }
-    return TaskStep::Do(Prim::Wait(2));
-}
-
 // AE: a Slig in front at full size, from a half-scale floor: shot out of the screen (down and throw) once it is the
 // nearest thing and no Mudokon is as near; the Slig stands where the Mudokons are furthest.
 std::optional<TaskStep> ClearSligTask::ShootAFullSizeSligFromBehindFromAHalfScaleFloor(Stepping& stepping)
 {
-    Bot& bot = stepping.mBot;
-    const SligAt& me = stepping.mMe;
-    const Entity*& target = stepping.mTarget;
 
     // (AE: one in front at full size, from a half-scale floor (Domain's take-over to shoot from behind): shot out of the screen
     // (Down + Throw) once it is the nearest thing to the Slig's x and will be when the shot goes off, no Mudokon as near
@@ -128,21 +25,7 @@ std::optional<TaskStep> ClearSligTask::ShootAFullSizeSligFromBehindFromAHalfScal
     // 10, 2900 frames to and fro over the one of 987..1337). It stands over the place on the other's beat furthest from the
     // Mudokons on its floor, and fires as it comes by. "Use him to shoot the other in the foreground (very carefully, from
     // the right edge of the screen when the target Slig is also on the right)".)
-    if (bot.IsAe() && target && !target->mHalf && me.mHalf && mLever == 0 && !mLiftReturning)
-    {
-        if (const std::optional<TaskStep> outcome = NoteTheBeatOfTheSligInFront(stepping))
-        {
-            return *outcome;
-        }
-        if (const std::optional<TaskStep> outcome = FindWhereToStandToShootFromBehind(stepping))
-        {
-            return *outcome;
-        }
-        if (const std::optional<TaskStep> outcome = StandThereAndShootWhenTheShotIsClear(stepping))
-        {
-            return *outcome;
-        }
-    }
+    
     return std::nullopt;
 }
 
@@ -158,7 +41,7 @@ std::optional<TaskStep> ClearSligTask::NoteWhichSligItShoots(Stepping& stepping,
         mLeverShotAt = s.mX;
         // (AO: the look-outs said go on for the same Slig as it walks: begun again at each step of it, it was told "look out"
         // every few frames and never shot. The Rupture Farms return's path 15, Slig#4010 walking off from 5557.)
-        if (bot.IsAe() || s.mId == 0 || s.mId != mLookOutSlig)
+        if (s.mId == 0 || s.mId != mLookOutSlig)
         {
             mDuckUntil = 0;
             mLookOuts = 0;
@@ -296,7 +179,6 @@ std::optional<TaskStep> ClearSligTask::ShootInAoWithTheMudokonsInTheLineOfTheSho
 
     // (AO: from where it is, however far on the screen, facing it: a shot goes 640 (Bullet.cpp). Walked at it from
     // 275 off, it was held at 2413 by the stopper there and never fired: Zulag 2's path 10, the Slig of 2577.)
-    if (!bot.IsAe())
     {
         if (const std::optional<TaskStep> outcome = WaitWhileItComesDownOntoTheFloorOfTheSligShot(stepping, s))
         {
@@ -376,7 +258,7 @@ std::optional<TaskStep> ClearSligTask::ShootTheSlogsThatComeAtIt(Stepping& stepp
 
     // (AO: and the Slogs awake on its floor and screen, which come at it: the Rupture Farms return's path 18, "Go to the
     // right and slaughter all the Slogs as they charge out of their kennel. Pull the lever")
-    for (const SlogAt& g : riding || holdFire || nav.Input().mIsAe ? NoneOf<SlogAt>() : world.mSlogs)
+    for (const SlogAt& g : riding || holdFire ? NoneOf<SlogAt>() : world.mSlogs)
     {
         if (!g.mAsleep && std::abs(g.mY - me.mY) <= 45 && std::abs(g.mX - me.mX) <= 320 && nav.CameraOf(g.mX, g.mY - 5) == nav.CameraOf(me.mX, me.mY - 5))
         {

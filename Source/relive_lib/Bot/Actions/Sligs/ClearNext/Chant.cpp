@@ -92,7 +92,7 @@ std::optional<TaskStep> ClearSligTask::WaitForTheSligToComeBackOntoTheScreen(Cle
     // him to come back and try again as soon as he shows himself.")
     // (AO: one that comes to him, ComesTo: the Rupture Farms return's path 7, Slig#9008 off the lift and along the floor of 1274 to
     // the screen of the ledge of 1464,1173 he waits on)
-    if (((bot.IsAe() && bot.SavesMudokons()) || (!bot.IsAe() && (mComesTo || bot.SavesMudokons()) && mBackWait < 1200)) && mAmbush && mTaking != 0 && mBackWait < 3000)
+    if ((((mComesTo || bot.SavesMudokons()) && mBackWait < 1200)) && mAmbush && mTaking != 0 && mBackWait < 3000)
     {
         bool targetHere = false;
         bool targetAbout = false;
@@ -116,7 +116,7 @@ std::optional<TaskStep> ClearSligTask::WaitForTheSligToComeBackOntoTheScreen(Cle
             // with none on his screen, and holds it 30 more on it, so it has to be on the screen for those 100 frames from where it comes on:
             // chanting from before it does, a beat that has it on for 108 frames takes it, begun as it comes on it is let go of 30 frames short.
             // The Stock Yards' path 1, Slig#8006 off 5378 to 5585 and back: let go of every pass, 2000 frames.)
-            return TaskStep::Do(ChantWhileOff(bot.IsAe()) ? Prim::Wait(6, Btn::eChant) : Prim::Wait(6));
+            return TaskStep::Do(ChantWhileOff(false) ? Prim::Wait(6, Btn::eChant) : Prim::Wait(6));
         }
     }
     return std::nullopt;
@@ -132,8 +132,7 @@ std::optional<TaskStep> ClearSligTask::CountTheChantAndGiveUpWhenItTakesTooLong(
     const AbeState& abe = bot.Abe();
 
     // Chant while it is on this screen: it takes a couple of seconds of it being there
-    const bool zulag10 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 10 && !mAmbush;
-    // (the Brewery's Zulag 10 (path 10): the time the Slig is off his screen counted as it goes by. The Slig of the top
+        // (the Brewery's Zulag 10 (path 10): the time the Slig is off his screen counted as it goes by. The Slig of the top
     // floor walks 2187..2850 over three screens, and from 2262,460 it was given up 1150 frames in, "never came", and he
     // went up onto its floor and was shot, three times each for #7001 and #8001. It runs from the chant and back, and is
     // taken on some of its passes only: 7200 of them, about 2.5 times as long. Seed 1 had it on its first pass by, seed 2
@@ -144,7 +143,7 @@ std::optional<TaskStep> ClearSligTask::CountTheChantAndGiveUpWhenItTakesTooLong(
         {
             hereNow = hereNow || (!(s.mAsleep && mMine == 0 && (mTaking == 0 || s.mId != mTaking)) && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(abe.mX, abe.mY - 5));
         }
-        mFrames += ChantWaitUnits(hereNow, zulag10);
+        mFrames += ChantWaitUnits(hereNow, false);
     }
     // (AO, one the plan takes over: a second go at it. The Rupture Farms return's path 18 from the Stock Yards: the first
     // chant at Slig#11006 from 2313,215 ran 240 frames and ended with no Slig his, and the second was given up 137 frames in.)
@@ -153,15 +152,14 @@ std::optional<TaskStep> ClearSligTask::CountTheChantAndGiveUpWhenItTakesTooLong(
     // later. "Possess the Sligs and kill them".)
     // (and the Brewery's path 15, Secret 27: the Slig of 1462..1770 taken over from the floor of 340 is on his screen only
     // for the right end of its beat and runs from the chant; at 400 it was given up twice and the trip with it, s27 build 11)
-    const bool secret27 = bot.IsAe() && bot.SavesMudokons() && world.mBrewery && nav.Input().mPath == 15;
-    const s32 chantFor = secret27 ? 2000 : (!bot.IsAe() && mTaking != 0) || (bot.IsAe() && bot.SavesMudokons() && world.mBarracks) ? 800 : 400;
+        const s32 chantFor = (mTaking != 0) ? 800 : 400;
     if (mAmbush && mFrames > chantFor)
     {
         // (AO: and the chant let go of and seen out first. Once Abe::Motion_150_Chant has picked the Slig it takes it with
         // the chant let go of, 30 frames on: given up on then, the Slig was his as the plan went on without it, every walk
         // of the next step walked the Slig, and he stood at 2313,215 in his trance for good, "walk from 2313,215 stuck".
         // Taken, it is the Slig's run after all, above.)
-        if (!bot.IsAe() && abe.mMotion == 150 && mFrames <= chantFor + 400)
+        if (abe.mMotion == 150 && mFrames <= chantFor + 400)
         {
             if (mFrames <= chantFor + 20)
             {
@@ -171,7 +169,7 @@ std::optional<TaskStep> ClearSligTask::CountTheChantAndGiveUpWhenItTakesTooLong(
         }
         return TaskStep::Failed("the Slig was not taken over");
     }
-    if (mFrames > (zulag10 ? 7200 : 2400))
+    if (mFrames > (2400))
     {
         mGaveUp = true;
         mPhase = Phase::eTheTaskItself;
@@ -222,7 +220,7 @@ std::optional<TaskStep> ClearSligTask::FinishWhenNoSligIsOnHisScreen(Clearing& c
         // he walked into #6005 on the next crossing four times.)
         if (++mFloorFrames > 25)
         {
-            const std::string undone = Undone(world, !bot.IsAe() && bot.SavesMudokons());
+            const std::string undone = Undone(world, bot.SavesMudokons());
             if (!undone.empty())
             {
                 return TaskStep::Failed("no Slig on his screen to take over, and none has " + undone);
@@ -230,7 +228,7 @@ std::optional<TaskStep> ClearSligTask::FinishWhenNoSligIsOnHisScreen(Clearing& c
             // (AO, saving them: nor is the Slig the plan takes over, still about, done with: it was never his. RuptureFarms
             // return's path 16: "Take over Slig#2001 and burst it from 2538,213" with #2001 off his screen was done every 150
             // frames, and the plan that had it dead was made again to the frame cap, x5a.)
-            const Entity* taken = !bot.IsAe() && bot.SavesMudokons() && mTaking != 0 ? world.Find(mTaking) : nullptr;
+            const Entity* taken = bot.SavesMudokons() && mTaking != 0 ? world.Find(mTaking) : nullptr;
             if (taken && !taken->mGone && world.mFleechKilled.count(taken->mId) == 0)
             {
                 return TaskStep::Failed("no Slig on his screen to take over: Slig#" + std::to_string(taken->mId) + " was never his");

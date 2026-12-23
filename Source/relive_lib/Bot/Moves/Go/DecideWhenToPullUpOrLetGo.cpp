@@ -37,38 +37,10 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
         bool down = mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown && bot.AbeNode() != nav.Edges()[mLastEdge].mTo;
         // (a hop that ends hung from a ledge and let go of onto the floor under it, NavGraph's hop to a floor below;
         // AE only in a run that saves Mudokons)
-        down = down || ((!nav.Input().mIsAe || nav.Input().mSaves) && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop && nav.Edges()[mLastEdge].mHung &&
+        down = down || (mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop && nav.Edges()[mLastEdge].mHung &&
                         nav.Nodes()[nav.Edges()[mLastEdge].mTo].mY > abe.mY + 30);
         // (AO: or a running jump that caught a ledge on its way down to the floor under it: LetsGoAfterJump)
         down = down || (mLastEdge >= 0 && LetsGoAfterJump(nav, nav.Edges()[mLastEdge], abe.mX, abe.mY));
-        // (AE, saving them: let go of it only when no Slig of the floor under him faces him or can turn to before he is
-        // down on it and still: FeeCo's lobby, Secret 26, "Drop down when he isn't looking again", the Slig of 1562..1712,460)
-        if (down && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mFeeco && !bot.GetWorld().mInvisible && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHop &&
-            nav.Edges()[mLastEdge].mHung && mHungDropWaits < 1500)
-        {
-            const NavNode& under = nav.Nodes()[nav.Edges()[mLastEdge].mTo];
-            bool seen = false;
-            for (const SligAt& slig : bot.GetWorld().mSligs)
-            {
-                if (slig.mAsleep || slig.mPossessed || slig.mHalf != under.mHalf || std::abs(slig.mY - under.mY) > 10 || nav.CameraOf(slig.mX, slig.mY - 5) != nav.CameraOf(under.mX, under.mY - 5))
-                {
-                    continue;
-                }
-                const s32 back = SligBackFor(slig, under.mX);
-                seen = seen || back < 40;
-            }
-            if (seen)
-            {
-                if (mHungDropWaits++ == 0)
-                {
-                    bot.Log("hung from the ledge over " + std::to_string(under.mX) + "," + std::to_string(under.mY) + ": down when the Sligs there have their backs to him");
-                }
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-        }
-        // (or caught hold of it in a fall past it, with the way on down from its top: the Mudanchee trial, rolled
-        // off the well's ledge at 1337,340 into the hoist at 1412)
         if (!down && bot.AbeNode() >= 0)
         {
             std::vector<s32> onDown;
@@ -95,11 +67,10 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
         // (AE, saving them: or thrown up to it by a well. The Barracks' path 5, Secret 19's way back out of the well of
         // 3312,2300, hung at 2437,1659 under the flying mine of the 1639 row: "Hoist up once the Flying Mine has gone down
         // past you". Up at once, he came up into it, bk/runs/b5/b5_v123.)
-        const bool wellHung = bot.IsAe() && bot.SavesMudokons() && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eWell;
         // (AO: hung from a ledge from which the way goes straight on up by another hoist, with flying mines about: the pull-up, the stand and that
         // hoist are timed as one, ChainClear, from the frame after the press, while he hangs where no mine reaches him. Clear: up, held until he
         // hangs from the upper ledge (Next). Not: hung and asked again each frame. The Scrabanian Temple's path 6, 390,317 up to 390,213.)
-        if (!down && top >= 0 && !nav.Input().mIsAe && !nav.Nodes()[top].mHalf && bot.GetBombCycle().Any() && mChainWaits < 1500)
+        if (!down && top >= 0 && !nav.Nodes()[top].mHalf && bot.GetBombCycle().Any() && mChainWaits < 1500)
         {
             std::vector<s32> onwards;
             if (nav.FindPath(top, mIsGoal, bot.EdgeCostFn(), onwards) && !onwards.empty() && nav.Edges()[onwards[0]].mKind == EdgeKind::eHoistUp && nav.Edges()[onwards[0]].mFrom == top)
@@ -128,7 +99,7 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
                 return TaskStep::Do(Prim::Wait(1));
             }
         }
-        if (!down && top >= 0 && (mMineHang || wellHung))
+        if (!down && top >= 0 && (mMineHang))
         {
             const NavNode& ledge = nav.Nodes()[top];
             Body stand;
@@ -153,26 +124,6 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
             mMineHang = false;
             mMineHangWaits = 0;
         }
-        // Hung from the edge of a floor a Slog is on, or one asleep by it that his coming wakes: stayed hung until
-        // it has run past and is down off that floor, then up at once (the one that is down comes back under him
-        // and pulls him off). Bonewerkz' boilers 3 and 4: "Jump and hang from the edge of the left platform. The
-        // Slog will wake up and run past you. Hoist up when he does."
-        if (!down && top >= 0 && nav.Input().mIsAe)
-        {
-            const NavNode& ledge = nav.Nodes()[top];
-            if (HungBySlog(bot.GetWorld(), ledge.mX, ledge.mY, ledge.mHalf, mSlogHangs))
-            {
-                if (mSlogHangs++ == 0)
-                {
-                    bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + " by a Slog on that floor: up when it is down off it");
-                }
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-            mSlogHangs = 0;
-        }
-        // AO: hung from a rim for a take-over (Domain::HangRimWindow): up only when the Slig to take over is on the screen and the Sligs
-        // level with the rim are not, for the whole of the pull up, the chant and the burst (BeatWayTask::WindowOpen)
         if (!down && top >= 0 && mWindowTarget != 0 && !mWindowOpened)
         {
             const NavNode& ledge = nav.Nodes()[top];
@@ -231,7 +182,7 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
         // AO, saving them: hung across a gap by a hop, up only when the pull up and the run on along that floor are both out of every Slig's
         // line, as one move. Up first and waiting at the top for a window, a Slig's beat came back to him: the Stock Yards' path 1, hung at
         // 4536, up and stood 390 frames for the way on, shot by Slig#8007 walking back to 4686.
-        if (!down && top >= 0 && !nav.Input().mIsAe && bot.SavesMudokons() && mRunHangs < 4000 && HangsForPullUpWindow(nav, bot.GetWorld(), top, mLastEdge, mChased))
+        if (!down && top >= 0 && bot.SavesMudokons() && mRunHangs < 4000 && HangsForPullUpWindow(nav, bot.GetWorld(), top, mLastEdge, mChased))
         {
             if (mRunHangs++ == 0)
             {
@@ -253,109 +204,8 @@ std::optional<TaskStep> GoToTask::DecideWhenToPullUpOrLetGo(Going& going)
         // other hangs are the rule's below, and taken for these the run from the Mines stuck in the Barracks)
         const bool caughtAcross = mLastEdge >= 0 && nav.Edges()[mLastEdge].mHung && (nav.Edges()[mLastEdge].mKind == EdgeKind::eHop || (nav.Edges()[mLastEdge].mKind == EdgeKind::eFall && (nav.Nodes()[nav.Edges()[mLastEdge].mFrom].mTrapDoor >= 0 || nav.Nodes()[nav.Edges()[mLastEdge].mFrom].mLow))) && std::abs(nav.Nodes()[nav.Edges()[mLastEdge].mFrom].mY - nav.Nodes()[nav.Edges()[mLastEdge].mTo].mY) <= 12;
         const bool noneOnTop = caughtAcross && top >= 0 && (onTop == nullptr || onTopNode < 0 || nav.Nodes()[onTopNode].mLine != nav.Nodes()[top].mLine);
-        if (!down && top >= 0 && nav.Input().mIsAe && noneOnTop && SligSeesIn(bot, nav.Nodes()[top].mX, nav.Nodes()[top].mY, nav.Nodes()[top].mHalf) < 40)
-        {
-            // (a wait that runs out is a failure, for another moment or another way: never a blind pull up)
-            if (HangMoveFor(true, mHangSeenWaits, kHangWaitsMax) == HangMove::eGiveUp)
-            {
-                return TaskStep::Failed("hung from " + std::to_string(nav.Nodes()[top].mX) + "," + std::to_string(nav.Nodes()[top].mY) + " in a Slig's sight for " + std::to_string(mHangSeenWaits) + " frames and it did not turn away", FailWhy::eHangNoMoment);
-            }
-            if (mHangSeenWaits++ == 0)
-            {
-                bot.Log("hung from " + std::to_string(nav.Nodes()[top].mX) + "," + std::to_string(nav.Nodes()[top].mY) + " in a Slig's sight: up once it has turned away");
-            }
-            mSteps--;
-            return TaskStep::Do(Prim::Wait(2));
-        }
-        // Up onto a floor a Slig stands guard on: only as it begins to turn its back
-        if (!down && top >= 0 && nav.Input().mIsAe)
-        {
-            const NavNode& ledge = nav.Nodes()[top];
-            const SligAt* guard = nullptr;
-            bool wait = !UpBehind(nav, bot.GetWorld(), top, &guard);
-            // (AE, saving them: and a Slig that walks the ledge's floor, which UpBehind does not see, with its back turned for
-            // the pull up. FeeCo's lobby, 1562,360: pulled up in the face of the one walking to the ledge)
-            const SligAt* walker = nullptr;
-            const bool walkerSeen = !wait && bot.SavesMudokons() && PullUpSeen(nav, bot.GetWorld(), top, &walker);
-            if (walkerSeen)
-            {
-                wait = true;
-                guard = walker;
-            }
-            // (AE, saving them all: and where the Slig of that floor turns where it stands by its timer, by TimedSligsClear alone,
-            // not as well as UpBehind, which wants the moment it turns: both at once came about once in 3000 frames, and the
-            // wait ran out into a blind pull up. Up when the backs of all of them are turned for as long as the way on from the
-            // ledge is seen: from the hang the window is shorter by the climb than from the floor under, and he was not shot for
-            // 213 frames hung there with both facing him at times. Zulag 4's hoists of 2180.)
-            std::string timedWhy;
-            if (bot.SavesMudokons() && guard && OnATimer(*guard) && !guard->mAsleep && !guard->mPossessed)
-            {
-                if (mHangRestTop != top)
-                {
-                    mHangRestTop = top;
-                    mHangRest.clear();
-                    nav.FindPath(top, mIsGoal, bot.EdgeCostFn(), mHangRest);
-                }
-                if (!mHangRest.empty())
-                {
-                    wait = !TimedSligsClear(bot.GetWorld(), nav, top, mHangRest, timedWhy);
-                }
-            }
-            // (one that waits for a noise: its part is "yes" or "never", the others' part is the whole of the answer (UpBehind). Facing the
-            // ledge it never turns: the hang fails at once. The pull up and the run jump past it are heard and one hit is certain, so only
-            // whole. The wait is two rounds of a walker's beat, not 3,000 frames, and runs out as a failure)
-            const SligAt* sentry = Sentry(bot.GetWorld(), ledge.mX, ledge.mY, ledge.mHalf);
-            const bool noiseGuard = sentry && sentry->mWaitsForNoise && sentry->mMotion == 0;
-            if (noiseGuard && NeverTurns(*sentry, ledge.mX))
-            {
-                return TaskStep::Failed("a Slig that waits for a noise at " + std::to_string(sentry->mX) + " faces the ledge of " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + ": it never turns", FailWhy::eHangNoMoment);
-            }
-            if (noiseGuard && !wait && !WholeForTheHit(abe.mHealthFp))
-            {
-                wait = true;
-                guard = sentry;
-            }
-            const s32 hangLimit = noiseGuard ? kNoiseHangWaitsMax : kHangWaitsMax;
-            if (HangMoveFor(wait, mHangWaits, hangLimit) == HangMove::eGiveUp)
-            {
-                return TaskStep::Failed("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + " for " + std::to_string(mHangWaits) + " frames and the moment to come up did not come", FailWhy::eHangNoMoment);
-            }
-            if (wait)
-            {
-                if (!mHangSaid)
-                {
-                    mHangSaid = true;
-                    if (walkerSeen)
-                    {
-                        bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + ": up when the Slig that walks that floor at " + std::to_string(guard->mX) + " has its back to it for the pull up");
-                    }
-                    else if (timedWhy.empty() && guard)
-                    {
-                        bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + " under the Slig that stands at " + std::to_string(guard->mX) + ": up as it turns its back, with no other about to see");
-                    }
-                    else
-                    {
-                        bot.Log("hung from " + std::to_string(ledge.mX) + "," + std::to_string(ledge.mY) + ": up when the Sligs that turn where they stand have their backs turned long enough (" + timedWhy + ")");
-                    }
-                }
-                mHangWaits++;
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
-            }
-        }
-        // (AE, saving them, in the Brewery: let go over the cell beside a shadow (HoistDownStep's mShadeAfterDrop) with the
-        // sneak into it held, so he is off into it as his feet touch: the landing is heard, the Slig of that floor turns to
-        // it and shoots in some 15 frames, and stood up first he was still at the cell he landed in. Zulag 9's sixth level,
-        // the hoist at 512 by the shadow of 513..565: shot there, and with the sneak a frame after standing he took a shot
-        // on the way in, s22/brew/z9w. "Drop and immediately sneak one step forward to the shadow.")
         Prim press = Prim::Press(down ? Btn::eDown : Btn::eUp);
-        if (down && bot.IsAe() && bot.SavesMudokons() && bot.GetWorld().mBrewery && mShadeAfterDrop >= 0 && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown &&
-            nav.Edges()[mLastEdge].mTo == mShadeFrom)
-        {
-            press.mAfter = (nav.Nodes()[mShadeAfterDrop].mX < nav.Nodes()[mShadeFrom].mX ? Btn::eLeft : Btn::eRight) | Btn::eSneak;
-        }
-        // (AO: let go of the hoist's ledge over a Scrab's floor with the way on and run held, LandRunAfter)
-        if (down && !nav.Input().mIsAe && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown)
+        if (down && mLastEdge >= 0 && nav.Edges()[mLastEdge].mKind == EdgeKind::eHoistDown)
         {
             std::vector<s32> onwards;
             const s32 landed = nav.Edges()[mLastEdge].mTo;

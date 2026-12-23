@@ -39,7 +39,7 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOffItsScreenFromItsOwn
     // the edge for the Slig there to notice you, then step back into the previous screen and climb up to the first
     // ledge. When the Slig who is chasing you runs onto the screen, he'll get chopped up by the drill." Measured: gone
     // off its screen in its wait after "Freeze" it comes, later it is gone with the screen.)
-    if ((!nav.Input().mIsAe || (nav.Input().mSaves && world.mFeeco)) && !orbs.empty() && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0)
+    if (!orbs.empty() && slig.mSwitch <= 1 && !lured && slig.mState != 1 && slig.mInputs[1] == 1 && slig.mInputs[3] > 0)
     {
         const s32 from = SligNode(nav, slig);
         for (std::size_t n = 0; n < nav.Nodes().size() && from >= 0 && !lured; n++)
@@ -116,19 +116,6 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOffItsScreenFromItsOwn
                 // (its way along its floor on the next screen, past where the path to that screen ends: v103 looked at
                 // that path only, which stops at the screen's edge, short of the drill)
                 bool drilled = false;
-                for (std::size_t m = 0; nav.Input().mIsAe && world.mFeeco && m < nav.Nodes().size() && !drilled; m++)
-                {
-                    const NavNode& c = nav.Nodes()[m];
-                    if (c.mHalf != slig.mHalf || std::abs(c.mY - sy) > 10 || nav.CameraOf(c.mX, c.mY - 5) != nextCam || (c.mX - over.mX) * (over.mX - node.mX) < 0)
-                    {
-                        continue;
-                    }
-                    for (s32 high = 0; high < 2 && !drilled; high++)
-                    {
-                        const Entity* drill = Domain::DrillAt(nav, world, static_cast<s32>(m), high != 0);
-                        drilled = drill && drill->mHalf == slig.mHalf && world.SweepRuns(*drill);
-                    }
-                }
                 if (drilled)
                 {
                     lureGives.push_back({Key::Mud(slig.mId), 2});

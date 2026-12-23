@@ -272,49 +272,6 @@ bool RideCarTask::SligOfTrack(const Bot& bot, const Entity& car, s32 y, s32 lo, 
     return false;
 }
 
-bool RideCarTask::PassBegin(const Bot& bot, const Entity& car, s32 x, s32 y, s32 dir)
-{
-    const World& world = bot.GetWorld();
-    const s32 cell = NavGraph::GridStep(car.mHalf);
-    // What lies behind the Sligs: the first Mudokon, UXB or beam on the floor ahead
-    s32 nearest = 1 << 30;
-    for (const Entity& e : world.mEntities)
-    {
-        const bool mud = e.mKind == EntityKind::eMudokon && e.mBlind;
-        const bool uxb = e.mKind == EntityKind::eUxb;
-        const s32 ex = mud ? (e.mLive ? e.mLiveX : e.CentreX()) : e.CentreX();
-        const s32 ey = mud && e.mLive ? e.mLiveY : e.mY2;
-        const s32 d = (ex - x) * dir;
-        if ((mud || uxb) && !e.mGone && e.mHalf == car.mHalf && std::abs(ey - y) <= 25 && d > 0)
-        {
-            nearest = std::min(nearest, d);
-        }
-    }
-    for (const BeamArea& area : world.mBeamAreas)
-    {
-        const s32 edge = dir > 0 ? area.mX1 : area.mX2;
-        const s32 d = (edge - x) * dir;
-        if (area.mHalf == car.mHalf && y >= area.mY1 - 40 && y <= area.mY2 + 40 && d > 0)
-        {
-            nearest = std::min(nearest, d);
-        }
-    }
-    if (nearest >= (1 << 30))
-    {
-        return false;
-    }
-    // Let go four cells short of it: the car rolls on a cell, which leaves it three short
-    const s32 holdTo = x + dir * (nearest - 4 * cell);
-    if ((holdTo - x) * dir <= cell || !SligOfTrack(bot, car, y, std::min(x, holdTo) - cell, std::max(x, holdTo) + cell))
-    {
-        return false;
-    }
-    mPassDir = dir;
-    mPassFrom = x;
-    mPassHoldTo = holdTo;
-    return true;
-}
-
 TaskStep RideCarTask::PassStep(Bot& bot, s32 x, s32 y, bool moved)
 {
     const World& world = bot.GetWorld();
@@ -449,14 +406,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE, saving them: seen is back to the car at once, before the UXB too. Waited for on its screen as the Slig
         // stood there facing him, he was shot 60 frames after it turned, and the Mudokons between them with him: the
         // Mines' path 5, the Slig of 3637..3687, Abe at 3412.)
-        const bool aeLure = bot.IsAe() && bot.SavesMudokons();
-        if (aeLure && mLurePhase == 1 && seenBy && nav.CameraOf(carX, carY - 5) != sligCam)
-        {
-            bot.Log("the Slig at " + std::to_string(lured->mX) + " has seen him: back to the car" + (mLureDisarm ? std::string(", the UXB left") : std::string()));
-            mLureDisarm.reset();
-            mLurePhase = 2;
-            mGo.reset();
-        }
+                
         if (mLurePhase == 1 && !mLureDisarm)
         {
             for (const Entity& uxb : world.mEntities)
@@ -465,15 +415,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
                 {
                     // (AE, saving them: as the Slig on its screen has its back to it, seen from a cell onto the screen; till
                     // then on to there. It never leaves the screen, so the frames till it sees the UXB are always few.)
-                    if (aeLure)
-                    {
-                        const bool facing = lured && lured->mFacingLeft == (lured->mX > uxb.CentreX());
-                        if ((!lured || facing) && (mUxbHeld += 2) < 6000)
-                        {
-                            break;
-                        }
-                    }
-                    else if (SligSeesIn(bot, uxb.CentreX(), uxb.mY2, uxb.mHalf) < 110 && (mUxbHeld += 2) < 6000)
+                    if (SligSeesIn(bot, uxb.CentreX(), uxb.mY2, uxb.mHalf) < 110 && (mUxbHeld += 2) < 6000)
                     {
                         return TaskStep::Do(Prim::Wait(2));
                     }
@@ -536,10 +478,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
             }
             mGo.reset();
             // (AE, saving them: facing the car, to be off at a run as soon as it turns to him)
-            if (aeLure && bot.Abe().mFacingLeft != (mLureDir > 0))
-            {
-                return TaskStep::Do(Prim::Face(mLureDir > 0));
-            }
+            
             return TaskStep::Do(Prim::Wait(2));
         }
         // Back in at a run: up, standing in its cell
@@ -571,7 +510,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // with the Slig walking up, he was seen going back and shot at, the Mudokon with him. Till then off its
         // floor: the walkthrough's "when the Slig has come and gone, hop over the beam ... then quickly run and
         // jump back up to the ledge")
-        if (!mAside && uxb && !uxb->mGone && SligSeesIn(bot, uxb->CentreX(), uxb->mY2, uxb->mHalf, bot.IsAe()) < 110 && (mUxbHeld += 6) < 6000)
+        if (!mAside && uxb && !uxb->mGone && SligSeesIn(bot, uxb->CentreX(), uxb->mY2, uxb->mHalf, false) < 110 && (mUxbHeld += 6) < 6000)
         {
             const s32 abeNode = bot.AbeNode();
             const s32 floorY = uxb->mY2;
@@ -602,7 +541,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE: not onto the next screen while an alarm sounds: a Slig asleep there that its loading makes wakes to it. The Mines'
         // path 5, the car past the beam of 2300..2527 and the Slig of 3137 that the Mudokons' screen loads.)
         bool alarm = false;
-        for (const BeamArea& area : bot.IsAe() && !mAside ? world.mBeamAreas : NoneOf<BeamArea>())
+        for (const BeamArea& area : NoneOf<BeamArea>())
         {
             alarm = alarm || (area.mAlarm > 1 && world.Switch(area.mAlarm) != 0);
         }
@@ -618,12 +557,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
                 // the one before, and then it isn't in the world's live UXBs. The Mines' path 5: the car at 2237 for
                 // UXB#9002 at 2437, "the UXB isn't there".)
                 s32 stand = -1;
-                if (bot.IsAe())
-                {
-                    const s32 carX = car->mLive ? car->mLiveX : car->CentreX();
-                    const s32 side = carX < uxb->CentreX() ? -1 : 1;
-                    stand = nav.NodeAt(uxb->CentreX() + side * NavGraph::GridStep(uxb->mHalf), uxb->mY2, uxb->mHalf, 12);
-                }
+                
                 mAside = std::make_unique<DisarmTask>(uxb->CentreX(), uxb->mY2, uxb->mHalf, stand);
             }
             else
@@ -631,7 +565,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
                 mAheadUxb = 0;
                 auto lead = std::make_unique<RescueTask>(mAhead, mCar);
                 lead->LeadOffDrill(mCar);
-                lead->LeadBehindFor(bot.IsAe() ? mAheadDir : 0);
+                lead->LeadBehindFor(0);
                 lead->LeadGroup(static_cast<s32>(mAheadGroup.size()));
                 mAside = std::move(lead);
             }
@@ -734,14 +668,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
     mLastX = x;
     mLastY = y;
     // AE, saving them: the floor it is to get to under the ceiling it hangs from, dropped onto (DropStep)
-    if (bot.IsAe() && bot.SavesMudokons() && mLurePhase == 0 && !mAhead)
-    {
-        TaskStep drop;
-        if (DropStep(bot, *car, x, y, moved, goingX, drop))
-        {
-            return drop;
-        }
-    }
+    
     // A blind Mudokon to save on its floor ahead (or a UXB just short of one): stopped short of it, and out
     if (mLurePhase == 2)
     {
@@ -839,20 +766,14 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // (MineCar::RunThingsOver: anything its box overlaps). The Mines' path 5: the car of 2237, #9000 led back from the ledge
         // of 2312,620 stood at 2210, killed by the car's first move right; "Get him behind the mine car on the left".)
         bool alarmOn = false;
-        for (const BeamArea& area : bot.IsAe() ? world.mBeamAreas : NoneOf<BeamArea>())
+        for (const BeamArea& area : NoneOf<BeamArea>())
         {
             alarmOn = alarmOn || (area.mAlarm > 1 && world.Switch(area.mAlarm) != 0);
         }
-        const s32 ahead = (bot.IsAe() && alarmOn ? 4 : 2) * cell;
+        const s32 ahead = (2) * cell;
         const bool nextScreen = near && mudCam >= 0 && (nav.CameraOf(x, y - 5) == mudCam || nav.CameraOf(x + ahead * dir, y - 5) == mudCam);
         // (AE, saving them: with Sligs of the track alive the ride is not ended here: one pass over their beat first, PassBegin)
-        if (near && (nextScreen || stopD <= 3 * cell) && !mPassSpent && bot.IsAe() && PassBegin(bot, *car, x, y, dir))
-        {
-            bot.Log("Mudokon#" + std::to_string(near->mId) + " on the mine car's way at " + std::to_string(x + nearD * dir) + ", Sligs of its track alive at " + std::to_string(x) + ": not stopped here, the pass first");
-            mPass = PassPhase::eAlarm;
-            mKey = 0;
-            return TaskStep::Do(Prim::Wait(4));
-        }
+        
         if (near && (nextScreen || stopD <= 3 * cell))
         {
             // (and every other blind one on its floor and screen, either side of the car: a follow me is heard by
@@ -887,7 +808,7 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // it comes within a step, the alarm quiet: out by it, he was shot. The Mines' path 5: the car stopped at 2568 for
         // #10005 with Slig 10001 of 2587..2737 still about, and it shot him at the UXB of 2887 from 2637; "enter and use it
         // to squish the Sligs".)
-        const Entity* aheadMud = bot.IsAe() && bot.SavesMudokons() && mSquishWaits < 3000 ? world.Find(mAhead) : nullptr;
+        const Entity* aheadMud = nullptr;
         if (aheadMud)
         {
             const s32 mudX = aheadMud->mLive ? aheadMud->mLiveX : aheadMud->CentreX();
@@ -934,13 +855,8 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
     // (AE, saving them: on the floor of where it is going, let go of two cells short of it: it rolls on into the next cell and
     // stops, and out a cell short will do. Held on, a step of it is 50, and at a wall it goes up it: the Mines' path 5, ridden
     // to the portal of 3312 by the wall of 3325, it was gone up the wall before it was seen there.)
-    const bool nearDest = bot.IsAe() && bot.SavesMudokons() && std::abs(y - dest.mY) <= 12 && std::abs(x - dest.mX) <= 2 * cell;
-    if (nearDest && moved)
-    {
-        mKey = 0;
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    if ((std::abs(x - dest.mX) <= cell / 2 + 2 || (nearDest && std::abs(x - dest.mX) <= cell + 2)) && std::abs(y - dest.mY) <= 12)
+        
+    if ((std::abs(x - dest.mX) <= cell / 2 + 2) && std::abs(y - dest.mY) <= 12)
     {
         if (moved)
         {

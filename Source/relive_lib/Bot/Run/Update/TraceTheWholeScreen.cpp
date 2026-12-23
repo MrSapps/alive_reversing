@@ -71,7 +71,7 @@ void Bot::TraceTheWholeScreen()
             mTrace += " mbomb" + std::to_string(b.mX) + "," + std::to_string(b.mY);
         }
         // (AO: each UXB on the screen, green, red or off: when a slap went wrong)
-        for (const UxbAt& u : mIsAe ? NoneOf<UxbAt>() : mWorld.mUxbs)
+        for (const UxbAt& u : mWorld.mUxbs)
         {
             if (std::abs(u.mX - mAbe.mX) <= 200 && std::abs(u.mY - mAbe.mY) <= 60)
             {

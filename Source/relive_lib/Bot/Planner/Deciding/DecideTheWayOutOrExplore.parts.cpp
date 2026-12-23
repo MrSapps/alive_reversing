@@ -29,7 +29,7 @@ std::optional<bool> Bot::NoteThatAWayOutOfTheLevelWasPlanned(Replanning& re, Lea
 
     // (AO, saving them: a way out of the level planned on this visit, its last step an exit into another level: ShutGoesBack)
     const DomainStep& last = domain.mSteps[actions[static_cast<std::size_t>(plan.mSteps.back())].mTag];
-    if (!mIsAe && SavesMudokons() && mKnow && last.mKind == StepKind::eExit && last.mEdge >= 0 && mLevel.Distance(mAbe.mPath) == 0)
+    if (SavesMudokons() && mKnow && last.mKind == StepKind::eExit && last.mEdge >= 0 && mLevel.Distance(mAbe.mPath) == 0)
     {
         const NavFeature& f = mKnow->mNav.Input().mFeatures[mKnow->mNav.Exits()[static_cast<std::size_t>(last.mEdge)].mFeature];
         if (f.mDestLevel >= 0 && f.mDestLevel != mAbe.mLevel)
@@ -99,7 +99,7 @@ std::optional<bool> Bot::TakeOverTheSligAsleepByABoomMachineBeforeLeaving(Replan
     // Zulag 3's Door #3: its two grenades went on the orbs of 2007 and 3000, the Slig asleep at 1453 by the boom
     // machine of 1404 was never taken over, and he left for Door #2, path 5, with none for its two moving bombs:
     // stuck there timing them, "throw a grenade to blow up a mine ... When both mines are gone, continue to the right")
-    for (std::size_t k = 0; !mIsAe && !stockKills && mWorld.mRocks == 0 && !mWorld.ThrowablesAreMeat() && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
+    for (std::size_t k = 0; !stockKills && mWorld.mRocks == 0 && !mWorld.ThrowablesAreMeat() && !bestGoalId.Is(GoalKind::eStockUp) && k < mWorld.mEntities.size() && k < mWorld.mTlvs.size(); k++)
     {
         const Entity& machine = mWorld.mEntities[k];
         if (machine.mKind != EntityKind::eRockSack || machine.mGone || static_cast<const relive::Path_TLV*>(mWorld.mTlvs[k])->mTlvType != ReliveTypes::eBoomMachine)
@@ -166,7 +166,7 @@ std::optional<bool> Bot::PickUpALooseRockBeforeLeavingWhereASackIs(Replanning& r
     {
         near = near || (r.mHalf == mAbe.mHalfScale && std::abs(r.mX - mAbe.mX) <= 1024 && std::abs(r.mY - mAbe.mY) <= 240);
     }
-    if (!mIsAe && !stockKills && mWorld.mRocks == 0 && near && !bestGoalId.Is(GoalKind::eStockUp) && RockSackHere(mWorld))
+    if (!stockKills && mWorld.mRocks == 0 && near && !bestGoalId.Is(GoalKind::eStockUp) && RockSackHere(mWorld))
     {
         const std::vector<Goap::Fact> pick{{Key::kRocks, 1}};
         const Goap::Plan got = Goap::Planner::Find(domain.mStart, pick, actions);
@@ -195,7 +195,7 @@ std::optional<bool> Bot::BlowUpTheFlyingMineByTheRockSackFirst(Replanning& re, L
     // as far off it as that floor goes: Domain's FlyingMineRocks. The hops into the sack and the ways to and from it are
     // safe from then on. The Stock Yards' way back, path 4: timed against it, he died at the sack, at 3362 and 3512
     // again and again, gave the stock-up up and left with one rock: "throw the rock and take out the hovering mine")
-    for (std::size_t i = 0; !mIsAe && mWorld.mRocks > 0 && !mWorld.ThrowablesAreMeat() && i < actions.size(); i++)
+    for (std::size_t i = 0; mWorld.mRocks > 0 && !mWorld.ThrowablesAreMeat() && i < actions.size(); i++)
     {
         const DomainStep& st = domain.mSteps[actions[i].mTag];
         if (st.mKind != StepKind::eRockBombs || st.mOther != 3)

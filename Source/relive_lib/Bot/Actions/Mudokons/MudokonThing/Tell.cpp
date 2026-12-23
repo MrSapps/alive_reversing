@@ -179,7 +179,7 @@ void Domain::Builder::WorkOutWhereItIsToldFromInAo(Rescuing& rescuing)
     const bool& reachesMud = rescuing.mReachesMud;
     bool& arrivalSpends = rescuing.mArrivalSpends;
 
-    if (s32 tell = -1; mSaves && !nav.Input().mIsAe && !entity.mBlind && mAbeNode >= 0)
+    if (s32 tell = -1; mSaves && !entity.mBlind && mAbeNode >= 0)
     {
         const s32 pnode = UseNode(nav, *best, nullptr);
         rescuing.mMudCam = nav.CameraOf(nav.Nodes()[node].mX, nav.Nodes()[node].mY - 5);

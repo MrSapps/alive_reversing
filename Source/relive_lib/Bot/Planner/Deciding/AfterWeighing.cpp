@@ -32,13 +32,6 @@ std::optional<bool> Bot::NoteWhenThePlanIsASecretsFlyingSligRescue(Replanning& r
     // s20/runs/n5s1. "Don't leave yet, though, because there's a secret".)
     re.mSecretBest = false;
     bool& secretBest = re.mSecretBest;
-    if (mIsAe && SavesMudokons() && mWorld.mBarracks && mAbe.mPath == 14 && best.mFound)
-    {
-        for (const s32 k : best.mSteps)
-        {
-            secretBest = secretBest || actions[static_cast<std::size_t>(k)].mName.find("(the map's flying Slig)") != std::string::npos;
-        }
-    }
     return std::nullopt;
 }
 
@@ -110,12 +103,8 @@ std::optional<bool> Bot::SetTheSwitchADoorOfAnotherPathWants(Replanning& re)
         // torch's lever on the ledge of camera 6, given up below and got to by the well up to the ledge next to it. AO
         // only: the AE run's errands given up stay so, its Brewery is gone through that way.)
         const bool givenUp = mErrandsLeft.count({mAbe.mLevel * 1000 + mAbe.mPath, sw}) != 0;
-        if (givenUp && mIsAe)
-        {
-            continue;
-        }
         Goap::Plan plan = Goap::Planner::Find(domain.mStart, facts, actions);
-        if (!mIsAe && SavesMudokons() && plan.mFound)
+        if (SavesMudokons() && plan.mFound)
         {
             std::string why;
             plan = PlanSparingWantedSligs(domain.mStart, facts, actions, plan, aloneGoals, sligKeys, &why);
@@ -159,7 +148,7 @@ std::optional<bool> Bot::LearnTheBellSongFirst(Replanning& re)
     // bells, and the errand may be past what is not to be gone back over. The Scrabanian Temple's path 5: the stone by the
     // door he came in at, fetched after the torch back over the floor of the Scrab lured down for it. Not one further
     // on: path 2's is past the torch, and the torch first is the way back out by the door he came in at.)
-    for (const Entity& stone : best.mFound && bestGoalId.Is(GoalKind::eSetSwitch) && !mIsAe ? mWorld.mEntities : NoneOf<Entity>())
+    for (const Entity& stone : best.mFound && bestGoalId.Is(GoalKind::eSetSwitch) ? mWorld.mEntities : NoneOf<Entity>())
     {
         if (stone.mKind != EntityKind::eHandStone || stone.mSwitch <= 1 || mWorld.Switch(stone.mSwitch) != 0)
         {
@@ -198,7 +187,7 @@ std::optional<bool> Bot::BlowUpTheMovingBombsBeforeTheErrand(Replanning& re)
     // (and so for a rescue: the same door's Mudokon, #2010 at 1339, is got to over the gap the right one flies in and led back
     // over it, "jump the gap and have the Mudokon drop down and follow you". Timed past them, the jumps to 565 killed him up to
     // 70 times and were given up, and he left without it: saved in 4 of path 5's 32 cases (with their grenades), 32 with this.)
-    for (s32 once = 0; once < 1 && best.mFound && MovingBombsFirstFor(mIsAe, bestGoal, bestGoalId); once++)
+    for (s32 once = 0; once < 1 && best.mFound && MovingBombsFirstFor(false, bestGoal, bestGoalId); once++)
     {
         std::vector<Goap::Fact> gone;
         for (const Goap::Action& a : actions)

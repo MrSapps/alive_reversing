@@ -78,7 +78,7 @@ bool Domain::SligWatched(const NavGraph& nav, const World& world, s32 x, s32 y, 
         // (AO, saving them: a spawner's own, known for which it is (SligAt::mId, its spawner's TLV): a watcher by name, to be
         // killed first, not one to get by unseen only. The Rupture Farms return's path 15: the two left of the four of switch 60
         // on the floor of 1175, with the ring's power in the path: no way down to that floor was left but unseen.)
-        const Entity* own = !nav.Input().mIsAe && nav.Input().mSaves && s.mId != 0 ? world.Find(s.mId) : nullptr;
+        const Entity* own = nav.Input().mSaves && s.mId != 0 ? world.Find(s.mId) : nullptr;
         if (at >= 0 && nodes[at].mLine == line && own && own->mKind == EntityKind::eSlig && own->mSwitch > 1 && !own->mGone)
         {
             named = true;
@@ -266,10 +266,7 @@ bool Domain::GreeterOffTheWay(s32 greeterX, s32 mudX, s32 portalX, bool portalSc
 
 s32 Domain::SligCallLedge(const NavGraph& nav, const World& world, const Entity& lever, u32* slig)
 {
-    if (!nav.Input().mIsAe || lever.mKind != EntityKind::eLever || lever.mSwitch <= 1)
-    {
-        return -1;
-    }
+    return -1;
     const s32 node = UseNode(nav, lever, nullptr);
     if (node < 0)
     {
@@ -374,10 +371,7 @@ s32 Domain::SligNode(const NavGraph& nav, const Entity& slig)
 s32 Domain::SligLockPerch(const NavGraph& nav, const World& world, const Entity& lock, const Entity& slig)
 {
     const s32 start = SligNode(nav, slig);
-    if (!nav.Input().mIsAe || start < 0)
-    {
-        return -1;
-    }
+    return -1;
     const auto orbOn = [&](s32 cam)
     {
         bool orb = false;
@@ -577,7 +571,7 @@ bool Domain::ChaserDropsOnto(const NavGraph& nav, s32 x, s32 y, bool half, const
 std::vector<u32> Domain::ChantLevelSligs(const NavGraph& nav, const World& world, const Domain& d, s32 node, u32 target, u32 pair)
 {
     std::vector<u32> out;
-    if (nav.Input().mIsAe || node < 0 || node >= static_cast<s32>(nav.Nodes().size()))
+    if (node < 0 || node >= static_cast<s32>(nav.Nodes().size()))
     {
         return out;
     }
@@ -622,7 +616,7 @@ std::vector<u32> Domain::ChantLevelSligs(const NavGraph& nav, const World& world
 
 bool Domain::HangRimWindow(const NavGraph& nav, const World& world, u32 target, s32 node, const std::vector<u32>& sligs, s32* hopFrom)
 {
-    if (nav.Input().mIsAe || node < 0 || node >= static_cast<s32>(nav.Nodes().size()) || sligs.empty())
+    if (node < 0 || node >= static_cast<s32>(nav.Nodes().size()) || sligs.empty())
     {
         return false;
     }
@@ -684,7 +678,7 @@ bool ArmedChaser(const NavGraph& nav, const World& world, std::size_t i, s32 at)
 {
     const Entity& s = world.mEntities[i];
     const relive::Path_TLV* pTlv = i < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[i]) : nullptr;
-    if (nav.Input().mIsAe || s.mKind != EntityKind::eSlig || s.mGone || s.mSwitch <= 1 || s.mInputs[0] != 1 || !pTlv || pTlv->mTlvType != ReliveTypes::eSligSpawner)
+    if (s.mKind != EntityKind::eSlig || s.mGone || s.mSwitch <= 1 || s.mInputs[0] != 1 || !pTlv || pTlv->mTlvType != ReliveTypes::eSligSpawner)
     {
         return false;
     }
@@ -715,7 +709,7 @@ bool ArmedChaser(const NavGraph& nav, const World& world, std::size_t i, s32 at)
 std::vector<u32> Domain::SpawnGuards(const NavGraph& nav, const World& world, const NavEdge& e)
 {
     std::vector<u32> out;
-    if (nav.Input().mIsAe || !nav.Input().mSaves || !(e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWalk))
+    if (!nav.Input().mSaves || !(e.mKind == EdgeKind::eFall || e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eHoistDown || e.mKind == EdgeKind::eWalk))
     {
         return out;
     }
@@ -825,7 +819,7 @@ bool Domain::InZSight(const NavGraph& nav, const std::vector<ZSight>& sights, s3
 bool Domain::ZShotScreen(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& at = nav.Nodes()[node];
-    if (nav.Input().mIsAe || at.mHalf || world.mInvisible)
+    if (at.mHalf || world.mInvisible)
     {
         return false;
     }
@@ -853,10 +847,7 @@ bool Domain::ZShotScreen(const NavGraph& nav, const World& world, s32 node)
 bool Domain::BackgroundShooters(const NavGraph& nav, const World& world, s32 node)
 {
     const NavNode& at = nav.Nodes()[node];
-    if (!nav.Input().mIsAe || at.mHalf || world.mInvisible)
-    {
-        return false;
-    }
+    return false;
     const s32 cam = nav.CameraOf(at.mX, at.mY - 5);
     for (const SligAt& slig : world.mSligs)
     {
@@ -902,7 +893,7 @@ s32 Domain::MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool 
         const bool kind = e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump || (fromAbove && e.mKind == EdgeKind::eFall);
         const bool height = fromAbove ? (mine.mY2 - from.mY) * scale >= 60 && (mine.mY2 - from.mY) * scale <= 160 && std::abs(to.mY - mine.mY2) * scale <= 10
                                       : std::abs(from.mY - mine.mY2) * scale <= 10;
-        if (!kind || from.mHalf != mine.mHalf || !height || (mx - from.mX) * dir < 0 || (to.mX - mx) * dir <= 0 || (fromAbove && nav.Input().mIsAe) || (!fromAbove && (mx - from.mX) * dir == 0))
+        if (!kind || from.mHalf != mine.mHalf || !height || (mx - from.mX) * dir < 0 || (to.mX - mx) * dir <= 0 || (!fromAbove && (mx - from.mX) * dir == 0))
         {
             continue;
         }
@@ -919,10 +910,7 @@ s32 Domain::MineJumpEdge(const NavGraph& nav, const Entity& mine, s32 dir, bool 
 // somewhere else and sent round by teleporters (ClearSligTask's raid). The keeper, or null.
 const Entity* SadKeeper(const NavGraph& nav, const World& world, const Entity& mud)
 {
-    if (!nav.Input().mIsAe || !nav.Input().mSaves || !mud.mSad || mud.mGone)
-    {
-        return nullptr;
-    }
+    return nullptr;
     const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
     const s32 cam = nav.CameraOf(mx, my - 5);
@@ -1113,7 +1101,7 @@ std::set<s32> AlarmCams(const NavGraph& nav, const World& world)
 // AO: Domain.hpp
 bool Domain::OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y)
 {
-    return !nav.Input().mIsAe && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
+    return AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
 }
 
 // AO: Domain.hpp. (Rupture Farms return's path 4: the Slig of 2638 shot at him as he ran past it off the end at 2463, the
@@ -1121,7 +1109,7 @@ bool Domain::OnAlarmCam(const NavGraph& nav, const World& world, s32 x, s32 y)
 // 41 made their Sligs as he came, one behind him at 2688, and he was shot at 2549 each time.)
 s32 Domain::AlarmLetsOut(const NavGraph& nav, const World& world, s32 cam, s32* frames)
 {
-    for (std::size_t k = 0; !nav.Input().mIsAe && k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
     {
         const relive::Path_TLV* pClaw = static_cast<const relive::Path_TLV*>(world.mTlvs[k]);
         if (world.mEntities[k].mGone || !pClaw || pClaw->mTlvType != ReliveTypes::eSecurityClaw)
@@ -1151,7 +1139,7 @@ s32 Domain::AlarmLetsOut(const NavGraph& nav, const World& world, s32 cam, s32* 
 // AO: Domain.hpp. (Rupture Farms return's path 4: the bell of 40 is pulled from its right, at 490, where the Slig lands.)
 s32 Domain::SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity& slig, s32* side, s32* aside)
 {
-    if (nav.Input().mIsAe || slig.mKind != EntityKind::eSlig || slig.mInputs[0] != 1)
+    if (slig.mKind != EntityKind::eSlig || slig.mInputs[0] != 1)
     {
         return -1;
     }
@@ -1193,7 +1181,7 @@ s32 Domain::SpawnLandsOn(const NavGraph& nav, const Entity& lever, const Entity&
 // it was his as it walked by under him, and burst (measured, p7b/m2/c.txt).
 s32 Domain::SpawnWalkOffCell(const NavGraph& nav, const World& world, const Entity& lever, const Entity& slig, s32* side)
 {
-    if (nav.Input().mIsAe || slig.mKind != EntityKind::eSlig || slig.mInputs[0] == 1 || slig.mState == 1)
+    if (slig.mKind != EntityKind::eSlig || slig.mInputs[0] == 1 || slig.mState == 1)
     {
         return -1;
     }
@@ -1429,7 +1417,7 @@ bool Domain::SwapSpotOf(const NavGraph& nav, const World& world, const Entity& s
 {
     spot = SwapSpot{};
     // (one awake that comes after him, on a ledge it walks no set beat on: left to itself it walks off the ledge's end)
-    if (nav.Input().mIsAe || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf || slig.mInputs[1] == 0 || slig.mInputs[6] != 0 ||
+    if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf || slig.mInputs[1] == 0 || slig.mInputs[6] != 0 ||
         slig.mBeatMax > slig.mBeatMin)
     {
         return false;
@@ -1562,7 +1550,7 @@ s32 Domain::SligUseNode(const NavGraph& nav, const World& world, const Entity& l
     s32 first = -1;
     s32 mid = 0;
     bool firstLeft = false;
-    if (!nav.Input().mIsAe && KennelsAround(world, lever, &mid, &firstLeft))
+    if (KennelsAround(world, lever, &mid, &firstLeft))
     {
         first = firstLeft ? 1 : -1;
     }
@@ -1650,7 +1638,7 @@ bool Domain::SligWalksOnScreenOf(const NavGraph& nav, const Entity& slig, s32 x,
 
 bool Domain::SpawnerOut(const NavInput& in, const World& world, std::size_t i)
 {
-    if (in.mIsAe || i >= world.mEntities.size() || i >= world.mTlvs.size())
+    if (i >= world.mEntities.size() || i >= world.mTlvs.size())
     {
         return false;
     }
@@ -1661,7 +1649,7 @@ bool Domain::SpawnerOut(const NavInput& in, const World& world, std::size_t i)
 
 bool Domain::ZoneLetsOut(const NavInput& in, const World& world, std::size_t i)
 {
-    if (in.mIsAe || !in.mSaves || i >= world.mEntities.size() || i >= world.mTlvs.size())
+    if (!in.mSaves || i >= world.mEntities.size() || i >= world.mTlvs.size())
     {
         return false;
     }
@@ -1677,7 +1665,7 @@ bool Domain::ZoneLetsOut(const NavInput& in, const World& world, std::size_t i)
 
 s32 Domain::SpawnZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone)
 {
-    if (nav.Input().mIsAe || from < 0 || zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1 || world.Switch(zone.mSwitch) != 0)
+    if (from < 0 || zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1 || world.Switch(zone.mSwitch) != 0)
     {
         return -1;
     }
@@ -1736,7 +1724,7 @@ std::vector<u32> Domain::SpawnedSligsLevel(const NavGraph& nav, const World& wor
         // guide's first two, were never gone for.)
         bool zoned = false;
         const relive::Path_TLV* pTlv = k < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[k]) : nullptr;
-        if (!nav.Input().mIsAe && spawner.mKind == EntityKind::eSlig && !spawner.mGone && spawner.mSwitch > 1 && world.Switch(spawner.mSwitch) == 0 && pTlv &&
+        if (spawner.mKind == EntityKind::eSlig && !spawner.mGone && spawner.mSwitch > 1 && world.Switch(spawner.mSwitch) == 0 && pTlv &&
             pTlv->mTlvType == ReliveTypes::eSligSpawner)
         {
             for (const NavFeature& f : nav.Input().mFeatures)
@@ -1758,7 +1746,7 @@ std::vector<u32> Domain::SpawnedSligsLevel(const NavGraph& nav, const World& wor
 
 bool Domain::WokenByPortal(const NavInput& in, const World& world, const Entity& slig, const Entity* only)
 {
-    if (in.mIsAe || !in.mSaves || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState != 1 || in.mCamW <= 0 || in.mCamH <= 0)
+    if (!in.mSaves || slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState != 1 || in.mCamW <= 0 || in.mCamH <= 0)
     {
         return false;
     }
@@ -1838,10 +1826,6 @@ bool Domain::AoPairShotCrossesMud(const World& world, const Entity& a, const Ent
 // past the gap, up out of the Slog's reach, is gone on from at once: "Run to the right before the Slig arrives".)
 bool AoSligFloor(const NavGraph& nav, const World& world, const NavNode& node)
 {
-    if (nav.Input().mIsAe)
-    {
-        return false;
-    }
     for (const SligAt& slig : world.mSligs)
     {
         if (!slig.mAsleep && !slig.mPossessed && std::abs(slig.mY - node.mY) <= 30 && std::abs(slig.mX - node.mX) < 400)

@@ -36,7 +36,7 @@ std::optional<TaskStep> GoToTask::CallAFollowerDownFromAbove(Going& going)
     // work. So from the floor below, a few cells on past where it lands, he calls it down, and leads on once it is down.
     // Zulag 2's path 10, #5002 and #5019 on the ledge of 4473..4864,214 over the floor of 317: "Finally ... lead Mudokons
     // 77-78 to the portal back to the left".)
-    if (mLeading && !bot.IsAe() && bot.SavesMudokons() && mCallDowns < 6 && abe.mOnGround)
+    if (mLeading && bot.SavesMudokons() && mCallDowns < 6 && abe.mOnGround)
     {
         const s32 cell = NavGraph::GridStep(abe.mHalfScale);
         for (const Entity& e : bot.GetWorld().mEntities)

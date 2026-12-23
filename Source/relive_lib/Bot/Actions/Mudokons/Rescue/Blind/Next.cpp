@@ -32,7 +32,7 @@ std::optional<bool> RescueTask::StopWhenItIsOutFromUnderTheDrillOrIsNotOnAFloor(
     if (mOffDrill)
     {
         const Entity* drill = world.Find(mOffDrill);
-        if (!drill || OffDone(*drill, mud, mudX, mud.mLive ? mud.mLiveY : mud.mY2, bot.IsAe() && bot.SavesMudokons()))
+        if (!drill || OffDone(*drill, mud, mudX, mud.mLive ? mud.mLiveY : mud.mY2, false))
         {
             bot.Log("the blind Mudokon is out from under Drill#" + std::to_string(mOffDrill) + " at " + std::to_string(mudX));
             step = TaskStep::Done();
@@ -70,7 +70,7 @@ bool RescueTask::WorkOutWhereToLeadItNext(LeadingBlind& leadingBlind)
         return *outcome;
     }
     // (out from under a drill it is led by the way it will go once all is open, only as far as is clear)
-    leadingBlind.mAeSaves = bot.IsAe() && bot.SavesMudokons();
+    leadingBlind.mAeSaves = false;
     if (const std::optional<bool> outcome = WorkOutTheWayToThePortal(leadingBlind))
     {
         return *outcome;

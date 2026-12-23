@@ -44,7 +44,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     // plan can't know. The Stock Yards' way back, path 3: from 4436,697 the forward throw at the mines by the bird portal
     // took 4565, 4589 and 4612 when the mines were made on their own screen, and only 4589 and 4565 after the run in
     // from the left; from 4411 it took the three then, and he came into path 2 with a rock for its Mine#4010.
-    const bool group = !bot.IsAe() && mKind >= 0 && mFrom >= 0 && !mAlso.empty();
+    const bool group = mKind >= 0 && mFrom >= 0 && !mAlso.empty();
     if (group && mGroupTakenBack)
     {
         mGroupTakenBack = false;
@@ -79,7 +79,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         // mines over him met the Slog at 1426,215 as it turned to come after him, and it ran on onto the mine of 1364.
         // Taken back, the Slog was let live and came down to him on every try after. "Stand beneath the Slog on the
         // ledge above and toss some rocks up to take out the bombs and the Slog.")
-        if (!bot.IsAe() && static_cast<s32>(world.mSlogs.size()) < mSlogsAtThrow)
+        if (static_cast<s32>(world.mSlogs.size()) < mSlogsAtThrow)
         {
             s32 gone = 0;
             for (const Entity& e : world.mEntities)
@@ -125,7 +125,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         // mines with it. The Stock Yards' way back, path 3: the throw from 4436 at the mine of 4612 by the bird portal set
         // off the one at 4565 instead, the next rock went on the mine of 4635 left over, and he came into path 2 with none for
         // its Mine#4010. "Throw a rock to take out 3 of the bombs by the portal.")
-        if (LiveMines(world) < mLiveBefore && (bot.IsAe() || world.mRocks > 1))
+        if (LiveMines(world) < mLiveBefore && (world.mRocks > 1))
         {
             // Not the one aimed at, but one less all the same: that is kept. It was in the rock's way, so the
             // same throw may well do for this one now.
@@ -255,7 +255,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     // off it or more. The blast scares its doves off, and it is gone until its screen is come back to. The Stock Yards' way
     // back, path 3: the mines by the portal of 4660 blown up first, it never opened: "Chant to open the bird portal then
     // throw a rock to take out 3 of the bombs by the portal".)
-    if (mPhase == 0 && !bot.IsAe() && abe.Settled() && mPortalChants < 40)
+    if (mPhase == 0 && abe.Settled() && mPortalChants < 40)
     {
         const s32 cell = NavGraph::GridStep(abe.mHalfScale);
         for (const NavFeature& portal : nav.Input().mFeatures)

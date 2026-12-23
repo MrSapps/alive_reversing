@@ -212,18 +212,8 @@ TaskStep FartBombTask::Next(Bot& bot, const std::string& lastFailed)
                 // way down till it stood at 1562 and was a turn, a sneak and the drink too late back up, shot from 1462
                 // over and over, s22/brew/z9_57L. Off as it walks off the screen at 1500 there are some 165 frames.)
                 SligAt s = seen;
-                const bool brewery = bot.IsAe() && bot.SavesMudokons() && world.mBrewery;
-                s32 lo = 0;
-                s32 hi = 0;
-                if (brewery && s.mBeatMax <= s.mBeatMin && bot.BeatOf(seen, lo, hi))
-                {
-                    s.mBeatMin = lo;
-                    s.mBeatMax = hi;
-                }
-                if (brewery && !s.mAsleep && !s.mPossessed && s.mHalf == m.mHalf && std::abs(s.mY - m.mY) <= 30 && s.mBeatMax > s.mBeatMin && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(m.mX, m.mY - 5))
-                {
-                    soon = true;
-                }
+                
+                
                 if (!s.mAsleep && !s.mPossessed && s.mHalf == m.mHalf && std::abs(s.mY - m.mY) <= 30 && s.mBeatMax > s.mBeatMin && std::abs(s.mX - m.mX) < 700)
                 {
                     // (with the stand at the end of the beat it walks to, away from the machine: the time there is
@@ -312,18 +302,7 @@ TaskStep FartBombTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 // (AE, saving them, in the Brewery: the ways off where he stands and what they cost, said: Zulag 9's third
                 // executive office, the hop taken over the fall from the ledge of 1187,880, s22/brew/z9o60)
-                if (bot.IsAe() && bot.SavesMudokons() && world.mBrewery && bot.AbeNode() >= 0)
-                {
-                    const NavGraph::EdgeCost cost = bot.EdgeCostFn();
-                    const NavNode& here = nav.Nodes()[bot.AbeNode()];
-                    std::string ways;
-                    for (s32 k = here.mFirstEdge; k < here.mFirstEdge + here.mEdgeCount; k++)
-                    {
-                        const NavEdge& e = nav.Edges()[k];
-                        ways += std::string(" ") + EdgeKindName(e.mKind) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + "=" + std::to_string(cost(e)) + "/" + std::to_string(e.mCost);
-                    }
-                    bot.Log("to the Brew machine at " + std::to_string(nav.Nodes()[at].mX) + "," + std::to_string(nav.Nodes()[at].mY) + ", the ways off here:" + ways);
-                }
+                
                 mGo = std::make_unique<GoToTask>(brew ? "to the Brew machine" : "to where the fart is made", [at](s32 n)
                                                  { return n == at; });
             }

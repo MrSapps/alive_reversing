@@ -6,7 +6,6 @@ namespace Bot {
 void GameView::ReadTheUxbs(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mUxbs.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -18,8 +17,8 @@ void GameView::ReadTheUxbs(Reading& reading)
             uxb.mX = FP_GetExponent(pObj->mXPos);
             uxb.mY = FP_GetExponent(pObj->mYPos);
             uxb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            uxb.mGreen = isAe ? static_cast<const ::UXB*>(pObj)->IsGreen() : static_cast<const AO::UXB*>(pObj)->IsGreen();
-            uxb.mOff = isAe ? static_cast<const ::UXB*>(pObj)->IsOff() : static_cast<const AO::UXB*>(pObj)->IsOff();
+            uxb.mGreen = static_cast<const AO::UXB*>(pObj)->IsGreen();
+            uxb.mOff = static_cast<const AO::UXB*>(pObj)->IsOff();
             world.mUxbs.push_back(uxb);
             // (and the one of the map it is: as it is now, not as its TLV last had it)
             for (Entity& e : world.mEntities)
@@ -52,53 +51,16 @@ void GameView::ForgetWhatTheSligLocksWereDoing(Reading& reading)
 void GameView::ReadAeSligLocks(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
-    for (s32 i = 0; isAe && i < gBaseGameObjects->Size(); i++)
-    {
-        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        const ::SecurityDoor* pLock = pObj && !pObj->GetDead() ? dynamic_cast<const ::SecurityDoor*>(pObj) : nullptr;
-        if (!pLock)
-        {
-            continue;
-        }
-        const s32 x = FP_GetExponent(pLock->mXPos);
-        const s32 y = FP_GetExponent(pLock->mYPos);
-        for (Entity& e : world.mEntities)
-        {
-            if (e.mKind != EntityKind::eSligLock || x < e.mX1 || x > e.mX2 || y < e.mY1 || y > e.mY2)
-            {
-                continue;
-            }
-            e.mLive = true;
-            switch (pLock->State())
-            {
-                case SecurityDoorStates::eInactive_0: e.mState = 0; break;
-                case SecurityDoorStates::eSayingHi_2:
-                case SecurityDoorStates::eListeningForHi_3: e.mState = 1; break;
-                case SecurityDoorStates::eWaitingToSayPassword_4:
-                case SecurityDoorStates::ePreparingToSayPassword_5:
-                case SecurityDoorStates::eSayingPassword_6:
-                case SecurityDoorStates::ePausing_7: e.mState = 2; break;
-                case SecurityDoorStates::eListeningForPassword_9:
-                case SecurityDoorStates::eCheckingIfPasswordMatches_10: e.mState = 3; break;
-                case SecurityDoorStates::eSuccess_11:
-                case SecurityDoorStates::eSuccessChime_1: e.mState = 4; break;
-                case SecurityDoorStates::eFailure_12:
-                case SecurityDoorStates::eLaughAtFailure_13: e.mState = 5; break;
-            }
-        }
-    }
 }
 
 // AO: what each Slig lock is doing; it has fewer states than AE's.
 void GameView::ReadAoSligLocks(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // (AO's, with fewer states: the success chime is its last, and no failure but the laugh. Zulag 2's start.)
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         // (its type is left eNone, AO's constructor: found by its class)
@@ -138,14 +100,13 @@ void GameView::ReadAoSligLocks(Reading& reading)
 void GameView::ReadTheMotionDetectorBeams(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mBeams.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        ::MotionDetector* pDetector = isAe && pObj && !pObj->GetDead() ? dynamic_cast<::MotionDetector*>(pObj) : nullptr;
-        AO::MotionDetector* pAoDetector = !isAe && pObj && !pObj->GetDead() ? dynamic_cast<AO::MotionDetector*>(pObj) : nullptr;
+        ::MotionDetector* pDetector = nullptr;
+        AO::MotionDetector* pAoDetector = pObj && !pObj->GetDead() ? dynamic_cast<AO::MotionDetector*>(pObj) : nullptr;
         PSX_RECT laser = {};
         BeamAt beam;
         // (AO's has no greeter to go along with)
@@ -168,20 +129,19 @@ void GameView::ReadTheMotionDetectorBeams(Reading& reading)
 void GameView::ReadTheFlyingMinesThatGo(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mBombs.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         // (AO's is of the type eTimedMine, and only one that goes is a flying mine: the others wait for a switch)
-        if (!pObj || pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0) || pObj->Type() != (isAe ? ReliveTypes::eTimedMine_or_MovingBomb : ReliveTypes::eTimedMine))
+        if (!pObj || pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0) || pObj->Type() != (ReliveTypes::eTimedMine))
         {
             continue;
         }
         // (a timed mine has the same type)
-        const ::MovingBomb* pBomb = isAe ? dynamic_cast<::MovingBomb*>(pObj) : nullptr;
-        const AO::MovingBomb* pAoBomb = isAe ? nullptr : dynamic_cast<AO::MovingBomb*>(pObj);
+        const ::MovingBomb* pBomb = nullptr;
+        const AO::MovingBomb* pAoBomb = dynamic_cast<AO::MovingBomb*>(pObj);
         // (AO: one that is there is not gone, whatever its TLV says: put back by a save from before a grenade got it, its
         // TLV stays deleted. Zulag 3's Door #2, path 5: back to f=18521 from after the mine of 533,699 was blown up, it was
         // taken for gone, and the run-jump past it planned and died at 18 times.)
@@ -223,55 +183,19 @@ void GameView::ReadTheFlyingMinesThatGo(Reading& reading)
 void GameView::ReadAeDrills(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     world.mSweeps.clear();
-    for (s32 i = 0; isAe && i < gBaseGameObjects->Size(); i++)
-    {
-        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eDrill)
-        {
-            continue;
-        }
-        ::Drill* pDrill = static_cast<::Drill*>(pObj);
-        SweepAt sweep;
-        for (std::size_t k = 0; k < world.mEntities.size(); k++)
-        {
-            if (world.mEntities[k].mKind == EntityKind::eDrill && pDrill->TlvId() == static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
-            {
-                sweep.mId = world.mEntities[k].mId;
-                world.mEntities[k].mLive = true;
-            }
-        }
-        const PSX_RECT rect = pDrill->KillRect();
-        sweep.mX1 = rect.x;
-        sweep.mY1 = rect.y;
-        sweep.mX2 = rect.w;
-        sweep.mY2 = rect.h;
-        sweep.mHalf = pDrill->GetSpriteScale() != FP_FromInteger(1);
-        sweep.mVertical = pDrill->Direction() == relive::Path_Drill::DrillDirection::eDown;
-        sweep.mSign = pDrill->Direction() == relive::Path_Drill::DrillDirection::eRight ? 1 : -1;
-        sweep.mOffset = pDrill->Offset().fpValue / 256;
-        sweep.mTravel = pDrill->Travel() * 256;
-        sweep.mSpeed = pDrill->StrokeSpeed().fpValue / 256;
-        sweep.mPhase = pDrill->GetStroke() == ::Drill::Stroke::eParked ? 0 : (pDrill->GetStroke() == ::Drill::Stroke::eOut ? 1 : 2);
-        sweep.mPause = pDrill->PauseLeft();
-        sweep.mRest = pDrill->RestAfter();
-        sweep.mWillStart = pDrill->WillStart();
-        world.mSweeps.push_back(sweep);
-    }
 }
 
 // AO: where each meat saw is in its stroke.
 void GameView::ReadAoMeatSaws(Reading& reading)
 {
     World& world = reading.mWorld;
-    const bool isAe = reading.mGameIsAe;
 
     // AO's meat saws, as sweeps that go down and back up: those that go by themselves too, which the map's features
     // don't have. The Rupture Farms return's path 18, the two saws of 6479 and 6681 on the way to the lever of 8755:
     // walked into, six times.
-    for (s32 i = 0; !isAe && i < gBaseGameObjects->Size(); i++)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eMeatSaw)

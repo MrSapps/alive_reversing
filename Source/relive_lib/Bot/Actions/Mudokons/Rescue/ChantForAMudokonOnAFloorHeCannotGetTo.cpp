@@ -44,8 +44,7 @@ std::optional<TaskStep> RescueTask::ChantForAMudokonOnAFloorHeCannotGetTo(Rescui
         // (AO, saving them: back on its screen from bringing its doves back, chanted for from there when the way on to the cell
         // it is chanted for from goes within their reach again. RuptureFarms' path 15, Secret A: back at 1439,1174, down to 1489,1278
         // by the fall onto the trap door of 1514, 65 off the portal of 1579; the doves flew off each time and 20 chants opened nothing.)
-        if (mChantBack && !bot.IsAe() && abe.Settled() && abe.mOnGround && bot.AbeNode() >= 0 &&
-            bot.Nav().CameraOf(abe.mX, abe.mY - 5) == bot.Nav().CameraOf(portal->CentreX(), portal->mY2 - 5))
+        if (mChantBack && abe.Settled() && abe.mOnGround && bot.AbeNode() >= 0 && bot.Nav().CameraOf(abe.mX, abe.mY - 5) == bot.Nav().CameraOf(portal->CentreX(), portal->mY2 - 5))
         {
             mChantBack = false;
             if (bot.AbeNode() != mChantFrom && ChantFromWhereBack(bot.Nav(), bot.EdgeCostFn(), bot.AbeNode(), mChantFrom, portal->mX1, portal->mY2, portal->mHalf))
@@ -72,25 +71,12 @@ std::optional<TaskStep> RescueTask::ChantForAMudokonOnAFloorHeCannotGetTo(Rescui
             // (AE, saving them: a Slig left taken over by a Slig lock given up on keeps him in his trance: burst, as the Slig
             // lock does once done. The Slig Barracks: Slig#2007 left at 287,99 by "no way to the lock", and Abe waited at
             // 337,99 to chant for Mudokon#1003 for 20,000 frames each go, the full run's end, s22/mk40.)
-            if (bot.IsAe() && bot.SavesMudokons() && ++mTranceWaits > 60)
-            {
-                for (const SligAt& slig : world.mSligs)
-                {
-                    if (slig.mPossessed)
-                    {
-                        if (mTranceWaits == 61)
-                        {
-                            bot.Log("a Slig of his at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + " keeps him from chanting: burst");
-                        }
-                        return TaskStep::Do(Prim::Wait(20, Btn::eChant));
-                    }
-                }
-            }
+            
             return TaskStep::Do(Prim::Wait(1));
         }
         // (AO, saving them: its doves gone, off its screen and back first. RuptureFarms' path 15, Secret Area C: the grenade
         // that burst the claw over the ledge of 1174 scared them off, and 80 chants from 6684 opened nothing.)
-        if (!bot.IsAe() && bot.SavesMudokons() && mChantOffs < 2 && ChantPortalGone(world, bot.Nav(), *portal, abe))
+        if (bot.SavesMudokons() && mChantOffs < 2 && ChantPortalGone(world, bot.Nav(), *portal, abe))
         {
             mChantOffs++;
             mChants = 0;

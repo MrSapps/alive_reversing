@@ -38,7 +38,7 @@ std::optional<TaskStep> GoToTask::RideThroughABackgroundSligsScreenInOneRun(Goin
     // the beast slid to a stop. Paramonia's path 2, camera 7: stopped at 4433 short of the gap, or at 4661 past it, he was
     // shot over and over; held at a run from 3412 with a hop at 3437 and at 4461, the beast was on camera 8 and he alive
     // (measured). "Don't stop or even pause or you will be dead. Keep running and jumping".
-    if (!bot.IsAe() && abe.mRiding && nav.Nodes()[first.mFrom].mRide &&
+    if (abe.mRiding && nav.Nodes()[first.mFrom].mRide &&
         (first.mKind == EdgeKind::eWalk || first.mKind == EdgeKind::eRunJump || first.mKind == EdgeKind::eHop))
     {
         std::vector<s32> takeoffs;
@@ -157,7 +157,7 @@ std::optional<TaskStep> GoToTask::RideThroughABackgroundSligsScreenInOneRun(Goin
             mLastEdge = -1;
             // (and the walks after the last jump while they are on such a screen: run on to the first cell past it, GoToTask::Next)
             mRunOnTo = 0;
-            if (shot && !bot.IsAe())
+            if (shot)
             {
                 s32 jumps = 0;
                 bool over = false;
