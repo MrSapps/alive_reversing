@@ -77,7 +77,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             {
                 return LiveSlig(world, map, fact);
             }
-            return AbeCell(abe, map) == cell && abe.mOnGround;
+            // (a hanging Abe has the floor line of the ledge already, AO Abe::Motion_66_LedgeHang: he is there when he stands on it)
+            return AbeCell(abe, map) == cell && abe.mOnGround && abe.mMove != Bot::Move::eHang;
         }
         case FactKind::eSwitch:
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;

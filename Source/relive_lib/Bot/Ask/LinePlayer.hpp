@@ -42,7 +42,6 @@ private:
     bool mPending = false;
     bool mActive = false;
     // An Until step ran out of turns
-    bool mHangs = false; // he hangs by a ledge this turn
     bool mTimedOut = false;
     std::string mTimedOutFact;
     s32 mTurn = 0;

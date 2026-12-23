@@ -57,15 +57,6 @@ public:
     {
         return mCount;
     }
-    // In a hurry a Slig may notice him: that no Slig does is wished for at the narrowest width only (every way and gait), then he goes without
-    void SetHurry(bool hurry)
-    {
-        mHurry = hurry;
-    }
-    bool CalmBroke() const
-    {
-        return mCalmBroke;
-    }
     // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
     void SetPause(std::function<bool(const View&)> pause)
     {
@@ -196,7 +187,6 @@ private:
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
-    bool mHurry = false;
     bool mCalmBroke = false; // a Slig that did not know of him noticed him in a try of this step of the plan
     std::vector<std::string> mNotDone; // the steps whose line passed and left a Changes fact false in the game: the same one twice is stuck
     std::vector<std::string> mPlans; // the last plans made, for the sentence when the search goes round in a circle

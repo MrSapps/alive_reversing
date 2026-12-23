@@ -40,7 +40,6 @@ struct LineStep final
     std::function<bool()> mUntil;
     s32 mUntilMax = 0;
     u32 mUntilBits = 0;
-    bool mPullsUp = false; // (an Until after a jump) from a ledge he hangs by he pulls himself up: up is held while he hangs, and only then
     std::string mUntilName;
     std::shared_ptr<BodyStep> mDrive; // another body's pilot (SligPilot): steers instead of mPrim
 

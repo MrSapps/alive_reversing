@@ -4,6 +4,7 @@
 #include "../logger.hpp"
 #include "BaseAliveGameObject.hpp"
 #include "GroundExplosion.hpp"
+#include "Electrocute.hpp"
 #include "../GameType.hpp"
 #include "../ObjectIds.hpp"
 #include "../Collisions.hpp"
@@ -62,13 +63,15 @@ BaseAliveGameObject::HurtGuard::~HurtGuard()
         mVictim.mHurtBy.mId = mBy->mBaseGameObjectId;
         mVictim.mHurtBy.mTlvId = mBy->VTlvId();
         mVictim.mHurtBy.mFrame = sGnFrame;
-        // (a mine's explosion is the mine: that is what can be done away with)
-        if (mBy->Type() == ReliveTypes::eGroundExplosion && static_cast<const GroundExplosion*>(mBy)->WhatBlewUp().mType != ReliveTypes::eNone)
+        // (a mine's explosion is the mine, an electric wall's electrocution the wall: that is what can be done away with)
+        const MadeBy* pMaker = mBy->Type() == ReliveTypes::eGroundExplosion ? &static_cast<const GroundExplosion*>(mBy)->WhatBlewUp()
+                             : mBy->Type() == ReliveTypes::eElectrocute     ? &static_cast<const Electrocute*>(mBy)->WhatMadeIt()
+                                                                            : nullptr;
+        if (pMaker && pMaker->mType != ReliveTypes::eNone)
         {
-            const GroundExplosion::Bomb& bomb = static_cast<const GroundExplosion*>(mBy)->WhatBlewUp();
-            mVictim.mHurtBy.mType = bomb.mType;
-            mVictim.mHurtBy.mId = bomb.mId;
-            mVictim.mHurtBy.mTlvId = bomb.mTlvId;
+            mVictim.mHurtBy.mType = pMaker->mType;
+            mVictim.mHurtBy.mId = pMaker->mId;
+            mVictim.mHurtBy.mTlvId = pMaker->mTlvId;
         }
     }
 }

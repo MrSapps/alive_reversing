@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BaseAnimatedWithPhysicsGameObject.hpp"
+#include "MadeBy.hpp"
 #include "../SaveStateBase.hpp"
 
 struct GroundExplosionSaveState final : public SaveStateBase
@@ -28,13 +29,7 @@ public:
     GroundExplosion(FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb = nullptr);
 
     // What blew up, by its ids: whom this explosion hurts was hurt by that bomb (BaseAliveGameObject::HurtBy). Read by nothing in the game and not saved
-    struct Bomb final
-    {
-        ReliveTypes mType = ReliveTypes::eNone;
-        Guid mId;
-        Guid mTlvId;
-    };
-    const Bomb& WhatBlewUp() const
+    const MadeBy& WhatBlewUp() const
     {
         return mBomb;
     }
@@ -46,7 +41,7 @@ public:
 private:
     void DealDamageRect(const PSX_RECT* pRect);
 
-    Bomb mBomb;
+    MadeBy mBomb;
 
     FP mBombSpriteScale = {};
 };

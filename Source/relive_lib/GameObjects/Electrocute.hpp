@@ -2,6 +2,7 @@
 
 #include "BaseGameObject.hpp"
 #include "PaletteOverwriter.hpp"
+#include "MadeBy.hpp"
 #include "../SaveStateBase.hpp"
 
 class BaseAliveGameObject;
@@ -30,7 +31,8 @@ struct ElectrocuteSaveState final : public SaveStateBase
 class Electrocute final : public BaseGameObject
 {
 public:
-    Electrocute(BaseAliveGameObject* pTargetObj, bool bExtraOverwriter, bool bKillTarget, ResourceManager& resMan, BaseMap& map);
+    // pMaker: the wall that electrocutes it
+    Electrocute(BaseAliveGameObject* pTargetObj, bool bExtraOverwriter, bool bKillTarget, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pMaker = nullptr);
     ~Electrocute();
 
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
@@ -39,6 +41,15 @@ public:
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
+
+    const MadeBy& WhatMadeIt() const
+    {
+        return mMaker;
+    }
+    std::vector<NotStateMemory> VNotStateMemory() override
+    {
+        return {{&mMaker, sizeof(mMaker)}};
+    }
 
     void Stop();
     bool IsLastOverwriterFinished();
@@ -59,6 +70,7 @@ private:
     bool DeElectrocuteTarget(bool dealDamage);
     void RestoreSprite(BaseAliveGameObject& target);
 
+    MadeBy mMaker;
     bool mExtraOverwriter = false;
     bool mKillTarget = false;
     s16 mPalOverwritersCount = 0;

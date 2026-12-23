@@ -10,7 +10,7 @@
 #include "../SerializedObjectData.hpp"
 #include <cstring>
 
-Electrocute::Electrocute(BaseAliveGameObject* pTargetObj, bool bExtraOverwriter, bool bKillTarget, ResourceManager& resMan, BaseMap& map)
+Electrocute::Electrocute(BaseAliveGameObject* pTargetObj, bool bExtraOverwriter, bool bKillTarget, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pMaker)
     : BaseGameObject(true, 0, resMan, map),
     mTargetObjId(pTargetObj->mBaseGameObjectId),
     mExtraOverwriter(bExtraOverwriter),
@@ -18,6 +18,10 @@ Electrocute::Electrocute(BaseAliveGameObject* pTargetObj, bool bExtraOverwriter,
     mPalOverwritersCount(bExtraOverwriter ? 3 : 2)
 {
     SetType(ReliveTypes::eElectrocute);
+    if (pMaker)
+    {
+        mMaker = {pMaker->Type(), pMaker->mBaseGameObjectId, pMaker->VTlvId()};
+    }
 
     // The target has its sprite's colours put back afterwards (the original saved a copy of the
     // palette for these)
