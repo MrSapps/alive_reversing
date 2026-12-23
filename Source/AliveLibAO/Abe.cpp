@@ -684,7 +684,7 @@ void Abe::VPostRestore()
     BaseGameObject::ResolveLink(mOrbWhirlWindId, this, "mOrbWhirlWindId");
     BaseGameObject::ResolveLink(field_18C_pObjToPossess, this, "field_18C_pObjToPossess");
     BaseGameObject::ResolveLink(mThrowable, this, "mThrowable");
-
+    BaseGameObject::ResolveLink(mPortalLinkId, this, "mPortalLinkId");
 
     // Only holds the line type between a save and its restore (it is 0 in a running game). The line of a platform
     // (a lift) is looked for again once the camera has made the platform
@@ -711,6 +711,30 @@ void Abe::VPostRestoreFromTlv()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
     BaseAliveGameObjectCollisionLineType = 0;
+
+    // The bird portal he was in, and the stone he stands at (the TLV he is in)
+    if (mPortalLinkId.IsValid())
+    {
+        field_1A0_portal = dynamic_cast<IBirdPortal*>(sObjectIds.Find_Impl(mPortalLinkId));
+        mPortalLinkId = Guid{};
+    }
+    if (BaseAliveGameObjectPathTLV.GetTlv() && BaseAliveGameObjectPathTLV.GetTlv()->mTlvType == mHandStoneType)
+    {
+        switch (mHandStoneType)
+        {
+            case ReliveTypes::eMovieHandStone:
+                mMovieStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_MovieStone>();
+                break;
+            case ReliveTypes::eBellSongStone:
+                mBellsongStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_BellsongStone>();
+                break;
+            case ReliveTypes::eHandStone:
+                mHandStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_HandStone>();
+                break;
+            default:
+                break;
+        }
+    }
 }
 
 void Abe::VUpdate()
@@ -2793,6 +2817,12 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
+    pSaveState.mMotionChanged = mbMotionChanged;
+    pSaveState.mPortalId = Guid{};
+    if (field_1A0_portal)
+    {
+        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectTlvInfo;
+    }
 }
 
 void Abe::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
@@ -2933,6 +2963,8 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
+    gAbe->mbMotionChanged = pData.mMotionChanged;
+    gAbe->mPortalLinkId = pData.mPortalId;
 }
 
 static const BaseGameObject* ShooterOf(const BaseGameObject* pFrom)
