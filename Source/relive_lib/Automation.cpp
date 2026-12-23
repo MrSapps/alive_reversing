@@ -41,7 +41,10 @@
 #include "GameObjects/ThrowableArray.hpp"
 #include "data_conversion/AEQuicksaveJson.hpp"
 #include "nlohmann/json.hpp"
+#include <algorithm>
 #include "../AliveLibAO/Abe.hpp"
+#include "../AliveLibAO/Slig.hpp"
+#include "GameObjects/BaseThrowable.hpp"
 #include "../AliveLibAO/GameEnderController.hpp"
 #include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
@@ -606,6 +609,16 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return true;
     }
 
+    if (name == "record_frames")
+    {
+        if (argCount < 1)
+        {
+            error = "expected: record_frames <file> [<type name> ...] or record_frames off";
+            return false;
+        }
+        return true;
+    }
+
     if (name == "spawn_record")
     {
         return expectArgs(1, "spawn_record <file>");
@@ -928,6 +941,11 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     if (!mHashLogPath.empty() && betweenFrames && !mRestoring)
     {
         LogHash(map);
+    }
+
+    if (!mFrameRecordPath.empty() && betweenFrames && !mRestoring)
+    {
+        RecordFrames();
     }
 
     // The bot acts on what the last frame left, before the commands look at it
@@ -1749,6 +1767,28 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             Fail(command, "the world isn't what hash_mark " + args[0] + " saw: " + difference);
             return false;
         }
+        return true;
+    }
+
+    if (name == "record_frames")
+    {
+        if (!betweenFrames)
+        {
+            return false;
+        }
+        if (args[0] == "off")
+        {
+            FlushFrameRecord();
+            return true;
+        }
+        mFrameRecordPath = args[0];
+        mFrameRecordTypes.assign(args.begin() + 1, args.end());
+        if (mFrameRecordTypes.empty())
+        {
+            mFrameRecordTypes = {"eSlig", "eAbe"};
+        }
+        mFrameRecordedFrame = 0;
+        mFrameRecord = "frame\ttype\tid\tx\ty\tvx\tvy\tscale\tleft\tmotion\tanim_frame\tbrain\tbrain_sub\ttimer_a\ttimer_b\thealth\textra\tzone_left\tzone_right\tpause_left_least\tpause_left_most\tpause_right_least\tpause_right_most\n";
         return true;
     }
 
@@ -2731,6 +2771,83 @@ void Automation::FlushSpawnDump()
     mSpawnDump.reset();
 }
 
+static f64 ToDouble(FP value);
+
+void Automation::FlushFrameRecord()
+{
+    if (!mFrameRecordPath.empty() && !mFs.Save(mFrameRecordPath.c_str(), std::vector<u8>(mFrameRecord.begin(), mFrameRecord.end())))
+    {
+        LOG_ERROR("[automation] couldn't save %s", mFrameRecordPath.c_str());
+    }
+    mFrameRecordPath.clear();
+}
+
+// record_frames: a line for each live object of the types asked for, after the game frame that has just run
+void Automation::RecordFrames()
+{
+    if (sGnFrame == mFrameRecordedFrame)
+    {
+        return;
+    }
+    mFrameRecordedFrame = sGnFrame;
+    const bool ao = GetGameType() == GameType::eAo;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+        if (pObj->GetDead() || !pObj->GetIsBaseAnimatedWithPhysicsObj())
+        {
+            continue;
+        }
+        const std::string type = TypeName(pObj->Type());
+        if (std::find(mFrameRecordTypes.begin(), mFrameRecordTypes.end(), type) == mFrameRecordTypes.end())
+        {
+            continue;
+        }
+        auto* pAnimated = static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+        s32 motion = -1;
+        f64 health = -1;
+        if (pAnimated->GetIsBaseAliveGameObject())
+        {
+            auto* pAlive = static_cast<BaseAliveGameObject*>(pAnimated);
+            motion = pAlive->VGetMotion(eMotionType::eCurrentMotion);
+            health = ToDouble(pAlive->mHealth);
+        }
+        s32 brain = -1;
+        s32 brainSub = -1;
+        s32 timerA = -1;
+        s32 timerB = -1;
+        s32 extra = -1;
+        s32 beat[6] = {-1, -1, -1, -1, -1, -1};
+        if (ao && pObj->Type() == ReliveTypes::eSlig)
+        {
+            auto* pSlig = static_cast<AO::Slig*>(pObj);
+            brain = pSlig->BrainCode();
+            brainSub = pSlig->BrainSub();
+            timerA = pSlig->TimerLeftA();
+            timerB = pSlig->TimerLeftB();
+            beat[0] = pSlig->ZoneLeft();
+            beat[1] = pSlig->ZoneRight();
+            beat[2] = pSlig->PauseLeftLeast();
+            beat[3] = pSlig->PauseLeftMost();
+            beat[4] = pSlig->PauseRightLeast();
+            beat[5] = pSlig->PauseRightMost();
+        }
+        if (auto* pThrowable = dynamic_cast<BaseThrowable*>(pObj))
+        {
+            extra = pThrowable->VIsFalling() ? 1 : 0;
+        }
+        char line[512] = {};
+        snprintf(line, sizeof(line), "%u\t%s\t%d\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%.2f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", sGnFrame, type.c_str(), i,
+                 ToDouble(pAnimated->mXPos), ToDouble(pAnimated->mYPos), ToDouble(pAnimated->mVelX), ToDouble(pAnimated->mVelY), ToDouble(pAnimated->GetSpriteScale()),
+                 pAnimated->GetAnimation().GetFlipX() ? 1 : 0, motion, pAnimated->GetAnimation().GetCurrentFrame(), brain, brainSub, timerA, timerB, health, extra, beat[0], beat[1], beat[2], beat[3], beat[4], beat[5]);
+        mFrameRecord += line;
+    }
+}
+
 void Automation::FlushHashLog()
 {
     if (!mHashLogPath.empty() && !mFs.Save(mHashLogPath.c_str(), std::vector<u8>(mHashLog.begin(), mHashLog.end())))
@@ -2738,6 +2855,7 @@ void Automation::FlushHashLog()
         LOG_ERROR("[automation] couldn't save %s", mHashLogPath.c_str());
     }
     mHashLogPath.clear();
+    FlushFrameRecord();
 }
 
 bool Automation::SaveText(const std::string& path, const std::string& text)

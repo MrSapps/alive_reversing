@@ -479,6 +479,22 @@ public:
     {
         return (BrainIs(&Slig::Brain_Idle) || BrainIs(&Slig::Brain_Walking)) && mCurrentMotion == eSligMotions::Motion_0_StandIdle && field_114_timer > static_cast<s32>(sGnFrame) ? field_114_timer - static_cast<s32>(sGnFrame) : 0;
     }
+    // For the bot (and record_frames): the frames left on its two timers, negative once they have run out (what each is for depends on the brain)
+    s32 TimerLeftA() const
+    {
+        return field_114_timer - static_cast<s32>(sGnFrame);
+    }
+    s32 TimerLeftB() const
+    {
+        return field_128_timer - static_cast<s32>(sGnFrame);
+    }
+    // For record_frames: the ends of its zone and the pauses its path gives it (left least, left most, right least, right most)
+    s32 ZoneLeft() const { return field_13C_zone_rect.x; }
+    s32 ZoneRight() const { return field_13C_zone_rect.w; }
+    s32 PauseLeftLeast() const { return field_174_tlv->mPauseLeftMin; }
+    s32 PauseLeftMost() const { return field_174_tlv->mPauseLeftMax; }
+    s32 PauseRightLeast() const { return field_174_tlv->mPauseRightMin; }
+    s32 PauseRightMost() const { return field_174_tlv->mPauseRightMax; }
     // For the bot: how many grid cells off a noise wakes it asleep (Brain_Sleeping)
     s32 WakeCells() const
     {

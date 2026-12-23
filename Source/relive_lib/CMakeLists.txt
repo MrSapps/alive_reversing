@@ -59,6 +59,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/Mudokon.cpp
    ../AliveLibAO/Slig.hpp
    ../AliveLibAO/Slig.cpp
+   SligWalk.hpp
+   SligWalk.cpp
    ../AliveLibAO/Slog.hpp
    ../AliveLibAO/Slog.cpp
    ../AliveLibAO/Scrab.hpp
@@ -145,6 +147,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/Bat.cpp
    ../AliveLibAO/Slig.hpp
    ../AliveLibAO/Slig.cpp
+   SligWalk.hpp
+   SligWalk.cpp
    ../AliveLibAO/SligSpawner.hpp
    ../AliveLibAO/SligSpawner.cpp
    ../AliveLibAO/PathData.hpp
@@ -1452,6 +1456,10 @@ SET(relive_lib_src
     Bot/Facts/BotThrowMap.hpp
     Bot/Facts/Throws.hpp
     Bot/Facts/Throws.cpp
+    Bot/Facts/SligBeat.hpp
+    Bot/Facts/Shared/SligBeat.cpp
+    Bot/Facts/Shared/SligStepper.hpp
+    Bot/Facts/Shared/SligStepper.cpp
     WorldStatic.hpp
     WorldStatic.cpp
     SoundDebug.hpp
@@ -2445,6 +2453,7 @@ add_executable(relive_lib_tests
     tests/bot/ChantTest.cpp
     tests/bot/RingMudTest.cpp
     tests/bot/FactsTest.cpp
+    tests/bot/SligBeatTest.cpp
     tests/bot/WalkTest.cpp
     tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
@@ -2483,7 +2492,7 @@ target_include_directories(relive_lib_tests PRIVATE
     src
     ${CMAKE_BINARY_DIR}
 )
-target_compile_definitions(relive_lib_tests PRIVATE "RELIVE_SOUND_GOLD_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/sound_gold\"" "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1" "GLEW_NO_GLU" "GLEW_STATIC" "SPNG_STATIC")
+target_compile_definitions(relive_lib_tests PRIVATE "RELIVE_SLIG_BEAT_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/bot/slig_beat\"" "RELIVE_SOUND_GOLD_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/sound_gold\"" "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1" "GLEW_NO_GLU" "GLEW_STATIC" "SPNG_STATIC")
 target_link_libraries(relive_lib_tests PRIVATE relive_lib relive_ipc googletest SDL3::SDL3)
 add_dependencies(relive_lib_tests UpdateConfigHeader)
 if (MSVC)

@@ -102,6 +102,15 @@ class ResourceManager;
 //       script ends. The hash covers the whole world (see StateHash.hpp), so two runs of a script
 //       that match line for line are deterministic. full adds a line for each thing hashed, to find
 //       which one first differs.
+//   record_frames <file> [<type name> ...]
+//       From now on, after each game frame, one line per live object of those types (as dump_objects names them: eSlig, eAbe,
+//       eRock, eGrenade, eBone, eMeat; none given: eSlig and eAbe) to the file, which is written by record_frames off or when the
+//       script ends. Tab separated with a header: frame, type, id (the object's index, stable while it lives), x and y (with the
+//       fraction), x and y speed, sprite scale, facing left, motion, animation frame, brain, brain sub-state, the frames left on its
+//       two timers (negative: run out; AO's Slig), health, extra (a throwable: 1 when it is falling, else 0). -1 for what a type has
+//       not. AO's Slig, Abe and throwables only.
+//   record_frames off
+//       Stop and write the file.
 //   hash_mark <name>
 //       Remember the whole world (see StateHash.hpp) under that name.
 //   dump_raw <file>
@@ -303,6 +312,13 @@ private:
     s32 mSavePathsLevel = -1;
     s32 mSavePathsPath = -1;
     u32 mSavePathsDue = 0;
+    // record_frames: its file, the type names it records and the lines so far
+    std::string mFrameRecordPath;
+    std::vector<std::string> mFrameRecordTypes;
+    std::string mFrameRecord;
+    u32 mFrameRecordedFrame = 0;
+    void RecordFrames();
+    void FlushFrameRecord();
     // hash_log's file, whether it logs each part, the log so far and the last frame logged
     std::string mHashLogPath;
     bool mHashLogFull = false;

@@ -3,6 +3,7 @@
 #include "AmbientSound.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Slig.hpp"
+#include "../relive_lib/SligWalk.hpp"
 #include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Lever.hpp"
@@ -1097,7 +1098,7 @@ void Slig::WaitOrWalk()
     SetBrain(&Slig::Brain_Walking);
 
     // Right rect bound
-    if (!IsFacingEffectiveLeft(this) && (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2)) + mXPos >= FP_FromInteger(field_13C_zone_rect.w))
+    if (!IsFacingEffectiveLeft(this) && SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), false, field_13C_zone_rect.x, field_13C_zone_rect.w))
     {
         PauseALittle();
         MusicController::static_PlayMusic(MusicController::MusicTypes::eChase_4, this, 0, 0);
@@ -1105,7 +1106,7 @@ void Slig::WaitOrWalk()
     }
 
     // Left rect bound
-    if (IsFacingEffectiveLeft(this) && (mXPos - (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2))) <= FP_FromInteger(field_13C_zone_rect.x))
+    if (IsFacingEffectiveLeft(this) && SligWalk::IsAtTheEndOfItsBeat(mXPos, ScaleToGridSize(GetSpriteScale()), true, field_13C_zone_rect.x, field_13C_zone_rect.w))
     {
         PauseALittle();
         MusicController::static_PlayMusic(MusicController::MusicTypes::eChase_4, this, 0, 0);
@@ -1130,22 +1131,12 @@ s32 Slig::IsFacingEffectiveLeft(Slig* pSlig)
 
 void Slig::PauseALittle()
 {
-    if (GetAnimation().GetFlipX())
-    {
-        field_114_timer = sGnFrame + field_174_tlv->mPauseLeftMin;
-        if (field_174_tlv->mPauseLeftMax > field_174_tlv->mPauseLeftMin)
-        {
-            field_114_timer += Math_NextRandom() % (field_174_tlv->mPauseLeftMax - field_174_tlv->mPauseLeftMin);
-        }
-    }
-    else
-    {
-        field_114_timer = sGnFrame + field_174_tlv->mPauseRightMin;
-        if (field_174_tlv->mPauseRightMax > field_174_tlv->mPauseRightMin)
-        {
-            field_114_timer += Math_NextRandom() % (field_174_tlv->mPauseRightMax - field_174_tlv->mPauseRightMin);
-        }
-    }
+    const bool facingLeft = GetAnimation().GetFlipX();
+    const s32 least = facingLeft ? field_174_tlv->mPauseLeftMin : field_174_tlv->mPauseRightMin;
+    const s32 most = facingLeft ? field_174_tlv->mPauseLeftMax : field_174_tlv->mPauseRightMax;
+    // (the game's draw is only taken where there is a range to draw from)
+    const s32 draw = SligWalk::PauseHasARange(least, most) ? Math_NextRandom() : 0;
+    field_114_timer = sGnFrame + SligWalk::FramesOfPause(least, most, draw);
 
     mNextMotion = eSligMotions::Motion_0_StandIdle;
     SetBrain(&Slig::Brain_Idle);
@@ -1837,7 +1828,7 @@ s16 Slig::HandlePlayerControlled()
 
             if (!WallHit(GetSpriteScale() * FP_FromInteger(35), kScaleGrid * FP_FromInteger(2)))
             {
-                mVelX = kScaleGrid / FP_FromInteger(9);
+                mVelX = SligWalk::StepPerFrame(kScaleGrid);
                 mCurrentMotion = eSligMotions::Motion_16_StandingToStep;
                 return 1;
             }
@@ -1873,7 +1864,7 @@ s16 Slig::HandlePlayerControlled()
             if (!WallHit(GetSpriteScale() * FP_FromInteger(35), -kScaleGrid * FP_FromInteger(2)))
             {
                 mCurrentMotion = eSligMotions::Motion_16_StandingToStep;
-                mVelX = -(kScaleGrid / FP_FromInteger(9));
+                mVelX = -(SligWalk::StepPerFrame(kScaleGrid));
                 return 1;
             }
             if (WallHit(GetSpriteScale() * FP_FromInteger(35), -kScaleGrid))
@@ -2087,11 +2078,11 @@ void Slig::PlayerControlRunningSlideStopOrTurn(s16 last_anim_frame)
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
     }
     else
     {
-        mVelX = ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9);
+        mVelX = SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale()));
     }
     mInput = 0;
 }
@@ -2156,7 +2147,7 @@ s16 Slig::MainMovement()
                 {
                     return 0;
                 }
-                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
             }
             else
             {
@@ -2164,7 +2155,7 @@ s16 Slig::MainMovement()
                 {
                     return 0;
                 }
-                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
             }
 
             mCurrentMotion = eSligMotions::Motion_1_StandToWalk;
@@ -2365,7 +2356,7 @@ void Slig::Motion_2_Walking()
                     return;
                 }
                 break;
-            case 11:
+            case SligWalk::kWalkFrameItMayStopAt:
 
                 if (GetAnimation().GetFlipX())
                 {
@@ -2522,11 +2513,11 @@ void Slig::Motion_4_Running()
 
                         if (GetAnimation().GetFlipX())
                         {
-                            mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                            mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
                         }
                         else
                         {
-                            mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                            mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
                         }
                     }
                     else if (mNextMotion == eSligMotions::Motion_6_Shoot)
@@ -2895,7 +2886,7 @@ void Slig::Motion_10_SlidingTurn()
                     return;
                 }
             }
-            mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+            mVelX = (SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
             mCurrentMotion = eSligMotions::Motion_11_SlidingTurnToWalk;
         }
         else
@@ -2919,7 +2910,7 @@ void Slig::Motion_10_SlidingTurn()
                 }
             }
             mCurrentMotion = eSligMotions::Motion_11_SlidingTurnToWalk;
-            mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+            mVelX = -(SligWalk::StepPerFrame(ScaleToGridSize(GetSpriteScale())));
         }
     }
 }
@@ -4841,10 +4832,9 @@ s16 Slig::Brain_Turning()
 s16 Slig::Brain_Walking()
 {
     FP kScaleGrid = ScaleToGridSize(GetSpriteScale());
-    FP kScaleGrid2 = kScaleGrid * FP_FromInteger(2);
     if (mVelX > FP_FromInteger(0))
     {
-        if ((kScaleGrid2 + mXPos) >= FP_FromInteger(field_13C_zone_rect.w))
+        if (SligWalk::IsAtTheEndOfItsBeat(mXPos, kScaleGrid, false, field_13C_zone_rect.x, field_13C_zone_rect.w))
         {
             PauseALittle();
             return 108;
@@ -4852,7 +4842,7 @@ s16 Slig::Brain_Walking()
     }
     if (mVelX < FP_FromInteger(0))
     {
-        if ((mXPos - kScaleGrid2) <= FP_FromInteger(field_13C_zone_rect.x))
+        if (SligWalk::IsAtTheEndOfItsBeat(mXPos, kScaleGrid, true, field_13C_zone_rect.x, field_13C_zone_rect.w))
         {
             PauseALittle();
             return 108;
