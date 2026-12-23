@@ -156,7 +156,7 @@ bool TimedMine::VTakeDamage(BaseGameObject* pFrom)
         case ReliveTypes::eShrykull:
         {
             SetDead(true);
-            relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+            relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap, this);
             mSlappedMine = true;
             mExplosionTimer = sGnFrame;
             return true;
@@ -296,7 +296,7 @@ void TimedMine::VUpdate()
 
         if (sGnFrame >= mExplosionTimer)
         {
-            relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+            relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap, this);
             SetDead(true);
         }
     }
@@ -304,7 +304,7 @@ void TimedMine::VUpdate()
 
 void TimedMine::VOnThrowableHit(BaseGameObject* /*pHitBy*/)
 {
-    relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap);
+    relive_new GroundExplosion(mXPos, mYPos, GetSpriteScale(), mResMan, mMap, this);
 
     SetDead(true);
     mSlappedMine = true;

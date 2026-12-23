@@ -11,6 +11,7 @@
 #include "../Events.hpp"
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -31,7 +32,12 @@ u32 GamePort::Put(const Bot::Ask& ask)
 
 const Bot::Answer* GamePort::Get(u32 ticket)
 {
-    return mDesk.AskAnswer(ticket);
+    const Bot::Answer* answer = mDesk.AskAnswer(ticket);
+    for (std::size_t i = 0; answer && i < answer->mStops.size(); i++)
+    {
+        mTlvOf[answer->mStops[i].mById] = answer->mStops[i].mByTlv;
+    }
+    return answer;
 }
 
 bool GamePort::CanAsk() const
@@ -63,7 +69,17 @@ std::function<s32()> GamePort::AbeCell()
 
 u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
 {
-    return Bot::AskDesk::StopperKey(type, id);
+    const u64 key = Bot::AskDesk::StopperKey(type, id);
+    const auto tlv = mTlvOf.find(id);
+    if (key != 0 || tlv == mTlvOf.end() || !mMap)
+    {
+        return key;
+    }
+    // The game has no object of it: its screen is not loaded, or it is gone for good, which its TLV says (Entity::mGone: a mine blown up, a dead Slig)
+    static const u64 kGoneForGood = 1; // packing: no key of an object is that small
+    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    const std::vector<Bot::Entity>& things = mWorld->mEntities;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : 0;
 }
 
 s32 GamePort::PredictionDiffs() const
