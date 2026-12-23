@@ -94,6 +94,15 @@ add_test(NAME automation_hide_and_restart
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/hide_and_restart.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# A world save of an older build (shorter records: members are added at the end of a record and read as their defaults) loads and restores as it was
+add_test(NAME automation_old_save_ao_world
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_old_world_save.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/ao_old_world_rupture_farms_18.json
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_ao_world
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
 # A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
 add_test(NAME automation_old_save_rock_sack
     COMMAND ${CMAKE_COMMAND}
