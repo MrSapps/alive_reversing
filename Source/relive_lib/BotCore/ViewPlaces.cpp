@@ -176,14 +176,14 @@ std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal
     }
     std::sort(found.begin(), found.end());
     // (both sides of the portal: a Mudokon led past it takes the birds with it, so the way to chant is often from the side he comes from)
-    std::map<std::pair<s32, bool>, s32> taken; // (the floor, all of its own as one; the side) -> how many
+    std::map<std::pair<s32, bool>, s32> taken; // (the floor, the side) -> how many: a ledge beyond a wall is a floor of its own
     std::vector<Cell> cells;
     for (const bool right : {true, false})
     {
         for (const auto& [distance, cell] : found)
         {
             const Bot::NavNode& n = map.Nodes()[static_cast<std::size_t>(cell)];
-            if ((n.mX >= spot.mX) == right && taken[{far ? n.mLine : -1, right}]++ < kChantCellsOffered)
+            if ((n.mX >= spot.mX) == right && taken[{n.mLine, right}]++ < kChantCellsOffered)
             {
                 cells.push_back(cell);
             }

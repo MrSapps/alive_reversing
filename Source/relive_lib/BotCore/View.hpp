@@ -6,6 +6,7 @@
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -245,6 +246,9 @@ private:
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteTakeOverOrder();
+    void NoteWhatIsGone(const Bot::World& world);
+    Bot::NavGraph::EdgeCost LineCost() const;
+    std::set<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     std::map<u32, s32> mHangSwitch;

@@ -1,0 +1,223 @@
+#include "BotTestsShared.hpp"
+#include "BotCore/Action.hpp"
+#include "BotCore/Line.hpp"
+#include "BotCore/PortalWay.hpp"
+#include "BotCore/View.hpp"
+#include "Bot/World.hpp"
+#include "PsxDisplay.hpp"
+
+// The core's ways and places: through Abe's own bird portals, round mines, past a wall, and what is heard from another floor.
+
+namespace
+{
+const u32 kPortal = 4015;
+const u32 kMud = 1007;
+
+// Two floors one over the other on one screen (the upper of 250..400 at 160, the lower of 250..610 at 260; a screen shows 240 to 615 of its 1024)
+NavInput TwoFloors()
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    return in;
+}
+
+// Abe's portal at 500 on the lower floor, entered from the left, that lets him out on the next screen
+NavInput WithAbesPortal()
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(1350, 260, 1600, 260, 0));
+    NavFeature portal = Feature(FeatureKind::ePortal, 500, 250, 524, 274);
+    portal.mId = kPortal;
+    portal.mDestPath = -1;
+    portal.mDir = 0;
+    portal.mDestCamera = 7;
+    in.mFeatures.push_back(portal);
+    NavFeature exit = Feature(FeatureKind::ePortalExit, 1400, 250, 1424, 274);
+    exit.mCamera = 7;
+    in.mFeatures.push_back(exit);
+    return in;
+}
+
+// The game's own test of who runs into a portal asks for the display's width, which only a running game has set
+class BotCoreWays : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        mWidthBefore = gPsxDisplay.mWidth;
+        gPsxDisplay.mWidth = 640;
+    }
+    void TearDown() override
+    {
+        gPsxDisplay.mWidth = mWidthBefore;
+    }
+
+private:
+    decltype(gPsxDisplay.mWidth) mWidthBefore = 0;
+};
+
+s32 X(const NavGraph& map, BotCore::Cell cell)
+{
+    return map.Nodes()[static_cast<std::size_t>(cell)].mX;
+}
+
+World WithWorker(s32 portalTop)
+{
+    World world;
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, kPortal, 500, portalTop, 524, portalTop + 24);
+    portal.mRescuePortal = true;
+    portal.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(portal);
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, kMud, 540, 240, 564, 260));
+    return world;
+}
+} // namespace
+
+TEST_F(BotCoreWays, AbesPortalIsChantedOpenFromWhereItsDovesStayThenHoppedIntoFromNearIt)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    s32 taken = 0;
+    for (const NavEdge& edge : map.Edges())
+    {
+        if (edge.mKind != EdgeKind::ePortal || !BotCore::PortalWay::Taken(map, edge))
+        {
+            continue;
+        }
+        taken++;
+        EXPECT_LE(X(map, edge.mFrom), 500 - 75); // (the doves mind him nearer: BirdPortal::ScaresDoves)
+        std::vector<BotCore::Fact> asked;
+        const std::vector<LineStep> steps = BotCore::PortalWay::Steps(map, edge, [&asked](const BotCore::Fact& fact) {
+            asked.push_back(fact);
+            return std::function<bool()>([]() { return true; });
+        });
+        ASSERT_EQ(steps.size(), 6u);
+        EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Btn::eChant));
+        EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::eMoveTo);
+        EXPECT_GE(steps[1].mPrim.mX, 500 - 50); // a hop from here takes him in (Abe::kCellsAHopIntoAPortal)
+        EXPECT_LT(steps[1].mPrim.mX, 500);
+        EXPECT_EQ(steps[3].mPrim.mBits, static_cast<u32>(Btn::eHop));
+        EXPECT_EQ(steps[4].mPrim.mX, X(map, edge.mTo));
+        ASSERT_EQ(asked.size(), 2u);
+        EXPECT_TRUE(asked[0] == BotCore::PortalOpen(kPortal));
+        EXPECT_TRUE(asked[1] == BotCore::At(BotCore::Who::Abe(), edge.mTo));
+    }
+    EXPECT_GT(taken, 0);
+}
+
+TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::View view(map);
+    const BotCore::Cell from = map.NodeAt(275, 260, false);
+    const BotCore::Cell to = map.NodeAt(1500, 260, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    bool portal = false;
+    for (const s32 edge : view.WayEdges(from, to))
+    {
+        portal = portal || map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::ePortal;
+    }
+    EXPECT_TRUE(portal);
+}
+
+TEST_F(BotCoreWays, APortalIsOpenWhenTheGameSaysSoOfThatPortal)
+{
+    World world = WithWorker(250);
+    NavGraph map;
+    map.Build(TwoFloors());
+    const AbeState abe;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::PortalOpen(kPortal)));
+    world.mOpenPortals.push_back(Guid::NewGuid()); // another one
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::PortalOpen(kPortal)));
+    world.mOpenPortals.push_back(world.mEntities[0].mGuid);
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::PortalOpen(kPortal)));
+}
+
+// The Stock Yards' path 6: the TLV of the portal 1011 begins at its floor and ends 24 under it
+TEST_F(BotCoreWays, ThePortalsFloorIsTheOneTheGamesRayMeetsNotTheTlvsBottom)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    AbeState abe;
+    const BotCore::View view(WithWorker(260), abe, map);
+    ASSERT_EQ(view.Portals().size(), 1u);
+    EXPECT_FALSE(view.Portals()[0].mChantCells.empty());
+    EXPECT_TRUE(view.IsTrue(BotCore::StandsBy(kMud, kPortal))); // and a Mudokon the game has not made yet stands by it where the data has it
+}
+
+TEST_F(BotCoreWays, HeCanChantAndSayHelloFromTheOtherFloorOfTheScreen)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    AbeState abe;
+    const BotCore::View view(WithWorker(250), abe, map);
+    const auto onUpper = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mY == 160; };
+    const std::vector<BotCore::Cell> far = view.CellsOf({BotCore::PlaceKind::eChantFar, kPortal});
+    ASSERT_FALSE(far.empty());
+    EXPECT_TRUE(std::all_of(far.begin(), far.end(), onUpper));
+    const std::vector<BotCore::Cell> own = view.CellsOf({BotCore::PlaceKind::eChant, kPortal});
+    EXPECT_TRUE(std::none_of(own.begin(), own.end(), onUpper));
+    const std::vector<BotCore::Cell> hello = view.CellsOf({BotCore::PlaceKind::eHello, kMud});
+    ASSERT_FALSE(hello.empty());
+    EXPECT_FALSE(onUpper(hello.front())); // its own floor first
+    EXPECT_TRUE(onUpper(hello.back()));
+    BotCore::Offers offers;
+    BotCore::FindAll(view, offers);
+    EXPECT_TRUE(std::any_of(offers.All().begin(), offers.All().end(), [](const auto& a) { return a->Text() == "Rescue Mudokon#1007 via portal#4015 (stands there) from another floor"; }));
+}
+
+TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceTheMineIsGone)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    NavFeature mine = Feature(FeatureKind::eHazard, 400, 80, 424, 104);
+    mine.mSwitch = World::HazardSwitch(2000);
+    in.mFeatures.push_back(mine);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity there = MakeEntity(EntityKind::eMine, 2000, 400, 80, 424, 104);
+    there.mSwitch = mine.mSwitch;
+    world.mEntities.push_back(there);
+    const auto through = [&map](const BotCore::View& view) {
+        const std::vector<s32> way = view.WayEdges(map.NodeAt(300, 100, false), map.NodeAt(550, 100, false));
+        EXPECT_FALSE(way.empty());
+        return std::any_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mClear >= 0; });
+    };
+    AbeState abe;
+    EXPECT_FALSE(through(BotCore::View(world, abe, map)));
+    world.mEntities[0].mGone = true;
+    const BotCore::View gone(world, abe, map);
+    const std::vector<s32> way = gone.WayEdges(map.NodeAt(300, 100, false), map.NodeAt(550, 100, false));
+    EXPECT_TRUE(std::all_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eWalk; }));
+}
+
+TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
+{
+    NavEdge edge;
+    edge.mKind = EdgeKind::eFall;
+    edge.mTo = 5;
+    NavNode to;
+    to.mX = 5360;
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<LineStep> steps = BotCore::EdgeSteps(edge, to, live);
+    ASSERT_GE(steps.size(), 2u);
+    EXPECT_EQ(steps[steps.size() - 2].mPrim.mKind, Prim::Kind::eMoveTo);
+    EXPECT_EQ(steps[steps.size() - 2].mPrim.mX, 5360);
+    edge.mHung = true; // (hung from a ledge he is there already)
+    EXPECT_NE(BotCore::EdgeSteps(edge, to, live).rbegin()[1].mPrim.mKind, Prim::Kind::eMoveTo);
+}
+
+TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
+{
+    for (u32 kind = 0; kind < static_cast<u32>(BotCore::PlaceKind::eCount); kind++)
+    {
+        const std::string text = BotCore::FactText(BotCore::In(BotCore::Who::Abe(), {static_cast<BotCore::PlaceKind>(kind), 3}));
+        EXPECT_NE(text.find("#3)=1"), std::string::npos) << text;
+    }
+}

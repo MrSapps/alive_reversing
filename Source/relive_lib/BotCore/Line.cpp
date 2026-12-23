@@ -136,6 +136,11 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eFall:
             add(Bot::Prim::Face(edge.mLeft));
             add(Bot::Prim::WalkOff(edge.mLeft));
+            // (he lands a cell or two from where the map puts it, by his pace: walked to from there)
+            if (!edge.mHung)
+            {
+                add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
+            }
             break;
         case Bot::EdgeKind::eHop:
             add(Bot::Prim::Face(edge.mLeft));

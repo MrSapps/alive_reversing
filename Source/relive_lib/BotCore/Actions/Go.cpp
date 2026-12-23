@@ -1,5 +1,6 @@
 #include "Go.hpp"
 #include "../Line.hpp"
+#include "../PortalWay.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -47,6 +48,11 @@ static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std
         {
             const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
             out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);
+        }
+        else if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
+        {
+            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            out += " a portal at " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " with no cell to hop from (a mine lies there, or the doves mind him)";
         }
     }
     return out;

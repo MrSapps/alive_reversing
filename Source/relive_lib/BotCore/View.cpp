@@ -1,7 +1,6 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "Line.hpp"
-#include "PortalWay.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -212,6 +211,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         Put(StandsBy(mud.mId, 0).mKey, by);
     }
     NoteSligs(world);
+    NoteWhatIsGone(world);
     NotePlaces();
 }
 
@@ -261,51 +261,6 @@ void View::NotePlaces()
 Cell View::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;
-}
-
-// The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
-static const s32 kNoLine = 100000; // search: a cost no way may reach
-
-// A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
-static Bot::NavGraph::EdgeCost LineCost(const Bot::NavGraph& map)
-{
-    std::set<std::pair<s32, s32>> walks;
-    for (const Bot::NavEdge& edge : map.Edges())
-    {
-        if (edge.mKind == Bot::EdgeKind::eWalk)
-        {
-            walks.insert({edge.mFrom, edge.mTo});
-        }
-    }
-    return [walks, &map](const Bot::NavEdge& edge) {
-        if (edge.mKind == Bot::EdgeKind::ePortal)
-        {
-            return PortalWay::Taken(map, edge) ? edge.mCost : kNoLine;
-        }
-        if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
-        {
-            return kNoLine;
-        }
-        return EdgeKindInLines(edge.mKind) ? edge.mCost : kNoLine;
-    };
-}
-
-s32 View::WalkFrames(Cell from, Cell to) const
-{
-    s32 total = 0;
-    std::vector<s32> edges;
-    return mMap.FindPath(from, to, LineCost(mMap), edges, &total) && total < kNoLine ? total : -1;
-}
-
-std::vector<s32> View::WayEdges(Cell from, Cell to) const
-{
-    std::vector<s32> edges;
-    s32 total = 0;
-    if (!mMap.FindPath(from, to, LineCost(mMap), edges, &total) || total >= kNoLine)
-    {
-        edges.clear();
-    }
-    return edges;
 }
 
 } // namespace BotCore

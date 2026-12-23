@@ -58,7 +58,8 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
     const Fact open = PortalOpen(PortalOf(map, edge).mId);
     const Fact out = At(Who::Abe(), edge.mTo);
     std::vector<Bot::LineStep> steps = {Bot::LineStep::HoldUntil(Bot::Btn::eChant, live(open), kUntilCap, FactText(open))};
-    for (const Bot::Prim& prim : {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop)})
+    for (const Bot::Prim& prim : {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop),
+                                  Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, Bot::Gait::eWalk)}) // (out of the portal he lands near the cell, not always in it)
     {
         Bot::LineStep step;
         step.mPrim = prim;
