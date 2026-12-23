@@ -1,91 +1,124 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "Password.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
+#include "../../Moves/Say.hpp"
 
 namespace Bot {
 
-PasswordTask::~PasswordTask() = default;
-
-TaskStep PasswordTask::Next(Bot& bot, const std::string& lastFailed)
+// Say a sentry's password back to it (AO's sentries): from out of its reach on its floor, a word at a time, as it gives it. It is
+// gone then.
+class Password final : public Action
 {
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    const Entity* sentry = world.Find(mSentry);
-    if (!sentry || sentry->mGone)
+public:
+    static constexpr s32 kMostAsks = 1500;    // he waits that long for the sentry to take it
+    static constexpr s32 kMostTimesSaid = 4;  // and says it that often (it asks again if it did not take it)
+
+    Password(u32 sentry, Cell standAt)
+        : mSentry(sentry)
+        , mStandAt(standAt)
     {
-        return TaskStep::Done();
     }
-    if (!mThere)
+
+    std::string Name() const override
     {
-        if (bot.AbeNode() != mAt)
+        return "Say the password to Sentry #" + std::to_string(mSentry);
+    }
+    u32 Subject() const
+    {
+        return mSentry;
+    }
+    Facts Preconditions(const WorldView&) const
+    {
+        return {AbeIsAt(mStandAt)};
+    }
+    Facts ExpectedResult(const WorldView&) const
+    {
+        return {Gone(mSentry)};
+    }
+
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        const Entity* sentry = world.Find(mSentry);
+        if (!sentry || sentry->mGone)
         {
-            if (!mGo)
-            {
-                mGo = GoToNode(mAt);
-            }
-            TaskStep step;
-            if (!RunGo(mGo, bot, lastFailed, step))
-            {
-                return step;
-            }
-            if (step.mKind == TaskStep::Kind::eFailed)
-            {
-                return step;
-            }
-            if (bot.AbeNode() != mAt)
-            {
-                return TaskStep::Failed("not at the cell the password is said from");
-            }
+            return Step::Done();
         }
-        mThere = true;
-    }
-    const World::SentryAt* live = nullptr;
-    for (const World::SentryAt& at : world.mSentries)
-    {
-        if (at.mHalf == sentry->mHalf && std::abs(at.mX - sentry->CentreX()) <= 60 && std::abs(at.mY - sentry->mY2) <= 40)
+        if (!mThere)
         {
-            live = &at;
+            const Step arrived = context.WalkToCell(mWalk, mStandAt, "not at the cell the password is said from");
+            if (!arrived.IsDone())
+            {
+                return arrived;
+            }
+            mThere = true;
         }
-    }
-    if (!abe.Settled())
-    {
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    // (word by word, each once he is still again)
-    if (!mSay.empty())
-    {
-        const u32 word = mSay.front();
-        mSay.erase(mSay.begin());
-        return TaskStep::Do(Prim::Wait(3, word));
-    }
-    if (++mWaits > 1500)
-    {
-        return TaskStep::Failed("the sentry didn't take the password");
-    }
-    if (live && live->mListens && (!mSaid || mHeard))
-    {
-        if (++mTries > 4)
+        const World::SentryAt* live = world.LiveSentry(*sentry);
+        if (!world.Abe().Settled())
         {
-            return TaskStep::Failed("the sentry wouldn't take the password");
+            return Step::Play(AbeInput::Wait(1));
         }
-        bot.Log("the sentry listens: the password, " + std::to_string(live->mSay.size()) + " words");
-        mSay = live->mSay;
+        // Each word once he is still again
+        if (!mWordsToSay.empty())
+        {
+            const u32 word = mWordsToSay.front();
+            mWordsToSay.erase(mWordsToSay.begin());
+            return Step::Play(Say::CodeWord(word));
+        }
+        if (++mAsks > kMostAsks)
+        {
+            return Step::Failed(FailWhy::eOther, "the sentry didn't take the password");
+        }
+        if (live && live->mListens && (!mSaid || mHeard))
+        {
+            return SayItAgain(context, *live);
+        }
+        // It stops listening once it has the password: it took it
+        mHeard = mHeard || (mSaid && live && !live->mListens);
+        return Step::Play(AbeInput::Wait(2));
+    }
+
+private:
+    // It listens (and is not still deciding on what it heard): the password it gives is said back, from its first word
+    Step SayItAgain(ActionContext& context, const World::SentryAt& live)
+    {
+        if (++mTimesSaid > kMostTimesSaid)
+        {
+            return Step::Failed(FailWhy::eOther, "the sentry wouldn't take the password");
+        }
+        context.Log("the sentry listens: the password, " + std::to_string(live.mSay.size()) + " words");
+        mWordsToSay = live.mSay;
         mSaid = true;
         mHeard = false;
-        return Next(bot, lastFailed);
+        return Next(context);
     }
-    mHeard = mHeard || (mSaid && live && !live->mListens);
-    return TaskStep::Do(Prim::Wait(2));
+
+    u32 mSentry;
+    Cell mStandAt;
+    Walk mWalk;
+    bool mThere = false;
+    // The words still to say, and whether it has stopped listening since they were said (then it gives the password again,
+    // and it is said again)
+    std::vector<u32> mWordsToSay;
+    bool mSaid = false;
+    bool mHeard = false;
+    s32 mAsks = 0;
+    s32 mTimesSaid = 0;
+};
+
+// Every sentry still there, from each cell of its floor out of its reach
+void FindPassword(const WorldView& world, PossibleActions& actions)
+{
+    for (const Entity* sentry : world.Things(EntityKind::eSentry))
+    {
+        for (const Cell cell : world.CellsToSayThePasswordFrom(*sentry))
+        {
+            actions.Add<Password>(sentry->mId, cell);
+        }
+    }
+}
+
+std::unique_ptr<Action> MakePassword(u32 sentry, Cell standAt)
+{
+    return std::make_unique<Password>(sentry, standAt);
 }
 
 } // namespace Bot

@@ -1,119 +1,136 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "../Items/BlowMine.hpp"
-#include "MeatDash.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
+#include "../StepsAction.hpp"
+#include "../Steps/ThrowSteps.hpp"
+#include "../../Moves/Throw.hpp"
+#include "../../NavGraph.hpp"
 
 namespace Bot {
 
-MeatDashTask::~MeatDashTask() = default;
-
-TaskStep MeatDashTask::Next(Bot& bot, const std::string& lastFailed)
+// AO: meat thrown over the edge of the screen onto the floor of the Paramites by a hoist up, and then at a run past them as they eat, and up
+// that hoist.
+class MeatDash final : public StepsAction
 {
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    if (mUp < 0 || mUp >= static_cast<s32>(nav.Edges().size()) || mAt < 0 || mAt >= static_cast<s32>(nav.Nodes().size()))
+public:
+    // throwKind: a ThrowSpot::Kind times two, plus one where he faces left
+    MeatDash(Cell throwFrom, s32 hoistUp, u32 throwKind)
+        : StepsAction("Meat over to the Paramites and up the hoist", static_cast<u32>(hoistUp))
+        , mThrowFrom(throwFrom)
+        , mHoistUp(hoistUp)
+        , mKind(static_cast<s32>(throwKind / 2))
+        , mFacesLeft((throwKind & 1) != 0)
     {
-        return TaskStep::Failed("no such cells");
     }
-    const NavEdge& up = nav.Edges()[mUp];
-    const NavNode& foot = nav.Nodes()[up.mFrom];
-    const NavNode& top = nav.Nodes()[up.mTo];
-    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>(mThrow / 2);
-    const bool faceLeft = (mThrow & 1) != 0;
-    if (mPhase == 0)
+
+    // Until the meat is in his hand there must be some to throw
+    Step Next(ActionContext& context) override
     {
-        if (world.mRocks <= 0)
+        const WorldView& world = context.World();
+        if (mHoistUp < 0 || mHoistUp >= static_cast<s32>(world.Map().Edges().size()) || mThrowFrom < 0 || mThrowFrom >= static_cast<s32>(world.Map().Nodes().size()))
         {
-            return TaskStep::Failed("no meat");
+            return Step::Failed(FailWhy::eOther, "no such cells");
         }
-        if (bot.AbeNode() != mAt)
+        if (!mIsMeatInHand && world.Rocks() <= 0)
         {
-            if (!mGo)
-            {
-                mGo = GoToNode(mAt);
-            }
-            TaskStep step;
-            if (!RunGo(mGo, bot, lastFailed, step))
-            {
-                return step;
-            }
-            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
-            {
-                return TaskStep::Failed("not at the cell the meat is thrown from");
-            }
+            return Step::Failed(FailWhy::eOther, "no meat");
         }
-        if (abe.mFacingLeft != faceLeft)
-        {
-            return TaskStep::Do(Prim::Face(faceLeft));
-        }
-        // (stood up: thrown crouched, it goes a cell or two. Measured, from 2488,1760 in the Paramonian Temple's path 4.)
-        if (abe.mMove == Move::eCrouch)
-        {
-            return TaskStep::Do(Prim::Press(Btn::eUp, 12));
-        }
-        if (!abe.Settled())
-        {
-            return TaskStep::Do(Prim::Wait(2));
-        }
-        // (it comes to hand over a few frames, and goes when a direction is held as well, as MeatCornerTask's)
-        mPhase = 1;
-        bot.Log("meat over to the Paramites by " + std::to_string(foot.mX) + " from " + std::to_string(abe.mX) + ", throw " + std::to_string(static_cast<s32>(kind)));
-        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+        return StepsAction::Next(context);
     }
-    if (mPhase == 1)
+
+protected:
+    std::vector<ActionStep> StepsToTake(const WorldView&) override
     {
-        mPhase = 2;
+        return {
+            GoTo(mThrowFrom, "not at the cell the meat is thrown from"),
+            WaitUntil(&MeatDash::IsReadyToThrow, &MeatDash::GetReadyToThrow),
+            Do(&MeatDash::TakeTheMeatInHand, &MeatDash::WhatIsThrown),
+            Do(&MeatDash::LetTheMeatGo),
+            WaitUntil(&MeatDash::HasTheThrowPlayedOut, AbeInput::Wait(1)),
+            Do(&MeatDash::RunToTheFootOfTheHoist, &MeatDash::WhereHeRunsTo),
+            WaitUntil(&MeatDash::IsUpTheHoist, &MeatDash::ClimbTheHoist),
+        };
+    }
+
+private:
+    const NavNode& Foot(const WorldView& world) const
+    {
+        return world.Map().Nodes()[world.Map().Edges()[static_cast<std::size_t>(mHoistUp)].mFrom];
+    }
+    const NavNode& Top(const WorldView& world) const
+    {
+        return world.Map().Nodes()[world.Map().Edges()[static_cast<std::size_t>(mHoistUp)].mTo];
+    }
+
+    bool IsReadyToThrow(const WorldView& world)
+    {
+        return ThrowSteps::IsReady(world, mFacesLeft, true);
+    }
+    Step GetReadyToThrow(const WorldView& world)
+    {
+        return ThrowSteps::GetReady(world, mFacesLeft, true);
+    }
+    AbeInput TakeTheMeatInHand(const WorldView&)
+    {
+        mIsMeatInHand = true;
+        return Throw::TakeInHand();
+    }
+    std::string WhatIsThrown(const WorldView& world)
+    {
+        return "meat over to the Paramites by " + std::to_string(Foot(world).mX) + " from " + std::to_string(world.Abe().mX) + ", throw " + std::to_string(mKind);
+    }
+    AbeInput LetTheMeatGo(const WorldView& world)
+    {
         mWaits = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+        return Throw::LetGo(mKind, world.Abe().mFacingLeft);
     }
-    if (mPhase == 2)
+    // The throw played out (waited for that long at most)
+    bool HasTheThrowPlayedOut(const WorldView& world)
     {
-        // (the throw played out)
-        if (abe.mMove != Move::eIdle && ++mWaits < 60)
-        {
-            return TaskStep::Do(Prim::Wait(1));
-        }
-        // At a run to the hoist's foot, let go to slide to a stop there, and up held as he stands (Pilot's slide, as
-        // RollBallTask's)
-        mPhase = 3;
+        return world.Abe().mMove == Move::eIdle || ++mWaits >= 60;
+    }
+    // At a run to the foot of the hoist, let go there to slide to a stop, and up held as he stands
+    AbeInput RunToTheFootOfTheHoist(const WorldView& world)
+    {
         mWaits = 0;
-        bot.Log("at a run to " + std::to_string(foot.mX) + " and up the hoist as they eat");
-        Prim run = Prim::MoveTo(foot.mX, Gait::eRun);
+        AbeInput run = AbeInput::MoveTo(Foot(world).mX, Gait::eRun);
         run.mSlide = true;
         run.mAfter = Btn::eUp;
-        return TaskStep::Do(run);
+        return run;
     }
-    if (abe.mY <= top.mY + 5 && abe.Settled() && abe.mMove != Move::eHang)
+    std::string WhereHeRunsTo(const WorldView& world)
     {
-        return TaskStep::Done();
+        return "at a run to " + std::to_string(Foot(world).mX) + " and up the hoist as they eat";
     }
-    if (abe.mMove == Move::eHang)
+    bool IsUpTheHoist(const WorldView& world)
     {
-        // (hung from the ledge: up again to climb onto it)
-        return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        return world.Abe().mY <= Top(world).mY + 5 && world.Abe().Settled() && world.Abe().mMove != Move::eHang;
     }
-    if (abe.mY > foot.mY - 5 && abe.Settled() && ++mWaits > 4)
+    // Hung from the ledge: up again to climb onto it. Stood at the foot without going up: up again every few asks.
+    Step ClimbTheHoist(const WorldView& world)
     {
-        // (stood at its foot without going up: up again)
-        mWaits = 0;
-        return TaskStep::Do(Prim::Press(Btn::eUp, 12));
+        const AbeState& abe = world.Abe();
+        if (abe.mMove == Move::eHang)
+        {
+            return Step::Play(AbeInput::Press(Btn::eUp, 12));
+        }
+        if (abe.mY > Foot(world).mY - 5 && abe.Settled() && ++mWaits > 4)
+        {
+            mWaits = 0;
+            return Step::Play(AbeInput::Press(Btn::eUp, 12));
+        }
+        return ++mWaits > 200 ? Step::Failed(FailWhy::eOther, "not up the hoist") : Step::Play(AbeInput::Wait(1));
     }
-    if (++mWaits > 200)
-    {
-        return TaskStep::Failed("not up the hoist");
-    }
-    return TaskStep::Do(Prim::Wait(1));
+
+    Cell mThrowFrom;
+    s32 mHoistUp;
+    s32 mKind;
+    bool mFacesLeft;
+    bool mIsMeatInHand = false;
+    s32 mWaits = 0;
+};
+
+std::unique_ptr<Action> MakeMeatDash(Cell throwFrom, s32 hoistUp, u32 throwKind)
+{
+    return std::make_unique<MeatDash>(throwFrom, hoistUp, throwKind);
 }
 
 } // namespace Bot

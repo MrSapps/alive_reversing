@@ -22,8 +22,7 @@
 #include "BombCycle.hpp"
 #include "Actions/TaskBase.hpp"
 #include "Actions/Sligs/FlierClock.hpp"
-#include "Moves/GoTo.hpp"
-#include "Actions/Bridge.hpp"
+#include "Moves/Hurry.hpp"
 #include <array>
 #include <map>
 #include <memory>
@@ -35,6 +34,10 @@
 class BaseMap;
 
 namespace Bot {
+
+struct UpdateNotes;
+
+struct EdgeSituation;
 
 // What the bot has worked out about one path: where Abe can go, and what turned out not to work
 struct PathKnowledge final
@@ -225,7 +228,6 @@ struct BotMemory
     SligCycle mSligCycle;
     s32 mWarySligKey = -1;
     BombCycle mBombCycle;
-    ActionUse mActionUse;
     // The rocks lying about to be picked up when he last stood (World::mLooseRocks)
     std::size_t mLooseRocksSeen = 0;
     // Paths (level x 1000 + path) where all there is to look into without leaving the beast behind has been
@@ -715,10 +717,6 @@ public:
     bool Dashing() const
     {
         return mAbe.mFrame <= mDashUntil && mDashUntil - mAbe.mFrame < 10;
-    }
-    ActionUse& Used()
-    {
-        return mActionUse;
     }
     // What the Sligs that shoot from the background of his screen have been seen to do
     const BombCycle& GetBombCycle() const
@@ -1589,7 +1587,7 @@ public:
     // (slogs: it is a bone's time, see BoneRunOn)
     void RunFor(s32 frames, bool slogs = false)
     {
-        mRunUntil = GoToTask::HurryUntil(static_cast<s32>(mAbe.mFrame), frames);
+        mRunUntil = Hurry::Until(static_cast<s32>(mAbe.mFrame), frames);
         mRunSetAt = static_cast<s32>(mAbe.mFrame);
         mRunPath = mAbe.mLevel * 1000 + mAbe.mPath;
         mRunSlogs = slogs;
@@ -1612,11 +1610,11 @@ public:
     // Only the time a bone thrown to Slogs is eaten in (RunFor)
     bool BoneRunOn() const
     {
-        return mRunSlogs && GoToTask::HurryOn(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
+        return mRunSlogs && Hurry::On(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
     }
     bool TimedRunOn() const
     {
-        return mTimedRun || mFlierRun || GoToTask::HurryOn(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
+        return mTimedRun || mFlierRun || Hurry::On(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
     }
     // The cell he waits in for a flying Slig to have gone by (GoToTask, out of a tunnel): not hidden from there
     // AE, saving them: the plan node whose way on after it is not waited for to be clear of the flying Slig (HideTask,
@@ -1754,8 +1752,209 @@ public:
     }
 
 private:
+    // pieces of EdgeCostFn (written by cut_cost.py from cut_cost_table.py)
+    // What the path is, the world, the edges the plan limits it to, whether a way is timed, where he is, and the
+    // switch a danger let pass.
+    void TakeThePlainFacts(EdgeSituation& situation) const;
+    // The switches that turn over by themselves (or that an angry Mudokon at the lever turns over): what they shut is
+    // no bar.
+    void FindTheSwitchesThatKeepTurningOver(EdgeSituation& situation) const;
+    // The jump a run from Slogs was sent to, if it was sent in the last 300 frames.
+    void FindTheEdgeHeWasSentToFleeBy(EdgeSituation& situation) const;
+    // Whether the power to go unseen is in hand for use now, was just chanted, and is used to cross a floor Sligs
+    // watch.
+    void FindWhetherHeHasThePowerToGoUnseen(EdgeSituation& situation) const;
+    // Whether the power to go unseen can be had before a floor Sligs watch is crossed: a lock that gives it, reached
+    // with no watched floor on the way.
+    void FindWhetherThePowerToGoUnseenCanBeHadFirst(EdgeSituation& situation) const;
+    // The boxes of the tracks that flying Sligs fly (and that spawners which are on will let them fly).
+    void FindWhereFlyingSligsFly(EdgeSituation& situation) const;
+    // Where the line that refused the last way is noted, for the log of a way that is not found.
+    void FindWhereARefusalIsNoted(EdgeSituation& situation) const;
+    // The floors a lift is kept at for a summoned Glukkon whose errand is still to come.
+    void FindTheLiftsKeptForAGlukkon(EdgeSituation& situation) const;
+    // AO: the lifts that wait at a stop the plan needs them at.
+    void FindTheLiftsThePlanNeeds(EdgeSituation& situation) const;
+    // The Sligs whose beat never leaves their screen, with the ends of the beat.
+    void FindTheSligsThatNeverLeaveTheirScreen(EdgeSituation& situation) const;
+    // Where the beast he rides is, and what the Sligs in the background see.
+    void FindTheBeastAndTheBackgroundSligs(EdgeSituation& situation) const;
+    // AO: the switches of the Sligs that walk a floor of one screen in pairs.
+    void FindTheSligsThatWalkInPairs(EdgeSituation& situation) const;
+    // AO: the Scrabs that were stopped, facing a wall or a ceiling too low for them, with Abe about.
+    void FindTheScrabsThatWereStopped(EdgeSituation& situation) const;
+    // AE: whether lifts are called back with their levers on this path, and whether this run saves Mudokons.
+    void FindWhetherLiftsAreCalledBack(EdgeSituation& situation) const;
+    // AE, lifts called back with levers: a cell he has died at six times or more is dear to go to (+5000).
+    NavGraph::EdgeCost MakeCellsHeDiedAtOftenDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AO, saving Mudokons: a way that lands him within reach of the doves of a Mudokons' bird portal is dear.
+    NavGraph::EdgeCost MakeLandingsByADovesScreenDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons, in the Brewery: down onto an awake Slig's floor by the fall instead of the hoist is dear
+    // (+1000), and refused beside one that stands and turns.
+    NavGraph::EdgeCost MakeDropsOntoASligsFloorInTheBreweryDearOrRefused(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons, FeeCo Depot's path 10: a fall onto a floor Greeters patrol is dear (+1000): the hoist is
+    // the way.
+    NavGraph::EdgeCost MakeAFallOntoGreetersDearInFeeCoDepotPath10(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons, FeeCo's lobby: the hop onto the ledge a Slig walks under is dear (+1000): the hop to hang
+    // from the far ledge is the way.
+    NavGraph::EdgeCost MakeTheHopOntoASligsLedgeInFeeCoLobbyDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons: the plate of a teleporter is not walked on from, nor run over, on the way to anywhere else
+    // (+2000); a teleporter down by a portal's doves is dear.
+    NavGraph::EdgeCost MakeWalkingOnATeleportersPlateDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons, the Brewery's path 20: a hop that comes down by an electric wall whose switch the Mudokons
+    // turn over on their plates is dear (+1000).
+    NavGraph::EdgeCost MakeAHopByAnElectricWallThatPlatesTurnOnDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // Whether any Slig shoots from the background.
+    void FindTheSligsThatShootFromTheBackground(EdgeSituation& situation) const;
+    // AO, saving Mudokons: a step onto another floor with an awake Slig on it, on that floor's screen, is dear.
+    NavGraph::EdgeCost MakeAStepOntoAFloorWithAnAwakeSligDearInAo(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons: an edge an open piece found no window for is dear (+4000).
+    NavGraph::EdgeCost MakeAWayAnOpenPieceFoundNoWindowForDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // AE, saving Mudokons: the way down onto a Slig's floor with the fewest open frames to the next safe place is the
+    // cheapest.
+    NavGraph::EdgeCost PreferTheWayDownWithTheFewestOpenFrames(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // For the way GoToTask goes: a cell the Sligs in the background see him on costs more than one in cover.
+    NavGraph::EdgeCost MakeCellsInTheOpenOfBackgroundSligsDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const;
+    // end of the pieces of EdgeCostFn
     void EnsureKnowledge(BaseMap& map);
     void Think(BaseMap& map);
+    // pieces of Update (written by cut_update.py from cut_update_table.py)
+    // A rewind was asked for: carry on loading the checkpoint; once it is loaded, take the notes of the gates, lifts
+    // and locks as it had them and start the task over.
+    bool RestoreAfterARewind(BaseMap& map, bool betweenFrames);
+    // Between two frames of the game there is nothing to read: a movie is skipped, as a player who has seen it does,
+    // and the frame is over.
+    bool SkipAMovieBetweenFrames(BaseMap& map, bool betweenFrames);
+    // Which game it is, what the path knows, and what the world looks like now.
+    void LookAtTheGame(BaseMap& map);
+    // Note, for each Slig, which way it has been seen to turn.
+    void NoteWhichWayEachSligTurns();
+    // The brewery's first Zulag has been tried for too many frames: give it up (the frame is over).
+    bool GiveUpZulagOneWhenItTakesTooLong(BaseMap& map);
+    // AE, saving Mudokons: the clock of the flying Sligs, when they were gone, and where each drill was seen, frame
+    // by frame.
+    void WatchTheFlyingSligsAndTheDrills();
+    // For each switch, the frames it was seen to turn over (the last eight).
+    void NoteWhenEachSwitchTurnedOver();
+    // Whether he is on a run from Slogs: it goes on for as long as they are about, wherever they are.
+    void KeepRunningFromSlogsWhileTheyAreAbout();
+    // The gates of the path that stood open and were not shut again by their switch are gone for good.
+    void NoteWhichGatesAreGoneForGood();
+    // The Sligs that shoot from the background of his screen are watched, to know when they look away.
+    void WatchTheSligsInTheBackground();
+    // The flying mines are watched, to know where each will be.
+    void WatchTheFlyingMines();
+    // On the ground: the cell he is on has been been to.
+    void NoteTheCellHeIsOn();
+    // The switch that is being tried for the sake of it has changed, if only for a moment: it has been tried.
+    void NoteASwitchThatWasTriedForItsOwnSake();
+    // For each Scrab: whether it jumps over gaps, how fast it goes, how long it stands at the ends of its beat, and
+    // so where its beat is.
+    void LearnWhatTheScrabsDo();
+    // Note when a Scrab that is loose, on his floor and with nothing between, has seen him.
+    void NoteWhenALooseScrabHasSeenHim();
+    // Whether the power to go unseen is on its way, and where a thrown rock really went.
+    void NoteTheRingComingAndTheRocksInTheAir();
+    // Which way along its track the first flying Slig goes (kept while it waits at an end of it).
+    void FollowTheWayAFlyingSligGoes();
+    // Where the Sligs walk, as it shows: the beats.
+    void LearnWhereTheSligsWalk();
+    // The beat of a Slig the map gives none for is handed to what plans, as walked.
+    void HandOnWhatWasLearnedOfTheBeats();
+    // Looking ahead, hurt is as good as dead: the try is over (unless the hit was gone for).
+    void CountBeingHurtAsDyingWhileLookingAhead();
+    // A try that goes about it another way (every step sneaked, or run) is started.
+    void StartThePendingTry();
+    // When the power to go unseen was last in hand, and whether a run was chanted for.
+    void NoteWhenHeIsUnseen();
+    // AO, saving Mudokons: the bird portals on his screen are told once when their doves are gone, and what made them
+    // go.
+    void TellWhenABirdPortalsDovesAreGone();
+    // AE, saving Mudokons: a Mudokon given up on that dies (by Fleeches, or off his screen in a fight of Mudokons) is
+    // no failure to go back from.
+    void FindWhetherAMudokonGivenUpOnDied(UpdateNotes& notes);
+    // AE, the Brewery: where each Mudokon was seen last, kept for a while after it is gone.
+    void NoteWhereTheMudokonsAreInTheBrewery();
+    // AO, saving Mudokons: one that dies again and again while he is at other things is lost, no going back for it
+    // (and who was rescued is named).
+    void FindWhetherAMudokonDiedThatDiesWhateverHeDoes(UpdateNotes& notes);
+    // AE, saving Mudokons: which Mudokons are gone now, read before the list is made again.
+    void NoteWhichMudokonsAreGone();
+    // Which Mudokons of this path are alive now.
+    void NoteWhichMudokonsAreAlive();
+    // AO, saving Mudokons: the ones left behind in a level, counted as killed by the way out of it, are no death to
+    // go back from.
+    void FindWhetherTheWayOutWroteMudokonsOff(UpdateNotes& notes);
+    // Saving them all: a Mudokon lost is as bad as Abe lost, so back and try again (the frame is over).
+    bool GoBackWhenAMudokonDied(BaseMap& map, UpdateNotes& notes);
+    // When the count of Mudokons killed or rescued has changed: say so, and let what a rescue changes (saves,
+    // given-up ways, side trips) take it.
+    void NoteRescuesAndKillsOfMudokons();
+    // Which Sligs and Slogs are about and asleep, and how many Sligs are awake: a Slig that was not there a moment
+    // ago means think again.
+    void NoteWhichSligsAndSlogsAreAbout(UpdateNotes& notes);
+    // AE: knocked down, or getting up from it: noted with the frame.
+    void NoteBeingKnockedDown();
+    // A naked Slig on his floor that can get to a locker for its pants: he is in a hurry.
+    void NoteThatACrawlingSligWithALockerToGetToIsAboutHurry();
+    // A rock has come to rest to be picked up, that was not when the plan was made: think again at once.
+    void ThinkAgainWhenARockCameToRest();
+    // How many loose rocks there were when last he was on the ground.
+    void NoteHowManyRocksAreLoose();
+    // AO: the stock-up before leaving waited for a rock out of his hands that is now gone: think again at once.
+    void ThinkAgainWhenTheRockWaitedForIsGone();
+    // Bees after him: on at a run, a walk under way too.
+    void HurryWhenBeesAreAfterHim();
+    // A Slig has woken while he is on his way: wait a moment (not out of the run-up of a running jump), and note how
+    // many are awake.
+    void WaitAMomentWhenASligWakes(UpdateNotes& notes);
+    // What the task won't wait for the end of its move for: it cuts in.
+    void CutInWhereTheTaskWontWait();
+    // A Slog (or a Scrab) is after him while he is on his way: what he waits out gives way to the run away from it
+    // that has to start.
+    void RunFromASlogOrAScrabThatIsAfterHim();
+    // AO: at a run along a floor at a Scrab on it, over it with a running jump as it comes, and on.
+    void RunOverAScrabWithARunningJump();
+    // AE, the Brewery: at a run along a floor at a Sloggie that runs at him, over it with a running jump.
+    void RunOverASloggieWithARunningJump();
+    // The Sligs and Slogs about have changed: say where they are.
+    void SayWhereTheSligsAndSlogsAre(UpdateNotes& notes);
+    // The buttons for this frame: the move under way is stepped (held still for a motion detector, or let go on a
+    // screen change).
+    void StepThePilot();
+    // Nothing is being done: think what to do (if that took a rewind, the frame is over), and the first buttons go in
+    // this frame.
+    bool ThinkWhenNothingIsBeingDone(BaseMap& map);
+    // What the buttons did is checked, and they go in for the game, and into the record of the run.
+    void PutTheButtonsIn();
+    // Where he is, the move under way, in a line of the trace.
+    void TraceWhereHeIs();
+    // His health while it is down.
+    void TraceHisHealth();
+    // What of him the Sligs in the background have to see (and riding: his box is then the beast's with his).
+    void TraceHisBox();
+    // The flying mines about: the box of each.
+    void TraceTheFlyingMines();
+    // The flying Sligs about: where, which way they face and how fast they go.
+    void TraceTheFlyingSligs();
+    // The Paramites near him: where, doing what, facing which way.
+    void TraceTheParamites();
+    // The bats near him.
+    void TraceTheBats();
+    // The Scrabs near him: where, doing what, facing which way.
+    void TraceTheScrabs();
+    // The Sligs near him, or near the one he has taken over, and the Mudokons of the map near the view.
+    void TraceTheSligsAndMudokonsNearTheView();
+    // The Fleeches near him (awake, asleep).
+    void TraceTheFleeches();
+    // The Slurgs near him.
+    void TraceTheSlurgs();
+    // The invisibility he has or can chant for.
+    void TraceTheInvisibility();
+    // The Mudokons, Greeters, beams, lifts, things that fall, mines, Sligs, Slogs and drills on the screen: where and
+    // in which state.
+    void TraceTheWholeScreen();
+    // end of the pieces of Update
     void OnDeath(BaseMap& map);
     bool GoBackFromTriesUsed();
     // AO, saving them: the errand ruled out from a floor left no way out (stuck, no plan): the rule is taken back and the saves are put aside as far as the
@@ -2003,6 +2202,8 @@ private:
     // With a crowd after him (three Fleeches, Paramites on the hunt) or a run of crossings that want him unseen:
     // every crossing that follows is gone in the same go (fills doing).
     std::optional<bool> JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re);
+    // AE, in every profile: the power is held or on and the action wants him unseen: the crossings that want it are one go
+    bool UnseenRunWanted(const Goap::Action& first) const;
     // Crossings that only take him to where wheels are worked together from: straight on to that, its task leads the
     // Mudokons there by the same way.
     std::optional<bool> GoStraightOnToWheelsWorkedTogether(Replanning& re);

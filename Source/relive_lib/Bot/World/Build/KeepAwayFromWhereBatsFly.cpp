@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <queue>
 #include "../NavGraphHelpers.hpp"
+#include <set>
 
 namespace Bot {
 

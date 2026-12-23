@@ -11,6 +11,7 @@
 #include <cstdio>
 #include "../Actions/Slogs/SlogMine.hpp"
 #include "BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

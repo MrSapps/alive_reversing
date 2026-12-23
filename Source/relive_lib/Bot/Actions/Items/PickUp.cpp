@@ -1,146 +1,139 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "PickUp.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
 
 namespace Bot {
 
-PickUpTask::~PickUpTask() = default;
-
-TaskStep PickUpTask::Next(Bot& bot, const std::string& lastFailed)
+// Pick up a rock lying on a floor: crouch on it (and stand up again).
+class PickUp final : public SimpleAction
 {
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    if (mRocksBefore < 0)
+public:
+    PickUp(Cell cell, s32 rocksBefore)
+        : SimpleAction("Pick up rock", static_cast<u32>(cell))
+        , mCell(cell)
+        , mRocksBefore(rocksBefore)
     {
-        mRocksBefore = world.mRocks;
     }
-    if (world.mRocks > mRocksBefore)
+
+    Facts Preconditions(const WorldView& world) const override
     {
-        // (and up again)
-        return abe.mMove == Move::eCrouch && !(mBeside >= 0 && bot.Nav().Nodes()[mBeside].mLow) ? TaskStep::Do(Prim::Press(Btn::eUp)) : TaskStep::Done();
+        // Where he already is there is nothing to walk to (crouched, he stands up where he is)
+        return world.Abe().mMove == Move::eCrouch || world.AbeCell() == mCell ? Facts{} : Facts{AbeIsAt(mCell)};
     }
-    // AO: one under a low ceiling, where he can't stand to crouch over it: from the cell beside it, crouched and facing it,
-    // with the action button (Abe::Motion_19_CrouchIdle picks up what lies a cell ahead of him). The Stock Yards' way back,
-    // path 3: the rock of the sack by the Slog lies at 466,698 under the ledge's low end; rolled onto it, he pressed up to
-    // stand again and again and never picked it up.
-    const NavGraph& nav = bot.Nav();
-    if (mBeside == -2)
+    Facts ExpectedResult(const WorldView&) const override
     {
-        mBeside = -1;
-        if (!bot.IsAe() && mAt >= 0 && nav.Nodes()[mAt].mLow)
+        return {Carries(Item::eThrowable, mRocksBefore + 1), AbeOnFeet()}; // (and up again)
+    }
+    AbeInput InputToPerform(const WorldView& world) const override
+    {
+        const AbeState& abe = world.Abe();
+        if (abe.mMove == Move::eCrouch)
         {
-            const NavNode& rock = nav.Nodes()[mAt];
-            const s32 cell = NavGraph::GridStep(rock.mHalf);
-            const s32 first = abe.mX < rock.mX ? -1 : 1;
-            for (s32 k = 0; k < 2 && mBeside < 0; k++)
+            return AbeInput::Press(Btn::eUp);
+        }
+        return abe.Settled() ? AbeInput::Press(Btn::eDown) : AbeInput::Wait(1);
+    }
+
+private:
+    Cell mCell;
+    s32 mRocksBefore;
+};
+
+// Pick up a rock that lies under a low ceiling, where he can't stand to crouch over it (AO): from the cell beside it, crouched and
+// facing it, with the action button (the game picks up what lies a cell ahead of a crouched Abe). It reacts to what he does while it
+// happens (crouched on the rock, crouched beside it, up again), so it has its own Next.
+class PickUpBesideRock final : public Action
+{
+public:
+    static constexpr s32 kTriesToLeaveTheRock = 6;
+    static constexpr s32 kTriesToPickUp = 8;
+
+    PickUpBesideRock(Cell rock, Cell beside, s32 rocksBefore)
+        : mRock(rock)
+        , mBeside(beside)
+        , mRocksBefore(rocksBefore)
+    {
+    }
+
+    std::string Name() const override
+    {
+        return "Pick up the rock at cell " + std::to_string(mRock);
+    }
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        const AbeState& abe = world.Abe();
+        const bool crouched = abe.mMove == Move::eCrouch;
+        const NavNode& rock = world.Map().Nodes()[mRock];
+        if (world.Rocks() > mRocksBefore)
+        {
+            // He has it: up again, unless the ceiling is low there too
+            return crouched && !world.Map().Nodes()[mBeside].mLow ? Step::Play(AbeInput::Press(Btn::eUp)) : Step::Done();
+        }
+        if (world.AbeCell() != mBeside)
+        {
+            if (crouched && world.AbeCell() == mRock)
             {
-                const s32 side = k == 0 ? first : -first;
-                const s32 n = nav.NodeAt(rock.mX + side * cell, rock.mY, rock.mHalf, 12);
-                if (n >= 0 && n != mAt && nav.Nodes()[n].mLine == rock.mLine && !nav.Nodes()[n].mHazard && std::abs(nav.Nodes()[n].mX - (rock.mX + side * cell)) <= cell / 2)
-                {
-                    mBeside = n;
-                }
+                // Crouched on the rock itself: off it to the cell beside
+                return ++mTried > kTriesToLeaveTheRock ? Failed() : Step::Play(AbeInput::Press(world.Map().Nodes()[mBeside].mX < rock.mX ? Btn::eLeft : Btn::eRight));
+            }
+            const Step walked = context.WalkTo(mWalk, {AbeIsAt(mBeside)}, 0);
+            if (!walked.IsDone())
+            {
+                return walked;
+            }
+            if (world.AbeCell() != mBeside)
+            {
+                return Step::Failed(FailWhy::eOther, "can't get to the rock");
             }
         }
+        if (!crouched)
+        {
+            return abe.Settled() ? Step::Play(AbeInput::Press(Btn::eDown)) : Step::Play(AbeInput::Wait(1));
+        }
+        if (++mTried > kTriesToPickUp)
+        {
+            return Failed();
+        }
+        const bool rockIsToTheLeft = rock.mX < abe.mX;
+        if (abe.mFacingLeft != rockIsToTheLeft)
+        {
+            return Step::Play(AbeInput::Press(rockIsToTheLeft ? Btn::eLeft : Btn::eRight)); // (a crouched turn)
+        }
+        return Step::Play(AbeInput::Press(Btn::eAction));
     }
-    if (mBeside >= 0)
+
+private:
+    static Step Failed()
     {
-        const NavNode& rock = nav.Nodes()[mAt];
-        if (bot.AbeNode() != mBeside)
-        {
-            if (abe.mMove == Move::eCrouch && bot.AbeNode() == mAt)
-            {
-                // (on it already: off it to the cell beside, a crouched turn first if he faces the other way, then a roll)
-                if (++mTries > 6)
-                {
-                    return TaskStep::Failed("the rock wasn't picked up");
-                }
-                return TaskStep::Do(Prim::Press(nav.Nodes()[mBeside].mX < rock.mX ? Btn::eLeft : Btn::eRight));
-            }
-            if (!mGo)
-            {
-                mGo = GoToNode(mBeside);
-            }
-            TaskStep step;
-            if (!RunGo(mGo, bot, lastFailed, step))
-            {
-                return step;
-            }
-            if (step.mKind == TaskStep::Kind::eFailed)
-            {
-                return step;
-            }
-            mGo.reset();
-            if (bot.AbeNode() != mBeside)
-            {
-                return TaskStep::Failed("can't get to the rock");
-            }
-        }
-        if (!abe.Settled() && abe.mMove != Move::eCrouch)
-        {
-            return TaskStep::Do(Prim::Wait(1));
-        }
-        if (abe.mMove != Move::eCrouch)
-        {
-            return TaskStep::Do(Prim::Press(Btn::eDown));
-        }
-        if (++mTries > 8)
-        {
-            return TaskStep::Failed("the rock wasn't picked up");
-        }
-        const bool left = rock.mX < abe.mX;
-        if (abe.mFacingLeft != left)
-        {
-            // (a crouched turn)
-            return TaskStep::Do(Prim::Press(left ? Btn::eLeft : Btn::eRight));
-        }
-        return TaskStep::Do(Prim::Press(Btn::eAction));
+        return Step::Failed(FailWhy::eOther, "the rock wasn't picked up");
     }
-    if (bot.AbeNode() != mAt && abe.mMove != Move::eCrouch)
+
+    Cell mRock;
+    Cell mBeside;
+    s32 mRocksBefore;
+    Walk mWalk;
+    s32 mTried = 0;
+};
+
+std::unique_ptr<Action> MakePickUp(const WorldView& world, Cell rock)
+{
+    const Cell beside = world.StandCellBesideLowRock(rock);
+    if (beside >= 0)
     {
-        if (!mGo)
-        {
-            mGo = GoToNode(mAt);
-        }
-        TaskStep step;
-        if (!RunGo(mGo, bot, lastFailed, step))
-        {
-            return step;
-        }
-        if (step.mKind == TaskStep::Kind::eFailed)
-        {
-            return step;
-        }
-        mGo.reset();
-        if (bot.AbeNode() != mAt)
-        {
-            return TaskStep::Failed("can't get to the rock");
-        }
+        return std::make_unique<PickUpBesideRock>(rock, beside, world.Rocks());
     }
-    if (++mTries > 6)
+    return std::make_unique<PickUp>(rock, world.Rocks());
+}
+
+// Every rock lying on a floor he can stand on and crouch over (one under a low ceiling is made by MakePickUp)
+void FindPickUp(const WorldView& world, PossibleActions& actions)
+{
+    for (const Cell cell : world.RockCells())
     {
-        return TaskStep::Failed("the rock wasn't picked up");
+        if (world.StandCellBesideLowRock(cell) < 0)
+        {
+            actions.Add<PickUp>(cell, world.Rocks());
+        }
     }
-    if (abe.mMove == Move::eCrouch)
-    {
-        return TaskStep::Do(Prim::Press(Btn::eUp));
-    }
-    if (!abe.Settled())
-    {
-        mTries--;
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    return TaskStep::Do(Prim::Press(Btn::eDown));
 }
 
 } // namespace Bot

@@ -1,6 +1,9 @@
+#include "../Bot/Actions/ActionTask.hpp"
+#include "../Bot/Actions/Mudokons/Table.hpp"
 #include "BotTestsShared.hpp"
 #include "../Bot/ZWindow.hpp"
 #include "../Bot/ZCrossing.hpp"
+#include "../../AliveLibAE/InvisibleEffect.hpp"
 
 TEST(BotAoSaves, WaitingForADrillLeadingOneTheFollowerIsGreetedBeforeItStands150Frames)
 {
@@ -9443,13 +9446,13 @@ TEST(BotNav, AnAoWayThatLandsByAMudokonsBirdPortalsDovesIsDear)
 // the three Sligs of switch 171 facing him at 5732 as he went on to chant from 5648, shot six times)
 TEST(BotAoSaves, TheShrykullZapReflexCutsInOnAChantStillOnItsWay)
 {
-    EXPECT_TRUE(ShrykullTask::ZapCutsIn(nullptr, 101));
-    const ShrykullTask further(82);
-    EXPECT_TRUE(ShrykullTask::ZapCutsIn(&further, 101));
-    const ShrykullTask here(101);
-    EXPECT_FALSE(ShrykullTask::ZapCutsIn(&here, 101));
-    const ShrykullTask ring(82, true);
-    EXPECT_FALSE(ShrykullTask::ZapCutsIn(&ring, 101));
+    // (the reflex cuts in unless the running task says it is using up a power from where he stands)
+    const ActionTask further(MakeChant(82, Power::eShrykull));
+    EXPECT_FALSE(further.IsUsingUpAPower(101));
+    const ActionTask here(MakeChant(101, Power::eShrykull));
+    EXPECT_TRUE(here.IsUsingUpAPower(101));
+    const ActionTask ring(MakeChant(82, Power::eRing));
+    EXPECT_TRUE(ring.IsUsingUpAPower(101));
 }
 
 // AO, saving them: a way that lands by a bird portal's doves is dear only while a Mudokon is left to bring there. With all of
@@ -19562,4 +19565,130 @@ TEST(BotSlog, AStretchKnowsTheSlamDoorsAcrossItWhateverIsBeingDone)
     MarkSlogPens(&in, world, true);
     ASSERT_FALSE(world.mSlogFloors.empty());
     EXPECT_EQ(world.mSlogFloors[0].mGates.size(), 1u);
+}
+
+// The Brewery's path 17 (Zulag 9, the executive offices; AE `any`, 3 of 6 left): a stand in the open on the floor a Slig walks, on its screen, is no place to fly a fart at it
+// from: the flight takes some 330 frames and it shoots on the way (1337,980 to the Slig of 1412..1562). A fact of the game, the same for every profile.
+TEST(BotFart, NoStandOnTheTargetsFloorInItsSightWhateverIsBeingDone)
+{
+    NavGraph g;
+    g.Build(BrewCorridor(false));
+    World world = BrewWorld(false);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 3500, 250, 276, 274, 300));
+    world.mEntities.back().mCamera = 1;
+    const Domain domain = Domain::Build(g, world, g.NodeAt(12, 300, false), nullptr);
+    s32 flown = 0;
+    for (const Goap::Action& a : domain.mActions)
+    {
+        const DomainStep& s = domain.mSteps[a.mTag];
+        // (from a stand on the Slig's own screen, 0..374: none)
+        flown += s.mKind == StepKind::eFartBomb && s.mEntity == 3500 && s.mOther == 0xFFFFFFFFu && g.Nodes()[s.mEdge].mX < 375 ? 1 : 0;
+    }
+    EXPECT_EQ(flown, 0) << domain.Text();
+}
+
+// Zulag 9's walker of 1412..1562 (any: stuck, 49-56 deaths at 1337,980): the Slig's own place is on the screen from 1500, the cell it is flown at from on the one before, and
+// its beat crosses the edge: it sees that cell. A beat on one screen is that screen only.
+TEST(BotDomain, ASligWalksOnEveryScreenItsBeatCrosses)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 984, 3000, 984, 0));
+    NavGraph g;
+    g.Build(in);
+    Entity slig = MakeEntity(EntityKind::eSlig, 9010, 1524, 960, 1548, 984);
+    slig.mBeatMin = 1412;
+    slig.mBeatMax = 1562;
+    EXPECT_TRUE(Domain::SligWalksOnScreenOf(g, slig, 1337, 980));
+    EXPECT_TRUE(Domain::SligWalksOnScreenOf(g, slig, 1537, 980));
+    EXPECT_FALSE(Domain::SligWalksOnScreenOf(g, slig, 1037, 980));
+    slig.mBeatMin = 1512;
+    EXPECT_FALSE(Domain::SligWalksOnScreenOf(g, slig, 1337, 980));
+}
+
+// Zulag 9's third office (any): the Slig lever 9015's spawner drops is seen on the floor of lever 9006, and the Glukkon has it pull the lever: the Slig is one of those seen
+// awake on that floor and screen, whatever is being done.
+TEST(BotGlukkon, ASligSeenOnTheLeversFloorIsOneItCanBeToldToPull)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 300, 600, 300, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SligAt seen;
+    seen.mX = 340;
+    seen.mY = 300;
+    world.mSligs.push_back(seen);
+    SligAt asleep = seen;
+    asleep.mAsleep = true;
+    SligAt otherFloor = seen;
+    otherFloor.mY = 100;
+    world.mSligs.push_back(asleep);
+    world.mSligs.push_back(otherFloor);
+    const Entity lever = MakeEntity(EntityKind::eLever, 9006, 300, 276, 324, 300);
+    const std::vector<s32> xs = Domain::SligsSeenOnTheFloorOf(g, world, lever);
+    ASSERT_EQ(xs.size(), 1u);
+    EXPECT_EQ(xs[0], 340);
+}
+
+// The Brewery's path 14 (Zulag 14; AE `any`, 2 of 6 left): the lock opened with one of the Sligs it was to kill alive is not "done": the action's result is the lock open
+// and those Sligs gone. A lost Slig with one alive is a failure that says who is alive, so that the plan calls the next Slig.
+TEST(BotSligLock, TheKillPartIsDoneOnlyWithTheSligsGone)
+{
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8005, 100, 76, 124, 100));
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8006, 200, 76, 224, 100));
+    const std::vector<u32> kill{8005, 8006};
+    EXPECT_EQ(SligLockTask::KillsAlive(world, kill).size(), 2u);
+    world.mEntities[0].mGone = true;
+    ASSERT_EQ(SligLockTask::KillsAlive(world, kill).size(), 1u);
+    EXPECT_EQ(SligLockTask::KillsAlive(world, kill)[0], 8006u);
+    world.mFleechKilled.insert(8006);
+    EXPECT_TRUE(SligLockTask::KillsAlive(world, kill).empty());
+}
+
+// The spawner's switch as the game has it, for every profile: with its gate opened for good the switch the bot kept said "on" and the lever was never pulled again.
+TEST(BotSligLock, TheSwitchOfASpawnerIsReadAsTheGameHasIt)
+{
+    World world;
+    world.mGatesGone[7] = 1;
+    world.mSwitches[7] = 0;
+    EXPECT_EQ(world.Switch(7), 1);
+    EXPECT_FALSE(SligLockTask::SpawnerSwitchOn(world, 7));
+    world.mSwitches[7] = 1;
+    EXPECT_TRUE(SligLockTask::SpawnerSwitchOn(world, 7));
+}
+
+// FeeCo's path 3 (AE `any`, 15 of 24 starts left): the run of crossings that want him unseen is one go, with no stop to think at the end of each,
+// in every profile. Under `any` he stopped after every crossing and the power (95 frames and its fade) ran out before the Sligs of the floor.
+TEST(BotUnseen, TheCrossingsThatWantHimUnseenAreOneGoInEveryProfile)
+{
+    Goap::Action wants;
+    wants.mPre.push_back({Key::kInvisNow, 1});
+    Goap::Action plain;
+    for (const bool saves : {true, false})
+    {
+        ::Bot::Bot bot;
+        NavInput in;
+        in.mIsAe = true;
+        BotTestAccess::Set(bot, in, saves, 0, 0);
+        World& world = BotTestAccess::TheWorld(bot);
+        world.mInvisible = true;
+        EXPECT_TRUE(BotTestAccess::UnseenRunWanted(bot, wants)) << "saves " << saves;
+        EXPECT_FALSE(BotTestAccess::UnseenRunWanted(bot, plain)) << "saves " << saves;
+        world.mInvisible = false;
+        world.mInvisCharge = true;
+        EXPECT_TRUE(BotTestAccess::UnseenRunWanted(bot, wants)) << "saves " << saves;
+        world.mInvisCharge = false;
+        EXPECT_FALSE(BotTestAccess::UnseenRunWanted(bot, wants)) << "saves " << saves;
+    }
+}
+
+// How long he is unseen, measured in the game (a tree with GetInvisible in dump_state, FeeCo depot path 3, `invisible out` at frame 0, `invisible in`
+// at frame 97 for the 95 frame power of its Ghost Lock, one dump_state a frame): GetInvisible was false on frame 1, true from frame 2, and false again
+// on frame 284: one frame to start, the 95 of the power, a frame to notice it is over, the fade back, a frame to clear it.
+TEST(BotUnseen, TheFadeBackIsPartOfTheTimeHeIsUnseen)
+{
+    const s32 power = 95;
+    EXPECT_EQ(1 + power + 1 + InvisibleEffect::kFadeBackFrames + 1, 284);
+    EXPECT_EQ(InvisibleEffect::kFadeBackFrames, 31 * 6);
 }

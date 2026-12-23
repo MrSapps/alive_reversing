@@ -82,4 +82,14 @@ Fact PortalOpen(u32 id)
     return {Fact::Kind::ePortalOpen, static_cast<s32>(id), 0, 0};
 }
 
+Fact SwitchIsOn(s32 id)
+{
+    return {Fact::Kind::eSwitchIsOn, id, 0, 0};
+}
+
+Fact SlogsOut(u32 stretch)
+{
+    return {Fact::Kind::eSlogsOut, static_cast<s32>(stretch), 0, 0};
+}
+
 } // namespace Bot

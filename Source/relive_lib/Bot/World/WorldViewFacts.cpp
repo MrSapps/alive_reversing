@@ -20,6 +20,13 @@ bool WorldView::IsTrue(const Fact& fact) const
             return IsTrueOfAbe(fact);
         case Fact::Kind::eSwitchIs:
             return Switch(fact.mA) == fact.mB;
+        case Fact::Kind::eSwitchIsOn:
+            return mBot.GetWorld().Switch(fact.mA, true) != 0;
+        case Fact::Kind::eSlogsOut:
+        {
+            const Entity* stretch = Find(static_cast<u32>(fact.mA));
+            return stretch && mBot.GetWorld().SlogsOut(*stretch);
+        }
         case Fact::Kind::eCarries:
             return Rocks() >= fact.mB;
         case Fact::Kind::eHasPower:
@@ -58,6 +65,11 @@ bool WorldView::IsTrueOfAbe(const Fact& fact) const
         default:
             return abe.mPath != fact.mA;
     }
+}
+
+const std::vector<RockAt>& WorldView::MovingBombs() const
+{
+    return mBot.GetWorld().mMovingBombs;
 }
 
 bool WorldView::HasPower(Power power) const

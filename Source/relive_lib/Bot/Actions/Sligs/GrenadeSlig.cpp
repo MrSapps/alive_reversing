@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "GrenadeSlig.hpp"
 #include "../../BeatWay.hpp"
@@ -324,7 +325,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         mPhase = 2;
         mWait = 0;
         mThrownAt = abe.mFrame;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(mKind, abe.mFacingLeft)));
     }
     TaskStep step;
     if (!RunGo(mGo, bot, lastFailed, step))

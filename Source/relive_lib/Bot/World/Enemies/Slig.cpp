@@ -22,6 +22,7 @@
 #include <cstdio>
 #include "../../Planner/DomainHelpers.hpp"
 #include "../../Run/BotHelpers.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 
@@ -1615,6 +1616,43 @@ bool Domain::SightBlocked(const NavInput& in, bool half, s32 x1, s32 y1, s32 x2,
         const s32 c = side(line.mX1, line.mY1, line.mX2, line.mY2, x1, y1);
         const s32 e = side(line.mX1, line.mY1, line.mX2, line.mY2, x2, y2);
         if (a * b < 0 && c * e < 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<s32> Domain::SligsSeenOnTheFloorOf(const NavGraph& nav, const World& world, const Entity& lever)
+{
+    std::vector<s32> xs;
+    const s32 cell = NavGraph::GridStep(lever.mHalf);
+    const s32 leverX = lever.CentreX();
+    const s32 cam = nav.CameraOf(leverX, lever.mY2 - 5);
+    for (const SligAt& slig : world.mSligs)
+    {
+        if (!slig.mAsleep && !slig.mPossessed && slig.mSeen && slig.mHalf == lever.mHalf && std::abs(slig.mY - lever.mY2) <= 30 && nav.CameraOf(slig.mX, lever.mY2 - 5) == cam)
+        {
+            xs.push_back(std::abs(slig.mX - leverX) < cell ? leverX + (slig.mFacingLeft ? -cell : cell) : slig.mX);
+        }
+    }
+    return xs;
+}
+
+bool Domain::SligWalksOnScreenOf(const NavGraph& nav, const Entity& slig, s32 x, s32 y)
+{
+    const s32 cam = nav.CameraOf(x, y - 5);
+    if (nav.CameraOf(slig.CentreX(), slig.mY2 - 5) == cam)
+    {
+        return true;
+    }
+    if (slig.mBeatMax <= slig.mBeatMin)
+    {
+        return false;
+    }
+    for (s32 bx = slig.mBeatMin; bx <= slig.mBeatMax + 374; bx += 375)
+    {
+        if (nav.CameraOf(std::min(bx, slig.mBeatMax), slig.mY2 - 5) == cam)
         {
             return true;
         }

@@ -576,6 +576,12 @@ s32 GoToTask::FramesToSmash(const RockAt& r, s32 topY, s32 floorY)
     return std::max(0, whole - framesFor(std::max(0, r.mY - topY)));
 }
 
+bool GoToTask::IsClearSteadily(s32& run, s32 clear, s32 need)
+{
+    run = clear > need ? run + 1 : 0;
+    return run >= kSteadyCalls;
+}
+
 s32 GoToTask::MinesClearFor(const NavGraph& nav, const BombCycle& bombs, s32 node, s32 from, s32 within, s32 up)
 {
     // (his box with a margin: some 12 to a side as he stands, more as he turns and walks, and a mine that touches it goes

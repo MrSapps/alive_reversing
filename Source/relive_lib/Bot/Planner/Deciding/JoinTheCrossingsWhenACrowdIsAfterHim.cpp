@@ -15,8 +15,15 @@
 #include "../../Run/BotHelpers.hpp"
 
 #include "Replanning.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
+
+// AE, in every profile (the power and the Slig's sight are the game's): the power held or on, and the action is one that wants him unseen
+bool Bot::UnseenRunWanted(const Goap::Action& first) const
+{
+    return mIsAe && (mWorld.mInvisible || mWorld.mInvisCharge) && std::find(first.mPre.begin(), first.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != first.mPre.end();
+}
 
 // With a crowd after him (three Fleeches, Paramites on the hunt) or a run of crossings that want him unseen: every
 // crossing that follows is gone in the same go (fills doing).
@@ -51,7 +58,7 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
         {
             hunted = hunted || (!p.mPossessed && p.mBrain == 2 && p.mHalf == mAbe.mHalfScale);
         }
-        // (AE, saving them all: and a run of crossings that want him unseen, with the power held or on: all of them in the
+        // (AE: and a run of crossings that want him unseen, with the power held or on: all of them in the
         // one go, with no stop to think at the end of each. The power of a tomb's lock is short: FeeCo's path 3, the lock
         // of 1087,1880 gives 95 frames and the 140 of the fade; chanted for at 1912,1940 (off the orb's screen), walked to
         // the edge, stopped, walked off, stopped, and there were 143 left at 1787,2020 for the run under the Sligs to the
@@ -61,7 +68,7 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
         {
             return std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
         };
-        const bool unseenRun = SavesMudokons() && mIsAe && (mWorld.mInvisible || mWorld.mInvisCharge) && wantsUnseen(first);
+        const bool unseenRun = UnseenRunWanted(first);
         if (fleeches >= 3 || hunted || RecentlyChased() || unseenRun)
         {
             const NavGraph& nav = mKnow->mNav;
@@ -98,12 +105,12 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
                 {
                     break;
                 }
-                // (AE, saving them all: not on into a crossing that wants him unseen: that one is a step of its own, to be
+                // (AE: not on into a crossing that wants him unseen: that one is a step of its own, to be
                 // thought about with the power as it is by then. The Mudomo vault's path 12: from the Fleeches of 1500
                 // straight on to the way out, past the lock of 612,1160 that gives the power again, the power used on
                 // the Fleeches ran out before the cornered Paramites above)
                 const std::vector<Goap::Fact>& nextPre = actions[best.mSteps[i]].mPre;
-                if (SavesMudokons() && mIsAe && !unseenRun && std::find(nextPre.begin(), nextPre.end(), Goap::Fact{Key::kInvisNow, 1}) != nextPre.end())
+                if (mIsAe && !unseenRun && std::find(nextPre.begin(), nextPre.end(), Goap::Fact{Key::kInvisNow, 1}) != nextPre.end())
                 {
                     break;
                 }

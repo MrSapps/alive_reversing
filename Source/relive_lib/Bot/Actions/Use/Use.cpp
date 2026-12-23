@@ -3,6 +3,7 @@
 #include "../../Moves/GoTo.hpp"
 #include "../Mudokons/Rescue.hpp"
 #include "../../Actions/Bridge.hpp"
+#include "../../Actions/Moves/Table.hpp"
 #include "Use.hpp"
 #include "../../BeatWay.hpp"
 #include "../../ZWindow.hpp"
@@ -183,7 +184,7 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
     {
         if (!mRunning)
         {
-            mRunning = Bridge::ForRunOff(mRunOff < 0);
+            mRunning = MakeRunOffTask(mRunOff < 0);
         }
         const TaskStep step = mRunning->Next(bot, lastFailed);
         if (step.mKind == TaskStep::Kind::ePrim)

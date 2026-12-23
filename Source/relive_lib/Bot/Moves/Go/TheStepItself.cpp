@@ -5,6 +5,7 @@
 #include "../../Actions/Mudokons/Recruit.hpp"
 #include "../../Actions/Mudokons/Rescue.hpp"
 #include "../../Actions/Bridge.hpp"
+#include "../../Actions/Moves/Table.hpp"
 #include "../../Actions/Scrabs/ScrabWary.hpp"
 #include "../../Actions/Sligs/TrapSlig.hpp"
 #include "../../Actions/Use/Use.hpp"
@@ -172,7 +173,7 @@ std::optional<TaskStep> GoToTask::RunOnFromTheTeleporterOntoASligFloor(Going& go
             if (off)
             {
                 bot.Log("off the end of the floor at a run to the " + std::string(left ? "left" : "right") + " from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY));
-                mTeleRunOff = Bridge::ForRunOff(left);
+                mTeleRunOff = MakeRunOffTask(left);
             }
         }
         if (mTeleRunOff)

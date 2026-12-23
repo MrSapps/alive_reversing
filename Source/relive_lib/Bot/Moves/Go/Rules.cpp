@@ -153,6 +153,8 @@ const GoToTask::Rule GoToTask::kRules[] = {
     {"TimeTheStepForFlyingMines", &GoToTask::TimeTheStepForFlyingMines},
     // Takes the first edge of the way as the one to walk now (fills the first edge).
     {"TakeTheFirstEdgeOfTheWay", &GoToTask::TakeTheFirstEdgeOfTheWay},
+    // Something can reach him on the way to the next place he can stand safe: the game says from which frame (nothing askable yet).
+    {"WhenToGo", &GoToTask::WhenToGo},
     // AE: not onto the screen of a sleeping Slig with a wired follower: wired, it runs, and the noise wakes the Slig.
     {"KeepAWiredFollowerAwayFromASleepingSlig", &GoToTask::KeepAWiredFollowerAwayFromASleepingSlig},
     // AE: hidden, where he can only roll: roll two cells just after the Slig has turned its back.

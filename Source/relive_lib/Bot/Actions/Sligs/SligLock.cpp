@@ -408,11 +408,11 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return TaskStep::Do(Prim::Wait(2));
             }
-            return open ? TaskStep::Done() : TaskStep::Failed("the Slig was lost before the lock opened");
+            return LostResult(world, open);
         }
         if (open)
         {
-            return TaskStep::Done();
+            return LostResult(world, true);
         }
         if (mPull)
         {
@@ -586,7 +586,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // With an orb on the lever's screen: off to where it is taken over from, at a run along its floor so
         // that it comes after him
-        if (mPhase == 1 && !mLured && world.Switch(slig->mSwitch, bot.IsAe() && bot.SavesMudokons() && world.mBrewery))
+        if (mPhase == 1 && !mLured && SpawnerSwitchOn(world, slig->mSwitch))
         {
             bool orb = false;
             for (const Entity& e : world.mEntities)
@@ -824,7 +824,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             // (AE, saving them, the Brewery: the switch as the game has it, not as a gate it also opened for good says,
             // World::mGatesGone. Zulag 4's path 19: slam door #2001 of 164 gone once opened, and its Slig dead: taken for
             // on, the lever was never pulled again, "no Slig came" 30 times over.)
-            if (!world.Switch(slig->mSwitch, bot.IsAe() && bot.SavesMudokons() && world.mBrewery))
+            if (!SpawnerSwitchOn(world, slig->mSwitch))
             {
                 {
                     TaskStep call;
@@ -911,7 +911,7 @@ TaskStep SligLockTask::Next(Bot& bot, const std::string& lastFailed)
             // (AE, saving them, the Brewery: lured from where it never saw him go: back onto its screen at the cell it is shown
             // from, there till it has seen him, and off to where it is taken over from again. Zulag 4's path 19: down behind it
             // at 887,720 as it walked off to 937, he ran to the well unseen and it kept to its beat: "no Slig came".)
-            if (mWaits >= 150 && bot.IsAe() && bot.SavesMudokons() && world.mBrewery && mShowFirst >= 0 && mPerch >= 0 && mShowAgains < 3 && world.Switch(slig->mSwitch, true))
+            if (mWaits >= 150 && mShowFirst >= 0 && mPerch >= 0 && mShowAgains < 3 && SpawnerSwitchOn(world, slig->mSwitch))
             {
                 mShowAgains++;
                 bot.Log("no Slig came: back onto its screen at " + std::to_string(nav.Nodes()[mShowFirst].mX) + "," + std::to_string(nav.Nodes()[mShowFirst].mY) + " to be seen, " + std::to_string(mShowAgains) + " of 3");

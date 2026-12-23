@@ -12,6 +12,16 @@ std::string ActionTask::Name() const
     return mAction->Name();
 }
 
+bool ActionTask::IsUsingUpAPower(s32 abeCell) const
+{
+    return mAction->IsUsingUpAPower(abeCell);
+}
+
+bool ActionTask::CutsIn(Bot& bot)
+{
+    return mAction->WantsTheMoveInProgressStopped(WorldView(bot));
+}
+
 TaskStep ActionTask::Next(Bot& bot, const std::string& lastFailed)
 {
     ActionContext context(bot, lastFailed);

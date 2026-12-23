@@ -1,9 +1,7 @@
 // The old tasks, kept only while their twins are proven (deleted with the old classes)
 #include "TestWorld.hpp"
 #include "../../Bot/Actions/TaskHelpers.hpp"
-#include "../../Bot/Actions/Moves/RunOff.hpp"
-#include "../../Bot/Actions/Moves/RunThrough.hpp"
-#include "../../Bot/Actions/Moves/RunJumpUp.hpp"
+#include "../../Bot/Actions/Moves/Table.hpp"
 
 namespace Bot {
 
@@ -164,8 +162,8 @@ TEST(RunOffTwin, SameButtonsAsTheOldTask)
 
     TestWorld now;
     FloorToRunOff(now);
-    RunOff action(false);
-    EXPECT_TRUE(now.Play(action));
+    std::unique_ptr<Task> action = MakeRunOffTask(false);
+    EXPECT_TRUE(now.PlayTask(*action));
     EXPECT_TRUE(TestWorld::SameButtons(old, now));
     EXPECT_GE(now.Played(), 5);
 }
@@ -179,8 +177,8 @@ TEST(RunOffTwin, SameButtonsAsTheOldTaskWhereTheFloorNeverEnds)
 
     TestWorld now;
     now.Floor(0, 400).Abe(300);
-    RunOff action(true);
-    EXPECT_FALSE(now.Play(action));
+    std::unique_ptr<Task> action = MakeRunOffTask(true);
+    EXPECT_FALSE(now.PlayTask(*action));
     EXPECT_TRUE(TestWorld::SameButtons(old, now));
     EXPECT_EQ(now.Played(), 45);
 }
@@ -196,8 +194,8 @@ TEST(RunThroughTwin, SameButtonsAsTheOldTask)
 
         TestWorld now;
         now.Floor(0, 400).Abe(12);
-        RunThrough action(false, 250, 100, easesIntoADoor);
-        EXPECT_TRUE(now.Play(action));
+        std::unique_ptr<Task> action = MakeRunThroughTask(false, 250, 100, easesIntoADoor);
+        EXPECT_TRUE(now.PlayTask(*action));
         EXPECT_TRUE(TestWorld::SameButtons(old, now));
         EXPECT_GT(now.Played(), 3);
     }
@@ -212,8 +210,8 @@ TEST(RunThroughTwin, SameButtonsAsTheOldTaskWhereItNeverGetsThere)
 
     TestWorld now;
     now.Floor(0, 400).Abe(300);
-    RunThrough action(true, 100, 200, false);
-    EXPECT_FALSE(now.Play(action));
+    std::unique_ptr<Task> action = MakeRunThroughTask(true, 100, 200, false);
+    EXPECT_FALSE(now.PlayTask(*action));
     EXPECT_TRUE(TestWorld::SameButtons(old, now));
 }
 
@@ -250,8 +248,8 @@ TEST(RunJumpUpTwin, SameButtonsAsTheOldTask)
 
     TestWorld now;
     FloorWithALedgeToJumpUpTo(now);
-    RunJumpUp action(jump);
-    EXPECT_EQ(now.Play(action), oldDone);
+    std::unique_ptr<Task> action = MakeRunJumpUpTask(jump);
+    EXPECT_EQ(now.PlayTask(*action), oldDone);
     EXPECT_TRUE(TestWorld::SameButtons(old, now));
     EXPECT_GT(now.Played(), 0);
 }
@@ -265,7 +263,7 @@ TEST(RunJumpUpTwin, SameButtonsAsTheOldTaskWithNoSuchJump)
 
     TestWorld now;
     FloorWithALedgeToJumpUpTo(now);
-    RunJumpUp action(-1);
-    EXPECT_FALSE(now.Play(action));
+    std::unique_ptr<Task> action = MakeRunJumpUpTask(-1);
+    EXPECT_FALSE(now.PlayTask(*action));
     EXPECT_TRUE(TestWorld::SameButtons(old, now));
 }

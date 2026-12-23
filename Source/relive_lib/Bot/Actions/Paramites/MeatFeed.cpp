@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "MeatFeed.hpp"
 #include "../../BeatWay.hpp"
@@ -185,7 +186,7 @@ TaskStep MeatFeedTask::Next(Bot& bot, const std::string& lastFailed)
             mPhase = 3;
             mFrames = 0;
             mThrown++;
-            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
+            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(mKind, abe.mFacingLeft)));
         default:
         {
             // (the next piece, once the last is well on its way)

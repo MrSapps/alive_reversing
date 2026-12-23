@@ -1,4 +1,5 @@
 #include "../GameViewHelpers.hpp"
+#include "../../../../AliveLibAE/InvisibleEffect.hpp"
 
 namespace Bot {
 
@@ -46,7 +47,7 @@ void GameView::ReadAbesPowers(Reading& reading)
         if (!world.mInvisible || timer > 0)
         {
             world.mInvisFadeAt = 0;
-            world.mInvisLeft = world.mInvisible ? timer + 140 : 0;
+            world.mInvisLeft = world.mInvisible ? timer + InvisibleEffect::kFadeBackFrames : 0;
         }
         else
         {
@@ -54,7 +55,7 @@ void GameView::ReadAbesPowers(Reading& reading)
             {
                 world.mInvisFadeAt = sGnFrame;
             }
-            world.mInvisLeft = std::max(0, 140 - static_cast<s32>(sGnFrame - world.mInvisFadeAt));
+            world.mInvisLeft = std::max(0, InvisibleEffect::kFadeBackFrames - static_cast<s32>(sGnFrame - world.mInvisFadeAt));
         }
     }
     world.mInvisEver = world.mInvisEver || world.mInvisCharge || world.mInvisible;

@@ -1,5 +1,11 @@
 #include "../Bot.hpp"
+#include "../Actions/ActionTask.hpp"
 #include "../Actions/Bridge.hpp"
+#include "../Actions/Moves/Table.hpp"
+#include "../Actions/Items/Table.hpp"
+#include "../Actions/Paramites/Table.hpp"
+#include "../Actions/Use/Table.hpp"
+#include "../Actions/Slogs/Table.hpp"
 #include "../OpenPiece.hpp"
 #include "../BeatWay.hpp"
 #include <array>
@@ -14,7 +20,6 @@
 #include "../Actions/Use/Anyway.hpp"
 #include "../Actions/Use/BackPull.hpp"
 #include "../Actions/Slogs/BaitSlog.hpp"
-#include "../Actions/Use/Bells.hpp"
 #include "../Actions/Mudokons/BlindEscort.hpp"
 #include "../Actions/Mudokons/BlindLedge.hpp"
 #include "../Actions/Items/BlowMine.hpp"
@@ -23,7 +28,6 @@
 #include "../Actions/Use/CrawlerButton.hpp"
 #include "../Actions/Items/Disarm.hpp"
 #include "../Actions/Use/DoorDraw.hpp"
-#include "../Actions/Slogs/DrawSlogs.hpp"
 #include "../Actions/Items/Drink.hpp"
 #include "../Actions/Use/Exit.hpp"
 #include "../Actions/Sligs/FartBomb.hpp"
@@ -38,35 +42,25 @@
 #include "../Moves/GoTo.hpp"
 #include "../Actions/Mudokons/GreetOff.hpp"
 #include "../Actions/Sligs/GreeterLure.hpp"
-#include "../Actions/Items/GrenadeOrb.hpp"
+#include "../Actions/Items/SackHop.hpp"
 #include "../Actions/Sligs/GrenadeSlig.hpp"
 #include "../Actions/Sligs/HangDrillSlig.hpp"
-#include "../Actions/Mudokons/HealRing.hpp"
 #include "../Actions/Mudokons/Kill.hpp"
-#include "../Actions/Items/KnockSack.hpp"
-#include "../Actions/Mudokons/LeadBees.hpp"
+#include "../Actions/Mudokons/Table.hpp"
 #include "../Actions/Mudokons/LeadBelow.hpp"
 #include "../Actions/Slogs/LureKennel.hpp"
 #include "../Actions/Sligs/LureSlig.hpp"
-#include "../Actions/Paramites/MeatCorner.hpp"
-#include "../Actions/Paramites/MeatDash.hpp"
 #include "../Actions/Paramites/MeatFeed.hpp"
 #include "../Actions/Paramites/MeatLure.hpp"
 #include "../Actions/Mudokons/MudAside.hpp"
-#include "../Actions/Mudokons/MudLever.hpp"
 #include "../Actions/Sligs/PantsSlig.hpp"
 #include "../Actions/Paramites/ParamiteAside.hpp"
 #include "../Actions/Paramites/ParamitePull.hpp"
 #include "../Actions/Paramites/ParamiteTour.hpp"
-#include "../Actions/Use/Password.hpp"
-#include "../Actions/Items/PickUp.hpp"
 #include "../Actions/Mudokons/Recruit.hpp"
 #include "../Actions/Mudokons/Rescue.hpp"
 #include "../Actions/Use/RideCar.hpp"
-#include "../Actions/Mudokons/RingMud.hpp"
 #include "../Actions/Items/RockBombs.hpp"
-#include "../Actions/Bridge.hpp"
-#include "../Actions/Items/SackHop.hpp"
 #include "../Actions/Scrabs/ScrabFight.hpp"
 #include "../Actions/Scrabs/ScrabHunt.hpp"
 #include "../Actions/Scrabs/ScrabKill.hpp"
@@ -79,7 +73,6 @@
 #include "../Actions/Scrabs/ScrabWellLure.hpp"
 #include "../Actions/Mudokons/SendToWheel.hpp"
 #include "../Actions/Use/Sequence.hpp"
-#include "../Actions/Mudokons/Shrykull.hpp"
 #include "../Actions/Mudokons/SickGather.hpp"
 #include "../Actions/Mudokons/SickGroup.hpp"
 #include "../Actions/Sligs/SligCall.hpp"
@@ -94,7 +87,6 @@
 #include "../Actions/Paramites/SmashParamite.hpp"
 #include "../Actions/Use/StepOn.hpp"
 #include "../Actions/Use/SwapFloors.hpp"
-#include "../Actions/Use/SwitchZone.hpp"
 #include "../Actions/Use/TimedDoor.hpp"
 #include "../Actions/Mudokons/TrapGather.hpp"
 #include "../Actions/Items/TrapGrenade.hpp"
@@ -103,13 +95,15 @@
 #include "../Actions/Fleeches/WallFry.hpp"
 #include "../Actions/Mudokons/WorkTogether.hpp"
 #include "../Actions/Use/Zap.hpp"
-#include "../Actions/Slogs/ZoneSlog.hpp"
 #include "../Run/BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 
 std::unique_ptr<Task> Bot::ZoneTask(const Goap::Action& action, const DomainStep& step)
 {
+    const auto walkIntoZone = [this, &step]()
+    { return std::make_unique<ActionTask>(MakeSwitchZone(WorldView(*this), static_cast<s32>(step.mOther), step.mEdge)); };
     // (AO: the Slig the zone lets out, onto a floor under him, taken over as it comes and walked to the Sligs to shoot:
     // Domain's SpawnedSligTakeOvers)
     // (or, mEntity, the chaser it lets out onto his floor, taken over as it comes and burst: Domain's ChaserBurst)
@@ -138,12 +132,12 @@ std::unique_ptr<Task> Bot::ZoneTask(const Goap::Action& action, const DomainStep
                 auto go = std::make_unique<GoToTask>(action.mName, [chant](s32 n) { return n == chant; });
                 go->SetChased(true);
                 auto then = std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(take));
-                return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(then));
+                return std::make_unique<SequenceTask>(action.mName, walkIntoZone(), std::move(then));
             }
-            return std::make_unique<SequenceTask>(action.mName, std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge), std::move(take));
+            return std::make_unique<SequenceTask>(action.mName, walkIntoZone(), std::move(take));
         }
     }
-    return std::make_unique<SwitchZoneTask>(static_cast<s32>(step.mOther), step.mEdge);
+    return walkIntoZone();
 }
 
 std::unique_ptr<Task> Bot::MakeTask(const Domain& domain, const Goap::Action& action)
@@ -744,7 +738,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                     {
                         Log("it comes down onto him: pulled from the side it lands on, then a cell along to " + std::to_string(mKnow->mNav.Nodes()[aside].mX) + " from under it");
                         use->FixSide(side);
-                        auto then = std::make_unique<SequenceTask>(action.mName, std::make_unique<StepAsideTask>(mKnow->mNav.Nodes()[aside].mX), std::move(take));
+                        auto then = std::make_unique<SequenceTask>(action.mName, std::make_unique<ActionTask>(MakeStepAside(aside)), std::move(take));
                         return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(then));
                     }
                     return std::make_unique<SequenceTask>(action.mName, std::move(use), std::move(take));
@@ -793,7 +787,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
         case StepKind::eSend:
             return std::make_unique<SendToWheelTask>(step.mEntity, step.mOther);
         case StepKind::eMudLever:
-            return std::make_unique<MudLeverTask>(step.mEntity, step.mOther, step.mEdge);
+            return std::make_unique<ActionTask>(MakeMudLever(step.mEntity, step.mOther, static_cast<LeverPlace>(step.mEdge)));
         case StepKind::eBells:
         {
             // (to where they are rung from over a Scrab's floor timed against the Scrab, as a crossing is: the
@@ -807,12 +801,12 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             }
             if (wary)
             {
-                return std::make_unique<SequenceTask>(action.mName, std::make_unique<ScrabWaryTask>(action.mName, at, 0, 0), std::make_unique<BellsTask>(step.mEntity, step.mEdge));
+                return std::make_unique<SequenceTask>(action.mName, std::make_unique<ScrabWaryTask>(action.mName, at, 0, 0), std::make_unique<ActionTask>(MakeBells(step.mEntity, step.mEdge)));
             }
-            return std::make_unique<BellsTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeBells(step.mEntity, step.mEdge));
         }
         case StepKind::ePassword:
-            return std::make_unique<PasswordTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakePassword(step.mEntity, step.mEdge));
         case StepKind::eGreetOff:
             return std::make_unique<GreetOffTask>(step.mEntity, step.mEdge, step.mOther != 0 ? 1 : -1);
         case StepKind::eSlogMine:
@@ -1113,7 +1107,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
         case StepKind::eGrenade:
             return std::make_unique<GrenadeSligTask>(step.mEntity, step.mEdge);
         case StepKind::eZoneSlog:
-            return std::make_unique<ZoneSlogTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
+            return std::make_unique<ActionTask>(MakeZoneSlog(step.mEntity, step.mEdge, static_cast<s32>(step.mOther)));
         case StepKind::eCrawlerButton:
             return std::make_unique<CrawlerButtonTask>(step.mEntity, step.mEdge);
         case StepKind::eVoiceLock:
@@ -1146,13 +1140,13 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                 const bool toLeft = at.mX < edge.mX;
                 return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
                                                                                                { return n == start; }),
-                                                      std::make_unique<SequenceTask>(action.mName, Bridge::ForRunThrough(toLeft, at.mX, at.mY, true),
+                                                      std::make_unique<SequenceTask>(action.mName, MakeRunThroughTask(toLeft, at.mX, at.mY, true),
                                                                                      std::make_unique<GoToTask>(action.mName, [out](s32 n)
                                                                                                                 { return n == out; })));
             }
             return std::make_unique<SequenceTask>(action.mName, std::make_unique<GoToTask>(action.mName, [start](s32 n)
                                                                                            { return n == start; }),
-                                                  Bridge::ForRunThrough(left, target.mX, target.mY, false));
+                                                  MakeRunThroughTask(left, target.mX, target.mY, false));
         }
         case StepKind::eDropPast:
         case StepKind::eRollPast:
@@ -1250,7 +1244,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             return std::make_unique<BaitSlogTask>(step.mEdge, step.mOther & 255, fx, floorY);
         }
         case StepKind::eDrawSlogs:
-            return std::make_unique<DrawSlogsTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeDrawSlogs(step.mEntity, step.mEdge));
         case StepKind::eFeedAway:
         {
             // (anywhere on the floor of his screen: where it comes down was worked out when the throw was chosen)
@@ -1276,7 +1270,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             return std::make_unique<FeedAwayTask>(left, left + (camW > 0 ? camW - 1 : 600), slog ? slog->mInputs[4] : FloorUnder(waitAt), step.mEdge, step.mOther & 255, waitAt);
         }
         case StepKind::eGrenadeOrb:
-            return std::make_unique<GrenadeOrbTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeGrenadeOrb(step.mEntity, step.mEdge));
         case StepKind::eFlierBomb:
             return std::make_unique<FlierBombTask>(step.mEntity, step.mEdge);
         case StepKind::eFlierPull:
@@ -1403,7 +1397,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                 const NavGraph* graph = &mKnow->mNav;
                 const s32 jump = step.mRunIn - 1;
                 auto go = std::make_unique<GoToTask>(action.mName, [from, jump, graph](s32 n) { return Bot::ZoneRunStartCell(*graph, from, jump, n); });
-                return std::make_unique<SequenceTask>(action.mName, std::move(go), Bridge::ForRunJumpUp(step.mRunIn - 1));
+                return std::make_unique<SequenceTask>(action.mName, std::move(go), MakeRunJumpUpTask(step.mRunIn - 1));
             }
             if (step.mRunIn > 0)
             {
@@ -1412,7 +1406,7 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
                 inner.mRunIn = 0;
                 const s32 from = step.mRunFrom - 1;
                 auto go = std::make_unique<GoToTask>(action.mName, [from](s32 n) { return n == from; });
-                auto run = std::make_unique<SequenceTask>(action.mName, Bridge::ForRunJumpUp(step.mRunIn - 1), ZoneTask(action, inner));
+                auto run = std::make_unique<SequenceTask>(action.mName, MakeRunJumpUpTask(step.mRunIn - 1), ZoneTask(action, inner));
                 return std::make_unique<SequenceTask>(action.mName, std::move(go), std::move(run));
             }
             return ZoneTask(action, step);
@@ -1430,9 +1424,9 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
         case StepKind::eLiftCall:
             return Bridge::ForLiftCall(*this, step.mEntity, step.mEdge);
         case StepKind::eShrykull:
-            return std::make_unique<ShrykullTask>(step.mEdge);
+            return std::make_unique<ActionTask>(MakeChant(step.mEdge, Power::eShrykull));
         case StepKind::eRingBlast:
-            return std::make_unique<ShrykullTask>(step.mEdge, true);
+            return std::make_unique<ActionTask>(MakeChant(step.mEdge, Power::eRing));
         case StepKind::eAlarmHang:
             return std::make_unique<AlarmHangTask>(step.mEdge, step.mEntity, static_cast<s32>(step.mOther));
         case StepKind::eRockBombs:
@@ -1451,31 +1445,27 @@ std::unique_ptr<Task> Bot::MakeStepTask(const Domain& domain, const Goap::Action
             return std::make_unique<RockBombsTask>(step.mEdge, bombs);
         }
         case StepKind::eRingMud:
-            return std::make_unique<RingMudTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeRingMud(step.mEntity, step.mEdge));
         case StepKind::eHealRing:
-            return std::make_unique<HealRingTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeHealRing(step.mEntity, step.mEdge, 150)); // (offered only to a run that saves Mudokons: 150 frames for the hello and the ring)
         case StepKind::eLeadBees:
-            return std::make_unique<LeadBeesTask>(step.mEntity, step.mEdge);
+            return std::make_unique<ActionTask>(MakeLeadBees(WorldView(*this), step.mEntity, step.mEdge));
         case StepKind::eKnockSack:
-            return std::make_unique<KnockSackTask>(step.mEntity, step.mEdge, static_cast<s32>(step.mOther));
+            return std::make_unique<ActionTask>(MakeKnockSack(step.mEntity, step.mEdge, static_cast<s32>(step.mOther)));
         case StepKind::eMeatCorner:
-            return std::make_unique<MeatCornerTask>(step.mEntity, step.mEdge, step.mOther);
+            return std::make_unique<ActionTask>(MakeMeatCorner(step.mEntity, step.mEdge, (step.mOther & 1) != 0, static_cast<s32>((step.mOther & 0xFF) / 2), static_cast<s32>(step.mOther >> 8)));
         case StepKind::eSmashParamite:
             return std::make_unique<SmashParamiteTask>(step.mEntity, step.mOther >> 8, step.mEdge, step.mOther & 0xFF);
         case StepKind::eMeatDash:
-            return std::make_unique<MeatDashTask>(static_cast<s32>(step.mOther >> 8), step.mEdge, step.mOther & 0xFF);
+            return std::make_unique<ActionTask>(MakeMeatDash(static_cast<s32>(step.mOther >> 8), step.mEdge, step.mOther & 0xFF));
         case StepKind::eRollBall:
             return Bridge::ForRollBall(*this, step.mEntity, static_cast<s32>(step.mOther));
         case StepKind::ePickUp:
-            if (std::unique_ptr<Task> action = Bridge::ForPickUp(*this, step.mEdge))
-            {
-                return action;
-            }
-            return std::make_unique<PickUpTask>(step.mEdge);
+            return std::make_unique<ActionTask>(MakePickUp(WorldView(*this), step.mEdge));
         case StepKind::eBackPull:
             return std::make_unique<BackPullTask>(step.mEntity, action.mEffects[0].mValue, step.mOther, step.mEdge);
         case StepKind::eInvisAgain:
-            return Bridge::ForInvisAgain(step.mEdge);
+            return std::make_unique<ActionTask>(MakeInvisAgain(step.mEdge));
         case StepKind::eScrabPen:
             return std::make_unique<ScrabPenTask>(step.mEntity, static_cast<s32>(step.mOther), step.mEdge != 0);
         case StepKind::eScrabLift:

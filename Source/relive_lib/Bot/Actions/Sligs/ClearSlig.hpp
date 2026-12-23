@@ -147,7 +147,15 @@ private:
     u32 mLockFirst = 0;
     bool mLockFirstTried = false;
     s32 mAlarmLeads = 0;
-    s32 mSetPhase = 0;
+    // How far the Slog set on the other Slig has got (AO): not called yet, called, set on the other, called back to be shot
+    enum class SetPhase
+    {
+        eNotCalledYet = 0,
+        eCalled = 1,
+        eSetOnTheOther = 2,
+        eCalledBack = 4
+    };
+    SetPhase mSetPhase = SetPhase::eNotCalledYet;
     // (frames with no Slog about to set on the other, SlogAbout)
     s32 mNoSlogFrames = 0;
     // (calls to wake a Slog asleep)
@@ -165,8 +173,15 @@ private:
     std::function<std::unique_ptr<Task>()> mMake;
     std::unique_ptr<Task> mInner;
     std::unique_ptr<GoToTask> mGo;
-    // 0 the task itself, 1 to the spot, 2 chanting, 3 in the Slig
-    s32 mPhase = 0;
+    // What the task is doing: the task it wraps itself, on the way to the place to chant from, chanting, or in the Slig it took over
+    enum class Phase
+    {
+        eTheTaskItself,
+        eToTheSpot,
+        eChanting,
+        eInTheSlig
+    };
+    Phase mPhase = Phase::eTheTaskItself;
     s32 mFrames = 0;
     s32 mCleared = 0;
     // A raid: a Slig that can be got at is taken over somewhere else and brought here by teleporter, to shoot
@@ -452,6 +467,404 @@ private:
     // The frame a Slig that stays on the screen last faced where he waits (-1: not seen to yet)
     s32 mSortieFaced = -1;
     s32 mSortieWaits = 0;
+
+
+    // What the pieces of Next share: what is looked at (the Slig he is in, the thing, the Slig that watches it) and what a piece finds for the ones after it
+    struct Clearing final
+    {
+        Bot& mBot;
+        const std::string& mLastFailed;
+        // The thing the task is for (a lever, a door, a mine...); none in an ambush
+        const Entity* mEntity{};
+        // Where the thing is (or Abe, in an ambush)
+        s32 mX{};
+        // Where the thing is (or Abe, in an ambush): the height
+        s32 mY{};
+        // The screen that place is on
+        s32 mCam{};
+        // The Slig Abe is in; none when he is not in one
+        const SligAt* mMe{};
+        // The nearest Slog on the Slig's level
+        const SlogAt* mNear{};
+        // Whether the Slog it shoots at is to the left of the Slig
+        bool mSlogIsOnTheLeft{};
+        // The Slig that watches the thing; none when none does
+        const SligAt* mSlig{};
+        // The Slig that looks at the place where the power is kept
+        const SligAt* mWatcher{};
+        // The frames before the Slig can see him at the place (0: no Slig looks)
+        s32 mLeft{};
+        // Whether a security orb or a Glukkon on the screen stops a chant
+        bool mOrb{};
+        // The height of the Slig that watches
+        s32 mSligY{};
+        // Whether the Slig that watches is at half scale
+        bool mHalf{};
+        // The map of the floors
+        const NavGraph* mGraph{};
+        // The other Sligs awake on the screen that would shoot at a chant
+        std::vector<SligAt> mOthers{};
+        // Whether a Slig is on Abe's screen to take over
+        bool mHere{};
+    };
+
+    // pieces of Next (written by cut_task.py from slig_next_table.py)
+    // An open gate across his floor, every Slig of that floor on its far side: the lever that shuts it is pulled at
+    // once, with no Slig to take over.
+    std::optional<TaskStep> LeaveALeverToItsOwnTaskWhenItsGateWouldShutOnTheSligs(Clearing& clearing);
+    // Where the thing to be done is (or where Abe is, in an ambush), which screen that is on, and which Slig, if any,
+    // Abe is in now.
+    std::optional<TaskStep> NoteWhereTheThingIsAndWhichSligIsAbe(Clearing& clearing);
+    // The Slig is gone (burst or dead): back in Abe once he has come round; the task is done, or fails if what it was
+    // for is not done yet.
+    std::optional<TaskStep> BeBackInAbeWhenTheSligIsGone(Clearing& clearing);
+    // A sortie is under way: out of the watching Slig's sight beside the thing, out to it while the Slig is off the
+    // screen, and back.
+    std::optional<TaskStep> GoOnWithTheSortieToTheThing(Clearing& clearing);
+    // Finds the Slig that watches the thing, if there is one.
+    std::optional<TaskStep> FindTheSligThatWatchesTheThing(Clearing& clearing);
+    // Behind the Slig's back: its beat is known, and if it cannot see the thing before he has been there and done
+    // with it, it is not counted as watching.
+    std::optional<TaskStep> CountOnTheSligNotSeeingHimWhenItsBackIsTurnedLongEnough(Clearing& clearing);
+    // Unseen (the power to go unseen is used): the Slig watches nothing.
+    std::optional<TaskStep> IgnoreTheSligWhileHeIsUnseen(Clearing& clearing);
+    // Lets go of the kept power to go unseen: it is used from where he stands, with no more waiting.
+    void ReleaseThePowerToGoUnseen(Bot& bot);
+    // Works out the way to the thing and the last cell of it that is level with the Slig and off its beat, where the
+    // power is kept until; with no such cell it is used at once.
+    std::optional<TaskStep> WorkOutWhereToKeepThePowerToGoUnseenUntil(Clearing& clearing);
+    // Walks to the cell short of the Slig's level, and later from there to the last cell before its beat.
+    std::optional<TaskStep> WalkToThePlaceWhereThePowerIsKept(Clearing& clearing);
+    // From the cells of the place's screen and the Slig's beat: how many frames before the Slig can see him at the
+    // place (it walks 2.7 pixels a frame and is some 10 frames turning: measured).
+    std::optional<TaskStep> WorkOutHowLongTheSligLooksAwayFromThePlace(Clearing& clearing);
+    // The chant and the rings take frames: when the Slig looks away for that long he goes to the place; after 900
+    // frames of waiting the power is used from where he stands.
+    std::optional<TaskStep> GoToThePlaceWhenTheSligLooksAwayLongEnough(Clearing& clearing);
+    // Waits at that cell until the Slig cannot see the last cell for as long as the way there and the chant take.
+    std::optional<TaskStep> WaitUntilTheSligsBackIsTurnedLongEnough(Clearing& clearing);
+    // Chants for the rings of the power to come to him, waits for him to be on his feet again, and goes on unseen.
+    std::optional<TaskStep> ChantForTheRingsAndUseThePower(Clearing& clearing);
+    // The power is used and he is unseen: the Slig watches nothing.
+    std::optional<TaskStep> IgnoreTheSligWhileTheKeptPowerIsUsed(Clearing& clearing);
+    // With the power to go unseen in hand: used as late as can be, by the last cell off the Slig's level, once its
+    // back is turned for long enough.
+    std::optional<TaskStep> KeepThePowerToGoUnseenForTheLastCellBeforeTheSligsBeat(Clearing& clearing);
+    // No Slig watches the thing: the task it wraps goes on.
+    std::optional<TaskStep> GoOnWithTheTaskWhenNoSligWatches(Clearing& clearing);
+    // Whether a security orb or a Glukkon is on the screen (the chant would take the Glukkon, or the orb would see
+    // it), and which other Sligs awake would see a chant.
+    std::optional<TaskStep> LookForWhatStopsAChantFromThere(Clearing& clearing);
+    // No spot to chant from and no other Slig to take over: a Slig that never leaves its screen fails the task;
+    // otherwise a sortie to a place beside the thing that the Slig does not see, or, with none, by stealth alone.
+    std::optional<TaskStep> WhenNoSpotIsCloseMakeASortieOrGiveUp(Clearing& clearing);
+    // The way out of the Slig's sight: to a spot close by that it cannot see from, or round by another Slig that can
+    // be taken over, or by a sortie, or the power to go unseen is used where he stands.
+    std::optional<TaskStep> GetOutOfTheSligsSight(Clearing& clearing);
+    // Sets off: the phase is the walk to the spot, and the log says a Slig watches and is taken over first.
+    std::optional<TaskStep> SetOffForTheSpotToChantFrom(Clearing& clearing);
+    // No Slig watches: the task itself goes on. One watches: to a place out of its sight, or round by another Slig,
+    // or by a sortie, to take it over first.
+    std::optional<TaskStep> TakeASligOverFromWhereItCannotSeeHim(Clearing& clearing);
+    // On the way to the place out of the Slig's sight: there, he chants; with no way there, the task goes on as
+    // before, by stealth alone.
+    std::optional<TaskStep> WalkToTheSpotToChantFrom(Clearing& clearing);
+    // Crouched: he stands up first.
+    std::optional<TaskStep> StandUpFromACrouch(Clearing& clearing);
+    // The chant took a Glukkon instead of the Slig: no more of it.
+    std::optional<TaskStep> GiveUpWhenTheChantTookAGlukkon(Clearing& clearing);
+    // The Slig to take over is off his screen (it runs from the chant, and comes back): the chant is let go of or
+    // kept up till it is back, and that wait is not counted against the chant.
+    std::optional<TaskStep> WaitForTheSligToComeBackOntoTheScreen(Clearing& clearing);
+    // Counts the frames of the chant while a Slig is on his screen (longer in the Brewery's Zulag 10); when it has
+    // gone on too long the task fails, or goes on as before by stealth alone.
+    std::optional<TaskStep> CountTheChantAndGiveUpWhenItTakesTooLong(Clearing& clearing);
+    // Whether a Slig is on his screen to take over (one asleep too, where one is wanted).
+    std::optional<TaskStep> LookForASligOnHisScreenToTakeOver(Clearing& clearing);
+    // No Slig on his screen: after a moment the take-over is done, or it fails if what it was for is not done yet.
+    std::optional<TaskStep> FinishWhenNoSligIsOnHisScreen(Clearing& clearing);
+    // AO, from a shadow on its own floor: the chant is begun only with the Slig's back to him, so it waits while the
+    // Slig faces him.
+    std::optional<TaskStep> WaitForTheBackOfASligOfHisFloorToBeTurned(Clearing& clearing);
+    // The first call after that wait is short, so the chant begins within the frames the Slig's back is turned.
+    TaskStep BeginTheChantAtOnceAfterTheWait(Clearing& clearing);
+    // In an ambush that is over (given up, or the Slig has been and gone): the task is done.
+    std::optional<TaskStep> FinishWhenTheSligToTakeOverIsDoneWith(Clearing& clearing);
+    // To where he chants from first: out of the flying mine's reach and off the Slig's floor.
+    std::optional<TaskStep> GoToWhereToChantFromFirst(Clearing& clearing);
+    // There: the chant begins.
+    std::optional<TaskStep> BeginTheChantOfAnAmbush(Clearing& clearing);
+    // He is in the Slig now: the chant is let go of first (a wait), and the task notes whether a raid is on, a Slig
+    // sent round by teleporters to shoot another.
+    std::optional<TaskStep> LetGoOfTheChantWhenInTheSlig(Clearing& clearing);
+    // A raid is on: the Slig is taken round by teleporters, its steps are the raid's.
+    std::optional<TaskStep> FollowTheRaidWhenTheSligIsSentRound(Clearing& clearing);
+    // The nearest Slog on the Slig's level and screen (and for a while after one was last seen: one at a kennel door
+    // drops out of sight a frame at a time).
+    std::optional<TaskStep> FindTheNearestSlogOnTheSligsLevel(Clearing& clearing);
+    // Notes where the nearest Slog was and at which frame, for the moment after it drops out of sight.
+    std::optional<TaskStep> NoteWhereTheNearestSlogWas(Clearing& clearing);
+    // AO: the kennels of the zone all face one way: the Slig stands facing that way and shoots what they let out.
+    std::optional<TaskStep> StandFacingTheWayTheKennelsFace(Clearing& clearing);
+    // AO: the Slog set on another and called back, the Slig under a claw whose alarm lets Sligs out: led off that
+    // screen first, away from the Slog that follows it, and shot there.
+    std::optional<TaskStep> LeadTheSlogOffTheScreenOfAClawsAlarmFirst(Clearing& clearing);
+    // The first time, says in the log that the Slogs on the Slig's level are shot first.
+    std::optional<TaskStep> SayTheSlogsAreShotFirst(Clearing& clearing);
+    // AO: none in sight now: not fired at nothing, stood ready (turned to a kennel still letting them out on the
+    // other side), so that it can turn at once for the next.
+    std::optional<TaskStep> StandReadyForTheNextSlogWhenNoneIsInSight(Clearing& clearing);
+    // AO: a Slog that is not coming at it, a kennel set going close on its other side: first away from the kennel,
+    // towards the one that waits.
+    std::optional<TaskStep> TurnAwayFromAKennelTowardsTheSlogThatWaits(Clearing& clearing);
+    // Turned the way the Slog is, and then fires (AO: the turn is pressed only while it stands).
+    std::optional<TaskStep> TurnToTheSlogAndFire(Clearing& clearing);
+    // A Slog is near (or was a moment ago): the Slig turns to it and fires; AO, it waits ready for the next when none
+    // is in sight.
+    std::optional<TaskStep> ShootTheSlogThatComes(Clearing& clearing);
+    // AO: a kennel by it that its lever set going still has Slogs to let out: the Slig is held there facing it, not
+    // on to the next lever.
+    std::optional<TaskStep> HoldFacingAKennelThatStillLetsSlogsOut(Clearing& clearing);
+    // AO, walked into the kennels' zone: held there, whichever way it faces, while a kennel of it is not spent.
+    std::optional<TaskStep> HoldInTheKennelsZoneWhileOneIsNotSpent(Clearing& clearing);
+    // AO: the Slog set on the other Slig, called back and not here yet: waited for, to be shot as it comes.
+    std::optional<TaskStep> WaitForTheSlogCalledBackToComeToBeShot(Clearing& clearing);
+    // AO: a Slog awake off along its level, out of its shot, is called with "Here boy" to come to the Slig and be
+    // shot.
+    std::optional<TaskStep> CallASlogThatIsAwakeFarOffAlongTheLevel(Clearing& clearing);
+    // The Slogs on the Slig's level near it, while it is up there with them, are shot first: AO, kennels let them out
+    // in dozens, and the Slig holds facing them.
+    std::optional<TaskStep> ShootTheSlogsOnTheSligsLevelFirst(Clearing& clearing);
+    // AO: a Slig lock that shuts away the Slog to set on another: its code is said first, by the Slig.
+    std::optional<TaskStep> SayTheLockCodeFirstForTheSlogBehindIt(Clearing& clearing);
+    // The code is being said: that task goes on, and when it has opened the lock (or failed) the Slig goes on.
+    std::optional<TaskStep> RunTheTaskThatSaysTheLockCode(Clearing& clearing);
+    // A lever to pull, a Slig to shoot, a lift to ride back or a zone to walk into: that is done now (LeverStep).
+    std::optional<TaskStep> GoOnToTheLeverOrTheSligToShoot(Clearing& clearing);
+    // The Slig that woke is taken to a shut Slig lock near it first, and the code said.
+    std::optional<TaskStep> GoToAShutSligLockNearTheSligThatWokeFirst(Clearing& clearing);
+    // The lock is open: the Slig is kept for what it shoots after, not burst by the lock's task.
+    std::optional<TaskStep> LetGoOfTheLockOnceItIsOpen(Clearing& clearing);
+    // The lock's task goes on while it has a step; when it is done or has failed, the Slig goes on.
+    std::optional<TaskStep> RunTheTaskThatSaysTheLockCodeOfTheSligThatWoke(Clearing& clearing);
+    // AO: the lock is open and a spawner on the Slig's screen lets a Slig out: it is waited for and shot as it comes
+    // onto this floor, before this one is burst.
+    std::optional<TaskStep> WaitForTheSligTheOpenLockLetsOut(Clearing& clearing);
+    // AE: walked onto a mine on a floor it can get to, by its floors and drops: the mine blows up with it.
+    std::optional<TaskStep> WalkOntoAMineOnAFloorItCanGetTo(Clearing& clearing);
+    // Into the flying mine, while it is there (AE, saving them: held short of it while its blast would reach Abe).
+    std::optional<TaskStep> WalkIntoTheFlyingMine(Clearing& clearing);
+    // Slogs up on platforms over the Slig, on its screen, are called with "Here boy" to come down to be shot.
+    std::optional<TaskStep> CallDownTheSlogsOnTheirPlatforms(Clearing& clearing);
+    // Shoots what it can get at on its floor, then chants again and it bursts (AO, saving them: not with a Mudokon in
+    // the line).
+    std::optional<TaskStep> ShootWhatItCanGetAtOnItsFloor(Clearing& clearing);
+    // AO, saving them: a lever that drops Sligs alive onto its floor is kept at for the next.
+    std::optional<TaskStep> KeepAtTheLeverThatDropsSligs(Clearing& clearing);
+    // end of the pieces of Next
+
+
+    // What the pieces of LeverStep share: the lever or the Slig it goes for, the cell the Slig stands at and the cell it walks to, and the step of the way
+    struct Stepping final
+    {
+        Bot& mBot;
+        const SligAt& mMe;
+        // The lever the Slig goes to pull; none when it goes for something else
+        const Entity* mLever{};
+        // The Slig it is to shoot (the map's record of it: it may be off the screen); none when it has none
+        const Entity* mTarget{};
+        // The Slig it is to shoot as it is now; none when it is not about
+        const SligAt* mTargetAt{};
+        // Whether the Slig to shoot is shot already: gone, or dead and not about
+        bool mShot{};
+        // Where the Slig to shoot is: x
+        s32 mTx{};
+        // Where the Slig to shoot is: y
+        s32 mTy{};
+        // The nearest Slog awake on the Slig's floor
+        const SlogAt* mSlog{};
+        // A Slog asleep on the Slig's screen and floor, when none is awake
+        const SlogAt* mSleeper{};
+        // The line of the floor the Slig stands on
+        s32 mLine{};
+        // Where the Slig in front is: x
+        s32 mSligInFrontX{};
+        // Where the Slig in front is: y
+        s32 mSligInFrontY{};
+        // The width of a cell at the Slig's scale
+        s32 mGrid{};
+        // Where the Slig stands to shoot the one in front from behind
+        s32 mStandX{};
+        // Whether the Slig is riding a lift
+        bool mRiding{};
+        // Whether the Slig holds its fire while it sets a Slog on the other Slig
+        bool mHoldFire{};
+        // Where the Slig it shoots at is
+        s32 mX{};
+        // The frame of the game now
+        s32 mNow{};
+        // Where the Slig shot will be when the shot goes off
+        s32 mAhead{};
+        // How far the shot reaches
+        s32 mReachX{};
+        // Whether the Slig faces left at the cell it walks to
+        bool mFaceLeft{};
+        // The cell the Slig stands at (-1: none)
+        s32 mAt{};
+        // The cell it walks to (-1: none)
+        s32 mUse{};
+        // The side of the lever its kennel is on (0: none)
+        s32 mKennelSide{};
+        // Half a cell, the nearness at which it has got to a cell
+        s32 mHalf{};
+        // The way from where the Slig stands to the cell it walks to
+        std::vector<s32> mWay{};
+        // The first step of that way that is not done
+        std::size_t mFirst{};
+        // Where this walk along the floor ends
+        s32 mXWhereTheWalkEnds{};
+        // Whether the step goes to the left
+        bool mLeft{};
+        // Whether the last cells are crossed a step at a time
+        bool mStepped{};
+        // Whether this is the walk to the last cell
+        bool mLast{};
+        // Whether the Slig runs off the ledge's end
+        bool mRunOff{};
+    };
+
+    // pieces of LeverStep (written by cut_task.py from slig_lever_table.py)
+    // Counts the frame of the errand; the Slig to shoot: where it is now, and whether it has been shot (gone, or dead
+    // and not about).
+    std::optional<TaskStep> CountTheFrameAndFindTheSligToShoot(Stepping& stepping);
+    // AO: the first lever is pulled and a second is to be: on to it (Domain's take-over with two kennel levers).
+    std::optional<TaskStep> GoOnToTheSecondLever(Stepping& stepping);
+    // AO: not got to in time and the plan's next steps need it: the task fails, it is not done.
+    std::optional<TaskStep> FailWhenTheLeverCannotBeGotTo(Stepping& stepping);
+    // The lever is pulled (or there is no getting to it): on as an ambush; AO, a lever that drops Sligs is kept for
+    // the next pull.
+    std::optional<TaskStep> EndTheErrandAtTheLever(Stepping& stepping);
+    // AO: back at the stop it took the lift away from, or no getting there: done with it.
+    std::optional<TaskStep> EndTheLiftRideBack(Stepping& stepping);
+    // AO, saving them: with the one shot, the next Slig level with it on its screen that does not fire at one taken
+    // over is shot, one after the other.
+    std::optional<TaskStep> ShootTheNextSligOfTheFloor(Stepping& stepping);
+    // AO: the Slig is shot (or cannot be got to): on to the second one that is to be shot.
+    std::optional<TaskStep> GoOnToTheSecondSligToShoot(Stepping& stepping);
+    // AO: with all shot, the lift it rode away from Abe's level is ridden back there first: he has no other way down.
+    std::optional<TaskStep> RideTheLiftBackToWhereAbeIs(Stepping& stepping);
+    // The Slig it was to shoot is shot (or cannot be got to): on as an ambush; AO, a Slog set on it is called back to
+    // be shot as it comes.
+    std::optional<TaskStep> EndTheErrandWhenTheOtherSligIsShot(Stepping& stepping);
+    // AO: none about to set on the other Slig, before one was set: dead. With none to set, the Slig goes for the
+    // other itself, as without a Slog.
+    std::optional<TaskStep> GiveUpOnASlogThatIsNotAboutToSetOnTheOther(Stepping& stepping);
+    // Counts the frame; where the other Slig is; the nearest Slog awake on the Slig's floor, or one asleep on its
+    // screen.
+    std::optional<TaskStep> FindTheSlogToSetAndTheSligItIsToGet(Stepping& stepping);
+    // None awake, one asleep on its screen and floor: called with "Here boy" till it wakes.
+    std::optional<TaskStep> WakeASlogThatSleeps(Stepping& stepping);
+    // Waits for a Slog on this screen (or 600 frames), then calls it: "Here boy".
+    std::optional<TaskStep> CallTheSlogToThisScreen(Stepping& stepping);
+    // On the other Slig's screen with the Slog by it and facing the other: "Get 'em"; called again now and then while
+    // it does not.
+    std::optional<TaskStep> SetTheSlogOnTheOtherSlig(Stepping& stepping);
+    // The Slog is set on the other Slig: waited for; after 900 frames it is called again.
+    std::optional<TaskStep> WaitForTheSlogToGetTheOtherSlig(Stepping& stepping);
+    // AO: a Slog to set on a Slig behind a wall it cannot shoot through: "Here boy", along after it to the other's
+    // screen, and "Get 'em" with the Slog facing it.
+    std::optional<TaskStep> SetASlogOnTheOtherSlig(Stepping& stepping);
+    // Where the Slig in front is and the stretch of its beat seen so far: a cell either side at least.
+    std::optional<TaskStep> NoteTheBeatOfTheSligInFront(Stepping& stepping);
+    // The place over the other's beat furthest from the Mudokons on its floor, where the Slig stands and fires as it
+    // comes by.
+    std::optional<TaskStep> FindWhereToStandToShootFromBehind(Stepping& stepping);
+    // Walks to that place (a walking Slig stops a cell or so after the key is let go), then fires out of the screen
+    // once no Mudokon is as near.
+    std::optional<TaskStep> StandThereAndShootWhenTheShotIsClear(Stepping& stepping);
+    // AE: a Slig in front at full size, from a half-scale floor: shot out of the screen (down and throw) once it is
+    // the nearest thing and no Mudokon is as near; the Slig stands where the Mudokons are furthest.
+    std::optional<TaskStep> ShootAFullSizeSligFromBehindFromAHalfScaleFloor(Stepping& stepping);
+    // Notes which Slig it shoots, and says so in the log the first time at each place; the look-outs of an earlier
+    // Slig are forgotten (AO).
+    std::optional<TaskStep> NoteWhichSligItShoots(Stepping& stepping, const SligAt& s);
+    // Saving them: not while it is still coming down onto that Slig's floor, off a ledge or a hoist: its height is
+    // not the floor's yet.
+    std::optional<TaskStep> WaitWhileItComesDownOntoTheFloorOfTheSligShot(Stepping& stepping, const SligAt& s);
+    // Holds the "look out" that is being said, and works out where the Slig shot will be when the shot goes off (it
+    // may be walking on).
+    std::optional<TaskStep> WorkOutWhereTheShotWillGo(Stepping& stepping);
+    // A Mudokon is in the line of the shot: walked on past one stood in the line, "look out" said, and fired only
+    // once they have all been down for a while.
+    std::optional<TaskStep> LetTheMudokonsInTheLineOfTheShotDuckFirst(Stepping& stepping);
+    // AO: from where it is, however far on the screen, facing it (a shot goes 640); saving them, not with a Mudokon
+    // that is to live in the line of the shot.
+    std::optional<TaskStep> ShootInAoWithTheMudokonsInTheLineOfTheShotKeptSafe(Stepping& stepping, const SligAt& s);
+    // A Slig on its floor and screen: it is told which one is shot, and shot at (AO: after the Mudokons in the line
+    // of the shot are seen to).
+    std::optional<TaskStep> ShootTheSligOnItsFloor(Stepping& stepping, const SligAt& s);
+    // Shoots first: a Slig, awake or asleep, on its floor and screen (not as it rides a lift past it); AO, saving
+    // them: not with a Mudokon in the line of the shot, which is told "look out" first.
+    std::optional<TaskStep> ShootTheSligsOnItsFloor(Stepping& stepping);
+    // AO: the Slogs awake on its floor and screen, which come at it, are shot as they come, from where it stands.
+    std::optional<TaskStep> ShootTheSlogsThatComeAtIt(Stepping& stepping);
+    // A lift ride under way: the way is held until it is at the stop it is for.
+    std::optional<TaskStep> KeepTheWayHeldWhileALiftRides(Stepping& stepping);
+    // The cell the Slig stands at, and the cell by the lever (or the one it is to shoot) that it walks to, and the
+    // way it faces there.
+    std::optional<TaskStep> WorkOutWhichCellToWalkTo(Stepping& stepping);
+    // AO: from the side of the lever it can get to, not through an electric wall that is on.
+    std::optional<TaskStep> WalkToTheSideOfTheLeverItCanGetTo(Stepping& stepping);
+    // AO: a lever that lets Slogs out, of a kennel on one side of it only on its floor: pulled from the end of the
+    // lever from which the Slig faces them.
+    std::optional<TaskStep> WalkToTheEndOfTheLeverAwayFromItsKennel(Stepping& stepping);
+    // The cell to walk to: the stop of the lift it rides back, the cell of the kennels' zone it walks into, or a cell
+    // level with the Slig it is to shoot.
+    std::optional<TaskStep> WalkToWhereTheErrandIsDone(Stepping& stepping);
+    // Before the lever, to the floor of another Slig it can get to near it, to shoot it there: one asleep by the way
+    // wakes as it goes by, and shoots.
+    std::optional<TaskStep> WalkToTheFloorOfAnotherSligToShootItOnTheWay(Stepping& stepping);
+    // No cell to walk to, or none the Slig stands at: it waits.
+    std::optional<TaskStep> WaitWhenThereIsNoCellToWalkTo(Stepping& stepping);
+    // AO: in reach of the lever where it stands already (within its box, a cell from the end it faces): pulled from
+    // there, turned first.
+    std::optional<TaskStep> PullTheLeverFromWhereItAlreadyStands(Stepping& stepping);
+    // There already (within half a cell of the cell it walks to): turned to face the lever or the Slig, then the
+    // lever pulled (pressed afresh each time).
+    std::optional<TaskStep> TurnAndPullAtTheEndOfTheWay(Stepping& stepping);
+    // The way from where it stands to the cell it walks to, by the floors, lifts and drops a Slig can use; with none,
+    // it waits.
+    std::optional<TaskStep> FindTheWayOn(Stepping& stepping);
+    // The first step of that way that is not done: a walk to a cell it is within half a cell of is done.
+    std::optional<TaskStep> FindTheFirstStepOfTheWayThatIsNotDone(Stepping& stepping);
+    // Every 200 frames the log says where the Slig is and the step it takes.
+    std::optional<TaskStep> NowAndThenSayWhereTheSligIs(Stepping& stepping);
+    // The step is a lift: stepped onto, to within half a cell of its middle, then up or down held till it is at the
+    // stop.
+    std::optional<TaskStep> StepOntoALiftAndHoldTheWay(Stepping& stepping);
+    // Along the floor: how far the walk goes in the same direction.
+    std::optional<TaskStep> FindHowFarThisWalkGoes(Stepping& stepping);
+    // The way it goes: AO, saving them: a hoist down at a ledge's end is walked off that end, held till it is down on
+    // the floor below.
+    std::optional<TaskStep> WorkOutWhichWayItGoes(Stepping& stepping);
+    // Within half a cell of where the walk ends: it waits.
+    std::optional<TaskStep> StopWhenTheWalkIsDone(Stepping& stepping);
+    // Onto a lift's platform and the last two cells a step at a time; AO, into the kennels' zone: a step at a time
+    // over the cells before a screen's edge.
+    std::optional<TaskStep> WorkOutHowTheLastStepsAreTaken(Stepping& stepping);
+    // AO: under a meat saw only when it will not come down while the Slig is there: stopped short of it until then.
+    std::optional<TaskStep> WaitForAMeatSawToBeUp(Stepping& stepping);
+    // AO: a Slog kennel on its floor ahead, not spent: up to it a step at a time, held facing it while it lets them
+    // out, shot as they come.
+    std::optional<TaskStep> HoldFacingAKennelAheadWhileItLetsSlogsOut(Stepping& stepping);
+    // A step only: a tap while it stands.
+    std::optional<TaskStep> TakeASingleStep(Stepping& stepping);
+    // A step at a time onto a lift's platform and to the last cell it is going to.
+    std::optional<TaskStep> TakeAStepOntoALiftOrToTheLastCell(Stepping& stepping);
+    // AO, saving them: a ledge's end that is to be run off, a mine where it would come down at a walk: it runs along
+    // the floor up to it and off it.
+    std::optional<TaskStep> RunOffALedgesEndWhereAMineWouldCatchAWalk(Stepping& stepping);
+    // end of the pieces of LeverStep
 
 public:
     // An awake Slig of the floor at (x, y) as it is to someone on that screen (AE): 0 nothing to him (asleep,

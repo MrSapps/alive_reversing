@@ -1,4 +1,6 @@
 #include "../Bot.hpp"
+#include "../Actions/ActionTask.hpp"
+#include "../Actions/Mudokons/Table.hpp"
 #include "../OpenPiece.hpp"
 #include "../BeatWay.hpp"
 #include <array>
@@ -21,7 +23,6 @@
 #include "../Actions/Sligs/Hide.hpp"
 #include "../Actions/Mudokons/Recruit.hpp"
 #include "../Actions/Scrabs/ScrabPen.hpp"
-#include "../Actions/Mudokons/Shrykull.hpp"
 #include "../Actions/Sligs/SligCall.hpp"
 #include "../Actions/Sligs/SligLock.hpp"
 #include "../Actions/Slogs/SlogGuard.hpp"
@@ -29,6 +30,7 @@
 #include "../Actions/Use/TimedDoor.hpp"
 #include "../Actions/Mudokons/WorkTogether.hpp"
 #include "BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 
@@ -245,8 +247,8 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // running along the floor of 313 as he goes west from #8005's portal, "Three Sligs come running in from nowhere so quickly
     // chant to kill them all"; gone on, he was shot at 5648 every time.)
     // (and while a chant as the Shrykull planned from a cell further on is on its way there: the same three, facing him at
-    // 5732 as he went on to chant from 5648 for the Zap of the screen of 4524, shot him six times; ShrykullTask::ZapCutsIn)
-    if (!mIsAe && SavesMudokons() && mWorld.mShrykull && AbeNode() >= 0 && mKnow && ShrykullTask::ZapCutsIn(mTask.get(), AbeNode()))
+    // 5732 as he went on to chant from 5648 for the Zap of the screen of 4524, shot him six times; Task::IsUsingUpAPower)
+    if (!mIsAe && SavesMudokons() && mWorld.mShrykull && AbeNode() >= 0 && mKnow && !(mTask && mTask->IsUsingUpAPower(AbeNode())))
     {
         const NavGraph& nav = mKnow->mNav;
         for (const SligAt& slig : mWorld.mSligs)
@@ -257,7 +259,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
                 continue;
             }
             Log("a Slig at " + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + " faces him on his floor, and he has the Shrykull's power: zapped from here");
-            return std::make_unique<ShrykullTask>(AbeNode());
+            return std::make_unique<ActionTask>(MakeChant(AbeNode(), Power::eShrykull));
         }
     }
     // (AE, saving Mudokons: Mudokons under a drill at work on his screen that it will come down on before they can be got out

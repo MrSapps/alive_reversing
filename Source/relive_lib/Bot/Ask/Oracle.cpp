@@ -2,7 +2,9 @@
 #include "../../MudokonCounts.hpp"
 #include "../../BaseMap.hpp"
 #include "../../logger.hpp"
+#include "../../GameObjects/BaseGameObject.hpp"
 #include "../../../AliveLibAE/Input.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 #include <cstdio>
 
 namespace Bot {

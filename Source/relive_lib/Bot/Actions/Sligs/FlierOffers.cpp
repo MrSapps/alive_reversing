@@ -1298,7 +1298,7 @@ void Domain::Builder::BrewMachines()
                     bomb.mOther = 0xFFFFFFFFu;
                     // (not from a stand in the open on the floor it walks, on its screen: the flight takes some 330 frames. The
                     // Brewery's path 17, from 1337,980 to the Slig of 1412..1562: shot at 1287,980 on the way there.)
-                    if (!(nav.Input().mSaves && FartStandInItsSight(n, orb.mY2, nav.CameraOf(n.mX, n.mY - 5) == nav.CameraOf(orb.CentreX(), orb.mY2 - 5))))
+                    if (!(FartStandInItsSight(n, orb.mY2, SligWalksOnScreenOf(nav, orb, n.mX, n.mY))))
                     {
                         add("Fly a fart from " + std::to_string(n.mX) + "," + std::to_string(n.mY) + " to Slig#" + std::to_string(orb.mId), pre, {{Key::Mud(orb.mId), 2}, {Key::kBrew, 0}}, 500 + length / 3, bomb);
                     }

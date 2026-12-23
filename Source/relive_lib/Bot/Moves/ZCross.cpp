@@ -29,7 +29,7 @@ bool GoToTask::ZShooterAbout(const NavGraph& nav, const World& world, s32 x, s32
 
 void GoToTask::ZStance(Bot& bot, const NavGraph& nav, s32 cur, bool up, s32 edge, const char* why)
 {
-    if (!bot.IsAe() || !bot.SavesMudokons() || edge < 0 || edge >= static_cast<s32>(nav.Edges().size()))
+    if (!bot.IsAe() || edge < 0 || edge >= static_cast<s32>(nav.Edges().size()))
     {
         return;
     }
@@ -236,7 +236,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
         // path 2, Secret 11: settled for the hop at 1262 (ZLeap's mZSettle), he went on from cover to cover over two screens
         // still settled, and at 1687 the hoist up at 1762 under three Sligs' eyes was taken without looking for the one at
         // 1812, which starts and ends in a cover.)
-        const bool otherCover = mZCoverCur >= 0 && nav.Input().mIsAe && bot.SavesMudokons() &&
+        const bool otherCover = mZCoverCur >= 0 && nav.Input().mIsAe &&
                                 std::abs(nav.Nodes()[mZCoverCur].mX - here.mX) > NavGraph::GridStep(here.mHalf) + 2;
         if (mZCoverCur < 0 || otherCover)
         {
@@ -347,7 +347,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
         // (AE, saving them: crouched, rolled only that far, so that the way on into the open is timed from its end. FeeCo's
         // path 4, the way back from Secret 21: rolled on from the cover at 1312,720 past the one at 1287 and out to the hoist
         // at 1212, shot on it.)
-        if (abe.mMove == Move::eCrouch && bot.IsAe() && bot.SavesMudokons() && open < run)
+        if (abe.mMove == Move::eCrouch && bot.IsAe() && open < run)
         {
             step = TaskStep::Do(Prim::MoveTo(to(open - 1).mX, Gait::eRoll));
             return true;
@@ -490,7 +490,7 @@ bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& p
 bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 need, bool seenEnds)
 {
     bool clear = true;
-    const bool saves = seenEnds && bot.IsAe() && bot.SavesMudokons();
+    const bool saves = seenEnds && bot.IsAe();
     if (saves)
     {
         NoteSligTurns(bot);
@@ -519,7 +519,7 @@ bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 nee
         // him)
         // (AE, saving them: and then it waits its delay before it shoots, the path's z_shoot_delay (Slig.cpp, field_120_timer).
         // FeeCo's path 4 under Secret 21's well: beats of 52 and pauses of 10..20, never 59 frames away without it.)
-        const s32 delay = bot.IsAe() && bot.SavesMudokons() ? slig.mZShootDelay : 0;
+        const s32 delay = bot.IsAe() ? slig.mZShootDelay : 0;
         clear = clear && away && ahead * 10 / 16 + (slig.mFacingLeft ? slig.mPauseLeft : slig.mPauseRight) + 10 + delay >= need;
     }
     return clear;
@@ -561,7 +561,7 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
     // (AE, saving them: not under a low ceiling, where there is no standing up: the leap from there starts from the
     // crouch, NavGraph's roll into a running jump. Necrum's path 2, Secret 11: up was pressed at 1687,1780 for 4,800
     // frames.)
-    const bool noStand = bot.IsAe() && bot.SavesMudokons() && here.mLow;
+    const bool noStand = bot.IsAe() && here.mLow;
     if (lead == 0 && abe.mMove == Move::eCrouch && !lowStand && !noStand)
     {
         ZStance(bot, nav, cur, true, path[0], "to leap");
@@ -643,8 +643,8 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         }
         // (AE, saving them: and where it lands him in the open, the turn and the walk on to the next cover, in the Sligs' sight as well,
         // not the leap alone: OpenChainAfterLeap. Not where the ones following were reckoned for already, lag.)
-        const s32 chain = !lag && bot.IsAe() && bot.SavesMudokons() ? OpenChainAfterLeap(nav, path, lead) : 0;
-        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (bot.IsAe() && bot.SavesMudokons() && leap.mKind == EdgeKind::eHoistDown ? 20 : 0) + (lag ? 40 : 0) + openAfter + chain;
+        const s32 chain = !lag && bot.IsAe() ? OpenChainAfterLeap(nav, path, lead) : 0;
+        const s32 need = 30 + mZHold + (lowStand ? 11 : 0) + 9 * static_cast<s32>(lead) + (bot.IsAe() && leap.mKind == EdgeKind::eHoistDown ? 20 : 0) + (lag ? 40 : 0) + openAfter + chain;
         const bool clear = ZBacksTurnedFor(bot, nav, here, need);
         if (!clear && mZAwayWaits < 3000)
         {
@@ -1190,7 +1190,7 @@ bool GoToTask::ZWalk(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
 s32 GoToTask::ZRollBy(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t far)
 {
     // (AE, saving them: where the way to `far` goes on as a roll, the cell the roll is to begin by, else 0)
-    if (!bot.IsAe() || !bot.SavesMudokons())
+    if (!bot.IsAe())
     {
         return 0;
     }
@@ -1284,7 +1284,7 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // is in the open for, as for a leap (ZLeap): getting going, some 9 a cell to the far end, and 20 more for the
         // leap from there where that ends in none. FeeCo's path 4, the way back from Secret 21: from the cover at 1287,720
         // to the hoist up at 1212 with the Slig of 1183 facing him, shot three times and dead on the hoist.)
-        if (!exposed && !cycle.Known() && bot.IsAe() && bot.SavesMudokons() && static_cast<s32>(abe.mFrame) >= mZGo)
+        if (!exposed && !cycle.Known() && bot.IsAe() && static_cast<s32>(abe.mFrame) >= mZGo)
         {
             const s32 need = 12 + 9 * static_cast<s32>(far + 1) + (cells.back().mCover ? 0 : 20);
             if (!ZBacksTurnedFor(bot, nav, here, need) && mZAwayWaits < 3000)
@@ -1377,7 +1377,7 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
             // (AE, saving them: the roll's own forecast below times it instead, unseen: the Sligs of the background shoot him on
             // the hoist from the cover at 487, so he waits there for them, and the Greeter must not be after him meanwhile.
             // Gone when its beam was beyond it, it had him at 543 and zapped him on the hoist.)
-            if (!toHoist || (bot.IsAe() && bot.SavesMudokons()))
+            if (!toHoist || bot.IsAe())
             {
                 continue;
             }
@@ -1411,7 +1411,7 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
     // (only where he waits in a cover from the Sligs of the background: held out of one, they shoot him. FeeCo's path 10,
     // 687 at the edge of the cover of 687..763, its roll to 562 held for Greeter#6000 and shot there, 6 times; from there
     // the way past that Greeter is the rule above's.)
-    if (bot.IsAe() && bot.SavesMudokons() && here.mZCover && (mGreeterRollSince < 0 || static_cast<s32>(abe.mFrame) - mGreeterRollSince < 6000))
+    if (bot.IsAe() && here.mZCover && (mGreeterRollSince < 0 || static_cast<s32>(abe.mFrame) - mGreeterRollSince < 6000))
     {
         const World& world = bot.GetWorld();
         const s32 dir = mZTo < here.mX ? -1 : 1;

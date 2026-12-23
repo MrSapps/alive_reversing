@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../Actions/TaskBase.hpp"
+#include "Throw.hpp"
 #include "../Actions/Items/BlowMine.hpp"
 #include "GoTo.hpp"
 #include "../BeatWay.hpp"
@@ -290,7 +291,7 @@ bool GoToTask::ArrivalFeedStep(Bot& bot, TaskStep& out)
         case 2:
             mArrivalFeed = 3;
             mArrivalFrames = 1;
-            out = TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>(mArrivalKind), abe.mFacingLeft)));
+            out = TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(static_cast<ThrowSpot::Kind>(mArrivalKind), abe.mFacingLeft)));
             return true;
         default:
         {

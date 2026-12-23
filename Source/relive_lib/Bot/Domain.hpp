@@ -649,7 +649,14 @@ struct Domain final
         s32 mRunUp = -1;
     };
     static SlogLedge SlogMineLedge(const NavGraph& nav, const World& world, const SlogMine& lure);
-    // AE, saving them: a stand for flying a fart at a Slig that is in the open on the floor the Slig stands on (its feet at floorY), on its screen
+    // A stand for flying a fart at a Slig that is in the open on the floor the Slig stands on (its feet at floorY), on its screen
+    // Whether a Slig can be on the screen of the cell (x, y): the screen of its own place, or any it walks on its beat. It sees from the screen it stands on, and
+    // a beat that crosses the edge of two screens is on both. Zulag 9's walker of 1412..1562 at 984, its place 1536 on the screen from 1500, and the cell 1337,980
+    // on the one before it.
+    // Where the Slig seen awake on a lever's floor and screen is called from: by the lever itself the far end of its beat from where it faces, else where it stands. The
+    // map's own Sligs are not the only ones: one a spawner let out is seen where it is (Zulag 9's third office, lever 9015's Slig under lever 9006).
+    static std::vector<s32> SligsSeenOnTheFloorOf(const NavGraph& nav, const World& world, const Entity& lever);
+    static bool SligWalksOnScreenOf(const NavGraph& nav, const Entity& slig, s32 x, s32 y);
     static bool FartStandInItsSight(const NavNode& stand, s32 floorY, bool sameScreen)
     {
         return sameScreen && std::abs(stand.mY - floorY) <= 10 && !stand.mHidden && !stand.mHiddenStill;
@@ -878,6 +885,8 @@ struct Domain final
         bool mBomb = false;
         s32 mBombX = 0;
         s32 mBombY = 0;
+        // (AO) a cell at a screen's edge is thrown from last
+        bool mAvoidsAScreensEdge = false;
     };
     static std::vector<OrbTarget> OrbTargets(const NavInput& in, const World& world, const NavGraph* nav = nullptr);
     // Whether a naked Slig is on the floor of a button for them with nothing shut between the two: taken over,

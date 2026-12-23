@@ -3,6 +3,7 @@
 #include "../../Moves/GoTo.hpp"
 #include "LureSlig.hpp"
 #include "../../Actions/Bridge.hpp"
+#include "../../Actions/Moves/Table.hpp"
 #include "../Use/Use.hpp"
 #include "../../BeatWay.hpp"
 #include "../../ZWindow.hpp"
@@ -139,7 +140,7 @@ TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             bot.Log("the Slig at " + std::to_string(slig->mX) + " has its back to him: off and away");
             mPhase = 1;
-            mRun = Bridge::ForRunOff(mLeft);
+            mRun = MakeRunOffTask(mLeft);
         }
         else
         {

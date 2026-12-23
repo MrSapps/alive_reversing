@@ -53,6 +53,36 @@ public:
         return mLure != nullptr || mAtShow || mShowDown || (mShowAgains > 0 && mShow >= 0);
     }
     // The Sligs it kills once the lock is open, before it is burst
+    // Whether the switch of the spawner a Slig comes out of is on, as the game has it (not as a gate it also opened for good, World::mGatesGone, says): a Slig
+    // taken for called while its dead one's gate was open was never called again, "no Slig came" 30 times (Zulag 4's path 19)
+    static bool SpawnerSwitchOn(const World& world, s32 id)
+    {
+        return world.Switch(id, true) != 0;
+    }
+    // The Slig is gone: the lock open is the first result, the Sligs it was to kill gone the second. One alive is a failure that says who, so the plan calls the next Slig.
+    TaskStep LostResult(const World& world, bool open) const
+    {
+        const std::vector<u32> alive = KillsAlive(world, mKill);
+        if (open && alive.empty())
+        {
+            return TaskStep::Done();
+        }
+        return TaskStep::Failed(open ? "the Slig was gone with Slig#" + std::to_string(alive[0]) + " it was to kill alive" : "the Slig was lost before the lock opened");
+    }
+    // The Sligs the action is to kill that are still alive: the lock open is its first result, they gone the second
+    static std::vector<u32> KillsAlive(const World& world, const std::vector<u32>& kill)
+    {
+        std::vector<u32> alive;
+        for (u32 id : kill)
+        {
+            const Entity* e = world.Find(id);
+            if (e && !e->mGone && world.mFleechKilled.count(id) == 0)
+            {
+                alive.push_back(id);
+            }
+        }
+        return alive;
+    }
     void Kill(const std::vector<u32>& sligs)
     {
         mKill = sligs;

@@ -50,6 +50,11 @@ bool Walk::UnderWay() const
     return mGo != nullptr;
 }
 
+void Walk::Forget()
+{
+    mGo.reset();
+}
+
 UseInProgress::UseInProgress() = default;
 
 UseInProgress::UseInProgress(const UseInProgress&)
@@ -75,14 +80,15 @@ const WorldView& ActionContext::World() const
     return mWorld;
 }
 
-Step ActionContext::WalkTo(Walk& walk, const Facts& needs, s32 standFrames)
+Step ActionContext::WalkTo(Walk& walk, const Facts& needs, s32 standFrames, bool beginsClean)
 {
     Cell at = -1;
     for (const Fact& fact : needs)
     {
         at = fact.mKind == Fact::Kind::eAbeIsAt ? fact.mA : at;
     }
-    if (!walk.mGo)
+    const bool begins = !walk.mGo;
+    if (begins)
     {
         walk.mGo = std::make_unique<GoToTask>("GoTo node", [at](s32 n)
                                               { return n == at; });
@@ -91,13 +97,32 @@ Step ActionContext::WalkTo(Walk& walk, const Facts& needs, s32 standFrames)
             walk.mGo->SetStand(standFrames);
         }
     }
-    const TaskStep step = walk.mGo->Next(mBot, mLastFailed);
+    const TaskStep step = walk.mGo->Next(mBot, begins && beginsClean ? std::string() : mLastFailed);
     if (step.mKind == TaskStep::Kind::ePrim)
     {
         return Step::Play(step.mPrim);
     }
     walk.mGo.reset();
     return step.mKind == TaskStep::Kind::eFailed ? Step::Failed(step.mFail, step.mWhy, step.mFlags) : Step::Done();
+}
+
+Step ActionContext::WalkToCell(Walk& walk, Cell cell, const std::string& notThere)
+{
+    if (mWorld.AbeCell() == cell)
+    {
+        return Step::Done();
+    }
+    const Step walked = WalkTo(walk, {AbeIsAt(cell)}, 0);
+    if (!walked.IsDone())
+    {
+        return walked;
+    }
+    return mWorld.AbeCell() == cell ? walked : Step::Failed(FailWhy::eOther, notThere);
+}
+
+void ActionContext::SetGoalStandFrames(s32 frames)
+{
+    mBot.SetGoalStandFrames(frames);
 }
 
 Window ActionContext::WhenSafe(const AbeInput& move, const Facts& /*changes*/, WhenRule carried, AskDoor* door)
@@ -125,11 +150,11 @@ Window ActionContext::WhenSafe(const AbeInput& move, const Facts& /*changes*/, W
     return Window::eNow;
 }
 
-Step ActionContext::WalkToAnyCell(Walk& walk, const std::function<bool(Cell)>& isGoal)
+Step ActionContext::WalkToAnyCell(Walk& walk, const std::function<bool(Cell)>& isGoal, const std::string& name)
 {
     if (!walk.mGo)
     {
-        walk.mGo = std::make_unique<GoToTask>("GoTo node", isGoal);
+        walk.mGo = std::make_unique<GoToTask>(name, isGoal);
     }
     const TaskStep step = walk.mGo->Next(mBot, mLastFailed);
     if (step.mKind == TaskStep::Kind::ePrim)
@@ -138,6 +163,16 @@ Step ActionContext::WalkToAnyCell(Walk& walk, const std::function<bool(Cell)>& i
     }
     walk.mGo.reset();
     return step.mKind == TaskStep::Kind::eFailed ? Step::Failed(step.mFail, step.mWhy, step.mFlags) : Step::Done();
+}
+
+Step ActionContext::HurryToAnyCell(Walk& walk, const std::function<bool(Cell)>& isGoal)
+{
+    if (!walk.mGo)
+    {
+        walk.mGo = std::make_unique<GoToTask>("GoTo node", isGoal);
+        walk.mGo->SetHurry(true);
+    }
+    return WalkToAnyCell(walk, isGoal);
 }
 
 Step ActionContext::Use(UseInProgress& use, u32 thing, s32 want)

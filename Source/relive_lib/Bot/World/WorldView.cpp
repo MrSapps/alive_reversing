@@ -2,6 +2,8 @@
 #include "../Bot.hpp"
 #include "../Domain.hpp"
 #include "../NavGraph.hpp"
+#include "../Moves/GoTo.hpp"
+#include <algorithm>
 
 namespace Bot {
 
@@ -163,6 +165,22 @@ WorldView::RollingBallFacts WorldView::RollingBallOf(const Entity& ball)
     facts.mPlateY = ball.mInputs[4];
     facts.mIsLetGoByAPlate = ball.mInputs[6] == 1;
     return facts;
+}
+
+const Entity* WorldView::SlogAsleep(u32 id) const
+{
+    const Entity* found = nullptr;
+    for (const Entity& slog : mBot.GetWorld().mAoSlogsAsleep)
+    {
+        found = slog.mId == id ? &slog : found;
+    }
+    return found;
+}
+
+bool WorldView::HoneySackIsDown(const Entity& sack) const
+{
+    const World& world = mBot.GetWorld();
+    return sack.mGone || (world.mMount.mLive && !world.mMount.mEating);
 }
 
 bool WorldView::LiftStandsAtItsStop(const NavFeature& stop, s32 stopY) const

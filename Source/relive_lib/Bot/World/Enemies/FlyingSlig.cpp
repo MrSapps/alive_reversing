@@ -1501,6 +1501,8 @@ std::vector<Domain::OrbTarget> Domain::OrbTargets(const NavInput& in, const Worl
         }
         std::stable_sort(target.mShots.begin(), target.mShots.end(), [](const OrbShot& a, const OrbShot& b)
                          { return a.mHidden && !b.mHidden; });
+        // (AO: a throw from a cell at a screen's edge is the last choice; the moving bombs are AO's alone, timed by their lap)
+        target.mAvoidsAScreensEdge = !in.mIsAe;
         if (!target.mShots.empty())
         {
             targets.push_back(target);

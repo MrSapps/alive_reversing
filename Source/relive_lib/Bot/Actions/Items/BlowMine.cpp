@@ -1,6 +1,8 @@
 #include <cmath>
 #include "../TaskBase.hpp"
 #include "BlowMine.hpp"
+#include "../../Moves/Say.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../../BeatWay.hpp"
 #include "../../ZWindow.hpp"
 #include "../../Bot.hpp"
@@ -15,19 +17,6 @@
 namespace Bot {
 
 BlowMineTask::~BlowMineTask() = default;
-
-u32 BlowMineTask::AimBits(ThrowSpot::Kind kind, bool facingLeft)
-{
-    switch (kind)
-    {
-        case ThrowSpot::eUp: return Btn::eUp;
-        case ThrowSpot::eLob: return facingLeft ? Btn::eRight : Btn::eLeft;
-        case ThrowSpot::eForward: return facingLeft ? Btn::eLeft : Btn::eRight;
-        case ThrowSpot::eDown: return Btn::eDown;
-        case ThrowSpot::eCrouched: return facingLeft ? Btn::eLeft : Btn::eRight;
-    }
-    return 0;
-}
 
 s32 BlowMineTask::LiveMines(const World& world)
 {
@@ -294,7 +283,7 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 return TaskStep::Do(Prim::Face(px < abe.mX));
             }
-            return TaskStep::Do(Prim::Wait(20, Btn::eChant));
+            return TaskStep::Do(Say::Chant());
         }
     }
     if (mPhase == 0)
@@ -327,11 +316,11 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
         }
         bot.ThrowBegun(mMine, *spot);
         bot.Log("throwing a rock at the mine at " + std::to_string(mine->CentreX()) + "," + std::to_string(mine->mY2) + " from " + std::to_string(spot->mCells) + " cells" + (spot->mLevel < 0 ? " below" : spot->mLevel > 0 ? " above" : "") + ", throw " + std::to_string(static_cast<s32>(spot->mKind)));
-        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+        return TaskStep::Do(Throw::TakeInHand());
     }
     mPhase = 2;
     mWait = 0;
-    return TaskStep::Do(Prim::Wait(6, Btn::eThrow | AimBits(spot->mKind, abe.mFacingLeft)));
+    return TaskStep::Do(Throw::LetGo(spot->mKind, abe.mFacingLeft));
 }
 
 } // namespace Bot

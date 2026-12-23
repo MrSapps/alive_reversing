@@ -542,7 +542,7 @@ void Domain::Builder::GlukkonCalls()
         {
             continue;
         }
-        // (AE, saving them, in the Brewery: and one out on that floor now, as seen, whatever let it out: Zulag 9's third
+        // (and one out on that floor now, as seen, whatever let it out: Zulag 9's third
         // executive office, the Slig lever 9015's spawner drops under lever 9006 once the walker of 1412..1562 is farted.
         // By the map's Sligs alone the order was gone, and "a Slig that can't be taken over watches Use #9006" left no
         // plan, s22/brew/z9g.)
@@ -558,13 +558,9 @@ void Domain::Builder::GlukkonCalls()
             }
             sligXs.push_back(slig.CentreX());
         }
-        for (const SligAt& slig : sligXs.empty() && nav.Input().mIsAe && nav.Input().mSaves && world.mBrewery ? world.mSligs : std::vector<SligAt>{})
+        if (sligXs.empty())
         {
-            if (!slig.mAsleep && !slig.mPossessed && slig.mSeen && slig.mHalf == lever.mHalf && std::abs(slig.mY - lever.mY2) <= 30 && nav.CameraOf(slig.mX, lever.mY2 - 5) == cam)
-            {
-                // (by the lever itself: the far end of its beat from where it faces is where it is called from)
-                sligXs.push_back(std::abs(slig.mX - leverX) < cell ? leverX + (slig.mFacingLeft ? -cell : cell) : slig.mX);
-            }
+            sligXs = SligsSeenOnTheFloorOf(nav, world, lever);
         }
         for (const s32 sligX : sligXs)
         {

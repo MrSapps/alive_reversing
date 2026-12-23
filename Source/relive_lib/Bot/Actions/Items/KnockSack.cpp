@@ -1,124 +1,150 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "BlowMine.hpp"
-#include "../../Moves/GoTo.hpp"
-#include "KnockSack.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
+#include "Table.hpp"
+#include "../Steps/ThrowSteps.hpp"
+#include "../../Moves/Throw.hpp"
+#include "../../NavGraph.hpp"
 #include <cstdlib>
-#include "../TaskHelpers.hpp"
 
 namespace Bot {
 
-KnockSackTask::~KnockSackTask() = default;
-
-TaskStep KnockSackTask::Next(Bot& bot, const std::string& lastFailed)
+// AO: a rock thrown at a honey sack that hangs over the honey a beast eats, then off that screen at a run from the bees that come out of
+// it: they set upon the beast on their way, and it gives the honey up. Each part waits on the game, so it asks for itself.
+class KnockSack final : public Action
 {
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    const Entity* sack = world.Find(mSack);
-    if (!sack)
+public:
+    // throwKind: a ThrowSpot::Kind times two, plus one where he faces left
+    KnockSack(u32 sack, Cell throwFrom, s32 throwKind)
+        : mSack(sack)
+        , mThrowFrom(throwFrom)
+        , mKind(throwKind / 2)
+        , mFacesLeft((throwKind & 1) != 0)
     {
-        return TaskStep::Failed("no such entity");
     }
-    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>(mThrow / 2);
-    const bool faceLeft = (mThrow & 1) != 0;
-    if (mPhase == 0)
+
+    std::string Name() const override
     {
-        if (sack->mGone)
+        return "Knock down HoneySack#" + std::to_string(mSack);
+    }
+
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        const Entity* sack = world.Find(mSack);
+        if (!sack)
         {
-            return TaskStep::Done();
+            return Step::Failed(FailWhy::eOther, "no such entity");
         }
-        if (world.mRocks <= 0)
+        switch (mPart)
         {
-            return TaskStep::Failed("out of rocks");
-        }
-        if (bot.AbeNode() != mAt)
-        {
-            if (!mGo)
+            case Part::eGetInPlace:
+                return GetInPlace(context, *sack);
+            case Part::eRockInHand:
+                mPart = Part::eRunOff;
+                return Step::Play(Throw::LetGo(mKind, world.Abe().mFacingLeft));
+            case Part::eRunOff:
             {
-                mGo = GoToNode(mAt);
+                const Step ran = RunOffTheScreen(context, *sack);
+                if (!ran.IsDone())
+                {
+                    return ran;
+                }
+                mPart = Part::eWaitTheBeesOut;
+                mWaits = 0;
             }
-            TaskStep step;
-            if (!RunGo(mGo, bot, lastFailed, step))
+            // (falls through: the wait begins as he has got away)
+            case Part::eWaitTheBeesOut:
+                break;
+        }
+        // Until no bees are after him and the sack is down (seen fallen, or the beast off the honey: off its screen he no longer sees it)
+        const bool isOver = ++mWaits > 900 || (mWaits > 120 && !world.BeesAreAfterHim());
+        if (!isOver)
+        {
+            return Step::Play(AbeInput::Wait(2));
+        }
+        return world.HoneySackIsDown(*sack) ? Step::Done() : Step::Failed(FailWhy::eOther, "the rock missed the honey sack");
+    }
+
+private:
+    enum class Part : u8
+    {
+        eGetInPlace,
+        eRockInHand,
+        eRunOff,
+        eWaitTheBeesOut,
+    };
+
+    // To the cell the rock is thrown from, facing the sack and still, then the rock into his hand
+    Step GetInPlace(ActionContext& context, const Entity& sack)
+    {
+        const WorldView& world = context.World();
+        if (sack.mGone)
+        {
+            return Step::Done();
+        }
+        if (world.Rocks() <= 0)
+        {
+            return Step::Failed(FailWhy::eOther, "out of rocks");
+        }
+        if (world.AbeCell() != mThrowFrom)
+        {
+            const Cell goal = mThrowFrom;
+            const Step walked = context.WalkToAnyCell(mWalkToIt, [goal](Cell cell)
+                                                      { return cell == goal; });
+            if (walked.IsPlay())
             {
-                return step;
+                return walked;
             }
-            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
+            if (!walked.IsDone() || world.AbeCell() != mThrowFrom)
             {
-                return TaskStep::Failed("not at the cell the sack is hit from");
+                return Step::Failed(FailWhy::eOther, "not at the cell the sack is hit from");
             }
         }
-        if (abe.mFacingLeft != faceLeft)
+        if (!ThrowSteps::IsReady(world, mFacesLeft, false))
         {
-            return TaskStep::Do(Prim::Face(faceLeft));
+            return ThrowSteps::GetReady(world, mFacesLeft, false);
         }
-        if (!abe.Settled())
-        {
-            return TaskStep::Do(Prim::Wait(2));
-        }
-        // (the rock comes to hand over a few frames, and goes when a direction is held as well, as BlowMineTask's)
-        mPhase = 1;
-        bot.Log("throwing a rock at the honey sack at " + std::to_string(sack->mX1) + "," + std::to_string(sack->mY1) + ", throw " + std::to_string(static_cast<s32>(kind)));
-        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+        mPart = Part::eRockInHand;
+        context.Log("throwing a rock at the honey sack at " + std::to_string(sack.mX1) + "," + std::to_string(sack.mY1) + ", throw " + std::to_string(mKind));
+        return Step::Play(Throw::TakeInHand());
     }
-    if (mPhase == 1)
+
+    // To a cell of another screen at his height by the way there, not one at a screen's edge (a stop there slides him over and back)
+    Step RunOffTheScreen(ActionContext& context, const Entity& sack)
     {
-        mPhase = 2;
-        mWaits = 0;
-        mGo.reset();
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
-    }
-    if (mPhase == 2)
-    {
-        // (it falls some 70 frames after the hit, HoneySack's eSetFallAnimation_1: off at once, the bees come out of it at
-        // him when it lands. Measured: stood still at 1539,322 he was stung to death; off at a run to the next screen
-        // he was not, and the beast was set upon and gave the honey up.)
-        // (to any cell of another screen at his height, by the way there: the floor he throws from may end on the sack's
-        // screen, Paramonia's path 2, thrown from 1439,322 left of the lift with the way off over its platform)
-        if (!mGo)
+        const NavGraph* map = &context.World().Map();
+        if (!mHasBegunRunningOff)
         {
-            const s32 cam = nav.CameraOf(sack->mX1, sack->mY1);
-            const s32 fromY = abe.mY;
-            const NavGraph* graph = &nav;
-            mGo = std::make_unique<GoToTask>("off the honey sack's screen", [graph, cam, fromY](s32 n)
-                                             {
-                                                 const NavNode& c = graph->Nodes()[n];
-                                                 // (not a cell by a screen's edge, where a stop slides him over and back: Paramonia's path 2,
-                                                 // "run to 2288 (over) ... move timed out" for 4,000 frames)
-                                                 return !c.mRide && !c.mHazard && std::abs(c.mY - fromY) <= 30 && graph->CameraOf(c.mX, c.mY - 5) != cam &&
-                                                        !graph->AtScreenEdge(n);
-                                             });
-            mGo->SetHurry(true);
-            bot.Log("off the honey sack's screen at a run from the bees");
+            mHasBegunRunningOff = true;
+            mScreen = map->CameraOf(sack.mX1, sack.mY1);
+            mHeight = context.World().Abe().mY;
+            context.Log("off the honey sack's screen at a run from the bees");
         }
-        TaskStep step;
-        if (!RunGo(mGo, bot, lastFailed, step))
-        {
-            return step;
-        }
-        if (step.mKind == TaskStep::Kind::eFailed)
-        {
-            return TaskStep::Failed("nowhere off the sack's screen to run to");
-        }
-        mPhase = 3;
-        mWaits = 0;
+        const s32 screen = mScreen;
+        const s32 height = mHeight;
+        const Step walked = context.HurryToAnyCell(
+            mWalkOff, [map, screen, height](Cell cell)
+            {
+                const NavNode& node = map->Nodes()[cell];
+                return !node.mRide && !node.mHazard && std::abs(node.mY - height) <= 30 && map->CameraOf(node.mX, node.mY - 5) != screen && !map->AtScreenEdge(cell);
+            });
+        return walked.IsPlay() || walked.IsDone() ? walked : Step::Failed(FailWhy::eOther, "nowhere off the sack's screen to run to");
     }
-    // Waited out where he is: until no bees are after him and the sack is down (seen fallen, or the beast off the honey:
-    // off its screen he no longer sees the sack)
-    const bool down = sack->mGone || (world.mMount.mLive && !world.mMount.mEating);
-    if (++mWaits > 900 || (mWaits > 120 && world.mBeesAfter.empty()))
-    {
-        return down ? TaskStep::Done() : TaskStep::Failed("the rock missed the honey sack");
-    }
-    return TaskStep::Do(Prim::Wait(2));
+
+    u32 mSack;
+    Cell mThrowFrom;
+    s32 mKind;
+    bool mFacesLeft;
+    Part mPart = Part::eGetInPlace;
+    s32 mWaits = 0;
+    s32 mScreen = 0;
+    s32 mHeight = 0;
+    bool mHasBegunRunningOff = false;
+    Walk mWalkToIt;
+    Walk mWalkOff;
+};
+
+std::unique_ptr<Action> MakeKnockSack(u32 sack, Cell throwFrom, s32 throwKind)
+{
+    return std::make_unique<KnockSack>(sack, throwFrom, throwKind);
 }
 
 } // namespace Bot

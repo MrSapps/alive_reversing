@@ -73,39 +73,6 @@ inline const s32 kPopsPerObstacle = 2;
 // What a switch tried to see what it does costs more when nothing known takes him back from it
 inline const s32 kNoWayBackCost = 200000;
 
-// AO: a cell along from under where the Slig a lever has let out comes down, once he is done pulling it, out of the way
-// of its first shots (Domain's SpawnedSligTakeOvers)
-class StepAsideTask final : public Task
-{
-public:
-    explicit StepAsideTask(s32 x)
-        : mX(x)
-    {
-    }
-    std::string Name() const override
-    {
-        return "a cell along from under the Slig";
-    }
-    TaskStep Next(Bot& bot, const std::string& /*lastFailed*/) override
-    {
-        if (mGiven)
-        {
-            return TaskStep::Done();
-        }
-        if (!bot.Abe().Settled() && ++mWaits < 60)
-        {
-            return TaskStep::Do(Prim::Wait(1));
-        }
-        mGiven = true;
-        return TaskStep::Do(Prim::MoveTo(mX, Gait::eWalk));
-    }
-
-private:
-    s32 mX;
-    bool mGiven = false;
-    s32 mWaits = 0;
-};
-
 // AO: a timed mine slapped from the cell beside it, crouched, and back out of its blast at a roll (Domain's TimedMines). On
 // the same floor already, rolled to that cell (under the low ceiling there a roll is the only way); else to the cell to
 // roll back to first.

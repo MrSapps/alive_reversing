@@ -10,10 +10,6 @@
 #include "stdlib.hpp"
 #include "../relive_lib/data_conversion/AnimationConverter.hpp"
 
-// The original faded the colours of its palette (5 bits per channel) one bit a step, so the fade took
-// at most this many steps
-static constexpr u8 kMaxFadeSteps = 31;
-
 // What a step of the fade takes from every channel: one bit of a 5 bit channel
 static constexpr f32 kFadeStep = 8.0f / 255.0f;
 
@@ -154,7 +150,7 @@ void InvisibleEffect::VUpdate()
                 pTarget->GetAnimation().Fx().mSubtract = mFadeSteps * kFadeStep;
 
                 pTarget->GetAnimation().SetBlendMode(relive::TBlendModes::eBlend_1);
-                SetUpdateDelay(5);
+                SetUpdateDelay(kFadeBackUpdateDelay);
             }
             else
             {

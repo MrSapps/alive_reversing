@@ -3,6 +3,8 @@
 #include "../Actions/TaskBase.hpp"
 #include "../Actions/Items/Disarm.hpp"
 #include "../Actions/Sligs/FlierClock.hpp"
+#include "Go/WhenAsk.hpp"
+#include "Hurry.hpp"
 
 namespace Bot {
 
@@ -275,6 +277,10 @@ public:
     static bool JumpIntoOpenPortal(const World& world, const NavGraph& nav, s32 takeoff, s32 y, bool left, bool half);
     static bool PortalJump(const World& world, const NavGraph& nav, const NavEdge& portalEdge, s32 abeX, bool left, bool half, s32* takeoff);
     static bool OpenPortalWithin(const World& world, const NavGraph& nav, s32 x, s32 y, bool left, bool half, s32 cells);
+    // With a mine going round: whether the time a mine leaves him (`clear` frames) has been more than `need`, `kSteadyCalls` times running
+    // (`run` counts them). Its stops' waits make that jump about: Scrabania's path 9, 63 frames, then 199 for one frame, then 66.
+    static bool IsClearSteadily(s32& run, s32 clear, s32 need);
+    static constexpr s32 kSteadyCalls = 3;
     static s32 MineRefuge(const NavGraph& nav, const BombCycle& bombs, s32 from, s32 frames, s32* clear = nullptr, bool* rolled = nullptr);
     // The frames a walk (or run) from one cell to another along its floor takes, about
     static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);
@@ -905,6 +911,7 @@ private:
     std::optional<TaskStep> TimeTheStepForFlyingMines(Going& going);
     // Takes the first edge of the way as the one to walk now (fills the first edge).
     std::optional<TaskStep> TakeTheFirstEdgeOfTheWay(Going& going);
+    std::optional<TaskStep> WhenToGo(Going& going);
     // AE: not onto the screen of a sleeping Slig with a wired follower: wired, it runs, and the noise wakes the Slig.
     std::optional<TaskStep> KeepAWiredFollowerAwayFromASleepingSlig(Going& going);
     // AE: hidden, where he can only roll: roll two cells just after the Slig has turned its back.
@@ -1318,16 +1325,14 @@ public:
     // The hop down to a Slig's level: now, on a back it has just turned (it faced him no more than 8 frames ago).
     // faced: the frame it last faced where he lands, -1 for never seen to
     static bool HopOnBack(bool faces, s32 frame, s32& faced);
-    // The hurry of Bot::RunFor: the frame it lasts to when asked for at a frame (no longer than a few seconds: a
-    // Slog's eating time is what its map says), and whether it is on (only in the path it was asked in: with three
-    // hundred of it he was still at a run in the next path, off a ledge under falling crates)
+    // The hurry of Bot::RunFor (Moves/Hurry.hpp)
     static s32 HurryUntil(s32 frame, s32 frames)
     {
-        return frame + std::min(frames, 200);
+        return Hurry::Until(frame, frames);
     }
     static bool HurryOn(s32 frame, s32 until, s32 askedPath, s32 path)
     {
-        return frame < until && askedPath == path;
+        return Hurry::On(frame, until, askedPath, path);
     }
 
 
@@ -1524,6 +1529,8 @@ private:
     u32 mBombUpAt = 0;
     bool BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::size_t& stop, std::size_t& roll, TaskStep& step);
     s32 mHangFails = 0;
+    // The game's say on when to go (WhenToGo)
+    WhenAsk mWhen;
     // Hung under a Slig that stands guard: the frames waited for it to turn its back, and whether that was said
     s32 mHangWaits = 0;
     bool mHangSaid = false;

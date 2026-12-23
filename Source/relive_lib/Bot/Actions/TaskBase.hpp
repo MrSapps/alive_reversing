@@ -85,6 +85,13 @@ public:
         return false;
     }
 
+    // True while the task is using up a power he has (the Shrykull's, the ring's) by chanting: the zap reflex does not start another
+    // chant then. `abeCell` is the cell he stands on.
+    virtual bool IsUsingUpAPower(s32 /*abeCell*/) const
+    {
+        return false;
+    }
+
     // The frame it was first asked for a step (Bot::kTaskFrames), once it has been
     bool mTimed = false;
     u32 mBegan = 0;

@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "MeatLure.hpp"
 #include "../Use/Use.hpp"
@@ -134,7 +135,7 @@ TaskStep MeatLureTask::Next(Bot& bot, const std::string& lastFailed)
         case 2:
             mPhase = 3;
             mFrames = 0;
-            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
+            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(mKind, abe.mFacingLeft)));
         case 3:
             // Until it is past him, at the meat
             if (para && (para->mX - abe.mX) * mSide > cell)

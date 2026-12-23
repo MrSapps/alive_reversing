@@ -2,32 +2,14 @@
 #include "../Bot.hpp"
 #include "ActionTask.hpp"
 #include "StepsAction.hpp"
-#include "Moves/RunOff.hpp"
-#include "Use/InvisAgain.hpp"
 #include "Use/Table.hpp"
 #include "Slogs/Table.hpp"
-#include "Moves/RunThrough.hpp"
-#include "Moves/RunJumpUp.hpp"
 #include "Use/Table.hpp"
 #include "Items/Table.hpp"
+#include "Mudokons/Table.hpp"
+#include "Paramites/Table.hpp"
 
 namespace Bot {
-
-void ActionUse::Count(Kind kind, bool newAction)
-{
-    (newAction ? mNew : mOld)[static_cast<std::size_t>(kind)]++;
-}
-
-std::string ActionUse::Line() const
-{
-    static const char* const names[] = {"pull_lever", "read_stone", "pick_up"};
-    std::string line = "actions";
-    for (std::size_t i = 0; i < static_cast<std::size_t>(Kind::eCount); i++)
-    {
-        line += std::string(" ") + names[i] + " new=" + std::to_string(mNew[i]) + " old=" + std::to_string(mOld[i]);
-    }
-    return line;
-}
 
 namespace Bridge {
 
@@ -81,9 +63,8 @@ static std::unique_ptr<Action> Pick(const WorldView& world, void (*find)(const W
     return nullptr;
 }
 
-static std::unique_ptr<Task> Wrap(Bot& bot, ActionUse::Kind kind, std::unique_ptr<Action> action)
+static std::unique_ptr<Task> Wrap(std::unique_ptr<Action> action)
 {
-    bot.Used().Count(kind, action != nullptr);
     return action ? std::make_unique<ActionTask>(std::move(action)) : nullptr;
 }
 
@@ -98,16 +79,8 @@ std::unique_ptr<Task> ForUse(Bot& bot, u32 entity, s32 want, s32 fixedSide)
     }
     const DirectionalStandSpot spot = ChooseSpot(world, *thing, fixedSide);
     const bool plain = IsPlain(world, *thing, spot);
-    const ActionUse::Kind kind = lever ? ActionUse::Kind::ePullLever : ActionUse::Kind::eReadStone;
     const auto find = lever ? FindPullLever : FindReadStone;
-    return Wrap(bot, kind, plain ? Pick(world, find, thing->mId, spot.mCell, SwitchIs(thing->mSwitch, want)) : nullptr);
-}
-
-std::unique_ptr<Task> ForPickUp(Bot& bot, Cell cell)
-{
-    const WorldView world(bot);
-    const bool plain = cell >= 0 && !world.Map().Nodes()[cell].mLow && !world.ThreatsAt(cell).Any();
-    return Wrap(bot, ActionUse::Kind::ePickUp, plain ? Pick(world, FindPickUp, static_cast<u32>(cell), cell, Carries(Item::eThrowable, world.Rocks() + 1)) : nullptr);
+    return Wrap(plain ? Pick(world, find, thing->mId, spot.mCell, SwitchIs(thing->mSwitch, want)) : nullptr);
 }
 
 // What the planner asked for and the finder does not offer: it fails at once, as the old tasks did with an entity that was not there
@@ -174,29 +147,15 @@ std::unique_ptr<Task> ForDrillSlogs(Bot& bot, u32 lever)
     return OrNothingToDo(PickByResult(world, FindDrillSlogs, lever, nullptr));
 }
 
-std::unique_ptr<Task> ForInvisAgain(Cell trapCell)
-{
-    return std::make_unique<ActionTask>(std::make_unique<InvisAgain>(trapCell));
-}
-
-std::unique_ptr<Task> ForRunOff(bool left)
-{
-    return std::make_unique<ActionTask>(std::make_unique<RunOff>(left));
-}
-
-std::unique_ptr<Task> ForRunThrough(bool left, s32 x, s32 y, bool easesIntoADoor)
-{
-    return std::make_unique<ActionTask>(std::make_unique<RunThrough>(left, x, y, easesIntoADoor));
-}
-
-std::unique_ptr<Task> ForRunJumpUp(s32 runningJump)
-{
-    return std::make_unique<ActionTask>(std::make_unique<RunJumpUp>(runningJump));
-}
-
+// The old tasks' names, as the log and the planner's name checks (TimedPullThing, FlierLeftOver) know them. An action that is not
+// one of the pilot's three says its whole name.
 std::string TaskName(const std::string& action, u32 subject)
 {
-    return action == "Pick up rock" ? "Pick up the rock at cell " + std::to_string(subject) : "Use #" + std::to_string(subject);
+    if (action == "Pick up rock")
+    {
+        return "Pick up the rock at cell " + std::to_string(subject);
+    }
+    return action == "Pull lever" || action == "Read stone" ? "Use #" + std::to_string(subject) : action;
 }
 
 std::string NoEffect(const Facts& changes)

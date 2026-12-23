@@ -4,8 +4,8 @@ namespace Bot {
 
 void FindMudokonActions(const WorldView& world, PossibleActions& actions)
 {
-    (void) world;
-    (void) actions;
+    FindHealRing(world, actions);
+    FindMudLever(world, actions);
 }
 
 } // namespace Bot

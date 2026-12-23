@@ -13,6 +13,7 @@
 #include "../../Moves/GoTo.hpp"
 #include "../../Actions/Scrabs/ScrabWary.hpp"
 #include "../../Run/BotHelpers.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 
 namespace Bot {

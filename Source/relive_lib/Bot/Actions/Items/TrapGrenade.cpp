@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "BlowMine.hpp"
 #include "TrapGrenade.hpp"
 #include "../../BeatWay.hpp"
@@ -92,7 +93,7 @@ TaskStep TrapGrenadeTask::Next(Bot& bot, const std::string&)
     {
         mPhase = 2;
         mWaits = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>(mKind), abe.mFacingLeft)));
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(static_cast<ThrowSpot::Kind>(mKind), abe.mFacingLeft)));
     }
     if (mPhase == 2)
     {

@@ -12,6 +12,7 @@
 #include <set>
 #include <tuple>
 #include "../../Planner/DomainHelpers.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

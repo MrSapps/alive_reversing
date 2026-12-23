@@ -522,7 +522,7 @@ void Domain::Builder::RingMuds()
             }
             // (three cells or more from the bombs that stay where they are. The ring's pulse only gets a moving bomb some
             // 200 off, so where one is further than that the cell is only had on its track, where it comes to him: the
-            // chant waits for it, ShrykullTask. Scrabania's path 2, "head right and chant to eliminate the mine": onto its
+            // chant waits for it, ChantWithRing. Scrabania's path 2, "head right and chant to eliminate the mine": onto its
             // floor by the lever of 58, where his coming sets it going.)
             // (and further from the moving bombs that wait to be set going: theirs is an air explosion, World::kBombClear)
             s32 nearest = 100000;
@@ -559,7 +559,7 @@ void Domain::Builder::RingMuds()
                 continue;
             }
             // (on a bomb's track, the chant is had from where he steps onto it: the walk there is the chant task's own, so
-            // that it is chanted at as soon as it comes, ShrykullTask)
+            // that it is chanted at as soon as it comes, ChantWithRing)
             s32 entry = node;
             for (const NavEdge& in : nav.Edges())
             {

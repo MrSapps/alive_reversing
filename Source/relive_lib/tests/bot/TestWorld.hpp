@@ -5,6 +5,10 @@
 #include "../../Bot/Actions/Table.hpp"
 #include "../../Bot/Actions/Use/Table.hpp"
 #include "../../Bot/Actions/Items/Table.hpp"
+#include "../../Bot/Actions/Mudokons/Table.hpp"
+#include "../../Bot/Actions/Slogs/Table.hpp"
+#include "../../Bot/Actions/Paramites/Table.hpp"
+#include <functional>
 
 namespace Bot {
 
@@ -29,6 +33,18 @@ public:
     {
         return Thing(EntityKind::eHandStone, x, sw);
     }
+    // A Slog of the zone of switch `zoneSwitch` (0: of none); it stands in its stretch of floor, not yet after him
+    TestWorld& Slog(s32 x, s32 zoneSwitch)
+    {
+        Thing(EntityKind::eSlog, x, 0);
+        mThings.back().mInputs[5] = zoneSwitch;
+        return *this;
+    }
+    // The honey a beast eats, whose switch is `sw`
+    TestWorld& Honey(s32 x, s32 sw)
+    {
+        return Thing(EntityKind::eHoney, x, sw);
+    }
     TestWorld& Mudokon(s32 x)
     {
         return Thing(EntityKind::eMudokon, x, 0);
@@ -43,6 +59,28 @@ public:
         rock.mX = x;
         rock.mY = 100;
         mRocks.push_back(rock);
+        return *this;
+    }
+    // A ceiling 40 over the floor from x1 to x2 with walls down to it: the cells under it are low (Oddysee only)
+    TestWorld& LowCeiling(s32 x1, s32 x2)
+    {
+        mIn.mIsAe = false;
+        mIn.mLines.push_back(Line(x1, 60, x2, 60, 3));
+        mIn.mLines.push_back(Line(x1, 0, x1, 60, 2));
+        mIn.mLines.push_back(Line(x2, 0, x2, 60, 1));
+        return *this;
+    }
+    // A zone on the floor from x1 to x2 that sets switch `sw` while he stands in it (it does nothing where `works` is false)
+    TestWorld& Zone(s32 sw, s32 x1, s32 x2, bool works = true)
+    {
+        NavFeature zone = Feature(FeatureKind::eSwitchZone, x1, 80, x2, 104);
+        zone.mSwitch = sw;
+        zone.mAnyScale = true;
+        mIn.mFeatures.push_back(zone);
+        if (works)
+        {
+            mZones.push_back(zone);
+        }
         return *this;
     }
     TestWorld& Fleech() // one awake on the screen
@@ -60,6 +98,24 @@ public:
     {
         mThings.push_back(thing);
         return *this;
+    }
+    // What the game does in answer to an input, beside what TestWorld already does (a hello that is answered, a throw that lands)
+    TestWorld& WhenPlayed(std::function<void(::Bot::World&, const AbeInput&)> react)
+    {
+        mReact = std::move(react);
+        return *this;
+    }
+    // The game's world, to set what the test needs (sentries, bells, meat in his hand)
+    ::Bot::World& Game()
+    {
+        Build();
+        return BotTestAccess::TheWorld(mBot);
+    }
+    // The cell of the map nearest that place
+    Cell CellNear(s32 x)
+    {
+        Build();
+        return NodeNear(mBot.Nav(), x, 100);
     }
     // He is on top of the ledge (at y) as soon as he presses up beside x
     TestWorld& HoistUp(s32 x, s32 topY)
@@ -120,6 +176,7 @@ public:
             const Step step = action.Next(ctx);
             if (!step.IsPlay())
             {
+                mWhy = step.mText;
                 return step.IsDone();
             }
             Apply(step.mMove);
@@ -127,6 +184,11 @@ public:
         return false;
     }
 
+    // What it said when it gave up (empty: it did not)
+    const std::string& Why() const
+    {
+        return mWhy;
+    }
     s32 Switch(s32 id)
     {
         Build();
@@ -195,6 +257,7 @@ public:
             const TaskStep step = task.Next(mBot, "");
             if (step.mKind != TaskStep::Kind::ePrim)
             {
+                mWhy = step.mWhy;
                 return step.mKind == TaskStep::Kind::eDone;
             }
             Apply(step.mPrim);
@@ -230,6 +293,10 @@ private:
         }
         const AbeState& abe = mBot.Abe();
         World& world = BotTestAccess::TheWorld(mBot);
+        if (mReact)
+        {
+            mReact(world, prim);
+        }
         if (prim.mKind == AbeInput::Kind::eFace)
         {
             BotTestAccess::FaceLeft(mBot, prim.mFaceLeft);
@@ -277,6 +344,10 @@ private:
             RunPrim(fake, prim);
             BotTestAccess::Put(mBot, fake.mState.mX, fake.mState.mY);
             BotTestAccess::FaceLeft(mBot, fake.mState.mFacingLeft);
+            for (const NavFeature& zone : mZones)
+            {
+                world.mSwitches[zone.mSwitch] = fake.mState.mX >= zone.mX1 && fake.mState.mX <= zone.mX2 ? 1 : world.mSwitches[zone.mSwitch];
+            }
         }
     }
     static void ToggleNear(World& world, EntityKind kind, s32 x)
@@ -306,14 +377,17 @@ private:
     NavInput mIn;
     std::vector<Entity> mThings;
     std::vector<RockAt> mRocks;
+    std::vector<NavFeature> mZones;
     std::vector<AbeInput> mPlayed;
     std::vector<std::pair<s32, s32>> mHoists;
     s32 mDropAfter = -1;
     s32 mDropBy = 0;
+    std::string mWhy;
     s32 mAbeX = 12;
     s32 mBusy = 0;
     bool mBuilt = false;
     bool mFleech = false;
+    std::function<void(::Bot::World&, const AbeInput&)> mReact;
 };
 
 } // namespace Bot

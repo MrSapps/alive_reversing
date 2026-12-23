@@ -21,6 +21,9 @@
 #include "Bot/SligCycle.hpp"
 #include "Bot/TrapCycle.hpp"
 #include "Bot/Task.hpp"
+#include "Bot/Actions/Bridge.hpp"
+#include "Bot/Actions/ActionTask.hpp"
+#include "Bot/Actions/Use/Table.hpp"
 #include "Bot/ThrowArc.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include "Bot/World.hpp"
@@ -3327,6 +3330,10 @@ struct BotTestAccess
     {
         bot.mAbe.mFrame = frame;
     }
+    static bool UnseenRunWanted(const ::Bot::Bot& bot, const Goap::Action& first)
+    {
+        return bot.UnseenRunWanted(first);
+    }
     static World& TheWorld(::Bot::Bot& bot)
     {
         return bot.mWorld;
@@ -3559,7 +3566,7 @@ struct BotTestAccess
     {
         if (withTask && !bot.mTask)
         {
-            bot.mTask = std::make_unique<PickUpTask>(0);
+            bot.mTask = std::make_unique<ActionTask>(MakeStepAside(0));
         }
         if (withSave && bot.mCheckpoints.empty())
         {

@@ -44,14 +44,16 @@ private:
     s32 mGivingUpAfter = 0;
     std::string mFailure;
     std::string mLine;
+    std::function<std::string(const WorldView&)> mLineOf;
 };
 
 class StepsAction : public Action
 {
 public:
     // What must be true for the planner to offer it, and what it changes (the planner chooses by them; the steps do the work)
-    virtual Facts Preconditions(const WorldView& world) const = 0;
-    virtual Facts ExpectedResult(const WorldView& world) const = 0;
+    // (none where the planner is told the cell and does not look for the action)
+    virtual Facts Preconditions(const WorldView& world) const;
+    virtual Facts ExpectedResult(const WorldView& world) const;
 
     std::string Name() const final;
     Step Next(ActionContext& context) override;
@@ -72,6 +74,14 @@ protected:
         ActionStep step;
         step.mKind = ActionStep::Kind::eDo;
         step.mInput = AsInput(input);
+        return step;
+    }
+    // The same, with the line for the log made as it plays (a method of the action that gives the text)
+    template <class Input, class Line>
+    ActionStep Do(Input input, Line line)
+    {
+        ActionStep step = Do(input);
+        step.mLineOf = Bind<std::string>(line);
         return step;
     }
     // Ask again until the condition (a method of the action, or a plain function) is so; each ask plays what the second says: an

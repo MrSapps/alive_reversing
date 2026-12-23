@@ -1,234 +1,190 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "BlowMine.hpp"
-#include "../../Moves/GoTo.hpp"
-#include "GrenadeOrb.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
+#include "../ActionTask.hpp"
+#include "../../Moves/Throw.hpp"
 
 namespace Bot {
 
-GrenadeOrbTask::~GrenadeOrbTask() = default;
+static constexpr s32 kMostAsksOffTheMap = 60;
+static constexpr s32 kMostAsksForTheMovingBomb = 900;
 
-TaskStep GrenadeOrbTask::Next(Bot& bot, const std::string& lastFailed)
+// Hold a grenade and throw it late, so that it goes off in the air by a security orb (or a moving bomb): to the cell it is thrown from, the
+// press that takes it in hand (held a while for the timing), the let go, and a wait to see whether it got the orb. Each part waits on the
+// game, so it asks for itself.
+class GrenadeOrb final : public Action
 {
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    const Entity* orb = world.Find(mOrb);
-    if (!orb)
+public:
+    // planFrom: a cell of the stretch of floor the plan throws from
+    GrenadeOrb(u32 orb, Cell planFrom)
+        : mOrb(orb)
+        , mPlanFrom(planFrom)
     {
-        return TaskStep::Failed("no such entity");
     }
-    if (orb->mGone)
+
+    std::string Name() const override
     {
-        // Let the blast die down, and up off his knees
+        return "Burst a grenade by SecurityOrb#" + std::to_string(mOrb);
+    }
+
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        const Entity* orb = world.Find(mOrb);
+        if (!orb)
+        {
+            return Step::Failed(FailWhy::eOther, "no such entity");
+        }
+        if (orb->mGone)
+        {
+            return LetTheBlastDieDown(context);
+        }
+        if (mPart == Part::eThrown)
+        {
+            return WaitToSeeItGetTheOrb(context);
+        }
+        if (world.Rocks() <= 0 && mPart == Part::eGetInPlace)
+        {
+            return Step::Failed(FailWhy::eOther, "no grenade");
+        }
+        if (mPart == Part::eInHand)
+        {
+            mPart = Part::eThrown;
+            mWait = 0;
+            return Step::Play(Throw::LetGo(mKind, world.Abe().mFacingLeft));
+        }
+        if (mWalk.UnderWay())
+        {
+            const Step walked = context.WalkToAnyCell(mWalk, [](Cell) { return false; });
+            if (walked.IsPlay())
+            {
+                return walked;
+            }
+            if (!walked.IsDone() && mWalkingTo >= 0)
+            {
+                mCellsWithNoWay.push_back(mWalkingTo);
+            }
+        }
+        return GetInPlaceAndTakeItInHand(context, *orb);
+    }
+
+private:
+    enum class Part : u8
+    {
+        eGetInPlace,
+        eInHand,
+        eThrown,
+    };
+
+    // Let the blast die down, and up off his knees
+    Step LetTheBlastDieDown(ActionContext& context)
+    {
         if (mSettle++ < 4)
         {
-            return TaskStep::Do(Prim::Wait(10));
+            return Step::Play(AbeInput::Wait(10));
         }
-        if (abe.mMove == Move::eCrouch)
+        if (context.World().Abe().mMove == Move::eCrouch)
         {
-            return TaskStep::Do(Prim::Press(Btn::eUp));
+            return Step::Play(AbeInput::Press(Btn::eUp));
         }
-        bot.Log("the grenade got SecurityOrb#" + std::to_string(mOrb));
-        return TaskStep::Done();
+        context.Log("the grenade got SecurityOrb#" + std::to_string(mOrb));
+        return Step::Done();
     }
-    if (mPhase == 2)
+
+    // Down off the end of a ledge he would hang in sight, so not there (a Slig shot him on his way down it)
+    Step WaitToSeeItGetTheOrb(ActionContext& context)
     {
+        const WorldView& world = context.World();
         mWait += 5;
-        // (not where down is the way down off the end of a ledge: he would hang there in sight. The Barracks'
-        // path 7, at 537,100: shot on his way down it by the Slig the grenade was for.)
-        bool edge = false;
-        for (const NavEdge& e : nav.Edges())
+        if (world.Abe().mMove == Move::eIdle && !world.StandsAtTheTopOfAHoistDown())
         {
-            edge = edge || (e.mFrom == bot.AbeNode() && e.mKind == EdgeKind::eHoistDown);
-        }
-        if (abe.mMove == Move::eIdle && !edge)
-        {
-            return TaskStep::Do(Prim::Press(Btn::eDown));
+            return Step::Play(AbeInput::Press(Btn::eDown));
         }
         if (mWait < 130)
         {
-            return TaskStep::Do(Prim::Wait(5));
+            return Step::Play(AbeInput::Wait(5));
         }
-        bot.Log("the grenade did not get SecurityOrb#" + std::to_string(mOrb));
-        return TaskStep::Failed("the grenade missed");
+        context.Log("the grenade did not get SecurityOrb#" + std::to_string(mOrb));
+        return Step::Failed(FailWhy::eOther, "the grenade missed");
     }
-    if (world.mRocks <= 0 && mPhase == 0)
+
+    Step GetInPlaceAndTakeItInHand(ActionContext& context, const Entity& orb)
     {
-        return TaskStep::Failed("no grenade");
-    }
-    if (mPhase == 1)
-    {
-        mPhase = 2;
-        mWait = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
-    }
-    TaskStep step;
-    if (!RunGo(mGo, bot, lastFailed, step))
-    {
-        return step;
-    }
-    if (step.mKind == TaskStep::Kind::eFailed && mGoNode >= 0)
-    {
-        mNoWay.push_back(mGoNode);
-    }
-    const s32 cur = bot.AbeNode();
-    if (cur < 0 || abe.mMove == Move::eHang)
-    {
-        if (++mLost > 60)
+        const WorldView& world = context.World();
+        const AbeState& abe = world.Abe();
+        if (world.AbeCell() < 0 || abe.mMove == Move::eHang)
         {
-            return TaskStep::Failed("off the nav graph");
+            return ++mLost > kMostAsksOffTheMap ? Step::Failed(FailWhy::eOther, "off the nav graph") : Step::Play(abe.mMove == Move::eHang ? AbeInput::Press(Btn::eUp) : AbeInput::Wait(4));
         }
-        return TaskStep::Do(abe.mMove == Move::eHang ? Prim::Press(Btn::eUp) : Prim::Wait(4));
-    }
-    mLost = 0;
-    const Domain::OrbShot* shot = nullptr;
-    const std::vector<Domain::OrbTarget> targets = Domain::OrbTargets(nav.Input(), world, &nav);
-    const std::vector<s32> regions = nav.Regions();
-    const s32 want = mFrom >= 0 && mFrom < static_cast<s32>(regions.size()) ? regions[mFrom] : -1;
-    s32 node = -1;
-    s32 best = 0;
-    const Domain::OrbTarget* target = nullptr;
-    for (const Domain::OrbTarget& t : targets)
-    {
-        if (t.mOrb != mOrb)
+        mLost = 0;
+        const WorldView::GrenadeShot shot = world.BestShotAtTheOrb(mOrb, mPlanFrom, mCellsWithNoWay);
+        if (!shot.mFound)
         {
-            continue;
+            return Step::Failed(FailWhy::eOther, "nowhere to throw a grenade at the orb from");
         }
-        target = &t;
-        // The cell to throw from: on the stretch of floor planned, where he isn't seen first, the nearest
-        for (const Domain::OrbShot& s : t.mShots)
+        if (world.AbeCell() != shot.mCell)
         {
-            const s32 n = nav.NodeAt(s.mX, s.mY, orb->mHalf, 12);
-            if (n < 0 || (want >= 0 && regions[n] != want) || std::find(mNoWay.begin(), mNoWay.end(), n) != mNoWay.end())
+            const Cell goal = shot.mCell;
+            mWalkingTo = goal;
+            const Step walked = context.WalkToAnyCell(mWalk, [goal](Cell cell)
+                                                      { return cell == goal; });
+            if (walked.IsPlay())
             {
-                continue;
+                return walked;
             }
-            // (AO: not a cell at a screen's edge, where the next screen's camera takes him on over it if there is another
-            // cell to throw from: Zulag 3's Door #3, path 7, SecurityOrb#2007 from 1262,317. Sent there from 1314, he walked
-            // over the edge into 615 and back, to and fro for 2000 frames before the task was given up.)
-            const s32 local = nav.Nodes()[n].mX - (nav.Nodes()[n].mX >= 0 ? nav.Nodes()[n].mX / 1024 : (nav.Nodes()[n].mX - 1023) / 1024) * 1024;
-            const bool atEdge = !nav.Input().mIsAe && (local < 256 || local > 624);
-            const s32 score = (s.mHidden ? 0 : 100000) + (atEdge ? 50000 : 0) + std::abs(s.mX - abe.mX) + std::abs(s.mY - abe.mY);
-            if (node < 0 || score < best)
+            if (!walked.IsDone())
             {
-                node = n;
-                best = score;
-                shot = &s;
+                mCellsWithNoWay.push_back(goal);
             }
+            return Next(context);
         }
-    }
-    if (!shot)
-    {
-        return TaskStep::Failed("nowhere to throw a grenade at the orb from");
-    }
-    if (cur != node)
-    {
-        mGoNode = node;
-        mGo = GoToNode(node);
-        return Next(bot, "");
-    }
-    if (!abe.Settled())
-    {
-        return TaskStep::Do(Prim::Wait(2));
-    }
-    if (abe.mMove == Move::eCrouch)
-    {
-        return TaskStep::Do(Prim::Press(Btn::eUp));
-    }
-    if (abe.mFacingLeft != shot->mFaceLeft)
-    {
-        return TaskStep::Do(Prim::Face(shot->mFaceLeft));
-    }
-    // (AO: a moving bomb, waited for at its stopper: there, still, it waits 30 frames at least, and the grenade's flight is
-    // timed to that)
-    // (AO: and timed by where the mine is worked out to be: the grenade goes off some 90 frames from the first press of
-    // throw (held, then thrown, then its flight), and a mine waits at its stopper 30 to 60. So the press is when it is to
-    // come to the stopper and be 15 frames into its wait as the grenade goes off. Zulag 3's Door #2, path 5: pressed as
-    // the mine of 533,699 sat there, it had gone on 40 frames later, and the grenade went off where it had been.)
-    if (target && target->mBomb && !nav.Input().mIsAe)
-    {
-        const BombCycle& bombs = bot.GetBombCycle();
-        const s32 fuse = 8 + 6 + ThrowArc::kFuse;
-        s32 arrive = -1;
-        for (const BombCycle::Seen& b : world.mBombs)
+        if (!abe.Settled())
         {
-            bool wasThere = true;
-            for (s32 t = 0; t <= 400 && arrive < 0; t++)
+            return Step::Play(AbeInput::Wait(2));
+        }
+        if (abe.mMove == Move::eCrouch)
+        {
+            return Step::Play(AbeInput::Press(Btn::eUp));
+        }
+        if (abe.mFacingLeft != shot.mFacesLeft)
+        {
+            return Step::Play(AbeInput::Face(shot.mFacesLeft));
+        }
+        // A moving bomb is waited for at its stopper: there, still, it waits 30 frames at least, and the grenade's flight is timed to that
+        if (shot.mIsForAMovingBomb && !world.MovingBombIsInTimeForTheGrenade(shot))
+        {
+            if (++mBombWaits > kMostAsksForTheMovingBomb)
             {
-                BombCycle::Box box;
-                if (!bombs.At(b.mId, t, box))
-                {
-                    break;
-                }
-                const bool there = std::abs((box.mX1 + box.mX2) / 2 - target->mBombX) <= 10 && std::abs(box.mY2 - target->mBombY) <= 14;
-                // (a coming to it, not the stay it is in now: that ends before the grenade can be there)
-                if (there && !wasThere && t >= fuse - 15)
-                {
-                    arrive = t;
-                }
-                wasThere = there;
+                return Step::Failed(FailWhy::eOther, "the moving bomb never came to its stopper with time for the grenade");
             }
+            return Step::Play(AbeInput::Wait(1));
         }
-        // (and nothing comes to where he stands the while: his box as he throws reaches some 32 to a side)
-        GoToTask::Body stance;
-        stance.mX = abe.mX;
-        stance.mY = abe.mY;
-        stance.mHalf = abe.mHalfScale;
-        stance.mBack = 32;
-        stance.mFront = 32;
-        stance.mUp = 55;
-        bool safe = true;
-        for (s32 t = 0; t <= fuse + 5 && safe; t++)
-        {
-            safe = !bombs.HitsAnyWait(stance.mHalf, t, GoToTask::BombBody(stance));
-        }
-        if (arrive < 0 || arrive + 15 - fuse > 0 || !safe)
-        {
-            if (++mBombWaits > 900)
-            {
-                return TaskStep::Failed("the moving bomb never came to its stopper with time for the grenade");
-            }
-            return TaskStep::Do(Prim::Wait(1));
-        }
+        mPart = Part::eInHand;
+        mKind = shot.mKind;
+        context.Log(std::string(shot.mIsForAMovingBomb ? "a grenade for the moving bomb #" : "a grenade for SecurityOrb#") + std::to_string(mOrb) + " (at " + std::to_string(orb.mX1) + "," + std::to_string(orb.mY1) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(mKind) + " held " + std::to_string(shot.mHold) + " frames, to go off at " + std::to_string(shot.mAtX) + "," + std::to_string(shot.mAtY));
+        return Step::Play(AbeInput::Wait(8 + shot.mHold, Btn::eThrow));
     }
-    else if (target && target->mBomb)
-    {
-        bool there = false;
-        for (const BombCycle::Seen& b : world.mBombs)
-        {
-            const s32 bx = b.mX / 256;
-            const s32 by = b.mY / 256;
-            if (std::abs(bx - target->mBombX) <= 25 && std::abs(by - target->mBombY) <= 25)
-            {
-                there = bx == mBombLastX && by == mBombLastY;
-                mBombLastX = bx;
-                mBombLastY = by;
-            }
-        }
-        if (!there)
-        {
-            if (++mBombWaits > 900)
-            {
-                return TaskStep::Failed("the moving bomb never stopped there");
-            }
-            return TaskStep::Do(Prim::Wait(1));
-        }
-    }
-    mPhase = 1;
-    mKind = shot->mKind;
-    bot.Log(std::string(target && target->mBomb ? "a grenade for the moving bomb #" : "a grenade for SecurityOrb#") + std::to_string(mOrb) + " (at " + std::to_string(orb->mX1) + "," + std::to_string(orb->mY1) + "): from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(static_cast<s32>(mKind)) + " held " + std::to_string(shot->mHold) + " frames, to go off at " + std::to_string(shot->mAtX) + "," + std::to_string(shot->mAtY));
-    return TaskStep::Do(Prim::Wait(8 + shot->mHold, Btn::eThrow));
+
+    u32 mOrb;
+    Cell mPlanFrom;
+    Part mPart = Part::eGetInPlace;
+    Walk mWalk;
+    Cell mWalkingTo = -1;
+    std::vector<Cell> mCellsWithNoWay;
+    s32 mWait = 0;
+    s32 mSettle = 0;
+    s32 mLost = 0;
+    s32 mKind = 0;
+    // The asks waited for a moving bomb
+    s32 mBombWaits = 0;
+};
+
+std::unique_ptr<Action> MakeGrenadeOrb(u32 orb, Cell planFrom)
+{
+    return std::make_unique<GrenadeOrb>(orb, planFrom);
+}
+
+bool IsThrowingAGrenadeByAnOrb(const Task* task)
+{
+    return ActionTask::Runs<GrenadeOrb>(task);
 }
 
 } // namespace Bot

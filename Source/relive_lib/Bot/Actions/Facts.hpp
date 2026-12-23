@@ -26,6 +26,8 @@ struct Fact final
         eMudAt,            // the Mudokon with id mA is about, on cell mB
         eLiftIsAt,         // a lift stands at the stop whose x ends are mA and mB, floor y mC
         ePortalOpen,       // the bird portal with id mA is open
+        eSwitchIsOn,       // switch mA is on as the game has it (not as a plan reads a gate that was taken away)
+        eSlogsOut,         // the Slogs of the stretch of floor of entity mA have all left it and are after him
     };
     Kind mKind = Kind::eAbeIsAt;
     s32 mA = 0;
@@ -77,5 +79,7 @@ Fact MudIs(u32 id, MudState state);
 Fact MudAt(u32 id, Cell cell);
 Fact LiftIsAt(s32 x1, s32 x2, s32 y);
 Fact PortalOpen(u32 id);
+Fact SwitchIsOn(s32 id);
+Fact SlogsOut(u32 stretch);
 
 } // namespace Bot

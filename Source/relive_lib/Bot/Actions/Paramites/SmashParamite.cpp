@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "SmashParamite.hpp"
 #include "../Use/Use.hpp"
@@ -78,7 +79,7 @@ TaskStep SmashParamiteTask::Next(Bot& bot, const std::string& lastFailed)
     {
         mPhase = 2;
         mWaits = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(kind, abe.mFacingLeft)));
     }
     if (mPhase == 2)
     {

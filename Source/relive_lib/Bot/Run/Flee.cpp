@@ -14,11 +14,12 @@
 #include "../Actions/Items/GetRocks.hpp"
 #include "../Moves/GoTo.hpp"
 #include "../Actions/Mudokons/GreetOff.hpp"
-#include "../Actions/Items/GrenadeOrb.hpp"
+#include "../Actions/Items/Table.hpp"
 #include "../Actions/Sligs/GrenadeSlig.hpp"
 #include "../Actions/Sligs/HangDrillSlig.hpp"
 #include "../Actions/Use/RideCar.hpp"
 #include "../Actions/Bridge.hpp"
+#include "../Actions/Moves/Table.hpp"
 #include "../Actions/Scrabs/ScrabFight.hpp"
 #include "../Actions/Scrabs/ScrabWary.hpp"
 #include "../Actions/Scrabs/ScrabWellLure.hpp"
@@ -29,8 +30,9 @@
 #include "../Actions/Slogs/SlogMine.hpp"
 #include "../Actions/Slogs/SlogPortalDash.hpp"
 #include "../Actions/Use/SwapFloors.hpp"
-#include "../Actions/Slogs/ZoneSlog.hpp"
+#include "../Actions/Slogs/Table.hpp"
 #include "BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 
@@ -607,7 +609,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         // way back, path 2: woken from 1414,218 and down in the pit past Mine#4013, he ran from it up to 315,218 instead of
         // crouching out of the blast, and the blast took him on the way.)
         // (nor while a grenade is rolled at one asleep and he rolls away from it, ZoneSlogTask: the roll is the way off)
-        if (!mIsAe && dynamic_cast<const ZoneSlogTask*>(mTask.get()))
+        if (!mIsAe && IsRollingAGrenadeAtASlog(mTask.get()))
         {
             continue;
         }
@@ -895,7 +897,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
     // the way out)
     // (nor with a grenade thrown from a shadow: the Slig it is for turns to its noise, and out of the shadow is
     // into its sight. The Barracks' path 7: shot as he left the shadow at 562 for this.)
-    if (mAmbushes < 8 && !(mIsAe && mAbe.mFrame < mKeepOnUntil) && !mWorld.mInvisible && mAbe.mMove != Move::eHang && !(LookNow() && mVary == Lookahead::Way::eQuiet) && !dynamic_cast<const GetRocksTask*>(mTask.get()) && !dynamic_cast<const GrenadeSligTask*>(mTask.get()) && !dynamic_cast<const GrenadeOrbTask*>(mTask.get()) &&
+    if (mAmbushes < 8 && !(mIsAe && mAbe.mFrame < mKeepOnUntil) && !mWorld.mInvisible && mAbe.mMove != Move::eHang && !(LookNow() && mVary == Lookahead::Way::eQuiet) && !dynamic_cast<const GetRocksTask*>(mTask.get()) && !dynamic_cast<const GrenadeSligTask*>(mTask.get()) && !IsThrowingAGrenadeByAnOrb(mTask.get()) &&
         !dynamic_cast<const SligCallTask*>(mTask.get()) && !(dynamic_cast<const SligLockTask*>(mTask.get()) && static_cast<const SligLockTask*>(mTask.get())->Luring()) &&
         // (arming a bomb for the Slig: up on its floor behind its back, timed to it, DisarmTask)
         !(dynamic_cast<const DisarmTask*>(mTask.get()) && static_cast<const DisarmTask*>(mTask.get())->Arming()) &&
@@ -1254,7 +1256,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     }
                     if (straightOff)
                     {
-                        return Bridge::ForRunOff(mAbe.mFacingLeft);
+                        return MakeRunOffTask(mAbe.mFacingLeft);
                     }
                     // (to where that quick way ends: left to find any way off the floor, it took the hoist down
                     // behind him in the Barracks' first path, with the well three cells on past the guard)

@@ -13,6 +13,7 @@
 #include "../Actions/Mudokons/Rescue.hpp"
 #include "../Actions/Mudokons/SecretMuds.hpp"
 #include "BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

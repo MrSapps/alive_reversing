@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "BlowMine.hpp"
 #include "../../Moves/GoTo.hpp"
 #include "RockBombs.hpp"
@@ -273,7 +274,7 @@ TaskStep RockBombsTask::Next(Bot& bot, const std::string& lastFailed)
     mKind = kind;
     mGoneBefore = GoneCount(world);
     bot.Log("a rock at the flying mines from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + ", throw " + std::to_string(kind) + ", to meet one at " + std::to_string(hitX) + "," + std::to_string(hitY));
-    return TaskStep::Do(Prim::Wait(kRelease, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>(kind), abe.mFacingLeft)));
+    return TaskStep::Do(Prim::Wait(kRelease, Btn::eThrow | Throw::AimBits(static_cast<ThrowSpot::Kind>(kind), abe.mFacingLeft)));
 }
 
 } // namespace Bot

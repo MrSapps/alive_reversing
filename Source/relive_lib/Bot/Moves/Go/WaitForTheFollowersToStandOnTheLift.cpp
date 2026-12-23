@@ -20,6 +20,7 @@
 #include "../../Actions/TaskHelpers.hpp"
 
 #include "Helpers.hpp"
+#include "../../../MapWrapper.hpp"
 
 namespace Bot {
 

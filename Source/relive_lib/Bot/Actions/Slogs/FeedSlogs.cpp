@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "FeedSlogs.hpp"
 #include "../../Moves/GoTo.hpp"
@@ -171,7 +172,7 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         mInHand = false;
         mHad = -mHad - 1;
         mFrames = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(mKind, abe.mFacingLeft)));
+        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(mKind, abe.mFacingLeft)));
     }
     // Thrown, and the way down is from here: down at once, at a run and without another look at the Sligs
     if (mDown >= 0 && world.mRocks < mHad)

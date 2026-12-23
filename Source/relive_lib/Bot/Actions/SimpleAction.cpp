@@ -15,6 +15,16 @@ std::string SimpleAction::Name() const
     return Bridge::TaskName(mName, mSubject);
 }
 
+Facts SimpleAction::Preconditions(const WorldView&) const
+{
+    return {};
+}
+
+Facts SimpleAction::ExpectedResult(const WorldView&) const
+{
+    return {};
+}
+
 WhenRule SimpleAction::CarriedRule() const
 {
     return nullptr;

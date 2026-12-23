@@ -339,7 +339,24 @@ private:
     s32 mPocketWaits = 0;
     s32 mPocketLastX = -1;
     std::unique_ptr<GoToTask> mPocketGo;
-    s32 mBlindPhase = 0;
+    // Where the lead of the blind Mudokon is: what is to be done next, the hello and the follow me being said, walking with it, waiting for it to stand (or to have fallen
+    // through the trap door), on the trap door to open it, on the lift with it, bringing a lift to its stop, to where it is told to follow from, after a switch on its
+    // way was flipped, a group facing their way before they ride a lift
+    enum BlindPhase : s32
+    {
+        eBlindWhereToNext = 0,
+        eBlindBeingTold = 1,
+        eBlindWalkingWithIt = 2,
+        eBlindWaitingUntilItStands = 3,
+        eBlindOnTheTrapDoor = 4,
+        eBlindWaitingUntilItHasFallen = 5,
+        eBlindOnTheLiftWithIt = 6,
+        eBlindBringingALift = 7,
+        eBlindToWhereItIsToldFrom = 8,
+        eBlindASwitchWasFlipped = 9,
+        eBlindAGroupFacingTheirWay = 10,
+    };
+    s32 mBlindPhase = eBlindWhereToNext;
     s32 mBlindStop = -1;
     s32 mBlindDir = 0;
     s32 mBlindTrap = -1;
@@ -698,6 +715,197 @@ private:
     std::optional<TaskStep> FartItOffTheWheel(Rescuing& r, Farting& farting);
     // end of parts of FartAtAMudokonThatStaysByItsWheelToMakeItStepOff
     // end of rules of Next
+
+    // What the pieces of LeadBlind share: the Mudokon led, where it and Abe stand, the way found and what is worked out of it
+    struct LeadingBlind final
+    {
+        Bot& mBot;
+        const Entity& mMud;
+        const Entity& mPortal;
+        const std::string& mLastFailed;
+        TaskStep& mStep;
+        // the width of a cell of the floor it stands on
+        s32 mCell{};
+        // the place the Mudokon stands at
+        s32 mMudNode{};
+        // where the Mudokon stands
+        s32 mMudX{};
+        // the way to the portal, edge by edge
+        std::vector<s32> mWay{};
+        // the mine car it is behind, or none
+        const Entity* mCar{};
+        // where the mine car stands
+        s32 mCarX{};
+        // whether it is AE and the Mudokons are to be saved
+        bool mAeSaves{};
+        // whether the way as it will be could be led
+        bool mLed{};
+        // how far along the way it is open
+        std::size_t mK{};
+        // the switch that shuts the way, or none
+        s32 mShutBy{};
+        // the value of that switch that opens it
+        s32 mShutValue{};
+        // whether a lift on the way is at another stop
+        bool mLiftAway{};
+        // the drill that runs for good next on the way
+        const Entity* mLiveDrill{};
+        // the place it is to stop at, under the drill
+        s32 mStopNode{};
+        // how far along the way the stretch under the drill goes
+        std::size_t mJ{};
+        // the way it goes, left or right
+        s32 mDir{};
+        // the way Abe walks to where he tells it from
+        std::vector<s32> mPath{};
+        // the screen it stands on
+        s32 mOwnCam{};
+        // whether a cell ahead of it on its screen was found
+        bool mSpot{};
+        // the screen a cell ahead of it is on
+        s32 mCam{};
+        // how high the Mudokon stands
+        s32 mMudY{};
+        // the drill that sweeps on its way
+        const SweepAt* mSweep{};
+        // whether it listens now
+        bool mListening{};
+    };
+
+    // pieces of LeadBlind (written by cut_task.py from blind_table.py)
+    // The lever or ring used to open the trap door under it: its steps are given until it is done; then it waits for
+    // the Mudokon to fall through.
+    std::optional<bool> FinishOpeningTheTrapDoorUnderIt(LeadingBlind& leadingBlind);
+    // The hello and the follow me being said to it (every blind one of its screen is led with it): its steps are
+    // given until they are said; then on to walking with it, or to a group to wait for, or to where it is told from.
+    std::optional<bool> FinishTheHelloAndTheFollowMe(LeadingBlind& leadingBlind);
+    // Led only out from under a drill: it stands clear of it now, and the lead is done; or it is not on any floor the
+    // way can start from, and the lead fails.
+    std::optional<bool> StopWhenItIsOutFromUnderTheDrillOrIsNotOnAFloor(LeadingBlind& leadingBlind);
+    // Which side of the car it stands on, and so the way back along its floor.
+    std::optional<bool> WorkOutWhichWayItIsLedBackPastTheCar(LeadingBlind& leadingBlind);
+    // Up to a ledge over its floor on its screen first, where there is one: led from there he is never in the Sligs'
+    // sight; and down from a hang.
+    std::optional<bool> GoUpToALedgeOverItsFloorFirst(LeadingBlind& leadingBlind);
+    // AE, saving them: with a motion detector's beam between it and the car, told from the cell of its screen
+    // furthest from it on the car's side that is out of the beam.
+    std::optional<bool> TellItFromOutOfTheMotionDetectorsBeam(LeadingBlind& leadingBlind);
+    // Begun only with quiet enough for all of it: hello, its answer, follow me, and its walk back past the car; off
+    // the Slig's floor till then.
+    std::optional<bool> WaitForQuietBeforeSpeakingNearTheSligs(LeadingBlind& leadingBlind);
+    // The stop is two cells behind the car (AE, saving them: three, as it stops some 12 short); the hello and the
+    // follow me, from the ledge over it if Abe is up there.
+    std::optional<bool> StartLeadingItBackToTwoCellsPastTheCar(LeadingBlind& leadingBlind);
+    // Behind a mine car: back along its floor to two cells past the car (AE, saving them: three, and from where it
+    // hears him out of a motion detector's beam, or from a ledge).
+    std::optional<bool> LeadItBackPastTheMineCar(LeadingBlind& leadingBlind);
+    // Along the way, the first stretch that a lever shuts, that a lift left at another stop cuts, or where a drill
+    // that runs rises or falls.
+    std::optional<bool> FindWhatShutsTheWayOrRisesInIt(LeadingBlind& leadingBlind);
+    // Whether a drill that runs for good is over the cell (the drill at it, or the one above).
+    bool IsUnderADrillThatRunsForGood(LeadingBlind& leadingBlind, s32 n);
+    // The stretch of the way under the drill, to the second cell clear past it: where it stops.
+    std::optional<bool> FindTheStretchUnderTheDrill(LeadingBlind& leadingBlind);
+    // Where Abe tells it from, further on, that is on its screen, off the drill and not under any: its way there.
+    std::optional<bool> FindWhereItIsToldFromForTheDrill(LeadingBlind& leadingBlind);
+    // The Brewery: a drill that runs for good next on its way: a stretch of its own under it to the second cell clear
+    // past it, told from further on, the follow me timed for it as it rises.
+    std::optional<bool> LeadItUnderADrillThatRunsForGood(LeadingBlind& leadingBlind);
+    // The open stretch is led; else a lift is fetched to its stop, or the lever of what shuts the way is pulled.
+    std::optional<bool> LeadItAlongTheOpenStretchOrOpenWhatShutsIt(LeadingBlind& leadingBlind);
+    // AE, saving them: a lift on the way that is at another stop is brought there first; else the way as it will be,
+    // led as far as it is open now; at what shuts it, that is opened with its lever first.
+    std::optional<bool> LeadItAsFarAsTheWayIsOpenNow(LeadingBlind& leadingBlind);
+    // No way for it to the portal's floor.
+    std::optional<bool> FailWhenNoWayIsLeft(LeadingBlind& leadingBlind);
+    // The way to the portal as it is now is not open: AE, saving them, the way as it will be, led as far as it is
+    // open (a lift fetched, a lever pulled, a drill passed); else the lead fails.
+    std::optional<bool> WorkOutTheWayToThePortal(LeadingBlind& leadingBlind);
+    // AE save_all, the Brewery: led to the cell it is gathered at only (there, a cell either way on its floor, or the
+    // way cut where it gets there); with no stretch left it is led to the end; after too many, the lead fails.
+    std::optional<bool> WorkOutHowManyStretchesAreLeftToLead(LeadingBlind& leadingBlind);
+    // The first straight stretch of the way: where it is to stop, the way it goes, and the trap door it falls through
+    // or the lift it rides at the end of it.
+    std::optional<bool> FindTheFirstStraightStretchOfTheWay(LeadingBlind& leadingBlind);
+    // It stands where it is to fall through: on to opening the trap door.
+    std::optional<bool> DropItAtOnceWhenItStandsOnTheTrapDoor(LeadingBlind& leadingBlind);
+    // It stands at the lift it rides (or on another cell of it): any other blind one by the lift comes along too; Abe
+    // goes to the lift and takes it up.
+    std::optional<bool> TakeItAlongOnTheLift(LeadingBlind& leadingBlind);
+    // A cell of its floor a cell and a half to two and a half ahead of it on its screen, or further along its way
+    // (within a cell of the edge of its screen it hears him from the next one too).
+    std::optional<bool> FindACellAheadOfItOnItsScreen(LeadingBlind& leadingBlind);
+    // With none of its way to be got to: from any floor of its screen on that side of it (secret 6, the three on the
+    // ledge told from the floor under it).
+    std::optional<bool> FindAnyCellOnItsScreenOnThatSide(LeadingBlind& leadingBlind);
+    // AE, saving them: no cell of its floor a cell or two ahead of it for him to talk from: from further on along its
+    // way, on its screen, where it hears him; or from any floor of its screen on that side of it.
+    std::optional<bool> WorkOutWhereItIsToldFromWhenNoCellAheadOfItIsFree(LeadingBlind& leadingBlind);
+    // AE, saving them: by the edge of its screen the way it is to go, it is first led back off it, three cells the
+    // other way: it does not hear him from the next screen.
+    std::optional<bool> LeadItBackFromTheEdgeOfItsScreenFirst(LeadingBlind& leadingBlind);
+    // The hello is not said yet: what was said is cleared and the lead is logged; where it is told from is gone to
+    // first.
+    std::optional<bool> SetOffToWhereItIsToldFromFirst(LeadingBlind& leadingBlind);
+    // AE, saving them, the Brewery's Zulag 7: a group at the lift: all listening and facing their way first.
+    std::optional<bool> WaitForTheGroupBeforeTheFollowMe(LeadingBlind& leadingBlind);
+    // Where to next: out from under a drill, back past a mine car, or along the way to the portal as far as it goes
+    // straight (or is open); and where it is told from.
+    bool WorkOutWhereToLeadItNext(LeadingBlind& leadingBlind);
+    // AE, saving them, the Brewery's Zulag 7: a group to ride a lift together: all listening and facing their way
+    // before the follow me.
+    bool WaitForAGroupToListenAndFaceTheirWay(LeadingBlind& leadingBlind);
+    // A switch on its way was flipped: its steps are given, then a moment for what it sets through a timer.
+    bool WaitForTheSwitchOnItsWayToTakeEffect(LeadingBlind& leadingBlind);
+    // The walk there: its steps are given until it is done.
+    std::optional<bool> GoOnWithTheWalkToTheSpot(LeadingBlind& leadingBlind);
+    // A lift brought to its stop: back to working out where to lead it next.
+    std::optional<bool> EndTheLiftBringingWhenItIsAtItsStop(LeadingBlind& leadingBlind);
+    // AE, saving them: from where it is told, it hears the hello only in the line of Abe's voice (a cell on its
+    // screen); with none, a better place is looked for.
+    std::optional<bool> CheckThatItHearsTheHelloFromThere(LeadingBlind& leadingBlind);
+    // The walk to where the hello is said from: its steps are given until it is done.
+    std::optional<bool> GoOnWithTheWalkToTheCellItIsHelloedFrom(LeadingBlind& leadingBlind);
+    // The hello, again, until it listens (at most six times).
+    std::optional<bool> SayHelloUntilItListens(LeadingBlind& leadingBlind);
+    // The follow me said at the moment its walk past the drill is clear of every rise and fall of it; with the drill
+    // staying up over its way, a wait.
+    std::optional<bool> SayFollowMeAsTheDrillRises(LeadingBlind& leadingBlind);
+    // The Brewery: a drill that runs on its way: hello until it listens, then the follow me timed so that it passes
+    // the drill as it rises.
+    std::optional<bool> WaitForTheDrillBeforeTheFollowMe(LeadingBlind& leadingBlind);
+    // AE, saving them, the Brewery's Zulag 7: a group at the lift: all listening and facing their way first.
+    std::optional<bool> WaitForTheGroupToListenAndFaceTheirWay(LeadingBlind& leadingBlind);
+    // Bringing a lift on its way to its stop, or going to where it is told to follow from: the way there; the hello
+    // checked to be heard, a drill waited for, a group waited for; then the follow me.
+    bool GoToWhereItIsToldFrom(LeadingBlind& leadingBlind);
+    // The Mudokon is gone from the world.
+    std::optional<bool> FailWhenItIsLost(LeadingBlind& leadingBlind);
+    // It stops when it walks off the screen with its back to Abe: so on ahead of it, up to three cells past where it
+    // is to stop, if it has far to go.
+    std::optional<bool> GoOnAheadOfItWhenItHasFarToGo(LeadingBlind& leadingBlind);
+    // The walk ahead of it: its steps are given until it is done.
+    std::optional<bool> GoOnWithTheWalkAheadOfIt(LeadingBlind& leadingBlind);
+    // AE, saving them, FeeCo's path 5: another blind one in front of it on the floor where it is to stop is the one
+    // led from here on.
+    std::optional<bool> LeadTheOneInFrontOfItAtTheFeeCoDepot(LeadingBlind& leadingBlind);
+    // Waits while it follows and is still more than a cell and a half short of where it stops (half a cell, on a trap
+    // door).
+    std::optional<bool> KeepWalkingUntilItIsACellOrTwoFromTheStop(LeadingBlind& leadingBlind);
+    // Wait, said to it as it follows.
+    std::optional<bool> SayWaitToIt(LeadingBlind& leadingBlind);
+    // Walking with it: Abe goes ahead of it, and says wait a cell or two before where it is to stop.
+    bool WalkAheadOfItAndSayWaitBeforeItsStop(LeadingBlind& leadingBlind);
+    // Until it stands (or has fallen through the trap door and stands): then on to the trap door, or to the next
+    // stretch.
+    bool WaitUntilItStandsStill(LeadingBlind& leadingBlind);
+    // On the lift with it: the way to the lift's stop is gone, then on to the next stretch.
+    bool RideTheLiftWithIt(LeadingBlind& leadingBlind);
+    // On the trap door: the lever or ring that opens it is used (AE, saving them, also one a timer passes the switch
+    // on to); with none, the lead fails.
+    bool OpenTheTrapDoorUnderIt(LeadingBlind& leadingBlind);
+    // end of the pieces of LeadBlind
+
 };
 
 } // namespace Bot

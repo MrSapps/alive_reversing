@@ -23,6 +23,14 @@ struct InvisibleEffectSaveState final : public SaveStateBase
 class InvisibleEffect final : public BaseGameObject
 {
 public:
+    // The original faded the colours of its palette (5 bits per channel) one bit a step, so the fade took at most this many steps
+    static constexpr u8 kMaxFadeSteps = 31;
+    // The colours come back a step at a time: the effect updates, then waits this many frames (SetUpdateDelay)
+    static constexpr u8 kFadeBackUpdateDelay = 5;
+    // The frames the fade back lasts. He stays invisible (GetInvisible, which every creature asks) through all of it and is seen again
+    // only when it has ended: about this long after the power's timer ran out (measured in the game: 187 frames from BecomeVisible)
+    static constexpr s32 kFadeBackFrames = kMaxFadeSteps * (1 + kFadeBackUpdateDelay);
+
     // For a save: nothing is looked up, the target is in the save
     struct RestoreTag final
     { };

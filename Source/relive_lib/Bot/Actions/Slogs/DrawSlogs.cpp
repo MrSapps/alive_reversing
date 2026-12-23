@@ -1,64 +1,63 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "DrawSlogs.hpp"
-#include "../../Moves/GoTo.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
 
 namespace Bot {
 
-DrawSlogsTask::~DrawSlogsTask() = default;
-
-TaskStep DrawSlogsTask::Next(Bot& bot, const std::string& lastFailed)
+// Get the Slogs of a stretch of floor to come after him: stand on a cell over their screen that they can't get at him in, and call
+// from there until they are all on their way.
+class DrawSlogs final : public RepeatUntilItWorks
 {
-    const World& world = bot.GetWorld();
-    const Entity* slog = world.Find(mSlog);
-    if (!slog)
+public:
+    DrawSlogs(u32 slog, Cell stand)
+        : mSlog(slog)
+        , mStand(stand)
     {
-        return TaskStep::Failed("no such Slog");
     }
-    if (world.SlogsOut(*slog))
+
+    std::string Name() const override
     {
-        return TaskStep::Done();
+        return "Draw out Slog#" + std::to_string(mSlog);
     }
-    if (bot.AbeNode() != mStand || !bot.Abe().Settled())
+    u32 Subject() const override
     {
-        if (!mGo)
-        {
-            const s32 stand = mStand;
-            mGo = std::make_unique<GoToTask>("to where the Slogs see him", [stand](s32 n)
-                                             { return n == stand; });
-        }
-        const TaskStep step = mGo->Next(bot, lastFailed);
-        if (step.mKind != TaskStep::Kind::eDone)
-        {
-            return step;
-        }
-        mGo.reset();
+        return mSlog;
     }
-    if (mWaits == 0)
+    Facts Preconditions(const WorldView&) const override
     {
-        bot.Log("over the Slogs at " + std::to_string(slog->mInputs[2]) + ".." + std::to_string(slog->mInputs[3]) + ": here until they are after him");
+        return {AbeIsAt(mStand)};
     }
-    if (mWaits++ > 900)
+    Facts ExpectedResult(const WorldView&) const override
     {
-        return TaskStep::Failed("the Slogs did not come after him");
+        return {SlogsOut(mSlog)};
     }
-    // (what sets a Slog on him from where it waits: him within a few steps on its floor, a noise, or his voice on
-    // its screen, and the voice is the one that reaches it from up here. Slog.cpp, Brain_1_Idle.)
-    if (bot.Abe().Settled() && bot.Abe().mMove == Move::eIdle)
+    AbeInput InputToRepeat(const WorldView& world) const override
     {
-        return TaskStep::Do(Prim::Wait(3, Btn::eSpeak1));
+        // What sets a Slog on him from where it waits: him within a few steps on its floor, a noise, or his voice on its screen. The voice
+        // is the one that reaches it from up here.
+        const AbeState& abe = world.Abe();
+        return abe.Settled() && abe.mMove == Move::eIdle ? AbeInput::Wait(3, Btn::eSpeak1) : AbeInput::Wait(1);
     }
-    return TaskStep::Do(Prim::Wait(1));
+    s32 InputsBeforeGivingUp() const override
+    {
+        return 901;
+    }
+    std::string WhatToSayWhenItDoesNotWork() const override
+    {
+        return "the Slogs did not come after him";
+    }
+    std::string WhatToSayWhenItBegins(const WorldView& world) const override
+    {
+        const std::pair<s32, s32> stretch = world.StretchOfFloorSlogsWaitOn(mSlog);
+        return "over the Slogs at " + std::to_string(stretch.first) + ".." + std::to_string(stretch.second) + ": here until they are after him";
+    }
+
+private:
+    u32 mSlog;
+    Cell mStand;
+};
+
+std::unique_ptr<Action> MakeDrawSlogs(u32 slog, Cell stand)
+{
+    return std::make_unique<DrawSlogs>(slog, stand);
 }
 
 } // namespace Bot

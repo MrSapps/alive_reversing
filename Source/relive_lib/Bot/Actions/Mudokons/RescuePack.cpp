@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "Rescue.hpp"
 #include "../Scrabs/ScrabWary.hpp"
@@ -118,7 +119,7 @@ TaskStep RescueTask::PackMeatStep(Bot& bot, s32 by)
         case 2:
             mPackPhase = 3;
             mPackFrames = 0;
-            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>(mPackKind), abe.mFacingLeft)));
+            return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(static_cast<ThrowSpot::Kind>(mPackKind), abe.mFacingLeft)));
         default:
         {
             // Until the ones of their level are after it (brain 5), or a while: then on, whatever

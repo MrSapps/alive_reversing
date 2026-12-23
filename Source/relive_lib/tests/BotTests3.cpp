@@ -1,3 +1,5 @@
+#include "../Bot/Actions/ActionTask.hpp"
+#include "../Bot/Actions/Mudokons/Table.hpp"
 #include "BotTestsShared.hpp"
 
 TEST(BotMines, ItsBoxChangesWithItsAnimationAndThatIsToldAheadToo)
@@ -2196,20 +2198,6 @@ TEST(BotNav, ARunningJumpUpAHoistWithTwoCellsOfRunUpWhereTheFloorEndsThere)
     EXPECT_TRUE(jump->mLeft);
 }
 
-TEST(BotSlogs, AZoneThatSetsSlogsOnHimIsGoneThroughAtARunAwayFromThem)
-{
-    World world = PenWorld();
-    world.mEntities[0].mInputs[5] = 23;
-    // (the Slog of the stretch is at 112, on the floor at 100)
-    EXPECT_EQ(SwitchZoneTask::SetsSlogsOn(world, 23, 300, 100), 1);
-    EXPECT_EQ(SwitchZoneTask::SetsSlogsOn(world, 23, 50, 100), -1);
-    // (another switch's zone, or Slogs on another floor, or ones that are gone: walked into as ever)
-    EXPECT_EQ(SwitchZoneTask::SetsSlogsOn(world, 24, 300, 100), 0);
-    EXPECT_EQ(SwitchZoneTask::SetsSlogsOn(world, 23, 300, 300), 0);
-    world.mEntities[0].mGone = true;
-    EXPECT_EQ(SwitchZoneTask::SetsSlogsOn(world, 23, 300, 100), 0);
-}
-
 TEST(BotNav, ARunningJumpOffAFloorsEndDownToAFloorUnderItIsThereAndDear)
 {
     // Bonewerkz' Executive Office: the platform at 100 that ends at 1775, the floor at 200 under and past it
@@ -2496,7 +2484,7 @@ TEST(BotSlogs, AWayOutUnderADrillASwitchSetsGoingWantsThatSwitchOff)
     EXPECT_FALSE(exitWants(aside));
 }
 
-TEST(BotDomain, ARunThatSavesRollsPastASligNotMadeYet)
+TEST(BotDomain, ARunRollsPastASligNotMadeYetWhatEverItSaves)
 {
     NavGraph g;
     g.Build(RollPastRoom());
@@ -2555,13 +2543,14 @@ TEST(BotDomain, ARunThatSavesRollsPastASligNotMadeYet)
         }
     }
 
-    // A run that saves nobody leaves it all as it was
+    // A run that saves nobody has the same ways: a Slig in the way is in the way whoever is rescued
     const Domain any = Domain::Build(g, world, top, nullptr);
+    s32 anyDrops = 0;
     for (const DomainStep& st : any.mSteps)
     {
-        EXPECT_NE(st.mKind, StepKind::eDropPast);
-        EXPECT_NE(st.mKind, StepKind::eRollPast);
+        anyDrops += st.mKind == StepKind::eDropPast ? 1 : 0;
     }
+    EXPECT_EQ(anyDrops, 1);
 }
 
 // The Mines' path 2 by Secret 4: a ledge whose left end is over nothing, and a hidden well far down under the flight off
@@ -6132,18 +6121,18 @@ TEST(BotMines, ARingMudokonsCodeIsNotBegunOnOneFramesTimeFromTheMine)
 {
     const s32 need = 4 * 19 + 60;
     s32 run = 0;
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 63, need));
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 199, need));
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 66, need));
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 47, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 63, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 199, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 66, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 47, need));
     // (steady: begun on the third)
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 250, need));
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 249, need));
-    EXPECT_TRUE(RingMudTask::BeginsCode(run, 248, need));
-    EXPECT_TRUE(RingMudTask::BeginsCode(run, 247, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 250, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 249, need));
+    EXPECT_TRUE(GoToTask::IsClearSteadily(run, 248, need));
+    EXPECT_TRUE(GoToTask::IsClearSteadily(run, 247, need));
     // (one short: from the start again)
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, need, need));
-    EXPECT_FALSE(RingMudTask::BeginsCode(run, 300, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, need, need));
+    EXPECT_FALSE(GoToTask::IsClearSteadily(run, 300, need));
 }
 
 // AO, a ring Mudokon on a floor a moving bomb goes over (Scrabania's path 9): once it listens it waits for the code as long as
@@ -6202,7 +6191,7 @@ TEST(BotMines, ARingMudokonsCodeIsBegunOnlyWhereTheMineLeavesTimeForAllOfIt)
     {
         return s.mKind == TaskStep::Kind::ePrim && s.mPrim.mKind == Prim::Kind::eWait ? s.mPrim.mBits : 0u;
     };
-    RingMudTask task(4009, at);
+    ActionTask task(MakeRingMud(4009, at));
     // Not begun while the mine is to come within that, though it leaves time for a word or two (before, a word at a time)
     // (from just after it has gone by: the time it leaves him then, down to the next time it comes)
     for (s32 i = 0; i < 300 && !(clear() > need); i++)
@@ -6231,8 +6220,8 @@ TEST(BotMines, ARingMudokonsCodeIsBegunOnlyWhereTheMineLeavesTimeForAllOfIt)
     // Begun once it leaves the time for all of it, and said through, a word each 19 frames, whatever the mine
     ASSERT_GT(clear(), need);
     EXPECT_FALSE(BotTestAccess::MineNearSave(bot));
-    // (and only once that time has held a few calls running: RingMudTask::BeginsCode)
-    for (s32 i = 1; i < RingMudTask::kSteadyCalls; i++)
+    // (and only once that time has held a few calls running: GoToTask::IsClearSteadily)
+    for (s32 i = 1; i < GoToTask::kSteadyCalls; i++)
     {
         EXPECT_EQ(word(task.Next(bot, "")), 0u);
         step();
@@ -6262,7 +6251,7 @@ TEST(BotMines, ARingMudokonsCodeIsBegunOnlyWhereTheMineLeavesTimeForAllOfIt)
         step();
     }
     ASSERT_GT(clear(), need);
-    for (s32 i = 1; i < RingMudTask::kSteadyCalls; i++)
+    for (s32 i = 1; i < GoToTask::kSteadyCalls; i++)
     {
         EXPECT_EQ(word(task.Next(bot, "")), 0u);
         step();

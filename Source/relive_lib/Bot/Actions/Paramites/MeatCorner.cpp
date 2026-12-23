@@ -1,85 +1,127 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "../Items/BlowMine.hpp"
-#include "MeatCorner.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
+#include "../../Moves/Throw.hpp"
 
 namespace Bot {
 
-MeatCornerTask::~MeatCornerTask() = default;
-
-TaskStep MeatCornerTask::Next(Bot& bot, const std::string& lastFailed)
+// AO: meat thrown to draw a Paramite off the corner of its floor (or to keep it busy), and wait until it goes for it. He throws from
+// a cell where the meat lands in the corner; the planner knows the corner's reach, so it says the cell, the way he faces and how.
+class MeatCorner final : public Action
 {
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    const ThrowSpot::Kind kind = static_cast<ThrowSpot::Kind>((mThrow & 0xFF) / 2);
-    const bool faceLeft = (mThrow & 1) != 0;
-    const s32 sw = World::ParamiteCornerSwitch(mParamite, static_cast<s32>(mThrow >> 8));
-    if (mPhase == 0)
+public:
+    static constexpr s32 kMostAsks = 120; // he waits that long for the Paramite to go for the meat
+
+    MeatCorner(u32 paramite, Cell standAt, bool faceLeft, s32 throwKind, s32 side)
+        : mParamite(paramite)
+        , mStandAt(standAt)
+        , mFaceLeft(faceLeft)
+        , mThrowKind(throwKind)
+        , mCornerSwitch(World::ParamiteCornerSwitch(paramite, side))
     {
-        if (world.Switch(sw) != 0)
+    }
+
+    std::string Name() const override
+    {
+        return "Meat to draw Paramite#" + std::to_string(mParamite) + " off its corner";
+    }
+    u32 Subject() const
+    {
+        return mParamite;
+    }
+    Facts Preconditions(const WorldView&) const
+    {
+        return {AbeStandsAt({mStandAt, mFaceLeft}), Carries(Item::eThrowable, 1)};
+    }
+    Facts ExpectedResult(const WorldView&) const
+    {
+        return {SwitchIs(mCornerSwitch, 1)};
+    }
+
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        switch (mPhase)
         {
-            return TaskStep::Done();
+            case Phase::eGettingReady:
+                return GetReady(context);
+            case Phase::eMeatInHand:
+                mPhase = Phase::eThrown;
+                mAsks = 0;
+                return Step::Play(Throw::LetGo(mThrowKind, world.Abe().mFacingLeft));
+            case Phase::eThrown:
+                break;
         }
-        if (world.mRocks <= 0)
+        // Until it is after the meat (or the corner is no more to be feared)
+        if (world.Switch(mCornerSwitch) != 0)
         {
-            return TaskStep::Failed("no meat");
+            context.Log("Paramite #" + std::to_string(mParamite) + " is off its corner");
+            return Step::Done();
         }
-        if (bot.AbeNode() != mAt)
+        if (++mAsks > kMostAsks)
         {
-            if (!mGo)
+            return Step::Failed(FailWhy::eOther, "the Paramite did not go for the meat");
+        }
+        return Step::Play(AbeInput::Wait(1));
+    }
+
+private:
+    enum class Phase : u8
+    {
+        eGettingReady, // getting there, turned the right way
+        eMeatInHand,
+        eThrown,
+    };
+
+    // To the cell, turned the way the throw goes, still: then the meat comes to his hand
+    Step GetReady(ActionContext& context)
+    {
+        const WorldView& world = context.World();
+        const AbeState& abe = world.Abe();
+        if (world.Switch(mCornerSwitch) != 0)
+        {
+            return Step::Done();
+        }
+        if (world.Rocks() <= 0)
+        {
+            return Step::Failed(FailWhy::eOther, "no meat");
+        }
+        if (world.AbeCell() != mStandAt)
+        {
+            const Step walked = context.WalkTo(mWalk, {AbeIsAt(mStandAt)}, 0);
+            if (walked.IsPlay())
             {
-                mGo = GoToNode(mAt);
+                return walked;
             }
-            TaskStep step;
-            if (!RunGo(mGo, bot, lastFailed, step))
+            if (!walked.IsDone() || world.AbeCell() != mStandAt)
             {
-                return step;
-            }
-            if (step.mKind == TaskStep::Kind::eFailed || bot.AbeNode() != mAt)
-            {
-                return TaskStep::Failed("not at the cell the meat is thrown from");
+                return Step::Failed(FailWhy::eOther, "not at the cell the meat is thrown from");
             }
         }
-        if (abe.mFacingLeft != faceLeft)
+        if (abe.mFacingLeft != mFaceLeft)
         {
-            return TaskStep::Do(Prim::Face(faceLeft));
+            return Step::Play(AbeInput::Face(mFaceLeft));
         }
         if (!abe.Settled())
         {
-            return TaskStep::Do(Prim::Wait(2));
+            return Step::Play(AbeInput::Wait(2));
         }
-        // (it comes to hand over a few frames, and goes when a direction is held as well, as KnockSackTask's)
-        mPhase = 1;
-        bot.Log("meat for Paramite #" + std::to_string(mParamite) + " from " + std::to_string(abe.mX) + ", throw " + std::to_string(static_cast<s32>(kind)));
-        return TaskStep::Do(Prim::Wait(8, Btn::eThrow));
+        mPhase = Phase::eMeatInHand;
+        context.Log("meat for Paramite #" + std::to_string(mParamite) + " from " + std::to_string(abe.mX) + ", throw " + std::to_string(mThrowKind));
+        return Step::Play(Throw::TakeInHand());
     }
-    if (mPhase == 1)
-    {
-        mPhase = 2;
-        mWaits = 0;
-        return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(kind, abe.mFacingLeft)));
-    }
-    // Until it is after the meat (or the corner is no more to be feared)
-    if (world.Switch(sw) != 0)
-    {
-        bot.Log("Paramite #" + std::to_string(mParamite) + " is off its corner");
-        return TaskStep::Done();
-    }
-    if (++mWaits > 120)
-    {
-        return TaskStep::Failed("the Paramite did not go for the meat");
-    }
-    return TaskStep::Do(Prim::Wait(1));
+
+    u32 mParamite;
+    Cell mStandAt;
+    bool mFaceLeft;
+    s32 mThrowKind;
+    s32 mCornerSwitch;
+    Walk mWalk;
+    Phase mPhase = Phase::eGettingReady;
+    s32 mAsks = 0;
+};
+
+std::unique_ptr<Action> MakeMeatCorner(u32 paramite, Cell standAt, bool faceLeft, s32 throwKind, s32 side)
+{
+    return std::make_unique<MeatCorner>(paramite, standAt, faceLeft, throwKind, side);
 }
 
 } // namespace Bot

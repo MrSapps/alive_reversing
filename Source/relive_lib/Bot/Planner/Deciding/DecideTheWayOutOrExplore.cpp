@@ -16,6 +16,7 @@
 
 #include "Replanning.hpp"
 #include "Leaving.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

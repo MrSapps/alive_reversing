@@ -3917,17 +3917,6 @@ TEST(BotThrowArc, ARockSetsOffTheMineItComesDownOnAndFliesOverTheNearOnes)
     EXPECT_TRUE(hits(ThrowSpot::eLob, 612, false) || hits(ThrowSpot::eLob, 587, false) || hits(ThrowSpot::eLob, 637, false));
 }
 
-TEST(BotTasks, AThrowIsAimedWithTheDirectionHeld)
-{
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eUp, false), static_cast<u32>(Btn::eUp));
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eDown, true), static_cast<u32>(Btn::eDown));
-    // Forward is the way he faces, the lob the other way
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eForward, false), static_cast<u32>(Btn::eRight));
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eForward, true), static_cast<u32>(Btn::eLeft));
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eLob, false), static_cast<u32>(Btn::eLeft));
-    EXPECT_EQ(BlowMineTask::AimBits(ThrowSpot::eCrouched, true), static_cast<u32>(Btn::eLeft));
-}
-
 TEST(BotDomain, ASideTripIsWeighedByWhatIsInReachThere)
 {
     // A secret area: in by a door at the left, two Mudokons, one of them behind a wall, a portal, and the door
@@ -5911,7 +5900,7 @@ TEST(BotMines, AHopHangsFromALedgeAcrossAGapAndLetsGoOntoTheFloorUnderIt)
     g.Build(in);
     EXPECT_FALSE(HasEdge(g, g.NodeAt(1612, 460, false), g.NodeAt(1712, 700, false), EdgeKind::eHop));
 
-    // And only for a run that saves Mudokons: the others' graphs are as they were
+    // And only for a run that saves Mudokons: the others' graphs are as they were (tried for every profile 2026-12-23: AE `any` goes into the Mines' Secret 6 by it and is shut in)
     in.mLines[2] = Line(1650, 640, 1850, 640, 0);
     in.mSaves = false;
     g.Build(in);

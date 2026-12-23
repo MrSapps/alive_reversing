@@ -11,6 +11,7 @@
 #include "DynamicArray.hpp"
 #include "QuikSaveTypes.hpp"
 #include "Factory.hpp"
+#include "data_conversion/guid.hpp"
 
 class Guid;
 struct PSX_RECT;

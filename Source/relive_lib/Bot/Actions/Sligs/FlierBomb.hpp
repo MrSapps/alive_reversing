@@ -34,6 +34,16 @@ struct GlukkonOrders final
     s32 mFaceWaits = 0;
 };
 
+// The stages of the flight to a throw (mState)
+enum class FlierStage
+{
+    eFindTheWay,       // the way to where it waits is found anew
+    eFlyThere,         // flying the way, a corner at a time
+    eFaceTheSlig,      // arrived where it waits: facing the Slig until it is time
+    eRiseAndThrow,     // up (or down) to where it throws from, and thrown
+    eBackToTheWait,    // thrown: back to where it waited
+};
+
 // Sligs he can't take over, got rid of with a flying Slig: from a cell where he isn't seen he takes over the one
 // its spawner makes, flies it (FlierFlight) to a place off each Slig's level and throws a grenade at it, then
 // bursts it. A flying Slig that is shot is not the end: the spawner makes another as he stands there.
@@ -433,7 +443,7 @@ private:
     std::vector<u32> mGivenUp;
     // 0 the way to where it waits to be found, 1 on the way, 2 waiting there for the moment, 3 to where it
     // throws from, 4 thrown: waiting for it to go off
-    s32 mState = 0;
+    FlierStage mState = FlierStage::eFindTheWay;
     s32 mStuck = 0;
     s32 mUnstick = 0;
     s32 mLastX = 0;
@@ -458,6 +468,332 @@ private:
     // Where the Slig was a frame ago: where it will be when the grenade comes down
     s32 mLastSligX = 0;
     bool mHasLastSlig = false;
+    // The parts of Next, by hand (Actions/Sligs/FlierBomb/Steering.cpp):
+    struct Flying;
+    // steered to (x, y), never pressing the buttons in never
+    TaskStep SteerTo(Flying& fly, s32 x, s32 y, u32 never = 0);
+    // whether a Slig of the world sees what is on level y from where the flying Slig is, and whether it has its back to it
+    bool SeenAt(Flying& fly, s32 y);
+    bool BackAt(Flying& fly, s32 y);
+    bool FoeHangStep(Flying& fly, const FlierAt& f, TaskStep& out);
+    bool ClearTo(Flying& fly, s32 x, s32 y, bool left, s32 frames, s32& gx, s32& gy);
+    // What a way through the air is on the way over a screen with a Slig of the background
+    struct LegInfo final
+    {
+        s32 mOpen = 0;
+        std::vector<s32> mCams;
+        s32 mX1 = 1 << 30;
+        s32 mX2 = -(1 << 30);
+        s32 mEndX = 0;
+        bool mUnseen = false;
+        s32 mEdge = 0;
+        s32 mEdgeCam = 0;
+        s32 mLength = 0;
+        // the screens it is in the open on
+        std::vector<s32> mOpenCams;
+        s32 mEndCam = 0;
+        s32 mStartCam = 0;
+    };
+    bool Covered(Flying& fly, s32 x, s32 y);
+    bool Faced(Flying& fly, s32 x, s32 y);
+    s32 BackFor(Flying& fly, const std::vector<s32>& on, s32 x1, s32 x2, s32 fromX, s32 toX);
+    bool UnseenCamOf(Flying& fly, s32 cam);
+    LegInfo LegInfoOf(Flying& fly, const std::vector<std::pair<s32, s32>>& pts);
+    struct Flying;
+    // parts of Next (written by cut_inner.py from flier_inner.py)
+    // The spawner, and whether the flying Slig is the spawner's (AE, saving them).
+    std::optional<TaskStep> FindTheSpawner(Flying& fly);
+    // Found anew every so often and when one is dead: a way through the air for every place to throw from; the
+    // targets that can be got at and have not been given up.
+    std::optional<TaskStep> WorkOutTheWaysToThrowFromAndKeepTheTargetsThatCanBeGotAt(Flying& fly);
+    // After 15000 frames the flying Slig is burst first, then it fails.
+    std::optional<TaskStep> GiveUpAfter15000Frames(Flying& fly);
+    // With a lever to pull that is all it is for, done when the lever's switch has changed; with a security orb to
+    // burst it by, done when the orb is gone.
+    std::optional<TaskStep> FindTheLeverOrTheOrbItIsFor(Flying& fly);
+    // The one flying Slig does all a flying Slig is wanted for before it is burst: sent first to a shut Slig lock it
+    // can get to.
+    std::optional<TaskStep> TakeAShutLockTheFlyingSligCanGetTo(Flying& fly);
+    // With a Slig lock: that until it is open; whether nothing is left; burst for a lever it did not get pulled: the
+    // end of it.
+    std::optional<TaskStep> FindTheLockAndWhetherNothingIsLeft(Flying& fly);
+    // What could kill it, as it was in the last frames it lived: a Slig in its shoot motion, the other flying Slig
+    // after him.
+    std::optional<TaskStep> NoteWhatCouldKillTheFlyingSlig(Flying& fly);
+    // Abe before it is his or after it is gone: note it lost, wait, walk to the spot, chant at one that is about, or
+    // wait for another to come.
+    std::optional<TaskStep> StayAbeUntilAFlyingSligIsAboutAndTakeItOver(Flying& fly);
+    // The flying Slig: its first frame, the chant let go first or it would burst.
+    std::optional<TaskStep> LetGoOfTheChantInTheFirstFrameInTheFlyingSlig(Flying& fly);
+    // AE, saving them, the Brewery's Zulag 2: the first flying Slig, taken over for Lever#10000, gets the mines in
+    // its reach first.
+    std::optional<TaskStep> TakeZulagTwosMinesBeforeLever10000(Flying& fly);
+    // Where the flying Slig is, and whether it is still.
+    std::optional<TaskStep> NoteWhereTheFlyingSligIs(Flying& fly);
+    // When nothing is left for it: the errands that go on, the plan's next step, the burst.
+    std::optional<TaskStep> FinishWhatNothingIsLeftFor(Flying& fly);
+    // The target of the lock, lever or orb pull; otherwise the nearest Slig still to get.
+    std::optional<TaskStep> ChooseWhatToFlyTo(Flying& fly);
+    // The Slig itself, if it is to be seen; where it is off its place the places are worked out again; after three
+    // rounds no grenade gets it: left.
+    std::optional<TaskStep> FindTheSligItselfAndGiveItUpAfterThreeRounds(Flying& fly);
+    // The shot to fly to, its fuse, and what it held a frame ago.
+    std::optional<TaskStep> TakeTheShot(Flying& fly);
+    // Another flying Slig on its screen, on the way to a lock, lever or orb: that one bombs the one he flies as soon
+    // as it faces it.
+    std::optional<TaskStep> BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb(Flying& fly);
+    // Another flying Slig on the way: held where it threw from while the grenade comes down, kept out of its sight,
+    // thrown at, gone round.
+    std::optional<TaskStep> KeepClearOfTheFlyingSligsOnTheWay(Flying& fly);
+    // Thrown: back to where it waited until it has gone off, then whether the Slig is still there.
+    std::optional<TaskStep> GoBackToTheWaitAfterTheThrow(Flying& fly);
+    // Up (or down) to where it throws from, and thrown the moment it is there.
+    std::optional<TaskStep> RiseAndThrow(Flying& fly);
+    // The way to where it waits is found anew every so often from where it is.
+    std::optional<TaskStep> FindTheWayToWhereItWaits(Flying& fly);
+    // Flying the way to where it waits, a corner at a time.
+    std::optional<TaskStep> FlyTheWayToWhereItWaits(Flying& fly);
+    // Where it waits: facing the Slig, until nothing sees it where it throws from and the Slig is where the grenade
+    // lands.
+    std::optional<TaskStep> FaceTheSligAtTheWaitAndGoUpToThrow(Flying& fly);
+    // The spawner, the places to throw from, the end of the flight at 15000 frames; whether it is for a lever, a
+    // security orb or a Slig lock, and whether nothing is left.
+    std::optional<TaskStep> SetUpTheFlightAndFindWhatItIsFor(Flying& fly);
+    // What could kill the flying Slig; when Abe is not in one: after it is lost, walk to the spot, chant at one that
+    // is about, wait for one to come; its first frame.
+    std::optional<TaskStep> GetIntoTheFlyingSlig(Flying& fly);
+    // Zulag 2 (AE, saving them): the first flying Slig bombs the mines in its reach before Lever#10000; and where the
+    // flying Slig is.
+    std::optional<TaskStep> TakeZulagTwosMinesFirstAndNoteWhereItIs(Flying& fly);
+    // When nothing is left for it (or it is bursting): the Zulag 2 and Barracks errands that go on, the plan's next
+    // step, and the burst by the chant.
+    std::optional<TaskStep> SeeWhetherItIsOverAndGoOnToWhatIsNext(Flying& fly);
+    // The place to fly to: the lock's box, the lever's pull place, the orb or the nearest Slig; the Slig itself; the
+    // shot and the way to steer it.
+    std::optional<TaskStep> ChooseTheTargetAndTheShot(Flying& fly);
+    // Another flying Slig on the screen on the way to a lock, lever or orb: bombed first, ambushed, waited for, kept
+    // clear of.
+    std::optional<TaskStep> KeepClearOfTheOtherFlyingSligs(Flying& fly);
+    // The stages of the flight to a throw: the way found, flown, arrived at, the throw, back to the wait.
+    std::optional<TaskStep> FlyItThroughItsStages(Flying& fly);
+    // end of parts of Next
+    // parts of StayAbeUntilAFlyingSligIsAboutAndTakeItOver (written by cut_inner.py from flier_inner.py)
+    // It was Abe's a moment ago and is gone: how it was lost and who got it, the hop it was lost on, the look for
+    // another.
+    std::optional<TaskStep> NoteTheFlyingSligLostAndWhoGotIt(Flying& fly);
+    // Wait 45 frames after it is gone; done when nothing is left; fail after nine lost.
+    std::optional<TaskStep> WaitAfterItIsGoneAndFinishOrFail(Flying& fly);
+    // Not at the spot yet: on to it by the way the plan gave, in a hurry when its own flying Slig is by.
+    std::optional<TaskStep> WalkToTheSpotTheFlyingSligIsTakenOverFrom(Flying& fly);
+    // Hanging from the hoist or crouched: up first; then settled before the chant.
+    std::optional<TaskStep> GetUpFromAHangOrACrouchAndSettle(Flying& fly);
+    // One on his screen to chant at: chant at it; none: wait for one, and give up when the spawner is off or none
+    // comes.
+    std::optional<TaskStep> ChantAtAFlyingSligThatIsAboutOrWaitForOne(Flying& fly);
+    // end of parts of StayAbeUntilAFlyingSligIsAboutAndTakeItOver
+    // parts of FinishWhatNothingIsLeftFor (written by cut_inner.py from flier_inner.py)
+    // Zulag 2: Lever#2002 is pulled, on to the lever after.
+    std::optional<TaskStep> GoOnFromLever2002ToTheLeverAfterInZulagTwo(Flying& fly);
+    // Zulag 2: the mines are got, on to the lever (and Lever#2002 on the way).
+    std::optional<TaskStep> GoOnFromTheMinesToTheLeverInZulagTwo(Flying& fly);
+    // A pen's lever is pulled: its Mudokon is waited for to drop before the flying Slig is burst.
+    std::optional<TaskStep> WaitForAPensMudokonToDropOnceItsLeverIsPulled(Flying& fly);
+    // Zulag 2: #2005's lever pulled, on to Lever#2002 before it is burst.
+    std::optional<TaskStep> GoOnToLever2002BeforeItIsBurstInZulagTwo(Flying& fly);
+    // Zulag 2: Lever#2002 pulled, on to the Sligs over the portal for the pair.
+    std::optional<TaskStep> GoOnToTheSligsOverThePortalAfterLever2002InZulagTwo(Flying& fly);
+    // Saving them: kept only when the plan's very next step is its own; otherwise the flight is done.
+    std::optional<TaskStep> FinishWhenThePlansNextStepIsItsOwn(Flying& fly);
+    // The Barracks: burst by a security orb on the screen of a bird portal it can get to.
+    std::optional<TaskStep> GoOnToASecurityOrbByABirdPortalInTheBarracks(Flying& fly);
+    // After a grenade at the orb the chant is held a while for the other flying Slig about; then the flying Slig is
+    // burst by the chant.
+    std::optional<TaskStep> HoldTheChantForTheOtherFlyingSligThenBurstByIt(Flying& fly);
+    // end of parts of FinishWhatNothingIsLeftFor
+    // parts of KeepClearOfTheFlyingSligsOnTheWay (written by cut_inner.py from flier_inner.py)
+    // The grenade at the other flying Slig: seen gone, it is killed; held where it was thrown from while it comes
+    // down.
+    std::optional<TaskStep> NoteTheGrenadeAtTheOtherFlyingSligAndHoldWhereItWasThrownFrom(Flying& fly);
+    // A flying Slig on its round: waited for where it never sees him, thrown at when it passes under the grenade.
+    std::optional<TaskStep> TakeTheRoundOfAFlyingSligOnItsRound(Flying& fly);
+    // The other flying Slig on this screen that is in the way.
+    std::optional<TaskStep> FindTheOtherFlyingSligOnTheScreen(Flying& fly);
+    // The Barracks: on the way to an orb, another flying Slig on its screen: held on the screen before, out of its
+    // sight, until it is past.
+    std::optional<TaskStep> WaitOnTheScreenBeforeTheOrbInTheBarracks(Flying& fly);
+    // A flying Slig of the map sitting on the lever's screen: held beside it until one of them is gone; 600 frames at
+    // most.
+    std::optional<TaskStep> HoldBesideTheLeverWhileAMapsFlyingSligSitsOnItsScreen(Flying& fly);
+    // Zulag 11 (AE, saving them): the lever's flying Slig on its round: dashed past to the lever.
+    std::optional<TaskStep> DashPastTheFlyingSligToTheLeverInZulagEleven(Flying& fly);
+    // The dash hung for 500 frames or is not on: let go.
+    std::optional<TaskStep> LetGoOfTheDashHang(Flying& fly);
+    // On a dash to the orb or the lever: no heed of the other flying Slig.
+    std::optional<TaskStep> HeedNoFlyingSligInADash(Flying& fly);
+    // Zulag 2 (AE, saving them): one waited for that never comes is let be after ten seconds, for twenty.
+    std::optional<TaskStep> LetBeAFlyingSligThatNeverComesInZulagTwo(Flying& fly);
+    // A place the other can hit from is left for the nearest one it cannot.
+    std::optional<TaskStep> GoToAPlaceClearOfTheOtherFlyingSligsReach(Flying& fly);
+    // One on its round by the lever that faces it: kept out of its height until it has its back to it.
+    std::optional<TaskStep> KeepUnderTheOtherOnItsRoundByTheLever(Flying& fly);
+    // The other flying Slig on the screen: hung for, ambushed, thrown at, or gone round.
+    std::optional<TaskStep> DealWithTheOtherFlyingSligInTheWay(Flying& fly);
+    // A lever's errand: backed off out of the other's sight, kept there while it is about, 900 frames at most.
+    std::optional<TaskStep> BackOffOutOfTheOthersSight(Flying& fly);
+    // None on the screen: what was said and done about it is reset.
+    std::optional<TaskStep> ForgetWhatWasDoneAboutTheOtherFlyingSlig(Flying& fly);
+    // end of parts of KeepClearOfTheFlyingSligsOnTheWay
+    // parts of BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb (written by cut_inner.py from flier_inner.py)
+    // Where the flying Slig is going, across, and the screen it is on.
+    std::optional<TaskStep> FindWhereItIsGoingAndWhichScreen(Flying& fly);
+    // The Barracks' path 14 (AE, saving them): the lever 70's moving bomb parked at the end of its track: a grenade
+    // at it from the corridor under the block.
+    std::optional<TaskStep> BombTheParkedBombsInTheBarracksPathFourteen(Flying& fly);
+    // The Barracks' path 14 (AE, saving them): lever 70 pulled, the moving bomb let out: through the gap ahead of it,
+    // and a grenade at it head on.
+    std::optional<TaskStep> InterceptTheMovingBombInTheBarracksPathFourteen(Flying& fly);
+    // Another flying Slig on another screen whose track crosses the way: the one to ambush.
+    std::optional<TaskStep> FindTheOtherFlyingSligThatCouldBeAmbushed(Flying& fly);
+    // A prey found: the place to wait for it and the way there.
+    std::optional<TaskStep> StartTheAmbushOfThePrey(Flying& fly);
+    // The ambush is done: back the way it came.
+    std::optional<TaskStep> GoBackFromTheAmbush(Flying& fly);
+    // The prey is gone or moved to another track: the ambush is let go.
+    std::optional<TaskStep> LetTheAmbushGoWhenThePreyIsGone(Flying& fly);
+    // Waiting for the prey where it will pass, and a grenade at it when it is in the way.
+    std::optional<TaskStep> WaitForThePreyAndThrowAtIt(Flying& fly);
+    // end of parts of BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb
+    // parts of FlyTheWayToWhereItWaits (written by cut_inner.py from flier_inner.py)
+    // The corner it flies to (the last is where it waits); reached, the next.
+    std::optional<TaskStep> FindTheNextCornerAndGoOnWhenItIsReached(Flying& fly);
+    // On the last leg the frames of the leg are counted from the start.
+    std::optional<TaskStep> TimeTheRunInToTheWait(Flying& fly);
+    // Zulag 2 (AE, saving them): an electric wall on its leg that the zone turns on and off: held short of it until
+    // it has just gone off.
+    std::optional<TaskStep> HoldShortOfZulagTwosElectricWall(Flying& fly);
+    // The run in has gone on for 90 frames: it has arrived.
+    std::optional<TaskStep> GiveUpTheRunInAfter90Frames(Flying& fly);
+    // At rest where it waits: arrived.
+    std::optional<TaskStep> ArriveWhereItWaits(Flying& fly);
+    // The frames the Sligs of the background have been seen for, and what each is seen to shoot at.
+    std::optional<TaskStep> KeepTheClockOfTheSligsOfTheBackground(Flying& fly);
+    // Covered from the Sligs of the background, and watched by them: not yet known.
+    std::optional<TaskStep> NoteWhetherItIsCoveredAndWatched(Flying& fly);
+    // Its box as it is seen; the cover and the faces of the Sligs; how to cross a screen with a Slig of the
+    // background.
+    std::optional<TaskStep> CrossAScreenWithASligOfTheBackground(Flying& fly);
+    // Off every Slig's level now, the next leg is not begun while it leads onto the level of one that faces this way.
+    std::optional<TaskStep> WaitForASligsBackBeforeTheNextLeg(Flying& fly);
+    // Held at the same place a third time: off another way for a bit.
+    std::optional<TaskStep> TurnBackOnceHeldAtTheSamePlaceAThirdTime(Flying& fly);
+    // Not moving: counted, and told when it is stuck.
+    std::optional<TaskStep> NoteWhetherItIsStuck(Flying& fly);
+    // Stuck: a nudge; otherwise steered to the corner.
+    std::optional<TaskStep> UnstickAndSteerToTheCorner(Flying& fly);
+    // end of parts of FlyTheWayToWhereItWaits
+    // parts of CrossAScreenWithASligOfTheBackground (written by cut_inner.py from flier_inner.py)
+    // Its box as it is now, moved to there; the most of each way it has been seen to reach.
+    std::optional<TaskStep> NoteTheBoxSeen(Flying& fly);
+    // The screens of the Sligs of the background: those the map has of the other size from the flying Slig, and those
+    // seen there.
+    std::optional<TaskStep> FindTheScreensOfTheSligsOfTheBackground(Flying& fly);
+    // Where it flies next; whether it is covered there, and which Sligs of the background face it.
+    std::optional<TaskStep> NoteWhetherItIsCoveredAndWhichSligsFaceIt(Flying& fly);
+    // A Slig of the background within a screen.
+    std::optional<TaskStep> FindWhetherASligOfTheBackgroundIsNear(Flying& fly);
+    // How to cross a screen with a Slig of the background does not depend on what is wanted.
+    std::optional<TaskStep> CrossTheScreenOfASligOfTheBackground(Flying& fly);
+    // end of parts of CrossAScreenWithASligOfTheBackground
+    // parts of CrossTheScreenOfASligOfTheBackground (written by cut_inner.py from flier_inner.py)
+    // Where it is going; whether it is covered where it is.
+    std::optional<TaskStep> FindWhereItIsGoingAndWhetherItIsCovered(Flying& fly);
+    // A look over the edge of the next screen: until its Slig is in the world, then back to the stop.
+    std::optional<TaskStep> LookOverTheEdgeOfTheNextScreen(Flying& fly);
+    // On a leg of the way through the air: steered along it, held where the Sligs would see it.
+    std::optional<TaskStep> FlyTheLegOfTheWayThroughTheAir(Flying& fly);
+    // The ways over the screen, what each costs in the open and in frames; the cheapest.
+    std::optional<TaskStep> WorkOutTheWayThroughTheAir(Flying& fly);
+    // The first point of the way is reached: the next.
+    std::optional<TaskStep> TakeTheFirstPointOfTheWayWhenItIsReached(Flying& fly);
+    // A way found: its first leg is begun, when it is time for it.
+    std::optional<TaskStep> BeginTheLegOfTheWayThroughTheAir(Flying& fly);
+    // end of parts of CrossTheScreenOfASligOfTheBackground
+    // parts of TakeTheRoundOfAFlyingSligOnItsRound (written by cut_inner.py from flier_inner.py)
+    // The screen of a point.
+    std::optional<TaskStep> TakeTheScreenOfAPoint(Flying& fly);
+    // A Slig of the background on a screen near: the crossing owns the moves.
+    std::optional<TaskStep> NoteWhetherASligOfTheBackgroundIsNearHere(Flying& fly);
+    // The lines, the bounds of the Sligs, the Mudokons, the size of a screen.
+    std::optional<TaskStep> NoteTheLinesTheSligsBoundsAndTheMudokons(Flying& fly);
+    // The other flying Slig on its round, on this screen or one next to it, and its track.
+    std::optional<TaskStep> FindTheFlyingSligOnItsRound(Flying& fly);
+    // The way to a place by the gates, a corner at a time.
+    std::optional<TaskStep> MakeTheWayToAPlaceOfTheRound(Flying& fly);
+    // One the map has that is not made yet, for its screen has not been shown.
+    std::optional<TaskStep> FindARoundThatIsNotMadeYet(Flying& fly);
+    // None to be had: what was kept of it is reset.
+    std::optional<TaskStep> ForgetTheRoundWhenThereIsNone(Flying& fly);
+    // The frame it was first met; given up after 1500.
+    std::optional<TaskStep> GiveUpTheRoundAfter1500Frames(Flying& fly);
+    // To a place on the screen of one not made yet, out of its sight.
+    std::optional<TaskStep> GoToTheScreenOfARoundNotMadeYet(Flying& fly);
+    // Where it will be on its round: waited for where it never sees him, thrown at when it passes under the grenade.
+    std::optional<TaskStep> WaitForTheRoundAndThrowAtIt(Flying& fly);
+    // end of parts of TakeTheRoundOfAFlyingSligOnItsRound
+    // parts of InterceptTheMovingBombInTheBarracksPathFourteen (written by cut_inner.py from flier_inner.py)
+    // The moving bomb of lever 70 that is going fastest, and how fast.
+    std::optional<TaskStep> FindTheFastestMovingBomb(Flying& fly);
+    // The moving bombs as they were; the frames since the lever was pulled.
+    std::optional<TaskStep> NoteTheMovingBombsAndCountTheFrames(Flying& fly);
+    // The moving bombs the invisible switches on the way to lever 61 set going: set going on purpose with the flying
+    // Slig out of its way until it is past.
+    std::optional<TaskStep> KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches(Flying& fly);
+    // After the throw: where it is until the bomb is gone, or past.
+    std::optional<TaskStep> HoldAfterTheThrowUntilTheMovingBombIsGoneOrPast(Flying& fly);
+    // The moving bomb on the floor going right, or up the column: a grenade at it head on.
+    std::optional<TaskStep> ThrowAtTheMovingBombWhereItComesAlongTheFloor(Flying& fly);
+    // Through the gap ahead of it at its top speed, to 742,357.
+    std::optional<TaskStep> FlyThroughTheGapAheadOfTheMovingBomb(Flying& fly);
+    // end of parts of InterceptTheMovingBombInTheBarracksPathFourteen
+    // parts of RiseAndThrow (written by cut_inner.py from flier_inner.py)
+    // Where it throws from, across.
+    std::optional<TaskStep> FindWhereItThrowsFrom(Flying& fly);
+    // In the lock's box and at rest: it says Hi, and then the code back to it.
+    std::optional<TaskStep> SayHiAndTheCodeAtTheLock(Flying& fly);
+    // AE, saving them: the orb is blown up by the flying Slig's grenade, from beside it and over it, never from under
+    // it.
+    std::optional<TaskStep> BlowUpTheOrbWithAGrenadeInAE(Flying& fly);
+    // Under the orb, within its blast: burst; with another flying Slig about, the chant is held until it is in the
+    // blast.
+    std::optional<TaskStep> BurstUnderTheOrb(Flying& fly);
+    // At rest at the lever: the action button, turned the right way.
+    std::optional<TaskStep> PullTheLever(Flying& fly);
+    // At the height and the place, facing the right way: thrown, once the Slig is where it will be when it comes
+    // down.
+    std::optional<TaskStep> ThrowTheGrenadeWhenItIsThere(Flying& fly);
+    // end of parts of RiseAndThrow
+    // parts of DealWithTheOtherFlyingSligInTheWay (written by cut_inner.py from flier_inner.py)
+    // One that hangs still is thrown at from beside it, or passed.
+    std::optional<TaskStep> HangForTheOtherFlyingSligThatHangsStill(Flying& fly);
+    // Zulag 2 (AE, saving them): the patrol over the cage, which #2005's flying Slig on its way to #2002 is not to
+    // bomb out of turn.
+    std::optional<TaskStep> NoteWhetherItIsZulagTwosCagePatrol(Flying& fly);
+    // Where it waits for the other without being hit: a place it cannot hit from, out of its fire.
+    std::optional<TaskStep> AmbushTheOtherFlyingSligWhereItCannotHitIt(Flying& fly);
+    // In reach of the other with its back turned: the grenade is thrown; otherwise the way is found anew.
+    std::optional<TaskStep> FindWhereItThrowsFromAndThrowAtTheOther(Flying& fly);
+    // Behind it or coming at it: on past, or kept under.
+    std::optional<TaskStep> GoRoundTheOtherFlyingSlig(Flying& fly);
+    // It is coming: a place to wait that is safe.
+    std::optional<TaskStep> NoteWhetherTheOtherIsComing(Flying& fly);
+    // What is done about the other flying Slig, said once.
+    std::optional<TaskStep> SayWhatIsDone(Flying& fly);
+    // At rest and turned away from it: turned.
+    std::optional<TaskStep> TurnToTheOther(Flying& fly);
+    // The cage patrol: waited at; otherwise steered past.
+    std::optional<TaskStep> StayAtTheCagePatrolOrSteerPast(Flying& fly);
+    // end of parts of DealWithTheOtherFlyingSligInTheWay
+    // end of the parts of Next (written by cut_inner.py)
 };
 
 } // namespace Bot

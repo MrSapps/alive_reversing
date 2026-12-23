@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include "../Actions/TaskHelpers.hpp"
+#include "../../MapWrapper.hpp"
 
 namespace Bot {
 

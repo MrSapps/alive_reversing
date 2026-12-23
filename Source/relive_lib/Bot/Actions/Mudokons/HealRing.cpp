@@ -1,84 +1,131 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "HealRing.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
+#include "Table.hpp"
 #include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "../../Moves/Say.hpp"
 
 namespace Bot {
 
-HealRingTask::~HealRingTask() = default;
-
-TaskStep HealRingTask::Next(Bot& bot, const std::string& lastFailed)
+// AE, the Brewery: a hello to the Mudokon that gives the healing ring (Mudokon.cpp, Brain_0_GiveRings: on its screen, with no
+// ring, a hello: "Say "Hi" to get a chant ring"), and wait for the ring.
+class HealRing final : public Action
 {
-    const World& world = bot.GetWorld();
-    const AbeState& abe = bot.Abe();
-    if (world.mHealing)
+public:
+    static constexpr s32 kMostHellos = 5;
+    static constexpr s32 kFramesToWait = 150;  // for the hello and the ring
+
+    // framesStanding: how long the floor's Sligs are to leave him unseen where he stands (0: none; the planner knows whether Mudokons are saved)
+    HealRing(u32 giver, Cell standAt, s32 framesStanding)
+        : mGiver(giver)
+        , mStandAt(standAt)
+        , mFramesStanding(framesStanding)
     {
-        bot.SetGoalStandFrames(0);
-        bot.Log("he has the healing ring");
-        return TaskStep::Done();
     }
-    const Entity* mud = world.Find(mMud);
-    if (!mud || mud->mGone)
+
+    std::string Name() const override
     {
-        bot.SetGoalStandFrames(0);
-        return TaskStep::Failed("the ring giver isn't there");
+        return "Get the healing ring from Mudokon#" + std::to_string(mGiver);
     }
-    // (saving them: he stands there for the hello and the ring, 150 frames: the walk to the cell is cleared for as long)
-    bot.SetGoalStandFrames(bot.SavesMudokons() ? 150 : 0);
-    if (bot.AbeNode() != mAt)
+    u32 Subject() const
     {
-        if (!mGo)
+        return mGiver;
+    }
+    Facts Preconditions(const WorldView&) const
+    {
+        return {AbeIsAt(mStandAt)};
+    }
+    Facts ExpectedResult(const WorldView&) const
+    {
+        return {HasPower(Power::eHealing)};
+    }
+
+    Step Next(ActionContext& context) override
+    {
+        const WorldView& world = context.World();
+        if (world.HasPower(Power::eHealing))
         {
-            mGo = GoToNode(mAt);
+            context.SetGoalStandFrames(0);
+            context.Log("he has the healing ring");
+            return Step::Done();
         }
-        TaskStep step;
-        if (!RunGo(mGo, bot, lastFailed, step))
+        const Entity* giver = world.Find(mGiver);
+        if (!giver || giver->mGone)
         {
-            return step;
+            context.SetGoalStandFrames(0);
+            return Step::Failed(FailWhy::eOther, "the ring giver isn't there");
         }
-        if (step.mKind == TaskStep::Kind::eFailed)
+        context.SetGoalStandFrames(mFramesStanding);
+        if (world.AbeCell() != mStandAt)
         {
-            return step;
+            const Step walked = context.WalkTo(mWalk, {AbeIsAt(mStandAt)}, 0);
+            if (!walked.IsDone())
+            {
+                return walked;
+            }
+            if (world.AbeCell() != mStandAt)
+            {
+                context.SetGoalStandFrames(0);
+                return Step::Failed(FailWhy::eOther, "not at the cell on the ring giver's screen");
+            }
         }
-        if (bot.AbeNode() != mAt)
+        return SayHello(context, *giver);
+    }
+
+private:
+    // It greets him first as he comes onto its screen (60 frames on); then a hello of his: okay, and the ring
+    Step SayHello(ActionContext& context, const Entity& giver)
+    {
+        const AbeState& abe = context.World().Abe();
+        if (!abe.Settled())
         {
-            bot.SetGoalStandFrames(0);
-            return TaskStep::Failed("not at the cell on the ring giver's screen");
+            return Step::Play(AbeInput::Wait(1));
+        }
+        if (mFramesToWait > 0)
+        {
+            mFramesToWait--;
+            return Step::Play(AbeInput::Wait(1));
+        }
+        if (++mHellos > kMostHellos)
+        {
+            context.SetGoalStandFrames(0);
+            return Step::Failed(FailWhy::eOther, "no ring for a hello");
+        }
+        const bool left = giver.CentreX() < abe.mX;
+        if (abe.mFacingLeft != left && std::abs(giver.CentreX() - abe.mX) > 10)
+        {
+            mHellos--; // turning round is no try
+            return Step::Play(AbeInput::Face(left));
+        }
+        mFramesToWait = kFramesToWait;
+        context.Log("hello to the ring giver Mudokon#" + std::to_string(mGiver));
+        return Step::Play(Say::Hello());
+    }
+
+    u32 mGiver;
+    Cell mStandAt;
+    s32 mFramesStanding;
+    Walk mWalk;
+    s32 mHellos = 0;
+    s32 mFramesToWait = 0;
+};
+
+// Every ring giver there is, from each cell on its screen
+void FindHealRing(const WorldView& world, PossibleActions& actions)
+{
+    for (const Entity* giver : world.Things(EntityKind::eMudokon))
+    {
+        if (!giver->mRingGiver)
+        {
+            continue;
+        }
+        for (const Cell cell : world.CellsToGreetFrom(*giver))
+        {
+            actions.Add<HealRing>(giver->mId, cell, 0);
         }
     }
-    if (!abe.Settled())
-    {
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    // (it greets him first as he comes onto its screen, 60 frames on; then a hello of his: okay, and the ring)
-    if (mWaits > 0)
-    {
-        mWaits--;
-        return TaskStep::Do(Prim::Wait(1));
-    }
-    if (++mHellos > 5)
-    {
-        bot.SetGoalStandFrames(0);
-        return TaskStep::Failed("no ring for a hello");
-    }
-    const bool left = mud->CentreX() < abe.mX;
-    if (abe.mFacingLeft != left && std::abs(mud->CentreX() - abe.mX) > 10)
-    {
-        mHellos--;
-        return TaskStep::Do(Prim::Face(left));
-    }
-    mWaits = 150;
-    bot.Log("hello to the ring giver Mudokon#" + std::to_string(mMud));
-    return TaskStep::Do(Prim::Press(bot.SpeakHello(), 6));
+}
+
+std::unique_ptr<Action> MakeHealRing(u32 giver, Cell standAt, s32 framesStanding)
+{
+    return std::make_unique<HealRing>(giver, standAt, framesStanding);
 }
 
 } // namespace Bot

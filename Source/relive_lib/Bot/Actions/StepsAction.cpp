@@ -18,6 +18,16 @@ u32 StepsAction::Subject() const
     return mSubject;
 }
 
+Facts StepsAction::Preconditions(const WorldView&) const
+{
+    return {};
+}
+
+Facts StepsAction::ExpectedResult(const WorldView&) const
+{
+    return {};
+}
+
 bool StepsAction::IsStill(const WorldView& world)
 {
     return world.Abe().Settled();
@@ -51,6 +61,10 @@ Step StepsAction::Next(ActionContext& context)
         if (!step.mLine.empty())
         {
             context.Log(step.mLine);
+        }
+        if (step.mLineOf)
+        {
+            context.Log(step.mLineOf(context.World()));
         }
         mAt++;
         mAsks = 0;

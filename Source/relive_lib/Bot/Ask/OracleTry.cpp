@@ -4,6 +4,7 @@
 #include "../../logger.hpp"
 #include "../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../AliveLibAE/Input.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 #include <cstdlib>
 
 namespace Bot {

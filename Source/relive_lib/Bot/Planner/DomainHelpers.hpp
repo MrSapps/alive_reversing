@@ -64,6 +64,10 @@ inline const s32 kMineCarFloor = 11;
 
 std::vector<u32> OverScrapMudokons(const NavGraph& nav, const World& world, const NavEdge& e);
 
+enum class CrossingVerdict;
+enum class OneSligVerdict;
+enum class OneCellVerdict;
+enum class OneLeverVerdict;
 struct Domain::Builder final
 {
     Builder(const NavGraph& navIn, const World& worldIn, s32 abeNodeIn, const std::function<bool(s32 edge)>& edgeUsableIn, bool killsIn, bool savesIn)
@@ -250,6 +254,262 @@ struct Domain::Builder final
     std::vector<s32> mAbeReach;
     // (AO, saving them) Per Mudokon: the chasers of a spawner, out, that drop from their floor onto its floor (ChaserDropsOnto): none to be got by it
     std::map<u32, std::vector<u32>> mDropChasers;
+
+    struct Ways;
+    // parts of Crossings (written by cut_inner.py from crossings_inner.py)
+    // A lever an angry Mudokon stands by turns over by itself: its switch is cycled by that Mudokon (mCycledBy).
+    void NoteTheLeversAnAngryWorkerKeepsTurningOver(Ways& ways);
+    // The floors a Slog that is after him is on with no bone to keep it there: not come down onto. AO: one awake by
+    // the map whose screen is not loaded yet counts as well.
+    void NoteTheFloorsASlogThatIsAfterHimIsLooseOn(Ways& ways);
+    // Where a thing falls over and over onto such a floor, a bone thrown under it puts the Slog there for as long as
+    // it eats: an action for each such thing.
+    void ThrowABoneUnderAThingThatFallsOntoASlogsFloor(Ways& ways);
+    // Electric walls that are off, across a floor a Slig of the map walks: on, they get it as it walks its beat. An
+    // action that waits for it, or (the Brewery's path 5) pulses the lever that flashes the wall.
+    void WaitForAnElectricWallToGetASligOfItsFloor(Ways& ways);
+    // One way for each pair of regions and each thing that shuts it: the cheapest, by what tells them apart
+    // (mCheapest).
+    void FindTheCheapestWayOfEachKindBetweenTwoRegions(Ways& ways);
+    // From region to region: one action (or more) for each of those ways.
+    void MakeAnActionOfEachWayBetweenTwoRegions(Ways& ways);
+    // AO, saving them: a crossing that lands him by the doves of a Mudokons' bird portal from out of their reach is
+    // dear (LandsByDoves).
+    void PriceTheCrossingsThatLandByTheDovesOfABirdPortalInAo(Ways& ways);
+    // end of parts of Crossings
+    struct Crossing;
+    // parts of MakeAnActionOfEachWayBetweenTwoRegions (written by cut_inner.py from crossings_inner.py)
+    // The edge and the regions it joins: one inside a region, or one that cannot be used now, is left.
+    std::optional<CrossingVerdict> TakeTheEdgeIfItIsUsed(Crossing& crossing);
+    // The condition the edge carries, if any (a gate, a trap door, a mine, an electric wall); not the cheapest of its
+    // kind between the two regions: left.
+    std::optional<CrossingVerdict> LeaveAllButTheCheapestWayOfEachKind(Crossing& crossing);
+    // AO: nor down a lift's shaft with the lift standing at that stop now, nor where the way to it is that lift
+    // ridden down.
+    std::optional<CrossingVerdict> LeaveTheWayDownAShaftWhereTheLiftStandsInAo(Crossing& crossing);
+    // What the crossing needs: to be in the region it starts from; AE, saving them: for a hop over a scrap of floor,
+    // the Mudokons of the floor it lands on saved.
+    std::optional<CrossingVerdict> NeedHisRegionAndTheMudokonsOfTheFloorAScrapHopLandsOnInAe(Crossing& crossing);
+    // AO: on from the floor of a Slig that a timed mine by it can get, off the far side of it from that mine: with it
+    // dead first.
+    std::optional<CrossingVerdict> NeedTheSligByATimedMineDeadBeforeWalkingByItInAo(Crossing& crossing);
+    // Onto the stop of a lift away: once it is brought there (AO: or there now); a lift ridden past a floor a Slig is
+    // awake on, the beast's bell, a Slig's floor ridden onto: with those Sligs dead.
+    std::optional<CrossingVerdict> NeedTheLiftOrTheBeastThereAndTheSligsOfTheRideDead(Crossing& crossing);
+    // The switch that shuts the way set, unless it goes by turns by itself (an angry worker's lever, a zone's trap
+    // doors in AE) or is a lift's mover.
+    std::optional<CrossingVerdict> NeedTheSwitchOfTheConditionTheEdgeCarries(Crossing& crossing);
+    // On along a floor Sligs walk under a security orb, from the side of an open gate its lever is on: with the gate
+    // shut on them first; down by the lever's side, dearer the further from the lever.
+    std::optional<CrossingVerdict> ShutTheGateOnTheSligsOfAFloorUnderASecurityOrbFirst(Crossing& crossing);
+    // An edge carries one condition: the other dangers on it (a Slog pen, a flier's stretch, several mines of a
+    // running jump, a mine an electric wall's beam reaches in AO) are needed gone too.
+    std::optional<CrossingVerdict> NeedTheOtherDangersTheEdgeCarriesGoneToo(Crossing& crossing);
+    // AO: onto the floor of a Slog kennel's trigger zone from outside it, with that kennel let out first.
+    std::optional<CrossingVerdict> NeedTheKennelOfTheZoneHeEntersLetOutInAo(Crossing& crossing);
+    // A teleporter whose switch is made of others: those that nothing in it sets have to be on first.
+    std::optional<CrossingVerdict> NeedTheLocksOfATeleportersSwitchOnFirst(Crossing& crossing);
+    // Onto a floor a loose Scrab can get at him on (off one is fine): only unseen, or with a gate shut between them;
+    // the second way is made apart (other, both).
+    std::optional<CrossingVerdict> GoUnseenOrBehindAGateOntoAFloorALooseScrabReaches(Crossing& crossing);
+    // Down onto a floor a Slog that is after him is loose on: not while it is (AO: a drop onto a chasing Slog's floor
+    // is priced instead, and a Slog lured onto a mine is no hindrance).
+    std::optional<CrossingVerdict> NeedNoSlogLooseOnTheFloorHeComesOnto(Crossing& crossing);
+    // AO: onto the floor of a motion detector whose alarm makes a Slig, with that Slig gone first; a way the flying
+    // mines leave no time for, with the moving bombs of its screen gone.
+    std::optional<CrossingVerdict> NeedTheSligOfAMotionDetectorAndTheMovingBombsOfTheScreenGoneInAo(Crossing& crossing);
+    // Onto a floor whose Sligs electric walls are there to get: with those Sligs gone, or dearly (zapped).
+    std::optional<CrossingVerdict> FindTheSligsOnTheFloorElectricWallsGet(Crossing& crossing);
+    // AO, saving them: through a bird portal of his own, the Sligs that walk into the reach of its doves dead, and a
+    // mine on the run-up to it blown.
+    std::optional<CrossingVerdict> NeedTheScarersAndTheMinesOfABirdPortalGoneInAo(Crossing& crossing);
+    // AO, saving them: a running jump over the beat of a Slig awake on its floor and screen, out of the shadows: with
+    // that Slig dead.
+    std::optional<CrossingVerdict> NeedTheSligOfTheBeatARunningJumpGoesOverDeadInAo(Crossing& crossing);
+    // The step of the crossing; of the two ways, with the power to go unseen and with a gate, the one without the
+    // power comes first.
+    std::optional<CrossingVerdict> BeginTheStepAndPutTheWayThatDoesWithoutThePowerFirst(Crossing& crossing);
+    // AO: onto the floor of a Slig he has run from this visit, near it, or of a spawner's Slig that is out after him:
+    // with it dead (landGuards, spawnGuards).
+    std::optional<CrossingVerdict> NeedTheSligsHeHasRunFromOrThatAreOutAfterHimDeadInAo(Crossing& crossing);
+    // Down onto a floor right by a Slig awake on it, out of the shadows, where there are Brews to fart it with (or a
+    // narrow beat, a bomb, a smashable Slig): with it dead.
+    std::optional<CrossingVerdict> NeedTheSligOfALandingDeadWhereBrewsLetHimFartIt(Crossing& crossing);
+    // Down in front of a Slig awake that faces where he lands: with it dead, or unseen (facingGuards, facing).
+    std::optional<CrossingVerdict> NeedTheSligsFacingWhereHeLandsDeadOrUnseen(Crossing& crossing);
+    // AO: up a hoist from another screen in front of one the map has face it; down into the zone of spawners' Sligs
+    // or onto their floor: with them dead.
+    std::optional<CrossingVerdict> NeedTheSligsAHoistUpOrASpawnersZoneLandsHimByDeadInAo(Crossing& crossing);
+    // From or onto a floor Sligs watch with no shadow to go by: unseen, or with those Sligs dead (sligFloor).
+    std::optional<CrossingVerdict> GoUnseenOrWithTheWatchersDeadFromOrOntoAFloorSligsWatch(Crossing& crossing);
+    // The ways past the Sligs it lands by: with the Sligs it lands in front of dead, or unseen; dearer in over a
+    // screen's edge.
+    std::optional<CrossingVerdict> MakeTheWaysWithTheSligsItLandsByDeadOrUnseen(Crossing& crossing);
+    // Onto the floor a Slig walks, from off it: dearer; AE: and onto a floor with Slogs up on it.
+    std::optional<CrossingVerdict> PriceALandingOnTheBeatOfASligOrWithSlogsUpOn(Crossing& crossing);
+    // Riding or landing into the waking reach of a Slig asleep at his level on its screen: with it dead; dearly woken
+    // where there may be no getting at it.
+    std::optional<CrossingVerdict> NeedTheSligAsleepAtHisLevelDeadBeforeHeLandsOrRidesInItsReach(Crossing& crossing);
+    // The cost of the beats and the Slogs, and the way with the Sligs electric walls get dead.
+    std::optional<CrossingVerdict> MakeTheWayWithTheSligsElectricWallsGetDead(Crossing& crossing);
+    // What the crossing gives: the region it lands in; AO, saving them: the switch of a zone that shuts a way, if he
+    // goes into one.
+    std::optional<CrossingVerdict> GiveTheRegionHeLandsInAndTheSwitchOfAZoneThatShutsAWayInAo(Crossing& crossing);
+    // AE, a run that saves Mudokons: off a lift at a stop its mover brings it to, the lift is there, for the walk
+    // back onto it.
+    std::optional<CrossingVerdict> GiveTheLiftHeLeavesAtItsStopInAe(Crossing& crossing);
+    // AO, where a lift stays where it is ridden to: off it at a stop, it is there and at none of its shaft's other
+    // stops.
+    std::optional<CrossingVerdict> GiveTheLiftHeLeavesAtItsStopAndTakeItFromItsOtherStopsInAo(Crossing& crossing);
+    // Off the beast he rides: it is left standing there, and got on again by the way back onto it.
+    std::optional<CrossingVerdict> GiveTheBeastLeftStandingAndTheWayBackOntoItWhenHeGetsOffIt(Crossing& crossing);
+    // AE, saving them all: onto another floor where a Paramite has too little of it behind it to back off from him:
+    // unseen, or dearly as he is.
+    std::optional<CrossingVerdict> KeepOffAFloorWhereAParamiteIsCorneredUnlessUnseenInAe(Crossing& crossing);
+    // AO, saving them: a bird portal out onto the floor of a pack that is up, which carries meat: the corner's own
+    // condition is not asked of it.
+    std::optional<CrossingVerdict> TakeTheCornerOfAPackOutOfTheNeedsOfABirdPortalInAo(Crossing& crossing);
+    // What the crossing costs, with everything above added, and its name.
+    std::optional<CrossingVerdict> PriceAndNameTheCrossing(Crossing& crossing);
+    // The crossing itself, unless a Slig faces the landing and never turns; AO: a bird portal onto a pack that is
+    // awake is come out of with a piece of meat in hand.
+    std::optional<CrossingVerdict> MakeTheCrossingUnlessASligThatNeverTurnsFacesTheLanding(Crossing& crossing);
+    // With the Paramite cornered: the way as it is, dearly; with the sleeper woken: the way with it dead.
+    std::optional<CrossingVerdict> MakeTheWaysPastACorneredParamiteAndASleeper(Crossing& crossing);
+    // AO: onto the stretch of a pair of Sligs awake on one floor of one screen, dearly, with them alive.
+    std::optional<CrossingVerdict> MakeTheWayThroughAPairOfSligsDearlyInAo(Crossing& crossing);
+    // Past a moving bomb that waits where it is put, once its switch has set it going round its track: timed against
+    // it as it goes (AO: also where that bomb is the edge's second condition).
+    std::optional<CrossingVerdict> MakeTheWayPastAMovingBombTimedAgainstIt(Crossing& crossing);
+    // Seen, onto the Scrab's floor and straight off it: to a cell of that floor the Scrab can't get to, timed against
+    // the Scrab.
+    std::optional<CrossingVerdict> MakeTheWayOntoAScrabsFloorAndStraightOffTimedAgainstTheScrab(Crossing& crossing);
+    // end of parts of MakeAnActionOfEachWayBetweenTwoRegions
+    struct Bursts;
+    // parts of SligBursts (written by cut_inner.py from bursts_inner.py)
+    // AE, saving them: the raid on a sad Mudokon's keeper (SadKeeper): a Slig taken over from a cell to shoot it.
+    void RaidASadMudokonsKeeperInAe(Bursts& bursts);
+    // For each Slig there is to take over: from which cells, what it is made to do, and what that needs.
+    void OfferEachSligTakenOverAndBurst(Bursts& bursts);
+    // end of parts of SligBursts
+    struct OneSlig;
+    // parts of OfferEachSligTakenOverAndBurst (written by cut_inner.py from bursts_inner.py)
+    // Only the Slig asked for; one a spawner has made counts as any other; one shut in a kennel is lured out; one
+    // gone, in a kennel or dead already is skipped. Where it is: its place and screen.
+    std::optional<OneSligVerdict> LureTheSligOfAKennelOutAndSkipThoseNotToBeTakenOver(OneSlig& one);
+    // The other Sligs of its floor and screen: whether it is alone, which of them spare a Slig taken over (they do
+    // not shoot it), which are on a floor under it; a guess costs more.
+    std::optional<OneSligVerdict> FindTheSligsOnItsScreenThatWouldShootTheOneTakenOver(OneSlig& one);
+    // Two Sligs on a screen: the other shoots the one taken over and is taken over next (AO, and FeeCo's lobby): the
+    // pair, if there are no more than two.
+    std::optional<OneSligVerdict> FindTheMateOfAPairOnItsScreen(OneSlig& one);
+    // AE, the Barracks: Sligs in the background, two or more on a screen, taken over one at a time from a cover, the
+    // nearest first.
+    std::optional<OneSligVerdict> FindTheChainOfSligsInTheBackgroundThatShootFromACover(OneSlig& one);
+    // AO: skip a Slig whose sleeping mate has a Mudokon between them (its chant wakes it); where the only mates are
+    // on other floors it counts as alone; with mates and no way to take them on, skip it.
+    std::optional<OneSligVerdict> DecideWhetherTheSligsMatesLeaveItAloneOrSkipIt(OneSlig& one);
+    // AO: one alone in the background that shoots into the foreground is taken over from a cover in the foreground
+    // (zLone).
+    std::optional<OneSligVerdict> FindIfALoneSligInTheBackgroundShootsIntoTheForeground(OneSlig& one);
+    // The security orbs of its screen. AO: under a claw whose zap the chant would meet, the Slig is drawn off its
+    // screen from a ledge over its floor to be taken over on the next one.
+    std::optional<OneSligVerdict> LureTheSligOffItsScreenFromALedgeOverItsFloorUnderAClawInAo(OneSlig& one);
+    // AO, and AE's FeeCo: with no ledge, from its own floor at the edge of its screen: it says freeze, comes after
+    // him onto the next screen, and is taken over there from a cell off its floor.
+    std::optional<OneSligVerdict> LureTheSligOffItsScreenFromItsOwnFloorAtTheEdge(OneSlig& one);
+    // AO, saving them: a Slig that goes after what it sees is drawn onto the next screen of its floor under a thing a
+    // lever drops there, the lever pulled from a shadow past the thing.
+    std::optional<OneSligVerdict> LureTheSligOntoWhatALeverDropsOnTheNextScreenInAo(OneSlig& one);
+    // Whether the chant may take it from the other scale, and (AO) whether floors are swapped with it: hung under a
+    // ledge's end until it walks off, then up onto it.
+    std::optional<OneSligVerdict> WorkOutIfTheOtherScaleOrASwapOfFloorsDoes(OneSlig& one);
+    // Each cell he can chant at it from, a region once, in two goes for each scale: what the take-over needs, what it
+    // is made to do after, and what each costs.
+    std::optional<OneSligVerdict> OfferTheTakeOversFromTheCellsHeCanChantAtItFrom(OneSlig& one);
+    // AE, saving them: a half-scale Slig taken over from a cell of its screen off its floor, walked to over a Slig in
+    // front that walks among Mudokons, and made to shoot it out of the screen.
+    std::optional<OneSligVerdict> OfferShootingASligInFrontFromBehindInAe(OneSlig& one);
+    // end of parts of OfferEachSligTakenOverAndBurst
+    struct OneCell;
+    // parts of OfferTheTakeOversFromTheCellsHeCanChantAtItFrom (written by cut_inner.py from bursts_inner.py)
+    // The cell; the other of the pair is no pair from a hung rim whose beat leaves the screen (HangRimWindow).
+    std::optional<OneCellVerdict> TakeTheCellAndLoseTheMateAHungRimWaitsFor(OneCell& cell);
+    // Whether it is at a screen's edge or in its void, on a screen of the Slig's beat, with an orb or claw of its
+    // own, or by an electric wall.
+    std::optional<OneCellVerdict> NoteWhereTheCellIsOnItsScreenAndWhatIsBesideIt(OneCell& cell);
+    // FeeCo's pair: off the floor of each; from the top one's once it is let down its trap door.
+    std::optional<OneCellVerdict> KeepOffTheFloorOfTheMateOfAFeecoPair(OneCell& cell);
+    // AO: not a cell level with the other of the pair, or with one that spares a Slig taken over, on that one's
+    // screen with no wall between: it shoots him before the chant takes.
+    std::optional<OneCellVerdict> KeepOutOfSightOfTheMatesThatWouldShoot(OneCell& cell);
+    // AO: a hidden cell on the Slig's own floor behind an enemy stopper is fine; a cell he only gets to over its
+    // floor, through its beat, is not.
+    std::optional<OneCellVerdict> NoteTheCellOnTheSligsOwnFloorHiddenAndTheWayToItOverTheFloor(OneCell& cell);
+    // AO: the other Slig awake level with the cell on its screen (taken from in the end, it wants that one dead
+    // first); a rim hung from is waited at while their beats leave the screen.
+    std::optional<OneCellVerdict> NoteTheOtherSligsLevelWithTheCellAndWaitAtAHungRimForThem(OneCell& cell);
+    // The cells he cannot chant from (a swap's floor, the wrong scale, a ride, a hazard, the edge, off the screen, a
+    // Slig's own floor...) are skipped; a chain's cells need a cover; the others are noted.
+    std::optional<OneCellVerdict> RefuseTheCellsHeCannotChantFromAndNoteTheRestOfTheirRegion(OneCell& cell);
+    // What the take-over needs: his region, the Slig not yet taken over, the orbs, the Sligs level with the cell,
+    // those of a chain nearer than this one, the Slogs asleep on the screen dead; the begun step.
+    std::optional<OneCellVerdict> NeedTheMatesAndSlogsTheChantWakesOrBurstsOnGoneFirst(OneCell& cell);
+    // With a pair: taken over for the other to shoot it, then that one; the second sets a Slog on another Slig; and
+    // the pair's shot on.
+    std::optional<OneCellVerdict> OfferTheTakeOverAsOneOfAPair(OneCell& cell);
+    // Taken over and burst from the cell.
+    std::optional<OneCellVerdict> OfferToTakeOverAndBurstIt(OneCell& cell);
+    // AO, saving them: or walked first into the trigger zone of Slog kennels on a floor it can get to, past a hazard
+    // Abe can clear first, to shoot what they let out.
+    std::optional<OneCellVerdict> OfferToWalkIntoTheTriggerZoneOfSlogKennelsInAo(OneCell& cell);
+    // AO, saving them: or walked into the zone of an invisible switch that lets out spawners' Sligs which walk no
+    // chase: they drop and shoot it.
+    std::optional<OneCellVerdict> OfferToWalkIntoTheZoneThatLetsOutSpawnersSligsInAo(OneCell& cell);
+    // AE, saving them: or walked onto a mine on a floor it can get to, which blows up with it, where nothing else
+    // clears that mine.
+    std::optional<OneCellVerdict> OfferToWalkOntoAMineThatNothingElseClearsInAe(OneCell& cell);
+    // A Slog set on another Slig it cannot shoot; AO: on a floor a Slog is loose on, it shoots that first, and on to
+    // another Slig after.
+    std::optional<OneCellVerdict> OfferToSetSlogsAndToShootTheSlogLooseOnItsFloor(OneCell& cell);
+    // Walked first to a lever it can get to, by its floors, lifts and drops, and made to pull it there: what he can't
+    // get to himself; and on to a second one, or to a Slig level with it.
+    std::optional<OneCellVerdict> OfferToPullALeverItCanGetTo(OneCell& cell);
+    // Or walked to where another Slig is level with it on its screen, within the 200 of a shot, and made to shoot it,
+    // across a gap too.
+    std::optional<OneCellVerdict> OfferToShootAnotherSligItCanGetToLevelWithIt(OneCell& cell);
+    // end of parts of OfferTheTakeOversFromTheCellsHeCanChantAtItFrom
+    struct OneLever;
+    // parts of OfferToPullALeverItCanGetTo (written by cut_inner.py from bursts_inner.py)
+    // A lever not pulled yet that the Slig can get to; one whose switch nothing known reads is a way of last resort
+    // (dear).
+    std::optional<OneLeverVerdict> TakeTheLeverTheSligCanGetToAndBeginThePullStep(OneLever& pulling);
+    // The Slogs the map has asleep on the lever's screen dead first (its shots wake them); the Sligs spawners let out
+    // on the way that it shoots as they come; the pull.
+    std::optional<OneLeverVerdict> OfferPullingTheLeverWithTheSlogsAsleepThereAndTheSligsLetOutGone(OneLever& pulling);
+    // AO, saving them: pulled again as each Slig over the self-closing trap door it opens comes onto it, shot as they
+    // land.
+    std::optional<OneLeverVerdict> OfferPullingItAgainForEachSligItDropsAlive(OneLever& pulling);
+    // AO: on from a lever that sets a Slog kennel going to another such, once the first has let out all it has.
+    std::optional<OneLeverVerdict> OfferPullingTheNextLeverOfAKennelAfterThisOne(OneLever& pulling);
+    // AO: on from any lever to another it can get to after (only where sparing is planned): the Slig taken over is
+    // spent with the first pull.
+    std::optional<OneLeverVerdict> OfferPullingAnyOtherLeverItCanGetToAfterIt(OneLever& pulling);
+    // On from the lever to where another Slig is level with it on its screen, and shoot that, a little cheaper than
+    // the pull alone.
+    std::optional<OneLeverVerdict> OfferShootingASligLevelWithTheLeverAfterPullingIt(OneLever& pulling);
+    // end of parts of OfferToPullALeverItCanGetTo
+    // end of the parts of the builders (written by cut_inner.py)
+    // The Sligs' bursts (Actions/Sligs/Bursts), by hand:
+    // whether a Slig spares one taken over that it sees on its floor (it does not shoot it)
+    using SparesFn = std::function<bool(const Entity&)>;
+    // the live Slig that the map's entry stands for
+    static const SligAt* LiveSligAt(const World& world, const Entity& e);
+    // the Slogs a Slig taken over is made to set on another Slig it cannot shoot (an offer for each); cell: the cell it is taken over from
+    void SetSlogsOnAnotherSlig(OneCell& cell, const Entity& user, const std::string& who, const std::vector<Goap::Fact>& burstGives, s32 cost);
+
+    // What crossing with the power to go unseen costs (Crossings)
+    static s32 UnseenCost(const std::vector<Goap::Fact>& facts);
 
     const NavGraph& mNav;
     const World& mWorld;

@@ -15,6 +15,7 @@
 #include "../../Run/BotHelpers.hpp"
 
 #include "Replanning.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

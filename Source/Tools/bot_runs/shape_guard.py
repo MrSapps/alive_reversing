@@ -80,7 +80,12 @@ def class_members(nostr):
             depth += (nostr[j] == '{') - (nostr[j] == '}')
             j += 1
         body = nostr[m.end():j - 1]
-        flat = re.sub(r'\{[^{}]*\}', ' ', body)  # (function bodies and initialisers out: only what the class holds itself)
+        flat = body
+        while True:  # (function bodies and initialisers out, the inner ones first: only what the class holds itself)
+            inner = re.sub(r'\{[^{}]*\}', ' ', flat)
+            if inner == flat:
+                break
+            flat = inner
         out[m.group(1)] = len(MEMBER.findall(flat + ';'))
     return out
 

@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../TaskBase.hpp"
+#include "../../Moves/Throw.hpp"
 #include "../Items/BlowMine.hpp"
 #include "../../Moves/GoTo.hpp"
 #include "SlogRing.hpp"
@@ -301,7 +302,7 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
                 mTossFrame = static_cast<s32>(bot.Abe().mFrame);
                 bot.NoteRingBone(mRing);
                 mGo.reset();
-                return TaskStep::Do(Prim::Wait(6, Btn::eThrow | BlowMineTask::AimBits(static_cast<ThrowSpot::Kind>((aim & 255) / 2), left)));
+                return TaskStep::Do(Prim::Wait(6, Btn::eThrow | Throw::AimBits(static_cast<ThrowSpot::Kind>((aim & 255) / 2), left)));
             }
         }
         if (over >= 0)

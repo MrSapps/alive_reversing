@@ -10,6 +10,7 @@
 #include "../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "BotHelpers.hpp"
+#include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

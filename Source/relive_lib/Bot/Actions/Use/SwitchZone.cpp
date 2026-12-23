@@ -1,93 +1,127 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "SwitchZone.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "Table.hpp"
 
 namespace Bot {
 
-SwitchZoneTask::~SwitchZoneTask() = default;
-
-s32 SwitchZoneTask::SetsSlogsOn(const World& world, s32 switchId, s32 abeX, s32 abeY)
+// Walk into a zone of the map that sets a switch while he stands in it (an invisible switch), and stand there until the switch is on.
+class SwitchZone final : public RepeatUntilItWorks
 {
-    for (const Entity& e : world.mEntities)
+public:
+    SwitchZone(s32 switchId, Cell cell)
+        : mSwitch(switchId)
+        , mCell(cell)
     {
-        if (e.mKind == EntityKind::eSlog && !e.mGone && e.mInputs[5] == switchId && switchId > 1 && std::abs(e.mY2 - abeY) <= 60)
-        {
-            return abeX >= e.CentreX() ? 1 : -1;
-        }
     }
-    return 0;
+
+    std::string Name() const override
+    {
+        return "Walk into the zone of switch " + std::to_string(mSwitch);
+    }
+    u32 Subject() const override
+    {
+        return static_cast<u32>(mSwitch);
+    }
+    Facts Preconditions(const WorldView&) const override
+    {
+        return {AbeIsAt(mCell)};
+    }
+    Facts ExpectedResult(const WorldView&) const override
+    {
+        return {SwitchIsOn(mSwitch)};
+    }
+    AbeInput InputToRepeat(const WorldView&) const override
+    {
+        return AbeInput::Wait(3);
+    }
+    s32 InputsBeforeGivingUp() const override
+    {
+        return 40;
+    }
+    std::string WhatToSayWhenItDoesNotWork() const override
+    {
+        return "the zone did not set its switch";
+    }
+
+private:
+    s32 mSwitch;
+    Cell mCell;
+};
+
+// Run through a zone that sets Slogs on him, away from them and on, with no stop in it: a stop in it lets them catch him. The run goes
+// on for a while after the switch is on, to be clear of them.
+class RunThroughSwitchZone final : public Action
+{
+public:
+    static constexpr s32 kFramesToRunOn = 30;
+    static constexpr s32 kWaitsBeforeGivingUp = 300;
+
+    RunThroughSwitchZone(s32 switchId, bool toTheLeft)
+        : mSwitch(switchId)
+        , mToTheLeft(toTheLeft)
+    {
+    }
+
+    std::string Name() const override
+    {
+        return "Walk into the zone of switch " + std::to_string(mSwitch);
+    }
+    Step Next(ActionContext& context) override
+    {
+        if (!mBegun)
+        {
+            mBegun = true;
+            context.Log("the zone of switch " + std::to_string(mSwitch) + " sets Slogs on him: through it at a run");
+        }
+        if (context.World().IsTrue(SwitchIsOn(mSwitch)) && ++mRanOn >= kFramesToRunOn)
+        {
+            return Step::Done();
+        }
+        if (++mWaited > kWaitsBeforeGivingUp)
+        {
+            return Step::Failed(FailWhy::eOther, "the zone did not set its switch");
+        }
+        return Step::Play(AbeInput::Wait(1, (mToTheLeft ? Btn::eLeft : Btn::eRight) | Btn::eRun));
+    }
+
+private:
+    s32 mSwitch;
+    bool mToTheLeft;
+    bool mBegun = false;
+    s32 mRanOn = 0;
+    s32 mWaited = 0;
+};
+
+// Through it at a run where it sets Slogs on him and the way to its cell is one straight walk away from them, else walked into
+static s32 RunDirection(const WorldView& world, s32 switchId, Cell cell)
+{
+    const s32 away = world.RunAwayFromSlogsOf(switchId);
+    return away != 0 && world.WalksStraightTo(cell, away < 0) ? away : 0;
 }
 
-TaskStep SwitchZoneTask::Next(Bot& bot, const std::string& lastFailed)
+std::unique_ptr<Action> MakeSwitchZone(const WorldView& world, s32 switchId, Cell cell)
 {
-    if (bot.GetWorld().Switch(mSwitch, true) != 0 && mRunThrough == 0)
+    const s32 away = RunDirection(world, switchId, cell);
+    if (away != 0)
     {
-        return TaskStep::Done();
+        return std::make_unique<RunThroughSwitchZone>(switchId, away < 0);
     }
-    // A zone that sets Slogs on him: through it at a run and on, away from them, with no stop in it. Stood in it
-    // until the plan had nothing more, he was caught 38 on. (Bonewerkz' Executive Office: "stepping through the red
-    // sensor drops the slamdoor behind you and lets out the Slogs. Run right".)
-    if (mRunThrough == 2)
+    return std::make_unique<SwitchZone>(switchId, cell);
+}
+
+// Every zone of the map that sets a switch on, from each of its cells
+void FindSwitchZone(const WorldView& world, PossibleActions& actions)
+{
+    std::set<s32> done;
+    for (const NavFeature& zone : world.Map().Input().mFeatures)
     {
-        mRunThrough = 0;
-        const s32 from = bot.AbeNode();
-        std::vector<s32> way;
-        const s32 dir = SetsSlogsOn(bot.GetWorld(), mSwitch, bot.Abe().mX, bot.Abe().mY);
-        if (dir != 0 && from >= 0 && bot.Nav().FindPath(from, mNode, bot.EdgeCostFn(), way))
+        if (zone.mKind != FeatureKind::eSwitchZone || zone.mA != 0 || zone.mSwitch <= 1 || !done.insert(zone.mSwitch).second)
         {
-            bool straight = true;
-            for (s32 edge : way)
-            {
-                straight = straight && bot.Nav().Edges()[edge].mKind == EdgeKind::eWalk && bot.Nav().Edges()[edge].mLeft == (dir < 0);
-            }
-            if (straight)
-            {
-                mRunThrough = dir;
-                bot.Log("the zone of switch " + std::to_string(mSwitch) + " sets Slogs on him: through it at a run");
-            }
+            continue;
+        }
+        for (const Cell cell : world.CellsInSwitchZone(zone.mSwitch))
+        {
+            actions.Add<SwitchZone>(zone.mSwitch, cell);
         }
     }
-    if (mRunThrough != 0)
-    {
-        if (bot.GetWorld().Switch(mSwitch, true) != 0 && ++mRanOn >= 30)
-        {
-            return TaskStep::Done();
-        }
-        if (++mWaits > 300)
-        {
-            return TaskStep::Failed("the zone did not set its switch");
-        }
-        return TaskStep::Do(Prim::Wait(1, (mRunThrough < 0 ? Btn::eLeft : Btn::eRight) | Btn::eRun));
-    }
-    if (!mBegun)
-    {
-        mBegun = true;
-        mGo = GoToNode(mNode);
-    }
-    TaskStep step;
-    if (!RunGo(mGo, bot, lastFailed, step))
-    {
-        return step;
-    }
-    if (step.mKind == TaskStep::Kind::eFailed)
-    {
-        return step;
-    }
-    if (++mWaits > 40)
-    {
-        return TaskStep::Failed("the zone did not set its switch");
-    }
-    return TaskStep::Do(Prim::Wait(3));
 }
 
 } // namespace Bot

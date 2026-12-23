@@ -25,8 +25,6 @@ public:
         return "Blow up mine #" + std::to_string(mMine);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
-    // What to hold with the throw button for a kind of throw, facing left or right
-    static u32 AimBits(ThrowSpot::Kind kind, bool facingLeft);
 
     // Mines still there
     static s32 LiveMines(const World& world);

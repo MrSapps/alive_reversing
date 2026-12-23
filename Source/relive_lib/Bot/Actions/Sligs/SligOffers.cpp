@@ -317,7 +317,7 @@ void Domain::Builder::SligRollPasts()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!nav.Input().mIsAe || !mSaves)
+    if (!nav.Input().mIsAe)
     {
         return;
     }
@@ -524,7 +524,7 @@ void Domain::Builder::HangDrillSligs()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    if (!nav.Input().mIsAe || !nav.Input().mSaves)
+    if (!nav.Input().mIsAe)
     {
         return;
     }

@@ -266,6 +266,7 @@ enum class FailWhy : u8
     eMapFlierLost, // exactly "the map's flying Slig was lost"
     eSackEmpty,    // exactly "nothing came out of the sack"
     eNoEffect,     // a press the game did not act on (EffectCheck: a word not said, a chant not begun, a lever's switch as it was)
+    eNoWindow,     // the game was asked and no start of the line gets through (GoToTask::WhenToGo): another way, or the threat dealt with first
     eHangNoMoment, // hung under a Slig for a moment that did not come in the wait given it, or that can never come (GoToTask::HangMoveFor)
 };
 
