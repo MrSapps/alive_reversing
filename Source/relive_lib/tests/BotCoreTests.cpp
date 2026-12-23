@@ -1482,3 +1482,55 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
     view.SetTrue(BotCore::SwitchIs(5, 1));              // a switch changed: the goal is tried again, and now has a plan
     EXPECT_NE(owner.Step(view), BotCore::Turn::eDone);
 }
+
+// While a Slig is held, what is worth doing with it is done before the goal in hand goes on: two targets, each once, then the goal of the Mudokon
+TEST(BotCoreOwner, AHeldSligIsUsedForEveryGoalOfTheListBeforeTheGoalInHandGoesOn)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    const BotCore::Fact holds = BotCore::Holds(9);
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Kill one", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(1)}, 1);
+        o.Add<FakeAction>("Kill two", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(2)}, 2);
+        o.Add<FakeAction>("Rescue", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 3);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    BotCore::Sligger held;
+    held.mId = 9;
+    held.mHeld = true;
+    view.Add(held);
+    view.SetTrue(holds);
+    owner.AddWorth(BotCore::Dead(1));
+    owner.AddWorth(BotCore::Dead(2));
+    port.mAnswer.mVerdict = Bot::Verdict::ePass;
+    owner.Enter(view, -1, true, 0);
+    int puts = 0;
+    for (int i = 0; i < 80; i++)
+    {
+        owner.Step(view);
+        if (port.mPuts > puts) // the line just asked is played: its effect is in the game
+        {
+            puts = port.mPuts;
+            view.SetTrue(!view.IsTrue(BotCore::Dead(1)) ? BotCore::Dead(1) : !view.IsTrue(BotCore::Dead(2)) ? BotCore::Dead(2) : BotCore::Rescued(8));
+        }
+    }
+    std::string said;
+    for (const std::string& line : port.mLogs)
+    {
+        if (line.find("with the held Slig") != std::string::npos)
+        {
+            said += line.substr(line.find("Dead")).substr(0, 7) + "|";
+        }
+    }
+    EXPECT_NE(said.find("Dead(1)"), std::string::npos) << said;
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 110) + "\n";
+    }
+    EXPECT_NE(said.find("Dead(2)"), std::string::npos) << said << "\n" << all;
+    EXPECT_EQ(said.find("Dead(1)"), said.rfind("Dead(1)")) << said; // none twice
+}
