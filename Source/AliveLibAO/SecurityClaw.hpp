@@ -67,6 +67,11 @@ struct SecurityClawSaveState final : public SaveStateBase
 class SecurityClaw final : public ::BaseAliveGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
     // makeClaw is false for a restore, where the claw is made from its own save
     SecurityClaw(relive::Path_SecurityClaw* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map, bool makeClaw = true);
     ~SecurityClaw();

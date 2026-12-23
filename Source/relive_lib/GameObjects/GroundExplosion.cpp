@@ -19,10 +19,14 @@
 // Alternates between the two explosion sounds on each one
 static WorldStatic<bool> sStaticIdFlip("GroundExplosion.sStaticIdFlip", false);
 
-GroundExplosion::GroundExplosion(FP xpos, FP ypos, FP scale, ResourceManager& resMan, BaseMap& map)
+GroundExplosion::GroundExplosion(FP xpos, FP ypos, FP scale, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb)
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map)
 {
     SetType(ReliveTypes::eGroundExplosion);
+    if (pBomb)
+    {
+        mBomb = {pBomb->Type(), pBomb->mBaseGameObjectId, pBomb->VTlvId()};
+    }
 
     mLoadedAnims.push_back(mResMan.LoadAnimation(AnimId::GroundExplosion));
     Animation_Init(GetAnimRes(AnimId::GroundExplosion));
