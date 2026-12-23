@@ -1,4 +1,5 @@
 #include "Owner.hpp"
+#include "Explain.hpp"
 #include <algorithm>
 
 // What a held Slig is worth doing before it is let go: the Sligs that stopped tries (a never's stoppers) and are alive. Each is a goal of its own, Dead(id),
@@ -83,6 +84,7 @@ bool Owner::TakeWorth(const View& view)
     {
         return false;
     }
+    mPort.Log("[core] Slig#" + std::to_string(HeldId(view)) + " is held: " + std::to_string(mWorth.size()) + " goals on the list");
     Offers probe;
     mFind(view, probe);
     const Facts world = WorldOf(view);
@@ -99,6 +101,10 @@ bool Owner::TakeWorth(const View& view)
         const bool asleep = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& s) { return Dead(s.mId) == goal && !s.mAwake; });
         const bool lets = std::any_of(plan.mSteps.begin(), plan.mSteps.end(), [&](s32 step) { return probe.All()[static_cast<std::size_t>(step)]->EndsPossession(); });
         const s32 rank = plan.mCost + (asleep ? kAsleepLast : 0);
+        if (!plan.mFound || lets)
+        {
+            mPort.Log("[core] worth: " + FactText(goal) + " with Slig#" + std::to_string(HeldId(view)) + (lets ? ": every plan lets it go first" : ": no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {})));
+        }
         if (plan.mFound && !lets && (best < 0 || rank < best))
         {
             best = rank;
