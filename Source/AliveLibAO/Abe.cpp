@@ -3503,7 +3503,7 @@ void Abe::Motion_0_Idle()
         else if (!Input().IsAnyHeld(InputCommands::eLeftGameSpeak | InputCommands::eRightGameSpeak))
         {
             mCurrentMotion = eAbeMotions::Motion_29_HopBegin;
-            field_1A0_portal = VIntoBirdPortal(2);
+            field_1A0_portal = VIntoBirdPortal(kCellsAHopIntoAPortal);
             if (field_1A0_portal)
             {
                 field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;

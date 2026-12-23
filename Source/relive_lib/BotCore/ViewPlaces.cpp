@@ -7,9 +7,11 @@
 #include "../../AliveLibAO/Math.hpp"
 #include "../../AliveLibAO/MudokonListens.hpp"
 #include "../Grid.hpp"
+#include "../Collisions.hpp"
 #include "../ObjectInit/BirdPortalInit.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 
 namespace BotCore {
 
@@ -19,12 +21,25 @@ static const s32 kChantCellsOffered = 4; // search: the nearest cells of each si
 
 static const s32 kAboveFloor = 5; // search: lifts a point off the floor line so the map finds the camera it is in
 
-// Where the game puts the portal: its own placement (BirdPortalInit; in Oddysee its x is the TLV's left, not its middle). The floor it keeps is
-// the TLV's bottom: the game finds that by a ray the core has no collisions for.
-s32 PortalX(const Bot::Entity& portal)
+// Where the game puts the portal and the floor it finds for it: its own placement (BirdPortalInit: a ray through the TLV) on the path's own lines.
+// Where the ray meets no line (a table world has none) the floor is the TLV's bottom.
+PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool half)
 {
-    const BirdPortalInit::Result at = BirdPortalInit::Run(Placement::Game::eAo, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf, CollisionLineView{});
-    return FP_GetExponent(FP_FromRaw(at.mXRaw));
+    std::vector<PathLine> lines;
+    for (const Bot::NavLine& l : map.Input().mLines)
+    {
+        PathLine line;
+        line.mRect = {static_cast<s16>(l.mX1), static_cast<s16>(l.mY1), static_cast<s16>(l.mX2), static_cast<s16>(l.mY2)};
+        line.mLineType = static_cast<eLineTypes>(l.mType);
+        lines.push_back(line);
+    }
+    const BirdPortalInit::Result at = BirdPortalInit::Run(Placement::Game::eAo, tlv, half, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
+    return {FP_GetExponent(FP_FromRaw(at.mXRaw)), at.mFound ? FP_GetExponent(FP_FromRaw(at.mHitYRaw)) : tlv.mY + tlv.mH};
+}
+
+PortalSpot SpotOfPortal(const Bot::NavGraph& map, const Bot::Entity& portal)
+{
+    return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf);
 }
 
 static s32 CameraAt(const Bot::NavGraph& map, s32 x, s32 y)
@@ -32,7 +47,7 @@ static s32 CameraAt(const Bot::NavGraph& map, s32 x, s32 y)
     return map.CameraOf(x, y - kAboveFloor);
 }
 
-static FP ScaleOf(bool half)
+FP ScaleOf(bool half)
 {
     return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
 }
@@ -90,22 +105,23 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
     return hangs;
 }
 
-// The cells where a hello may be answered by this Mudokon: its camera, on its floor, nearest it first. What does not change by itself: that it is the one that
-// answers (the nearest to Abe, MudokonListens::AnswersAHello) is what the ask finds out (Until Answered), and that nobody is alerted is a fact (NobodyListens)
+// The cells where a hello may be answered by this Mudokon: every cell of its camera (the game's test is the camera, not the floor: MudokonListens::HearsSpeech),
+// those of its own floor first, nearest it first. What does not change by itself: that it is the one that answers (the nearest to Abe, AnswersAHello) is
+// what the ask finds out (Until Answered), and that nobody is alerted is a fact (NobodyListens)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World&, const Bot::Entity& mud)
 {
     const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 y = mud.mLive ? mud.mLiveY : mud.mY2;
     const s32 camera = CameraAt(map, x, y);
     const Cell under = map.NodeAt(x, y, mud.mHalf);
-    std::vector<std::pair<s32, Cell>> found;
+    std::vector<std::pair<std::pair<bool, s32>, Cell>> found;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        const bool onItsFloor = under < 0 || (n.mLine == map.Nodes()[static_cast<std::size_t>(under)].mLine && n.mHalf == mud.mHalf);
-        if (!n.mRide && onItsFloor && CameraAt(map, n.mX, n.mY) == camera && AO::MudokonListens::HearsSpeech(true, false))
+        if (!n.mRide && AO::MudokonListens::HearsSpeech(CameraAt(map, n.mX, n.mY) == camera, false))
         {
-            found.push_back({std::abs(n.mX - x), static_cast<Cell>(i)});
+            const bool otherFloor = under >= 0 && (n.mLine != map.Nodes()[static_cast<std::size_t>(under)].mLine || n.mHalf != mud.mHalf);
+            found.push_back({{otherFloor, std::abs(n.mX - x)}, static_cast<Cell>(i)});
         }
     }
     std::stable_sort(found.begin(), found.end());
@@ -120,7 +136,8 @@ std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World&, const 
 // The cells of another screen than the portal's (a trip there and back loads the portal's screen again: ~BirdPortal resets its TLV)
 std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& portal)
 {
-    const s32 camera = CameraAt(map, PortalX(portal), portal.mY2);
+    const PortalSpot spot = SpotOfPortal(map, portal);
+    const s32 camera = CameraAt(map, spot.mX, spot.mY);
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
@@ -133,33 +150,42 @@ std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& po
     return cells;
 }
 
-// The cells of the portal's floor its doves do not mind (the game's own test, BirdPortal::ScaresDoves), within where a Mudokon runs in, nearest first
-std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal)
+// Whether he can chant a portal open from the cell: he stands there, on its screen, and its doves do not mind him (BirdPortal::ScaresDoves)
+static bool ChantsFrom(const Bot::NavGraph& map, const Bot::NavNode& n, const PortalSpot& spot, bool half)
 {
+    const FP dx = FP_FromInteger(std::abs(n.mX - spot.mX));
+    const FP dy = FP_FromInteger(std::abs(n.mY - spot.mY));
+    return !n.mRide && !n.mHazard && !n.mLow && n.mTrapDoor < 0 && CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) &&
+           !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(n.mHalf), ScaleOf(half));
+}
+
+// The cells he chants from. Far false: of the portal's own floor, where a Mudokon that follows him runs in, a few of each side, nearest first.
+// Far true: the other floors of its screen (the chant is heard on the whole screen), the nearest few of each floor.
+std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far)
+{
+    const PortalSpot spot = SpotOfPortal(map, portal);
     std::vector<std::pair<s32, Cell>> found;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        const FP dx = FP_FromInteger(std::abs(n.mX - PortalX(portal)));
-        const FP dy = FP_FromInteger(std::abs(n.mY - portal.mY2));
-        const FP scale = ScaleOf(portal.mHalf);
-        if (n.mHalf == portal.mHalf && !n.mRide && !n.mHazard && !n.mLow && n.mTrapDoor < 0 && AO::BirdPortal::MudokonRunsIn(dx, dy) && !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, scale, scale))
+        const bool ownFloor = n.mHalf == portal.mHalf && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(n.mX - spot.mX)), FP_FromInteger(std::abs(n.mY - spot.mY)));
+        if (ownFloor != far && ChantsFrom(map, n, spot, portal.mHalf))
         {
-            found.push_back({std::abs(n.mX - PortalX(portal)), static_cast<Cell>(i)});
+            found.push_back({std::abs(n.mX - spot.mX), static_cast<Cell>(i)});
         }
     }
     std::sort(found.begin(), found.end());
     // (both sides of the portal: a Mudokon led past it takes the birds with it, so the way to chant is often from the side he comes from)
+    std::map<std::pair<s32, bool>, s32> taken; // (the floor, all of its own as one; the side) -> how many
     std::vector<Cell> cells;
     for (const bool right : {true, false})
     {
-        s32 taken = 0;
         for (const auto& [distance, cell] : found)
         {
-            if ((map.Nodes()[static_cast<std::size_t>(cell)].mX >= PortalX(portal)) == right && taken < kChantCellsOffered)
+            const Bot::NavNode& n = map.Nodes()[static_cast<std::size_t>(cell)];
+            if ((n.mX >= spot.mX) == right && taken[{far ? n.mLine : -1, right}]++ < kChantCellsOffered)
             {
                 cells.push_back(cell);
-                taken++;
             }
         }
     }
@@ -173,9 +199,16 @@ bool Follows(const Bot::Entity& mud)
 }
 
 // A Mudokon runs into an opened portal: the game's own test (BirdPortal::MudokonRunsIn)
-bool StandsByPortal(const Bot::Entity& mud, const Bot::Entity& portal)
+// One the game has not made yet (its screen is not loaded) stands where its TLV puts it, on the floor under it.
+bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal)
 {
-    return mud.mLive && !mud.mGone && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.mLiveX - PortalX(portal))), FP_FromInteger(std::abs(mud.mLiveY - portal.mY2)));
+    const PortalSpot spot = SpotOfPortal(map, portal);
+    if (!mud.mLive && !mud.mGone)
+    {
+        const Cell cell = map.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf);
+        return cell >= 0 && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.CentreX() - spot.mX)), FP_FromInteger(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mY - spot.mY)));
+    }
+    return !mud.mGone && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.mLiveX - spot.mX)), FP_FromInteger(std::abs(mud.mLiveY - spot.mY)));
 }
 
 // The portal's birds are there. Three cases, all read from the game: its object lives and has its doves (World::mPortalsWithBirds, read from
@@ -190,18 +223,13 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
     return !portal.mGone && (portal.mCamera != abe.mCamera || world.mScreenChanges);
 }
 
-// The cells off a portal's screen on the side of it the place id says (a side is told from the portal's first chant cell)
+// The cells off a portal's screen on the side of it the place id says 
 std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left)
 {
     std::vector<Cell> cells;
-    if (portal.mChantCells.empty())
-    {
-        return cells;
-    }
-    const s32 portalX = map.Nodes()[static_cast<std::size_t>(portal.mChantCells[0])].mX;
     for (const Cell cell : portal.mOffCells)
     {
-        if ((map.Nodes()[static_cast<std::size_t>(cell)].mX < portalX) == left)
+        if ((map.Nodes()[static_cast<std::size_t>(cell)].mX < portal.mX) == left)
         {
             cells.push_back(cell);
         }

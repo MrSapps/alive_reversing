@@ -842,6 +842,8 @@ public:
         eFromLeft,
         eFromRight,
     };
+    // How many grid cells before an open bird portal a hop from a stand takes him into it (Motion_0_Idle; the bot asks the same)
+    static constexpr s16 kCellsAHopIntoAPortal = 2;
     static LeverUse LeverUseAt(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridStep, bool facingLeft);
     void Motion_102_ElumWalkLoop();
     void Motion_103_ElumIdle();

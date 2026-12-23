@@ -30,6 +30,28 @@ Facts Go::Leaves(const View& view) const
     return left;
 }
 
+// Why the map's way there is no line: the kinds of edge on it that no line holds, or that the map has no way at all (a mine cuts the floor)
+static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std::vector<Cell>& cells)
+{
+    std::vector<s32> edges;
+    const bool any = map.FindPath(from, [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }, nullptr, edges);
+    if (!any)
+    {
+        return "the map has no way there by any kind of edge";
+    }
+    std::string out = "the map's way needs:";
+    for (const s32 at : edges)
+    {
+        const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(at)];
+        if (!EdgeKindInLines(edge.mKind))
+        {
+            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);
+        }
+    }
+    return out;
+}
+
 std::string Go::WhyNoLine(const View& view) const
 {
     const std::vector<Cell> cells = view.CellsOf(mPlace);
@@ -40,8 +62,12 @@ std::string Go::WhyNoLine(const View& view) const
         const Bot::NavNode& n = view.Map().Nodes()[static_cast<std::size_t>(cells[i])];
         out += " " + std::to_string(cells[i]) + "@" + std::to_string(n.mX) + "," + std::to_string(n.mY);
     }
+    if (from < 0)
+    {
+        return out + "; he is in no cell of the map";
+    }
     const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
-    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY);
+    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + "; " + WhatALineLacks(view.Map(), from, cells);
 }
 
 std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const

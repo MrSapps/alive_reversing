@@ -936,6 +936,7 @@ SET(relive_lib_src
     BotCore/Explain.cpp
     BotCore/Facts.cpp
     BotCore/Line.cpp
+    BotCore/PortalWay.cpp
     BotCore/Owner.cpp
     BotCore/Plan.cpp
     BotCore/Runner.cpp

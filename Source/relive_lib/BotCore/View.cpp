@@ -1,6 +1,7 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "Line.hpp"
+#include "PortalWay.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -31,7 +32,7 @@ static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map)
     return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
 }
 
-static bool LiveMudokon(const Bot::World& world, const Fact& fact)
+static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact.mKey == NobodyListens().mKey)
     {
@@ -58,7 +59,7 @@ static bool LiveMudokon(const Bot::World& world, const Fact& fact)
         default:
         {
             const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, static_cast<u32>(fact.mValue));
-            return portal && StandsByPortal(*mud, *portal);
+            return portal && StandsByPortal(map, *mud, *portal);
         }
     }
 }
@@ -95,13 +96,18 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, IdOf(fact));
             return portal && BirdsThere(world, abe, *portal);
         }
+        case FactKind::ePortalOpen:
+        {
+            const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, IdOf(fact));
+            return portal && std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), portal->mGuid) != world.mOpenPortals.end();
+        }
         case FactKind::eAnswered:
         case FactKind::eWaitsForAWord:
         case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:
         case FactKind::eStandsBy:
-            return LiveMudokon(world, fact);
+            return LiveMudokon(world, map, fact);
         case FactKind::eHolds:
         case FactKind::eDead:
             return LiveSlig(world, map, fact);
@@ -184,7 +190,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal && e.mRescuePortal)
         {
-            mPortals.push_back({e.mId, ChantCells(map, e), OffScreenCells(map, e)});
+            mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
         }
         else if (e.mKind == Bot::EntityKind::eLever)
@@ -201,7 +207,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         {
             const Bot::Entity* p = Find(world, Bot::EntityKind::eBirdPortal, portal.mId);
             const Bot::Entity* m = Find(world, Bot::EntityKind::eMudokon, mud.mId);
-            by = by != 0 ? by : (p && m && StandsByPortal(*m, *p) ? static_cast<s32>(portal.mId) : 0);
+            by = by != 0 ? by : (p && m && StandsByPortal(map, *m, *p) ? static_cast<s32>(portal.mId) : 0);
         }
         Put(StandsBy(mud.mId, 0).mKey, by);
     }
@@ -226,6 +232,10 @@ void View::NotePlaces()
     for (const Portal& portal : mPortals)
     {
         note(PlaceKind::eChant, portal.mId);
+        if (!portal.mFarChantCells.empty())
+        {
+            note(PlaceKind::eChantFar, portal.mId);
+        }
         note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false));
         note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true));
     }
@@ -267,7 +277,11 @@ static Bot::NavGraph::EdgeCost LineCost(const Bot::NavGraph& map)
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks](const Bot::NavEdge& edge) {
+    return [walks, &map](const Bot::NavEdge& edge) {
+        if (edge.mKind == Bot::EdgeKind::ePortal)
+        {
+            return PortalWay::Taken(map, edge) ? edge.mCost : kNoLine;
+        }
         if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
         {
             return kNoLine;

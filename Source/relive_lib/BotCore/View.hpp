@@ -37,6 +37,8 @@ struct Portal final
     u32 mId = 0;
     std::vector<Cell> mChantCells; // cells of its floor its doves do not mind (BirdPortal::ScaresDoves), nearest first
     std::vector<Cell> mOffCells;   // cells on another screen than its own: its object is made anew when its screen is loaded again
+    std::vector<Cell> mFarChantCells; // cells of the other floors of its screen: the chant opens it from there too, and who stands by it runs in
+    s32 mX = 0;                    // where it is
 };
 struct Lever final
 {

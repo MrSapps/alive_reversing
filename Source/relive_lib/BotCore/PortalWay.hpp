@@ -1,0 +1,21 @@
+#pragma once
+
+#include "Line.hpp"
+
+// The way through a bird portal of Abe's own: chant until it is open, walk up to it, hop in, until he stands where it lets him out.
+// He chants from where its doves do not mind him (the game's own test); when it is open already nothing is chanted.
+// May know: the map's portal feature, BirdPortal's and Abe's own tests. About 60 lines (PortalWay.cpp).
+namespace BotCore {
+
+class PortalWay final
+{
+public:
+    // Whether the edge can be taken from its first cell: the doves stay while he chants there, and the floor has a cell to hop from
+    static bool Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge);
+    static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live);
+
+private:
+    static Cell HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge);
+};
+
+} // namespace BotCore

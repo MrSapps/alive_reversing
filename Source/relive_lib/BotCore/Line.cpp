@@ -1,4 +1,5 @@
 #include "Line.hpp"
+#include "PortalWay.hpp"
 #include "SligPilot.hpp"
 
 namespace BotCore {
@@ -83,7 +84,7 @@ Step Step::Edge(s32 edgeIndex)
     return step;
 }
 
-// Every kind of edge the map has, by name. Not yet: a teleporter's lever, a bird portal (its own action), the beast's mount and dismount.
+// Every kind of edge the map has, by name. Not yet: a teleporter's lever, the beast's mount and dismount.
 bool EdgeKindInLines(Bot::EdgeKind kind)
 {
     switch (kind)
@@ -98,9 +99,9 @@ bool EdgeKindInLines(Bot::EdgeKind kind)
         case Bot::EdgeKind::eHoistDown:
         case Bot::EdgeKind::eDoor:
         case Bot::EdgeKind::eWell:
+        case Bot::EdgeKind::ePortal:
             return true;
         case Bot::EdgeKind::eTeleport:
-        case Bot::EdgeKind::ePortal:
         case Bot::EdgeKind::eMount:
         case Bot::EdgeKind::eDismount:
             return false;
@@ -247,7 +248,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                const std::vector<Bot::LineStep> steps = EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                const std::vector<Bot::LineStep> steps = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 out.insert(out.end(), steps.begin(), steps.end());
                 continue;
             }
