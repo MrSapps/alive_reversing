@@ -28,6 +28,7 @@ struct Mudokon final
 {
     u32 mId = 0;
     std::vector<Cell> mTalkCells; // every cell from which the game has it answer a hello (MudokonListens), none picked
+    Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
     bool mAlive = true;
     bool mRescuedNow = false;
 };
@@ -155,6 +156,12 @@ public:
     }
 
     // For the unit tests
+    // A Slig that does not know of him, by the number of its Calm fact
+    void AddCalm(u32 number)
+    {
+        mCalmSligs.push_back(number);
+        SetTrue(Calm(number));
+    }
     void SetTrue(const Fact& fact)
     {
         mState.Set(fact.mKey, fact.mValue);
@@ -183,10 +190,10 @@ public:
             mHangSwitch[thing] = lever.mSwitch;
         }
     }
-    // Where the picture would be if Abe stood in that cell: for asking what comes next before the line to it is played
-    void PretendAt(Cell cell)
+    // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
+    void PretendAt(Who who, Cell cell)
     {
-        mState.Set(At(Who::Abe(), 0).mKey, cell + 1);
+        mState.Set(At(who, 0).mKey, cell + 1);
         Refresh();
     }
     // After the Adds: the places and where Abe is in them
@@ -207,6 +214,8 @@ public:
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
+    // The places eNearer, by their number: cells the Runner wants to time something from
+    void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // What the Runner has seen lost and where (Zones): the facts "he is in zone k of it" are set from where he stands, not part of the game's state
     void SetZones(const Zones& zones) const;
     const Zones& TheZones() const
@@ -245,6 +254,7 @@ private:
     std::map<u32, s32> mHangSwitch;
     std::map<u32, s32> mPut;
     mutable std::vector<std::pair<Place, Cell>> mBarred;
+    mutable std::vector<std::vector<Cell>> mNearer;
     mutable Zones mZones; // what the Runner has learned (SetZones)
     std::string mConflict;
     u32 mTakeOver = 0;
@@ -256,7 +266,7 @@ private:
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Dropper> mDroppers;
-    std::vector<Place> mPlaces;
+    mutable std::vector<Place> mPlaces; // (SetNearer adds its own)
     std::vector<u32> mCalmSligs;
     std::map<u32, u32> mSligNumbers; // the Slig of the path's data (its id) -> the number it has in facts
     s32 mRescued = 0;

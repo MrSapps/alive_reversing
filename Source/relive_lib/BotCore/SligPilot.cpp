@@ -123,6 +123,13 @@ public:
         {
             return Bot::PilotStatus::eFailed;
         }
+        // a word: the game reads the keys when this motion ends, so they are held until it has said it (Slig::Motion_18_GameSpeak)
+        if (motion == M::Motion_18_GameSpeak)
+        {
+            mStarted = true;
+            bits = mBits;
+            return Bot::PilotStatus::eRunning;
+        }
         if (SligBody::DoingOf(body.mMotion) == SligBody::Doing::eStanding)
         {
             if (mStarted)

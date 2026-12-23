@@ -16,6 +16,7 @@ void GameView::ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity
     match->mState = listens ? 400 + sub : 0;
     match->mAlerted = pAoMud->mAlerted;
     match->mWaitsForAWord = AO::MudokonListens::WaitsForAWord(pAoMud->field_1B8_brain_state, sub, pAoMud->mCurrentMotion == AO::eMudMotions::Motion_0_Idle, pObj->VIsFacingMe(AO::gAbe));
+    match->mDucks = pAoMud->mCurrentMotion == AO::eMudMotions::Motion_55_Duck;
     match->mComesWithHim = AO::MudokonListens::ComesWithHim(pAoMud->field_1B8_brain_state, sub, pAoMud->field_1B0);
 }
 

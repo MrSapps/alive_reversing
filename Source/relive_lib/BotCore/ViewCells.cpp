@@ -72,6 +72,19 @@ void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
     }
 }
 
+void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
+{
+    mNearer = cells;
+    mPlaces.erase(std::remove_if(mPlaces.begin(), mPlaces.end(), [](const Place& p) { return p.mKind == PlaceKind::eNearer; }), mPlaces.end());
+    const Cell here = CellOf(Who::Abe());
+    for (std::size_t i = 0; i < mNearer.size(); i++)
+    {
+        const Place place{PlaceKind::eNearer, static_cast<u32>(i)};
+        mPlaces.push_back(place);
+        mState.Set(In(Who::Abe(), place).mKey, std::find(mNearer[i].begin(), mNearer[i].end(), here) != mNearer[i].end() ? 1 : 0);
+    }
+}
+
 std::vector<Cell> View::BarredIn(Place place) const
 {
     std::vector<Cell> cells;
@@ -83,6 +96,46 @@ std::vector<Cell> View::BarredIn(Place place) const
         }
     }
     return cells;
+}
+
+// Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
+// stands there: it is the nearest cell on each side of it, on its floor (its own cell if the floor has no other)
+static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit& exit)
+{
+    const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
+    const auto& nodes = map.Nodes();
+    const Bot::NavNode& at = nodes[static_cast<std::size_t>(exit.mNode)];
+    if (way.mKind != Bot::FeatureKind::ePathExit)
+    {
+        return {exit.mNode};
+    }
+    Cell before = -1;
+    Cell after = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        const Bot::NavNode& node = nodes[i];
+        if (node.mLine != at.mLine || node.mHalf != at.mHalf || node.mRide != at.mRide || static_cast<Cell>(i) == exit.mNode)
+        {
+            continue;
+        }
+        if (node.mX < std::min(way.mX1, at.mX) && (before < 0 || node.mX > nodes[static_cast<std::size_t>(before)].mX))
+        {
+            before = static_cast<Cell>(i);
+        }
+        if (node.mX > std::max(way.mX2, at.mX) && (after < 0 || node.mX < nodes[static_cast<std::size_t>(after)].mX))
+        {
+            after = static_cast<Cell>(i);
+        }
+    }
+    std::vector<Cell> cells;
+    for (const Cell cell : {before, after})
+    {
+        if (cell >= 0)
+        {
+            cells.push_back(cell);
+        }
+    }
+    return cells.empty() ? std::vector<Cell>{exit.mNode} : cells;
 }
 
 std::vector<Cell> View::CellsOfAll(Place place) const
@@ -133,12 +186,15 @@ std::vector<Cell> View::CellsOfAll(Place place) const
                 }
             }
             break;
+        case PlaceKind::eNearer:
+            return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
+        case PlaceKind::eCount:
         case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:
             if (place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0)
             {
-                return {mMap.Exits()[place.mId].mNode};
+                return ExitCells(mMap, mMap.Exits()[place.mId]);
             }
             break;
     }

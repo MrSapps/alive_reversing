@@ -128,6 +128,9 @@ void Runner::BeginStep()
     mStepFrames = 0;
     mCalmBroke = false;
     mStoppers.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {

@@ -55,6 +55,7 @@ void Runner::GiveWhatIsLearned(const View& view) const
         bars.push_back({bar.mPlace, bar.mCell});
     }
     view.SetBars(bars);
+    view.SetNearer(mNearer);
 }
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not
@@ -90,7 +91,7 @@ bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
 // used up the never holds for the place.
 bool Runner::BarThisCell(const Action& action, const View& view)
 {
-    return BarCell(action, view, view.CellOf(Who::Abe()));
+    return BarCell(action, view, view.CellOf(action.WhoDoes()));
 }
 
 // A cell of the action's place that the game said no from: out of the place until the action is done, the plan goes to another cell
@@ -105,7 +106,7 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     {
         Who who;
         Place place;
-        if (!AsIn(need, who, place) || who.mKind != Who::Kind::eAbe)
+        if (!AsIn(need, who, place) || !(who == action.WhoDoes()))
         {
             continue;
         }

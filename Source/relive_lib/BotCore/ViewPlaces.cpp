@@ -209,4 +209,9 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
     return cells;
 }
 
+bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+{
+    return mMap.Condition(edge, &switchId, &value);
+}
+
 } // namespace BotCore

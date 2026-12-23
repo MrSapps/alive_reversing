@@ -156,6 +156,14 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     NextVariant(0, variants);
     ++mStage;
+    if ((mStage == 1 || (mStage == 2 && mAlikeLater)) && NewChangeableStoppers(action).empty() && ComeNearer(action, view, answer))
+    {
+        return;
+    }
+    if (mHurry && GiveUpTheWishes(action, view, true))
+    {
+        return;
+    }
     if (mStage == kWidthsWithTheWishes && GiveUpTheWishes(action, view, false))
     {
         return;

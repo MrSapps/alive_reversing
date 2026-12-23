@@ -57,6 +57,20 @@ public:
     {
         return mCount;
     }
+    // In a hurry a Slig may notice him: that no Slig does is wished for at the narrowest width only (every way and gait), then he goes without
+    void SetHurry(bool hurry)
+    {
+        mHurry = hurry;
+    }
+    bool CalmBroke() const
+    {
+        return mCalmBroke;
+    }
+    // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
+    void SetPause(std::function<bool(const View&)> pause)
+    {
+        mPause = std::move(pause);
+    }
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const
     {
@@ -96,6 +110,8 @@ public:
 
 private:
     bool BarThisCell(const Action& action, const View& view);
+    void NoteAlike(const Bot::Answer& answer);
+    bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
@@ -152,6 +168,7 @@ private:
     AskPort& mAsk;
     Offers& mOffers;
     Finder mFind;
+    std::function<bool(const View&)> mPause;
     Facts mGoal;
     Bot::Goap::Plan mPlan;
     bool mHavePlan = false;
@@ -167,6 +184,10 @@ private:
     bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
+    std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (ComeNearer)
+    bool mAlikeLater = false; // the narrowest width was all one start: the next one says whether the hits are alike
+    bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
+    std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     Zones mZones;                    // where facts were seen lost, in tries and in played steps: the search counts the zones a step crosses
     Facts mStartNeeds;               // the facts any offered action needs that were true then
@@ -175,6 +196,7 @@ private:
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
+    bool mHurry = false;
     bool mCalmBroke = false; // a Slig that did not know of him noticed him in a try of this step of the plan
     std::vector<std::string> mNotDone; // the steps whose line passed and left a Changes fact false in the game: the same one twice is stuck
     std::vector<std::string> mPlans; // the last plans made, for the sentence when the search goes round in a circle
@@ -184,6 +206,7 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
+    Who mChainWho;
 
     u32 mTicket = 0;
     bool mVerify = false;

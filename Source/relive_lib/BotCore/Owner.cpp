@@ -127,6 +127,7 @@ void Owner::Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMu
         mOneAtATime = true;
         mExit = ExitTo(view.Map(), destPath);
         mTotal = static_cast<s32>(OpenMudokons(view).size());
+        mOpen = mTotal;
         mKilledAtStart = view.KilledCount();
         return;
     }
@@ -145,7 +146,7 @@ std::string Owner::Report(const View& view) const
     {
         parked += (parked.empty() ? "" : "; ") + std::to_string(p.mMud) + ": " + p.mReason;
     }
-    const std::string goals = mOneAtATime ? " goals " + std::to_string(mReached) + " of " + std::to_string(mTotal) + (parked.empty() ? "" : ", parked: " + parked) : std::string();
+    const std::string goals = mOneAtATime ? " goals " + std::to_string(mTotal - mOpen) + " of " + std::to_string(mTotal) + (parked.empty() ? "" : ", parked: " + parked) : std::string();
     return "rescued " + std::to_string(view.RescuedCount()) + " killed " + std::to_string(view.KilledCount()) + goals + " " + mRunner->Report();
 }
 
