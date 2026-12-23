@@ -28,11 +28,11 @@ Facts Lead::Leaves(const View& view) const
     return left;
 }
 
-std::vector<Cell> Lead::CellsByWay(const View& view, u32 portal)
+std::vector<Cell> Lead::CellsByWay(const View& view, Place chant)
 {
     const Cell from = view.CellOf(Who::Abe());
     std::vector<std::pair<s32, Cell>> cells;
-    for (const Cell cell : view.InHisZone(view.CellsOf({PlaceKind::eChant, portal})))
+    for (const Cell cell : view.InHisZone(view.CellsOf(chant)))
     {
         const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
         if (frames >= 0)
@@ -65,7 +65,7 @@ Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait ga
 Lines Lead::Do(const View& view) const
 {
     Lines lines;
-    for (const Cell cell : CellsByWay(view, mPortal))
+    for (const Cell cell : CellsByWay(view, {PlaceKind::eChant, mPortal}))
     {
         for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk})
         {
@@ -82,7 +82,7 @@ std::size_t Lead::GaitsPerWay() const
 
 std::string Lead::WhyNoLine(const View& view) const
 {
-    return "chant cells with a way: " + std::to_string(CellsByWay(view, mPortal).size()) + " of " + std::to_string(view.CellsOf({PlaceKind::eChant, mPortal}).size());
+    return "chant cells with a way: " + std::to_string(CellsByWay(view, {PlaceKind::eChant, mPortal}).size()) + " of " + std::to_string(view.CellsOf({PlaceKind::eChant, mPortal}).size());
 }
 
 // The Mudokon is not to be lost on the way

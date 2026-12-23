@@ -30,6 +30,7 @@ enum class FactKind : u32
     eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
     eDucks, // the Mudokon is down in its duck, so that a shot goes over it
+    ePortalOpen, // the bird portal is open now: a hop takes him in (IBirdPortal::IsActivePortalState)
     eThrown, // what the game says of the things he throws; the id says which question (Throwing)
     eCount, // (the last: how many there are)
 };
@@ -60,6 +61,7 @@ enum class PlaceKind : u8
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
+    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eCount, // (the last: how many there are)
 };
 
@@ -90,6 +92,7 @@ Fact Answered(u32 mudId);                // the Mudokon has answered a hello
 Fact First(u32 sligId);                  // it is the one the game takes over on its screen
 Fact Calm(u32 sligNumber);              // a Slig does not know of him (the number of its object's Guid)
 Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
+Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
