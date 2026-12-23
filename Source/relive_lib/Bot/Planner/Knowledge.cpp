@@ -13,17 +13,6 @@
 #include "../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
-
-u64 Bot::DoorsHash(const std::vector<s32>& switches) const
-{
-    u64 hash = 1469598103934665603ull;
-    for (const s32 sw : switches)
-    {
-        hash = (hash ^ static_cast<u64>((sw << 8) | (mWorld.Switch(sw) & 0xff))) * 1099511628211ull;
-    }
-    return hash;
-}
-
 u64 Bot::WorldStateKey() const
 {
     u64 hash = 1469598103934665603ull;
@@ -177,7 +166,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
                 // of 415..565,693 kept out, "Save Mudokon#2010: can't be had from here" 50 frames after each entry, back to path 13, and the
                 // end at the 4th, a26s2. The run before came through on the rewinds of its deaths there.)
                 bool mines = false;
-                if (ReentryForgivesMineBlocks(false, SavesMudokons(), times) && here != mKnowledge.end() && !here->second.mMineBlocked.empty())
+                if (ReentryForgivesMineBlocks(SavesMudokons(), times) && here != mKnowledge.end() && !here->second.mMineBlocked.empty())
                 {
                     mines = true;
                     Log("into path " + std::to_string(mAbe.mPath) + " again with nothing changed: the " + std::to_string(here->second.mMineBlocked.size()) + " ways its flying mines left no time for are tried again");
@@ -191,7 +180,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
                 // and a path with a way back out always has a plan. The Rupture Farms return's path 5: "Cross runjump 415,693->565,694:
                 // failed 4 times from here with nothing changed: left until something does", and from then on "Save Mudokon#2010: can't be
                 // had from here" 50 frames after each entry, with 0 ways ruled out and 0 things given up, a30 and a30s2.)
-                if (ReentryForgivesMineBlocks(false, SavesMudokons(), times))
+                if (ReentryForgivesMineBlocks(SavesMudokons(), times))
                 {
                     const s32 spots = ForgetSpotFailsOf(mSpotFails, mAbe.mLevel * 1000 + mAbe.mPath);
                     if (spots > 0)
@@ -220,7 +209,7 @@ void Bot::EnsureKnowledge(BaseMap& map)
                     mFailedTotal = kept;
                 }
             }
-            if (times >= PathEntryLimit(false, SavesMudokons()) && mAuto && mState == BotState::eRunning)
+            if (times >= PathEntryLimit(SavesMudokons()) && mAuto && mState == BotState::eRunning)
             {
                 Stuck(StuckWhy::eOther, "back and forth between paths: into path " + std::to_string(mAbe.mPath) + " a " + std::to_string(times) + "th time with nothing changed");
             }
@@ -243,10 +232,6 @@ void Bot::EnsureKnowledge(BaseMap& map)
         PathKnowledge know;
         NavInput input = GameView::BuildNavInput(map, SavesMudokons());
         input.mSaves = SavesMudokons();
-        input.mFeeco = key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || key.first == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
-        input.mBarracks = key.first == static_cast<s32>(EReliveLevelIds::eBarracks) || key.first == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
-        input.mZulag7 = key.first == static_cast<s32>(EReliveLevelIds::eBrewery) && key.second == 6;
-        input.mZulag2 = key.first == static_cast<s32>(EReliveLevelIds::eBrewery) && key.second == 2;
         know.mNav.Build(input);
         it = mKnowledge.emplace(key, std::move(know)).first;
         mVisitedPaths.insert(key);
@@ -490,10 +475,6 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     mWorld.mCallLifts = mKnow->mCallLifts;
     mWorld.mZapFailed = mKnow->mZapFailed;
     mWorld.mSligNeverTurns = mKnow->mSligNeverTurns;
-    mWorld.mBarracks = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
-    mWorld.mBrewery = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
-    mWorld.mFeeco = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
-    mWorld.mFeecoLobby = mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && mAbe.mPath == 2;
     // (AO: the paths this one leads into that have a ring giver, for Domain's ring fetches)
     mWorld.mRingPaths.clear();
     mWorld.mRingLevel = mAbe.mLevel;
@@ -1087,13 +1068,13 @@ std::string Bot::GoalToHold(const std::string& other, GoalId otherId, const std:
     return currentId.Is(GoalKind::eSaveMud) ? current : std::string();
 }
 
-bool Bot::TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt, s32 now)
+bool Bot::TimedThroughDeadEnd(bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt, s32 now)
 {
     // (seen out of there since: the Rupture Farms return's path 15, down through ring #6000's door to 8757,694, #14000 rescued under
     // it, up and out to 7758,312 and through the door of 4686 to the far end of the path; stuck there at 1564,797 some 13,000 frames
     // on, lower than the ledge of 694, the ring's door was taken for the dead end and #14000 could not be had again)
     const bool left = leftAt >= 0 && leftAt <= now;
-    return !ae && saves && why == StuckWhy::eNoPlan && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10 && !left;
+    return saves && why == StuckWhy::eNoPlan && std::get<0>(through) == key && !std::get<1>(through).empty() && abeY >= std::get<2>(through) - 10 && !left;
 }
 
 s32 Bot::TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt)
@@ -1105,14 +1086,14 @@ s32 Bot::TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& th
     return leftAt < 0 || now < leftAt ? now : leftAt;
 }
 
-bool Bot::MovingBombsFirstFor(bool ae, const std::string& goal, GoalId id)
+bool Bot::MovingBombsFirstFor(const std::string& goal, GoalId id)
 {
-    return !ae && (id.Is(GoalKind::eSetSwitch) || id.Is(GoalKind::eSaveMud));
+    return (id.Is(GoalKind::eSetSwitch) || id.Is(GoalKind::eSaveMud));
 }
 
-bool Bot::KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo)
+bool Bot::KeptWayOutStale(bool saves, bool leftSaves, u32 madeAt, u32 backTo)
 {
-    return !ae && saves && leftSaves && madeAt > backTo;
+    return saves && leftSaves && madeAt > backTo;
 }
 
 bool Bot::SaveGoalSkipped(const Entity& e) const
@@ -1124,7 +1105,6 @@ bool Bot::SaveGoalSkipped(const Entity& e) const
         return false;
     }
     return givenUp;
-    return e.mRingGiver || mWorld.CantCure(e) || givenUp || mSecretsGivenUp.count({mAbe.mLevel * 1000 + mAbe.mPath, e.mId}) != 0;
 }
 
 } // namespace Bot

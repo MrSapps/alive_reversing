@@ -69,11 +69,10 @@ NavGraph::EdgeCost Bot::MakeDropsOntoASligsFloorInTheBreweryDearOrRefused(const 
 {
     const auto& know = situation.mKnow;
     const auto& world = situation.mWorld;
-    const auto& savesAe = situation.mSavesAe;
     const NavGraph::EdgeCost& base00d = previous;
 
     const Bot* self = this;
-    const NavGraph::EdgeCost base0 = !(savesAe && mWorld.mBrewery && know) ? base00d : NavGraph::EdgeCost([know, world, base00d, self](const NavEdge& e) -> s32
+    const NavGraph::EdgeCost base0 = !false ? base00d : NavGraph::EdgeCost([know, world, base00d, self](const NavEdge& e) -> s32
                                                                                                          {
                                                                                                              const s32 cost = base00d(e);
                                                                                                              if (cost < 0 || (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHoistDown))
@@ -126,7 +125,6 @@ NavGraph::EdgeCost Bot::MakeAFallOntoGreetersDearInFeeCoDepotPath10(const EdgeSi
 {
     const auto& know = situation.mKnow;
     const auto& world = situation.mWorld;
-    const auto& savesAe = situation.mSavesAe;
     const NavGraph::EdgeCost& base0 = previous;
 
     // AE, saving them, FeeCo Depot's path 10 (the 3rd time): down onto a floor Greeters patrol by the hoist off that edge where
@@ -136,7 +134,7 @@ NavGraph::EdgeCost Bot::MakeAFallOntoGreetersDearInFeeCoDepotPath10(const EdgeSi
     // step): no time when both are off the landing, so the wait for them ran out and he fell, 4 deaths a visit; at the 6th
     // the way out (Exit 437,380 to path 5) was given up and the way back round to the blind pair of the ledge of path 5 with
     // it (c48). The hoist was taken after 3 deaths in c45 and lo2, and lived.
-    const NavGraph::EdgeCost baseF = !(savesAe && mWorld.mFeeco && know && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) && know->mNav.Input().mPath == 10)
+    const NavGraph::EdgeCost baseF = !false
                                          ? base0
                                          : NavGraph::EdgeCost([know, world, base0](const NavEdge& e) -> s32
                                                               {
@@ -153,7 +151,6 @@ NavGraph::EdgeCost Bot::MakeTheHopOntoASligsLedgeInFeeCoLobbyDear(const EdgeSitu
 {
     const auto& know = situation.mKnow;
     const auto& world = situation.mWorld;
-    const auto& savesAe = situation.mSavesAe;
     const NavGraph::EdgeCost& baseF = previous;
 
     // AE, saving them, FeeCo's lobby (path 2, Secret 26's way to Lever#22021): over the gap off the shadow of 1837,360 by the hop
@@ -162,7 +159,7 @@ NavGraph::EdgeCost Bot::MakeTheHopOntoASligsLedgeInFeeCoLobbyDear(const EdgeSitu
     // Slig of 1587..1712,360 turned at its end, and shot, or ran off the edge in front of the one under it: 6 deaths a visit and
     // Mudokons #23007 #23008 #23018 given up (c48, fe/d3). ("When the bottom Slig is facing left, hop to hang from the far ledge.
     // Drop down when he isn't looking again.")
-    const NavGraph::EdgeCost baseL = !(savesAe && mWorld.mFeecoLobby && know)
+    const NavGraph::EdgeCost baseL = !false
                                          ? baseF
                                          : NavGraph::EdgeCost([know, world, baseF](const NavEdge& e) -> s32
                                                               {
@@ -193,18 +190,6 @@ NavGraph::EdgeCost Bot::MakeWalkingOnATeleportersPlateDear(const EdgeSituation& 
         bool mHalf;
     };
     std::vector<PlateAt> telePlates;
-    for (const NavFeature& plate : NoneOf<NavFeature>())
-    {
-        for (const NavFeature& tele : plate.mKind == FeatureKind::ePlate ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
-        {
-            const s32 px = (plate.mX1 + plate.mX2) / 2;
-            if (tele.mKind == FeatureKind::eTeleporter && tele.mSwitch == plate.mSwitch && tele.mHalf == plate.mHalf && px >= tele.mX1 && px <= tele.mX2)
-            {
-                telePlates.push_back({plate.mX1, plate.mX2, plate.mY2, plate.mHalf});
-                break;
-            }
-        }
-    }
     const World* teleWorld = &mWorld;
     const NavGraph::EdgeCost baseT = telePlates.empty() ? baseL : NavGraph::EdgeCost([know, baseL, telePlates, teleWorld](const NavEdge& e) -> s32
                                                                                     {
@@ -243,7 +228,6 @@ NavGraph::EdgeCost Bot::MakeWalkingOnATeleportersPlateDear(const EdgeSituation& 
 NavGraph::EdgeCost Bot::MakeAHopByAnElectricWallThatPlatesTurnOnDear(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const
 {
     const auto& know = situation.mKnow;
-    const auto& savesAe = situation.mSavesAe;
     const NavGraph::EdgeCost& baseT = previous;
 
     // (AE, saving them, the Brewery's path 20, Zulag 13: a hop that comes down by an electric wall whose switch the Mudokons
@@ -251,18 +235,6 @@ NavGraph::EdgeCost Bot::MakeAHopByAnElectricWallThatPlatesTurnOnDear(const EdgeS
     // (WalkStep's othersSet). Hopped from 1287 to 1362, by the wall of 118 at 1375, he was killed as they went over a plate,
     // on every seed, and the rewinds after it split them up: #1014/#1017, or #1012/#1015, never saved, nor Secret 27.)
     std::vector<std::array<s32, 3>> plateWalls;
-    for (const NavFeature& f : savesAe && mWorld.mBrewery && know && mAbe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && know->mNav.Input().mPath == 20 ? know->mNav.Input().mFeatures : NoneOf<NavFeature>())
-    {
-        bool others = false;
-        for (const Entity& plate : f.mKind == FeatureKind::eBarrier && f.mBeam ? mWorld.mEntities : NoneOf<Entity>())
-        {
-            others = others || (plate.mKind == EntityKind::eFootSwitch && !plate.mGone && plate.mInputs[0] == 1 && plate.mSwitch == f.mSwitch);
-        }
-        if (others)
-        {
-            plateWalls.push_back({f.mX1, f.mY1, f.mY2});
-        }
-    }
     const NavGraph::EdgeCost base = plateWalls.empty() ? baseT : NavGraph::EdgeCost([know, baseT, plateWalls](const NavEdge& e) -> s32
                                                                                      {
                                                                                          const s32 cost = baseT(e);

@@ -17,20 +17,6 @@
 
 
 namespace Bot {
-
-// (and one that stands with a hand on its floor, near it: the hands are picked by where they are as the domain is
-// built, and another may be picked next time. Zulag 10's three of 1587..1737,1180: #16005, led on first, followed him
-// to the lift and was left there ("goal cells 0"); the next domain's hands were #16005 and #16004, so #16003 was "no
-// longer wanted as it is" and saved, then #16004, and the wheels had no hands, nec/smg35. The walkthrough: "For the
-// last 3, you have to take them right to the wheels first and Work them all at once".)
-bool Bot::WithHand(const Goap::Fact& hand, const Goap::Fact& goal)
-{
-    const Entity* h = hand.mKey > Key::Mud(0) && hand.mValue == 0 ? mWorld.Find(hand.mKey - Key::Mud(0)) : nullptr;
-    const Entity* g = goal.mKey > Key::Mud(0) ? mWorld.Find(goal.mKey - Key::Mud(0)) : nullptr;
-    return h && g && h != g && h->mKind == EntityKind::eMudokon && g->mKind == EntityKind::eMudokon && !h->mGone && !g->mGone && h->mHalf == g->mHalf &&
-           std::abs((h->mLive ? h->mLiveY : h->mY2) - (g->mLive ? g->mLiveY : g->mY2)) <= 10 && std::abs((h->mLive ? h->mLiveX : h->CentreX()) - (g->mLive ? g->mLiveX : g->CentreX())) <= 250;
-}
-
 // Whether a Mudokon is kept as it is for a switch that a way out of the path needs
 bool Bot::HandForExit(const Domain& domain, const Goap::Fact& goal)
 {
@@ -42,33 +28,6 @@ bool Bot::HandForExit(const Domain& domain, const Goap::Fact& goal)
 // worked, STUCK at 512,880, nec/smg33. The walkthrough: "take them right to the wheels first and Work them all at
 // once, then bring them back down the lift and right to the bird portal".)
     const Goap::Fact asItIs{goal.mKey, 0};
-    for (const Goap::Action& a : NoneOf<Goap::Action>())
-    {
-        // (not its own rescue, which may set a switch too)
-        bool hand = std::find(a.mPre.begin(), a.mPre.end(), asItIs) != a.mPre.end();
-        for (const Goap::Fact& p : hand || a.mName.rfind("Work together ", 0) != 0 ? NoneOf<Goap::Fact>() : a.mPre)
-        {
-            hand = hand || WithHand(p, goal);
-        }
-        if (!hand || std::find(a.mEffects.begin(), a.mEffects.end(), goal) != a.mEffects.end())
-        {
-            continue;
-        }
-        for (const Goap::Fact& e : a.mEffects)
-        {
-            if (e.mKey < Key::Switch(2) || e.mKey >= Key::Switch(1000) || e.mValue != 1 || domain.mStart.Has(e))
-            {
-                continue;
-            }
-            for (const Goap::Action& x : domain.mActions)
-            {
-                if (domain.mSteps[x.mTag].mKind == StepKind::eExit && std::find(x.mPre.begin(), x.mPre.end(), e) != x.mPre.end())
-                {
-                    return true;
-                }
-            }
-        }
-    }
     return false;
 }
 

@@ -28,7 +28,6 @@ namespace Bot {
 // Which game it is, what the path knows, and what the world looks like now.
 void Bot::LookAtTheGame(BaseMap& map)
 {
-    mIsAe = false;
     EnsureKnowledge(map);
     mWorld.mOpenGatesPen = false;
     GameView::ReadWorld(map, mWorld);

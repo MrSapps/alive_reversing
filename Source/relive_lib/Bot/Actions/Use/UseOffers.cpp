@@ -142,10 +142,6 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     s32 wheelsOn = 0;
         for (s32 input : entity.mInputs)
     {
-        for (const Entity& w : NoneOf<Entity>())
-        {
-            wheelsOn += input > 1 && w.mKind == EntityKind::eWorkWheel && w.mSwitch == input ? 1 : 0;
-        }
     }
     if (wheelsOn >= 2)
     {
@@ -239,16 +235,6 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
         {
             return gives;
         }
-        for (const Entity& uxb : mWorld.mEntities)
-        {
-            const s32 ux = uxb.CentreX();
-            if (uxb.mKind == EntityKind::eUxb && !uxb.mGone && uxb.mHalf == entity.mHalf && uxb.mSwitch > 1 && std::abs(uxb.mY2 - a.mY) <= 12 && ux > std::min(a.mX, b.mX) &&
-                ux < std::max(a.mX, b.mX) + cell / 2 && (ux - a.mX) * (b.mX - a.mX) > 0)
-            {
-                gives.push_back({Key::Switch(uxb.mSwitch), 1});
-            }
-        }
-        return gives;
     };
     // (AE, saving them: not from where it stands towards a blind Mudokon just behind it, a few cells off on its floor: one led
     // behind the car to be out of its way. The car stops for him at once and he is to be led past it, back the way he was
@@ -258,17 +244,6 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     {
         const NavNode& at = nav.Nodes()[node];
         const s32 dir = nav.Nodes()[dest].mX > at.mX ? 1 : -1;
-        for (const Entity& mud : NoneOf<Entity>())
-        {
-            s32 mx = 0;
-            s32 my = 0;
-            MudAt(mud, mx, my);
-            if (mud.mKind == EntityKind::eMudokon && mud.mBlind && !mud.mGone && mud.mHalf == entity.mHalf && !d.mStart.Has({Key::Mud(mud.mId), 1}) && std::abs(my - at.mY) <= 25 &&
-                (mx - at.mX) * dir > 0 && std::abs(mx - at.mX) <= 4 * cell)
-            {
-                return true;
-            }
-        }
         return false;
     };
     std::set<s32> to;
@@ -325,11 +300,6 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
             // it goes up it, from 13 short of it (measured: the wall of 1375, gone up at 1362). The Mines' path 5, the stretch
             // of 3312..3337 by the portal, with the wall of 3325: ridden "to 3337,720", it went up the wall and away.)
             bool byWall = false;
-            for (const NavLine& wall : NoneOf<NavLine>())
-            {
-                byWall = byWall || (wall.mType == (entity.mHalf ? kMineCarFloor + 4 : kMineCarFloor + 1) && wall.mX1 == wall.mX2 && std::abs(c.mX - wall.mX1) < 13 &&
-                                    floorY - 20 >= std::min(wall.mY1, wall.mY2) && floorY - 20 <= std::max(wall.mY1, wall.mY2));
-            }
             if (byWall)
             {
                 continue;
@@ -372,13 +342,6 @@ void Domain::Builder::MineCarThing(const Entity& entity, const std::string& name
     // it as it is". The walkthrough: "Press square to drop down and crush the Slig ... lead the Mudokons to the right to
     // chant them free. Get back in the mine car and turn down the corner".)
     std::set<s32> enterable;
-    for (const NavEdge& e : NoneOf<NavEdge>())
-    {
-        if (d.mRegions[e.mTo] != d.mRegions[e.mFrom])
-        {
-            enterable.insert(d.mRegions[e.mTo]);
-        }
-    }
     for (const auto& [region, from] : stretch)
     {
         bool carOnly = true;
@@ -1268,108 +1231,6 @@ void Domain::Builder::PortalScreenChants()
     {
         return;
     }
-    const std::string via = " via BirdPortal#";
-    const auto parse = [&via](const std::string& name, std::string& mud, std::string& portal)
-    {
-        const std::size_t at = name.find(via);
-        if (name.rfind("Rescue Mudokon#", 0) != 0 || at == std::string::npos)
-        {
-            return false;
-        }
-        mud = name.substr(0, at);
-        portal = name.substr(at + via.size());
-        portal = portal.substr(0, portal.find(' '));
-        return true;
-    };
-    const auto isSwitch = [](const Goap::Fact& f)
-    {
-        return f.mKey >= Key::Switch(0) && f.mKey < Key::Switch(256);
-    };
-    // portal -> Mudokon -> the switches all its rescues need; and the Mudokons chanted for
-    std::map<std::string, std::map<std::string, std::vector<Goap::Fact>>> needs;
-    std::set<std::pair<std::string, std::string>> chanted;
-    for (const Goap::Action& a : mD.mActions)
-    {
-        std::string mud;
-        std::string portal;
-        if (!parse(a.mName, mud, portal))
-        {
-            continue;
-        }
-        if (a.mName.find(" by a chant from ") != std::string::npos)
-        {
-            chanted.insert({portal, mud});
-        }
-        std::vector<Goap::Fact> sw;
-        for (const Goap::Fact& f : a.mPre)
-        {
-            if (isSwitch(f))
-            {
-                sw.push_back(f);
-            }
-        }
-        auto& byMud = needs[portal];
-        const auto it = byMud.find(mud);
-        if (it == byMud.end())
-        {
-            byMud[mud] = sw;
-            continue;
-        }
-        std::vector<Goap::Fact> common;
-        for (const Goap::Fact& f : it->second)
-        {
-            if (std::find(sw.begin(), sw.end(), f) != sw.end())
-            {
-                common.push_back(f);
-            }
-        }
-        it->second = common;
-    }
-    std::set<u32> trapSwitches;
-    for (const NavFeature& f : mNav.Input().mFeatures)
-    {
-        if (f.mKind == FeatureKind::eTrapDoor && f.mSwitch > 1 && f.mSwitch < 256)
-        {
-            trapSwitches.insert(Key::Switch(f.mSwitch));
-        }
-    }
-    for (Goap::Action& a : mD.mActions)
-    {
-        std::string mud;
-        std::string portal;
-        if (!parse(a.mName, mud, portal) || chanted.count({portal, mud}) == 0)
-        {
-            continue;
-        }
-        for (const auto& other : needs[portal])
-        {
-            if (other.first == mud || chanted.count({portal, other.first}) == 0)
-            {
-                continue;
-            }
-            for (const Goap::Fact& f : other.second)
-            {
-                bool clash = false;
-                for (const Goap::Fact& p : a.mPre)
-                {
-                    clash = clash || p.mKey == f.mKey;
-                }
-                // (only a trap door's switch that something other than a rescue sets as wanted, a lever: the chanted ones walk
-                // to the portal over it. Any switch at all made every rescue of the Mines' path 7 wait on the others' rescue
-                // switches, which open the trap doors they are dropped through, and the path was given up with its 12.)
-                bool byOther = false;
-                for (std::size_t k = 0; k < mD.mActions.size() && !byOther && trapSwitches.count(f.mKey) != 0; k++)
-                {
-                    const Goap::Action& o = mD.mActions[k];
-                    byOther = o.mName.rfind("Rescue ", 0) != 0 && std::find(o.mEffects.begin(), o.mEffects.end(), f) != o.mEffects.end();
-                }
-                if (!clash && byOther)
-                {
-                    a.mPre.push_back(f);
-                }
-            }
-        }
-    }
 }
 
 void Domain::Builder::LiftCalls()
@@ -1392,22 +1253,6 @@ void Domain::Builder::LiftCalls()
         if (!isStop || stop.mSwitch <= 1 || stop.mA || world.LiftAtStop(stop.mX1, stop.mX2, stopY, false))
         {
             continue;
-        }
-        // AE, and only as a last resort (World::mCallLifts): with the lever of its mover, pulled by Abe until the lift comes and
-        // stays (LiftCallByLever), whichever way its switch is. (The lever is otherwise only a switch to set: which way a mover
-        // sends the lift for it is not the planner's. Zulag 10, the lift at 1962, sent back up by a rewind with switch 74 on.)
-        for (const Entity& lever : NoneOf<Entity>())
-        {
-            const s32 node = lever.mKind == EntityKind::eLever && lever.mSwitch == stop.mSwitch && !lever.mGone ? UseNode(nav, lever, nullptr) : -1;
-            if (node < 0 || mD.mRegions[node] < 0)
-            {
-                continue;
-            }
-            DomainStep step;
-            step.mKind = StepKind::eLiftCall;
-            step.mEntity = lever.mId;
-            step.mEdge = f;
-            add("Call the lift back to " + std::to_string(stop.mX1) + ".." + std::to_string(stop.mX2) + "," + std::to_string(stopY) + " with Lever#" + std::to_string(lever.mId), {regionFact(node), {Key::LiftAt(f), 0}}, {{Key::LiftAt(f), 1}}, 250, step);
         }
         if (world.Switch(stop.mSwitch) == 0)
         {

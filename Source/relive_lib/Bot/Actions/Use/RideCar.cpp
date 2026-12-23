@@ -538,17 +538,6 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
             }
             return TaskStep::Do(Prim::Wait(6));
         }
-        // (AE: not onto the next screen while an alarm sounds: a Slig asleep there that its loading makes wakes to it. The Mines'
-        // path 5, the car past the beam of 2300..2527 and the Slig of 3137 that the Mudokons' screen loads.)
-        bool alarm = false;
-        for (const BeamArea& area : NoneOf<BeamArea>())
-        {
-            alarm = alarm || (area.mAlarm > 1 && world.Switch(area.mAlarm) != 0);
-        }
-        if (alarm && (mAlarmHeld += 4) < 900)
-        {
-            return TaskStep::Do(Prim::Wait(4));
-        }
         if (!mAside)
         {
             if (uxb && !uxb->mGone)
@@ -765,11 +754,6 @@ TaskStep RideCarTask::Next(Bot& bot, const std::string& lastFailed)
         // 40 short of the screen's edge, and stopped on the screen before, the car stood over it and ran it over when set off
         // (MineCar::RunThingsOver: anything its box overlaps). The Mines' path 5: the car of 2237, #9000 led back from the ledge
         // of 2312,620 stood at 2210, killed by the car's first move right; "Get him behind the mine car on the left".)
-        bool alarmOn = false;
-        for (const BeamArea& area : NoneOf<BeamArea>())
-        {
-            alarmOn = alarmOn || (area.mAlarm > 1 && world.Switch(area.mAlarm) != 0);
-        }
         const s32 ahead = (2) * cell;
         const bool nextScreen = near && mudCam >= 0 && (nav.CameraOf(x, y - 5) == mudCam || nav.CameraOf(x + ahead * dir, y - 5) == mudCam);
         // (AE, saving them: with Sligs of the track alive the ride is not ended here: one pass over their beat first, PassBegin)

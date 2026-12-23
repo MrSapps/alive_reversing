@@ -30,7 +30,7 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
         const s32 hi = std::max(line.mX1, line.mX2) + kLineEndSlack;
         for (s32 x = SnapUp(lo, half); x <= hi; x = SnapUp(x + 1, half))
         {
-            if ((Mod(x, kAoCamW) < (half ? kAoFirstCellXHalf : kAoFirstCellX) || Mod(x, kAoCamW) > (half ? kAoLastCellXHalf : kAoLastCellX)))
+            if (Mod(x, kAoCamW) < (half ? kAoFirstCellXHalf : kAoFirstCellX) || Mod(x, kAoCamW) > (half ? kAoLastCellXHalf : kAoLastCellX))
             {
                 continue;
             }

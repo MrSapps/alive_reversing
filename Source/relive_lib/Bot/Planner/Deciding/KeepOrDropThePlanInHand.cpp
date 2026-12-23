@@ -37,36 +37,6 @@ std::optional<bool> Bot::KeepThePlanInHandUnlessAMudokonIsFreeNow(Replanning& re
     // then bring them ahead to the next portal and free them".)
     std::set<u32>& wantedNow = re.mWantedNow;
     mGriefWaited = false;
-    for (const auto& entry : NoneOf<std::pair<s32, std::size_t>>())
-    {
-        const Goap::Fact& fact = goals[entry.second].second[0];
-        if (Domain::WantedAsItIs(domain.mStart, fact, actions, false))
-        {
-            wantedNow.insert(fact.mKey);
-        }
-        else if (best.mFound && mKeptWanted.count(fact.mKey) != 0 && !HandForExit(domain, fact))
-        {
-            Log(goals[entry.second].first + " is no longer wanted as it is: the plan for " + mKeptGoalName + " thought out again");
-            best = Goap::Plan{};
-            // (it first, and the ones that stood by it with it: the wheels of 110 had #32003 in the plan's team and
-            // #32002 tagging along, both at the wheels after. Weighed by cost alone the plan for #6001 came first again.)
-            mFreed.insert(fact.mKey);
-            if (const Entity* freed = mWorld.Find(fact.mKey - Key::Mud(0)))
-            {
-                const s32 fx = freed->mLive ? freed->mLiveX : freed->CentreX();
-                const s32 fy = freed->mLive ? freed->mLiveY : freed->mY2;
-                for (const Entity& e : mWorld.mEntities)
-                {
-                    const s32 ex = e.mLive ? e.mLiveX : e.CentreX();
-                    const s32 ey = e.mLive ? e.mLiveY : e.mY2;
-                    if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == freed->mHalf && std::abs(ex - fx) <= 150 && std::abs(ey - fy) <= 30)
-                    {
-                        mFreed.insert(Key::Mud(e.mId));
-                    }
-                }
-            }
-        }
-    }
     return std::nullopt;
 }
 

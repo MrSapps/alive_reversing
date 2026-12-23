@@ -90,15 +90,6 @@ bool GoToTask::FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge)
     const NavNode& from = nav.Nodes()[fall.mFrom];
     const NavNode& to = nav.Nodes()[fall.mTo];
     return false;
-    const World& world = bot.GetWorld();
-    for (const Entity& e : world.mEntities)
-    {
-        if (e.mKind == EntityKind::eFlier && !e.mGone && world.mFleechKilled.count(e.mId) == 0 && e.mHalf == to.mHalf && nav.CameraOf(e.CentreX(), (e.mY1 + e.mY2) / 2) == nav.CameraOf(to.mX, to.mY - 5))
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 bool GoToTask::RunsOffTheFall(bool onAlong, bool wallBy, bool pack)
@@ -107,9 +98,9 @@ bool GoToTask::RunsOffTheFall(bool onAlong, bool wallBy, bool pack)
 }
 
 // (let out by a bird portal on the floor of a pack up and about, a few cells from the cell the map has for its exit: out of it, and the next step is from where he landed)
-bool GoToTask::DoneOnLanding(const NavGraph& nav, const World& world, EdgeKind kind, s32 cur, s32 builtTo, bool ae, bool saves)
+bool GoToTask::DoneOnLanding(const NavGraph& nav, const World& world, EdgeKind kind, s32 cur, s32 builtTo, bool saves)
 {
-    return kind == EdgeKind::ePortal && !ae && saves && nav.Nodes()[cur].mLine == nav.Nodes()[builtTo].mLine && Domain::PackAwakeNear(nav, world, cur);
+    return kind == EdgeKind::ePortal && saves && nav.Nodes()[cur].mLine == nav.Nodes()[builtTo].mLine && Domain::PackAwakeNear(nav, world, cur);
 }
 
 TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& way)
@@ -197,7 +188,6 @@ TaskStep GoToTask::FallStep(Bot& bot, const std::string& lastFailed, const Way& 
     // (AE, saving them, in the Brewery: its back turned at the near end of its beat is the time, and the wait below
     // for it to leave is not for this one. It never leaves: Zulag 9's sixth level, the go-ahead as it turned at 512
     // was waited out 3 frames at a time, and after 3000 frames he went down as it came back, s22/brew/z9t.)
-    bool turnedAway = false;
     {
         const NavNode& to = nav.Nodes()[first.mTo];
         for (const NavNode& h : nav.Nodes())

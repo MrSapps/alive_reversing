@@ -28,127 +28,6 @@ void Domain::Builder::FindWhetherTheParamiteCameDownItsWeb(Offering& offering, c
     const ParamiteAt* now = world.ParamiteNow(para.mId);
     webDown = webDown || (now && !now->Hidden() && !now->mPossessed);
 }
-
-// Where the Paramite is now: the map's place for it, or where it has been seen.
-void Domain::Builder::FindWhereTheParamiteIs(Offering& offering, const Entity& para)
-{
-    const World& world = mWorld;
-
-    offering.mPx = para.CentreX();
-    s32& px = offering.mPx;
-    offering.mPy = para.mY2;
-    s32& py = offering.mPy;
-    if (const ParamiteAt* now = world.ParamiteNow(para.mId))
-    {
-        px = now->mX;
-        py = now->mY;
-    }
-}
-
-// Of the gates between, the one nearest the thing: shut now it is the one kept shut; open, with another shut further
-// off, that one is no matter.
-void Domain::Builder::FindTheGateBetweenThatIsNearestTheThing(Offering& offering)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = offering.mNode;
-    const NavNode& at = nav.Nodes()[node];
-    s32& px = offering.mPx;
-
-    // (of the gates between, the one nearest the lock: shut now, it is the one kept shut; open, with another
-    // shut further off, that further one is no matter, as this one may be shut instead. The second Mudomo
-    // vault: #3000 behind the first lock's gate 106, kept by it for the second lock, which can't be got to
-    // with 106 shut, where the second lock's own gate 107 would do. Saving runs only)
-    offering.mNearGate = nullptr;
-    const NavFeature*& nearGate = offering.mNearGate;
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        const s32 gx = (f.mX1 + f.mX2) / 2;
-        if (nav.Input().mSaves && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && gx > std::min(px, at.mX) && gx < std::max(px, at.mX) &&
-            (!nearGate || std::abs(gx - at.mX) < std::abs((nearGate->mX1 + nearGate->mX2) / 2 - at.mX)))
-        {
-            nearGate = &f;
-        }
-    }
-    offering.mNearOpen = nearGate && world.Switch(nearGate->mSwitch) == (nearGate->mStartClosed ? 1 : 0);
-}
-
-// A Paramite shut out now behind a gate: that gate is kept shut while the thing is worked.
-void Domain::Builder::KeepTheGateThatShutsItOutShutWhileTheThingIsWorked(Offering& offering)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = offering.mNode;
-    std::vector<Goap::Fact>& packKept = offering.mPackKept;
-    s32& shutOutNow = offering.mShutOutNow;
-    const NavNode& at = nav.Nodes()[node];
-    s32& px = offering.mPx;
-    const s32& on = offering.mOn;
-    const NavFeature*& nearGate = offering.mNearGate;
-    const bool& nearOpen = offering.mNearOpen;
-
-    // (one shut out now behind a gate: that gate kept shut while it is worked. The second Mudomo vault's
-    // locks: shut in with the lock by the plate, the plan stepped on the other plate first, which let the
-    // Paramites back in on him.)
-    if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && GateBetween(nav, world, px, at.mX, at.mY, at.mHalf) && !nearOpen)
-    {
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            const s32 gx = (f.mX1 + f.mX2) / 2;
-            const bool shutNow = f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0);
-            if (shutNow && (!nearGate || &f == nearGate) && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && gx > std::min(px, at.mX) && gx < std::max(px, at.mX))
-            {
-                const Goap::Fact keepIt{Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1};
-                Goap::AddOnce(packKept, keepIt);
-                shutOutNow++;
-            }
-        }
-    }
-}
-
-// A Paramite on its floor with no gate shut between: it is one of the pack, and the open gate between that would shut
-// it out is noted.
-void Domain::Builder::CountTheParamiteInThePackAndNoteTheGateThatShutsItOut(Offering& offering, const Entity& para)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = offering.mNode;
-    std::vector<Goap::Fact>& packShut = offering.mPackShut;
-    bool& packGated = offering.mPackGated;
-    const NavNode& at = nav.Nodes()[node];
-    std::vector<u32>& pack = offering.mPack;
-    s32& nearest = offering.mNearest;
-    s32& px = offering.mPx;
-    const s32& on = offering.mOn;
-    const bool& nearOpen = offering.mNearOpen;
-
-    if (on >= 0 && nav.Nodes()[on].mLine == at.mLine && !WallBetween(nav, px, at.mX, at.mY, at.mHalf) && (!GateBetween(nav, world, px, at.mX, at.mY, at.mHalf) || nearOpen))
-    {
-        pack.push_back(para.mId);
-        nearest = std::min(nearest, std::abs(px - at.mX));
-        // (and the gate between, open now, that shuts it out: the one nearest him)
-        const NavFeature* gate = nullptr;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            const s32 gx = (f.mX1 + f.mX2) / 2;
-            // (one in the gateway counts as beyond it: the gate comes down between)
-            const s32 slack = NavGraph::GridStep(at.mHalf) / 2;
-            if (f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && f.mHalf == at.mHalf && std::abs(f.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && (gx - at.mX) * (px - at.mX) > 0 &&
-                std::abs(gx - at.mX) < std::abs(px - at.mX) + slack &&
-                (!gate || std::abs(gx - at.mX) < std::abs((gate->mX1 + gate->mX2) / 2 - at.mX)))
-            {
-                gate = &f;
-            }
-        }
-        const Goap::Fact shutIt = gate ? Goap::Fact{Key::Switch(gate->mSwitch), gate->mStartClosed ? 0 : 1} : Goap::Fact{};
-        packGated = packGated && gate;
-        if (gate)
-        {
-            Goap::AddOnce(packShut, shutIt);
-        }
-    }
-}
-
 // Each Paramite of the path that is on the floor of the thing, or is let down a web onto it, with no gate or wall
 // between: it is one of the pack, and the gates that keep it out are noted.
 void Domain::Builder::LookAtEachParamiteOfThePath(Offering& offering)
@@ -165,11 +44,6 @@ void Domain::Builder::LookAtEachParamiteOfThePath(Offering& offering)
         {
             continue;
         }
-        FindWhereTheParamiteIs(offering, para);
-        offering.mOn = nav.NodeAt(px, py, para.mHalf, 30);
-        FindTheGateBetweenThatIsNearestTheThing(offering);
-        KeepTheGateThatShutsItOutShutWhileTheThingIsWorked(offering);
-        CountTheParamiteInThePackAndNoteTheGateThatShutsItOut(offering, para);
     }
 }
 

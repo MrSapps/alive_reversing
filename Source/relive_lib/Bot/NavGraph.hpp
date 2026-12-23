@@ -155,7 +155,6 @@ struct NavRouteMemo final
 
 struct NavInput final
 {
-    bool mIsAe = false;
     // (AO) The path has a KillUnsavedMuds TLV: its count (0: none). As its camera loads the game sets the killed
     // count to this less the ones rescued (Factory::KillUnsavedMudsAO): the ones left in the level before it
     s32 mKillUnsaved = 0;
@@ -163,13 +162,9 @@ struct NavInput final
     // run's (the hop that hangs from a ledge and lets go, into the Mines' Secret 6)
     bool mSaves = false;
     // FeeCo Depot (or its ender): the AE save_all rules made for it only hold there (set by the Bot)
-    bool mFeeco = false;
     // The Barracks (or its ender): the AE save_all rules made for it only hold there (set by the Bot)
-    bool mBarracks = false;
     // SoulStorm Brewery's path 6, Zulag 7: the rules made for its save_all only hold there (set by the Bot)
-    bool mZulag7 = false;
     // SoulStorm Brewery's path 2, Zulag 2: the same (set by the Bot)
-    bool mZulag2 = false;
     // (AE: a lift mover's stop as LiftMover.cpp has it, a middle one short of the end: the end's feature, that stop's.
     // Taken for the runs that save Mudokons only.)
     std::vector<std::array<s32, 2>> mMoverStops;

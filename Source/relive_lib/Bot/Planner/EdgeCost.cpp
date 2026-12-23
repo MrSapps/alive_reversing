@@ -20,17 +20,13 @@ namespace Bot {
 // along that floor and no gate between: on to the first of those, not stopped under it. The Mudanchee hub's Secret 13: the
 // walk through where slam door #9017 was ends at 887,1240 under the first of the four drills of 875..975, the way to
 // Lever#9005; no moment to stop there was ever found in 1,000 frames. fromX is where the walk comes from, for its way.)
-s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool saves, s32 to, s32 fromX)
+s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool saves, s32 to, s32 fromX)
 {
     // (AO: a meat saw seen about that comes down on him stood there, by his middle (MeatSaw::GrindUpObjects). RuptureFarms'
     // path 15, Secret A: "Cross walk 1439,798->1464,798" through the electric wall into the cell under the saw of 1447..1473,
     // then on to the lever at 1489 as the next step: he stood there between the two and the saw had him, three times.)
-    const auto over = [&nav, &world, ae](s32 node)
+    const auto over = [&nav, &world](s32 node)
     {
-        if (ae)
-        {
-            return GoToTask::SweepOver(nav, world, node) != nullptr;
-        }
         const NavNode& n = nav.Nodes()[node];
         const s32 tall = n.mHalf ? 30 : 60;
         for (const SweepAt& sweep : world.mSweeps)
@@ -55,7 +51,7 @@ s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool s
         const NavNode& n = nav.Nodes()[past];
         for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
         {
-            if (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mLeft == left && (ae || !nav.Nodes()[nav.Edges()[k].mTo].mHazard))
+            if (nav.Edges()[k].mKind == EdgeKind::eWalk && nav.Edges()[k].mLeft == left && (!nav.Nodes()[nav.Edges()[k].mTo].mHazard))
             {
                 next = nav.Edges()[k].mTo;
             }
@@ -66,30 +62,6 @@ s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool s
         }
         past = next;
     }
-    // (and on one more cell where that one is the foot of a hoist: the run into a roll under the drills ends there, to be up at once,
-    // and not a cell short of it and walked on. The hand run of Mudanchee's Secret 13: rolled to 1012, up held.)
-    if (ae && past != to && !over(past))
-    {
-        const NavNode& n = nav.Nodes()[past];
-        for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
-        {
-            const NavEdge& e = nav.Edges()[k];
-            if (e.mKind != EdgeKind::eWalk || e.mLeft != left || over(e.mTo))
-            {
-                continue;
-            }
-            const NavNode& m = nav.Nodes()[e.mTo];
-            for (s32 j = m.mFirstEdge; j < m.mFirstEdge + m.mEdgeCount; j++)
-            {
-                if (nav.Edges()[j].mKind == EdgeKind::eHoistUp)
-                {
-                    past = e.mTo;
-                }
-            }
-        }
-    }
-    // (no region check: with the drills known to run, the cells under them are regions of their own, and the cells past
-    // them another; a gate between is what would make it another way)
     if (past != to && !over(past) && nav.Nodes()[past].mLine == nav.Nodes()[to].mLine &&
         !Domain::GateBetween(nav, world, nav.Nodes()[to].mX, nav.Nodes()[past].mX, nav.Nodes()[to].mY, nav.Nodes()[to].mHalf))
     {
@@ -100,7 +72,7 @@ s32 Bot::PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool s
 
 s32 Bot::PastRunningDrills(s32 to, s32 fromX)
 {
-    const s32 past = PastSweptCells(mKnow->mNav, mWorld, false, SavesMudokons(), to, fromX);
+    const s32 past = PastSweptCells(mKnow->mNav, mWorld, SavesMudokons(), to, fromX);
     if (past != to)
     {
         Log("the walk ends under a drill at work: on past the drills to " + std::to_string(mKnow->mNav.Nodes()[past].mX) + "," + std::to_string(mKnow->mNav.Nodes()[past].mY));
@@ -273,13 +245,8 @@ bool Bot::ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip)
                 // (AE, saving them, the Brewery: the Brewery's own, for World::CantCure's ring giver in the path. Path 20's way
                 // to Secret 27, path 15: its three sick Mudokons #2003 #2010 #2011 and the ring giver #3006 with them were
                 // weighed as one Mudokon there and none in reach, "not worth going", and the run never went, c48.)
-                world.mBrewery = false;
                 NavGraph nav;
                 input.mSaves = SavesMudokons();
-                input.mFeeco = destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || destLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
-                input.mBarracks = destLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || destLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
-                input.mZulag7 = destLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destPath == 6;
-                input.mZulag2 = destLevel == static_cast<s32>(EReliveLevelIds::eBrewery) && destPath == 2;
                 nav.Build(input);
                 // Where Abe comes in: the door or well this one is paired with, else anywhere on its camera
                 s32 entry = -1;
@@ -347,17 +314,6 @@ void Bot::UnbanEdge(s32 edge)
         Log("unban " + mKnow->mNav.EdgeName(e) + " edge " + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mFrom].mY) + " -> " + std::to_string(mKnow->mNav.Nodes()[e.mTo].mX) + "," + std::to_string(mKnow->mNav.Nodes()[e.mTo].mY));
     }
 }
-
-void Bot::BanZEdge(s32 edge, s32 at)
-{
-    BanEdge(edge);
-    if (mKnow && edge >= 0 && at >= 0)
-    {
-        const NavNode& n = mKnow->mNav.Nodes()[at];
-        mZBans[{mAbe.mLevel * 1000 + mAbe.mPath, mKnow->mNav.CameraOf(n.mX, n.mY - 5)}].insert(edge);
-    }
-}
-
 bool Bot::ForgiveMineBlocks()
 {
     if (!SavesMudokons() || !mKnow || mKnow->mMineBlocked.empty() || mLastChances[{mAbe.mLevel, mAbe.mPath}] >= 4)
@@ -408,7 +364,7 @@ bool Bot::MineBlockEdge(s32 edge)
 // ways (EdgeCostFn).)
 bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear)
 {
-    if ((e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown))
+    if (e.mKind == EdgeKind::eHoistUp || e.mKind == EdgeKind::eHoistDown)
     {
         // (a Mudokons' bird portal too, World's: the same doves. The Rupture Farms return's path 16, the portal of 3624.)
         const auto scares = [&nav, &world](const NavEdge& h)
@@ -498,73 +454,6 @@ bool Bot::FallScaresPortal(const NavGraph& nav, const World& world, const NavEdg
     }
     return false;
 }
-
-// The cells of a running jump's run-up (from where it starts to where it takes off, NavEdge::mX) that are out in the
-// open on a screen where an awake Slig walks that floor (one that shoots at once at what it sees)
-s32 Bot::OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e)
-{
-    const NavNode& from = nav.Nodes()[e.mFrom];
-    const s32 takeoff = e.mX != 0 ? e.mX : from.mX;
-    const s32 lo = std::min(from.mX, takeoff);
-    const s32 hi = std::max(from.mX, takeoff);
-    s32 open = 0;
-    for (const NavNode& n : nav.Nodes())
-    {
-        if (n.mLine != from.mLine || n.mX < lo || n.mX > hi || n.mHidden || n.mHiddenStill)
-        {
-            continue;
-        }
-        const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
-        for (const SligAt& slig : world.mSligs)
-        {
-            if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == n.mHalf && std::abs(slig.mY - n.mY) <= 30 && slig.mSightDelay < World::kOutrunDelay && nav.CameraOf(slig.mX, slig.mY - 5) == cam)
-            {
-                open++;
-                break;
-            }
-        }
-    }
-    return open;
-}
-
-// AE: a node on the screen of a bird portal (one of the map's: its doves are only there while that screen is shown)
-bool Bot::OntoDovesScreen(const NavGraph& nav, const World& world, s32 node)
-{
-    const NavNode& n = nav.Nodes()[node];
-    const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
-    for (const Entity& portal : world.mEntities)
-    {
-        if (portal.mKind == EntityKind::eBirdPortal && !portal.mGone && nav.CameraOf(portal.CentreX(), portal.mY2 - 5) == cam)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// AE: a node in a shadow on a floor an awake Slig walks on its screen, whose beat as watched ends within 40 of it
-bool Bot::BeatEndsBy(const NavGraph& nav, const World& world, s32 node)
-{
-    const NavNode& n = nav.Nodes()[node];
-    if (!n.mHidden && !n.mHiddenStill)
-    {
-        return false;
-    }
-    const s32 cam = nav.CameraOf(n.mX, n.mY - 5);
-    for (const SligAt& slig : world.mSligs)
-    {
-        if (slig.mAsleep || slig.mPossessed || slig.mHalf != n.mHalf || std::abs(slig.mY - n.mY) > 30 || nav.CameraOf(slig.mX, slig.mY - 5) != cam || slig.mBeatMax <= slig.mBeatMin)
-        {
-            continue;
-        }
-        if (std::abs(slig.mBeatMin - n.mX) <= 40 || std::abs(slig.mBeatMax - n.mX) <= 40 || (n.mX > slig.mBeatMin && n.mX < slig.mBeatMax))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::vector<s32> Bot::OpenSligKey(const World& world, const NavNode& to)
 {
     std::vector<s32> key;

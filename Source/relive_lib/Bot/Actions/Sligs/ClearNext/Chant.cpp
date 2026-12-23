@@ -116,7 +116,7 @@ std::optional<TaskStep> ClearSligTask::WaitForTheSligToComeBackOntoTheScreen(Cle
             // with none on his screen, and holds it 30 more on it, so it has to be on the screen for those 100 frames from where it comes on:
             // chanting from before it does, a beat that has it on for 108 frames takes it, begun as it comes on it is let go of 30 frames short.
             // The Stock Yards' path 1, Slig#8006 off 5378 to 5585 and back: let go of every pass, 2000 frames.)
-            return TaskStep::Do(ChantWhileOff(false) ? Prim::Wait(6, Btn::eChant) : Prim::Wait(6));
+            return TaskStep::Do(ChantWhileOff() ? Prim::Wait(6, Btn::eChant) : Prim::Wait(6));
         }
     }
     return std::nullopt;

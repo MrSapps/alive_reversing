@@ -41,15 +41,10 @@ std::optional<bool> Bot::RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach(Repl
     // and #10006 by the portal of 3312 for good: "Bring all 3 blind Mudokons to the bird portal and chant ... Take the mine car
     // up the wall and across the ceiling, then up".)
     bool rides = false;
-    for (const s32 k : NoneOf<s32>())
-    {
-        rides = rides || domain.mSteps[actions[static_cast<std::size_t>(k)].mTag].mKind == StepKind::eRide;
-    }
     // (the Brewery: so too a plan without the blind Mudokons gathered to be led down over the Slogs' floors, while they
     // can be: his way down there goes off ledges he can't get back up. Zulag 7: #13009 at the bottom was gone for first,
     // and #1000, #3003 and #11000 were left up top for good, Domain's BlindSlogEscorts.)
-    bool escortLeft = false;
-    if (rides || escortLeft)
+    if (rides)
     {
         const Goap::State after = Goap::Planner::Apply(domain.mStart, best, actions);
         Goap::Plan first;

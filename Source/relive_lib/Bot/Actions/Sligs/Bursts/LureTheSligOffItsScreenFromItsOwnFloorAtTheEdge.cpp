@@ -122,7 +122,8 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOffItsScreenFromItsOwn
                 }
                 add("Lure Slig#" + std::to_string(slig.mId) + " off its screen, seen from " + std::to_string(nav.Nodes()[at].mX) + "," + std::to_string(nav.Nodes()[at].mY) + ", to " +
                         std::to_string(nav.Nodes()[hide].mX) + "," + std::to_string(nav.Nodes()[hide].mY) + (drilled ? " into the drill" : ""),
-                    {regionFact(at), {Key::Mud(slig.mId), 0}}, lureGives, 1500, lure);
+                    {
+                        regionFact(at), {Key::Mud(slig.mId), 0}}, lureGives, 1500, lure);
                 lured = true;
             }
         }

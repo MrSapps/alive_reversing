@@ -124,8 +124,6 @@ std::optional<TaskStep> RescueTask::GoOffTheScreenAlone(Rescuing& r, OffTheScree
     mGo = std::make_unique<GoToTask>("off the portal's screen", [g, cam](s32 n)
                                      { return g->CameraOf(g->Nodes()[n].mX, g->Nodes()[n].mY - 5) != cam; });
     return Next(bot, "");
-    return std::nullopt;
-    return std::nullopt;
 }
 
 } // namespace Bot

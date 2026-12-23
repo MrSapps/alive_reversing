@@ -350,9 +350,9 @@ s32 ClearSligTask::Haven(const NavGraph& nav, const NavGraph::EdgeCost& cost, s3
     return nav.FindPath(haven, use, cost, back) && back.size() <= 12 ? haven : -1;
 }
 
-bool ClearSligTask::ChantWhileOff(bool isAe)
+bool ClearSligTask::ChantWhileOff()
 {
-    return !isAe;
+    return true;
 }
 
 s32 ClearSligTask::ChantWaitUnits(bool here, bool offScreenAsItIs)
@@ -464,32 +464,6 @@ std::string ClearSligTask::Undone(const World& world, bool shotToo) const
     }
     return {};
 }
-
-bool RaidShotClear(const NavGraph& nav, const World& world, const SligAt& me, s32 targetX, s32 aheadX)
-{
-    const s32 reach = std::max(std::abs(targetX - me.mX), std::abs(aheadX - me.mX));
-    if (reach > 22)
-    {
-        return false;
-    }
-    for (const Entity& e : world.mEntities)
-    {
-        if (e.mKind != EntityKind::eMudokon || !e.mLive || e.mGone || e.mHalf || std::abs(e.mLiveY - me.mY) >= 260)
-        {
-            continue;
-        }
-        if (nav.ZCovered(e.mLiveX, e.mLiveY, -12, 12, 55))
-        {
-            continue;
-        }
-        if (std::abs(e.mLiveX - me.mX) <= reach + 15)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 ClearSligTask::Away ClearSligTask::AwayCheck(const std::vector<SligAt>& sligs, bool seen, s32 seenX, s32 seenY, const SligAt& me, s32 x1, s32 x2, s32 waited)
 {
     Away none;

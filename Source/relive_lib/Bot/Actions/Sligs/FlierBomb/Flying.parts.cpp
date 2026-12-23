@@ -510,7 +510,6 @@ std::optional<TaskStep> FlierBombTask::FaceTheSligAtTheWaitAndGoUpToThrow(Flying
     mState = FlierStage::eRiseAndThrow;
     mSince = 0;
     return SteerTo(fly, shot.mX + (shot.mFaceLeft ? -mNearer : mNearer), shot.mY);
-    return std::nullopt;
 }
 
 } // namespace Bot

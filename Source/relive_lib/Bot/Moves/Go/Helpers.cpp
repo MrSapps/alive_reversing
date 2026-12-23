@@ -22,22 +22,6 @@
 #include "Helpers.hpp"
 
 namespace Bot {
-
-const SligAt* HushSlig(const Bot& bot)
-{
-    const SligAt* best = nullptr;
-    const AbeState& abe = bot.Abe();
-    for (const SligAt& s : bot.GetWorld().mSligs)
-    {
-        if (!s.mAsleep && !s.mPossessed && s.mSeen && s.mHalf == abe.mHalfScale && std::abs(s.mY - abe.mY) <= 25 && bot.Nav().CameraOf(s.mX, s.mY - 5) == bot.Nav().CameraOf(abe.mX, abe.mY - 5) &&
-            (!best || std::abs(s.mX - abe.mX) < std::abs(best->mX - abe.mX)))
-        {
-            best = &s;
-        }
-    }
-    return best;
-}
-
 // (AE, saving them, the Brewery: a Mudokon that follows him, but that a shut door keeps from him: no walk, drop or lift
 // from it to him with the switches as they are now. Not waited for while he leads: a follower stood still gives up
 // following after 540 frames (Mudokon's stand idle timer), so the ones that could come were lost while he waited 600

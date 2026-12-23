@@ -66,73 +66,8 @@ extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
 
-Through GameView::ThroughOf(bool isAe, s16 motion)
+Through GameView::ThroughOf(s16 motion)
 {
-    if (isAe)
-    {
-        switch (static_cast<eAbeMotions>(motion))
-        {
-            case eAbeMotions::Motion_114_DoorEnter:
-            case eAbeMotions::Motion_115_DoorExit:
-                return Through::eDoor;
-            case eAbeMotions::Motion_75_JumpIntoWell_45C7B0:
-            case eAbeMotions::Motion_76_ToInsideOfAWellLocal_45CA40:
-            case eAbeMotions::Motion_77_ToWellShotOut_45D130:
-            case eAbeMotions::Motion_78_WellBegin_45C810:
-            case eAbeMotions::Motion_79_InsideWellLocal_45CA60:
-            case eAbeMotions::Motion_80_WellShotOut_45D150:
-            case eAbeMotions::jMotion_81_WellBegin_45C7F0:
-            case eAbeMotions::Motion_82_InsideWellExpress_45CC80:
-            case eAbeMotions::Motion_83_WellExpressShotOut_45CF70:
-                return Through::eWell;
-            case eAbeMotions::Motion_13_HoistBegin_452B20:
-            case eAbeMotions::Motion_14_HoistIdle_452440:
-            case eAbeMotions::Motion_15_HoistLand_452BA0:
-            case eAbeMotions::Motion_65_LedgeAscend_4548E0:
-            case eAbeMotions::Motion_66_LedgeDescend_454970:
-            case eAbeMotions::Motion_67_LedgeHang_454E20:
-            case eAbeMotions::Motion_68_ToOffScreenHoist_454B80:
-            case eAbeMotions::Motion_69_LedgeHangWobble_454EF0:
-            case eAbeMotions::Motion_70_RingRopePullHang_455AF0:
-            case eAbeMotions::Motion_92_ForceDownFromHoist:
-                return Through::eHoist;
-            case eAbeMotions::Motion_121_LiftGrabBegin:
-            case eAbeMotions::Motion_122_LiftGrabEnd:
-            case eAbeMotions::Motion_123_LiftGrabIdle:
-            case eAbeMotions::Motion_124_LiftUseUp:
-            case eAbeMotions::Motion_125_LiftUseDown:
-                return Through::eLift;
-            case eAbeMotions::Motion_99_LeverUse:
-                return Through::eLever;
-            case eAbeMotions::Motion_126_TurnWheelBegin:
-            case eAbeMotions::Motion_127_TurnWheelLoop:
-            case eAbeMotions::Motion_128_TurnWheelEnd:
-                return Through::eWheel;
-            case eAbeMotions::Motion_111_PickupItem:
-                return Through::ePickUp;
-            case eAbeMotions::Motion_104_RockThrowStandingHold:
-            case eAbeMotions::Motion_105_RockThrowStandingThrow:
-            case eAbeMotions::Motion_106_RockThrowStandingEnd:
-            case eAbeMotions::Motion_107_RockThrowCrouchingHold:
-            case eAbeMotions::Motion_108_RockThrowCrouchingThrow:
-                return Through::eThrow;
-            case eAbeMotions::Motion_116_MineCarEnter:
-            case eAbeMotions::Motion_117_InMineCar:
-            case eAbeMotions::Motion_118_MineCarExit:
-                return Through::eMineCar;
-            case eAbeMotions::Motion_88_GrenadeMachineUse:
-            case eAbeMotions::Motion_89_BrewMachineBegin:
-            case eAbeMotions::Motion_90_BrewMachineEnd:
-                return Through::eMachine;
-            case eAbeMotions::Motion_86_HandstoneBegin:
-            case eAbeMotions::Motion_87_HandstoneEnd:
-                return Through::eHandStone;
-            case eAbeMotions::Motion_100_SlapBomb:
-                return Through::eSlap;
-            default:
-                return Through::eNone;
-        }
-    }
     switch (static_cast<AO::eAbeMotions>(motion))
     {
         case AO::eAbeMotions::Motion_156_DoorEnter:
@@ -230,7 +165,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
-    in.mIsAe = false;
     in.mLiftsStay = true;
     in.mMapLaps = true;
     in.mSligsPullLevers = true;
@@ -346,7 +280,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // the background, where Abe is at half scale)
                     f.mAnyScale = (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
                     // (AO's hub door the same: the final door of a temple, its hubs the torches of its doors)
-                    if ((t.mDoorType == relive::Path_Door::eHubDoor))
+                    if (t.mDoorType == relive::Path_Door::eHubDoor)
                     {
                         // Its switch is "all its hubs' switches are on" (the door sets its own switch then, but only
                         // while it is on the screen). One that starts shut opens with that; one that starts open
@@ -991,12 +925,8 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
     }
     MarkSlogPens(&in, things, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&in, things);
-    MarkBeeHoles(in, things, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
+    MarkBeeHoles(in, things);
     MarkBallTriggers(in, things);
-    if (saves && (map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot || map.mCurrentLevel == EReliveLevelIds::eFeeCoDepot_Ender))
-    {
-        MarkFeecoDropSligs(in, things);
-    }
     return in;
 }
 

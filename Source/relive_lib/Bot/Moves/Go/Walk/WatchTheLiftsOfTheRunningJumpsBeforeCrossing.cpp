@@ -50,7 +50,6 @@ std::optional<TaskStep> GoToTask::WatchTheLiftsOfTheRunningJumpsBeforeCrossing(W
         }
     }
     return std::nullopt;
-    return std::nullopt;
 }
 
 } // namespace Bot

@@ -1,31 +1,6 @@
 #include "../GameViewHelpers.hpp"
 
 namespace Bot {
-
-// AE: what one Mudokon does, from its brain to its mood.
-void GameView::ReadAeMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity* match)
-{
-    match->mLiveMoving = pObj->mVelX != FP_FromInteger(0);
-    match->mFollowing = World::FollowsAbe(static_cast<::Mudokon*>(pObj)->IsFollowingAbe(), static_cast<::Mudokon*>(pObj)->BrainState());
-    match->mState = static_cast<::Mudokon*>(pObj)->BrainState() * 100 + static_cast<::Mudokon*>(pObj)->BrainSubState();
-    switch (static_cast<::Mudokon*>(pObj)->Emotion())
-    {
-        case Mud_Emotion::eNormal_0:
-            match->mMood = MudMood::eNormal;
-            break;
-        case Mud_Emotion::eHappy_5:
-        case Mud_Emotion::eWired_6:
-            match->mMood = MudMood::eWired;
-            break;
-        case Mud_Emotion::eSick_7:
-            match->mMood = MudMood::eSick;
-            break;
-        default:
-            match->mMood = MudMood::eUpset;
-            break;
-    }
-}
-
 // AO: what one Mudokon does, from its brain to whether it follows Abe.
 void GameView::ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity* match)
 {
@@ -91,7 +66,7 @@ void GameView::ReadTheMudokons(Reading& reading)
         match->mLiveY = y;
         match->mLiveTop = pObj->VGetBoundingRect().y;
         match->mLiveFacingLeft = pObj->GetAnimation().GetFlipX();
-        match->mAct = pObj->mHealth > FP_FromInteger(0) ? MudAct(false, pObj->VGetMotion(eMotionType::eCurrentMotion)) : MudDoing::eDead;
+        match->mAct = pObj->mHealth > FP_FromInteger(0) ? MudAct(pObj->VGetMotion(eMotionType::eCurrentMotion)) : MudDoing::eDead;
         {
             ReadAoMudokon(reading, pObj, match);
         }

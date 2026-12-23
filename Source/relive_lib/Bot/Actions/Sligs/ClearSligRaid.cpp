@@ -216,34 +216,6 @@ s32 ClearSligTask::RaidDrop(const NavGraph& nav, const World& world, s32 line, c
     {
         return -1;
     }
-    for (std::size_t i = 0; i < nav.Edges().size(); i++)
-    {
-        const NavEdge& e = nav.Edges()[i];
-        const NavNode& from = nav.Nodes()[e.mFrom];
-        const NavNode& to = nav.Nodes()[e.mTo];
-        if (e.mKind != EdgeKind::eFall || e.mHung || e.mWell >= 0 || from.mLine != line || to.mHalf != from.mHalf || to.mY <= from.mY + 30 ||
-            std::find(seen.begin(), seen.end(), to.mLine) != seen.end())
-        {
-            continue;
-        }
-        s32 x1 = to.mX;
-        s32 x2 = to.mX;
-        for (const NavNode& n : nav.Nodes())
-        {
-            if (n.mLine == to.mLine)
-            {
-                x1 = std::min(x1, n.mX);
-                x2 = std::max(x2, n.mX);
-            }
-        }
-        std::vector<s32> on = seen;
-        on.push_back(to.mLine);
-        if (NextTeleporter(nav, world, x1, x2, to.mY, to.mHalf, on, nullptr))
-        {
-            return static_cast<s32>(i);
-        }
-    }
-    return -1;
 }
 
 bool ClearSligTask::RaidFromHere(const NavGraph& nav, const World& world, const SligAt& me)

@@ -924,20 +924,6 @@ bool FlierFlight::FoeSeesAt(const std::vector<NavLine>& lines, const FoePose& p,
 {
     return p.mLeft == (x < p.mX) && camOf(p.mX, p.mY - kBody) == camOf(x, y - kBody) && !Blocked(lines, p.mX, p.mY, x, y);
 }
-
-bool FlierFlight::FoeSees(const std::vector<NavLine>& lines, const std::vector<FoePose>& poses, s32 x, s32 y, const std::function<s32(s32, s32)>& camOf)
-{
-    const s32 mine = camOf(x, y - kBody);
-    for (const FoePose& p : poses)
-    {
-        if (p.mLeft == (x < p.mX) && camOf(p.mX, p.mY - kBody) == mine && !Blocked(lines, p.mX, p.mY, x, y))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 s32 FlierFlight::CrossingDelay(const std::vector<NavLine>& lines, const std::vector<std::vector<FoePose>>& rounds, s32 x1, s32 x2, s32 y, s32 pace100, s32 margin, s32 maxDelay, const std::function<s32(s32, s32)>& camOf)
 {
     // The places along the way, a cell (25) apart, and the frame after the start Abe is at each
@@ -992,51 +978,6 @@ s32 FlierFlight::CrossingDelay(const std::vector<NavLine>& lines, const std::vec
     }
     return -1;
 }
-
-bool FlierFlight::HoldForRound(const std::vector<NavLine>& lines, const std::vector<NavLine>& track, const std::vector<FoePose>& poses, s32 lap, const std::function<s32(s32, s32)>& camOf, const std::function<bool(s32, s32)>& reachable,
-                               s32 bx, s32 by, const std::vector<std::pair<s32, s32>>& muds, s32& x, s32& y, bool& left)
-{
-    std::vector<FoePose> oneLap(poses.begin(), poses.begin() + std::min<s32>(lap, static_cast<s32>(poses.size())));
-    std::vector<std::pair<s32, s32>> cands;
-    for (s32 dy = -300; dy <= 300; dy += 10)
-    {
-        for (s32 dx = -300; dx <= 300; dx += 10)
-        {
-            cands.push_back({bx + dx, by + dy});
-        }
-    }
-    std::stable_sort(cands.begin(), cands.end(), [&](const auto& a, const auto& b)
-                     { return std::abs(a.first - bx) + std::abs(a.second - by) < std::abs(b.first - bx) + std::abs(b.second - by); });
-    for (const auto& c : cands)
-    {
-        if (FoeStandOff(track, c.first, c.second, nullptr) || FoeSees(lines, oneLap, c.first, c.second, camOf))
-        {
-            continue;
-        }
-        for (const bool dirLeft : {true, false})
-        {
-            bool found = false;
-            for (s32 f0 = 0; f0 < lap && !found; f0++)
-            {
-                // (the poses from frame f0 on, read as frames from the decision)
-                const std::vector<FoePose> from(poses.begin() + f0, poses.end());
-                s32 mf = 0;
-                s32 mx = 0;
-                s32 my = 0;
-                found = ThrowMeetsRound(lines, c.first, c.second, dirLeft, from, -3, muds, mf, mx, my) && ThrowMeetsRound(lines, c.first, c.second, dirLeft, from, 3, muds, mf, mx, my);
-            }
-            if (found && reachable(c.first, c.second))
-            {
-                x = c.first;
-                y = c.second;
-                left = dirLeft;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 
 bool FlierFlight::FoeSeesNow(const std::vector<NavLine>& lines, const FoePose& pose, s32 x, s32 y, const std::function<s32(s32, s32)>& camOf)
 {

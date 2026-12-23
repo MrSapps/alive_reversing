@@ -279,51 +279,6 @@ void Domain::Builder::WallFries()
     {
         return;
     }
-    for (const Entity& lever : mWorld.mEntities)
-    {
-        WallFry fry;
-        if (lever.mKind != EntityKind::eLever || !WallFleeches(mNav, mWorld, lever, &fry))
-        {
-            continue;
-        }
-        std::vector<Goap::Fact> pre{regionFact(fry.mStand)};
-        std::vector<Goap::Fact> gives{regionFact(fry.mStand)};
-        std::vector<Goap::Fact> dead;
-        for (u32 id : fry.mFleeches)
-        {
-            pre.push_back({Key::Mud(id), 0});
-            dead.push_back({Key::Mud(id), 2});
-        }
-        gives.insert(gives.end(), dead.begin(), dead.end());
-        if (fry.mFarLever != 0)
-        {
-            gives.push_back({Key::Switch(fry.mFarSwitch), 1});
-        }
-        if (fry.mPlate > 1)
-        {
-            gives.push_back({Key::Switch(fry.mPlate), 1});
-        }
-        for (s32 sw : fry.mClocked)
-        {
-            gives.push_back({Key::Switch(sw), 1});
-        }
-        DomainStep step;
-        step.mKind = StepKind::eWallFry;
-        step.mEntity = lever.mId;
-        add("Fry the Fleeches with Lever#" + std::to_string(lever.mId) + "'s electric wall", pre, gives, 800, step);
-        for (Goap::Action& a : mD.mActions)
-        {
-            const DomainStep& s = mD.mSteps[a.mTag];
-            if (s.mKind != StepKind::eRescue || std::find(fry.mMuds.begin(), fry.mMuds.end(), s.mEntity) == fry.mMuds.end())
-            {
-                continue;
-            }
-            for (const Goap::Fact& f : dead)
-            {
-                Goap::AddOnce(a.mPre, f);
-            }
-        }
-    }
 }
 
 // AE, saving them, the Brewery: a lever whose trap door drops a Mudokon by a bird portal and whose gates let Fleeches out
@@ -336,31 +291,6 @@ void Domain::Builder::FleechDropRescues()
 {
     {
         return;
-    }
-    for (const Entity& lever : mWorld.mEntities)
-    {
-        FleechDrop drop;
-        if (lever.mKind != EntityKind::eLever || !FleechDrops(mNav, mWorld, lever, &drop))
-        {
-            continue;
-        }
-        const Goap::Fact off{Key::Switch(lever.mSwitch), 0};
-        std::vector<Goap::Fact> pre{regionFact(drop.mGather), off, {Key::Mud(drop.mDropped), 0}};
-        std::vector<Goap::Fact> gives{regionFact(drop.mStand), off, {Key::Mud(drop.mDropped), 1}};
-        for (u32 id : drop.mMuds)
-        {
-            pre.push_back({Key::Mud(id), 0});
-            gives.push_back({Key::Mud(id), 1});
-        }
-        for (u32 id : drop.mFleeches)
-        {
-            pre.push_back({Key::Mud(id), 0});
-            gives.push_back({Key::Mud(id), 2});
-        }
-        DomainStep step;
-        step.mKind = StepKind::eFleechDrop;
-        step.mEntity = lever.mId;
-        add("Rescue the Mudokons of Lever#" + std::to_string(lever.mId) + " via BirdPortal#" + std::to_string(drop.mPortal) + " and drop its Fleeches", pre, gives, 1500, step);
     }
 }
 

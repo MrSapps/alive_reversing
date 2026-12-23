@@ -389,7 +389,7 @@ bool ZCrossing::LeadEverFits(const NavGraph& nav, const std::vector<s32>& path, 
     {
         return true;
     }
-    ZWindow::Params p = ZWindow::ParamsFor(false);
+    ZWindow::Params p = ZWindow::ParamsFor();
     p.mGaps = gaps;
     const ZWindow::Slig z = ZWindow::From(slig, false, -1);
     for (const ZWindow::Piece& piece : plan.mPieces)
@@ -778,7 +778,7 @@ ZCrossing::Answer ZCrossing::Ask(const NavGraph& nav, const AbeState& abe, const
         const s32 beat = std::max(0, ZWindow::ToU(s.mBeatMax, ZWindow::Params()) - ZWindow::ToU(s.mBeatMin, ZWindow::Params()));
         lap = std::max(lap, 2 * beat * 100 / 150 + std::max(s.mPauseLeftMax, s.mPauseLeft) + std::max(s.mPauseRightMax, s.mPauseRight) + 2 * 9);
     }
-    ZWindow::Params p = ZWindow::ParamsFor(false);
+    ZWindow::Params p = ZWindow::ParamsFor();
     p.mGaps = mGaps;
     const std::vector<s32>& route = path;
     std::string who;

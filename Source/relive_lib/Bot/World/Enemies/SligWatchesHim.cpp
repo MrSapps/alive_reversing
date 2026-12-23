@@ -58,12 +58,6 @@ SligWatch WorldView::SligsWatching(const Entity& mud, s32 quietNeeded, s32 heldF
     }
     return SligNeverLeavesTheScreenOf(mud, screen) ? SligWatch::eNeverLeavesTheScreen : SligWatch::eWaitForItsBack;
 }
-
-bool WorldView::NoQuietForAWordFromAnotherFloor(const Entity& mud, s32 quietNeeded) const
-{
-    return std::abs(mBot.Abe().mY - MudokonY(mud)) > 45 && mBot.QuietForWord(MudokonY(mud), mud.mHalf) < quietNeeded;
-}
-
 bool WorldView::ASligInTheBackgroundWatches(s32 x, s32 y, bool half, s32 frames) const
 {
     const NavGraph& map = mBot.Nav();

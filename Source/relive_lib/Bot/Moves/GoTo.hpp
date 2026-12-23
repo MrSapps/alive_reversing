@@ -214,13 +214,6 @@ public:
     // Whether he can stand up where he crouches at x, y and stay stood for that many frames, clear of drills
     // A thing that falls over and over comes down on him stood at x, y (AE's FallingItem)
     static bool UnderFaller(const World& world, s32 x, s32 y, bool half);
-    // One that comes down between x1 and x2 on the floor at y, or none
-    static const RockAt* FallerBetween(const World& world, s32 x1, s32 x2, s32 y, bool half);
-    // The frames until it lands on the floor at floorY, from where it waits at topY
-    static s32 FramesToSmash(const RockAt& r, s32 topY, s32 floorY);
-    // A follow me now gets the Mudokon at mudX past the things that fall between it and toX unhurt, if it sets off that many
-    // frames after
-    static bool FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax);
     // A Mudokon that follows him and has stopped off the lift he waits on, near enough to come on to it: the end of the lift to
     // step to, for it to come on after him (0: none). walksOnCounts: (the Barracks' path 10) one still on the move is not stopped
     static bool StepsToTheLiftsFarEnd(bool saves);
@@ -290,10 +283,6 @@ public:
     static bool RollClear(const NavGraph& nav, const World& world, const std::vector<s32>& path, std::size_t count);
     // The drill that reaches a cell and runs as things are, or null
     static const Entity* SweepOver(const NavGraph& nav, const World& world, s32 node);
-    // A lift ride (a lift edge) whose way goes through where a drill goes along across the shaft between its stops
-    static bool LiftThroughSweep(const NavGraph& nav, const NavEdge& ride);
-    // The drill that goes across a lift ride's shaft (LiftThroughSweep), or null
-    static const NavFeature* LiftSweep(const NavGraph& nav, const NavEdge& ride);
     // Whether a ride from y0 to y1 on the lift at x, begun `late` frames from now (the platform moving 4 a frame two frames
     // after the pull), keeps him and one beside him (within 30) clear of every drill as the world has them
     // A fall from x0,y0 down to x1,y1 (walked off: 3 frames to the edge, then the drop, about 1.8 a frame faster each frame) that
@@ -332,7 +321,7 @@ public:
     // was told, for the tests)
     static bool RunsOffTheFall(bool onAlong, bool wallBy, bool pack);
     static bool ArrivalDone(s32 frames, s32 seen, bool after, bool packNear);
-    static bool DoneOnLanding(const NavGraph& nav, const World& world, EdgeKind kind, s32 cur, s32 builtTo, bool ae, bool saves);
+    static bool DoneOnLanding(const NavGraph& nav, const World& world, EdgeKind kind, s32 cur, s32 builtTo, bool saves);
     // AE, saving them: a wired follower is not taken onto the screen of a sleeping Slig (it runs, and a run is a noise that wakes it)
     static bool WiredFollowerPastASleeper(const World& world, bool saves, s32 camFrom, s32 camTo, const NavGraph& nav);
     static bool StopSlidesIntoWall(const NavGraph& nav, const NavNode& stopAt, bool left);
@@ -527,10 +516,6 @@ public:
         bool mBeamNever = false;
     };
     static OpenVerdict OpenPieceGo(const Bot& bot, const std::vector<s32>& path);
-    // Whether OpenPiece owns the piece of path (the three callers): not when no certain window can ever come (v.mNever), nor when the first edge is
-    // marked (Bot::MarkNoWindow): then the older rule of the step decides, logged once. A unit that the beam never lets go (v.mBeamNever) on an
-    // edge not marked yet fails the step with kNoWindow and marks it (fail is set, and false returned).
-    bool OpenOwns(Bot& bot, const std::vector<s32>& path, const OpenVerdict& v, const char* what, TaskStep& fail);
     // The frames of one edge of an open piece
     static s32 OpenEdgeFrames(const NavGraph& nav, const NavEdge& e);
     // AE, saving them: whether a Slig on the floor of the next hoist up lets him come up to its ledge at x (it walks away for long
@@ -578,10 +563,6 @@ public:
     // and over (A, B, A, B, A, B, A). The Stock Yards' path 6 and Rupture Farms' path 18 went back and forth for 12,000 frames
     // a time with no word in the log, until the 400 steps were up.
     bool TurnedBack(s32 node);
-    s32 TurnBacks() const
-    {
-        return mTurnBacks;
-    }
     s32 TurnCell() const
     {
         return mTurnCell;
@@ -608,12 +589,6 @@ public:
     {
         mPullGates = pull;
     }
-    // Leading: the ones following told to wait while he goes past a thing that falls over and over on his own, to be told
-    // to follow again from there (AE saving them)
-    bool FallerLeading() const
-    {
-        return mFallerLead != 0 || mBgSplit != 0;
-    }
     // Leading: the ones following told to wait under Sligs in the background while he crosses alone (the Brewery)
     bool BgSplitting() const
     {
@@ -623,12 +598,6 @@ public:
     s32 LiftStage() const
     {
         return mLiftStage;
-    }
-    // Leading: the ones following split up at a fast drill, to be led under it one at a time (AE saving them, FeeCo):
-    // whoever of them follows from there is led on
-    bool DrillSplitting() const
-    {
-        return mDrillSplit != 0;
     }
     // The frames he stays at the goal once there, kept clear of drills with the way (DisarmTask: crouched by a UXB
     // and up again)
@@ -1433,16 +1402,6 @@ private:
     s32 mShadeHoistWaits = 0;
     // AO: frames spent under a hoist for a Scrab running at him to start its slide to a stop (ClimbStep)
     s32 mScrabHoistWaits = 0;
-    // The frames until a Slig that walks the level of this cell can be on its screen with its face to it (9999:
-    // none does), from where it is, the way it goes and the ends of its beat
-    // (withStand: a Slig that walks away is taken to stand at the end it walks to as long as its beat says at least)
-    static s32 SligComes(const Bot& bot, const NavGraph& nav, const NavNode& at, bool withStand = false);
-    // AE, saving them: a teleporter onto a floor a Slig walks, where it is never long enough off his screen (SligComes):
-    // 1 when each Slig of that floor will have its back to the stretch he lands on and walks along to his way off it
-    // (the plan's next edges, else the nearest teleporter with a lever on that floor) and can't turn round before he is
-    // off it; 0 to wait; -1 when that can't be told (then SligComes decides). why: what it went by.
-    // (or 1 at once when a Slig of the floor he waits on has its face to him: there is no waiting there)
-    s32 TeleBehind(const Bot& bot, const NavGraph& nav, s32 cur, const std::vector<s32>& path, std::string& why);
     std::string mTeleWhy;
     // (where each Slig was seen to turn round: [0] its left end, [1] its right end, 0 while not seen; and the way it last faced)
     // (the frame a Slig of his own floor was first seen to face him as he waited, -1: none does)
@@ -1452,7 +1411,6 @@ private:
     s32 mTeleOffDir = 0;
     // (the run off was begun at the goal of this GoTo: done when it is over, not back to the goal)
     bool mTeleRunOffAtGoal = false;
-    TaskStep TeleRunOffStep(Bot& bot, const std::string& lastFailed);
     // (that run, held off the end of the floor: Next)
     std::unique_ptr<Task> mTeleRunOff;
     // Under a ledge a Slig stands on: whether it has been seen with its face to him, has its back to him now and
@@ -1740,7 +1698,6 @@ private:
     s32 mDrillSplit = 0;
     s32 mDrillSplitWaits = 0;
     s32 mDrillSplitTries = 0;
-    bool DrillSplitStep(Bot& bot, const char* where, TaskStep& step);
     // A Slig taken over and walked into a flying mine that is in the way (once a walk)
     std::unique_ptr<Task> mBombSlig;
     bool mBombSligTried = false;

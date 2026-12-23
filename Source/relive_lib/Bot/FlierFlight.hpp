@@ -133,8 +133,6 @@ public:
     // when the foe's poses are read `shift` frames on. meet: where at the middle speed. No living Mudokon (feet at muds) is in the blast
     // of a burst at the meeting or at the floor, and ours is not either (62 beside, or 45 under).
     static bool ThrowMeetsRound(const std::vector<NavLine>& lines, s32 x, s32 y, bool left, const std::vector<FoePose>& poses, s32 shift, const std::vector<std::pair<s32, s32>>& muds, s32& meetFrames, s32& meetX, s32& meetY);
-    // It sees a place: on the screen of it (camOf), facing its side, with no wall or floor between. Over one lap of its poses.
-    static bool FoeSees(const std::vector<NavLine>& lines, const std::vector<FoePose>& poses, s32 x, s32 y, const std::function<s32(s32, s32)>& camOf);
     // It sees a place at one frame: the pose, on the screen of the place, facing its side, nothing between
     static bool FoeSeesNow(const std::vector<NavLine>& lines, const FoePose& pose, s32 x, s32 y, const std::function<s32(s32, s32)>& camOf);
     // The first frame f0 from now (0..maxStart) from which a leg from (fx, fy) to (tx, ty) at `speed` pixels a frame and then `pullFrames`
@@ -333,10 +331,6 @@ public:
     // (ae2) A crossing from x1 to x2 along y at `pace100` hundredths of a pixel a frame, begun `delay` frames from now, is never seen by any of
     // the rounds (each one's poses from now, one a frame), give or take `margin` frames: the least such delay in 0..maxDelay, or -1 if none
     static s32 CrossingDelay(const std::vector<NavLine>& lines, const std::vector<std::vector<FoePose>>& rounds, s32 x1, s32 x2, s32 y, s32 pace100, s32 margin, s32 maxDelay, const std::function<s32(s32, s32)>& camOf);
-    // The nearest place to (bx, by) that is no stand-off of the track, is never seen, and from which a throw meets the foe on its round
-    // at the frame `frame` of its poses with margin (3 frames before and after, all three speeds): the place, the way to throw and the frame.
-    static bool HoldForRound(const std::vector<NavLine>& lines, const std::vector<NavLine>& track, const std::vector<FoePose>& poses, s32 lap, const std::function<s32(s32, s32)>& camOf, const std::function<bool(s32, s32)>& reachable,
-                             s32 bx, s32 by, const std::vector<std::pair<s32, s32>>& muds, s32& x, s32& y, bool& left);
     // His grenade thrown from (x, y) facing `left` at speed100 meets the box of a flying Slig at foeX, foeY (drawn y): in
     // how many frames, and how far from him it bursts
     static bool GrenadeMeetsBox(s32 x, s32 y, bool left, s32 speed100, s32 foeX, s32 foeY, s32& frames, s32& burstOff);

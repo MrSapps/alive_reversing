@@ -50,7 +50,7 @@ void GameEnderController::VUpdate()
     switch (mState)
     {
         case GameEnderControllerStates::eInit_0:
-            if (gSwitchStates.mData[70])
+            if (gSwitchStates.mData[kEndSwitchId])
             {
                 mState = GameEnderControllerStates::eDetermineEnding_1;
                 mTimer = MakeTimer(50);

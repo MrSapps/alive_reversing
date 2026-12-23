@@ -22,16 +22,6 @@ static bool FeecoMudokonsBy(const NavGraph& nav, const World& world, bool saves,
     {
         return false;
     }
-    for (const Entity& m : world.mEntities)
-    {
-        const s32 mx = m.mLive ? m.mLiveX : m.CentreX();
-        const s32 my = m.mLive ? m.mLiveY : m.mY2;
-        if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == slig.mHalf && std::abs(my - slig.mY2) <= 40 && mx >= slig.mBeatMin - 150 && mx <= slig.mBeatMax + 150)
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 // A Brew drunk and its fart taken along: to a flying Slig, by a mine, under a Slig
@@ -246,46 +236,6 @@ void Domain::Builder::Fliers()
         {
             continue;
         }
-        const auto over = [&](s32 fx, s32 fy)
-        {
-            s32 x1 = 0;
-            s32 y1 = 0;
-            s32 x2 = 0;
-            s32 y2 = 0;
-            if (!FlierTrack(nav.Input(), fx, fy, x1, y1, x2, y2, nullptr, nullptr, 3) || lever->CentreX() < x1 - 60 || lever->CentreX() > x2 + 60 || lever->mY2 < y1 || lever->mY2 > y2 + 120)
-            {
-                return false;
-            }
-            // (not where the track only just comes onto the lever's screen, 60 of it or less: it sees what is
-            // on the screen it is on itself, and is there a few frames of its round. The lever of 208 at 1564,
-            // on the screen from 1500, with the track of the flying Slig of 1186 to 1551.)
-            const s32 camW = nav.Input().mCamW;
-            const s32 lo = (lever->CentreX() / camW) * camW;
-            return std::min(x2, lo + camW - 1) - std::max(x1, lo) > 60;
-        };
-        bool under = false;
-        for (const FlierAt& f : world.mFliers)
-        {
-            under = under || (f.mHalf == lever->mHalf && over(f.mX, f.mY - 15));
-        }
-        for (const Entity& spawner : world.mEntities)
-        {
-            // (one that is on has let its flying Slig out already, seen yet or not; and one the lever's switch
-            // goes to, whichever way: turned over it lets out another)
-            bool lets = spawner.mKind == EntityKind::eFlierSpawner && spawner.mSwitch > 1 && spawner.mHalf == lever->mHalf && world.Switch(spawner.mSwitch) != 0 && world.mNoFlier.count(spawner.mId) == 0;
-            for (const Goap::Fact& e : a.mEffects)
-            {
-                lets = lets || (spawner.mKind == EntityKind::eFlierSpawner && spawner.mSwitch > 1 && spawner.mHalf == lever->mHalf && e.mKey == Key::Switch(spawner.mSwitch));
-            }
-            if (lets)
-            {
-                under = under || over(spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2);
-            }
-        }
-        if (under)
-        {
-            a.mCost += 1500;
-        }
     }
     // (AE, saving them, the Brewery: a lever he has no use of himself, on no floor he stands on, pulled by a flying Slig all
     // the same. Those first, in a pass of their own, so that a spawner such a lever turns on is planned with it. Zulag 2:
@@ -336,10 +286,6 @@ void Domain::Builder::Fliers()
         // (Zulag 2: but not one whose flying Slig is out and about: the timer of the lever of 3 turns switch 6 on and off
         // again, and the two it let out chase him left to where he takes one over, "run left from the flying Sligs")
         bool outAbout = false;
-        for (const FlierAt& f : NoneOf<FlierAt>())
-        {
-            outAbout = outAbout || (f.mEntity == 0 && f.mHalf == spawner.mHalf && std::abs(f.mX - spawner.CentreX()) + std::abs(f.mY - (spawner.mY1 + spawner.mY2) / 2) <= 1500);
-        }
         
         // The cells he can get to without going onto the floor of any of those Sligs
         const std::vector<FlierTarget> targets = FlierTargets(nav.Input(), world, spawner);
@@ -491,14 +437,6 @@ void Domain::Builder::Fliers()
         const auto blastGives = [&](const FlierTarget& target)
         {
             std::vector<Goap::Fact> also;
-            for (const Entity& other : NoneOf<Entity>())
-            {
-                if (other.mKind == EntityKind::eMine && !other.mGone && other.mId != target.mSlig && other.mHalf == spawner.mHalf && std::abs(other.mY2 - target.mFloorY) <= 20 &&
-                    std::abs(other.CentreX() - target.mX) <= FartFlight::kBlastX)
-                {
-                    also.push_back({Key::Switch(World::HazardSwitch(other.mId)), 1});
-                }
-            }
             return also;
         };
         for (const FlierTarget& target : targets)
@@ -564,60 +502,6 @@ void Domain::Builder::Fliers()
         // (AE, saving them, the Brewery's path 3 (Zulag 8): a lever it gets to once gates something here opens are open, as
         // well as one it gets to as things are: FlierOpens)
                 const std::vector<std::pair<s32, s32>> penSlogs = std::vector<std::pair<s32, s32>>{};
-        // (and first a lever he has no use of himself, on no floor of his, pulled by the flying Slig all the same: the gate it
-        // opens is then one something here opens for the others. Zulag 8's Lever#7001 of switch 23 on the top of the wall at
-        // 825..850,460, for the slam door at 975,340 between the pens of 22 and 21, "pulling levers to open gates".)
-        for (const Entity& lever : NoneOf<Entity>())
-        {
-            if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mSwitch >= 256 || lever.mHalf != spawner.mHalf || world.Switch(lever.mSwitch) != 0 ||
-                std::abs(lever.CentreX() - fromX) + std::abs(lever.mY2 - fromY) > 2 * kFlierReach)
-            {
-                continue;
-            }
-            bool own = false;
-            for (const Goap::Action& a : d.mActions)
-            {
-                own = own || (d.mSteps[a.mTag].mKind == StepKind::eUse && d.mSteps[a.mTag].mEntity == lever.mId);
-            }
-            if (own || (wantsOn && lever.mSwitch == spawner.mSwitch))
-            {
-                continue;
-            }
-            bool way = false;
-            for (s32 side = 0; side < 2 && !way; side++)
-            {
-                const FlierFlight::Shot pull = FlierLeverPull(nav.Input(), world, lever, side == 1);
-                std::vector<std::pair<s32, s32>> corners;
-                way = FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, pull.mX, pull.mY, &shut, corners, &world);
-            }
-            std::map<s32, s32> set = FlierOpens(nav.Input(), world, spawner.mHalf, d.mActions);
-            set.erase(lever.mSwitch);
-            if (way)
-            {
-                set.clear();
-            }
-            else if (!FlierOpensWay(nav.Input(), world, spawner.mHalf, fromX, fromY, lever, set))
-            {
-                continue;
-            }
-            std::vector<Goap::Fact> pre{regionFact(wayIn), {Key::Switch(lever.mSwitch), 0}};
-            for (const auto& [sw, value] : set)
-            {
-                pre.push_back({Key::Switch(sw), value});
-            }
-            if (wantsOn)
-            {
-                pre.push_back({Key::Switch(spawner.mSwitch), 1});
-            }
-            std::vector<Goap::Fact> effects{{Key::Switch(lever.mSwitch), 1}};
-            effects.insert(effects.end(), flierGone.begin(), flierGone.end());
-            DomainStep pull;
-            pull.mKind = StepKind::eFlierPull;
-            pull.mEntity = spawner.mId;
-            pull.mOther = lever.mId;
-            pull.mEdge = spot;
-            add("Have the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " pull Lever#" + std::to_string(lever.mId) + " sw" + std::to_string(lever.mSwitch) + " on, a lever of no floor of his", pre, effects, 700, pull);
-        }
         const std::map<s32, s32> opens = std::map<s32, s32>{};
         for (const Entity& lever : world.mEntities)
         {
@@ -784,33 +668,6 @@ void Domain::Builder::Fliers()
             {
                 continue;
             }
-            bool portal = false;
-            for (const Entity& p : world.mEntities)
-            {
-                portal = portal || (p.mKind == EntityKind::eBirdPortal && !p.mGone && p.mRescuePortal && p.mHalf == orb.mHalf && nav.CameraOf(p.CentreX(), p.mY2 - 5) == nav.CameraOf(orb.mX1, orb.mY1));
-            }
-            std::vector<std::pair<s32, s32>> corners;
-            if (!portal || !FlierWay(nav.Input(), spawner.mHalf, fromX, fromY, orb.mX1, orb.mY1 + 30, &shut, corners, &world))
-            {
-                continue;
-            }
-            std::vector<Goap::Fact> pre{regionFact(wayIn)};
-            if (wantsOn)
-            {
-                pre.push_back({Key::Switch(spawner.mSwitch), 1});
-            }
-            if (orbGone != 0)
-            {
-                pre.push_back({Key::Switch(orbGone), 1});
-            }
-            DomainStep burst;
-            burst.mKind = StepKind::eFlierPull;
-            burst.mEntity = spawner.mId;
-            burst.mOther = orb.mId;
-            burst.mEdge = spot;
-            std::vector<Goap::Fact> effects{{Key::Switch(World::HazardSwitch(orb.mId)), 1}};
-            effects.insert(effects.end(), flierGone.begin(), flierGone.end());
-            add("Burst the flying Slig of FlierSpawner#" + std::to_string(spawner.mId) + " by SecurityOrb#" + std::to_string(orb.mId), pre, effects, 700, burst);
         }
         // A Slig lock it can fly into the box of: it says the code back as one that walks does. (The Barracks'
         // Slig bunks: "possess the flying Slig... Talk to the Slig Lock".)

@@ -61,9 +61,6 @@ inline const s32 kFartSligZone = 300;
 
 // The games' line type of a floor a mine car runs on
 inline const s32 kMineCarFloor = 11;
-
-std::vector<u32> OverScrapMudokons(const NavGraph& nav, const World& world, const NavEdge& e);
-
 enum class CrossingVerdict;
 enum class OneSligVerdict;
 enum class OneCellVerdict;
@@ -674,16 +671,6 @@ struct Domain::Builder final
     void FindTheFleechesThatHangOverALock(Offering& offering);
     // A Paramite that came down its web counts as well, once it is down (saving runs only).
     void FindWhetherTheParamiteCameDownItsWeb(Offering& offering, const Entity& para);
-    // Where the Paramite is now: the map's place for it, or where it has been seen.
-    void FindWhereTheParamiteIs(Offering& offering, const Entity& para);
-    // Of the gates between, the one nearest the thing: shut now it is the one kept shut; open, with another shut
-    // further off, that one is no matter.
-    void FindTheGateBetweenThatIsNearestTheThing(Offering& offering);
-    // A Paramite shut out now behind a gate: that gate is kept shut while the thing is worked.
-    void KeepTheGateThatShutsItOutShutWhileTheThingIsWorked(Offering& offering);
-    // A Paramite on its floor with no gate shut between: it is one of the pack, and the open gate between that would
-    // shut it out is noted.
-    void CountTheParamiteInThePackAndNoteTheGateThatShutsItOut(Offering& offering, const Entity& para);
     // Each Paramite of the path that is on the floor of the thing, or is let down a web onto it, with no gate or wall
     // between: it is one of the pack, and the gates that keep it out are noted.
     void LookAtEachParamiteOfThePath(Offering& offering);
@@ -990,12 +977,6 @@ struct Domain::Builder final
     // Unless nothing sets its switch back: a lever that only sets it on started it for good, and the lead is under it
     // as it runs.
     void FindWhetherALeverOrARingOnlyStartsIt(Rescuing& rescuing);
-    // AE, saving them, the Brewery: not one whose every lever stands under a drill of that same switch: there is no
-    // getting to it.
-    void FindWhetherEveryLeverOfItStandsUnderADrillOfTheSameSwitch(Rescuing& rescuing);
-    // AE, saving them, the Brewery: nor one that a timer of a wheel logic has set going, on no input: nothing sets
-    // that back.
-    void FindWhetherOnlyATimerOfAWheelLogicSetsItGoing(Rescuing& rescuing);
     // The drills of the edge, high and low, at work and stopped by a switch: unless nothing sets it back, or it is in
     // the Brewery under its own drill or only timed.
     void WantTheDrillsOfThatEdgeStoppedByASwitch(Rescuing& rescuing, const s32 idx);
@@ -1126,9 +1107,6 @@ std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(const NavGr
 
 const Entity* FeecoScreenMate(const NavGraph& nav, const World& world, bool saves, const Entity& slig);
 const Entity* FeecoScreenMate(const NavGraph& nav, const World& world, bool saves, const Entity& slig);
-
-bool NoWayOnto(const NavGraph& nav, s32 node);
-
 bool GlukkonOn(const NavGraph& nav, const World& world, s32 cam, s32 calling);
 
 std::set<s32> AlarmCams(const NavGraph& nav, const World& world);

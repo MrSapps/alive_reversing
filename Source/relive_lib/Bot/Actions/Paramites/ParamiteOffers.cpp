@@ -29,91 +29,6 @@ void Domain::Builder::ParamiteOrderSteps()
     {
         return;
     }
-    for (const Entity& para : world.mEntities)
-    {
-        if (para.mKind != EntityKind::eParamite || para.mGone)
-        {
-            continue;
-        }
-        s32 px = para.CentreX();
-        s32 py = para.mY2;
-        bool down = para.mInputs[0] == 0;
-        if (const ParamiteAt* now = world.ParamiteNow(para.mId))
-        {
-            px = now->mX;
-            py = now->mY;
-            down = !now->Hidden() && !now->mPossessed;
-        }
-        const s32 at = down ? nav.NodeAt(px, py, para.mHalf, 30) : -1;
-        if (at < 0)
-        {
-            continue;
-        }
-        const s32 cam = nav.CameraOf(px, nav.Nodes()[at].mY - 5);
-        ParamiteOrders orders;
-        if (!ParamiteOrdersFrom(nav, world, para.mId, at, orders) || nav.CameraOf(nav.Nodes()[orders.mTalk].mX, nav.Nodes()[orders.mTalk].mY - 5) == cam)
-        {
-            continue;
-        }
-        bool watched = false;
-        watched = watched || world.OrbOnScreen(nav, cam);
-        if (watched)
-        {
-            continue;
-        }
-        // (its own round without the others' rings, then theirs)
-        std::vector<u32> rings = ParamiteTour(nav, world, at);
-        rings.erase(std::remove_if(rings.begin(), rings.end(), [&](u32 id)
-                                   { return std::find(orders.mWork.begin(), orders.mWork.end(), id) != orders.mWork.end() || std::find(orders.mFollow.begin(), orders.mFollow.end(), id) != orders.mFollow.end(); }),
-                    rings.end());
-        rings.insert(rings.end(), orders.mWork.begin(), orders.mWork.end());
-        rings.insert(rings.end(), orders.mFollow.begin(), orders.mFollow.end());
-        std::vector<Goap::Fact> pre{regionFact(at), {Key::kInvisNow, 0}};
-        std::vector<Goap::Fact> gives;
-        std::string names;
-        for (const u32 id : rings)
-        {
-            const Entity* r = world.Find(id);
-            pre.push_back({Key::Switch(r->mSwitch), 0});
-            gives.push_back({Key::Switch(r->mSwitch), 1});
-            names += (names.empty() ? "PullRing#" : ", PullRing#") + std::to_string(id);
-        }
-        // (the chant takes the nearest on his screen: from where this one is the nearest)
-        const auto nearest = [&](const NavNode& spot)
-        {
-            const auto far = [&](s32 x, s32 y)
-            {
-                return (x - spot.mX) * (x - spot.mX) + (y - spot.mY) * (y - spot.mY);
-            };
-            const s32 own = far(px, py);
-            for (const ParamiteAt& o : world.mParamites)
-            {
-                if (o.mId != para.mId && !o.Hidden() && nav.CameraOf(o.mX, o.mY - 5) == cam && far(o.mX, o.mY) <= own)
-                {
-                    return false;
-                }
-            }
-            return true;
-        };
-        std::set<s32> from;
-        for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-        {
-            const NavNode& spot = nav.Nodes()[n];
-            if (spot.mLow || spot.mHazard || nav.CameraOf(spot.mX, spot.mY - 5) != cam || (spot.mHalf == para.mHalf && std::abs(spot.mY - nav.Nodes()[at].mY) <= 45) || !nearest(spot) ||
-                !from.insert(d.mRegions[n]).second)
-            {
-                continue;
-            }
-            DomainStep step;
-            step.mKind = StepKind::eParamiteOrders;
-            step.mOther = para.mId;
-            step.mEdge = static_cast<s32>(n);
-            pre[0] = regionFact(static_cast<s32>(n));
-            add("Have Paramite#" + std::to_string(para.mId) + " pull " + names + ", the last by GameSpeak at " + std::to_string(nav.Nodes()[orders.mTalk].mX) + "," + std::to_string(nav.Nodes()[orders.mTalk].mY) + ", from " +
-                    std::to_string(spot.mX) + "," + std::to_string(spot.mY),
-                pre, gives, 600 + 100 * static_cast<s32>(rings.size()), step);
-        }
-    }
 }
 
 // Paramites that team up over the way out
@@ -187,7 +102,8 @@ void Domain::Builder::ParamitePacks()
                 feed.mEdge = e.mFrom;
                 // (the meat as a thing spent, not a fact wanted: Goap facts are equal or not, and the sack of cam 10 gives two)
                 add("Throw meat for the Paramites on the way to the " + nav.EdgeName(e) + " at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY),
-                    {regionFact(e.mFrom)}, {{Key::kPackFed, 1}}, 300, feed);
+                    {
+                        regionFact(e.mFrom)}, {{Key::kPackFed, 1}}, 300, feed);
                 d.mActions.back().mSpend = {Key::kMeat, 1};
             }
         }
@@ -397,7 +313,8 @@ void Domain::Builder::ParamiteCorners()
             step.mEdge = bestNode;
             step.mOther = static_cast<u32>(bestThrow);
             add("Knock down HoneySack#" + std::to_string(sack.mId) + " onto Paramite#" + std::to_string(para.mId) + " from " + std::to_string(nav.Nodes()[bestNode].mX) + "," + std::to_string(nav.Nodes()[bestNode].mY),
-                {regionFact(bestNode)},
+                {
+                    regionFact(bestNode)},
                 {{Key::Switch(World::ParamiteCornerSwitch(para.mId, 0)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 1)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 2)), 1}}, 200, step);
             mD.mActions.back().mSpend = {Key::kMeat, 1};
         }
@@ -490,7 +407,8 @@ void Domain::Builder::ParamiteSmashes()
                 step.mOther = (found - 1) | (para.mId << 8);
                 add("Drop Dropper#" + std::to_string(drop.mId) + " on Paramite#" + std::to_string(para.mId) + " at meat, with Lever#" + std::to_string(lever.mId) + " from " + std::to_string(at.mX) + "," +
                         std::to_string(at.mY),
-                    {regionFact(use)},
+                    {
+                        regionFact(use)},
                     {{Key::Switch(World::ParamiteCornerSwitch(para.mId, 0)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 1)), 1}, {Key::Switch(World::ParamiteCornerSwitch(para.mId, 2)), 1}, {Key::Switch(drop.mSwitch), 1}}, 200, step);
                 mD.mActions.back().mSpend = {Key::kMeat, 1};
             }
@@ -617,7 +535,8 @@ void Domain::Builder::MeatDashes()
         step.mOther = bestThrow | (static_cast<u32>(bestNode) << 8);
         add("Throw meat over to the Paramites by the hoist at " + std::to_string(foot.mX) + "," + std::to_string(foot.mY) + " from " + std::to_string(nav.Nodes()[bestNode].mX) + "," +
                 std::to_string(nav.Nodes()[bestNode].mY) + " and run up it as they eat",
-            {regionFact(bestNode)}, {regionFact(up.mTo)}, 400, step);
+            {
+                regionFact(bestNode)}, {regionFact(up.mTo)}, 400, step);
         mD.mActions.back().mSpend = {Key::kMeat, 1};
     }
 }

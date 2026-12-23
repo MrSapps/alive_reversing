@@ -149,7 +149,7 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
                     // (AO, saving them: let out by a bird portal on the floor of a pack up and about, a few cells from the cell the map has for its
                     // exit: that is out of it, not walked to that cell (back towards the pack, the way the meat went): the next step, from where he
                     // landed. The Paramonian Temple's path 2: landed at 7508, the map's exit cell is 7458, and the walk there took 50 frames.)
-                    if (DoneOnLanding(nav, bot.GetWorld(), kind, cur, builtTo, false, bot.SavesMudokons()))
+                    if (DoneOnLanding(nav, bot.GetWorld(), kind, cur, builtTo, bot.SavesMudokons()))
                     {
                         mLastEdge = -1;
                         return TaskStep::Done();
@@ -170,8 +170,7 @@ std::optional<TaskStep> GoToTask::JudgeWhatTheLastEdgeDid(Going& going)
             // middle of.)
             // (AE, saving them: nor one from the cell of a door he has just come out of, which holds him a moment, after a rewind
             // as before it: banned the second time, Bonewerkz' Secret 22 was given up from the door of 187,360 after one death.)
-            bool doorCell = false;
-            if (!bot.KnockedLately(80) && !doorCell && bot.NoteBlocked(path[0]))
+            if (!bot.KnockedLately(80) && bot.NoteBlocked(path[0]))
             {
                 bot.BanEdge(path[0]);
             }

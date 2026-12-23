@@ -177,7 +177,6 @@ inline Entity MakeEntity(EntityKind kind, u32 id, s32 x1, s32 y1, s32 x2, s32 y2
 // on the floors of 380 above, and the foot switches that flip them as the Mudokon walks to the portal
 inline void SlogPenSecret(NavInput& in, World& world)
 {
-    in.mIsAe = false;
     in.mLines.push_back(Line(3012, 480, 3712, 480, 0));
     in.mLines.push_back(Line(3037, 380, 3187, 380, 0));
     in.mLines.push_back(Line(3262, 380, 3487, 380, 0));
@@ -386,9 +385,7 @@ inline SweepAt DrillAt(s32 offsetFromRight, s32 phase)
 inline NavInput Zulag7Shaft(bool brewery)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
-    in.mZulag7 = brewery;
     in.mLines.push_back(Line(775, 720, 950, 720, 0));
     in.mLines.push_back(Line(1025, 720, 1075, 720, 0));
     in.mLines.push_back(Line(787, 460, 950, 460, 0));
@@ -407,7 +404,6 @@ inline NavInput Zulag7Shaft(bool brewery)
 inline World Zulag7Slogs()
 {
     World world;
-    world.mBrewery = true;
     Entity slog = MakeEntity(EntityKind::eSlog, 7, 290, 76, 314, 100);
     slog.mSwitch = World::HazardSwitch(7);
     slog.mInputs[2] = 100;
@@ -428,7 +424,6 @@ inline World Zulag7Slogs()
 inline void CarStopSligScene(NavGraph& g, World& world)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(500, 600, 1350, 600, 4));
     in.mLines.push_back(Line(1050, 560, 1120, 560, 4));
     in.mLines.push_back(Line(250, 720, 1550, 720, 0));
@@ -826,7 +821,6 @@ inline bool PackExitNeedsFeeding(const World& world, bool* throws)
 inline bool CorneredExitWantsUnseen(s32 floorEnd, bool saves, bool possessed)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mLines.push_back(Line(0, 100, floorEnd, 100, 0));
     NavFeature exit = Feature(FeatureKind::eDoor, 10, 80, 34, 104);
@@ -864,7 +858,6 @@ inline bool CorneredExitWantsUnseen(s32 floorEnd, bool saves, bool possessed)
 inline bool CorneredLandingWantsUnseen(s32 floorEnd, bool saves, bool possessed, bool* seenToo)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mLines.push_back(Line(0, 100, 100, 100, 0));
     in.mLines.push_back(Line(100, 200, floorEnd, 200, 0));
@@ -903,7 +896,6 @@ inline bool CorneredLandingWantsUnseen(s32 floorEnd, bool saves, bool possessed,
 inline void FleechFloorWays(bool saves, bool* eaten, bool* unseen)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mLines.push_back(Line(0, 100, 100, 100, 0));
     in.mLines.push_back(Line(100, 200, 800, 200, 0));
@@ -1127,7 +1119,6 @@ inline World PlateWorld()
 inline NavInput AoInput()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     return in;
@@ -1207,10 +1198,9 @@ inline NavInput TwoLifts(s32 secondX1)
 }
 
 // The cell a fall off the right end of the floor at upY (at 287) comes down in, or -1 for no fall
-inline s32 FallsTo(bool ae, s32 upY, s32 lowY, s32 lowX2, bool soft = false)
+inline s32 FallsTo(s32 upY, s32 lowY, s32 lowX2, bool soft = false)
 {
     NavInput in = AoInput();
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, upY, 300, upY, 0));
     in.mLines.push_back(Line(0, lowY, lowX2, lowY, 0));
     if (soft)
@@ -2360,7 +2350,6 @@ inline World DrilledSlogWorld()
 inline NavInput RollPastRoom()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(600, 720, 824, 720, 0));
     in.mLines.push_back(Line(650, 880, 875, 880, 0));
     in.mFeatures.push_back(Feature(FeatureKind::eHoist, 800, 720, 824, 875));
@@ -2371,7 +2360,6 @@ inline NavInput RollPastRoom()
 // 150), and the foot switches that flip them, at 2312 (150), 2412 (115) and 2512 (150)
 inline void Zulag13Doors(NavInput& in, World& world)
 {
-    in.mIsAe = false;
     in.mLines.push_back(Line(2212, 1260, 2812, 1260, 0));
     const s32 doorX[2] = {2350, 2450};
     const s32 doorSw[2] = {115, 150};
@@ -2451,10 +2439,9 @@ inline Entity AoTalkMud(u32 id, s32 x)
 
 // AO save_all, Stock Yards' path 1: a Slig is lured off its screen under a claw only if it stays on that screen's side of its
 // beat, and not from a ledge another Slig walks
-inline int CountLureActions(bool isAe, bool saves, s32 beatMin, s32 beatMax, bool otherOnLedge, bool otherGone)
+inline int CountLureActions(bool saves, s32 beatMin, s32 beatMax, bool otherOnLedge, bool otherGone)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2492,7 +2479,6 @@ inline int CountLureActions(bool isAe, bool saves, s32 beatMin, s32 beatMax, boo
 inline std::vector<s32> TakeOverCellYs(bool saves, bool wall)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2549,7 +2535,6 @@ inline const Goap::Action* PairShootsOn(const Domain& d, const std::string& targ
 inline Domain PairOnScreens(bool saves, bool shootsPossessed, bool gap)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -2600,7 +2585,6 @@ inline Domain PairOnScreens(bool saves, bool shootsPossessed, bool gap)
 inline Domain PairOnTwoFloors(bool saves, s32 sps, bool chasers = false)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -2641,10 +2625,9 @@ inline Domain PairOnTwoFloors(bool saves, s32 sps, bool chasers = false)
 // from the west along 213 to the lever of 3387, its Slig was made behind him as he came onto the screen and shot him at
 // 3475, 76 times. Not onto that floor of its screen along it from another screen until the Slig is dead or the switch is
 // off. Only from its side of the screen (it is made behind him), and the floor under it is left be.
-inline Domain ChaseSpawnerScreens(bool isAe, bool switchOn, bool shrykull, s32* abe, s32* lever, s32* below, s32* belowOn, s32 spawnerX = 3276, bool shrykullRescue = false)
+inline Domain ChaseSpawnerScreens(bool switchOn, bool shrykull, s32* abe, s32* lever, s32* below, s32* belowOn, s32 spawnerX = 3276, bool shrykullRescue = false)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2754,7 +2737,6 @@ inline void ExpectSameOrbTargets(const std::vector<Domain::OrbTarget>& a, const 
 inline NavInput TrapDoorFloor()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2768,10 +2750,9 @@ inline NavInput TrapDoorFloor()
 }
 
 // AO save_all, RuptureFarms' path 15: no trap door is opened under a Mudokon not yet saved
-inline int SwitchActionsWithoutTheMudokonSaved(bool isAe, bool saves, s32 mudX, int* total)
+inline int SwitchActionsWithoutTheMudokonSaved(bool saves, s32 mudX, int* total)
 {
     NavInput in = TrapDoorFloor();
-    in.mIsAe = false;
     in.mSaves = saves;
     NavGraph g;
     g.Build(in);
@@ -2817,10 +2798,9 @@ struct SligOfItsWay
     bool takeOver = false;
 };
 
-inline SligOfItsWay RescueBySligOfItsWay(bool isAe, bool saves, bool ledge, bool gone, s32 shift)
+inline SligOfItsWay RescueBySligOfItsWay(bool saves, bool ledge, bool gone, s32 shift)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2888,7 +2868,6 @@ struct ArmedChaserResult
 inline ArmedChaserResult ArmedChaserRescue(const ArmedChaserCase& c)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -2967,7 +2946,7 @@ struct SpawnedSligWorld
     World world;
 };
 
-inline void MakeSpawnedSligWorld(SpawnedSligWorld& w, bool switchOn, bool gone, bool isAe)
+inline void MakeSpawnedSligWorld(SpawnedSligWorld& w, bool switchOn, bool gone)
 {
     w.in = LedgeOverTheNextScreen();
     // (as AO's GameView has it: the game's 240 of a fall forgiven, so off the ledge's end and down onto the floor he lives;
@@ -2976,7 +2955,6 @@ inline void MakeSpawnedSligWorld(SpawnedSligWorld& w, bool switchOn, bool gone, 
     NavFeature hoist = Feature(FeatureKind::eHoist, 6623, 792, 6647, 894);
     hoist.mDir = 0;
     w.in.mFeatures.push_back(hoist);
-    w.in.mIsAe = false;
     w.in.mSaves = true;
     w.spawnerTlv.mTlvType = ReliveTypes::eSligSpawner;
     Entity sack = MakeEntity(EntityKind::eRockSack, 17003, 6498, 664, 6523, 697);
@@ -3011,7 +2989,6 @@ struct LureOptions
 inline Domain BuildLureDomain(const LureOptions& o)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = o.saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3065,10 +3042,9 @@ inline int CountLuresUnder(const Domain& d, const NavGraph* g = nullptr)
 }
 
 // AO save_all, RuptureFarms' path 15: a lever and the way through the self-closing trap door it opens are one hurried step
-inline void CountTimedDoor(bool isAe, bool saves, int* joined, int* plain)
+inline void CountTimedDoor(bool saves, int* joined, int* plain)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3115,10 +3091,9 @@ struct ChaserDoorResult
     std::string names;
 };
 
-inline ChaserDoorResult ChaserOverTrapDoor(bool isAe, bool switchOn, bool ledge = true)
+inline ChaserDoorResult ChaserOverTrapDoor(bool switchOn, bool ledge = true)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3200,7 +3175,6 @@ inline ChaserDoorResult ChaserOverTrapDoor(bool isAe, bool switchOn, bool ledge 
 inline NavInput AoZulag3Door1(bool deep, bool ledgeEnd)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -3307,7 +3281,6 @@ struct BotTestAccess
     }
     static void Set(::Bot::Bot& bot, const NavInput& in, bool saves, s32 x, s32 y)
     {
-        bot.mIsAe = false;
         bot.mProfile.mEnding = saves ? Ending::eSaveAll : Ending::eAny;
         PathKnowledge know;
         know.mNav.Build(in);
@@ -3379,9 +3352,9 @@ struct BotTestAccess
         bot.mAbe.mMove = crouched ? Move::eCrouch : Move::eIdle;
     }
     // A frame of the bot's effect check with task (owned by the bot) pressing bits, Abe's frame frame
-    static bool DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore = false)
+    static bool DeathIsTasks(bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore = false)
     {
-        return ::Bot::Bot::DeathIsTasks(ae, saves, mudDeath, action, dead, diedHereBefore);
+        return ::Bot::Bot::DeathIsTasks(saves, mudDeath, action, dead, diedHereBefore);
     }
     static void PressFor(::Bot::Bot& bot, std::unique_ptr<Task>& task, u32 frame, u32 bits)
     {
@@ -3485,9 +3458,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::DeathGiveUpsAgain(giveUps, retried, key);
     }
-    static bool DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
+    static bool DeathsMayBanBy(bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
     {
-        return ::Bot::Bot::DeathsMayBanBy(ae, saves, led, theirs, hisOther, theirOther);
+        return ::Bot::Bot::DeathsMayBanBy(saves, led, theirs, hisOther, theirOther);
     }
     static bool Banned(const ::Bot::Bot& bot, s32 edge)
     {
@@ -3609,9 +3582,9 @@ struct BotTestAccess
         bot.mRingErrand.mLevel = ringLevel;
         bot.mRingErrand.mBack = ringBack;
     }
-    static s32 PathEntryLimit(bool ae, bool saves)
+    static s32 PathEntryLimit(bool saves)
     {
-        return ::Bot::Bot::PathEntryLimit(ae, saves);
+        return ::Bot::Bot::PathEntryLimit(saves);
     }
     static bool GoalsPingPong(const std::vector<::Bot::GoalStart>& starts)
     {
@@ -3635,9 +3608,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::CountsAsAbesDeath(saves, mudokonDied, last, frame, x, y, uncounted);
     }
-    static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
+    static bool SameDeathAgain(bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
     {
-        return ::Bot::Bot::SameDeathAgain(ae, saves, last, frame, x, y, uncounted);
+        return ::Bot::Bot::SameDeathAgain(saves, last, frame, x, y, uncounted);
     }
     static std::unique_ptr<Task> GoToCell(::Bot::Bot& bot, s32 x, s32 y)
     {
@@ -3653,9 +3626,9 @@ struct BotTestAccess
     {
         return ::Bot::Bot::AoSligFloorCost(nav, e, sligs);
     }
-    static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)
+    static bool FleeTurnsGiveUp(const std::string& action, s32 turns, s32 failed)
     {
-        return ::Bot::Bot::FleeTurnsGiveUp(ae, action, turns, failed);
+        return ::Bot::Bot::FleeTurnsGiveUp(action, turns, failed);
     }
     static std::string TimedPullMissed(const std::string& task, const std::string& why, ::Bot::FailWhy fail)
     {
@@ -3669,33 +3642,33 @@ struct BotTestAccess
     {
         return ::Bot::Bot::TimedPullThing(task);
     }
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, ::Bot::StuckWhy why, s32 leftAt = -1, s32 now = 0)
+    static bool TimedThroughDeadEnd(bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, ::Bot::StuckWhy why, s32 leftAt = -1, s32 now = 0)
     {
-        return ::Bot::Bot::TimedThroughDeadEnd(ae, saves, key, through, abeY, why, leftAt, now);
+        return ::Bot::Bot::TimedThroughDeadEnd(saves, key, through, abeY, why, leftAt, now);
     }
     static s32 TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt)
     {
         return ::Bot::Bot::TimedThroughLeftAt(key, through, abeY, now, leftAt);
     }
-    static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, ::Bot::StuckWhy why)
+    static bool RunInDeadEnd(bool saves, s32 key, const std::pair<s32, s32>& runIn, ::Bot::StuckWhy why)
     {
-        return ::Bot::Bot::RunInDeadEnd(ae, saves, key, runIn, why);
+        return ::Bot::Bot::RunInDeadEnd(saves, key, runIn, why);
     }
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
     {
         return ::Bot::Bot::KeepsPathsBeenOverABlankSave(saves, hasMemory);
     }
-    static bool KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo)
+    static bool KeptWayOutStale(bool saves, bool leftSaves, u32 madeAt, u32 backTo)
     {
-        return ::Bot::Bot::KeptWayOutStale(ae, saves, leftSaves, madeAt, backTo);
+        return ::Bot::Bot::KeptWayOutStale(saves, leftSaves, madeAt, backTo);
     }
-    static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times)
+    static bool ReentryForgivesMineBlocks(bool saves, s32 times)
     {
-        return ::Bot::Bot::ReentryForgivesMineBlocks(ae, saves, times);
+        return ::Bot::Bot::ReentryForgivesMineBlocks(saves, times);
     }
-    static bool MovingBombsFirstFor(bool ae, const std::string& goal, ::Bot::GoalId id)
+    static bool MovingBombsFirstFor(const std::string& goal, ::Bot::GoalId id)
     {
-        return ::Bot::Bot::MovingBombsFirstFor(ae, goal, id);
+        return ::Bot::Bot::MovingBombsFirstFor(goal, id);
     }
     static bool GivenByAnother(const std::vector<Goap::Action>& actions, const Goap::Action& a)
     {
@@ -3796,7 +3769,6 @@ inline s32 NodeNear(const NavGraph& g, s32 x, s32 y)
 inline NavInput LowShadowFloor(s32 zoneTop, bool saves)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3866,7 +3838,6 @@ inline s32 FirstHelloWaitingForADrill(bool following, s32* hellos)
 {
     ::Bot::Bot bot;
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3929,7 +3900,6 @@ inline TaskStep AoHelloUnderASaw(bool saves, s32 abeX)
 {
     ::Bot::Bot bot;
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -3968,11 +3938,10 @@ inline TaskStep AoHelloUnderASaw(bool saves, s32 abeX)
 }
 
 // Abe set down at 262 and 587 in turn on a floor, whatever the task asks: how many steps until one that fails for turning back
-inline s32 StepsToTurnBackFailure(bool ae, bool saves)
+inline s32 StepsToTurnBackFailure(bool saves)
 {
     ::Bot::Bot bot;
     NavInput in = LowShadowFloor(0, saves);
-    in.mIsAe = false;
     in.mFeatures.clear();
     BotTestAccess::Set(bot, in, saves, 262, 100);
     const NavGraph& nav = bot.Nav();
@@ -4008,11 +3977,10 @@ inline s32 DropEdgeOf(const NavGraph& g)
     return -1;
 }
 
-inline bool OneWayBanned(bool ae, bool saves, StuckWhy why, s32 rewinds)
+inline bool OneWayBanned(bool saves, StuckWhy why, s32 rewinds)
 {
     ::Bot::Bot bot;
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4026,7 +3994,7 @@ inline bool OneWayBanned(bool ae, bool saves, StuckWhy why, s32 rewinds)
     }
     EXPECT_GE(drop, 0);
     bot.SetCurrentEdge(drop);
-    if (!ae && saves)
+    if (saves)
     {
         EXPECT_EQ(BotTestAccess::LastOneWay(bot), drop);
     }
@@ -4039,10 +4007,9 @@ inline bool OneWayBanned(bool ae, bool saves, StuckWhy why, s32 rewinds)
 }
 
 // AO save_all, the Stock Yards' path 2, Secret Area C: Slig#9003 penned on its floor by an enemy stopper, he in a shadow of that floor
-inline std::vector<std::string> PennedSligActions(bool ae, bool saves, s32 panic, bool stopper, s32 stopDir, bool zoneOn)
+inline std::vector<std::string> PennedSligActions(bool saves, s32 panic, bool stopper, s32 stopDir, bool zoneOn)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4089,7 +4056,6 @@ inline bool HasHiddenOnItsFloor(const std::vector<std::string>& names)
 inline NavInput SecretAreaCInSmall(bool ae, bool saves)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4173,7 +4139,6 @@ inline bool PressesBtn(const TaskStep& step, u32 btn)
 inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStanding, s32* throwsDucked, bool* threwLate, bool downBefore = false)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4266,7 +4231,6 @@ inline void LookOutRun(bool saves, bool mudokons, bool* spoke, bool* threwStandi
 inline std::vector<std::string> ChantSpotsFrom(bool saves, s32 abeX, s32 abeY)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = saves;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4311,7 +4275,6 @@ inline bool HasSpotOnLedge(const std::vector<std::string>& names)
 inline NavGraph AoLedgeOver(s32 ledgeY, s32 floorY)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4326,7 +4289,6 @@ inline NavGraph AoLedgeOver(s32 ledgeY, s32 floorY)
 inline NavGraph AoLedgeEndHoist(s32 floorEnd, s32 wallAt)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4358,7 +4320,6 @@ inline s32 HoistDownAtAnEnd(const NavGraph& g)
 inline NavGraph AoLedgeOverTheNextScreen()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4375,7 +4336,6 @@ inline NavGraph AoLedgeOverTheNextScreen()
 inline NavGraph AoShortPortalFloor()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4393,7 +4353,6 @@ inline NavGraph AoShortPortalFloor()
 inline NavInput TimerSligHoists()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -4528,7 +4487,6 @@ inline std::vector<std::string> SparingPairActions(s32 sightDelay, bool saves, b
 inline Domain LevelSligOnLedge(bool ledgeSligDead)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -4559,7 +4517,6 @@ inline Domain LevelSligOnLedge(bool ledgeSligDead)
 inline NavInput AoSligPit()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(2376, 800, 2425, 800, 0));
@@ -4579,7 +4536,6 @@ inline NavInput AoSligPit()
 inline NavInput AoDashFloor()
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(240, 100, 900, 100, 0));
@@ -4621,7 +4577,6 @@ inline std::vector<BeatWayTask::Pose> DashPoses(s32 x, s32 speed, s32 to, s32 st
 inline Domain BuildRunPastDoor(s32 wait, s32 doorX)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;

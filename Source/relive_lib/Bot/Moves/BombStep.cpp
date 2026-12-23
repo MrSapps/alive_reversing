@@ -514,49 +514,6 @@ bool GoToTask::UnderFaller(const World& world, s32 x, s32 y, bool half)
     }
     return false;
 }
-
-const RockAt* GoToTask::FallerBetween(const World& world, s32 x1, s32 x2, s32 y, bool half)
-{
-    for (const RockAt& r : world.mFallers)
-    {
-        if (r.mFallIn >= 0 && r.mHalf == half && r.mBoxX2 > r.mBoxX1 && r.mBoxX2 >= std::min(x1, x2) && r.mBoxX1 <= std::max(x1, x2) && r.mY < y + 10 && y - r.mY < 700)
-        {
-            return &r;
-        }
-    }
-    return nullptr;
-}
-
-s32 GoToTask::FramesToSmash(const RockAt& r, s32 topY, s32 floorY)
-{
-    // (FallingItem.cpp: 1.8 a frame faster each frame by its scale, until it is going 20; from where it waits, topY, to the
-    // floor. Seen at Bonewerkz' path 3, half scale, 158 down: the first frame of mFallIn 0, then 19 frames on it lands, and
-    // the frame after its landing it is back up there with mFallIn its interval again: every interval + 21 frames.)
-    const double accel = r.mHalf ? 0.9 : 1.8;
-    const auto framesFor = [accel](s32 drop)
-    {
-        s32 n = 0;
-        double v = 0;
-        for (double d = 0; d < drop; n++)
-        {
-            v = v < 20 ? v + accel : v;
-            d += v;
-        }
-        return n;
-    };
-    const s32 whole = framesFor(std::max(0, floorY - topY));
-    if (r.mY > topY && r.mY >= floorY - 10 && r.mFallIn > 0)
-    {
-        // (landed this frame: up again the next)
-        return r.mFallIn + 2 + whole;
-    }
-    if (r.mFallIn > 0 || r.mY <= topY)
-    {
-        return std::max(0, r.mFallIn) + 1 + whole;
-    }
-    return std::max(0, whole - framesFor(std::max(0, r.mY - topY)));
-}
-
 bool GoToTask::IsClearSteadily(s32& run, s32 clear, s32 need)
 {
     run = clear > need ? run + 1 : 0;
@@ -1376,7 +1333,6 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
     // (the sections between the closed trapdoors) so that he'll be clear of the Flying Mines too.")
     const auto trailStop = [&](std::size_t k)
     {
-        bool d = false;
         return true;
     };
     // (no further than his screen: the mines of the next are not about until it is, and what there is to do there is
@@ -1467,12 +1423,11 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                 // Slig asleep at 2012. The bot waited at 2087, 63 off it, and went under; it was still there on the way back
                 // west, which the low ceiling of 2187..2300 leaves no place to chant on, and the roll under it woke the Slig.)
                 // (a cell over the Slig's floor: the chant wakes one asleep, and on his floor it shoots him first)
-                bool back = false;
                 s32 backNode = -1;
                 const s32 scale = s.mHalf ? 2 : 1;
                 const s32 from = nav.NodeAt(s.mX, s.mY, s.mHalf, 12);
                 const s32 to = nav.NodeAt(bx, s.mY, s.mHalf, 30);
-                if (std::abs(abe.mX - bx) < 130 && !back)
+                if (std::abs(abe.mX - bx) < 130)
                 {
                     continue;
                 }
@@ -1480,14 +1435,6 @@ bool GoToTask::BombStep(Bot& bot, s32 cur, const std::vector<s32>& path, std::si
                     by > s.mY + 4 || by < s.mY - 62 / scale || std::abs(s.mX - bx) > 400 || !(s.mAsleep || std::abs(s.mY - abe.mY) * scale > 40))
                 {
                     continue;
-                }
-                if (back && abe.mMove == Move::eIdle)
-                {
-                    mBombSligTried = true;
-                    bot.Log("a flying mine in the way with a Slig on its floor: up to " + std::to_string(nav.Nodes()[backNode].mX) + "," + std::to_string(nav.Nodes()[backNode].mY) + ", out of its reach and off the Slig's floor, then the Slig at " + std::to_string(s.mX) + "," + std::to_string(s.mY) + " taken over and walked into it");
-                    mBombSlig = ClearSligTask::IntoMine(bomb.mId, backNode);
-                    step = mBombSlig->Next(bot, "");
-                    return true;
                 }
                 if (abe.mMove != Move::eIdle)
                 {

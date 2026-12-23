@@ -163,63 +163,6 @@ std::vector<std::pair<const Entity*, const BeamArea*>> AlarmSpawners(const NavGr
     }
     return out;
 }
-
-// AE, saving them, the Brewery: whether the floor a Mudokon is on is one he has no way onto from anywhere: the cells it
-// can get to and back from by any edge, whatever shuts them (its ledge, with the trap doors on it), with no edge into
-// those from any other cell. Regions part at the trap doors, so a region of its own is not enough: Zulag 9's second
-// executive office, the ledge of 1549..1699,1400 by the trap door of 191, the door's cells a region that walks onto it.
-bool NoWayOnto(const NavGraph& nav, s32 node)
-{
-    const std::size_t count = nav.Nodes().size();
-    std::vector<std::vector<s32>> into(count);
-    for (const NavEdge& e : nav.Edges())
-    {
-        into[static_cast<std::size_t>(e.mTo)].push_back(e.mFrom);
-    }
-    std::vector<char> ahead(count, 0);
-    std::vector<char> back(count, 0);
-    std::vector<s32> todo{node};
-    ahead[static_cast<std::size_t>(node)] = 1;
-    while (!todo.empty())
-    {
-        const NavNode& n = nav.Nodes()[static_cast<std::size_t>(todo.back())];
-        todo.pop_back();
-        for (s32 i = n.mFirstEdge; i < n.mFirstEdge + n.mEdgeCount; i++)
-        {
-            const s32 to = nav.Edges()[static_cast<std::size_t>(i)].mTo;
-            if (!ahead[static_cast<std::size_t>(to)])
-            {
-                ahead[static_cast<std::size_t>(to)] = 1;
-                todo.push_back(to);
-            }
-        }
-    }
-    todo.push_back(node);
-    back[static_cast<std::size_t>(node)] = 1;
-    while (!todo.empty())
-    {
-        const s32 at = todo.back();
-        todo.pop_back();
-        for (const s32 from : into[static_cast<std::size_t>(at)])
-        {
-            if (!back[static_cast<std::size_t>(from)])
-            {
-                back[static_cast<std::size_t>(from)] = 1;
-                todo.push_back(from);
-            }
-        }
-    }
-    // (what gets to it but is not got to from it: a way onto its floor from outside)
-    for (std::size_t n = 0; n < count; n++)
-    {
-        if (back[n] && !ahead[n])
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 // AE, saving them, in FeeCo's lobby (World::mFeecoLobby): another Slig awake on the screen of this one, of its scale (where
 // each is now), or null. Only there: anywhere in FeeCo it took the farts at path 1's exit Sligs (Brew#3000) out of the plan,
 // and the run walked into them, stuck at 1962,1480 (full run smg17). The lobby's Secret 26, the Sligs of 1587..1712,360

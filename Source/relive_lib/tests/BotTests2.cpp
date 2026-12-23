@@ -585,7 +585,6 @@ TEST(BotParamite, DISABLED_AWebAFewCellsOffTheEndOfAFloorIsHoppedInto)
     plain.Build(in);
     EXPECT_FALSE(Domain::ParamiteRoute(plain, world, plain.NodeAt(187, 460, false), plain.NodeAt(312, 380, false), nullptr));
     in.mSaves = true;
-    in.mIsAe = false;
     NavGraph ao;
     ao.Build(in);
     EXPECT_FALSE(Domain::ParamiteRoute(ao, world, ao.NodeAt(187, 460, false), ao.NodeAt(312, 380, false), nullptr));
@@ -861,7 +860,6 @@ TEST(BotNav, DISABLED_AWellThrowsHimThroughAWallOnTheWayUpButNotOneHeComesToOnTh
     // As Necrum's path 1: well #3000 at 650..675, 1140 throws him at 550,400, up past the wall at 600 that reaches from
     // 220 to 520 and over the top of his flight (some 576): he lands by the slap lock at 512, not past the wall at 612
     NavInput up;
-    up.mIsAe = false;
     up.mSaves = true;
     up.mLines.push_back(Line(600, 1140, 725, 1140, 0));
     up.mLines.push_back(Line(450, 460, 625, 460, 0));
@@ -884,7 +882,6 @@ TEST(BotNav, DISABLED_AWellThrowsHimThroughAWallOnTheWayUpButNotOneHeComesToOnTh
     // As Necrum's path 2, Secret 11: well #8000 at 1199..1223, 1782 throws him at 1161,1580, the top of his flight at
     // some 1178, and he comes down onto the wall at 1150 that reaches from 1540: on this side of it, at 1162,1660
     NavInput down;
-    down.mIsAe = false;
     down.mSaves = true;
     down.mLines.push_back(Line(1175, 1782, 1300, 1782, 0));
     down.mLines.push_back(Line(1050, 1660, 1175, 1660, 0));
@@ -1039,7 +1036,6 @@ TEST(BotFlierSight, ATasksDoorWithLeversForHubsSetsItsOwnSwitchWhenTheyAreAllOn)
     // The Barracks' path 14: a tasks door (its "all hubs on" a switch of the bot's own, 256 and up) whose own
     // switch is 218 and whose hubs are 208 and 210, each a lever's
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 100, 600, 100, 0));
     World world;
     Entity a = MakeEntity(EntityKind::eLever, 1, 88, 80, 112, 104);
@@ -1186,7 +1182,6 @@ TEST(BotThrowArc, DISABLED_AThrowIsAGrenadeInAoAndARockInAe)
     EXPECT_EQ(ao.mHit, 76);
     EXPECT_EQ(ao.mPoints.size(), 77u);
     // A rock does not: it flies over a mine that far off and is not a fuse's worth of frames in the air
-    in.mIsAe = false;
     const ThrowArc::Flight ae = ThrowArc::Throw(in, 512, 460, false, false, ThrowSpot::eCrouched, &mine);
     EXPECT_NE(ae.mHit, 76);
     EXPECT_NE(ae.mPoints.size(), 77u);
@@ -1336,33 +1331,29 @@ TEST(BotNav, DISABLED_AoWalkedOffALedgeAHundredAndFiftyHighLandsOneCellFurtherOu
 {
     // Not to the cell by the ledge's end as AE's does: he keeps the walk's speed all the way down, short falls too
     // (measured in Scrabania's path 1: 99 down off the end at 3525, he came down at 3562)
-    EXPECT_EQ(FallsTo(true, 100, 251, 2000), 312);
-    EXPECT_EQ(FallsTo(false, 100, 250, 2000), 340);
-    EXPECT_EQ(FallsTo(false, 100, 251, 2000), 340);
-    EXPECT_EQ(FallsTo(false, 100, 279, 2000), 340);
+    EXPECT_EQ(FallsTo(100, 250, 2000), 340);
+    EXPECT_EQ(FallsTo(100, 251, 2000), 340);
+    EXPECT_EQ(FallsTo(100, 279, 2000), 340);
 }
 
 TEST(BotNav, DISABLED_AoWalkedOffAHighLedgeLandsFurtherOutTheHigherItIs)
 {
     // 300 down onto a soft landing: five frames and the rest at 20 pixels a frame, 2.77 pixels each
-    EXPECT_EQ(FallsTo(false, 10, 310, 2000, true), 365);
-    // AE comes straight down
-    EXPECT_EQ(FallsTo(true, 10, 310, 2000, true), 312);
+    EXPECT_EQ(FallsTo(10, 310, 2000, true), 365);
 }
 
 TEST(BotNav, AoWalkedOffALedgeAScreenUpLandsFurtherOutForTheChangeOfScreen)
 {
     // The same 400 down but over a change of screen (five frames more) and the fall is a little longer
-    EXPECT_EQ(FallsTo(false, 400, 800, 2000, true), 365);
+    EXPECT_EQ(FallsTo(400, 800, 2000, true), 365);
 }
 
 TEST(BotNav, DISABLED_AoWalkedOffALedgeThereIsNoWayDownWhereThereIsNoFloorOutThere)
 {
     // The floor below ends at 345, which a fall of 160 reaches (340) and at 330 it does not
-    EXPECT_EQ(FallsTo(false, 100, 260, 345), 340);
-    EXPECT_EQ(FallsTo(false, 100, 260, 330), -1);
+    EXPECT_EQ(FallsTo(100, 260, 345), 340);
+    EXPECT_EQ(FallsTo(100, 260, 330), -1);
     // AE comes down by the ledge's end, where there is floor
-    EXPECT_EQ(FallsTo(true, 100, 260, 330), 312);
 }
 
 TEST(BotFart, WithNothingBetweenTheWayIsOneLegStraightThere)
@@ -1649,22 +1640,20 @@ TEST(BotLevel, TheLevelsWayOutShutOnAVisitThatPlannedItGoesBackToBeforeTheVisit)
     const s32 k14 = 2025014;
     // (path 14's save, then path 11's first on coming in and one after the Slig was lost)
     const std::vector<s32> saves{k14, k14, k11, k11};
-    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, saves, k11, 0));
-    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, saves, k11, 1));
+    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(true, level, 11, true, saves, k11, 0));
+    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(true, level, 11, true, saves, k11, 1));
     // (twice is enough: then on through the other paths, as before)
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, saves, k11, 2));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, level, 11, true, saves, k11, 2));
     // (not planned on this visit: a hub's way out shut from the start, gone into first for its other ways; the Stock Yards')
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, level, 11, false, saves, k11, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, level, 11, false, saves, k11, 0));
     // (one save of the visit only, the one after the Slig was lost, as on seed 3: the one before it is gone back to)
-    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, {k14, k14, k11}, k11, 0));
+    EXPECT_TRUE(::Bot::Bot::ShutGoesBack(true, level, 11, true, {k14, k14, k11}, k11, 0));
     // (no save from before the visit: nothing to go back to)
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, {k11, k11}, k11, 0));
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, level, 11, true, {}, k11, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, level, 11, true, {k11, k11}, k11, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, level, 11, true, {}, k11, 0));
     // (a path not the level's way out: path 14)
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, level, 14, true, {k11, k14, k14}, k14, 0));
-    // (AE, and not saving them: as before)
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, true, level, 11, true, saves, k11, 0));
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, false, level, 11, true, saves, k11, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, level, 14, true, {k11, k14, k14}, k14, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, level, 11, true, saves, k11, 0));
     // (the level graph itself not changed by the look)
     EXPECT_EQ(level.Distance(11), 0);
     // (the only way out, with no path that leads back into it: Shut has nothing to go round by, so nor is there a going back)
@@ -1674,7 +1663,7 @@ TEST(BotLevel, TheLevelsWayOutShutOnAVisitThatPlannedItGoesBackToBeforeTheVisit)
     lone[1].mPath = 3;
     LevelGraph alone;
     alone.Build(5, lone);
-    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(false, true, alone, 5, true, {5003, 5005, 5005}, 5005, 0));
+    EXPECT_FALSE(::Bot::Bot::ShutGoesBack(true, alone, 5, true, {5003, 5005, 5005}, 5005, 0));
 }
 
 TEST(BotLevel, TheOnlyWayOutShutWithNoWayBackInStaysAsItWas)
@@ -1969,7 +1958,6 @@ TEST(BotSligLock, DISABLED_ALockIsOpenedWithTheSligItsLeverCalls)
 TEST(BotSligLock, DISABLED_AnAoSligIsWalkedToALockSeveralScreensOff)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 300, 3000, 300, 0));
     World world;
     world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1, 300, 280, 324, 304));
@@ -1988,8 +1976,6 @@ TEST(BotSligLock, DISABLED_AnAoSligIsWalkedToALockSeveralScreensOff)
     EXPECT_TRUE(HasFact(open->mEffects, Key::Switch(20), 1));
     // (with the Slig alive: not after a plan has had it shot)
     EXPECT_TRUE(HasFact(open->mPre, Key::Mud(1), 0));
-
-    in.mIsAe = false;
     NavGraph ae;
     ae.Build(in);
     EXPECT_EQ(SligLockAction(Domain::Build(ae, world, ae.NodeAt(600, 300, false), nullptr), 2), nullptr);
@@ -2001,7 +1987,6 @@ TEST(BotSligLock, DISABLED_AnAoSligIsWalkedToALockSeveralScreensOff)
 TEST(BotSligLock, DISABLED_AnAoSligUnderAnAlarmClawIsWalkedPastNotShot)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 300, 3000, 300, 0));
     NavGraph ao;
     ao.Build(in);
@@ -2041,7 +2026,6 @@ TEST(BotSligLock, DISABLED_AnAoSligUnderAnAlarmClawIsWalkedPastNotShot)
     quiet.mEntities[1].mGone = true;
     EXPECT_EQ(Domain::SligsMet(ao, quiet, from, {}, 0), std::vector<u32>{3});
     // (AE as it was)
-    in.mIsAe = false;
     NavGraph ae;
     ae.Build(in);
     EXPECT_FALSE(Domain::WalkedPast(ae, world, g, g.CentreX(), g.mY2));
@@ -2055,7 +2039,6 @@ TEST(BotSligLock, DISABLED_AnAoSligUnderAnAlarmClawIsWalkedPastNotShot)
 TEST(BotSligLock, AnAoSlogIsLetOutByASligLockAndSetOnASligUnderAnAlarmClaw)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mSligsPullLevers = true;
     in.mCamW = 1024;
@@ -2143,7 +2126,6 @@ TEST(BotSligLock, AnAoSlogIsLetOutByASligLockAndSetOnASligUnderAnAlarmClaw)
 TEST(BotGrenade, DISABLED_AnAoBlastOnTheScreenOfAClawWithAnAlarmIsNotPlanned)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(0, 315, 3000, 315, 0));
@@ -2173,7 +2155,6 @@ TEST(BotGrenade, DISABLED_AnAoBlastOnTheScreenOfAClawWithAnAlarmIsNotPlanned)
     EXPECT_FALSE(Domain::OnAlarmCam(g, gone, 1162, 194));
     // (AE has no such claw)
     NavInput ae = in;
-    ae.mIsAe = false;
     NavGraph gae;
     gae.Build(ae);
     EXPECT_FALSE(Domain::OnAlarmCam(gae, world, 1162, 194));
@@ -2185,7 +2166,6 @@ TEST(BotGrenade, DISABLED_AnAoBlastOnTheScreenOfAClawWithAnAlarmIsNotPlanned)
 TEST(BotGrenade, DISABLED_AThrowWhoseBlastGetsAMudokonToBeSavedIsNoGood)
 {
     NavInput ao;
-    ao.mIsAe = false;
     World world;
     world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5004, 3625, 730, 3649, 754));
     world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 5000, 3525, 704, 3549, 754));
@@ -2215,7 +2195,6 @@ TEST(BotGrenade, DISABLED_AThrowWhoseBlastGetsAMudokonToBeSavedIsNoGood)
     world.mEntities[1] = MakeEntity(EntityKind::eMudokon, 5000, 3300, 704, 3324, 754);
     EXPECT_TRUE(Domain::GrenadeGetsMud(ao, world, target, shot, false));
     NavInput ae = ao;
-    ae.mIsAe = false;
     EXPECT_FALSE(Domain::GrenadeGetsMud(ae, world, target, shot, false));
     shot.mLandX = 3290;
     EXPECT_TRUE(Domain::GrenadeGetsMud(ae, world, target, shot, false));
@@ -2226,7 +2205,6 @@ TEST(BotGrenade, DISABLED_AThrowWhoseBlastGetsAMudokonToBeSavedIsNoGood)
 TEST(BotSligLock, TheCodeIsNotSaidByAnElectricWall)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 300, 1000, 300, 0));
     NavFeature wall = Feature(FeatureKind::eBarrier, 578, 260, 602, 304);
     wall.mSwitch = 20;
@@ -3720,17 +3698,27 @@ TEST(BotFlierFlight, UpAndDownGoWithLeftAndRightAtSevenTenthsEachAndUpAndLeftWin
         s32 mY;
     };
     const Case cases[] = {
-        {Bot::Btn::eUp, 0, -70},
-        {Bot::Btn::eDown, 0, 70},
-        {Bot::Btn::eLeft, -70, 0},
-        {Bot::Btn::eRight, 70, 0},
-        {Bot::Btn::eUp | Bot::Btn::eLeft, -diagonal, -diagonal},
-        {Bot::Btn::eUp | Bot::Btn::eRight, diagonal, -diagonal},
-        {Bot::Btn::eDown | Bot::Btn::eLeft, -diagonal, diagonal},
-        {Bot::Btn::eDown | Bot::Btn::eRight, diagonal, diagonal},
+        {
+            Bot::Btn::eUp, 0, -70},
+        {
+            Bot::Btn::eDown, 0, 70},
+        {
+            Bot::Btn::eLeft, -70, 0},
+        {
+            Bot::Btn::eRight, 70, 0},
+        {
+            Bot::Btn::eUp | Bot::Btn::eLeft, -diagonal, -diagonal},
+        {
+            Bot::Btn::eUp | Bot::Btn::eRight, diagonal, -diagonal},
+        {
+            Bot::Btn::eDown | Bot::Btn::eLeft, -diagonal, diagonal},
+        {
+            Bot::Btn::eDown | Bot::Btn::eRight, diagonal, diagonal},
         // (both of a pair held: the game asks for up before down and left before right)
-        {Bot::Btn::eUp | Bot::Btn::eDown, 0, -70},
-        {Bot::Btn::eLeft | Bot::Btn::eRight, -70, 0},
+        {
+            Bot::Btn::eUp | Bot::Btn::eDown, 0, -70},
+        {
+            Bot::Btn::eLeft | Bot::Btn::eRight, -70, 0},
         {0, 0, 0},
     };
     for (const Case& c : cases)
@@ -4174,7 +4162,6 @@ TEST(BotGrenadeTargets, DISABLED_ASligOnAFloorWithNoShadowUnderAnOrbIsOneForAGre
     noOrb.mEntities[4].mY1 -= 260;
     EXPECT_TRUE(Domain::GrenadeTargets(in, noOrb).empty());
     NavInput ao = BoomRooms();
-    ao.mIsAe = false;
     EXPECT_FALSE(Domain::GrenadeTargets(ao, world).empty());
     World dead = BoomRoomsWorld();
     dead.mEntities[1].mGone = true;
@@ -4196,7 +4183,6 @@ TEST(BotGrenadeTargets, DISABLED_ASligOnAFloorWithNoShadowUnderAnOrbIsOneForAGre
 TEST(BotGrenadeTargets, DISABLED_AnAoSligAwakeOnAShadowedFloorUnderAnOrbIsOneForAGrenade)
 {
     NavInput ao = BoomRooms();
-    ao.mIsAe = false;
     const World world = BoomRoomsWorld();
     const auto has = [](const std::vector<Domain::GrenadeTarget>& targets, u32 id)
     {
@@ -4228,7 +4214,6 @@ TEST(BotGrenadeTargets, DISABLED_AnAoSligAwakeOnAShadowedFloorUnderAnOrbIsOneFor
 TEST(BotGrenadeTargets, DISABLED_AnAoSligUnderALedgeIsOneForAGrenadeRolledCrouchedOffTheLedgesEnd)
 {
     NavInput ao;
-    ao.mIsAe = false;
     ao.mCamW = 1024;
     ao.mCamH = 480;
     ao.mLines.push_back(Line(8722, 694, 8795, 694, 0));
@@ -4262,7 +4247,6 @@ TEST(BotGrenadeTargets, DISABLED_AnAoSligUnderALedgeIsOneForAGrenadeRolledCrouch
     };
     EXPECT_GT(crouched(Domain::GrenadeTargets(ao, world)), 0);
     NavInput ae = ao;
-    ae.mIsAe = false;
     EXPECT_EQ(crouched(Domain::GrenadeTargets(ae, world)), 0);
 }
 
@@ -4288,7 +4272,6 @@ TEST(BotBeatWay, StretchesOnThatGoBackAndForthAreGivenUp)
 TEST(BotGrenadeTargets, AnAoSligSeenAwakeIsNotThrownAtAsOneAsleep)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mFallForgive = 240;
@@ -4335,7 +4318,6 @@ TEST(BotGrenadeTargets, AnAoSligSeenAwakeIsNotThrownAtAsOneAsleep)
 TEST(BotGrenadeTargets, AnAoClawTurnsAGrenadeBack)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mFallForgive = 240;
@@ -4371,7 +4353,6 @@ TEST(BotGrenadeTargets, AnAoClawTurnsAGrenadeBack)
 TEST(BotGrenadeTargets, AnAoSligAsleepIsThrownAtFromTheScreenOverItsOwn)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mFallForgive = 240;
@@ -4432,7 +4413,6 @@ TEST(BotGrenadeTargets, AnAoSligAsleepIsThrownAtFromTheScreenOverItsOwn)
 TEST(BotDomain, AnAoHopDownBySleepingSligWakesIt)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mFallForgive = 240;
     in.mLines.push_back(Line(303, 212, 455, 212, 0));
     in.mLines.push_back(Line(553, 715, 746, 715, 0));
@@ -4560,7 +4540,6 @@ TEST(BotGrenadeTargets, DISABLED_AnOrbIsGotByAGrenadeHeldUntilItGoesOffInTheAirB
     gone.mEntities[1].mGone = true;
     EXPECT_TRUE(Domain::OrbTargets(in, gone).empty());
     NavInput ao = in;
-    ao.mIsAe = false;
     EXPECT_TRUE(Domain::OrbTargets(ao, world).empty());
 }
 
@@ -4705,7 +4684,6 @@ TEST(BotGrenadeTargets, DISABLED_AGrenadeOfAesLiesWhereItComesDownIfItIsPutOnThe
     EXPECT_FALSE(flight.mUnder);
     // AO's bounces on
     NavInput ao = in;
-    ao.mIsAe = false;
     EXPECT_GT(ThrowArc::Grenade(ao, 662, 100, false, false, ThrowSpot::eUp).mPoints.back().mX, 1050);
     // And AE's too when it is not put on the floor to the last bit (the game works that out in 256ths, cut off):
     // thrown far from 687,100 onto the ledge across at 100, 13 down in the frame it meets it with 5 to go. Traced:
@@ -4816,7 +4794,6 @@ TEST(BotGrenadeTargets, DISABLED_AGrenadeOfAesComesBackDownOffAFloorItFliesUpUnd
     EXPECT_EQ(clear.mPoints.size(), static_cast<std::size_t>(ThrowArc::kFuse) + 1);
     // AO's goes through
     NavInput ao = BoomRooms();
-    ao.mIsAe = false;
     const ThrowArc::Flight through = ThrowArc::Grenade(ao, 512, 1180, false, false, ThrowSpot::eLob);
     EXPECT_FALSE(through.mUnder);
     EXPECT_EQ(through.mPoints.back().mY, 1120);
@@ -4830,23 +4807,20 @@ TEST(BotGrenadeTargets, DISABLED_AGrenadeOfAesComesBackDownOffAFloorItFliesUpUnd
 // "waiting" 800 frames for it to come there; it never did, and he woke it going on and was shot 6 times
 TEST(BotGrenadeTargets, AnAoSligAsleepIsNotWaitedForToComeToTheBlast)
 {
-    EXPECT_FALSE(GrenadeSligTask::WaitsForItToCome(false, true));
-    EXPECT_TRUE(GrenadeSligTask::WaitsForItToCome(false, false));
-    EXPECT_TRUE(GrenadeSligTask::WaitsForItToCome(true, true));
-    EXPECT_TRUE(GrenadeSligTask::WaitsForItToCome(true, false));
+    EXPECT_FALSE(GrenadeSligTask::WaitsForItToCome(true));
+    EXPECT_TRUE(GrenadeSligTask::WaitsForItToCome(false));
 }
 
 TEST(BotGrenadeTargets, AnAoGrenadeForASligIsHeldToGoOffAsItLands)
 {
     // RF 16: Slig#9009 some 100 off where it lands as it lands
-    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 100));
+    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, 100));
     // near there as it lands, or walking away from it then (0): the Rupture Farms return's path 3, Slig#5004
-    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 20));
-    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, false, 0));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, 20));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, 0));
     // asleep: always
-    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, false, true, 0));
-    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(false, true, false, 100));
-    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(true, false, false, 100));
+    EXPECT_TRUE(GrenadeSligTask::HeldToGoOffAsItLands(false, true, 0));
+    EXPECT_FALSE(GrenadeSligTask::HeldToGoOffAsItLands(true, false, 100));
 }
 
 TEST(BotGrenadeTargets, AnAoSligStoodTurningPastItsBeatIsWaitedForUntilItWalks)
@@ -4858,25 +4832,24 @@ TEST(BotGrenadeTargets, AnAoSligStoodTurningPastItsBeatIsWaitedForUntilItWalks)
     slig.mBeatMin = 1304;
     slig.mBeatMax = 2503;
     slig.mMotion = 5;
-    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
     slig.mMotion = 0;
-    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_TRUE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
     // walking: not
     slig.mMotion = 2;
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
     // in its beat (a pause at its end): not
     slig.mMotion = 5;
     slig.mX = 2480;
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
     // AE, a locker's, one asleep, one with no beat known: not
     slig.mX = 2563;
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(true, false, slig));
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, true, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(true, slig));
     slig.mAsleep = true;
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
     slig.mAsleep = false;
     slig.mBeatMin = slig.mBeatMax = 0;
-    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, false, slig));
+    EXPECT_FALSE(GrenadeSligTask::StandsAboutPastItsBeat(false, slig));
 }
 
 TEST(BotGrenadeTargets, AnAoSligWalkingUpToAMudokonMayStopByItToBeatIt)
@@ -4985,7 +4958,6 @@ TEST(BotGrenadeTargets, DISABLED_ASligOnTheScreenUnderALedgeIsThrownAtOffTheLedg
     EXPECT_TRUE(far);
     // Not in AE, whose Sligs are there off his screen too
     NavInput ae = in;
-    ae.mIsAe = false;
     EXPECT_TRUE(Domain::GrenadeTargets(ae, world).empty());
 }
 

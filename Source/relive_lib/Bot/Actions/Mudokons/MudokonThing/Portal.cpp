@@ -42,32 +42,6 @@ static std::vector<char> Reached(const NavGraph& nav, s32 abeNode)
     }
     return seen;
 }
-
-// Whether none of those is that cell
-static bool OutOfReach(const NavGraph& nav, s32 abeNode, s32 node)
-{
-    return abeNode >= 0 && node >= 0 && !Reached(nav, abeNode)[static_cast<std::size_t>(node)];
-}
-
-// A fall that waits on a trap door's switch: through it once it is open
-static bool TrapDrop(const NavGraph& nav, const NavEdge& e)
-{
-    s32 sw = 0;
-    s32 value = 0;
-    if (e.mKind != EdgeKind::eFall || !nav.Condition(e, &sw, &value) || sw <= 1)
-    {
-        return false;
-    }
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        if (f.mKind == FeatureKind::eTrapDoor && f.mSwitch == sw && value == (f.mStartClosed ? 1 : 0))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 // How far the portal is (dearer for a way round that goes off the far end of its floor, AO) and the nearest so far is
 // kept.
 void Domain::Builder::WorkOutHowFarThePortalIsAndKeepTheNearest(Rescuing& rescuing, const Entity& portal)

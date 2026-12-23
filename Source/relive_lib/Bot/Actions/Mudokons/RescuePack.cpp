@@ -170,9 +170,9 @@ bool RescueTask::PackSackLeaves(bool after, s32 frames)
     return after && frames > 10;
 }
 
-bool RescueTask::SackMealWaits(bool ae, s32 rocks, s32 phase, s32 waited, bool meal)
+bool RescueTask::SackMealWaits( s32 rocks, s32 phase, s32 waited, bool meal)
 {
-    return !ae && rocks <= 0 && phase == 0 && waited < 500 && meal;
+    return rocks <= 0 && phase == 0 && waited < 500 && meal;
 }
 
 bool RescueTask::MudokonStood(bool there, bool packFed, s32 liveX, s32 byX)

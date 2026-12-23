@@ -48,112 +48,6 @@ bool Domain::FindSlogPen(const NavGraph& nav, const World& world, const Entity& 
     const s32 mx = mud.CentreX();
     const s32 px = portal.CentreX();
     return false;
-    const s32 at = nav.NodeAt(mx, mud.mY2, false, 12);
-    if (at < 0)
-    {
-        return false;
-    }
-    pen.mFloorY = nav.Nodes()[at].mY;
-    // The doors across its floor between it and the portal
-    std::vector<const NavFeature*> doors;
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        const s32 fx = (f.mX1 + f.mX2) / 2;
-        if (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && !f.mHalf && f.mSwitch > 1 && fx > mx && fx < px && std::abs(f.mY1 - pen.mFloorY) <= 30)
-        {
-            doors.push_back(&f);
-        }
-    }
-    if (doors.size() != 4)
-    {
-        return false;
-    }
-    std::sort(doors.begin(), doors.end(), [](const NavFeature* a, const NavFeature* b)
-              { return a->mX1 < b->mX1; });
-    for (s32 i = 0; i < 4; i++)
-    {
-        pen.mDoorX[i] = (doors[i]->mX1 + doors[i]->mX2) / 2;
-        pen.mDoorSwitch[i] = doors[i]->mSwitch;
-        pen.mStartClosed[i] = doors[i]->mStartClosed;
-        for (const Entity& e : world.mEntities)
-        {
-            if (e.mKind == EntityKind::eLever && !e.mHalf && e.mSwitch == pen.mDoorSwitch[i] && e.mY2 < pen.mFloorY - 40 && std::abs(e.CentreX() - pen.mDoorX[i]) < 400)
-            {
-                if (pen.mLever[i] != 0)
-                {
-                    return false;
-                }
-                pen.mLever[i] = e.mId;
-            }
-        }
-        if (pen.mLever[i] == 0)
-        {
-            return false;
-        }
-    }
-    // The foot switches of the floor, in the order the walk to the portal steps on them: the last door's in front of the
-    // first door, the third's between the first two, the second's between the last two, the first's past the last
-    const s32 from[4] = {mx, pen.mDoorX[0], pen.mDoorX[2], pen.mDoorX[3]};
-    const s32 to[4] = {pen.mDoorX[0], pen.mDoorX[1], pen.mDoorX[3], px + 30};
-    const s32 sw[4] = {pen.mDoorSwitch[3], pen.mDoorSwitch[2], pen.mDoorSwitch[1], pen.mDoorSwitch[0]};
-    for (s32 i = 0; i < 4; i++)
-    {
-        bool found = false;
-        for (const Entity& e : world.mEntities)
-        {
-            found = found || (e.mKind == EntityKind::eFootSwitch && e.mInputs[0] == 1 && !e.mHalf && e.mSwitch == sw[i] && std::abs(e.mY2 - pen.mFloorY) <= 30 && e.CentreX() > from[i] && e.CentreX() < to[i]);
-        }
-        if (!found)
-        {
-            return false;
-        }
-    }
-    bool slog = false;
-    for (const Entity& e : world.mEntities)
-    {
-        slog = slog || (e.mKind == EntityKind::eSlog && !e.mGone && !e.mHalf && std::abs(e.mY2 - pen.mFloorY) <= 30 && e.CentreX() > mx - 400 && e.CentreX() < px + 100);
-    }
-    // (one put there asleep is no entity: GameView keeps where it sleeps, and it is about as a Slog once woken)
-    for (const RockAt& at : world.mSlogsAsleepAt)
-    {
-        slog = slog || (!at.mHalf && std::abs(at.mY - pen.mFloorY) <= 30 && at.mX > mx - 400 && at.mX < px + 100);
-    }
-    for (const SlogAt& at : world.mSlogs)
-    {
-        slog = slog || (std::abs(at.mY - pen.mFloorY) <= 30 && at.mX > mx - 400 && at.mX < px + 100);
-    }
-    if (!slog)
-    {
-        return false;
-    }
-    // The cells he works it from, on the floor of the levers
-    const s32 cam = nav.CameraOf(mx, pen.mFloorY - 5);
-    pen.mScreenEdge = (cam % 256 + 1) * nav.Input().mCamW;
-    const Entity* last = world.Find(pen.mLever[3]);
-    pen.mFarCell = last ? UseNode(nav, *last, nullptr) : -1;
-    // (on to the far end of that floor: by the last lever he stands in the sight of the Slig of the background there,
-    // which shot him as he chanted to burst it; at the end of the floor, as by hand, it didn't)
-    if (pen.mFarCell >= 0)
-    {
-        const NavNode& use = nav.Nodes()[pen.mFarCell];
-        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
-        {
-            if (nav.Nodes()[n].mLine == use.mLine && nav.Nodes()[n].mX > nav.Nodes()[pen.mFarCell].mX)
-            {
-                pen.mFarCell = n;
-            }
-        }
-    }
-    for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
-    {
-        const NavNode& c = nav.Nodes()[n];
-        if (!c.mHalf && !c.mHazard && !c.mRide && c.mY < pen.mFloorY - 40 && pen.mFloorY - c.mY < 200 && c.mX > pen.mDoorX[1] && c.mX < pen.mDoorX[2] && nav.CameraOf(c.mX, c.mY - 5) == cam &&
-            (pen.mCallCell < 0 || c.mX > nav.Nodes()[pen.mCallCell].mX))
-        {
-            pen.mCallCell = n;
-        }
-    }
-    return pen.mFarCell >= 0 && pen.mCallCell >= 0 && nav.Nodes()[pen.mFarCell].mX > pen.mDoorX[3];
 }
 
 bool Domain::FleechPen(const NavGraph& nav, const World& world, const Entity& lever, s32* gate, s32* open, s32* shut, std::vector<u32>* group)
@@ -593,7 +487,7 @@ bool OntoIdleAoSlogFloor(const NavGraph& nav, const World& world, const NavEdge&
         bool lureSlog = false;
         if (!exitFirst)
         {
-            for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
+            for (const Domain::SlogMine& lure : Domain::SlogMines(world))
             {
                 const Entity* slog = LureSlog(world, lure.mSlog);
                 lureSlog = lureSlog || (slog && std::abs((slog->mLive ? slog->mLiveX : slog->CentreX()) - x) <= 30);
@@ -1177,7 +1071,7 @@ const Entity* LureSlog(const World& world, u32 id)
     return slog;
 }
 
-std::vector<Domain::SlogMine> Domain::SlogMines(const World& world, bool isAe)
+std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
 {
     std::vector<SlogMine> out;
     // (AO: and one asleep at the start, kept out of World::mEntities: woken by him, it runs onto a mine as well. The Stock

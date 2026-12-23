@@ -612,23 +612,6 @@ public:
     {
         return "Stop it, then sorry";
     }
-    // AE, the Brewery: a Mudokon on his screen and at his scale whose angry switch is on (Mudokon.cpp: angry 20 frames
-    // after, once only), that he has not said it for since. Zulag 6: lever #1008 of switch 30 works the well and showers
-    // #1001. In candidate 32's full run he came out of the well onto their screen 400 frames after the lever, before the
-    // others were upset (StopItTask::Angry wants two), walked on to the lift, and two died off his screen in the fight.
-    static const Entity* Showered(const Bot& bot, const std::map<std::pair<s32, u32>, u32>& calmed)
-    {
-        const AbeState& abe = bot.Abe();
-        for (const Entity& e : bot.GetWorld().mEntities)
-        {
-            if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mLive && !e.mFollowing && e.mInputs[5] > 1 && bot.GetWorld().Switch(e.mInputs[5], true) != 0 &&
-                e.mHalf == abe.mHalfScale && e.mLiveX / 375 == abe.mX / 375 && (e.mLiveY - 5) / 260 == (abe.mY - 5) / 260 && calmed.count({abe.mLevel * 1000 + abe.mPath, e.mId}) == 0)
-            {
-                return &e;
-            }
-        }
-        return nullptr;
-    }
     static bool Fighting(const Bot& bot)
     {
         const AbeState& abe = bot.Abe();
@@ -641,26 +624,6 @@ public:
             }
         }
         return false;
-    }
-    // Mudokons angry at each other on his screen, at his scale, between slaps: two or more listening to him (brain 4) and
-    // upset, not following. Zulag 6's shower: as he came out of the well at 437,880 all four were angry in
-    // ListeningToAbe 12 and 7 (brs6/r D1..D5), slapping only now and then; looked for in the slap states alone, the one
-    // check as he came out found them between slaps (smg25), he walked on to the lift and #1002 died off his screen.
-    static const Entity* Angry(const Bot& bot)
-    {
-        const AbeState& abe = bot.Abe();
-        const Entity* first = nullptr;
-        s32 count = 0;
-        for (const Entity& e : bot.GetWorld().mEntities)
-        {
-            if (e.mKind == EntityKind::eMudokon && !e.mGone && e.mLive && !e.mFollowing && e.mMood == MudMood::eUpset && e.mState / 100 == 4 && e.mHalf == abe.mHalfScale &&
-                e.mLiveX / 375 == abe.mX / 375 && (e.mLiveY - 5) / 260 == (abe.mY - 5) / 260)
-            {
-                first = first ? first : &e;
-                count++;
-            }
-        }
-        return count >= 2 ? first : nullptr;
     }
     TaskStep Next(Bot& bot, const std::string&) override
     {

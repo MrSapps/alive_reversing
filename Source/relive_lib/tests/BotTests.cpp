@@ -539,8 +539,6 @@ TEST(BotNav, DISABLED_CellsSitOnTheGamesGrid)
     ASSERT_EQ(ae.Nodes().size(), 4u);
     EXPECT_EQ(ae.Nodes()[0].mX, 12);
     EXPECT_EQ(ae.Nodes()[3].mX, 87);
-
-    in.mIsAe = false;
     in.mLines[0] = Line(240, 300, 340, 300, 0);
     NavGraph ao;
     ao.Build(in);
@@ -694,7 +692,6 @@ TEST(BotNav, DISABLED_DoorsLeadToTheirPartnerOrOutOfThePath)
 TEST(BotNav, AoWalksAcrossTheGapBetweenCameras)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(108, 317, 774, 317, 0));
@@ -715,7 +712,6 @@ TEST(BotNav, AoWalksAcrossTheGapBetweenCameras)
 TEST(BotNav, AoFallsSkipTheGapUnderACamera)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(240, 300, 400, 300, 0));
@@ -944,7 +940,6 @@ TEST(BotNav, DISABLED_AWalkToAHoistUpIsOneRunIntoARunningJumpThatCatchesItsLedge
 TEST(BotNav, DISABLED_AnAoHopOffALedgeGoesOverAMeatSawUnderIt)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(1489, 693, 1639, 693, 0));
@@ -969,7 +964,6 @@ TEST(BotNav, DISABLED_AnAoHopOffALedgeGoesOverAMeatSawUnderIt)
     EXPECT_FALSE(NavGraph::HopClearsSweep(1489, 693, -1, Feature(FeatureKind::eSweep, 1380, 734, 1405, 823), 1));
     // AE: as before, no hop through it
     NavInput ae = in;
-    ae.mIsAe = false;
     NavGraph gae;
     gae.Build(ae);
     EXPECT_FALSE(HasEdge(gae, gae.NodeAt(1489, 693, false, 4), gae.NodeAt(1389, 798, false, 4), EdgeKind::eHop));
@@ -978,7 +972,6 @@ TEST(BotNav, DISABLED_AnAoHopOffALedgeGoesOverAMeatSawUnderIt)
 TEST(BotNav, ARunningJumpDoesNotTakeOffIntoAnOpenBirdPortal)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -1101,7 +1094,6 @@ TEST(BotNav, DISABLED_AStandingHopCatchesALedgeFourCellsOff)
 TEST(BotNav, AHopOffALiftsPlatformOntoASoftLanding)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mFallForgive = 240;
     in.mLines.push_back(Line(303, 212, 455, 212, 0));
     in.mLines.push_back(Line(154, 1272, 455, 1272, 0));
@@ -1137,7 +1129,6 @@ TEST(BotNav, AHopOffALiftsPlatformOntoASoftLanding)
 TEST(BotNav, AnAoHoistDownOntoASoftLandingIsLivedThrough)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mFallForgive = 240;
     in.mLines.push_back(Line(553, 715, 746, 715, 0));
     in.mLines.push_back(Line(527, 1272, 771, 1272, 0));
@@ -1168,7 +1159,6 @@ TEST(BotNav, AnAoLetGoFromAHangFallsFromUnderTheLedge)
     EXPECT_FALSE(NavGraph::AoHangDropDeadly(83 + 170, 240));
 
     NavInput in;
-    in.mIsAe = false;
     in.mFallForgive = 240;
     in.mLines.push_back(Line(5598, 694, 5872, 694, 0));
     in.mLines.push_back(Line(5333, 794, 5574, 794, 0));
@@ -1398,7 +1388,6 @@ TEST(BotDomain, ASlapLandsOnAnotherMudokonStoodInTheSameCell)
 TEST(BotRecruit, DISABLED_AnAoTalkCellWithinReachOfABirdPortalsDovesScaresThem)
 {
     NavInput ao;
-    ao.mIsAe = false;
     World world;
     world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, 14006, 8747, 1255, 8771, 1279));
     NavNode node;
@@ -1411,7 +1400,6 @@ TEST(BotRecruit, DISABLED_AnAoTalkCellWithinReachOfABirdPortalsDovesScaresThem)
     node.mY = 1174;
     EXPECT_FALSE(RecruitTask::TalkScaresDoves(ao, world, node));
     NavInput ae;
-    ae.mIsAe = false;
     node.mY = 1274;
     EXPECT_FALSE(RecruitTask::TalkScaresDoves(ae, world, node));
 }
@@ -1460,7 +1448,6 @@ TEST(BotDomain, AnAoBirdPortalsDovesFlyOffWithin75OfItsLeftEdge)
 TEST(BotNav, DISABLED_AnAoHoistUpIntoABirdPortalsDovesIsNotTakenWhereAnotherIsNot)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -1496,7 +1483,6 @@ TEST(BotNav, DISABLED_AnAoHoistUpIntoABirdPortalsDovesIsNotTakenWhereAnotherIsNo
     EXPECT_FALSE(::Bot::Bot::FallScaresPortal(g1, world, *onlyUp, nullptr));
     // AE: as before
     NavInput ae = in;
-    ae.mIsAe = false;
     NavGraph ga;
     ga.Build(ae);
     EXPECT_FALSE(::Bot::Bot::FallScaresPortal(ga, world, *FindEdge(ga, ga.NodeAt(7508, 1175, false), ga.NodeAt(7508, 793, false), EdgeKind::eHoistUp), nullptr));
@@ -1508,7 +1494,6 @@ TEST(BotNav, DISABLED_AnAoHoistUpIntoABirdPortalsDovesIsNotTakenWhereAnotherIsNo
 TEST(BotGoTo, DISABLED_AnAoPortalIsHoppedIntoFromThreeCellsOffWhereAHoleIsTwoOff)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -1553,7 +1538,6 @@ TEST(BotGoTo, DISABLED_AnAoPortalIsHoppedIntoFromThreeCellsOffWhereAHoleIsTwoOff
     EXPECT_FALSE(portalFrom(whole, 7483));
     // (AE: as ever)
     NavInput ae = in;
-    ae.mIsAe = false;
     EXPECT_FALSE(portalFrom(ae, 7508));
 }
 
@@ -1622,7 +1606,6 @@ TEST(BotDomain, AnAoLiftIsWhereItWasLastRiddenToForTheMudokonsWayOntoItInSaveAll
     // AO, saving them: the stop the lift is at is in the start (Key::LiftAt), a way off one of its stops puts it there and at none
     // of the others, and a way onto a stop from off it, his or a Mudokon's led to its portal, wants it there.
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mLiftsStay = true;
     in.mCamW = 1024;
@@ -1714,7 +1697,6 @@ TEST(BotAoSaves, ALeadIsNoFallOffALiftsStop)
     // of 814 under it: it stayed on the lift at 440,694, with no floor's end to be called down off. A lead's way has no fall off a
     // lift's stop (GoToTask::AoLeadFallOffLift); off a floor's end it may.
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mLiftsStay = true;
     in.mCamW = 1024;
@@ -1829,7 +1811,6 @@ TEST(BotDomain, ASickMudokonWithARingGiverInItsPathIsNotLeftOutInAnyLevel)
     for (const bool brewery : {true, false})
     {
         World world;
-        world.mBrewery = brewery;
         Entity sick = MakeEntity(EntityKind::eMudokon, 4, 25, 80, 49, 100);
         sick.mSick = true;
         EXPECT_TRUE(world.CantCure(sick));
@@ -1852,7 +1833,6 @@ TEST(BotDomain, ASickMudokonWithNoRingGiverIsLeftOutInEveryLevelUntilAbeCanHeal)
     for (const bool brewery : {true, false})
     {
         World world;
-        world.mBrewery = brewery;
         Entity sick = MakeEntity(EntityKind::eMudokon, 4, 25, 80, 49, 100);
         sick.mSick = true;
         EXPECT_FALSE(world.RingGiverHere());
@@ -1974,7 +1954,6 @@ TEST(BotNavGraph, DISABLED_AFallIntoAWellComesOutWhereTheWellThrows)
     // A floor that ends over a deep shaft, a well at the bottom under its end, and a ledge the well throws to:
     // it aims at a point in the air just short of the ledge
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 100, 200, 100, 0));
     in.mLines.push_back(Line(100, 900, 300, 900, 0));
     in.mLines.push_back(Line(450, 840, 600, 840, 0));
@@ -2162,7 +2141,6 @@ TEST(BotTasks, DISABLED_ASligWatchesItsOwnFloorWhenAwake)
 TEST(BotGrenadeTargets, AnAoSligAsleepIsOneForAGrenadeWhenSavingThem)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mCamW = 1024;
     in.mCamH = 480;
@@ -2901,20 +2879,14 @@ TEST(BotTasks, AnAeSackIsWaitedAtWhileWhatHeThrewIsOut)
     world.mAeThrowablesOut = 1;
     world.mAeOutFor = 10;
     Entity sack = MakeEntity(EntityKind::eRockSack, 3000, 100, 10, 124, 34);
-    EXPECT_TRUE(GetRocksTask::WaitsForWhatIsOut(true, true, world, sack));
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(false, true, world, sack));
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, false, world, sack));
+    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, world, sack));
     World w = world;
     w.mAeOutFor = 600;
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, true, w, sack));
     w = world;
     w.mAeThrowablesOut = 0;
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, true, w, sack));
     w = world;
     w.mRocks = 1;
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, true, w, sack));
     sack.mInputs[1] = 2;
-    EXPECT_FALSE(GetRocksTask::WaitsForWhatIsOut(true, true, world, sack));
 }
 
 TEST(BotDomain, NoSackNoWayThroughTheMines)
@@ -3443,7 +3415,6 @@ TEST(BotSweep, AnAoMeatSawsNextStrokesGoAsItsSwitchIsNowAndOneItStopsWantsItForA
     // A led Mudokon's way under one its switch stops: with that switch so, where a lever sets it (AO's cells lie between
     // 240 and 615 of each camera)
     NavInput in;
-    in.mIsAe = false;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mSaves = true;
@@ -3714,7 +3685,6 @@ TEST(BotSweep, ARollFitsUnderADrillWhereAWalkNeverDoes)
 TEST(BotSweep, AMeatSawThatNeverRestsIsRolledUnderBothWaysInARunThatSavesThem)
 {
     NavInput in;
-    in.mIsAe = false;
     in.mSaves = true;
     in.mLines.push_back(Line(0, 100, 800, 100, 0));
     // (the map's box of the saw, as path 18's 6471..6495 is to the cells 6459, 6484, 6509: the graph's cells are 390, 415, 440)
@@ -3775,7 +3745,6 @@ TEST(BotNav, DISABLED_ATeleporterIsAWayToTheOneItLeadsTo)
 {
     // A half size floor with a teleporter that leads to one on the full size floor below (Mines path 10)
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 100, 200, 100, 4));
     in.mLines.push_back(Line(0, 300, 400, 300, 0));
     NavFeature up = Feature(FeatureKind::eTeleporter, 87, 80, 100, 104);
@@ -3845,7 +3814,6 @@ TEST(BotNav, DISABLED_ATeleporterItsPlateSetsOffIsTakenFromThePlate)
     // The Mudanchee trial: a teleporter three cells wide with a foot switch in the middle of it that sets it
     // off. Stood beside the plate nothing happens.
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 300, 400, 300, 0));
     in.mLines.push_back(Line(0, 100, 400, 100, 0));
     NavFeature tele = Feature(FeatureKind::eTeleporter, 100, 220, 175, 304);
@@ -3879,7 +3847,6 @@ TEST(BotNav, DISABLED_ATeleporterPutsHimOnTheFloorInItsBox)
     // The Mudanchee trial: one teleporter right under the floor of the one that leads to it. Where he comes out is
     // the floor in its box, not the floor its top touches.
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(0, 100, 400, 100, 0));
     in.mLines.push_back(Line(0, 200, 400, 200, 0));
     NavFeature up = Feature(FeatureKind::eTeleporter, 100, 20, 175, 100);
@@ -4085,7 +4052,6 @@ TEST(BotDomain, DISABLED_AnAoSligsBeatOverAScreensEdgeIsMeasuredAlongItsFloor)
     // 1024..2047. Walking left from 1380 it was back on the lever's screen some 240 frames on, where the world's x
     // said 629: shot as he came away from the lever, at 1552 each time.
     NavInput in;
-    in.mIsAe = false;
     in.mLines.push_back(Line(240, 215, 640, 215, 0));
     in.mLines.push_back(Line(1264, 215, 1664, 215, 0));
     NavGraph nav;
@@ -4112,7 +4078,6 @@ TEST(BotDomain, DISABLED_AnAoSligsBeatOverAScreensEdgeIsMeasuredAlongItsFloor)
     slig.mFacingLeft = false;
     EXPECT_EQ(Domain::FramesUntilSees(nav, slig, 1539, 999, 2072), 37 * 10 / 24 + 46);
     // AE's floors are where their x is
-    in.mIsAe = false;
     NavGraph ae;
     ae.Build(in);
     EXPECT_EQ(ae.AlongX(1539, false), 1539);

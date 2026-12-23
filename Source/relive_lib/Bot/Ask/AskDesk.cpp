@@ -13,12 +13,6 @@ const Answer* AskDesk::AskAnswer(u32 ticket) const
 {
     return ticket != 0 && ticket == mAnswered ? &mOracle.Result() : nullptr;
 }
-
-std::string AskDesk::AskDebug() const
-{
-    return "queued=" + std::to_string(mQueued) + " active=" + std::to_string(mOracle.Active()) + " ticket=" + std::to_string(mTicket) + " running=" + std::to_string(mRunning) + " answered=" + std::to_string(mAnswered) + " phase=" + std::to_string(mOracle.PhaseNumber());
-}
-
 bool AskDesk::StepAsk(BaseMap& map, bool betweenFrames, std::vector<u32>* inputs)
 {
     if (mQueued && !mOracle.Active() && betweenFrames)

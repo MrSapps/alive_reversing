@@ -53,48 +53,6 @@ bool Domain::TooFastToWalk(const NavGraph& nav, const World& world, const NavNod
     }
     return false;
 }
-
-bool Domain::FallersBar(const NavGraph& nav, const World& world, const NavEdge& e)
-{
-    if (world.mFallers.empty() && world.mFallersAt.empty())
-    {
-        return false;
-    }
-    const NavNode& from = nav.Nodes()[e.mFrom];
-    const NavNode& to = nav.Nodes()[e.mTo];
-    // (not a walk in under one where it can be hopped over, GoToTask::HopsOver: made dear, the way round by a drop
-    // that ends under another was the cheaper. Where there is no clear cell three on to hop to, a walk in is
-    // barred like the rest: a ledge that ends under the crate.)
-    if (TooFastToWalk(nav, world, to))
-    {
-        if (e.mKind != EdgeKind::eWalk)
-        {
-            return true;
-        }
-        if (!TooFastToWalk(nav, world, from))
-        {
-            const s32 step = NavGraph::GridStep(from.mHalf);
-            const s32 dir = to.mX > from.mX ? 1 : -1;
-            const s32 over = nav.NodeAt(from.mX + dir * 3 * step, from.mY, from.mHalf, 4);
-            return over < 0 || nav.Nodes()[over].mLine != from.mLine || TooFastToWalk(nav, world, nav.Nodes()[over]);
-        }
-        return false;
-    }
-    if (e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHop)
-    {
-        return false;
-    }
-    // (wherever each is on its way down just now: counted only while it was over him, the jump was the way again
-    // for the frames one of them was under his floor)
-    s32 over = 0;
-    const std::vector<RockAt> fallers = world.FallersKnown();
-    for (const RockAt& r : fallers)
-    {
-        over += r.mEvery > 0 && r.mFallIn >= 0 && r.mHalf == from.mHalf && std::abs(r.mY - std::min(from.mY, to.mY)) < 200 && r.mX > std::min(from.mX, to.mX) && r.mX < std::max(from.mX, to.mX) ? 1 : 0;
-    }
-    return over >= 2;
-}
-
 bool Domain::GateBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 y, bool half)
 {
     for (const NavFeature& f : nav.Input().mFeatures)
@@ -107,29 +65,6 @@ bool Domain::GateBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2
     }
     return false;
 }
-
-u32 Domain::FlashLever(const NavGraph& nav, const World& world, s32 sw)
-{
-    return 0;
-    for (const Entity& lever : world.mEntities)
-    {
-        const s32 at = lever.mKind == EntityKind::eLever && !lever.mGone && lever.mSwitch == sw ? UseNode(nav, lever, nullptr) : -1;
-        if (at < 0)
-        {
-            continue;
-        }
-        const NavNode& n = nav.Nodes()[at];
-        for (const NavFeature& z : nav.Input().mFeatures)
-        {
-            if (z.mKind == FeatureKind::eSwitchZone && z.mSwitch == sw && z.mA == 1 && z.mB <= 15 && z.Contains(n.mX, n.mY - 10))
-            {
-                return lever.mId;
-            }
-        }
-    }
-    return 0;
-}
-
 bool Domain::AoTimedTrapFall(const NavGraph& nav, const NavEdge& e)
 {
     // (from the door's own cells, or from the cell before it, through it: NavGraph's trap falls)
@@ -333,8 +268,7 @@ bool Domain::ZoneCycled(const NavInput& in, s32 sw, s32 x, s32 y)
         }
         for (const NavFeature& door : in.mFeatures)
         {
-            const bool wall = door.mKind == FeatureKind::eBarrier && door.mBeam && in.mSaves && in.mZulag2;
-            if ((door.mKind == FeatureKind::eTrapDoor || wall) && door.mSwitch == sw && door.mX2 >= zone.mX1 && door.mX1 <= zone.mX2 && door.mY1 >= zone.mY1 && door.mY1 <= zone.mY2)
+            if ((door.mKind == FeatureKind::eTrapDoor) && door.mSwitch == sw && door.mX2 >= zone.mX1 && door.mX1 <= zone.mX2 && door.mY1 >= zone.mY1 && door.mY1 <= zone.mY2)
             {
                 return true;
             }
@@ -446,72 +380,6 @@ s32 Domain::RunPastDoor(const NavGraph& nav, const World& world, const NavEdge& 
     }
     return -1;
 }
-
-// AE, for a run that saves Mudokons: past a Slig of the map awake on a floor of a screen that is not loaded, by a roll. The
-// game makes it the moment its screen is shown, where the map has it and facing the map's way, stood there for a while
-// (Slig::Brain_Paused), and it waits before it shoots at what it sees (Slig::Brain_SpottedEnemy) unless that comes at it.
-// - In: walked off a ledge onto its floor two cells in front of it, then crouched, turned and rolled past it without a stop
-//   on along its floor off its screen: it shoots as the roll comes at it, and a roll is not knocked down by a shot. Measured
-//   in the Mines' path 2, off 812,720 past the Slig of 787,880 to 712: two shots of its three, a third of his health left.
-//   (Down a hoist instead he lands a cell from it, and is shot three times as he lands.)
-// - Out: from off its screen along its floor in behind its back, a stop on the first cell of its screen (shown, it is
-//   made then), and after a few frames on past it without a stop to the way up off its floor on the far side, and up: it
-//   sees him there and waits. Measured on the same floor: in to 762, then past to 812 and up the hoist, unhurt whether the
-//   roll went 5 or 70 frames after the stop; 1 frame after, it shot him; stopped in its cell, it shot him at once.
-// The guide's way into Secret 5: "walk off the edge. You will then have just enough time to duck and roll left past the
-// Slig ... roll back only one space into the previous screen ... roll one space past him and quickly climb back up". The
-// plain ways up off that floor want the Slig dead while there is such a way past it.
-std::vector<Domain::DoorDraw> Domain::FindDoorDraws(const NavGraph& nav, const World& world)
-{
-    std::vector<DoorDraw> out;
-    const std::vector<NavEdge>& edges = nav.Edges();
-    const std::vector<NavNode>& nodes = nav.Nodes();
-    for (std::size_t i = 0; i < edges.size(); i++)
-    {
-        const NavEdge& e = edges[i];
-        if (e.mKind != EdgeKind::eDoor)
-        {
-            continue;
-        }
-        const NavNode& from = nodes[e.mFrom];
-        const NavNode& to = nodes[e.mTo];
-        const s32 cam = nav.CameraOf(to.mX, to.mY - 5);
-        if (from.mLine == to.mLine || nav.CameraOf(from.mX, from.mY - 5) != cam || (from.mHalf == to.mHalf && std::abs(from.mY - to.mY) <= 40))
-        {
-            continue;
-        }
-        bool bad = false;
-        std::vector<u32> sligs;
-        for (const Entity& s : world.mEntities)
-        {
-            // (an orb on the door's screen zaps the chant)
-            bad = bad || (s.mKind == EntityKind::eSecurityOrb && !s.mGone && nav.CameraOf(s.mX1, s.mY1) == cam);
-            if (s.mKind != EntityKind::eSlig || s.mGone || s.mSwitch > 1)
-            {
-                continue;
-            }
-            const s32 at = nav.NodeAt(s.CentreX(), s.mY2, s.mHalf, 30);
-            if (at < 0 || nodes[at].mLine != to.mLine)
-            {
-                continue;
-            }
-            // (by the map: asleep, or on the door's screen already, it is not drawn there)
-            bad = bad || s.mState == 1 || nav.CameraOf(s.CentreX(), s.mY2 - 5) == cam;
-            sligs.push_back(s.mId);
-        }
-        if (bad || sligs.empty() || sligs.size() > 2)
-        {
-            continue;
-        }
-        DoorDraw draw;
-        draw.mEdge = static_cast<s32>(i);
-        draw.mLine = to.mLine;
-        draw.mSligs = sligs;
-        out.push_back(draw);
-    }
-    return out;
-}
-
 bool Domain::OntoDoorDrawFloor(const NavGraph& nav, const std::vector<DoorDraw>& draws, const NavEdge& e)
 {
     for (const DoorDraw& draw : draws)

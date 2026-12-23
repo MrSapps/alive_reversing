@@ -174,7 +174,6 @@ std::optional<TaskStep> FlierBombTask::UnstickAndSteerToTheCorner(Flying& fly)
         return SteerTo(fly, tx, ty, shot.mFaceLeft ? Btn::eRight : Btn::eLeft);
     }
     return SteerTo(fly, tx, ty);
-    return std::nullopt;
 }
 
 } // namespace Bot

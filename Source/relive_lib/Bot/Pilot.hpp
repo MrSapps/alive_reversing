@@ -129,12 +129,6 @@ public:
     {
         return mPrim;
     }
-    // The prim has had its first frame: a button act that has begun is let play out, never split by a hold and resumed later
-    bool Begun() const
-    {
-        return mFrames > 0 || mPhase > 0;
-    }
-
     Kinematics mKin;
 
 private:

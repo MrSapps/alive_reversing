@@ -13,64 +13,6 @@
 #include "../TaskHelpers.hpp"
 
 namespace Bot {
-
-static s32 ParamiteRockCover(const NavGraph& nav, const World& world, const ParamiteAt& me, s32 toX)
-{
-    const s32 cell = NavGraph::GridStep(me.mHalf);
-    // (a rock over a cell: within a cell of it, falling onto its floor; within: one to come down in that many frames)
-    const auto over = [&](s32 x, s32 within)
-    {
-        for (const RockAt& r : world.mFallers)
-        {
-            if (r.mHalf != me.mHalf || r.mFallIn < 0 || r.mFallIn > within || std::abs(r.mX - x) > cell || r.mY > me.mY - 10)
-            {
-                continue;
-            }
-            s32 fy = 0;
-            if (nav.FloorBelow(r.mX, r.mY + 2, me.mHalf, &fy) >= 0 && std::abs(fy - me.mY) <= 12)
-            {
-                return true;
-            }
-        }
-        return false;
-    };
-    const s32 ever = 1000000;
-    bool way = over(me.mX, ever);
-    for (s32 x = me.mX; !way && std::abs(x - me.mX) <= std::abs(toX - me.mX); x += toX > me.mX ? cell : -cell)
-    {
-        way = over(x, ever);
-    }
-    if (!way)
-    {
-        return kNoRocks;
-    }
-    if (!over(me.mX, ever))
-    {
-        return me.mX;
-    }
-    // (the nearest cell none is over, by a way none comes down on as it runs under: a cell in some 6 frames, and a rock
-    // takes some 8 to come down. Going left from 2512 it was killed at 2488 by the rock that came down 12 frames on; with
-    // a cell walked in 12 frames, the one at 2512 19 frames off shut the way right, under the ledge, as well.)
-    for (s32 k = 1; k <= 12; k++)
-    {
-        for (s32 dir = -1; dir <= 1; dir += 2)
-        {
-            const s32 x = me.mX + dir * k * cell;
-            bool clear = true;
-            for (s32 j = 1; clear && j <= k; j++)
-            {
-                const s32 at = me.mX + dir * j * cell;
-                clear = Domain::ParamiteFloor(nav, world, at, me.mY, me.mHalf) >= 0 && !over(at, j < k ? 6 * j + 4 : ever);
-            }
-            if (clear && !Domain::ParamiteWall(nav, me.mX, x, me.mY, me.mHalf))
-            {
-                return x;
-            }
-        }
-    }
-    return me.mX;
-}
-
 TaskStep ParamitePullTask::Next(Bot& bot, const std::string& lastFailed)
 {
     const World& world = bot.GetWorld();

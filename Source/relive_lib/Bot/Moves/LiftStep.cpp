@@ -205,52 +205,6 @@ bool GoToTask::ShaftSligHold(Bot& bot, s32 fromY, s32 toY)
     const World& world = bot.GetWorld();
     const AbeState& abe = bot.Abe();
     return false;
-    const s32 lo = std::min(fromY, toY) + 15;
-    const s32 hi = std::max(fromY, toY) - 15;
-    const SligAt* slig = nullptr;
-    for (const SligAt& s : world.mSligs)
-    {
-        if (!s.mAsleep && !s.mPossessed && s.mSeen && s.mHalf == abe.mHalfScale && s.mY > lo && s.mY < hi && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(abe.mX, abe.mY - 5))
-        {
-            slig = &s;
-        }
-    }
-    if (!slig)
-    {
-        return false;
-    }
-    const s32 frame = static_cast<s32>(abe.mFrame);
-    const bool back = slig->mMotion != 5 && slig->mFacingLeft == (slig->mX < abe.mX);
-    if (mShaftWaits++ == 0)
-    {
-        bot.Log("the Slig at " + std::to_string(slig->mX) + "," + std::to_string(slig->mY) + " between " + std::to_string(fromY) + " and " + std::to_string(toY) + " on the lift's way: on as it turns its back");
-    }
-    if (!back)
-    {
-        mShaftSawFace = true;
-        mShaftBackSince = -1;
-        return true;
-    }
-    if (!mShaftSawFace)
-    {
-        // (its back to it since before he saw: for how long yet is not known. Seen to turn first)
-        return mShaftWaits < 1500;
-    }
-    if (mShaftBackSince < 0)
-    {
-        mShaftBackSince = frame;
-    }
-    if (frame - mShaftBackSince <= 12)
-    {
-        bot.Log("the Slig at " + std::to_string(slig->mX) + "," + std::to_string(slig->mY) + " has turned its back: on with the lift after " + std::to_string(mShaftWaits) + " waits");
-        mShaftWaits = 0;
-        mShaftSawFace = false;
-        mShaftBackSince = -1;
-        return false;
-    }
-    mShaftSawFace = false;
-    mShaftBackSince = -1;
-    return true;
 }
 
 TaskStep GoToTask::RideLiftStep(Bot& bot, const Way& way)
@@ -345,12 +299,6 @@ const Entity* GoToTask::SweepOver(const NavGraph& nav, const World& world, s32 n
     const NavNode& n = nav.Nodes()[node];
     return world.SweepOver(n.mX, n.mY, n.mHalf, n.mLow);
 }
-
-bool GoToTask::LiftThroughSweep(const NavGraph& nav, const NavEdge& ride)
-{
-    return LiftSweep(nav, ride) != nullptr;
-}
-
 bool GoToTask::RideClear(const World& world, s32 x, s32 y0, s32 y1, bool half, s32 late)
 {
     const s32 tall = half ? 30 : 60;
@@ -418,28 +366,6 @@ bool GoToTask::ShaftHoldStep(Bot& bot, TaskStep& out)
     out = TaskStep::Do(Prim::Lift(to.mY));
     return true;
 }
-
-const NavFeature* GoToTask::LiftSweep(const NavGraph& nav, const NavEdge& ride)
-{
-    if (ride.mKind != EdgeKind::eLift)
-    {
-        return nullptr;
-    }
-    const NavNode& a = nav.Nodes()[ride.mFrom];
-    const NavNode& b = nav.Nodes()[ride.mTo];
-    const s32 tall = a.mHalf ? 30 : 60;
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        // (one that goes along: wider than tall, over the platform's middle, somewhere between his feet and head on the way)
-        if (f.mKind == FeatureKind::eSweep && f.mHalf == a.mHalf && f.mX2 - f.mX1 > f.mY2 - f.mY1 && f.mX1 <= a.mX + 25 && f.mX2 >= a.mX - 25 &&
-            f.mY2 >= std::min(a.mY, b.mY) - tall && f.mY1 <= std::max(a.mY, b.mY))
-        {
-            return &f;
-        }
-    }
-    return nullptr;
-}
-
 const Entity* GoToTask::SweepHigh(const NavGraph& nav, const World& world, s32 node)
 {
     if (node < 0 || nav.Nodes()[node].mSweepHigh < 0)

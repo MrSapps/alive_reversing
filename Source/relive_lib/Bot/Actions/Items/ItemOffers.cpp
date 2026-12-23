@@ -152,189 +152,6 @@ void Domain::Builder::GasHazards()
     {
         return;
     }
-    const auto isHazard = [](const Entity& h)
-    {
-        return (h.mKind == EntityKind::eGreeter || h.mKind == EntityKind::eSlog) && !h.mGone;
-    };
-    struct GatedKill
-    {
-        std::size_t mAction = 0;
-        std::vector<Goap::Fact> mNeeds;
-        std::vector<u32> mKill;
-    };
-    std::vector<GatedKill> gated;
-    for (const Entity& h : world.mEntities)
-    {
-        if ((h.mKind == EntityKind::eGreeter || h.mKind == EntityKind::eSlog) && h.mGone)
-        {
-            d.mStart.Set(Key::Mud(h.mId), 2);
-        }
-    }
-    // The Slig a lever calls: what it can walk to and shoot
-    for (std::size_t ai = 0; ai < d.mActions.size(); ai++)
-    {
-        Goap::Action& a = d.mActions[ai];
-        if (a.mTag < 0 || a.mTag >= static_cast<s32>(d.mSteps.size()) || d.mSteps[a.mTag].mKind != StepKind::eSligCall)
-        {
-            continue;
-        }
-        DomainStep& step = d.mSteps[a.mTag];
-        const Entity* made = world.Find(step.mOther);
-        const s32 lands = made ? SligNode(nav, *made) : -1;
-        if (lands < 0)
-        {
-            continue;
-        }
-        for (const Entity& h : world.mEntities)
-        {
-            if (!isHazard(h) || h.mHalf != made->mHalf || d.mStart.Has({Key::Mud(h.mId), 2}))
-            {
-                continue;
-            }
-            const auto near = [&](s32 n)
-            {
-                const NavNode& at = nav.Nodes()[n];
-                return at.mHalf == h.mHalf && std::abs(at.mY - h.mY2) <= 30 && std::abs(at.mX - h.CentreX()) <= 200;
-            };
-            std::vector<Goap::Fact> gates;
-            const bool there = near(lands) || !SligWay(nav, lands, near, &gates, nullptr).empty();
-            if (!there)
-            {
-                continue;
-            }
-            bool ownGate = false;
-            std::vector<Goap::Fact> needs;
-            for (const Goap::Fact& g : gates)
-            {
-                // (a gate open now, or a Slog floor's or hazard's own switch: the Slig shoots its way there. One the
-                // action's own lever opens: fine for Slogs, shot after the lever; not for Greeters, shot before it.
-                // Any other: a second action that needs it open first.)
-                const bool pseudo = g.mKey >= Key::Switch(256) && g.mKey < Key::Mud(0);
-                if (pseudo || d.mStart.Has(g))
-                {
-                    continue;
-                }
-                if (std::find(a.mEffects.begin(), a.mEffects.end(), g) != a.mEffects.end())
-                {
-                    ownGate = true;
-                }
-                else if (std::find(needs.begin(), needs.end(), g) == needs.end())
-                {
-                    needs.push_back(g);
-                }
-            }
-            if (ownGate && h.mKind == EntityKind::eGreeter)
-            {
-                continue;
-            }
-            if (!needs.empty())
-            {
-                // (Zulag 4's Slig lands behind slam door #4001: "At the gate, pull the lever" first, Abe does)
-                bool merged = false;
-                for (GatedKill& gk : gated)
-                {
-                    if (gk.mAction == ai && gk.mNeeds == needs)
-                    {
-                        gk.mKill.push_back(h.mId);
-                        merged = true;
-                    }
-                }
-                if (!merged)
-                {
-                    gated.push_back({ai, needs, {h.mId}});
-                }
-                continue;
-            }
-            const Goap::Fact dead{Key::Mud(h.mId), 2};
-            if (Goap::AddOnce(a.mEffects, dead))
-            {
-                step.mKill.push_back(h.mId);
-                a.mName += std::string(step.mKill.size() == 1 ? ", shooting " : " ") + EntityKindName(h.mKind) + "#" + std::to_string(h.mId);
-            }
-        }
-    }
-    // (the second actions, with the gates open first)
-    for (const GatedKill& gk : gated)
-    {
-        const Goap::Action base = d.mActions[gk.mAction];
-        DomainStep step = d.mSteps[base.mTag];
-        std::vector<Goap::Fact> pre = base.mPre;
-        pre.insert(pre.end(), gk.mNeeds.begin(), gk.mNeeds.end());
-        std::vector<Goap::Fact> effects = base.mEffects;
-        std::string name = base.mName + (step.mKill.empty() ? ", with the gate open, shooting" : ", with the gate open, also");
-        for (u32 id : gk.mKill)
-        {
-            const Entity* h = world.Find(id);
-            effects.push_back({Key::Mud(id), 2});
-            step.mKill.push_back(id);
-            name += std::string(" ") + EntityKindName(h ? h->mKind : EntityKind::eGreeter) + "#" + std::to_string(id);
-        }
-        add(name, pre, effects, base.mCost + 100, step);
-    }
-    // The gassed Mudokons and what on their floor kills them
-    for (const Entity& gas : world.mEntities)
-    {
-        if (gas.mKind != EntityKind::eLaughingGas || gas.mSwitch <= 1 || world.Switch(gas.mSwitch) != 0)
-        {
-            continue;
-        }
-        const Goap::Fact on{Key::Switch(gas.mSwitch), 1};
-        for (const Entity& mud : world.mEntities)
-        {
-            if (mud.mKind != EntityKind::eMudokon || mud.mGone || mud.CentreX() < gas.mX1 || mud.CentreX() > gas.mX2 || mud.mY2 < gas.mY1 || mud.mY2 > gas.mY2 + 10 ||
-                d.mStart.Get(Key::Mud(mud.mId)) != 0)
-            {
-                continue;
-            }
-            std::vector<Goap::Fact> deadFirst;
-            for (const Entity& h : world.mEntities)
-            {
-                // (Slogs: they run to the wired ones. Not Greeters: the rescue wants them dead anyway, and the lever of
-                // the gate the Slig that shoots them is behind comes first, "At the gate, pull the lever".)
-                // (the Brewery's Zulag 4 (path 18): a Greeter in the gas itself, though. Lever#1001 of sw202 pulled before
-                // Greeter#1008 at 662 was shot, #1005 ran wired into its beam, and Abe died at the hoist by it till given up.
-                // "As the Slig, shoot the Greeters ... (pull the lever by the left Mudokon to drop the gate there)".)
-                const bool inGas = h.mKind == EntityKind::eGreeter && GreeterInGas(h.CentreX(), h.mY2, gas.mX1, gas.mX2, gas.mY1, gas.mY2);
-                if (!isHazard(h) || (h.mKind != EntityKind::eSlog && !inGas) || h.mHalf != mud.mHalf || std::abs(h.mY2 - mud.mY2) > 30 || std::abs(h.CentreX() - mud.CentreX()) > 900)
-                {
-                    continue;
-                }
-                const Goap::Fact dead{Key::Mud(h.mId), 2};
-                // (only where something kills it: else as before, the lever may be the way on)
-                bool killed = d.mStart.Has(dead);
-                for (const Goap::Action& a : d.mActions)
-                {
-                    killed = killed || std::find(a.mEffects.begin(), a.mEffects.end(), dead) != a.mEffects.end();
-                }
-                if (killed && !d.mStart.Has(dead))
-                {
-                    deadFirst.push_back(dead);
-                }
-            }
-            if (deadFirst.empty())
-            {
-                continue;
-            }
-            for (Goap::Action& a : d.mActions)
-            {
-                const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
-                const bool gasses = std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end();
-                const bool rescue = st && st->mKind == StepKind::eRescue && st->mEntity == mud.mId;
-                if (!gasses && !rescue)
-                {
-                    continue;
-                }
-                for (const Goap::Fact& dead : deadFirst)
-                {
-                    // (the Slig that pulls it and shoots them after: its own doing)
-                    if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end())
-                    {
-                        Goap::AddOnce(a.mPre, dead);
-                    }
-                }
-            }
-        }
-    }
 }
 
 void Domain::Builder::RockSackThing(const Entity& entity, const std::string& name, DomainStep& step)
@@ -389,7 +206,8 @@ void Domain::Builder::RockSackThing(const Entity& entity, const std::string& nam
             if (mWorld.mThrowablesOut == 0)
             {
                 add("Get rocks from " + name + " on the " + nav.EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + "->" + std::to_string(b.mX) + "," + std::to_string(b.mY),
-                    {regionFact(e.mFrom), {Key::kRocks, 0}}, {regionFact(e.mTo), {Key::kRocks, entity.mInputs[0] > 0 ? entity.mInputs[0] : 1}}, 300 + e.mCost, step);
+                    {
+                        regionFact(e.mFrom), {Key::kRocks, 0}}, {regionFact(e.mTo), {Key::kRocks, entity.mInputs[0] > 0 ? entity.mInputs[0] : 1}}, 300 + e.mCost, step);
             }
             // (and a rock in hand thrown down off that end first, for the sack to give again: it gives only to one who has
             // none. The rock lies on the floor below by the sack's, and is picked up with it. The Stock Yards' way back, path
@@ -439,70 +257,6 @@ void Domain::Builder::GreeterUxb(const Entity& entity, const std::string& name, 
     const World& world = mWorld;
     {
         return;
-    }
-    const s32 at = nav.NodeAt(entity.CentreX(), entity.mY2, entity.mHalf, 12);
-    if (at < 0)
-    {
-        return;
-    }
-    const NavNode& on = nav.Nodes()[at];
-    for (const Entity& greeter : world.mEntities)
-    {
-        if (greeter.mKind != EntityKind::eGreeter || greeter.mGone || greeter.mHalf != entity.mHalf || std::abs(greeter.mY2 - entity.mY2) > 30 || std::abs(greeter.CentreX() - entity.CentreX()) > 300)
-        {
-            continue;
-        }
-        // (the slam doors between them on that floor: shut to arm it, open for the lure)
-        std::vector<s32> doors;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            if (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && f.mSwitch > 1 && f.mHalf == entity.mHalf && f.mY1 <= on.mY && f.mY2 >= on.mY - 40 &&
-                f.mX2 >= std::min(greeter.CentreX(), entity.CentreX()) && f.mX1 <= std::max(greeter.CentreX(), entity.CentreX()))
-            {
-                doors.push_back(static_cast<s32>(&f - nav.Input().mFeatures.data()));
-            }
-        }
-        if (doors.empty())
-        {
-            continue;
-        }
-        const s32 away = entity.CentreX() > greeter.CentreX() ? 1 : -1;
-        const s32 stand = nav.NodeAt(on.mX + away * NavGraph::GridStep(entity.mHalf), on.mY, entity.mHalf, 12);
-        if (entity.mGone && stand >= 0 && stand != at && nav.Nodes()[stand].mLine == on.mLine && !nav.Nodes()[stand].mHazard && !nav.Nodes()[stand].mLow)
-        {
-            std::vector<Goap::Fact> pre{regionFact(stand), {Key::Mud(greeter.mId), 0}, {Key::Switch(entity.mSwitch), 1}};
-            for (s32 k : doors)
-            {
-                const NavFeature& f = nav.Input().mFeatures[k];
-                pre.push_back({Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1});
-            }
-            DomainStep arm = step;
-            arm.mKind = StepKind::eDisarm;
-            arm.mEdge = stand;
-            arm.mOther = 2;
-            add("Arm " + name + " for Greeter#" + std::to_string(greeter.mId) + " from " + std::to_string(nav.Nodes()[stand].mX) + "," + std::to_string(nav.Nodes()[stand].mY), pre, {{Key::Switch(entity.mSwitch), 0}}, 300, arm);
-        }
-        // The ledge over it: a hoist down onto its cell
-        for (const NavEdge& e : nav.Edges())
-        {
-            if (e.mKind != EdgeKind::eHoistDown || e.mTo != at)
-            {
-                continue;
-            }
-            std::vector<Goap::Fact> pre{regionFact(e.mFrom), {Key::Mud(greeter.mId), 0}, {Key::Switch(entity.mSwitch), 0}};
-            for (s32 k : doors)
-            {
-                const NavFeature& f = nav.Input().mFeatures[k];
-                pre.push_back({Key::Switch(f.mSwitch), f.mStartClosed ? 1 : 0});
-            }
-            DomainStep lure = step;
-            lure.mKind = StepKind::eGreeterLure;
-            lure.mEdge = e.mFrom;
-            lure.mOther = greeter.mId;
-            add("Lure Greeter#" + std::to_string(greeter.mId) + " onto " + name + " from the hang at " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY), pre,
-                {{Key::Mud(greeter.mId), 2}, {Key::Switch(entity.mSwitch), 1}}, 600, lure);
-            break;
-        }
     }
 }
 
@@ -1102,7 +856,8 @@ void Domain::Builder::TimedMines()
         const s32 from = d.mRegions[retreat] >= 0 ? retreat : arm;
         add("Arm TimedMine#" + std::to_string(mine->mId) + " from " + std::to_string(nav.Nodes()[arm].mX) + "," + std::to_string(nav.Nodes()[arm].mY) + " for Slig#" +
                 std::to_string(slig.mId),
-            {regionFact(from)}, {{Key::Mud(slig.mId), 2}}, 300, step);
+            {
+                regionFact(from)}, {{Key::Mud(slig.mId), 2}}, 300, step);
     }
     // (and a Slog the map has asleep on the far side of a timed mine on its floor: the mine slapped from the cell beside it
     // away from the Slog, and off at a run, which wakes the Slog; it comes after him and is at the mine as it goes off
@@ -1152,7 +907,8 @@ void Domain::Builder::TimedMines()
             step.mSetSlog = slog.mId + 1;
             add("Arm TimedMine#" + std::to_string(mine.mId) + " from " + std::to_string(nav.Nodes()[arm].mX) + "," + std::to_string(nav.Nodes()[arm].mY) + " for Slog#" +
                     std::to_string(slog.mId),
-                {regionFact(arm)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
+                {
+                    regionFact(arm)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
             break;
         }
     }
@@ -1244,7 +1000,8 @@ void Domain::Builder::FlyingMineRocks()
         step.mEdge = from;
         add("Blow up the " + std::to_string(live.size()) + " flying mines by " + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mX) + "," + std::to_string(nav.Nodes()[nav.Edges()[blocked.first].mTo].mY) +
                 " with rocks from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY),
-            {regionFact(from)}, gives, 300, step);
+            {
+                regionFact(from)}, gives, 300, step);
         mD.mActions.back().mSpend = {Key::kRocks, 1};
     }
     // (and a flying mine going round the screen of a sack hopped into (RockSackThing), while it goes: from the cell of the
@@ -1319,7 +1076,8 @@ void Domain::Builder::FlyingMineRocks()
         step.mOther = 3;
         add("Blow up the " + std::to_string(live.size()) + " flying mines by the rock sack hopped into off " + std::to_string(off.mX) + "," + std::to_string(off.mY) + " with rocks from " +
                 std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY),
-            {regionFact(from)}, gives, 300, step);
+            {
+                regionFact(from)}, gives, 300, step);
         mD.mActions.back().mSpend = {Key::kRocks, 1};
     }
 }

@@ -557,7 +557,7 @@ void Bot::OnDeath(BaseMap& map)
     // (AE, saving them: a Mudokon that is not the action's died: not a death of its. The Barracks' blast that took another's and his own.)
     const auto notOwnAt = mActionNotOwnAt.find(mTaskAction);
     const bool diedHereBefore = notOwnAt != mActionNotOwnAt.end() && notOwnAt->second[0] == mAbe.mX && notOwnAt->second[1] == mAbe.mY;
-    const bool ownDeath = DeathIsTasks(false, SavesMudokons(), mMudDeath, mTaskAction, mDeadMudIds, diedHereBefore);
+    const bool ownDeath = DeathIsTasks(SavesMudokons(), mMudDeath, mTaskAction, mDeadMudIds, diedHereBefore);
     if (!ownDeath)
     {
         mActionNotOwnAt[mTaskAction] = {mAbe.mX, mAbe.mY};
@@ -575,7 +575,7 @@ void Bot::OnDeath(BaseMap& map)
     if (mTask && mTaskOptional && !mTaskAction.empty())
     {
         const auto last = mActionDeathAt.find(mTaskAction);
-        sameDeath = last != mActionDeathAt.end() && SameDeathAgain(false, SavesMudokons(), last->second, static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY, mActionSameDeaths[mTaskAction]);
+        sameDeath = last != mActionDeathAt.end() && SameDeathAgain(SavesMudokons(), last->second, static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY, mActionSameDeaths[mTaskAction]);
         mActionDeathAt[mTaskAction] = {static_cast<s32>(mAbe.mFrame), mAbe.mX, mAbe.mY};
         if (sameDeath)
         {
@@ -668,7 +668,7 @@ void Bot::OnDeath(BaseMap& map)
     // from the save before the throw: there the rescues are planned again. RuptureFarms' path 16 on seeds 3 and 4: the grenade
     // for Slig#9009 missed (it stood by Mudokon#9008 to beat it), "Leave the path" was planned, he died on it, and from the
     // save before the lever was pulled the way out was kept: 9008, 10011 and 10012 left behind.)
-    if (!mKeptPlan.empty() && KeptWayOutStale(false, SavesMudokons(), mKeptLeftSaves, mKeptMadeAt, saved.mCheckpoint.mFrame))
+    if (!mKeptPlan.empty() && KeptWayOutStale(SavesMudokons(), mKeptLeftSaves, mKeptMadeAt, saved.mCheckpoint.mFrame))
     {
         Log("the way out kept was planned after this save, with rescues left unplanned: thought out again");
         mKeptPlan.clear();
@@ -786,7 +786,7 @@ bool Bot::DeathsMayBan(s32 edge) const
     const EdgeKind kind = mKnow->mNav.Edges()[edge].mKind;
     const bool theirs = kind == EdgeKind::eWalk || kind == EdgeKind::eFall || kind == EdgeKind::eLift;
     const bool hisOther = OtherWayThan(edge);
-    return DeathsMayBanBy(false, SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
+    return DeathsMayBanBy(SavesMudokons(), led, theirs, hisOther, hisOther && OtherWayThan(edge, true));
 }
 
 s32 Bot::CountUse(const std::string& key)
@@ -865,9 +865,9 @@ std::vector<std::string> Bot::DeathGiveUpsAgain(const std::map<s32, std::set<std
     return again;
 }
 
-bool Bot::DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
+bool Bot::DeathsMayBanBy(bool saves, bool led, bool theirs, bool hisOther, bool theirOther)
 {
-    return hisOther && (ae || !saves || !led || !theirs || theirOther);
+    return hisOther && (!saves || !led || !theirs || theirOther);
 }
 
 bool Bot::OtherWayThan(s32 edge, bool theirs) const
@@ -946,14 +946,14 @@ bool Bot::KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory)
     return saves && !hasMemory;
 }
 
-bool Bot::ReentryForgivesMineBlocks(bool ae, bool saves, s32 times)
+bool Bot::ReentryForgivesMineBlocks(bool saves, s32 times)
 {
-    return !ae && saves && times >= 3;
+    return saves && times >= 3;
 }
 
-s32 Bot::PathEntryLimit(bool ae, bool saves)
+s32 Bot::PathEntryLimit(bool saves)
 {
-    return !ae && saves ? 4 : 6;
+    return saves ? 4 : 6;
 }
 
 // Into a path again: the hash of what could have changed since he last came into it. AO saving them: a rescue or a death in
@@ -1010,12 +1010,9 @@ void Bot::StuckGoalsAgain(const Domain& domain)
 }
 
 // (Bot.hpp)
-bool Bot::DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore)
+bool Bot::DeathIsTasks(bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore)
 {
-    if (!ae || !saves || !mudDeath || dead.empty() || diedHereBefore)
-    {
-        return true;
-    }
+    return true;
     for (const u32 id : dead)
     {
         const std::string tag = "Mudokon#" + std::to_string(id);
@@ -1029,9 +1026,9 @@ bool Bot::DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& ac
     return false;
 }
 
-bool Bot::SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
+bool Bot::SameDeathAgain(bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
 {
-    return !ae && saves && uncounted < kSameDeathsFree && last[0] == frame && last[1] == x && last[2] == y;
+    return saves && uncounted < kSameDeathsFree && last[0] == frame && last[1] == x && last[2] == y;
 }
 
 // (Bot.hpp)
@@ -1117,12 +1114,12 @@ std::string Bot::MudokonKillerNote()
 
 bool Bot::CountsAsAbesDeath(bool saves, bool mudokonDied, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted)
 {
-    return !saves || (!mudokonDied && !SameDeathAgain(false, saves, last, frame, x, y, uncounted));
+    return !saves || (!mudokonDied && !SameDeathAgain(saves, last, frame, x, y, uncounted));
 }
 
-bool Bot::FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed)
+bool Bot::FleeTurnsGiveUp(const std::string& action, s32 turns, s32 failed)
 {
-    return !ae && !action.empty() && turns >= kFleeTurns && failed < 2;
+    return !action.empty() && turns >= kFleeTurns && failed < 2;
 }
 
 void Bot::NoteFleeTurn()
@@ -1132,7 +1129,7 @@ void Bot::NoteFleeTurn()
         return;
     }
     const s32 turns = ++mFleeTurns[{mAbe.mLevel * 1000 + mAbe.mPath, mTaskAction}];
-    if (FleeTurnsGiveUp(false, mTaskAction, turns, mFailedActions[mTaskAction]))
+    if (FleeTurnsGiveUp(mTaskAction, turns, mFailedActions[mTaskAction]))
     {
         mFailedActions[mTaskAction] = 2;
         Log("giving up on " + mTaskAction + ": the reflex off a floor turned him back from it " + std::to_string(turns) + " times");

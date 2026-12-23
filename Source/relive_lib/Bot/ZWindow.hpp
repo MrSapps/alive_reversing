@@ -108,9 +108,9 @@ public:
     // The frames a Slig is taken to see him before the bot's timing says (its steps are estimates, a run's start is one frame)
     static const s32 kStartSlack = 1;
 
-    static Params ParamsFor(bool ae)
+    static Params ParamsFor()
     {
-        return ae ? Params{160, 9} : Params{150, 9};
+        return false ? Params{160, 9} : Params{150, 9};
     }
     // The game's motion number as a Phase. atEnd: it is by an end of its beat (a stand between is a walk that has not begun)
     static Phase PhaseOf(bool ae, s32 motion, bool atEnd);

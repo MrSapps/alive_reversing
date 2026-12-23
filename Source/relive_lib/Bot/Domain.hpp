@@ -429,16 +429,6 @@ struct Domain final
     // AE save_all, the Brewery's path 3: the gates and trap doors of half that are shut now and that an action opens, as the
     // switch and the value that opens them (Builder::Fliers)
     static std::map<s32, s32> FlierOpens(const NavInput& in, const World& world, bool half, const std::vector<Goap::Action>& actions);
-    // Whether a flying Slig from (fromX, fromY) flies to the lever with the switches of set as they are there: then set is
-    // cut down to those it can't do without (and cleared if it does not)
-    // Where a flying Slig pulls the lever from (FlierFlight::LeverPull), nearer in from a side with a wall closer than that
-    // leaves it room for, with its run in (AE save_all, the Brewery's path 3: Zulag 8's pens): kNearPullLeft from its left
-    // (facing right), kNearPullRight from its right. FlyingSlig::TryPullLever looks 25..50 ahead for the lever's box, which is
-    // 15 to its left and 13 to its right (Lever_Idle), so from 12..65 to its left or 10..63 to its right, and the flying Slig
-    // stops within 6 of where it is steered to. Its run in to there is kNearRunIn.
-    // AE save_all, the Brewery's path 3: one of Zulag 8's pen levers (on the floor of 620 between kPensLeft and kPensRight)
-    // (AE, saving them, the Barracks' path 14, Secret 20: where he takes over a flying Slig of the map's, Builder::SecretFlierPulls)
-    static s32 SecretFlierSpot(const NavGraph& nav, const Entity& flier);
     static bool IsPenLever(const NavInput& in, const World& world, const Entity& lever);
     static constexpr s32 kPensLeft = 850;
     static constexpr s32 kPensRight = 2150;
@@ -606,7 +596,7 @@ struct Domain final
         // screens jump over the bomb. Too bad Fido can't jump."
         bool mRunPast = false;
     };
-    static std::vector<SlogMine> SlogMines(const World& world, bool isAe);
+    static std::vector<SlogMine> SlogMines(const World& world);
     // The jump over a mine on its floor that leads on the way dir (1 right, -1 left): the cell it is made from, the
     // one nearest the mine, or -1
     static s32 MineJump(const NavGraph& nav, const Entity& mine, s32 dir, bool fromAbove = false);
@@ -739,9 +729,6 @@ struct Domain final
     // AO: whether the screen of a full size cell has a Slig of the map in the background that shoots into the foreground
     // and is not asleep, whatever it starts as (one that walks a beat too): what stops there is shot
     static bool ZShotScreen(const NavGraph& nav, const World& world, s32 node);
-    // AE: whether the screen of a full size cell has a Slig in the background, of the map or seen there, that is not taken
-    // over or dead: one that shoots into the foreground (GoToTask's z cover)
-    static bool BackgroundShooters(const NavGraph& nav, const World& world, s32 node);
     // The ways a Slig he is in goes: along floors, on lifts and down off ends
     // (liveLifts: where the lifts are now, for one it is in; by the map, for the plan. A hazard whose switch says it is gone
     // is no bar.)
@@ -832,7 +819,6 @@ struct Domain final
         s32 mLine = -1;
         std::vector<u32> mSligs;
     };
-    static std::vector<DoorDraw> FindDoorDraws(const NavGraph& nav, const World& world);
     // Whether the edge comes onto such a floor from off it
     static bool OntoDoorDrawFloor(const NavGraph& nav, const std::vector<DoorDraw>& draws, const NavEdge& e);
     // AO: the cell a Slig taken over pulls a lever from that it can get to from the cell from that way, either side of it,
@@ -1001,11 +987,6 @@ struct Domain final
     // The first cell of a blind Mudokon's way (BlindWay) that is a lift's stop the lift is not at: where it is to be
     // brought, or -1
     static s32 BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way);
-    // AE, saving them: where a blind Mudokon is told to follow from when it is led back behind a mine car past the beam of a
-    // motion detector on its floor (RescueTask::LeadBlind): the cell of its floor and screen furthest from it on the car's
-    // side (dir) that is out of every such beam by a cell, or -1 where no beam is between it and the car. In the beam the
-    // hello is a motion the beam sees, and the alarm wakes the Sligs asleep about him (the Mines' path 5).
-    static s32 BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir);
     // AE: whether a hello Abe says at abeX,abeY facing abeLeft is answered by the Mudokon mud and none of the others,
     // as Mudokon::IAmNearestToAbe picks the one that answers: the nearest he faces (Math_Distance), of those on his
     // screen that aren't listening to him already. others: those, at their places. A Mudokon level with him faces him
@@ -1250,9 +1231,6 @@ struct Domain final
         std::vector<u32> mMuds;
     };
     static bool WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry);
-    // AE: a lever of switch sw whose electric wall only flashes on: the cell it is pulled from is in a zone that puts the
-    // switch off again a few frames after it comes on (InvisibleSwitch, set_false). 0 when there is none.
-    static u32 FlashLever(const NavGraph& nav, const World& world, s32 sw);
     // AE, saving them, the Brewery: a rescue whose way wants switch sw both ways (a wall of it off, wall, to walk past, and
     // then its trap door open, open, to drop through: Zulag 6's five on path 5), where its wants have the one or the other
     // or both. Its wants as far as the trap door: the door's value left out, the wall's in. False if the way doesn't want
@@ -1479,9 +1457,6 @@ struct Domain final
     // AE: that cell is under a thing that falls again sooner than he is through under it at a walk (its box and
     // his, at a cell's width in 9 frames): no walk goes into it, it is hopped or run under
     static bool TooFastToWalk(const NavGraph& nav, const World& world, const NavNode& cell);
-    // No way to take with such things about: one that is not a walk and ends in such a cell (he stands there
-    // longer than it gives him), or a jump over two of them at once (gone at the smash of the one he is under the other at its turn)
-    static bool FallersBar(const NavGraph& nav, const World& world, const NavEdge& e);
     // The wheels a switch logic entity needs turned at once and the nearest Mudokons that can walk to them. False
     // if it isn't that kind of logic or there aren't enough Mudokons. pre gets what the action needs.
     // Where a rock could be thrown from at something on the floor at (x, y), likeliest first. Nothing is worked
@@ -1549,11 +1524,6 @@ struct Domain final
     // ledDown (AE save_all): blind Mudokons with no way to the wheels as they stand, and the cell of their portal's floor they
     // would stand at once led down there (Key::LedDown): one of the team from there, with that as a precondition
     static bool PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown = nullptr);
-    // AE: wheels together on a floor Abe can't get to (none of their cells is in reach from abeNode), worked from the
-    // floor under it on their screen, with Mudokons on their floor or dropped onto it (Team::mBelow). The Mines' path
-    // 7: "pull the lever once as they near the fence, then again once they're over the trapdoor. ... Repeat this
-    // twice more, then jump into the well. Now, move the Mudokons in front of the three wheels"
-    static bool PlanFromBelow(const NavGraph& nav, const World& world, const Entity& logic, s32 abeNode, Team& team, std::vector<Goap::Fact>& pre);
     // Where a Mudokon is: where it was last seen once it has been about (a Mudokon off its screen is not about, and
     // one that has been moved is not at its TLV any more), else at its TLV
     static void MudAt(const Entity& mud, s32& x, s32& y);

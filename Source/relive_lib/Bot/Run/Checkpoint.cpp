@@ -140,9 +140,9 @@ void Bot::MarkNoWindow(const NavEdge& e)
     mNoWindow[{e.mFrom, e.mTo}] = NoWindowStopsNow(mKnow->mNav, mWorld, e, mAbe.mX, mAbe.mY);
 }
 
-bool Bot::SaveWaitsForCover(bool ae, bool watched, bool doorSave, bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake)
+bool Bot::SaveWaitsForCover(bool watched, bool doorSave, bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake)
 {
-    return ae && watched && !doorSave && !SaveInCover(hidden, abeY, half, awake);
+    return false;
 }
 
 bool Bot::SaveInCover(bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake)
@@ -205,59 +205,6 @@ void Bot::NameRescued()
         mRescuePending = 0;
     }
 }
-
-// AE, saving them: an awake Slog that can't get to him: nothing it walks (or hops, at its own height) along from where it is
-// comes within a leap of where he stands. The Mudanchee trial's path 10: the Slogs left on the ledge at 598,359 and the
-// floor under it, awake for good, kept every save off the whole of the path, and the deaths at its ghost locks went back
-// to path 9, its Scrab and Fleeches crossed again each time (152 deaths in one run).
-static bool SlogCantReach(const NavGraph& nav, const World& world, const SlogAt& slog, s32 x, s32 y, bool half)
-{
-    const s32 from = nav.NodeAt(slog.mX, slog.mY, half, 30);
-    const s32 at = nav.NodeAt(x, y, half, 20);
-    if (from < 0 || at < 0)
-    {
-        return false;
-    }
-    const std::vector<NavNode>& nodes = nav.Nodes();
-    std::vector<std::vector<s32>> out(nodes.size());
-    for (const NavEdge& e : nav.Edges())
-    {
-        const bool level = std::abs(nodes[e.mFrom].mY - nodes[e.mTo].mY) <= 30;
-        if (!(e.mKind == EdgeKind::eWalk || e.mKind == EdgeKind::eRoll || (level && (e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump))))
-        {
-            continue;
-        }
-        s32 sw = 0;
-        s32 open = 0;
-        if (nav.Condition(e, &sw, &open) && world.Switch(sw) != open)
-        {
-            continue;
-        }
-        out[e.mFrom].push_back(e.mTo);
-    }
-    std::vector<char> seen(nodes.size(), 0);
-    std::vector<s32> todo{from};
-    seen[from] = 1;
-    while (!todo.empty())
-    {
-        const s32 n = todo.back();
-        todo.pop_back();
-        if (n == at || (std::abs(nodes[n].mX - x) < 150 && std::abs(nodes[n].mY - y) < 200))
-        {
-            return false;
-        }
-        for (const s32 to : out[n])
-        {
-            if (!seen[to])
-            {
-                seen[to] = 1;
-                todo.push_back(to);
-            }
-        }
-    }
-    return true;
-}
-
 bool Bot::NoWaitForFirstSave(const NavGraph& nav, const std::vector<SligAt>& sligs, const std::vector<SlogAt>& slogs, s32 x, s32 y, bool half)
 {
     for (const SlogAt& slog : slogs)
@@ -415,7 +362,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     // leaves it.)
     {
         const s32 at = AbeNode();
-        if (SaveWaitsForCover(false, watched, false, at >= 0 && mKnow->mNav.Nodes()[at].mHidden, mAbe.mY, mAbe.mHalfScale, awake))
+        if (SaveWaitsForCover(watched, false, at >= 0 && mKnow->mNav.Nodes()[at].mHidden, mAbe.mY, mAbe.mHalfScale, awake))
         {
             return;
         }

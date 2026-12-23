@@ -37,10 +37,6 @@ public:
     {
         return Active() && mPhase != Phase::ePlay;
     }
-    s32 PhaseNumber() const
-    {
-        return static_cast<s32>(mPhase);
-    }
     bool Answered() const
     {
         return mPhase == Phase::eDone;

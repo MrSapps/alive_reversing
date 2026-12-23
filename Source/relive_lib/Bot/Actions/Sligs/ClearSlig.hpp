@@ -13,7 +13,7 @@ public:
     // while it is off his screen where that is counted as it is (the Brewery's path 10)
     static s32 ChantWaitUnits(bool here, bool offScreenAsItIs);
     // Whether the chant is held while the Slig to take over is off his screen (AO: it is picked 70 frames after the last frame with none on it)
-    static bool ChantWhileOff(bool isAe);
+    static bool ChantWhileOff();
     // shootIt: the entity is a Mudokon to be killed, which the Slig can do as well
     ClearSligTask(u32 entity, std::function<std::unique_ptr<Task>()> make, bool shootIt = false)
         : mEntity(entity)

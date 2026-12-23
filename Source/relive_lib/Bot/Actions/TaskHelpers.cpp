@@ -85,60 +85,7 @@ u32 WalkOutOfLanding(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
     {
         return 0;
     }
-    const NavEdge* next = nullptr;
-    std::vector<s32> way;
-    bot.Log("walk out of the landing asked for: path of " + std::to_string(path.size()) + ", fall at " + std::to_string(at) + ", plan node " + std::to_string(bot.PlanNodeAt(second ? 1 : 0)));
-    if (at + 1 < path.size())
-    {
-        next = &nav.Edges()[path[at + 1]];
-    }
-    else if (const s32 goal = bot.PlanNodeAt(second ? 1 : 0); goal >= 0 && goal != nav.Edges()[path[at]].mTo && nav.FindPath(nav.Edges()[path[at]].mTo, goal, bot.EdgeCostFn(), way) && !way.empty())
-    {
-        next = &nav.Edges()[way[0]];
-    }
-    if (!next || next->mKind != EdgeKind::eWalk)
-    {
-        bot.Log("no walk out of the landing: " + std::string(next ? "the next edge is no walk" : "no next edge") + " (plan node " + std::to_string(bot.PlanNodeAt(second ? 1 : 0)) + ")");
-        return 0;
-    }
-    {
-        const NavNode& down = nav.Nodes()[nav.Edges()[path[at]].mTo];
-        if (GoToTask::SlogAheadOfLandWalk(bot.GetWorld().mSlogs, down.mX, down.mY, down.mHalf, next->mLeft))
-        {
-            bot.Log("no walk out of the landing: an awake Slog of the floor is ahead of it");
-            return 0;
-        }
-    }
-    return GoToTask::LandWalkBits(next);
 }
-
-// Every Slig in the background on his screen has its back to him and, at 1.6 a frame, has <need> frames or more before
-// it can face him again: its walk to the end of its beat ahead, its pause there and its turn. (Slig.cpp: one shoots
-// when it faces him, walking or not.)
-// Where each Slig turns round, as seen: the bounds of its beat say it only roughly. Bonewerkz' Secret 22: the Slig of the
-// background floor of 430 turned at 563 with 545 worked out, the one of the floor of 460 under it at 587 with 602.
-void NoteSligTurns(const Bot& bot)
-{
-    std::map<u32, std::array<s32, 2>>& turnSeen = bot.SligTurnsSeen();
-    std::map<u32, bool>& faceSeen = bot.SligFacesSeen();
-    for (const SligAt& slig : bot.GetWorld().mSligs)
-    {
-        if (slig.mId == 0)
-        {
-            continue;
-        }
-        const auto was = faceSeen.find(slig.mId);
-        if (was != faceSeen.end() && was->second != slig.mFacingLeft)
-        {
-            std::array<s32, 2>& turns = turnSeen[slig.mId];
-            // (the furthest seen: a turn at a noise is short of its end)
-            s32& end = turns[slig.mFacingLeft ? 1 : 0];
-            end = end == 0 ? slig.mX : slig.mFacingLeft ? std::max(end, slig.mX) : std::min(end, slig.mX);
-        }
-        faceSeen[slig.mId] = slig.mFacingLeft;
-    }
-}
-
 // The way begins with a walk of up to three cells in the open and then goes up a hoist
 // AE: the frames at least before a Slig of his floor that has its back to him at x can face him: walking away, its walk to
 // the end of its beat ahead (some 2.75 a frame, as BeatWay, 1.6 at half scale), its pause there and its turn; standing in that pause,
@@ -838,12 +785,6 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
     // him while he talks. Block 1's #6027 of 437,380, told from 462, 3 px out of the cover of 362..473: shot there three
     // times, and given up. From 412, the other side of it, he is wholly in it.)
     bool coverFree = false;
-    for (const NavNode& node : sameScreen && world.mBarracks && GoToTask::ZShooterAbout(nav, world, mudX, nav.Nodes()[mudNode].mY) ? nav.Nodes() : NoneOf<NavNode>())
-    {
-        const s32 dx = std::abs(node.mX - mudX);
-        coverFree = coverFree || (node.mLine == line && dx >= minHalfCells * half && dx <= maxHalfCells * half && (node.mX - mudX) * side >= 0 && !node.mHazard && node.mZCover &&
-                                  (mudCam < 0 || nav.CameraOf(node.mX, node.mY - 5) == mudCam));
-    }
     // (AO: and on the screen, not in the gap past its edge, where there is such a cell (RecruitTask::AoPastScreenEdge). The Rupture
     // Farms return's path 7, #3006 at 2338,315 facing left: the cell two off it on that side was 2288, 240 into its screen; come
     // onto that screen from the one before he was past it at 2313, sent back to it he went over the edge again, to and fro, six

@@ -27,7 +27,7 @@ public:
     // way back through it next.
     // (notOpen: any not open, its doves seen or not: just come onto its screen, they are not seen yet)
     static s32 PortalBeforeSack(const World& world, const NavGraph& nav, const AbeState& abe, bool portalLater, bool notOpen = false);
-    static bool WaitsForWhatIsOut(bool isAe, bool saves, const World& world, const Entity& sack);
+    static bool WaitsForWhatIsOut( bool saves, const World& world, const Entity& sack);
     // (AE, saving them) A bone or rock r lies on a floor a Slog is awake on (within 30 in y, 400 in x) that no slam door
     // shuts off from it: it is what he threw, which the Slog eats
     static bool SlogBy(const NavGraph& nav, const World& world, s32 x, s32 y, bool half);

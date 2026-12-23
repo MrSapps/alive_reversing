@@ -52,7 +52,8 @@ std::optional<WeighingVerdict> Bot::TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIs
 
     if (plan.mFound && !plan.mSteps.empty() &&
         (!best.mFound || SaveGoalBefore({strandsSaves, leavesAtHand, wastesRing, gainsShrykull, letsOut, freedGoal, plan.mCost},
-                                        {bestStrandsSaves, bestLeavesAtHand, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
+                                        {
+                                            bestStrandsSaves, bestLeavesAtHand, bestWastesRing, bestGainsShrykull, bestLetsOut, tookFreed, best.mCost})))
     {
         if (wayOut && !byGuess && !Goap::Planner::Find(Goap::Planner::Apply(domain.mStart, plan, actions), {{Key::kExited, 1}}, actions).mFound)
         {

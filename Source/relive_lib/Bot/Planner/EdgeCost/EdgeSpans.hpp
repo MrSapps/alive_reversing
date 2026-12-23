@@ -31,12 +31,6 @@ struct EdgeSpans final
     // The x of each cell of floor a hop or running jump passes over (not over a meat saw's floor in AO: that is timed as a whole)
     const s32* HopCellsBegin(s32 edge) const;
     const s32* HopCellsEnd(s32 edge) const;
-    // The cells of the run-up of a running jump up to a ledge: those in the open, as Bot::OpenRunUnderSligs counts them
-    const RunCell* RunCellsBegin(s32 edge) const;
-    const RunCell* RunCellsEnd(s32 edge) const;
-
-    // Bot::OpenRunUnderSligs for this way, with the awake Sligs taken once
-    s32 OpenRun(s32 edge, const std::vector<AwakeSlig>& sligs) const;
     // World::SweepOver among the drills of the world
     static bool DrillOver(const std::vector<const Entity*>& drills, const World& world, s32 x, s32 y, bool half);
 

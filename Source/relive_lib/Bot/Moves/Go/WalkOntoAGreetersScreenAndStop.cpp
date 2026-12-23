@@ -21,33 +21,6 @@
 
 
 namespace Bot {
-
-// (and the reach of its beat on its floor, for the beam's sweep about it: its Scrab bounds' ends, or where it is)
-static std::pair<s32, s32> GreeterBeat(const World& world, s32 x, s32 y)
-{
-    s32 lo = x;
-    s32 hi = x;
-    s32 leftEnd = -100000;
-    s32 rightEnd = 100000;
-    for (const std::pair<s32, s32>& b : world.mScrabBoundsLeft)
-    {
-        if (std::abs(b.second - y) <= 30 && b.first < x)
-        {
-            leftEnd = std::max(leftEnd, b.first + 23);
-        }
-    }
-    for (const std::pair<s32, s32>& b : world.mScrabBoundsRight)
-    {
-        if (std::abs(b.second - y) <= 30 && b.first > x)
-        {
-            rightEnd = std::min(rightEnd, b.first - 23);
-        }
-    }
-    lo = leftEnd > -100000 && x - leftEnd < 600 ? leftEnd : x - 300;
-    hi = rightEnd < 100000 && rightEnd - x < 600 ? rightEnd : x + 300;
-    return {lo, hi};
-}
-
 // AE: along a Greeter's floor to the hoist past it: walk onto its screen and stop, to see it first.
 std::optional<TaskStep> GoToTask::WalkOntoAGreetersScreenAndStop(Going& going)
 {

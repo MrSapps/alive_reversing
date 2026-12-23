@@ -92,7 +92,6 @@ std::optional<TaskStep> FlierBombTask::ThrowTheGrenadeWhenItIsThere(Flying& fly)
         mLegFrames = 0;
     }
     return SteerTo(fly, fromX, shot.mY);
-    return std::nullopt;
 }
 
 } // namespace Bot

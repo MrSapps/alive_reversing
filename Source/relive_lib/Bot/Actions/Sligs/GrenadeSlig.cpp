@@ -36,9 +36,9 @@ bool GrenadeSligTask::HoistTop(const NavGraph& nav, s32 node)
     return false;
 }
 
-bool GrenadeSligTask::HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding)
+bool GrenadeSligTask::HeldToGoOffAsItLands( bool locker, bool asleep, s32 offAtLanding)
 {
-    return !ae && (asleep || (!locker && offAtLanding > Domain::kGrenadeSure));
+    return (asleep || (!locker && offAtLanding > Domain::kGrenadeSure));
 }
 
 // The throw from a cell at a Slig that goes off nearest to where it will be, within the grenade's reach. A kind of throw that missed
@@ -72,15 +72,15 @@ s32 GrenadeSligTask::PickShot(const std::vector<ShotChoice>& choices, const std:
     return best;
 }
 
-bool GrenadeSligTask::StandsAboutPastItsBeat(bool ae, bool locker, const SligAt& slig)
+bool GrenadeSligTask::StandsAboutPastItsBeat( bool locker, const SligAt& slig)
 {
-    return !ae && !locker && !slig.mAsleep && (slig.mMotion == 0 || slig.mMotion == 5) && slig.mBeatMax > slig.mBeatMin &&
+    return !locker && !slig.mAsleep && (slig.mMotion == 0 || slig.mMotion == 5) && slig.mBeatMax > slig.mBeatMin &&
            (slig.mX < slig.mBeatMin - 30 || slig.mX > slig.mBeatMax + 30);
 }
 
-bool GrenadeSligTask::MayTurnBeforeTheBlast(bool ae, bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames)
+bool GrenadeSligTask::MayTurnBeforeTheBlast( bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames)
 {
-    if (ae || locker || slig.mAsleep || beatMax <= beatMin)
+    if (locker || slig.mAsleep || beatMax <= beatMin)
     {
         return false;
     }
@@ -369,7 +369,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     // (AO: and one asleep never walks to where a grenade goes off: from nowhere else. The Rupture Farms return's path 5, with
     // the throw under the claw that turns it back ruled out: from 1364,693 for Slig#2006 asleep at 1364 below, "goes off at
     // 1448 ... waiting" for 800 frames, then woke it going on and was shot 6 times)
-    const s32 passes = live && !WaitsForItToCome(false, live->mAsleep) ? 1 : 2;
+    const s32 passes = live && !WaitsForItToCome( live->mAsleep) ? 1 : 2;
     for (s32 pass = live && (live->mMotion == 0 || live->mAsleep) ? 0 : 1; pass < passes && node < 0; pass++)
     {
         for (const Domain::GrenadeShot& shot : target->mShots)
@@ -443,7 +443,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     }
     // (AO: one stood turning about past its beat, where it ran after him: it walks off from there when no one knows. RuptureFarms'
     // path 15, the spawner's Slig under the ledge of 2563: thrown for as if it walked on, it turned there 180 frames more.)
-    if (live && StandsAboutPastItsBeat(false, locker, *live))
+    if (live && StandsAboutPastItsBeat( locker, *live))
     {
         if (mHeld++ == 0)
         {
@@ -483,7 +483,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
     // (AO: nor for one that may turn at its beat's end before the blast: where and when is not known. RuptureFarms' path 15, the
     // spawner's Slig of 1304..2503: thrown for as it walked right at 2357, to turn at 2460, it walked on to 2538 and it missed. Not one
     // that stays put, StaysPut.)
-    if (live && !StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)) && MayTurnBeforeTheBlast(false, locker, *live, beatMin, beatMax, kAhead))
+    if (live && !StaysPut(mStood, std::max(live->mPauseLeftMax, live->mPauseRightMax)) && MayTurnBeforeTheBlast( locker, *live, beatMin, beatMax, kAhead))
     {
         if (mTurnHeld++ == 0)
         {
@@ -595,7 +595,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
             }
             bot.Log("a grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " goes off at" + lands + "; Slig#" + std::to_string(mSlig) + (live ? " will be at " + std::to_string(then) + " (it walks " + std::to_string(beatMin) + ".." + std::to_string(beatMax) + "; its own " + std::to_string(live->mBeatMin) + ".." + std::to_string(live->mBeatMax) + " m" + std::to_string(live->mMotion) + ")" : " is not about") + ": waiting");
         }
-        if (++mHeld > 400 || (live && !WaitsForItToCome(false, live->mAsleep)))
+        if (++mHeld > 400 || (live && !WaitsForItToCome( live->mAsleep)))
         {
             bot.Log("Slig#" + std::to_string(mSlig) + (live && live->mAsleep ? ", asleep," : "") + " never comes to where a grenade from " + std::to_string(abe.mX) + "," + std::to_string(abe.mY) + " goes off");
             mNoWay.push_back(node);
@@ -660,7 +660,7 @@ TaskStep GrenadeSligTask::Next(Bot& bot, const std::string& lastFailed)
         // the Rupture Farms return's path 3 comes on towards him and the grenade, and walks into the blast as it rolls.)
         const bool abeBehind = after > atLanding ? abe.mX < atLanding : abe.mX > atLanding;
         const bool towards = land < static_cast<s32>(f.mPoints.size()) && abeBehind && (shot->mLandX - atLanding) * (after - atLanding) > 0;
-        if (HeldToGoOffAsItLands(false, locker, live->mAsleep, towards ? std::abs(atLanding - shot->mLandX) : 0))
+        if (HeldToGoOffAsItLands( locker, live->mAsleep, towards ? std::abs(atLanding - shot->mLandX) : 0))
         {
             cook = std::clamp(90 - 15 - 6 - land - 2, 8, 60);
         }

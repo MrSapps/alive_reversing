@@ -240,7 +240,7 @@ TaskStep GoToTask::HopStep(Bot& bot, const std::string& lastFailed, const Way& w
         // down to the floor under it. Secret 26's way: off the shadow of 1837,360 to hang at 1737 over the drills of 1750..1800,
         // hopped as both Sligs walked away, he died at 1812,356 in the air, the hop was banned at its first death, and the way
         // round by the hoist at 1812 left him in the open there: 6 deaths and the lobby's three given up (seed 3, c58's full run).)
-        const bool hungAcross = bot.GetWorld().mFeeco && bot.GetWorld().mFeecoLobby && first.mHung;
+        const bool hungAcross = false;
         const bool drill = aoOverSweep || DrillInHopGap(nav, first, hungAcross);
         if (drill && abe.Settled() && mJumpDrillWaits < 3000 && !SweepsClear(nav, bot.GetWorld(), path, 1, bot.SweepLate()))
         {

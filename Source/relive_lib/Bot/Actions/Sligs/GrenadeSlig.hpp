@@ -46,15 +46,15 @@ public:
     // where it lands as it lands, on its way there (offAtLanding; 0 when it walks away from it then), that the blast would not get it,
     // it turns to the noise and walks off. Not for a
     // locker's Sligs.
-    static bool HeldToGoOffAsItLands(bool ae, bool locker, bool asleep, s32 offAtLanding);
+    static bool HeldToGoOffAsItLands( bool locker, bool asleep, s32 offAtLanding);
     // AO: one stood or turning about past the ends of its own beat (where a chase after him left it) stays there for a time no one
     // knows, then walks back into its beat: the throw waits until it walks. Not for a locker's, nor one asleep.
-    static bool StandsAboutPastItsBeat(bool ae, bool locker, const SligAt& slig);
+    static bool StandsAboutPastItsBeat( bool locker, const SligAt& slig);
     // AO: whether a Slig awake on its beat of beatMin..beatMax may turn at the end it faces within `frames`: where it turns and how
     // long it stands there first are not known (Brain_Walking stops it two cells short of the bound, its walk ends up to a stride on,
     // and PauseALittle), so the throw waits until its way to the blast is all walk. Not for a beat too short to walk without a turn,
     // nor AE, a locker's, one asleep.
-    static bool MayTurnBeforeTheBlast(bool ae, bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames);
+    static bool MayTurnBeforeTheBlast( bool locker, const SligAt& slig, s32 beatMin, s32 beatMax, s32 frames);
     // AO: the frames the grenade is held for (Wait(cook, eThrow)) so that it lands just as a Slig walking at sligX (the way `left`
     // says) on to where it lands (landX) comes there, or -1 if none will do. Its landing is a noise that stops the Slig where it is
     // (Slig::Brain_Walking, kEventSuspiciousNoise: GetAlertedTurn or GetAlerted, stood listening), and the fuse runs from the press
@@ -80,7 +80,7 @@ public:
     }
     // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
     // walks there (nor is it thrown at from there)
-    static bool WaitsForItToCome(bool ae, bool asleep) { return ae || !asleep; }
+    static bool WaitsForItToCome( bool asleep) { return !asleep; }
     // A Slig walks this far in a hundred frames
     static constexpr s32 kPace = 220;
     // The frames from the throw begun until the Slig is to be where the grenade goes off

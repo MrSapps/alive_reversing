@@ -53,22 +53,20 @@ void Domain::Builder::MudLevers()
             // (and with an orb there too: Zulag 9's second executive office, #10008 by Lever#10012 on the ledge of
             // 1549..1699,1400 that nothing gets him up onto, under the half-scale orb of 1735,1468, below)
             std::set<s32> cage;
-            bool caged = false;
             
-            if (!orb && !caged)
+            if (!orb)
             {
                 continue;
             }
             // (with an orb there, from beside it as before, the cage or not: Zulag 9's first screen, #1005 over the trap door of
             // 174 told from 612,340 beside it; only the floor under its ledge is new, below)
-            const bool cagedSame = caged && !orb;
             std::set<s32> regions;
             // (AE, saving them, the Brewery: caged with no floor of his by it, from the floor under its ledge, within two
             // cells: it hears him from there, and works the lever beside it (Brain_4_ListeningToAbe's Idle_7 hears him
             // anywhere on its screen; VIsObjNearby is across only). Zulag 9's second executive office: #10008 at 1637,1400
             // by Lever#10012 of 191, the floor of 1500 under it: "get the Mudokons down to the floor" through the trap
             // door 191 opens.)
-            for (s32 pass = 0; pass < (caged ? 2 : 1) && regions.empty(); pass++)
+            for (s32 pass = 0; pass < (1) && regions.empty(); pass++)
             {
                 const bool under = pass == 1;
                 for (std::size_t n = 0; n < nav.Nodes().size(); n++)
@@ -77,16 +75,16 @@ void Domain::Builder::MudLevers()
                     // (within two cells of it: a Mudokon that listens does as it is told only with him that near, else it
                     // comes over to him. Mudokon.cpp, Brain_4_ListeningToAbe: VIsObjNearby(two grid sizes))
                     // (caged: from outside the cage, within four)
-                    const s32 reach = cagedSame && !under ? 4 * cell : 2 * cell;
+                    const s32 reach = 2 * cell;
                     const s32 dy = node.mY - mud.mY2;
                     if (nav.CameraOf(node.mX, node.mY - 5) == cam && node.mHalf == mud.mHalf && !node.mHazard && std::abs(node.mX - mx) <= reach && (under ? dy > 70 && dy <= 110 : std::abs(dy) <= 70) &&
-                        (!(under ? caged : cagedSame) || cage.count(d.mRegions[n]) == 0) && regions.insert(d.mRegions[n]).second)
+                        (!(under ? false : false) || cage.count(d.mRegions[n]) == 0) && regions.insert(d.mRegions[n]).second)
                     {
                         DomainStep step;
                         step.mKind = StepKind::eMudLever;
                         step.mEntity = mud.mId;
                         step.mOther = lever.mId;
-                        step.mEdge = under ? 2 : cagedSame ? 1 : 0;
+                        step.mEdge = under ? 2 : 0;
                         std::vector<Goap::Fact> pre{regionFact(static_cast<s32>(n)), {Key::Mud(mud.mId), 0}, {Key::Switch(lever.mSwitch), 0}};
                         // (told from under its ledge, with a Slig awake on that ledge: not till that Slig is no more. It hears
                         // him talk, comes over and beats the Mudokon to death on the way. Zulag 9's second executive office,
@@ -224,7 +222,8 @@ void Domain::Builder::LeadBees()
             step.mEdge = best;
             step.mOther = static_cast<u32>(bestThrow);
             add("Knock down HoneySack#" + std::to_string(sack.mId) + " onto the beast at Honey#" + std::to_string(honey.mId) + " from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY),
-                {regionFact(best)}, {{Key::Switch(honey.mSwitch), 1}}, 400, step);
+                {
+                    regionFact(best)}, {{Key::Switch(honey.mSwitch), 1}}, 400, step);
             mD.mActions.back().mSpend = {Key::kRocks, 1};
         }
     }

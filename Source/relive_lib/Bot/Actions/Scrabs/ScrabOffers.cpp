@@ -115,24 +115,6 @@ void Domain::Builder::ScrabThing(const Entity& entity, const std::string& name, 
         }
     }
 }
-
-// A cell in a shut gate itself (the gate's middle): got to from neither side. The Mudanchee vault's path 2: the cell at
-// 287 in the gate at 275..300 was taken for one the Scrab shut in right of it got to, and the stretch left of the gate
-// never clear; the shutting was planned again and again, x/w7b/b8.
-static bool InShutGate(const NavGraph& nav, const World& world, s32 node)
-{
-    const NavNode& n = nav.Nodes()[node];
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        if (f.mKind == FeatureKind::eBarrier && f.mSolid && f.mHalf == n.mHalf && std::abs(f.mY2 - n.mY) * (n.mHalf ? 2 : 1) <= 30 && (f.mX1 + f.mX2) / 2 == n.mX &&
-            world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 void Domain::Builder::Scrabs()
 {
     const NavGraph& nav = mNav;
@@ -242,7 +224,8 @@ void Domain::Builder::Scrabs()
                     step.mOther = static_cast<u32>(fi);
                     step.mEdge = side;
                     add("Shut the Scrabs in " + std::string(side ? "left" : "right") + " of the gate at " + std::to_string((f.mX1 + f.mX2) / 2) + "," + std::to_string(f.mY2) + " with Lever#" + std::to_string(lever.mId),
-                        {regionFact(at)}, {{Key::ScrabClear(side ? zr : zl), 1}, {Key::ScrabClear(side ? zl : zr), 0}, {Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1}}, 600, step);
+                        {
+                            regionFact(at)}, {{Key::ScrabClear(side ? zr : zl), 1}, {Key::ScrabClear(side ? zl : zr), 0}, {Key::Switch(f.mSwitch), f.mStartClosed ? 0 : 1}}, 600, step);
                     clearable.insert(side ? zr : zl);
                 }
             }

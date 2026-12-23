@@ -76,7 +76,7 @@ std::optional<TaskStep> GoToTask::LeaveTheShadowWhenTheSligWalksAway(Going& goin
                     // from all of it, and is left to the ways as before: the Stock Yards' path 1, from the shadow of 1639,796 along to
                     // the hoist of 1389 and on, through the two Sligs' beat of 1373..1581, waited out 1,500 frames each time, 15
                     // deaths for 3.)
-                    if (((lastX >= s.mBeatMin - 25 && lastX <= s.mBeatMax + 25) || (std::min(land.mX, lastX) <= s.mBeatMin && std::max(land.mX, lastX) >= s.mBeatMax)))
+                    if ((lastX >= s.mBeatMin - 25 && lastX <= s.mBeatMax + 25) || (std::min(land.mX, lastX) <= s.mBeatMin && std::max(land.mX, lastX) >= s.mBeatMax))
                     {
                         continue;
                     }

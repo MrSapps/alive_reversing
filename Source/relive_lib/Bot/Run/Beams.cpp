@@ -93,53 +93,6 @@ bool Bot::BeamRoll()
     }
     return false;
 }
-
-bool Bot::PennedGreeterBeams() const
-{
-    const NavGraph& nav = mKnow->mNav;
-    std::vector<s32> penned;
-    for (const Entity& greeter : mWorld.mEntities)
-    {
-        if (greeter.mKind != EntityKind::eGreeter || greeter.mGone || greeter.mHalf != mAbe.mHalfScale || std::abs(greeter.mY2 - mAbe.mY) > 150 || std::abs(greeter.CentreX() - mAbe.mX) > 400)
-        {
-            continue;
-        }
-        bool shut = false;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            shut = shut || (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && f.mSwitch > 1 && f.mHalf == greeter.mHalf && f.mY1 <= greeter.mY2 + 10 && f.mY2 >= greeter.mY2 - 40 &&
-                            f.mX2 >= std::min(greeter.CentreX(), mAbe.mX) && f.mX1 <= std::max(greeter.CentreX(), mAbe.mX) && mWorld.Switch(f.mSwitch) == (f.mStartClosed ? 0 : 1));
-        }
-        if (!shut)
-        {
-            return false;
-        }
-        penned.push_back(greeter.CentreX());
-    }
-    if (penned.empty())
-    {
-        return false;
-    }
-    // (and every beam about him is one of theirs)
-    for (const BeamAt& beam : mWorld.mBeams)
-    {
-        if (beam.mHalf != mAbe.mHalfScale || std::abs((beam.mX1 + beam.mX2) / 2 - mAbe.mX) > 400)
-        {
-            continue;
-        }
-        bool theirs = false;
-        for (const s32 x : penned)
-        {
-            theirs = theirs || std::abs((beam.mX1 + beam.mX2) / 2 - x) <= 300;
-        }
-        if (!theirs)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 bool Bot::BeamHolds() const
 {
     if (mWorld.mBeams.empty() || !mAbe.mValid)

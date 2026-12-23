@@ -100,9 +100,6 @@ public:
     // Whether `path` has a shut door into `dest` (of this level) and every switch it wants is on
     bool WantsMet(s32 path, s32 dest, const std::function<bool(s32 sw)>& on) const;
     std::string Text() const;
-    // Whether a path that `seen` does not hold can be got to from `from` through the level's paths, not by way
-    // of `avoid`
-    bool LeadsToNew(s32 from, s32 avoid, const std::function<bool(s32 path)>& seen) const;
     // AO: how many paths away the nearest path with a boom machine is from `from` by way of `via` (a path `from` leads straight
     // into) first, never back through `from` nor into one of `skip`: 1 for `via` itself, -1 for none (Bot's grenade errands)
     // (pass: paths gone through whose machines don't count)

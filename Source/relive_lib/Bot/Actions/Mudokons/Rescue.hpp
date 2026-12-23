@@ -54,7 +54,7 @@ public:
     // counts as stood where it is)
     static bool PackAfterTheMeat(const World& world, const NavNode& to);
     static bool PackSackLeaves(bool after, s32 frames);
-    static bool SackMealWaits(bool ae, s32 rocks, s32 phase, s32 waited, bool meal);
+    static bool SackMealWaits( s32 rocks, s32 phase, s32 waited, bool meal);
     static bool MudokonStood(bool there, bool packFed, s32 liveX, s32 byX);
     static bool KillBeforeChant(bool killsLed, s32 sw, bool blind, bool live, bool tried)
     {
@@ -303,9 +303,6 @@ private:
 public:
     // A flying Slig over the stretch a Mudokon is led along (x1 to x2 at about y), its sight a screen either side
     static bool FlierOverLead(const std::vector<FlierAt>& fliers, s32 x1, s32 x2, s32 y);
-    // (ae2) The frames to wait before a crossing from x1 to x2 along y is out of sight of every flying Slig on its round (their places a lap ahead,
-    // from their tracks: FlierFlight::FoeRound): 0 go now, -1 no gap in the round long enough, -2 not known (one is not on a closed round)
-    static s32 RoundGap(Bot& bot, s32 x1, s32 x2, s32 y);
     // Whether to wait this step for a flying Slig before a crossing, counting the frames waited (mFlierWaits); logs once
     bool WaitForFliers(Bot& bot, s32 x1, s32 x2, s32 y, const char* what);
     bool mGapSaid = false;
@@ -789,12 +786,6 @@ private:
     // Along the way, the first stretch that a lever shuts, that a lift left at another stop cuts, or where a drill
     // that runs rises or falls.
     std::optional<bool> FindWhatShutsTheWayOrRisesInIt(LeadingBlind& leadingBlind);
-    // Whether a drill that runs for good is over the cell (the drill at it, or the one above).
-    bool IsUnderADrillThatRunsForGood(LeadingBlind& leadingBlind, s32 n);
-    // The stretch of the way under the drill, to the second cell clear past it: where it stops.
-    std::optional<bool> FindTheStretchUnderTheDrill(LeadingBlind& leadingBlind);
-    // Where Abe tells it from, further on, that is on its screen, off the drill and not under any: its way there.
-    std::optional<bool> FindWhereItIsToldFromForTheDrill(LeadingBlind& leadingBlind);
     // The Brewery: a drill that runs for good next on its way: a stretch of its own under it to the second cell clear
     // past it, told from further on, the follow me timed for it as it rises.
     std::optional<bool> LeadItUnderADrillThatRunsForGood(LeadingBlind& leadingBlind);
@@ -853,11 +844,6 @@ private:
     std::optional<bool> CheckThatItHearsTheHelloFromThere(LeadingBlind& leadingBlind);
     // The walk to where the hello is said from: its steps are given until it is done.
     std::optional<bool> GoOnWithTheWalkToTheCellItIsHelloedFrom(LeadingBlind& leadingBlind);
-    // The hello, again, until it listens (at most six times).
-    std::optional<bool> SayHelloUntilItListens(LeadingBlind& leadingBlind);
-    // The follow me said at the moment its walk past the drill is clear of every rise and fall of it; with the drill
-    // staying up over its way, a wait.
-    std::optional<bool> SayFollowMeAsTheDrillRises(LeadingBlind& leadingBlind);
     // The Brewery: a drill that runs on its way: hello until it listens, then the follow me timed so that it passes
     // the drill as it rises.
     std::optional<bool> WaitForTheDrillBeforeTheFollowMe(LeadingBlind& leadingBlind);

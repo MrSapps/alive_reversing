@@ -31,7 +31,6 @@ public:
     {
         return mQueued || mOracle.Active();
     }
-    std::string AskDebug() const;
     // One turn: the question under way is worked on, and the frames it plays for real are given to inputs. True while it is working: the bot waits.
     bool StepAsk(BaseMap& map, bool betweenFrames, std::vector<u32>* inputs);
     // True once for each answer that has come in: the bot's step and pilot start over from the world as it is

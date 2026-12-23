@@ -93,9 +93,9 @@ s32 GetRocksTask::AoGuard(const Bot& bot, const Entity& sack, s32 under) const
     return best;
 }
 
-bool GetRocksTask::WaitsForWhatIsOut(bool isAe, bool saves, const World& world, const Entity& sack)
+bool GetRocksTask::WaitsForWhatIsOut( bool saves, const World& world, const Entity& sack)
 {
-    return isAe && saves && sack.mInputs[1] != 2 && world.mRocks == 0 && world.mAeThrowablesOut > 0 && world.mAeOutFor < 600;
+    return false;
 }
 
 bool GetRocksTask::SlogBy(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
@@ -506,7 +506,7 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
         mOutWaits += 5;
         return TaskStep::Do(Prim::Wait(5));
     }
-    if (WaitsForWhatIsOut(false, nav.Input().mSaves, world, *sack) && mOutWaits < 700)
+    if (WaitsForWhatIsOut( nav.Input().mSaves, world, *sack) && mOutWaits < 700)
     {
         if (mOutWaits == 0)
         {

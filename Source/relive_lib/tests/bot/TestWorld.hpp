@@ -64,7 +64,6 @@ public:
     // A ceiling 40 over the floor from x1 to x2 with walls down to it: the cells under it are low (Oddysee only)
     TestWorld& LowCeiling(s32 x1, s32 x2)
     {
-        mIn.mIsAe = false;
         mIn.mLines.push_back(Line(x1, 60, x2, 60, 3));
         mIn.mLines.push_back(Line(x1, 0, x1, 60, 2));
         mIn.mLines.push_back(Line(x2, 0, x2, 60, 1));

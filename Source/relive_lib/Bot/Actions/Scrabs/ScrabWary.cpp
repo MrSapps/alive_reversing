@@ -160,9 +160,9 @@ bool ScrabWaryTask::UsesChase(s32 screenChanges, s32 framesOnFloor, bool scrabSe
 
 // AO: the stint's own walk runs to its target cell: a portal on the way is the plan's next step, not part of it (the Scrabanian Temple's path 8: the
 // way back to the right ledge went out by the exit portal at 1489, the way to another area, and was lost there), unless it comes out at the target's x
-bool ScrabWaryTask::BansPortalEdge(bool isAe, EdgeKind kind, s32 destX, s32 targetX)
+bool ScrabWaryTask::BansPortalEdge( EdgeKind kind, s32 destX, s32 targetX)
 {
-    return !isAe && kind == EdgeKind::ePortal && destX != targetX;
+    return kind == EdgeKind::ePortal && destX != targetX;
 }
 
 // AO: with a Scrab's beat deciding the go (between two refuges) the go moment comes round every beat: no going anyway, and so no giving the
@@ -173,9 +173,9 @@ bool ScrabWaryTask::BeatAllowsGoAnyway(bool beatDecides, s32 waits, s32 goAnyway
 }
 
 // AO: once set out over a Scrab's floor the jumps are chained at a run: no stop between them to stand for it
-bool ScrabWaryTask::HurryOnTheFloor(bool isAe, bool going, s32 wentAt)
+bool ScrabWaryTask::HurryOnTheFloor( bool going, s32 wentAt)
 {
-    return going && !isAe && wentAt != 0;
+    return going && wentAt != 0;
 }
 
 // AO: the go moment for a Scrab behind him that walks its beat away from where he is going: it is seen as he lands, and it goes on to the

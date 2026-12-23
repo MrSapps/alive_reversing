@@ -510,60 +510,6 @@ void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) co
 {
     const NavNode& n = mNodes[from];
     return;
-    const s32 step = GridStep(n.mHalf);
-    const auto plain = [&](s32 at)
-    {
-        const s32 node = NodeOnLine(n.mLine, at);
-        return node >= 0 && std::abs(mNodes[node].mX - at) <= step / 2 && !mNodes[node].mHazard && !mNodes[node].mLow && mNodes[node].mLiftStop < 0;
-    };
-    s32 x = n.mX;
-    s32 cells = 0;
-    while (cells < 3 && plain(x + dir * step) && !WallBetween(x, x + dir * step, n.mY, n.mHalf))
-    {
-        x += dir * step;
-        cells++;
-    }
-    // (x: the take-off, the floor's end; and from the cell furthest back that the floor gives, three at most)
-    if (cells < 2 || plain(x + dir * step) || (cells == 2 && plain(n.mX - dir * step) && !WallBetween(n.mX, n.mX - dir * step, n.mY, n.mHalf)))
-    {
-        return;
-    }
-    const s32 y = n.mY;
-    for (s32 k = 1; k <= kRunJumpLedgeCells; k++)
-    {
-        const s32 at = x + dir * k * step;
-        if (WallBetween(at - dir * step, at, y, n.mHalf) || CeilingOver(at, y, n.mHalf))
-        {
-            return;
-        }
-        s32 fy = 0;
-        const s32 line = FloorNear(at, y, n.mHalf, 12, &fy);
-        const s32 node = line >= 0 ? NodeOnLine(line, at) : -1;
-        if (node >= 0 && std::abs(mNodes[node].mX - at) <= step / 2 && !mNodes[node].mHazard)
-        {
-            return;
-        }
-    }
-    const s32 downX = x + dir * (11 * step / 2);
-    s32 belowY = 0;
-    const bool under = FloorBelow(downX, y + 1, n.mHalf, &belowY) >= 0;
-    for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
-    {
-        const NavFeature& w = mInput.mFeatures[i];
-        // (far below, with no floor over it on the way down: the well's box stands on the floor it comes down to, or hangs
-        // in the air)
-        if ((w.mKind == FeatureKind::eWellLocal || w.mKind == FeatureKind::eWellExpress) && w.mHalf == n.mHalf && downX >= w.mX1 - step / 2 && downX <= w.mX2 + step / 2 &&
-            w.mY1 > y + 150 && (!under || belowY >= w.mY1 - 5))
-        {
-            const std::size_t had = edges.size();
-            AddWellEdges(edges, from, static_cast<s32>(i), EdgeKind::eRunJump, kRunJumpCost + kWellCost, -1, dir < 0);
-            for (std::size_t e = had; e < edges.size(); e++)
-            {
-                edges[e].mX = x;
-            }
-            return;
-        }
-    }
 }
 
 s32 NavGraph::Zulag2NextTakeoff(s32 takeoff)

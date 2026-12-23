@@ -197,42 +197,6 @@ bool OntoCorneredParamite(const NavGraph& nav, const World& world, const NavEdge
 {
     const NavNode& at = nav.Nodes()[e.mTo];
     return false;
-    const NavLine& line = nav.Input().mLines[at.mLine];
-    const s32 lo = std::min(line.mX1, line.mX2);
-    const s32 hi = std::max(line.mX1, line.mX2);
-    for (const Entity& para : world.mEntities)
-    {
-        if (para.mKind != EntityKind::eParamite || para.mGone || para.mHalf != at.mHalf)
-        {
-            continue;
-        }
-        s32 px = para.CentreX();
-        s32 py = para.mY2;
-        bool live = false;
-        bool taken = para.mInputs[0] != 0;
-        for (const ParamiteAt& p : world.mParamites)
-        {
-            if (p.mId == para.mId)
-            {
-                px = p.mX;
-                py = p.mY;
-                live = true;
-                taken = p.mPossessed || p.Hidden();
-            }
-        }
-        (void)live;
-        const s32 on = nav.NodeAt(px, py, at.mHalf, 30);
-        if (taken || on < 0 || nav.Nodes()[on].mLine != at.mLine || Domain::WallBetween(nav, px, at.mX, at.mY, at.mHalf) || Domain::GateBetween(nav, world, px, at.mX, at.mY, at.mHalf))
-        {
-            continue;
-        }
-        const s32 room = px >= at.mX ? hi - at.mX : at.mX - lo;
-        if (room < 8 * NavGraph::GridStep(at.mHalf))
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 bool Domain::ParamitePack(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
@@ -588,170 +552,6 @@ bool Domain::ParamiteOrdersFrom(const NavGraph& nav, const World& world, u32 par
 {
     out = ParamiteOrders{};
     return false;
-    const bool half = nav.Nodes()[from].mHalf;
-    const s32 cell = NavGraph::GridStep(half);
-    struct Other final
-    {
-        u32 mId;
-        s32 mX;
-        s32 mY;
-        s32 mNode;
-        s32 mCam;
-    };
-    std::vector<Other> others;
-    for (const Entity& p : world.mEntities)
-    {
-        if (p.mKind != EntityKind::eParamite || p.mGone || p.mId == paramite || p.mHalf != half)
-        {
-            continue;
-        }
-        s32 px = p.CentreX();
-        s32 py = p.mY2;
-        bool down = p.mInputs[0] == 0;
-        for (const ParamiteAt& live : world.mParamites)
-        {
-            if (live.mId == p.mId)
-            {
-                px = live.mX;
-                py = live.mY;
-                down = !live.Hidden() && !live.mPossessed;
-            }
-        }
-        const s32 at = down ? nav.NodeAt(px, py, half, 20) : -1;
-        if (at >= 0)
-        {
-            others.push_back({p.mId, px, py, at, nav.CameraOf(px, py - 5)});
-        }
-    }
-    // (a ring straight over where one stands, of its size, still to pull)
-    const auto ringOver = [&](s32 line, s32 x, const std::vector<u32>& not_)
-    {
-        for (const Entity& r : world.mEntities)
-        {
-            if (r.mKind != EntityKind::ePullRing || r.mGone || r.mHalf != half || r.mSwitch <= 1 || world.Switch(r.mSwitch) != 0 || std::find(not_.begin(), not_.end(), r.mId) != not_.end())
-            {
-                continue;
-            }
-            const s32 u = UseNode(nav, r, nullptr);
-            if (u >= 0 && nav.Nodes()[u].mLine == line && std::abs(r.CentreX() - x) <= cell / 2)
-            {
-                return r.mId;
-            }
-        }
-        return 0u;
-    };
-    std::set<s32> cams;
-    for (const Other& o : others)
-    {
-        cams.insert(o.mCam);
-    }
-    for (const s32 cam : cams)
-    {
-        ParamiteOrders orders;
-        std::set<s32> lines;
-        for (const Other& o : others)
-        {
-            if (o.mCam != cam)
-            {
-                continue;
-            }
-            lines.insert(nav.Nodes()[o.mNode].mLine);
-            const u32 work = ringOver(nav.Nodes()[o.mNode].mLine, o.mX, orders.mWork);
-            if (work)
-            {
-                orders.mWork.push_back(work);
-            }
-        }
-        if (orders.mWork.empty())
-        {
-            continue;
-        }
-        // Where it speaks from: a cell of that screen off their floors it can be walked to, the nearest of a few
-        std::vector<s32> spots;
-        for (std::size_t i = 0; i < nav.Nodes().size(); i++)
-        {
-            const NavNode& n = nav.Nodes()[i];
-            if (n.mHalf == half && !n.mRide && lines.count(n.mLine) == 0 && nav.CameraOf(n.mX, n.mY - 5) == cam && ParamiteFloor(nav, world, n.mX, n.mY, half) >= 0)
-            {
-                spots.push_back(static_cast<s32>(i));
-            }
-        }
-        const NavNode& at = nav.Nodes()[from];
-        std::sort(spots.begin(), spots.end(), [&](s32 a, s32 b)
-                  { return std::abs(nav.Nodes()[a].mX - at.mX) + std::abs(nav.Nodes()[a].mY - at.mY) < std::abs(nav.Nodes()[b].mX - at.mX) + std::abs(nav.Nodes()[b].mY - at.mY); });
-        std::set<s32> tried;
-        for (const s32 spot : spots)
-        {
-            if (tried.size() >= 6 || !tried.insert(nav.Nodes()[spot].mLine).second)
-            {
-                continue;
-            }
-            if (spot == from || ParamiteRoute(nav, world, from, spot, nullptr))
-            {
-                orders.mTalk = spot;
-                break;
-            }
-        }
-        if (orders.mTalk < 0)
-        {
-            continue;
-        }
-        // Then each, followed toward it: its floor's end two cells on stops it, or a wall, or a gate the first rings do
-        // not open (Paramite::Brain_8, Check_IsOnEndOfLine(dir, 2), WallHit a cell on)
-        const s32 tx = nav.Nodes()[orders.mTalk].mX;
-        for (const Other& o : others)
-        {
-            if (o.mCam != cam)
-            {
-                continue;
-            }
-            orders.mHeard.push_back(o.mId);
-            const s32 dir = tx < o.mX ? -1 : 1;
-            s32 x = nav.Nodes()[o.mNode].mX;
-            for (s32 k = 0; k < 30; k++)
-            {
-                const s32 next = x + dir * cell;
-                if (ParamiteFloor(nav, world, x + 2 * dir * cell, o.mY, half) < 0 || ParamiteWall(nav, x, next, o.mY, half))
-                {
-                    break;
-                }
-                // (a gate in the cell it goes into, or between: one standing on a cell's mark is in that cell)
-                bool shut = false;
-                for (const NavFeature& f : nav.Input().mFeatures)
-                {
-                    const s32 gx = (f.mX1 + f.mX2) / 2;
-                    if (f.mKind == FeatureKind::eBarrier && f.mSolid && f.mHalf == half && std::abs(f.mY2 - o.mY) * (half ? 2 : 1) <= 30 &&
-                        (dir < 0 ? gx >= next - cell / 2 && gx < x : gx > x && gx <= next + cell / 2) && world.Switch(f.mSwitch) != (f.mStartClosed ? 1 : 0))
-                    {
-                        bool opened = false;
-                        for (const u32 id : orders.mWork)
-                        {
-                            const Entity* r = world.Find(id);
-                            opened = opened || (r && r->mSwitch == f.mSwitch && f.mStartClosed);
-                        }
-                        shut = shut || !opened;
-                    }
-                }
-                if (shut)
-                {
-                    break;
-                }
-                x = next;
-            }
-            std::vector<u32> taken = orders.mWork;
-            taken.insert(taken.end(), orders.mFollow.begin(), orders.mFollow.end());
-            const u32 follow = x != nav.Nodes()[o.mNode].mX ? ringOver(nav.Nodes()[o.mNode].mLine, x, taken) : 0u;
-            if (follow)
-            {
-                orders.mFollow.push_back(follow);
-            }
-        }
-        if (orders.mWork.size() + orders.mFollow.size() > out.mWork.size() + out.mFollow.size())
-        {
-            out = orders;
-        }
-    }
-    return out.mTalk >= 0;
 }
 
 bool Domain::ParamiteWebElsewhere(const NavGraph& nav, const World& world, s32 topNode)
@@ -803,7 +603,7 @@ bool Domain::ParamiteWebHoist(const NavGraph& nav, const World& world, const Nav
 {
     // (or the running jump that catches its hoist, NavGraph::AddLedgeCatches)
     const bool catches = e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist;
-    if ((e.mKind != EdgeKind::eHoistUp && !catches))
+    if (e.mKind != EdgeKind::eHoistUp && !catches)
     {
         return false;
     }
@@ -1035,24 +835,6 @@ bool Domain::WebUp(const NavGraph& nav, s32 from, s32 to, s32* webX)
     }
     return false;
 }
-
-// Domain::Build's working: what it has worked out so far, shared between the parts of the path it goes through
-// AE, saving them: the Mudokons not yet saved on the floor a hop over a scrap of floor lands on (NavEdge::mOverScrap), whose
-// floor is then left to be chanted for from above (Bot's costs refuse the hop the same way)
-std::vector<u32> OverScrapMudokons(const NavGraph& nav, const World& world, const NavEdge& e)
-{
-    std::vector<u32> out;
-    const NavNode& to = nav.Nodes()[e.mTo];
-    for (const Entity& m : e.mOverScrap ? world.mEntities : NoneOf<Entity>())
-    {
-        if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == to.mHalf && std::abs((m.mLive ? m.mLiveY : m.mY2) - to.mY) <= 12 && std::abs((m.mLive ? m.mLiveX : m.CentreX()) - to.mX) < 300)
-        {
-            out.push_back(m.mId);
-        }
-    }
-    return out;
-}
-
 // AO: the ends of each Paramite's floor (from wall to wall, or the line's end) where it can be cornered: Paramite.cpp,
 // Brain_0_Patrol, one on its own backs off from him while he is within six cells of it, turns at the end of its floor
 // (two cells from it) and strikes once he is within three. Where it stands, or two cells in from an end, and three cells

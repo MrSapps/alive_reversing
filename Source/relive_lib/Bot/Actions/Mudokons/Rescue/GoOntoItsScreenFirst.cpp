@@ -110,7 +110,7 @@ std::optional<TaskStep> RescueTask::GoOntoItsScreenFirst(Rescuing& r, Talking& t
             {
                 bool meal = false;
                 s32 under = -1;
-                if (Domain::KnockSack(*g, world, &under, bot.AbeNode(), &meal, true) && SackMealWaits(false, world.mRocks, mSackPhase, mSackWaited, meal))
+                if (Domain::KnockSack(*g, world, &under, bot.AbeNode(), &meal, true) && SackMealWaits( world.mRocks, mSackPhase, mSackWaited, meal))
                 {
                     mSackWaited++;
                     return TaskStep::Do(Prim::Wait(1));

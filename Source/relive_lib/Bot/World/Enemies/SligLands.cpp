@@ -66,7 +66,7 @@ s32 Domain::SleeperWokenLanding(const NavGraph& nav, const World& world, const N
     // 3462..3562 by the Slig asleep at 3612: rolled through it on the way to 3662, at 3474 the Slig woke, stood facing the
     // way he went, and shot him as he threw from 3662 in front of it, 142 deaths and the path never left. "Quickly roll into
     // the tube and arm the bomb and roll back out. The Slig will wake up")
-    if ((e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eRoll))
+    if (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump && e.mKind != EdgeKind::eHoistDown && e.mKind != EdgeKind::eRoll)
     {
         return 0;
     }
@@ -156,7 +156,7 @@ bool Domain::LiftPastSligs(const NavGraph& nav, const World& world, const NavEdg
     // (and a well gone into on a floor a Slig is awake on, on its screen: it shoots him on the way to it. Paramonia's path 9,
     // the well of 427,317 with the Slig of 583 that turns to and fro there, eleven deaths: "chant to take over the Slig in the
     // background. Use him to kill the other Slig on the right then destroy him ... then hop in the well".)
-    if ((e.mKind != EdgeKind::eLift && e.mKind != EdgeKind::eWell))
+    if (e.mKind != EdgeKind::eLift && e.mKind != EdgeKind::eWell)
     {
         return false;
     }

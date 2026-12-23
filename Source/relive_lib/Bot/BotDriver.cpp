@@ -159,9 +159,6 @@ public:
         GameView::ReadWorld(map, world);
         const AbeState abe = GameView::ReadAbe(map);
         // (the level's flags, as the bot has them: Bot's planning)
-        world.mBarracks = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBarracks_Ender);
-        world.mBrewery = abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eBrewery_Ender);
-        world.mFeeco = abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot) || abe.mLevel == static_cast<s32>(EReliveLevelIds::eFeeCoDepot_Ender);
         const Domain domain = Domain::Build(graph, world, graph.NodeAt(abe.mX, abe.mY, abe.mHalfScale, 8), nullptr, false, saves);
         std::string regions;
         for (std::size_t i = 0; i < graph.Nodes().size(); i++)

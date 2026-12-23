@@ -41,22 +41,6 @@ u32 DrillOffTask::Wanted(const Bot& bot, s32 frames)
     {
         return 0;
     }
-    const World& world = bot.GetWorld();
-    for (const Entity& drill : world.mEntities)
-    {
-        if (drill.mKind != EntityKind::eDrill || drill.mGone || !world.SweepLive(drill))
-        {
-            continue;
-        }
-        for (const Entity* mud : DrillTargets(bot, drill))
-        {
-            if (DrilledSoon(world, mud->mLiveX, mud->mLiveY, mud->mHalf, frames))
-            {
-                return drill.mId;
-            }
-        }
-    }
-    return 0;
 }
 
 TaskStep DrillOffTask::Next(Bot& bot, const std::string& lastFailed)

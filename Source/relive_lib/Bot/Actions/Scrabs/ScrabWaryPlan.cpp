@@ -324,7 +324,7 @@ ScrabWaryTask::Stint ScrabWaryTask::PlanOnce(const Bot& bot, s32 cur, s32 target
     {
         // (not by a portal: a stint runs to a cell, the portal is the plan's own step after it. The Scrabanian Temple's path 8: the way back to
         // the right ledge went out by the exit portal at 1489, the way to another area, and was lost there.)
-        return banned.count(static_cast<s32>(&e - nav.Edges().data())) || BansPortalEdge(false, e.mKind, nav.Nodes()[static_cast<std::size_t>(e.mTo)].mX, nav.Nodes()[static_cast<std::size_t>(target)].mX) ? -1 : all(e);
+        return banned.count(static_cast<s32>(&e - nav.Edges().data())) || BansPortalEdge( e.mKind, nav.Nodes()[static_cast<std::size_t>(e.mTo)].mX, nav.Nodes()[static_cast<std::size_t>(target)].mX) ? -1 : all(e);
     };
     // By the time it takes, and the less of the Scrab's floor the better
     const auto onto = [&](const NavEdge& e) -> s32

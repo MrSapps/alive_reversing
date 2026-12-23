@@ -94,7 +94,7 @@ public:
 
     // Every frame, with the game as read this frame and the buttons that go in on it. failed gets what has not come in time.
     // by: who the buttons are for (Expect::mBy). met (if given) gets what came in this frame.
-    void Frame(bool isAe, const AbeState& abe, const World& world, u32 bits, std::vector<Expect>& failed, std::uintptr_t by = 0, std::vector<Expect>* met = nullptr);
+    void Frame(const AbeState& abe, const World& world, u32 bits, std::vector<Expect>& failed, std::uintptr_t by = 0, std::vector<Expect>* met = nullptr);
     const std::vector<Expect>& Open() const
     {
         return mOpen;

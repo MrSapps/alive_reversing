@@ -64,118 +64,7 @@ std::optional<bool> RescueTask::FindWhatShutsTheWayOrRisesInIt(LeadingBlind& lea
         }
     }
     return std::nullopt;
-}
-
-// Whether a drill that runs for good is over the cell (the drill at it, or the one above).
-bool RescueTask::IsUnderADrillThatRunsForGood(LeadingBlind& leadingBlind, s32 n)
-{
-    Bot& bot = leadingBlind.mBot;
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-
-    const Entity* d1 = Domain::DrillAt(nav, world, n, false);
-    const Entity* d2 = Domain::DrillAt(nav, world, n, true);
-    return (d1 && world.SweepLive(*d1)) || (d2 && world.SweepLive(*d2));
-}
-
-// The stretch of the way under the drill, to the second cell clear past it: where it stops.
-std::optional<bool> RescueTask::FindTheStretchUnderTheDrill(LeadingBlind& leadingBlind)
-{
-    Bot& bot = leadingBlind.mBot;
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    std::vector<s32>& way = leadingBlind.mWay;
-
-    leadingBlind.mStopNode = -1;
-    s32& stopNode = leadingBlind.mStopNode;
-    s32 clearCount = 0;
-    leadingBlind.mJ = 0;
-    std::size_t& j = leadingBlind.mJ;
-    for (; j < way.size(); j++)
-    {
-        const NavEdge& e = nav.Edges()[way[j]];
-        // (or off its ledge into a drill's reach first: Zulag 7's #11000, 837,660 down to 862,720 under
-        // Drill#11002, the Brewery only)
-        if (e.mKind != EdgeKind::eWalk && !(j == 0 && e.mKind == EdgeKind::eFall && world.mBrewery))
-        {
-            break;
-        }
-        if (IsUnderADrillThatRunsForGood(leadingBlind, e.mTo))
-        {
-            if (clearCount > 0)
-            {
-                break;
-            }
-            continue;
-        }
-        stopNode = e.mTo;
-        if (++clearCount >= 2)
-        {
-            j++;
-            break;
-        }
-    }
-    return std::nullopt;
-}
-
-// Where Abe tells it from, further on, that is on its screen, off the drill and not under any: its way there.
-std::optional<bool> RescueTask::FindWhereItIsToldFromForTheDrill(LeadingBlind& leadingBlind)
-{
-    Bot& bot = leadingBlind.mBot;
-    const Entity& mud = leadingBlind.mMud;
-    const Entity& portal = leadingBlind.mPortal;
-    const std::string& lastFailed = leadingBlind.mLastFailed;
-    TaskStep& step = leadingBlind.mStep;
-    const NavGraph& nav = bot.Nav();
-    const s32& cell = leadingBlind.mCell;
-    const s32& mudX = leadingBlind.mMudX;
-    std::vector<s32>& way = leadingBlind.mWay;
-    const Entity*& liveDrill = leadingBlind.mLiveDrill;
-    s32& stopNode = leadingBlind.mStopNode;
-    std::size_t& j = leadingBlind.mJ;
-
-    s32 talk = -1;
-    if (stopNode >= 0 && bot.AbeNode() >= 0)
-    {
-        const s32 stopX = nav.Nodes()[stopNode].mX;
-        const s32 dir = stopX > mudX ? 1 : -1;
-        std::vector<s32> path;
-        for (std::size_t m = j; m < way.size() && talk < 0; m++)
-        {
-            const s32 n = nav.Edges()[way[m]].mTo;
-            const NavNode& node = nav.Nodes()[n];
-            const s32 off = (node.mX - stopX) * dir;
-            if (node.mLine == nav.Nodes()[stopNode].mLine && off >= 2 * cell && (node.mX - mudX) * dir <= 9 * cell && !IsUnderADrillThatRunsForGood(leadingBlind, n) && !node.mHazard &&
-                nav.FindPath(bot.AbeNode(), n, bot.EdgeCostFn(), path))
-            {
-                talk = n;
-            }
-        }
-        if (talk >= 0)
-        {
-            mBlindDir = dir;
-            mBlindStop = stopNode;
-            mBlindTrap = -1;
-            mBlindRide = -1;
-            mBlindTalk = talk;
-            mBlindTalkAll = false;
-            mBlindHello = -1;
-            mBlindHelloing = false;
-            mBlindHelloChecked = true;
-            mBlindDrill = liveDrill->mId;
-            mBlindDrillWaits = 0;
-            mBlindDrillHellos = 0;
-            bot.Log("leading the blind Mudokon from " + std::to_string(mudX) + " under Drill#" + std::to_string(liveDrill->mId) + " to " + std::to_string(stopX) + "," + std::to_string(nav.Nodes()[stopNode].mY) +
-                    ", told from " + std::to_string(nav.Nodes()[talk].mX) + "," + std::to_string(nav.Nodes()[talk].mY) + " as the drill rises");
-            mGo = GoToNode(talk);
-            mBlindPhase = eBlindToWhereItIsToldFrom;
-            return LeadBlind(bot, mud, portal, lastFailed, step);
-        }
-    }
-    return std::nullopt;
-}
-
-// The Brewery: a drill that runs for good next on its way: a stretch of its own under it to the second cell clear
+}// The Brewery: a drill that runs for good next on its way: a stretch of its own under it to the second cell clear
 // past it, told from further on, the follow me timed for it as it rises.
 std::optional<bool> RescueTask::LeadItUnderADrillThatRunsForGood(LeadingBlind& leadingBlind)
 {
@@ -183,22 +72,6 @@ std::optional<bool> RescueTask::LeadItUnderADrillThatRunsForGood(LeadingBlind& l
     const World& world = bot.GetWorld();
     std::size_t& k = leadingBlind.mK;
     const Entity*& liveDrill = leadingBlind.mLiveDrill;
-
-    // (the Brewery: a drill that runs for good next on its way: a stretch of its own under it to the second cell
-    // clear past it, told from further on, the follow me timed for it as it rises (case 8). Zulag 7: "lead the
-    // blind Mudokon under each drill as it rises. Make sure to say 'Wait' early enough for him to stop
-    // somewhere other than under the drill.")
-    if (k == 0 && liveDrill && world.mBrewery && liveDrill->mSwitch <= 1 && liveDrill->mInputs[0] == 0 && ++mBlindTries <= (mLeadTo >= 0 ? 24 : 12))
-    {
-        if (const std::optional<bool> outcome = FindTheStretchUnderTheDrill(leadingBlind))
-        {
-            return *outcome;
-        }
-        if (const std::optional<bool> outcome = FindWhereItIsToldFromForTheDrill(leadingBlind))
-        {
-            return *outcome;
-        }
-    }
     return std::nullopt;
 }
 

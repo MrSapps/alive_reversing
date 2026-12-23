@@ -181,12 +181,6 @@ public:
     }
     // The least stand seen of this Slig, from the first frame of motion 0 to the turn (0 until one has been seen)
     s32 LeastStand(const SligAt& s, s32 index) const;
-    // The frames this one has been holding, for the log and "nothing new"
-    s32 HeldSince() const
-    {
-        return mHoldSince;
-    }
-
 private:
     struct Watch final
     {

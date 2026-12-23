@@ -101,83 +101,6 @@ const char* MoveName(Move move)
     }
     return "?";
 }
-
-static Move ClassifyAE(s16 motion)
-{
-    using M = ::eAbeMotions;
-    switch (static_cast<M>(motion))
-    {
-        case M::Motion_0_Idle_44EEB0:
-            return Move::eIdle;
-        case M::Motion_2_StandingTurn_451830:
-            return Move::eTurn;
-        case M::Motion_1_WalkLoop_44FBA0:
-        case M::Motion_4_WalkToIdle_44FFC0:
-        case M::Motion_5_MidWalkToIdle_450080:
-        case M::Motion_6_WalkBegin_44FEE0:
-            return Move::eWalk;
-        case M::Motion_40_SneakLoop_450550:
-        case M::Motion_41_WalkToSneak_450250:
-        case M::Motion_42_SneakToWalk_4503D0:
-        case M::Motion_43_MidWalkToSneak_450380:
-        case M::Motion_44_MidSneakToWalk_450500:
-        case M::Motion_45_SneakBegin_4507A0:
-        case M::Motion_46_SneakToIdle_450870:
-        case M::jMotion_47_MidSneakToIdle_4508C0:
-            return Move::eSneak;
-        case M::Motion_33_RunLoop_4508E0:
-        case M::Motion_39_StandingToRun_450D40:
-        case M::Motion_48_WalkToRun_4500A0:
-        case M::Motion_49_MidWalkToRun_450200:
-        case M::Motion_50_RunToWalk_450E20:
-        case M::Motion_51_MidRunToWalk_450F50:
-        case M::Motion_25_RunSlideStop_451330:
-        case M::Motion_26_RunTurn_451500:
-        case M::Motion_52_RunTurnToRun_451710:
-        case M::Motion_53_RunTurnToWalk_451800:
-        case M::Motion_54_RunJumpLandRun_4538F0:
-        case M::Motion_55_RunJumpLandWalk_453970:
-        case M::Motion_61_TurnToRun_456530:
-            return Move::eRun;
-        case M::Motion_3_Fall_459B60:
-        case M::Motion_27_HopBegin_4521C0:
-        case M::Motion_28_HopMid_451C50:
-        case M::Motion_30_RunJumpBegin_4532E0:
-        case M::Motion_31_RunJumpMid_452C10:
-        case M::jMotion_85_Fall_455070:
-        case M::Motion_91_FallingFromGrab:
-        case M::Motion_93_WalkOffEdge:
-        case M::Motion_94_RunOffEdge:
-        case M::Motion_95_SneakOffEdge:
-        case M::Motion_96_HopToFall:
-        case M::Motion_97_RunJumpToFall:
-        case M::Motion_98_RollOffEdge:
-            return Move::eAir;
-        case M::Motion_17_CrouchIdle_456BC0:
-            return Move::eCrouch;
-        case M::Motion_22_RollBegin_4539A0:
-        case M::Motion_23_RollLoop_453A90:
-        case M::Motion_24_453D00:
-        case M::jMotion_38_RunToRoll_453A70:
-            return Move::eRoll;
-        case M::Motion_67_LedgeHang_454E20:
-        case M::Motion_69_LedgeHangWobble_454EF0:
-            return Move::eHang;
-        case M::Motion_123_LiftGrabIdle:
-            return Move::eLiftIdle;
-        case M::Motion_56_DeathDropFall_4591F0:
-        case M::Motion_57_Dead_4589A0:
-        case M::Motion_58_DeadPre_4593E0:
-        case M::Motion_84_FallLandDie_45A420:
-        case M::Motion_109_ZShotRolling:
-        case M::Motion_110_ZShot:
-        case M::Motion_129_PoisonGasDeath:
-            return Move::eDead;
-        default:
-            return Move::eBusy;
-    }
-}
-
 static Move ClassifyAO(s16 motion)
 {
     using M = AO::eAbeMotions;
@@ -286,7 +209,7 @@ static Move ClassifyAO(s16 motion)
     }
 }
 
-Move GameView::ClassifyMotion(bool isAe, s16 motion)
+Move GameView::ClassifyMotion(s16 motion)
 {
     return ClassifyAO(motion);
 }
@@ -296,7 +219,7 @@ std::string GameView::LevelName(s32 level)
     return nlohmann::json(static_cast<EReliveLevelIds>(level)).get<std::string>();
 }
 
-bool GameView::ChantMotion(bool isAe, s16 motion)
+bool GameView::ChantMotion(s16 motion)
 {
     // (with the Shrykull's power the chant turns him into it: that is the chant's doing too)
     return motion == static_cast<s16>(AO::eAbeMotions::Motion_150_Chant) || motion == static_cast<s16>(AO::eAbeMotions::Motion_151_ChantEnd) ||
@@ -371,35 +294,8 @@ Word GameView::WordOf(s32 event)
     }
 }
 
-MudDoing GameView::MudAct(bool isAe, s32 motion)
+MudDoing GameView::MudAct(s32 motion)
 {
-    if (isAe)
-    {
-        switch (static_cast<eMudMotions>(motion))
-        {
-            case eMudMotions::M_Speak_3_472FA0:
-            case eMudMotions::M_Speak_4_472FA0:
-            case eMudMotions::M_Speak_5_472FA0:
-            case eMudMotions::M_Speak_6_472FA0:
-                return MudDoing::eSpeaking;
-            case eMudMotions::Motion_52_ToDuck:
-            case eMudMotions::Motion_53_Duck:
-            case eMudMotions::Motion_54_DuckToCrouch:
-            case eMudMotions::Motion_55_DuckKnockback:
-                return MudDoing::eDucking;
-            case eMudMotions::Motion_14_CrouchScrub:
-            case eMudMotions::Motion_15_CrouchIdle:
-            case eMudMotions::Motion_16_CrouchTurn:
-            case eMudMotions::Motion_17_StandToCrouch:
-                return MudDoing::eCrouched;
-            case eMudMotions::Motion_45_KnockForward:
-            case eMudMotions::Motion_46_Knockback:
-            case eMudMotions::Motion_47_KnockbackGetUp:
-                return MudDoing::eBeaten;
-            default:
-                return MudDoing::eOther;
-        }
-    }
     switch (static_cast<AO::eMudMotions>(motion))
     {
         case AO::eMudMotions::Motion_3_Speak:
@@ -456,9 +352,9 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mBoxBottom = pAbe->VGetBoundingRect().h;
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
-    s.mMove = ClassifyMotion(false, s.mMotion);
-    s.mChanting = ChantMotion(false, s.mMotion);
-    s.mThrough = ThroughOf(false, s.mMotion);
+    s.mMove = ClassifyMotion(s.mMotion);
+    s.mChanting = ChantMotion(s.mMotion);
+    s.mThrough = ThroughOf(s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;
     if (!(pAbe->mHealth > FP_FromInteger(0)))
     {
@@ -563,7 +459,7 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     MarkChaseSpawnEntries(input, world);
     MarkSlogPens(&input, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
     MarkParamiteCorners(&input, world);
-    MarkBeeHoles(input, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && pathId == 2);
+    MarkBeeHoles(input, world);
     MarkBallTriggers(input, world);
     return true;
 }

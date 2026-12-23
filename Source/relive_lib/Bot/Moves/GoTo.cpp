@@ -372,52 +372,6 @@ s32 GoToTask::OpenChainAfterLeap(const NavGraph& nav, const std::vector<s32>& pa
     }
     return frames;
 }
-
-s32 GoToTask::SligComes(const Bot& bot, const NavGraph& nav, const NavNode& at, bool withStand)
-{
-    const s32 camW = nav.Input().mCamW;
-    const s32 lo = (at.mX / camW) * camW;
-    const s32 hi = lo + camW - 1;
-    const s32 cell = NavGraph::GridStep(at.mHalf);
-    s32 least = 9999;
-    for (const SligAt& slig : bot.GetWorld().mSligs)
-    {
-        if (slig.mAsleep || slig.mPossessed || !slig.mSeen || slig.mHalf != at.mHalf || std::abs(slig.mY - at.mY) > 10 || slig.mBeatMin >= slig.mBeatMax)
-        {
-            continue;
-        }
-        // (it turns two cells short of its beat's ends)
-        const s32 endLo = slig.mBeatMin + 2 * cell;
-        const s32 endHi = slig.mBeatMax - 2 * cell;
-        if (endHi < lo || endLo > hi || endHi - endLo < 2 * cell)
-        {
-            continue;
-        }
-        // (how far it walks until it is on his screen with its face to him)
-        const auto onto = [lo, hi](s32 x)
-        {
-            return x < lo ? lo - x : x > hi ? x - hi : 0;
-        };
-        const bool toward = slig.mFacingLeft == (slig.mX > at.mX);
-        s32 walk = onto(slig.mX);
-        // (one that stands with its back to it may turn now, for all that can be told: only one that walks
-        // away has the rest of its beat to go first)
-        s32 stands = 0;
-        if (!toward && slig.mMotion != 0 && slig.mMotion != 5)
-        {
-            const s32 end = slig.mFacingLeft ? std::min(slig.mX, endLo) : std::max(slig.mX, endHi);
-            walk = std::abs(end - slig.mX) + onto(end);
-            // (and at that end it stands as long as its beat has it stand there at least, then turns, 9 frames.
-            // The Barracks' war room: the Slig of the floor at 1812 to 1912 stands 120 at its left end, and the
-            // lever of 234 takes 130 frames from the ledge over it and back into the well.)
-            stands = withStand ? (slig.mFacingLeft ? slig.mPauseLeft : slig.mPauseRight) + 9 : 0;
-        }
-        // (2.75 a frame; running, as it does for a while after a chant, 6.25)
-        least = std::min(least, walk * 4 / (slig.mMotion == 4 ? 25 : 11) + (slig.mMotion == 4 ? 0 : stands));
-    }
-    return least;
-}
-
 // AE, saving them: whether he may step out of cover at hereX and walk to the next cover at coverX, which takes him `need` frames, with
 // a Slig of his floor that has its back to him: it is not between him and the cover (that one is "ahead", and turns at its beat's end
 // with him in front of it), and the frames before it can face him (SligBackFor: its walk to the end of its beat, its pause there and
@@ -487,33 +441,6 @@ bool GoToTask::SligBehindWayOn(const SligAt& slig, s32 landX, bool goesLeft)
     const s32 way = goesLeft ? -1 : 1;
     return slig.mMotion != 5 && (slig.mX - landX) * way < 0 && slig.mFacingLeft == (slig.mX < landX);
 }
-
-bool GoToTask::OpenOwns(Bot& bot, const std::vector<s32>& path, const OpenVerdict& v, const char* what, TaskStep& fail)
-{
-    const NavEdge& e0 = bot.Nav().Edges()[static_cast<std::size_t>(path[0])];
-    const bool marked = bot.NoWindowMarked(e0);
-    if (v.mBeamNever && !marked)
-    {
-        bot.MarkNoWindow(e0);
-        fail = TaskStep::Failed(std::string("the beam is never away from a unit of the piece long enough: ") + what + " (open " + std::to_string(v.mFrames) + ")", FailWhy::eOther, FailFlag::kNoWindow);
-        return false;
-    }
-    // (a marked edge, found no window in 4,000 frames, is dear to the planner so that another way is taken if there is one; where the Sligs' own
-    // beats say a window can exist (v.mNever false) the step still waits for it as before: only a piece that can never be certain, or whose beam
-    // can never be clear (marked once already), is left to the older rule. Mines 5: a window came 3,851 frames after the count; the older rule's blind
-    // go before it was shot twice.)
-    if (v.mNever)
-    {
-        if (!mOpenNeverLogged)
-        {
-            mOpenNeverLogged = true;
-            bot.Log(std::string("no certain window can exist for ") + what + " (most " + std::to_string(v.mMost) + ", open " + std::to_string(v.mFrames) + (marked ? ", marked by an earlier wait" : "") + "): by its back");
-        }
-        return false;
-    }
-    return true;
-}
-
 s32 GoToTask::OpenEdgeFrames(const NavGraph& nav, const NavEdge& e)
 {
     const NavNode& from = nav.Nodes()[e.mFrom];

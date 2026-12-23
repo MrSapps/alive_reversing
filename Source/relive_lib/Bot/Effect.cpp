@@ -304,7 +304,7 @@ void EffectCheck::Hold(const Expect& e, u32 frame)
     mOpen.push_back(e);
 }
 
-void EffectCheck::Frame(bool isAe, const AbeState& abe, const World& world, u32 bits, std::vector<Expect>& failed, std::uintptr_t by, std::vector<Expect>* met)
+void EffectCheck::Frame(const AbeState& abe, const World& world, u32 bits, std::vector<Expect>& failed, std::uintptr_t by, std::vector<Expect>* met)
 {
     const u32 frame = abe.mFrame;
     if (frame < mLast)

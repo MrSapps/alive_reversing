@@ -329,6 +329,8 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mSwitch = t.mReleaseSwitchId;
                     e.mInputs[0] = t.mRollDirection == relive::reliveXDirection::eLeft ? -1 : 1;
+                    // (the game's own field: the ball ends in the bee hole as the crushed bees, RollingBall.cpp, and BeeSwarmHole stops swarming)
+                    e.mInputs[7] = t.mEndsAsCrushedBees ? 1 : 0;
                     keep = GetGameType() == GameType::eAo;
                     break;
                 }
@@ -1083,7 +1085,7 @@ void MarkLockers(NavInput& in, World& world)
 // by the track is gone into while it is open (FeatureKind::eDanger). A rolling ball stops one up for good: the engine
 // puts the Paramonian Temple's path 2's in its hole once it has fallen (RollingBall.cpp), its switch then on. That path:
 // the hole at 2511,1270 and the ledge of the bell stone at 2413..2513,1174 over it, stung to death six times over.
-void MarkBeeHoles(NavInput& in, World& world, bool ballFillsHole)
+void MarkBeeHoles(NavInput& in, World& world)
 {
     for (Entity& hole : world.mEntities)
     {
@@ -1094,7 +1096,7 @@ void MarkBeeHoles(NavInput& in, World& world, bool ballFillsHole)
         hole.mSwitch = 0;
         for (const Entity& ball : world.mEntities)
         {
-            hole.mSwitch = ballFillsHole && ball.mKind == EntityKind::eRollingBall && ball.mSwitch > 1 ? ball.mSwitch : hole.mSwitch;
+            hole.mSwitch = ball.mKind == EntityKind::eRollingBall && ball.mInputs[7] == 1 && ball.mSwitch > 1 ? ball.mSwitch : hole.mSwitch;
         }
         if (hole.mSwitch <= 1)
         {

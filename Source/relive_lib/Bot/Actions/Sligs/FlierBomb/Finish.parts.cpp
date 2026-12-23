@@ -169,7 +169,6 @@ std::optional<TaskStep> FlierBombTask::HoldTheChantForTheOtherFlyingSligThenBurs
     }
     mLastHeld = 0;
     return TaskStep::Do(Prim::Wait(1, Btn::eChant));
-    return std::nullopt;
 }
 
 } // namespace Bot

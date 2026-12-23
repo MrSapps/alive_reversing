@@ -183,11 +183,6 @@ std::optional<bool> Bot::TryTheWayOutWithLiftsCalledBack(Replanning& re)
     // (AE, saving them: and with Mudokons of this path still to rescue, killed or not. Bonewerkz' path 3 after Secret 24,
     // done with no death: lift 6 left at the top (sw5 on), its stop at 1946,379 wanted for #13005/#13009/#13010, and the
     // run stuck at 1933,439; given up after deaths at the secret's hop, the same lever call got him there.)
-    bool mudsLeft = false;
-    for (const DomainStep& step : NoneOf<DomainStep>())
-    {
-        mudsLeft = mudsLeft || step.mKind == StepKind::eRescue;
-    }
     return std::nullopt;
 }
 

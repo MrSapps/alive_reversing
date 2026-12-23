@@ -11,7 +11,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     {
         return;
     }
-    Reading reading{map, world, pPath, GetGameType() == GameType::eAe, {}};
+    Reading reading{map, world, pPath, {}};
     // TheMapAndTheStory: the path the game is in, and the things the story has changed in it
     MakeTheEntitiesOfANewPath(reading);
     ReadTheSwitches(reading);

@@ -43,7 +43,6 @@ std::optional<bool> Bot::GiveUpAGoalSetOutOnTooOftenWithNoMudokonSaved(Replannin
     GoalId& bestGoalId = re.mBestGoalId;
     const Goap::Action& first = *re.mFirst;
 
-    const bool ownRescue = mWorld.mFeeco && best.mSteps.size() == 1 && first.mName.rfind("Rescue Mudokon#" + bestGoal.substr(13) + " ", 0) == 0;
     return std::nullopt;
 }
 

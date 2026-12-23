@@ -47,9 +47,9 @@ public:
     // (chased: a crossing that is the only way on with something after him; Fleeches awake don't rule it out)
     // The cells a loose Scrab can get at him on. waitingOnly: only those of Scrabs that wait before they strike.
     static std::vector<char> Hot(const Bot& bot, bool waitingOnly = false);
-    static bool BansPortalEdge(bool isAe, EdgeKind kind, s32 destX, s32 targetX);
+    static bool BansPortalEdge( EdgeKind kind, s32 destX, s32 targetX);
     static bool BeatAllowsGoAnyway(bool beatDecides, s32 waits, s32 goAnywayAfter);
-    static bool HurryOnTheFloor(bool isAe, bool going, s32 wentAt);
+    static bool HurryOnTheFloor( bool going, s32 wentAt);
     static s32 FloorEnd(const NavGraph& nav, const NavNode& land, const std::vector<char>& hot, s32 dir);
     // (whether a chant can open this portal from where he stands: its doves are there (an idle portal seen) and he is out of their reach. Gone, no chant opens it
     // and he stands there for ever: Stock Yards 6's ledge, 600 frames of chant at the portal at 1341)

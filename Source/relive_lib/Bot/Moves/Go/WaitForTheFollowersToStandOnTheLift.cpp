@@ -60,7 +60,7 @@ std::optional<TaskStep> GoToTask::WaitForTheFollowersToStandOnTheLift(Going& goi
                 const bool out = e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && (e.mLiveX < lift.mX1 || e.mLiveX > lift.mX2 || std::abs(e.mLiveY - lift.mY) > 10) &&
                                  !ShutAwayFromHim(bot, nav, e, cur);
                 off = off || out;
-                const bool walksOnCounts = bot.GetWorld().mBarracks && bot.Abe().mLevel == static_cast<s32>(EReliveLevelIds::eBarracks) && bot.Abe().mPath == 10;
+                const bool walksOnCounts = false;
                 const s32 end = out ? OffLiftFarEnd(e, lift, walksOnCounts) : 0;
                 farX = end != 0 ? end : farX;
             }

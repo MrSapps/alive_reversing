@@ -71,103 +71,6 @@ void GoToTask::ZStance(Bot& bot, const NavGraph& nav, s32 cur, bool up, s32 edge
         }
     }
 }
-
-// (AE: where a Greeter on patrol is at each of the next frames if it does not stop, the way it heads then (0 turning), and where
-// its beam is from it: it goes 3 a frame and turns at its beat's ends (the Scrab bounds of its floor, some 23 in from
-// their middles; about 10 frames to turn), and the beam sweeps 75 either side of it at 2 a frame, waiting 16 at each
-// end. False where its beam is not seen. Measured on FeeCo's path 10, bk/runs/gr.)
-static bool GreeterForecast(const World& world, const Entity& g, s32 frames, std::vector<s32>& gAt, std::vector<s32>& hAt, std::vector<s32>& relAt)
-{
-    const BeamAt* beam = nullptr;
-    for (const BeamAt& b : world.mBeams)
-    {
-        if (b.mDrift256 != 0 && b.mHalf == g.mHalf && std::abs((b.mMinX + b.mMaxX) / 2 - g.mLiveX) <= 4)
-        {
-            beam = &b;
-        }
-    }
-    if (!beam)
-    {
-        return false;
-    }
-    s32 leftEnd = -100000;
-    s32 rightEnd = 100000;
-    for (const std::pair<s32, s32>& b : world.mScrabBoundsLeft)
-    {
-        if (std::abs(b.second - g.mLiveY) <= 30 && b.first < g.mLiveX)
-        {
-            leftEnd = std::max(leftEnd, b.first + 23);
-        }
-    }
-    for (const std::pair<s32, s32>& b : world.mScrabBoundsRight)
-    {
-        if (std::abs(b.second - g.mLiveY) <= 30 && b.first > g.mLiveX)
-        {
-            rightEnd = std::min(rightEnd, b.first - 23);
-        }
-    }
-    gAt.clear();
-    hAt.clear();
-    relAt.clear();
-    s32 gx = g.mLiveX;
-    s32 h = g.mLiveFacingLeft ? -1 : 1;
-    s32 turn = g.mState == 1 ? 10 : 0;
-    // (and it stops to speak once its timer is past, on patrol: some 10 frames, Greeter::RandomishSpeak; then not again for
-    // 160 at least)
-    s32 speakIn = g.mSpeakIn;
-    s32 speaking = g.mState == 2 ? 10 : 0;
-    const s32 owner = (beam->mMinX + beam->mMaxX) / 2;
-    s32 rel = (beam->mX1 + beam->mX2) / 2 + 2 - owner;
-    s32 rv = beam->mVel256 / 256;
-    s32 pause = beam->mPause;
-    for (s32 t = 0; t <= frames; t++)
-    {
-        gAt.push_back(gx);
-        // (0 while it turns: what its beam sees then is forgotten at the turn's end, Greeter's eBrain_1_PatrolTurn)
-        hAt.push_back(turn > 0 ? 0 : h);
-        relAt.push_back(rel - 2);
-        speakIn--;
-        if (speaking > 0)
-        {
-            speaking--;
-        }
-        else if (turn > 0)
-        {
-            if (--turn == 0)
-            {
-                h = -h;
-            }
-        }
-        else if (speakIn < 0 && speakIn > -100000)
-        {
-            speaking = 10;
-            speakIn = -100000;
-        }
-        else
-        {
-            gx += 3 * h;
-            if ((h > 0 && gx >= rightEnd) || (h < 0 && gx <= leftEnd))
-            {
-                turn = 10;
-            }
-        }
-        if (pause > 0)
-        {
-            pause--;
-        }
-        else
-        {
-            rel += rv;
-            if ((rv > 0 && rel >= 75) || (rv < 0 && rel <= -75))
-            {
-                rv = -rv;
-                pause = beam->mEndPause + 1;
-            }
-        }
-    }
-    return true;
-}
-
 bool GoToTask::ZWatched(Bot& bot, const NavGraph& nav, const std::vector<s32>& path, s32 cur, TaskStep& step)
 {
     const AbeState& abe = bot.Abe();
@@ -566,10 +469,6 @@ bool GoToTask::ZLeap(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // (AE, saving them, the Brewery: and the ones following him come out after him, a few steps behind, and are shot at
         // with him: theirs too. Zulag 11's first screen, out of the cover at 1262,1440 with 39 frames for himself.)
         bool lag = false;
-        for (const Entity& m : NoneOf<Entity>())
-        {
-            lag = lag || (m.mKind == EntityKind::eMudokon && m.mLive && !m.mGone && m.mFollowing && std::abs(m.mLiveX - abe.mX) <= 150 && std::abs(m.mLiveY - abe.mY) <= 60);
-        }
         // (AE, saving them, the Brewery, leading: and where he lands in the open, the cells walked on from there to the next cover,
         // theirs as well. Zulag 9's path 9, the fall from 1262,1440 to 1312,1500 and on in the open to the cover at 1512: a
         // follower was shot there with 39 frames had for the fall alone, nec/f_m11 (and Abe hurt, f_z2b))
@@ -1088,19 +987,9 @@ bool GoToTask::ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path
         // (AE, saving them, the Brewery, leading: out in the open with ones following a few steps behind, they come on after him
         // into what the Sligs see: as each of them walks away with his frames and 40 more for theirs. Zulag 9's path 9, landed
         // at 1412,1500 off the fall from 1287,1440 and on to the cover at 1512 at once, a follower shot, nec/f_m11..f_m14)
-        bool trail = false;
-        if (trail && !ZBacksTurnedFor(bot, nav, here, 12 + 9 * static_cast<s32>(far + 1) + 40) && mZAwayWaits < 1500)
+        if (exposed)
         {
-            if (mZAwayWaits++ == 0)
-            {
-                bot.Log("out in the open at " + std::to_string(here.mX) + " with ones following: to the cover at " + std::to_string(farX) + " when each of the Sligs in the background walks away");
-            }
-            mZGo = static_cast<s32>(abe.mFrame) + 1;
-            mZFrom = -1;
-        }
-        else if (exposed)
-        {
-            mZAwayWaits = trail ? 0 : mZAwayWaits;
+            mZAwayWaits = mZAwayWaits;
             mZGo = static_cast<s32>(abe.mFrame);
         }
         else if (!cycle.Known() && move.mSpotters > 0)

@@ -40,7 +40,6 @@ struct EdgeSituation final
     std::set<s32> mSligPairs;   // taken by FindTheSligsThatWalkInPairs
     std::vector<std::array<s32, 3>> mGuards;   // taken by FindTheScrabsThatWereStopped
     bool mCallLifts = false;   // taken by FindWhetherLiftsAreCalledBack
-    bool mSavesAe = false;   // taken by FindWhetherLiftsAreCalledBack
     bool mZSligs = false;   // taken by FindTheSligsThatShootFromTheBackground
 };
 

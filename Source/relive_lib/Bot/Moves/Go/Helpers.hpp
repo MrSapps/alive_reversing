@@ -5,9 +5,6 @@
 #include "../GoTo.hpp"
 
 namespace Bot {
-
-const SligAt* HushSlig(const Bot& bot);
-
 // (AE, saving them, the Brewery: a Mudokon that follows him, but that a shut door keeps from him: no walk, drop or lift
 // from it to him with the switches as they are now. Not waited for while he leads: a follower stood still gives up
 // following after 540 frames (Mudokon's stand idle timer), so the ones that could come were lost while he waited 600

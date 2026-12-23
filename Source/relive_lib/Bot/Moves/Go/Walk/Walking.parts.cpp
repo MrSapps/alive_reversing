@@ -1438,7 +1438,6 @@ std::optional<TaskStep> GoToTask::MakeTheMove(Walking& walk)
         move.mSlide = (gait == Gait::eRun && bot.GetWorld().mInvisible && abe.mMove == Move::eIdle && abe.Settled() && std::abs(abe.mX - here.mX) <= 2 && cells >= 4 && cells <= 8 && cells % 2 == 0);
     }
     return TaskStep::Do(move);
-    return std::nullopt;
 }
 
 } // namespace Bot

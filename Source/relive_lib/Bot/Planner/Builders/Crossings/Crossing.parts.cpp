@@ -609,7 +609,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBr
             // one from far up: the first fall down the whole shaft is the guide's way past it.)
             const bool past = e.mKind == EdgeKind::eFall && sy > from.mY + 30 && sy - from.mY <= 150 && sy < to.mY - 30 && std::abs(sx - from.mX) <= 60;
             const bool by = !beside && !to.mHidden && !to.mHiddenStill && at >= 0 && nav.Nodes()[at].mLine == to.mLine && std::abs(sx - to.mX) <= 75;
-            if ((by || past || smash))
+            if (by || past || smash)
             {
                 Goap::AddOnce(landGuards, {Key::Mud(slig.mId), 2});
             }
@@ -961,7 +961,8 @@ std::optional<CrossingVerdict> Domain::Builder::GiveTheBeastLeftStandingAndTheWa
                 back.mKind = StepKind::eCross;
                 back.mEdge = static_cast<s32>(k);
                 add("Cross " + nav.EdgeName(edges[k]) + " " + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + "->" + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY),
-                    {regionFact(e.mTo), {Key::BeastLeft(e.mTo), 1}}, {regionFact(e.mFrom)}, 100 + edges[k].mCost, back);
+                    {
+                        regionFact(e.mTo), {Key::BeastLeft(e.mTo), 1}}, {regionFact(e.mFrom)}, 100 + edges[k].mCost, back);
             }
         }
     }

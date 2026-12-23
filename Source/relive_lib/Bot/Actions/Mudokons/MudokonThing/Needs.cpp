@@ -39,19 +39,6 @@ void Domain::Builder::WantAGreeterOnThePortalsFloorDead(Rescuing& rescuing)
     const Entity*& best = rescuing.mBest;
     std::vector<Goap::Fact>& pre = rescuing.mPre;
 
-    // (AE, saving them: a Greeter on the portal's floor zaps any Mudokon that moves in its beam: dead first. Necrum's path
-    // 5, secret 12: "prompting the Greeter to chase you and blow himself up. Go say Hello and Sorry to the Mudokons")
-    for (const Entity& greeter : NoneOf<Entity>())
-    {
-        if (greeter.mKind == EntityKind::eGreeter && !greeter.mGone && greeter.mHalf == best->mHalf && std::abs(greeter.mY2 - best->mY2) <= 30 && std::abs(greeter.CentreX() - best->CentreX()) <= 300)
-        {
-            // (the Brewery's Zulag 4 (path 18): not one on another screen that isn't between him and the portal. Greeter#1008
-            // at 662, kept on its screen by its bounds, is 300 from portal #3004 at 962, and with it the rescues of #4005 and
-            // #4010 waited for a second Slig to be called, which shot one of them, wired, as it came down: lost every run.)
-            
-            pre.push_back({Key::Mud(greeter.mId), 2});
-        }
-    }
 }
 
 // AE, saving them: drills kept going by an angry worker's wheel: sorry to that one first.

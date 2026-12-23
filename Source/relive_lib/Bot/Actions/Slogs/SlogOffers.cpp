@@ -28,22 +28,6 @@ void Domain::Builder::PenDrops()
     {
         return;
     }
-    PenGroup group;
-    if (!Domain::PenDrops(d, world, group))
-    {
-        return;
-    }
-    DomainStep step;
-    step.mKind = StepKind::eSickGroup;
-    step.mEntity = group.mLead;
-    step.mOther = group.mPortal;
-    step.mGroup = group.mMuds;
-    std::string names;
-    for (const u32 id : group.mMuds)
-    {
-        names += " #" + std::to_string(id);
-    }
-    add("Lead the Mudokons" + names + " dropped from the pens to BirdPortal#" + std::to_string(group.mPortal) + " together", group.mPre, group.mGives, 1500, step);
 }
 
 s32 Domain::Builder::PenZone(s32 node) const
@@ -52,38 +36,6 @@ s32 Domain::Builder::PenZone(s32 node) const
     {
         return -1;
     }
-    const NavNode& at = nav.Nodes()[node];
-    const s32 scale = at.mHalf ? 2 : 1;
-    const NavFeature* best = nullptr;
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mSwitch <= 1 || f.mHalf != at.mHalf || std::abs(f.mY2 - at.mY) * scale > 30)
-        {
-            continue;
-        }
-        // (and Mudokons to be had on that floor of its screen: that is what it is for)
-        const s32 gx = (f.mX1 + f.mX2) / 2;
-        const s32 cam = nav.CameraOf(gx, f.mY2 - 5);
-        bool toggled = false;
-        bool muds = false;
-        for (const Entity& e : mWorld.mEntities)
-        {
-            toggled = toggled || (e.mKind == EntityKind::eLever && e.mSwitch == f.mSwitch && e.mOp == 2);
-            muds = muds || (e.mKind == EntityKind::eMudokon && !e.mGone && e.mHalf == f.mHalf && std::abs(e.mY2 - f.mY2) * scale <= 30 && nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam);
-        }
-        if (toggled && muds && (!best || std::abs(gx - at.mX) < std::abs((best->mX1 + best->mX2) / 2 - at.mX)))
-        {
-            best = &f;
-        }
-    }
-    if (!best)
-    {
-        return -1;
-    }
-    const s32 cell = NavGraph::GridStep(best->mHalf);
-    const s32 gx = (best->mX1 + best->mX2) / 2;
-    const s32 side = at.mX < gx ? nav.NodeAt(best->mX1 - cell / 2, best->mY2, best->mHalf, 30) : nav.NodeAt(best->mX2 + cell / 2, best->mY2, best->mHalf, 30);
-    return side >= 0 ? ScrabZone(nav, side) : -1;
 }
 
 // Slogs awake on a stretch of floor, in a level with bones
@@ -715,7 +667,8 @@ bool Domain::Builder::SlogPortalDashesOn(u32 slogId, bool half, const std::funct
             step.mOther = static_cast<u32>(k);
             step.mTarget = static_cast<u32>(chant) + 1;
             add("Into the portal at " + std::to_string(at.mX) + "," + std::to_string(at.mY) + " past Slog#" + std::to_string(slogId) + " from " + std::to_string(top.mX) + "," + std::to_string(top.mY),
-                {regionFact(drawDown >= 0 ? nav.Edges()[static_cast<std::size_t>(drawDown)].mFrom : h.mFrom)}, {regionFact(pe.mTo)}, drawDown >= 0 ? 700 : 600, step);
+                {
+                    regionFact(drawDown >= 0 ? nav.Edges()[static_cast<std::size_t>(drawDown)].mFrom : h.mFrom)}, {regionFact(pe.mTo)}, drawDown >= 0 ? 700 : 600, step);
             any = true;
         }
     }
@@ -765,7 +718,7 @@ void Domain::Builder::SlogMineLures()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    for (const SlogMine& lure : SlogMines(world, false))
+    for (const SlogMine& lure : SlogMines(world))
     {
         const Entity* slog = LureSlog(world, lure.mSlog);
         const Entity* mine = world.Find(lure.mMine);
@@ -958,7 +911,8 @@ void Domain::Builder::ZoneSlogs()
             step.mEdge = best;
             step.mOther = 64;
             add("Roll a grenade at Slog#" + std::to_string(slog.mId) + " asleep from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY) + " and roll away",
-                {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
+                {
+                    regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 300, step);
             d.mActions.back().mSpend = {Key::kRocks, 1};
             break;
         }
@@ -1005,7 +959,8 @@ void Domain::Builder::ZoneSlogs()
         step.mEdge = best;
         step.mOther = 40;
         add("Roll a grenade at Slog#" + std::to_string(slog.mId) + " asleep from " + std::to_string(nav.Nodes()[best].mX) + "," + std::to_string(nav.Nodes()[best].mY) + " and roll off its screen",
-            {regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 400, step);
+            {
+                regionFact(best)}, {{Key::Switch(World::HazardSwitch(slog.mId)), 1}}, 400, step);
         d.mActions.back().mSpend = {Key::kRocks, 1};
     }
 }
@@ -1150,7 +1105,7 @@ void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
                 }
                 const NavEdge& e = nav.Edges()[static_cast<std::size_t>(st.mEdge)];
                 const Goap::Fact before{Key::Switch(slog.mInputs[5]), 0};
-                if ((floor[static_cast<std::size_t>(e.mTo)] || floor[static_cast<std::size_t>(e.mFrom)]))
+                if (floor[static_cast<std::size_t>(e.mTo)] || floor[static_cast<std::size_t>(e.mFrom)])
                 {
                     Goap::AddOnce(action.mPre, before);
                 }

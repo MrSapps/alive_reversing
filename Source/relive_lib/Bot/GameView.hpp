@@ -138,15 +138,15 @@ class GameView final
 {
 public:
     static AbeState ReadAbe(BaseMap& map);
-    static Move ClassifyMotion(bool isAe, s16 motion);
+    static Move ClassifyMotion(s16 motion);
     // Whether that is his chant motion or its end (or the Shrykull's coming and going)
-    static bool ChantMotion(bool isAe, s16 motion);
+    static bool ChantMotion(s16 motion);
     // What that motion of his goes into or through
-    static Through ThroughOf(bool isAe, s16 motion);
+    static Through ThroughOf(s16 motion);
     // A word of the game's GameSpeak buffer (AO's or AE's GameSpeakEvents, as a number) as a Word
     static Word WordOf(s32 event);
     // What a live Mudokon with that motion is doing
-    static MudDoing MudAct(bool isAe, s32 motion);
+    static MudDoing MudAct(s32 motion);
     static std::string LevelName(s32 level);
     // What the nav graph is built from: a path's floors and walls and the TLVs that change where Abe can go.
     // level and pathId are the path's own, to tell a door within it from one that leaves it.
@@ -186,7 +186,6 @@ private:
         BaseMap& mMap;
         World& mWorld;
         BinaryPath* mPath;
-        bool mGameIsAe;
         // the Slurgs of the read before (made by ForgetWhatTheLastReadHadOfTheCreatures, read by ReadAeSlurg)
         std::vector<SlurgAt> mSlurgsBefore;
     };
@@ -214,9 +213,6 @@ private:
     static void ReadTheLiftsThatAreAbout(Reading& reading);
     // A lift that is not about (its screen is not loaded) is where the map says it stands: remembers that.
     static void ReadTheLiftsThatAreNotAboutNow(Reading& reading);
-    // Sligs: the Sligs
-    // AE: what one Slig does, from its beat to what it hears.
-    static void ReadAeSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& slig, s16 motion);
     // AO: what one Slig does, from its beat to whether it is the game's ender.
     static void ReadAoSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& slig, bool& disappears);
     // Every Slig that is about: where it is, what it is doing and its beat; and which Slig of the map each one is. A
@@ -250,14 +246,6 @@ private:
     static void ReadAoSecurityClaws(Reading& reading);
     // AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
     static void ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading);
-    // AE: one Scrab.
-    static void ReadAeScrab(Reading& reading, BaseAliveGameObject* pObj, const RockAt& at, u32 scrabId);
-    // AE: one Paramite.
-    static void ReadAeParamite(Reading& reading, BaseAliveGameObject* pObj, const RockAt& at);
-    // AE: one Slurg, and which way it goes.
-    static void ReadAeSlurg(Reading& reading, BaseAliveGameObject* pObj, const RockAt& at);
-    // AE: one Fleech: asleep, or awake and climbing or chasing.
-    static void ReadAeFleech(Reading& reading, BaseAliveGameObject* pObj, RockAt& at);
     // AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
     static void ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading);
     // AoCreatures: AO: the Scrabs and Paramites
@@ -324,9 +312,6 @@ private:
     static void ReadAoRingMudokonsAndTheRingsPower(Reading& reading);
     // AO: where each bell lock is and the buttons that ring its song.
     static void ReadAoChimeLocks(Reading& reading);
-    // TheMudokons: the Mudokons that are about
-    // AE: what one Mudokon does, from its brain to its mood.
-    static void ReadAeMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity* match);
     // AO: what one Mudokon does, from its brain to whether it follows Abe.
     static void ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity* match);
     // Each Mudokon that is about is matched to its place in the map (by id, or the nearest), and what it is doing is

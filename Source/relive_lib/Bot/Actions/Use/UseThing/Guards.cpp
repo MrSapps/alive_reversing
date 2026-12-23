@@ -61,20 +61,6 @@ void Domain::Builder::FindTheSligsThatMustBeDeadBeforeItIsUsed(Offering& offerin
                 wakes = true;
             }
         }
-        // (AE, saving them, in FeeCo: an awake Slig whose beat is on its floor and screen, with another Slig on that screen:
-        // gone first, and no plain use. The lobby's Secret 26, Lever#22014 at 1637,460 under the Slig of 1562..1712,460 and
-        // the one of 1587..1712,360: pulled first from the shadows, shot at 1653..1800,460 eighteen times. "With both Sligs
-        // on the ground, you can safely possess them each in turn and kill them. Go down to the ground and pull the lever.")
-        for (const Entity& slig : NoneOf<Entity>())
-        {
-            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
-            if (slig.mKind == EntityKind::eSlig && !slig.mGone && slig.mSwitch <= 1 && slig.mState != 1 && slig.mHalf == at.mHalf && std::abs(sy - at.mY) <= 30 && slig.mBeatMax > slig.mBeatMin &&
-                nav.CameraOf(slig.mBeatMin, sy - 5) == cam && nav.CameraOf(slig.mBeatMax, sy - 5) == cam && !d.mStart.Has({Key::Mud(slig.mId), 2}) && FeecoScreenMate(nav, world, mSaves, slig))
-            {
-                Goap::AddOnce(sligGuards, {Key::Mud(slig.mId), 2});
-                wakes = true;
-            }
-        }
     }
 }
 

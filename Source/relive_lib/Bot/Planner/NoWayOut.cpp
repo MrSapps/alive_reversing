@@ -122,12 +122,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
     constexpr s32 kSpawnLast = 3000;
     const auto BrewerySpawnFact = [&](const Goap::Fact& f)
     {
-        bool spawns = false;
-        for (const Entity& e : NoneOf<Entity>())
-        {
-            spawns = spawns || (e.mKind == EntityKind::eSlig && !e.mGone && e.mSwitch > 1 && Key::Switch(e.mSwitch) == f.mKey);
-        }
-        return spawns;
+        return false;
     };
     // (where there are Brews to spend on them: elsewhere a Slig is got by on the way, and the level's other paths are
     // looked to first. FeeCo's lobby, its way out shut: it went for a Slig of its own instead, and stayed.)
@@ -366,7 +361,7 @@ s32 Bot::NoWayOut(const Domain& domain, const std::vector<Goap::Action>& actions
         saveKeys.push_back(s.mPathKey);
     }
     if (!best.mFound && !errandOpen && mAuto && mStuckRewinds[shutKey] < 12 &&
-        ShutGoesBack(false, SavesMudokons(), mLevel, mAbe.mPath, mWayOutPlanned == shutKey, saveKeys, shutKey, mShutRewinds[shutKey]))
+        ShutGoesBack(SavesMudokons(), mLevel, mAbe.mPath, mWayOutPlanned == shutKey, saveKeys, shutKey, mShutRewinds[shutKey]))
     {
         mShutRewinds[shutKey]++;
         Log("the way out of the level from this path, planned on coming in, is shut now: back to before this visit");

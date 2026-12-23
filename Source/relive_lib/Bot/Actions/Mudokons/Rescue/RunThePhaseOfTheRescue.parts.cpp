@@ -65,7 +65,6 @@ std::optional<TaskStep> RescueTask::LetItCatchUp(Rescuing& r)
     mPhase = RescuePhase::eChant;
     mWaits = 0;
     return Next(bot, "");
-    return std::nullopt;
 }
 
 // Back from off its screen: start over.
@@ -75,7 +74,6 @@ std::optional<TaskStep> RescueTask::StartOverFromOffTheScreen(Rescuing& r)
 
     mPhase = RescuePhase::eLeadItToThePortal;
     return Next(bot, "");
-    return std::nullopt;
 }
 
 // Led onto the trap doors: until it is down on the portal's floor, then chant.
@@ -134,7 +132,6 @@ std::optional<TaskStep> RescueTask::GoBackOntoTheScreen(Rescuing& r)
                                          return g->CameraOf(at.mX, at.mY - 5) == cam && !at.mHazard && !at.mLow && at.mTrapDoor < 0 && (std::abs(at.mX - px) > 110 || std::abs(at.mY - py) > 40);
                                      });
     return Next(bot, "");
-    return std::nullopt;
 }
 
 // Back: chant.
@@ -145,7 +142,6 @@ std::optional<TaskStep> RescueTask::ChantAfterComingBack(Rescuing& r)
     mPhase = RescuePhase::eChant;
     mWaits = 0;
     return Next(bot, "");
-    return std::nullopt;
 }
 
 // AE: off its screen: back to a cell out of reach, then chant.
@@ -171,7 +167,6 @@ std::optional<TaskStep> RescueTask::ComeBackToACellOutOfReachOfTheDoves(Rescuing
     mGo = std::make_unique<GoToTask>("back out of reach of the doves", [g, w, cam, left, py, scale, anyFloor](s32 n)
                                      { return anyFloor ? GoToTask::DovesSpotAny(*g, *w, n, cam, left, py, scale, 75 + 4) : DovesSpot(*g, *w, n, cam, left, py, scale, 75 + 4); });
     return Next(bot, "");
-    return std::nullopt;
 }
 
 // AE, the Brewery: led to the lever of a switch that shuts the way, with them all in by him.
@@ -211,7 +206,6 @@ std::optional<TaskStep> RescueTask::LeadItToTheLeverOfTheSwitchThatShutsTheWay(R
     mPhase = RescuePhase::eLeadItToThePortal;
     mWaits = 0;
     return Next(bot, "");
-    return std::nullopt;
 }
 
 } // namespace Bot

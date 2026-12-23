@@ -94,7 +94,6 @@ std::optional<TaskStep> FlierBombTask::ChantAtAFlyingSligThatIsAboutOrWaitForOne
         bot.Log("a flying Slig is about: chanting to take it over");
     }
     return TaskStep::Do(Prim::Wait(1, Btn::eChant));
-    return std::nullopt;
 }
 
 } // namespace Bot

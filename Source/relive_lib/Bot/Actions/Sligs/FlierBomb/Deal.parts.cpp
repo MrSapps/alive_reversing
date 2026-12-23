@@ -159,7 +159,6 @@ std::optional<TaskStep> FlierBombTask::StayAtTheCagePatrolOrSteerPast(Flying& fl
         return SteerTo(fly, bx, by);
     }
     return SteerTo(fly, bx, std::abs(foe->mX - bx) >= 45 ? foe->mY - 15 : by);
-    return std::nullopt;
 }
 
 } // namespace Bot

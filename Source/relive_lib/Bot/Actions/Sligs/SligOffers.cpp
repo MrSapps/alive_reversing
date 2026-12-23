@@ -225,7 +225,8 @@ void Domain::Builder::RunPasts()
             step.mTarget = doorEdge + 1;
             add("Run past Slig#" + std::to_string(slig->mId) + " from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " into the door at " + std::to_string(door.mX) + "," +
                     std::to_string(door.mY) + " to " + std::to_string(out.mX) + "," + std::to_string(out.mY),
-                {regionFact(e.mFrom)}, {regionFact(edges[doorEdge].mTo)}, 400, step);
+                {
+                    regionFact(e.mFrom)}, {regionFact(edges[doorEdge].mTo)}, 400, step);
             continue;
         }
         // (along to the end of that floor and the drop off it)
@@ -305,7 +306,8 @@ void Domain::Builder::RunPasts()
         step.mOther = static_cast<u32>(target);
         add("Run past Slig#" + std::to_string(slig->mId) + " from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " off the end at " + std::to_string(nodes[at].mX) + "," +
                 std::to_string(nodes[at].mY) + " and on to " + std::to_string(nodes[target].mX) + "," + std::to_string(nodes[target].mY),
-            {regionFact(e.mFrom)}, {regionFact(target)}, 400, step);
+            {
+                regionFact(e.mFrom)}, {regionFact(target)}, 400, step);
     }
 }
 
@@ -316,144 +318,6 @@ void Domain::Builder::SligRollPasts()
     Domain& d = mD;
     {
         return;
-    }
-    const std::vector<NavEdge>& edges = nav.Edges();
-    const std::vector<NavNode>& nodes = nav.Nodes();
-    // (the next cell the way dir along the floor at height y, by a walk or a roll, or -1)
-    const auto along = [&](s32 n, s32 dir, s32 y) -> s32
-    {
-        const NavNode& at = nodes[n];
-        for (s32 k = 0; k < at.mEdgeCount; k++)
-        {
-            const NavEdge& w = edges[at.mFirstEdge + k];
-            const NavNode& to = nodes[w.mTo];
-            if ((w.mKind == EdgeKind::eWalk || w.mKind == EdgeKind::eRoll) && (to.mX - at.mX) * dir > 0 && std::abs(to.mX - at.mX) <= NavGraph::GridStep(at.mHalf) && std::abs(to.mY - y) <= 10)
-            {
-                return w.mTo;
-            }
-        }
-        return -1;
-    };
-    const s32 cell = NavGraph::GridStep(false);
-    std::vector<std::pair<s32, u32>> guarded;
-    for (const Entity& slig : world.mEntities)
-    {
-        // (of the map, awake, full scale (as measured), not made yet; the only one of its screen at that height)
-        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mLive || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf || d.mStart.Has({Key::Mud(slig.mId), 2}))
-        {
-            continue;
-        }
-        const s32 sx = slig.CentreX();
-        const s32 sy = slig.mY2;
-        const bool facesLeft = slig.mOp == 1;
-        const s32 cam = nav.CameraOf(sx, sy - 5);
-        bool others = false;
-        for (const Entity& o : world.mEntities)
-        {
-            others = others || (o.mKind == EntityKind::eSlig && o.mId != slig.mId && !o.mGone && !d.mStart.Has({Key::Mud(o.mId), 2}) && std::abs(o.mY2 - sy) <= 45 && nav.CameraOf(o.CentreX(), o.mY2 - 5) == cam);
-        }
-        if (others)
-        {
-            continue;
-        }
-        // (from a cell of its floor, the way dir, past it and a cell on from the first cell off its screen, or that one where
-        // the floor stops there: -1 if it stops first)
-        const auto pastTo = [&](s32 n, s32 dir) -> s32
-        {
-            for (s32 k = 0; k < 10 && n >= 0; k++)
-            {
-                if ((nodes[n].mX - sx) * dir > 0 && nav.CameraOf(nodes[n].mX, nodes[n].mY - 5) != cam)
-                {
-                    const s32 on = along(n, dir, sy);
-                    return on >= 0 ? on : n;
-                }
-                n = along(n, dir, sy);
-            }
-            return -1;
-        };
-        // In: a walk off a ledge on another screen onto its floor, at most two cells in front of it
-        for (std::size_t i = 0; i < edges.size(); i++)
-        {
-            const NavEdge& e = edges[i];
-            const NavNode& from = nodes[e.mFrom];
-            const NavNode& land = nodes[e.mTo];
-            if (e.mKind != EdgeKind::eFall || e.mHung || e.mWell >= 0 || land.mHalf || std::abs(land.mY - sy) > 10 || d.mRegions[e.mFrom] < 0 || nav.CameraOf(from.mX, from.mY - 5) == cam ||
-                nav.CameraOf(land.mX, land.mY - 5) != cam || (land.mX < sx) != facesLeft || land.mX == sx || std::abs(land.mX - sx) > 2 * cell)
-            {
-                continue;
-            }
-            const s32 to = pastTo(e.mTo, land.mX < sx ? 1 : -1);
-            if (to < 0 || d.mRegions[to] < 0)
-            {
-                continue;
-            }
-            DomainStep step;
-            step.mKind = StepKind::eDropPast;
-            step.mEntity = slig.mId;
-            step.mEdge = static_cast<s32>(i);
-            step.mOther = static_cast<u32>(to);
-            add("Drop past Slig#" + std::to_string(slig.mId) + " from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + " and roll on to " + std::to_string(nodes[to].mX) + "," +
-                    std::to_string(nodes[to].mY),
-                {regionFact(e.mFrom), {Key::Mud(slig.mId), 0}}, {regionFact(to)}, 800, step);
-        }
-        // Out: from the last cell of its floor off its screen behind its back, past it to a hoist up at most two cells in
-        // front of it
-        const s32 dir = facesLeft ? -1 : 1;
-        for (std::size_t n = 0; n < nodes.size(); n++)
-        {
-            const NavNode& q = nodes[n];
-            if (q.mHalf || std::abs(q.mY - sy) > 10 || (q.mX - sx) * dir >= 0 || nav.CameraOf(q.mX, q.mY - 5) == cam || d.mRegions[n] < 0)
-            {
-                continue;
-            }
-            const s32 first = along(static_cast<s32>(n), dir, sy);
-            if (first < 0 || nav.CameraOf(nodes[first].mX, nodes[first].mY - 5) != cam || (nodes[first].mX - sx) * dir >= 0)
-            {
-                continue;
-            }
-            s32 r = first;
-            while (r >= 0 && (nodes[r].mX - sx) * dir <= 0)
-            {
-                r = along(r, dir, sy);
-            }
-            for (s32 k = 0; k < 2 && r >= 0; k++, r = along(r, dir, sy))
-            {
-                const NavNode& at = nodes[r];
-                for (s32 j = 0; j < at.mEdgeCount; j++)
-                {
-                    const s32 up = at.mFirstEdge + j;
-                    const NavEdge& e = edges[up];
-                    if (e.mKind != EdgeKind::eHoistUp || nodes[e.mTo].mY > sy - 45 || d.mRegions[e.mTo] < 0)
-                    {
-                        continue;
-                    }
-                    DomainStep step;
-                    step.mKind = StepKind::eRollPast;
-                    step.mEntity = slig.mId;
-                    step.mEdge = up;
-                    step.mOther = static_cast<u32>(n);
-                    step.mTarget = static_cast<u32>(first) + 1;
-                    add("Roll past Slig#" + std::to_string(slig.mId) + " from " + std::to_string(q.mX) + "," + std::to_string(q.mY) + " to " + std::to_string(at.mX) + "," + std::to_string(at.mY) + " and up to " +
-                            std::to_string(nodes[e.mTo].mX) + "," + std::to_string(nodes[e.mTo].mY),
-                        {regionFact(static_cast<s32>(n)), {Key::Mud(slig.mId), 0}}, {regionFact(e.mTo)}, 300, step);
-                    guarded.push_back({up, slig.mId});
-                }
-            }
-        }
-    }
-    // (the plain crossing up such a hoist with the Slig dead: GoToTask stopped in its cell on the way and was shot)
-    for (Goap::Action& action : d.mActions)
-    {
-        const DomainStep& st = d.mSteps[static_cast<std::size_t>(action.mTag)];
-        for (const std::pair<s32, u32>& g : guarded)
-        {
-            std::vector<Goap::Fact>& pre = action.mPre;
-            const Goap::Fact dead{Key::Mud(g.second), 2};
-            if (st.mKind == StepKind::eCross && st.mEdge == g.first)
-            {
-                Goap::AddOnce(pre, dead);
-            }
-        }
     }
 }
 
@@ -522,131 +386,6 @@ void Domain::Builder::HangDrillSligs()
     Domain& d = mD;
     {
         return;
-    }
-    for (const Entity& slig : world.mEntities)
-    {
-        const s32 at = slig.mKind == EntityKind::eSlig ? SligNode(nav, slig) : -1;
-        if (at < 0 || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || d.mStart.Has({Key::Mud(slig.mId), 2}))
-        {
-            continue;
-        }
-        const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
-        const s32 sy = nav.Nodes()[at].mY;
-        bool found = false;
-        for (const Entity& drill : world.mEntities)
-        {
-            // (one that comes down once when its switch goes on, onto the Slig where it stands, and a beat no wider than
-            // the drill and two cells each side: it turns on the spot under it, Slig::WaitOrWalk stopping it two cells
-            // short of an end. The bounds of Secret 24's Slig are 525..624, the drill 550..575.)
-            if (drill.mKind != EntityKind::eDrill || drill.mGone || drill.mInputs[0] != 2 || drill.mHalf != slig.mHalf || drill.mSwitch <= 1 || world.Switch(drill.mSwitch) != 0 ||
-                drill.mX2 - drill.mX1 > drill.mY2 - drill.mY1 || std::abs(drill.mY2 - sy) > 15 || sx < drill.mX1 || sx > drill.mX2 ||
-                (slig.mBeatMax > slig.mBeatMin && (slig.mBeatMin < drill.mX1 - 2 * NavGraph::GridStep(slig.mHalf) || slig.mBeatMax > drill.mX2 + 2 * NavGraph::GridStep(slig.mHalf))))
-            {
-                continue;
-            }
-            for (const Entity& lever : world.mEntities)
-            {
-                if (lever.mKind != EntityKind::eLever || lever.mGone || lever.mSwitch <= 1 || lever.mHalf != slig.mHalf || world.Switch(lever.mSwitch) != 0)
-                {
-                    continue;
-                }
-                bool drops = lever.mSwitch == drill.mSwitch;
-                for (const Entity& timer : world.mEntities)
-                {
-                    drops = drops || (timer.mKind == EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == lever.mSwitch && timer.mSwitch == drill.mSwitch && timer.mInputs[5] <= 5);
-                }
-                if (!drops)
-                {
-                    continue;
-                }
-                const s32 lx = lever.CentreX();
-                for (std::size_t i = 0; i < nav.Edges().size(); i++)
-                {
-                    // (the hop lands on the Slig's floor a cell from the lever, the lever between there and the Slig, from
-                    // a ledge on the far side of it)
-                    const NavEdge& hop = nav.Edges()[i];
-                    if (hop.mKind != EdgeKind::eHop)
-                    {
-                        continue;
-                    }
-                    const NavNode& land = nav.Nodes()[hop.mTo];
-                    const NavNode& from = nav.Nodes()[hop.mFrom];
-                    if (land.mLine != nav.Nodes()[at].mLine || from.mLine == land.mLine || std::abs(lx - land.mX) > 30 || (lx - land.mX) * (sx - land.mX) <= 0 || std::abs(sx - land.mX) <= std::abs(lx - land.mX) ||
-                        (from.mX - land.mX) * (sx - land.mX) >= 0 || std::abs(from.mY - land.mY) > 45)
-                    {
-                        continue;
-                    }
-                    s32 hoist = -1;
-                    for (std::size_t k = 0; k < nav.Edges().size() && hoist < 0; k++)
-                    {
-                        const NavEdge& up = nav.Edges()[k];
-                        if (up.mKind == EdgeKind::eHoistUp && up.mTo == hop.mFrom && nav.Nodes()[up.mFrom].mY > from.mY + 40)
-                        {
-                            hoist = static_cast<s32>(k);
-                        }
-                    }
-                    if (hoist < 0)
-                    {
-                        continue;
-                    }
-                    DomainStep step;
-                    step.mKind = StepKind::eHangDrillSlig;
-                    step.mEntity = lever.mId;
-                    step.mOther = slig.mId;
-                    step.mEdge = static_cast<s32>(i);
-                    step.mTarget = static_cast<u32>(hoist);
-                    add("Drop Drill#" + std::to_string(drill.mId) + " on Slig#" + std::to_string(slig.mId) + " with Lever#" + std::to_string(lever.mId) + ", hung from its floor's end at " + std::to_string(land.mX) + "," +
-                            std::to_string(land.mY),
-                        {regionFact(nav.Edges()[static_cast<std::size_t>(hoist)].mFrom), {Key::Mud(slig.mId), 0}, {Key::Switch(lever.mSwitch), 0}},
-                        {{Key::Mud(slig.mId), 2}, {Key::Switch(lever.mSwitch), 1}, regionFact(hop.mTo)}, 400, step);
-                    found = true;
-                }
-            }
-        }
-        if (!found)
-        {
-            continue;
-        }
-        // (the rescues of the Mudokons level with it on its screen: with it dead)
-        const s32 cam = nav.CameraOf(sx, sy - 5);
-        for (Goap::Action& a : d.mActions)
-        {
-            const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
-            const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
-            if (!mud || mud->mGone || mud->mHalf != slig.mHalf)
-            {
-                continue;
-            }
-            // (where it is, or where the map put it: one on a lift the zone by it has sent down is back up on it after)
-            const s32 mx = mud->mLive ? mud->mLiveX : mud->CentreX();
-            const s32 my = mud->mLive ? mud->mLiveY : mud->mY2;
-            const bool level = (std::abs(my - sy) <= 30 && nav.CameraOf(mx, my - 5) == cam) || (std::abs(mud->mY2 - sy) <= 30 && nav.CameraOf(mud->CentreX(), mud->mY2 - 5) == cam);
-            if (level)
-            {
-                Goap::AddOnce(a.mPre, {Key::Mud(slig.mId), 2});
-            }
-        }
-    }
-    // A Mudokon the map puts on a lift's stop that a lift mover brings the lift to, carried off it now (a zone has sent the
-    // lift down): brought back up by that mover's switch before it is rescued. Secret 24: #20022 on lift 21, sent down
-    // into the drills of 28 by the zone of switch 20, "You should pull that Mudokon out of the fire in the nick of time"
-    // with the lever of 29. Led off the lift at the bottom instead, it was drilled.
-    for (Goap::Action& a : d.mActions)
-    {
-        const DomainStep& st = d.mSteps[static_cast<std::size_t>(a.mTag)];
-        const Entity* mud = st.mKind == StepKind::eRescue ? world.Find(st.mEntity) : nullptr;
-        if (!mud || mud->mGone || !mud->mLive)
-        {
-            continue;
-        }
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            if (f.mKind == FeatureKind::eLiftStop && f.mSwitch > 1 && world.Switch(f.mSwitch) == 0 && mud->CentreX() >= f.mX1 && mud->CentreX() <= f.mX2 && std::abs(mud->mY2 - f.mY1) <= 10 &&
-                std::abs(mud->mLiveY - f.mY1) > 30 && mud->mLiveX >= f.mX1 && mud->mLiveX <= f.mX2)
-            {
-                Goap::AddOnce(a.mPre, {Key::Switch(f.mSwitch), 1});
-            }
-        }
     }
 }
 
@@ -800,7 +539,8 @@ void Domain::Builder::PlateAmbushes()
         step.mOther = static_cast<u32>(past) | (static_cast<u32>(off) << 16);
         add("Set the web Paramites by " + std::to_string(webFar) + " coming down and drop the rocks of foot switch " + std::to_string(plate.mSwitch) + " at " + std::to_string(px) +
                 " on them",
-            {regionFact(back)}, gives, 900, step);
+            {
+                regionFact(back)}, gives, 900, step);
     }
 }
 
@@ -913,7 +653,8 @@ void Domain::Builder::PlateLures()
             step.mOther = static_cast<u32>(to);
             add("Lead Paramite#" + std::to_string(para.mId) + " from " + std::to_string(nav.Nodes()[from].mX) + "," + std::to_string(nav.Nodes()[from].mY) + " over the foot switch of " +
                     std::to_string(plate.mSwitch) + " at " + std::to_string(fx) + " to " + std::to_string(nav.Nodes()[to].mX),
-                {regionFact(from)}, {{Key::Switch(sw0), 1}, {Key::Switch(sw1), 1}}, 600, step);
+                {
+                    regionFact(from)}, {{Key::Switch(sw0), 1}, {Key::Switch(sw1), 1}}, 600, step);
             added = true;
         }
     }
@@ -927,68 +668,6 @@ void Domain::Builder::CarStopSligs()
 {
     {
         return;
-    }
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    Domain& d = mD;
-    for (Goap::Action& action : d.mActions)
-    {
-        const DomainStep& step = d.mSteps[action.mTag];
-        // (and the Slig that is to shoot it, asleep: taken over before a lever on its floor and screen is pulled. The
-        // lever's pull and the walk by it wake it, and woken next to him it is run from, off where it can be taken over
-        // from. The Mines' path 10: Lever#19001 at 860,600 by the Slig asleep at 938, fled up the well at 1261.)
-        const Entity* lever = step.mKind == StepKind::eUse ? world.Find(step.mEntity) : nullptr;
-        for (const u32 id : lever ? mShootsFromBehind : std::set<u32>{})
-        {
-            const Entity* slig = world.Find(id);
-            const Goap::Fact gone{Key::Mud(id), 2};
-            if (slig && slig->mState == 1 && slig->mHalf == lever->mHalf && std::abs(slig->mY2 - lever->mY2) <= 30 &&
-                nav.CameraOf(slig->CentreX(), slig->mY2 - 5) == nav.CameraOf(lever->CentreX(), lever->mY2 - 5) && !d.mStart.Has(gone))
-            {
-                Goap::AddOnce(action.mPre, gone);
-            }
-        }
-        if (step.mKind != StepKind::eRide || step.mEdge < 0)
-        {
-            continue;
-        }
-        const NavNode& dest = nav.Nodes()[step.mEdge];
-        for (const NavLine& line : nav.Input().mLines)
-        {
-            const s32 lx1 = std::min(line.mX1, line.mX2);
-            const s32 lx2 = std::max(line.mX1, line.mX2);
-            const s32 floorY = line.mY1 + (dest.mHalf ? 10 : 20);
-            if (line.mType != kMineCarFloor || dest.mX < lx1 || dest.mX > lx2 || std::abs(dest.mY - floorY) > 12)
-            {
-                continue;
-            }
-            for (const u32 id : mShotFromBehind)
-            {
-                const Entity* slig = world.Find(id);
-                const Goap::Fact dead{Key::Mud(id), 2};
-                if (!slig || slig->mHalf != dest.mHalf || d.mStart.Has(dead) || std::find(action.mPre.begin(), action.mPre.end(), dead) != action.mPre.end())
-                {
-                    continue;
-                }
-                const s32 tx = slig->mLive ? slig->mLiveX : slig->CentreX();
-                const s32 ty = slig->mLive ? slig->mLiveY : slig->mY2;
-                const s32 tcam = nav.CameraOf(tx, ty - 5);
-                if (tx < lx1 || tx > lx2 || std::abs(ty - floorY) > 30)
-                {
-                    continue;
-                }
-                bool blind = false;
-                for (const Entity& mud : world.mEntities)
-                {
-                    blind = blind || (mud.mKind == EntityKind::eMudokon && mud.mBlind && !mud.mGone && mud.mHalf == dest.mHalf && std::abs(mud.mY2 - floorY) <= 30 &&
-                                      nav.CameraOf(mud.CentreX(), mud.mY2 - 5) == tcam && !d.mStart.Has({Key::Mud(mud.mId), 1}) && !d.mStart.Has({Key::Mud(mud.mId), 2}));
-                }
-                if (blind)
-                {
-                    action.mPre.push_back(dead);
-                }
-            }
-        }
     }
 }
 

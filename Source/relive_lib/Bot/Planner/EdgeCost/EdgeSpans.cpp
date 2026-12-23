@@ -69,34 +69,6 @@ const s32* EdgeSpans::HopCellsEnd(s32 edge) const
 {
     return mHopCells.data() + mHopFirst[edge + 1];
 }
-
-const EdgeSpans::RunCell* EdgeSpans::RunCellsBegin(s32 edge) const
-{
-    return mRunCells.data() + mRunFirst[edge];
-}
-
-const EdgeSpans::RunCell* EdgeSpans::RunCellsEnd(s32 edge) const
-{
-    return mRunCells.data() + mRunFirst[edge + 1];
-}
-
-s32 EdgeSpans::OpenRun(s32 edge, const std::vector<AwakeSlig>& sligs) const
-{
-    s32 open = 0;
-    for (const RunCell* cell = RunCellsBegin(edge); cell != RunCellsEnd(edge); cell++)
-    {
-        for (const AwakeSlig& slig : sligs)
-        {
-            if (slig.mHalf == cell->mHalf && std::abs(slig.mY - cell->mY) <= 30 && slig.mCamera == cell->mCamera)
-            {
-                open++;
-                break;
-            }
-        }
-    }
-    return open;
-}
-
 bool EdgeSpans::DrillOver(const std::vector<const Entity*>& drills, const World& world, s32 x, s32 y, bool half)
 {
     const s32 tall = half ? 30 : 60;

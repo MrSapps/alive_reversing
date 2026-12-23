@@ -1710,16 +1710,12 @@ struct World final
     // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
     std::set<u32> mNoBomb;
     // In the Slig Barracks (barracks or barracks_ender): the rules made for its save_all only hold there (set by the Bot)
-    bool mBarracks = false;
     // In SoulStorm Brewery (brewery or brewery_ender): the rules made for its save_all only hold there (set by the Bot)
-    bool mBrewery = false;
     // AE save_all in SoulStorm Brewery (set by the Bot before the path is read): a slam door that is open still ends
     // a Slog's stretch, the side it starts on being its own (MarkSlogPens; Zulag 7's third Slog screen)
     bool mOpenGatesPen = false;
     // In FeeCo Depot (feeco_depot or feeco_depot_ender): the same (set by the Bot)
-    bool mFeeco = false;
     // In FeeCo Depot's lobby, path 2 (not the ender's), where Secret 26 is: the Sligs in pairs, a screen each (set by the Bot)
-    bool mFeecoLobby = false;
     // Spawners of flying Sligs (their entities) that gave none when he waited for one: nothing is planned with
     // a flying Slig of theirs after
     std::set<u32> mNoFlier;
@@ -1836,7 +1832,6 @@ struct World final
     // The path they are from
     const void* mPath = nullptr;
     // AE: the brewery's end, where the wheel of switch 100 ("Final Exit") ends the game (WorkWheel::VUpdate)
-    bool mGameEnds = false;
     // Doors shut for good: one that shuts behind him as he comes out of it, come out of (Door.cpp: close on exit,
     // and the TLV marked). Its left and bottom.
     std::vector<std::pair<s32, s32>> mShutDoors;
@@ -2161,7 +2156,7 @@ struct World final
                 // (AE, FeeCo: or seen below its floor, let down its trap door: GameView's MarkFeecoDropSligs)
                 if (e.mKind == EntityKind::eSlig && HazardSwitch(e.mId) == id)
                 {
-                    return e.mGone || (mFeeco && e.mLive && e.mLiveY - e.mY2 > 40) ? 1 : 0;
+                    return e.mGone ? 1 : 0;
                 }
                 if (e.mKind == EntityKind::eSlog && HazardSwitch(e.mId) == id)
                 {

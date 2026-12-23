@@ -232,30 +232,6 @@ std::vector<NavLine> Domain::FlierGates(const NavInput& in, bool half, const Wor
     }
     return kept;
 }
-
-s32 Domain::SecretFlierSpot(const NavGraph& nav, const Entity& flier)
-{
-    // (where a portal or a well lets him out onto its screen from another, the lowest: Secret 20's pocket at 462,480 the bird portal of the secret
-    // lets him out in. Not the lowest of its screen: 387,480 left of it is another stretch, cut off.)
-    const s32 cam = nav.CameraOf(flier.CentreX(), flier.mY2 - 5);
-    s32 spot = -1;
-    for (const NavEdge& e : nav.Edges())
-    {
-        const NavNode& from = nav.Nodes()[e.mFrom];
-        const NavNode& n = nav.Nodes()[e.mTo];
-        if ((e.mKind != EdgeKind::ePortal && e.mKind != EdgeKind::eWell) || n.mHalf != flier.mHalf || n.mRide || nav.CameraOf(n.mX, n.mY - 5) != cam ||
-            nav.CameraOf(from.mX, from.mY - 5) == cam)
-        {
-            continue;
-        }
-        if (spot < 0 || n.mY > nav.Nodes()[spot].mY)
-        {
-            spot = e.mTo;
-        }
-    }
-    return spot;
-}
-
 bool Domain::BoneThrow(const NavGraph& nav, s32 node, s32 x1, s32 x2, s32 floorY, u32& aim, s32& frames, s32* downX, const std::function<bool(s32 downX)>& wanted, bool otherScreen, const World* world)
 {
     static const ThrowSpot::Kind kKinds[] = {ThrowSpot::eDown, ThrowSpot::eForward, ThrowSpot::eUp, ThrowSpot::eLob};
@@ -610,12 +586,6 @@ FlierFlight::Shot Domain::FlierLeverPull(const NavInput& in, const World& world,
     if (walled)
     {
         pull.mX = lever.CentreX() + (fromRight ? kNearPullRight : -kNearPullLeft);
-        // (Zulag 2: a wall nearer than that, the lever in a pocket: from the wall's far side, as near as the flying Slig's
-        // width lets it be. FlyingSlig::TryPullLever finds a lever whose box is from 25 to 50 ahead of it, through the wall.)
-        if (in.mZulag2 && nearest < kNearPullLeft + 10)
-        {
-            pull.mX = lever.CentreX() + (fromRight ? nearest + 30 : -(nearest + 30));
-        }
         pull.mWaitX = pull.mX;
     }
     return pull;
@@ -1045,10 +1015,9 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         // comes to for a grenade, passing it twice a time: thrown at from the shadow of its own floor, crouched there until it
         // has gone off. The Barracks' path 1, Slig#13005 walking 87..187 on the floor of 1240 with the machine's button at 87: "from
         // 112 sneak to 62, face right, throw up, crouch" killed it 6 of 6 played by hand, Abe never seen.)
-        bool fromShadow = false;
         s32 beatLo = 0;
         s32 beatHi = 0;
-        if (shadow && !offScreen && !walksBeat && !fromShadow && !asleepAo && !stays)
+        if (shadow && !offScreen && !walksBeat && !asleepAo && !stays)
         {
             continue;
         }
@@ -1056,7 +1025,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
         target.mAsleepAo = asleepAo;
         target.mLetOut = letOut ? slig.mSwitch : 0;
         target.mStays = stays;
-        target.mFromShadow = fromShadow;
+        target.mFromShadow = false;
         target.mBeatMin = beatLo;
         target.mBeatMax = beatHi;
         // (where one that stays walks: between its bounds, GameView's beat for a spawner; none known, where it drops)
@@ -1082,8 +1051,8 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             // ledge dead first, and nothing had it.)
             const bool ledgeOver = offScreen && line.mY1 < target.mFloorY - 40 && target.mFloorY - line.mY1 <= 200 && (line.mY1 - 5) / in.mCamH == (target.mFloorY - 5) / in.mCamH;
             // (from the shadow: its own floor only)
-            if (fromShadow ? &line != floor : (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above && !levelAcross) ||
-                (stays && !above)))
+            if (line.mType != floorType || line.mY1 != line.mY2 || &line == floor || (std::abs(line.mY1 - target.mFloorY) > 200 && !above) || (asleepAo && !above && !levelAcross) ||
+                (stays && !above))
             {
                 continue;
             }
@@ -1109,11 +1078,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                 const bool fromRight = x / in.mCamW == sligCam + 1 && inCam <= 240 + cell && inCam >= 256;
                 const bool fromLedge = ledgeOver && x / in.mCamW == sligCam && hidden(x, line.mY1, slig.mHalf);
                 // (and one he can stand up in: the cells under the platform of 200..300 are crouch height, no throw from there)
-                const s32 shadeNode = fromShadow && nav ? nav->NodeAt(x, line.mY1, slig.mHalf, 12) : -1;
-                if (fromShadow && (!hidden(x, line.mY1, slig.mHalf) || (shadeNode >= 0 && nav->Nodes()[shadeNode].mLow)))
-                {
-                    continue;
-                }
+                const s32 shadeNode = -1;
                 if (offScreen && !above && !fromLedge && ((!fromLeft && !fromRight) || line.mY1 / in.mCamH != target.mFloorY / in.mCamH))
                 {
                     continue;
@@ -1192,7 +1157,7 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
                     const bool onBeat = slig.mBeatMax > slig.mBeatMin ? shot.mLandX >= slig.mBeatMin - 15 && shot.mLandX <= slig.mBeatMax + 15 : std::abs(shot.mLandX - slig.CentreX()) <= kGrenadeSure - 15;
                     // (one that stays: anywhere it walks, GrenadeSligTask throws as it is there)
                     const bool nearIt = stays ? shot.mLandX >= staysMin - (kGrenadeSure - 15) && shot.mLandX <= staysMax + (kGrenadeSure - 15) : std::abs(shot.mLandX - slig.CentreX()) <= kGrenadeSure - 15;
-                    if (!good || (fromShadow ? !CoversBeat(shot.mLandX, beatLo, beatHi, x, slig.mHalf, 15) : (!above && !overBlast && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX)) ||
+                    if (!good || ((!above && !overBlast && std::abs(shot.mLandX - x) * (slig.mHalf ? 2 : 1) < ThrowArc::kGrenadeKillX)) ||
                         ((offScreen || above) && !fromLedge && !nearIt) || (fromLedge && !onBeat))
                     {
                         continue;

@@ -26,6 +26,9 @@ public:
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
 
+    // The switch that ends the game: whatever sets it, the controller plays the ending 50 frames on (VUpdate)
+    static constexpr s32 kEndSwitchId = 70;
+
     s32 mTimer = 0;
     s16 mEndingIndex = -1;
     s16 mStepIndex = 0;

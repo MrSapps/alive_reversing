@@ -200,8 +200,6 @@ std::optional<TaskStep> RescueTask::LeadItToTheCell(Rescuing& r, Leading& leadin
                                      { return n == leadNode || n == other; });
     mGo->SetLeading(true);
     return Next(bot, "");
-    return std::nullopt;
-    return std::nullopt;
 }
 
 } // namespace Bot

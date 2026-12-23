@@ -61,23 +61,6 @@ inline std::optional<s32> EdgeRules::MakeAClimbOutOfAShadowDearWhereASligsBeatEn
     const NavEdge& e = *ask.mEdge;
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
-    const auto& savesAe = ask.mSituation.mSavesAe;
-
-    // AE, saving Mudokons: a running jump up to a ledge whose run-up goes along a floor awake Sligs walk, out in
-    // the open on their screen for two cells or more (one, up onto the screen of a bird portal): not taken. The run
-    // is heard and seen; the way is from shadow to shadow behind their backs and up from the last one (GoToTask). FeeCo's path 1, Secret 18: from the shadow
-    // at 2362,980 run along under the three Sligs to the ledge at 2737,920, shot every time; "sneak to the next
-    // box when the way is clear ... sneak to the shadow under the ledge and climb up". From 2637, a cell of run-up
-    // by the Slig at 2662: up, but it had shot, and a shot scares a portal's doves off (BirdPortal::VUpdate), so
-    // the Mudokons were chanted for in vain. (The way back out is such a jump, from the middle box's shadow at
-    // 2462: "quickly run, jump and hoist to safety while all of the Sligs' backs are turned".)
-    // And up a hoist out of a shadow that a Slig's beat ends within a cell and a half of: dear. Waited for there, the
-    // Slig comes up to him (the left box's shadow at 2362,980, the beat's end at 2387: 42 deaths). Dearer than the
-    // jump from the middle box with the orb's 4000 on it.
-    if (savesAe && e.mKind == EdgeKind::eHoistUp && !world->mInvisible && Bot::BeatEndsBy(know->mNav, *world, e.mFrom))
-    {
-        return e.mCost + 6000;
-    }
     return std::nullopt;
 }
 
@@ -90,13 +73,6 @@ inline std::optional<s32> EdgeRules::RefuseARunningJumpUpOverTheOpenFloorOfAwake
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
     const auto& refused = ask.mSituation.mRefused;
-    const auto& savesAe = ask.mSituation.mSavesAe;
-
-    if (savesAe && e.mKind == EdgeKind::eRunJump && know->mNav.Nodes()[e.mTo].mY < know->mNav.Nodes()[e.mFrom].mY - 20 && !world->mInvisible && ask.mSpans.OpenRun(idx, ask.mAwakeSligs) >= (Bot::OntoDovesScreen(know->mNav, *world, e.mTo) ? 1 : 2))
-    {
-        *refused = __LINE__;
-        return -1;
-    }
     return std::nullopt;
 }
 
@@ -124,24 +100,6 @@ inline std::optional<s32> EdgeRules::RefuseAHopOverAScrapOfFloorBeforeItsMudokon
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
     const auto& refused = ask.mSituation.mRefused;
-    const auto& savesAe = ask.mSituation.mSavesAe;
-
-    // (AE, saving them: a hop over a scrap of floor, NavEdge::mOverScrap, only once the Mudokons of the floor it lands on are
-    // saved: before, they are chanted for from above. The Barracks' path 5, Secret 19, off 3137,2180 to 3237,2300 by the
-    // pair of 3237: taken to lead them, he waited on the flying mines for the hop, and the moving bomb of their floor's
-    // track got one first, every try (bk/runs/b5/b5_v117). Chanted for from 3137, they were saved at once.)
-    if (savesAe && e.mOverScrap)
-    {
-        const NavNode& to = know->mNav.Nodes()[e.mTo];
-        for (const Entity& m : world->mEntities)
-        {
-            if (m.mKind == EntityKind::eMudokon && !m.mGone && m.mHalf == to.mHalf && std::abs((m.mLive ? m.mLiveY : m.mY2) - to.mY) <= 12 && std::abs((m.mLive ? m.mLiveX : m.CentreX()) - to.mX) < 300)
-            {
-                *refused = __LINE__;
-                return -1;
-            }
-        }
-    }
     return std::nullopt;
 }
 
@@ -373,7 +331,6 @@ inline std::optional<s32> EdgeRules::RefuseAWayThatIsShutNow(EdgeAsk& ask)
     const auto& refused = ask.mSituation.mRefused;
     const auto& sligPairs = ask.mSituation.mSligPairs;
     const auto& callLifts = ask.mSituation.mCallLifts;
-    const auto& savesAe = ask.mSituation.mSavesAe;
     s32& condSwitch = ask.mCondSwitch;
     s32& condValue = ask.mCondValue;
 
@@ -392,7 +349,7 @@ inline std::optional<s32> EdgeRules::RefuseAWayThatIsShutNow(EdgeAsk& ask)
     // switch as it was. Bonewerkz' path 3, lift 6 ridden down to 379 with sw5 off: the walk off it and back taken for
     // shut, and the runjump over its shaft for refused with it there, the way left cut off both ways.)
     if (know->mNav.Condition(e, &condSwitch, &condValue) && world->Switch(condSwitch) != condValue && !(condSwitch == dangerLet && dangerLet != 0) && cycling.count(condSwitch) == 0 &&
-        !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !((callLifts || savesAe) && liftThere()) &&
+        !world->RingClears(condSwitch, condValue) && !(condValue == 1 && world->GoingFrom(condSwitch) > 1 && world->Switch(world->GoingFrom(condSwitch), true) != 0) && !((callLifts) && liftThere()) &&
         !Domain::PackCornerLifts(know->mNav, *world, e, condSwitch))
     {
         if (condValue == 1 && sligPairs.count(condSwitch) != 0)
@@ -814,7 +771,6 @@ inline std::optional<s32> EdgeRules::RefuseAJumpWhoseFlightGoesThroughADrill(Edg
     // (nor a running jump whose flight goes through where a drill travels: in the gap it jumps, the drill
     // that goes up and down there is not under him but in his way. The Mines' path 4, from 2562,1400 over
     // the gap at 2487: drilled in the air.)
-    bool timedDrill = false;
     if (e.mKind == EdgeKind::eRunJump && from.mHalf == to.mHalf)
     {
         const s32 cell = NavGraph::GridStep(from.mHalf);
@@ -887,7 +843,6 @@ inline std::optional<s32> EdgeRules::MakeAFallIntoAShadowDearWhereAHoistDownIs(E
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
     const auto& unseenRun = ask.mSituation.mUnseenRun;
-    const auto& savesAe = ask.mSituation.mSavesAe;
     const NavNode& from = *ask.mFrom;
     const NavNode& to = *ask.mTo;
     return std::nullopt;

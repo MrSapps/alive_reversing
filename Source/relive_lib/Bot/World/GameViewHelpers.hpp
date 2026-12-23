@@ -96,7 +96,7 @@ void MarkSlogPens(NavInput* in, World& world, bool bones);
 
 void MarkParamiteCorners(NavInput* in, World& world);
 
-void MarkBeeHoles(NavInput& in, World& world, bool ballFillsHole);
+void MarkBeeHoles(NavInput& in, World& world);
 
 void MarkBallTriggers(NavInput& in, const World& world);
 
@@ -122,9 +122,6 @@ void MarkSlogMines(NavInput& in, const World& world);
 void MarkAoTunnelSligs(NavInput& in, const World& world);
 
 void MarkAoSligPairs(NavInput& in, const World& world);
-
-void MarkFeecoDropSligs(NavInput& in, const World& world);
-
 void MarkAoKennels(NavInput& in, const World& world);
 
 void MarkSentries(NavInput& in, const World& world);

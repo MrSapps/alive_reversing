@@ -90,9 +90,9 @@ bool Bot::TimedPullOf(const std::string& action, const std::string& thing)
 }
 
 // (Bot.hpp)
-bool Bot::AoSlogStandsOff(bool ae, const SlogAt& slog, s32 abeX, bool otherScreen)
+bool Bot::AoSlogStandsOff(const SlogAt& slog, s32 abeX, bool otherScreen)
 {
-    if (ae || !slog.mChasing || !otherScreen || std::abs(slog.mX - abeX) < 500)
+    if (!slog.mChasing || !otherScreen || std::abs(slog.mX - abeX) < 500)
     {
         return false;
     }
@@ -650,7 +650,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
         // follows him over)
         const bool overScreens = slog.mChasing && nav.CameraOf(slog.mX, slog.mY - 5) != nav.CameraOf(mAbe.mX, mAbe.mY - 5);
         // (AO: nor yet from one stood still on another screen, half a screen off or more, AoSlogStandsOff)
-        if (mAbe.mOnGround && AoSlogStandsOff(false, slog, mAbe.mX, overScreens))
+        if (mAbe.mOnGround && AoSlogStandsOff(slog, mAbe.mX, overScreens))
         {
             continue;
         }

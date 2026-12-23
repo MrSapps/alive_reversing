@@ -43,7 +43,7 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
         {
             NavInput scratch = BuildNavInput(map);
             MarkParamiteCorners(&scratch, world);
-            MarkBeeHoles(scratch, world, map.mCurrentLevel == EReliveLevelIds::eForestTemple && map.mCurrentPath == 2);
+            MarkBeeHoles(scratch, world);
         }
         if (slogs && !fliers && !lockers)
         {
@@ -122,7 +122,6 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
-    world.mGameEnds = false;
     world.mScrabTurnsAgain = 2;
     world.mShutDoors.clear();
     if (world.mPath)

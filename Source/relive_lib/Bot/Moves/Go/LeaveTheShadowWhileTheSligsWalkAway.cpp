@@ -21,24 +21,6 @@
 
 
 namespace Bot {
-
-static bool OutToHoist(const NavGraph& nav, const std::vector<s32>& path)
-{
-    for (std::size_t i = 1; i < path.size() && i <= 3; i++)
-    {
-        const NavEdge& e = nav.Edges()[path[i]];
-        if (e.mKind == EdgeKind::eHoistUp)
-        {
-            return true;
-        }
-        if (e.mKind != EdgeKind::eWalk || nav.Nodes()[e.mTo].mHidden)
-        {
-            return false;
-        }
-    }
-    return false;
-}
-
 // AE: out of a shadow on a Slig's floor to a hoist, a jump or the next shadow: only while they walk away.
 std::optional<TaskStep> GoToTask::LeaveTheShadowWhileTheSligsWalkAway(Going& going)
 {

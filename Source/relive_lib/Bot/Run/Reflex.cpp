@@ -188,7 +188,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // (AO: none while he runs past a Slig at a run held all the way, Domain's RunPasts: the run is the way from it. Stopped
     // by the reflex off its floor as he came onto its screen, the Rupture Farms return's path 4 at 2313, he was shot at
     // 2374 each time.)
-    if ((mTaskAction.rfind("Run past Slig#", 0) == 0 || mTaskAction.rfind("Arm TimedMine#", 0) == 0))
+    if (mTaskAction.rfind("Run past Slig#", 0) == 0 || mTaskAction.rfind("Arm TimedMine#", 0) == 0)
     {
         return nullptr;
     }
@@ -329,7 +329,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (AE, saving them, in FeeCo: nor at one lured into a drill, on its way to it: FeeCo's lobby, Secret 26, Slig#23005
         // came after him onto the screen of the drill of 1762 and stood under him at 1812; the chant turned it back off the
         // screen, not taken over, and the lure began again, for ever)
-        can = can && !(SavesMudokons() && mWorld.mFeeco && mPlanText.find("into the drill") != std::string::npos);
+        can = can;
         for (const Entity& e : mWorld.mEntities)
         {
             can = can && !(e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);

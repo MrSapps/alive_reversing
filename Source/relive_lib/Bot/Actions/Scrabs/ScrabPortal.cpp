@@ -23,59 +23,6 @@ bool ScrabPortalDashTask::Find(const Bot& bot, s32 edge, Dash& dash)
     {
         return false;
     }
-    const NavEdge& e = nav.Edges()[edge];
-    if (e.mKind != EdgeKind::ePortal || e.mFeature < 0 || e.mFeature >= static_cast<s32>(nav.Input().mFeatures.size()))
-    {
-        return false;
-    }
-    const std::vector<char> hot = ScrabWaryTask::Hot(bot);
-    const s32 cur = bot.AbeNode();
-    if (cur < 0 || !hot[e.mFrom] || hot[cur])
-    {
-        return false;
-    }
-    const NavNode& from = nav.Nodes()[e.mFrom];
-    const NavFeature& portal = nav.Input().mFeatures[e.mFeature];
-    const s32 px = (portal.mX1 + portal.mX2) / 2;
-    const s32 cell = NavGraph::GridStep(from.mHalf);
-    // (it is gone into from the side GoToTask::PortalStep comes at it from: he runs the other way)
-    const s32 dir = portal.mDir == 0 ? 1 : -1;
-    const s32 takeoff = px - dir * 2 * cell;
-    std::size_t bestLen = 0;
-    bool found = false;
-    for (std::size_t k = 0; k < nav.Edges().size(); k++)
-    {
-        const NavEdge& h = nav.Edges()[k];
-        if (h.mKind != EdgeKind::eHop || hot[h.mFrom] || !hot[h.mTo] || h.mLeft != (dir < 0))
-        {
-            continue;
-        }
-        // (onto the portal's floor, a cell or more short of the take-off: a run to it)
-        const NavNode& land = nav.Nodes()[h.mTo];
-        if (land.mLine != from.mLine || (takeoff - land.mX) * dir < cell)
-        {
-            continue;
-        }
-        std::vector<s32> way;
-        if (cur != h.mFrom && !nav.FindPath(cur, h.mFrom, bot.EdgeCostFn(), way))
-        {
-            continue;
-        }
-        if (!found || way.size() < bestLen)
-        {
-            found = true;
-            bestLen = way.size();
-            dash.mEdge = edge;
-            dash.mPerch = h.mFrom;
-            dash.mHop = static_cast<s32>(k);
-            dash.mLand = h.mTo;
-            dash.mTakeoff = takeoff;
-            dash.mLeft = dir < 0;
-            dash.mPortalX = px;
-            dash.mPortalY = portal.mY2;
-        }
-    }
-    return found;
 }
 
 TaskStep ScrabPortalDashTask::Next(Bot& bot, const std::string& lastFailed)

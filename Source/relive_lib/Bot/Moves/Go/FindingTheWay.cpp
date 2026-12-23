@@ -217,21 +217,13 @@ std::optional<TaskStep> GoToTask::WaitForTheFollowersToCatchUp(Going& going)
         // (AE, saving them: not while one of them is under, or about to come under, a thing that falls over and over:
         // waited for, it stops under it by him. Bonewerkz' path 3, Annex 7: #12015 told to follow from 1597,149 stopped
         // at 1610 under the crates of 1618..1642 with him stood there, and was crushed.)
-        bool fallerBehind = false;
-        for (const Entity& e : NoneOf<Entity>())
-        {
-            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::abs(e.mLiveY - abe.mY) <= 10)
-            {
-                fallerBehind = fallerBehind || FallerBetween(bot.GetWorld(), e.mLiveX, abe.mX, e.mLiveY, e.mHalf) != nullptr;
-            }
-        }
         // (AE, saving them, the Brewery's path 9, Zulag 11: not stood waiting for them out in the open under a Slig in the
         // background: on to the next cover, and waited for there. Seeds 1 and 3 with the path 2 work: down off the cover at
         // 1262,1440 with the six, he stood at 1412,1500 under the Slig of 1365..1417 for 60 frames as they caught up, it
         // turned and shot him and the one behind him, -5 and -6.) (Nor stood up in a cover he crouches in: 1412,1500 is one,
         // and stood there 70 frames for them, the Slig of 1417 turned and shot him, then the one behind him as he rolled on,
         // seed 1 with the path 2 work and the fixes here, -6. Down in it, he waits for them there.)
-        if (behind && mLeadWaits < 60 && !fallerBehind)
+        if (behind && mLeadWaits < 60)
         {
             mLeadWaits++;
             mSteps--;
@@ -293,7 +285,7 @@ std::optional<TaskStep> GoToTask::StayInCoverWhileTheHoldLasts(Going& going)
     std::vector<s32>& path = going.mPath;
     const bool& atGoal = going.mAtGoal;
 
-    going.mWindowOwnsCrossing = bot.GetWorld().mBarracks;
+    going.mWindowOwnsCrossing = false;
     const bool& windowOwnsCrossing = going.mWindowOwnsCrossing;
     // (a hold in progress goes on while he is not settled (a bullet that hurt him in the cover: motion 7): the rest of Next would walk him on)
     if (!atGoal && !path.empty() && LeadHoldKeeps(windowOwnsCrossing, mLeadZSince, abe.Settled()))

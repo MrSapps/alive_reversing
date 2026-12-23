@@ -8,6 +8,7 @@
 #include "../../GameType.hpp"
 #include "../../logger.hpp"
 #include "../../../AliveLibAE/Input.hpp"
+#include "../../../AliveLibAO/GameEnderController.hpp"
 #include <cstdio>
 #include "../Moves/GoTo.hpp"
 #include "../Actions/Sligs/Hide.hpp"
@@ -295,7 +296,7 @@ Prim Bot::Keen(Prim prim) const
         // (the jump over 2100..2149 and the one over 1975..2024 as one: let go after the first, he slid onto the mine of 2000)
         // (in whichever place of the chain it comes)
         s32* const chain[4] = {&prim.mX, &prim.mX2, &prim.mX3, &prim.mX4};
-        for (s32 k = 0; k < 3 && mKnow->mNav.Input().mZulag2; k++)
+        for (s32 k = 0; false; k++)
         {
             if (*chain[k] != 0 && *chain[k + 1] == 0 && NavGraph::Zulag2NextTakeoff(*chain[k]) != 0)
             {
@@ -367,7 +368,7 @@ void Bot::Think(BaseMap& map)
     // whatever has become of him: measured in the Boardroom (rf/exp/br_h1.txt), the lever pulled on landing, he was shot
     // by the Sligs it brings 30 frames later and the movie (DRAG, BADEND) began 30 frames after that. Being shot there is
     // the story ("they come in and knock you out"), not a death to take back: the bot took it back every time.
-    if (mAuto && mState == BotState::eRunning && mWorld.Switch(70, true) != 0)
+    if (mAuto && mState == BotState::eRunning && mWorld.Switch(AO::GameEnderController::kEndSwitchId, true) != 0)
     {
         Log("switch 70 is on: the game is ending");
         mState = BotState::eDone;
@@ -602,7 +603,6 @@ void Bot::Think(BaseMap& map)
         // it: given up, and not tried again in the path. More than the 4,000 a wait in a shadow for a Slig to go can be. Path
         // 1's boom machine floor, Try switch 14015, the orb of 62,1240 to be burst for the sake of it: stood at 262,1240
         // between the two Sligs of that floor for 20,000 frames, then again, 40,000 of the run's frames, s22f44rb.)
-        bool tryStill = false;
         const bool flierLeft = SavesMudokons() && FlierLeftOver(mWorld.mFlown.mLive, mTask->Name(), mKeptPlan) && mFlierLetGo < 600;
         if (!mWorld.mFlown.mLive)
         {
@@ -622,7 +622,6 @@ void Bot::Think(BaseMap& map)
         const bool effectFailed = TakeEffectFailure(mTask.get(), noEffect);
         const TaskStep step = effectFailed                                ? noEffect :
                               mAbe.mFrame - mTask->mBegan > kTaskFrames ? TaskStep::Failed("ran " + std::to_string(kTaskFrames) + " frames without an end") :
-                              tryStill                                   ? TaskStep::Failed("5000 frames on one cell, trying a switch", FailWhy::eStuckOnCell) :
                               stalled                                    ? TaskStep::Failed("2000 frames with nothing new") :
                               flierLeft                                  ? TaskStep::Do(Prim::Wait(1, Btn::eChant)) :
                                                                            mTask->Next(*this, mLastPrimFailed);

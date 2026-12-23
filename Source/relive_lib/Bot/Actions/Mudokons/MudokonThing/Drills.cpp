@@ -42,55 +42,6 @@ void Domain::Builder::FindWhetherALeverOrARingOnlyStartsIt(Rescuing& rescuing)
         setBack = setBack || !plain || by.mOp != 0;
     }
 }
-
-// AE, saving them, the Brewery: not one whose every lever stands under a drill of that same switch: there is no
-// getting to it.
-void Domain::Builder::FindWhetherEveryLeverOfItStandsUnderADrillOfTheSameSwitch(Rescuing& rescuing)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const Entity*& drill = rescuing.mDrill;
-
-    rescuing.mAny = false;
-    bool& any = rescuing.mAny;
-    rescuing.mOpen = false;
-    bool& open = rescuing.mOpen;
-    for (const Entity& by : world.mEntities)
-    {
-        if (by.mSwitch != drill->mSwitch || by.mGone || by.mKind == EntityKind::eDrill || by.mKind == EntityKind::eMudokon || by.mKind == EntityKind::eSlig)
-        {
-            continue;
-        }
-        any = true;
-        const s32 at = by.mKind == EntityKind::eLever ? UseNode(nav, by, nullptr) : -1;
-        const Entity* over = at >= 0 ? world.SweepOver(nav.Nodes()[at].mX, nav.Nodes()[at].mY, nav.Nodes()[at].mHalf) : nullptr;
-        open = open || !over || over->mSwitch != drill->mSwitch;
-    }
-}
-
-// AE, saving them, the Brewery: nor one that a timer of a wheel logic has set going, on no input: nothing sets that
-// back.
-void Domain::Builder::FindWhetherOnlyATimerOfAWheelLogicSetsItGoing(Rescuing& rescuing)
-{
-    const World& world = mWorld;
-    const Entity*& drill = rescuing.mDrill;
-
-    rescuing.mTimed = false;
-    bool& timed = rescuing.mTimed;
-    rescuing.mOther = false;
-    bool& other = rescuing.mOther;
-    for (const Entity& by : world.mEntities)
-    {
-        if (by.mSwitch != drill->mSwitch || by.mGone || by.mKind == EntityKind::eDrill || by.mKind == EntityKind::eMudokon || by.mKind == EntityKind::eSlig)
-        {
-            continue;
-        }
-        const bool on = by.mKind == EntityKind::eSwitchLogic && by.mHoldOnly && by.mInputs[0] > 1 && world.Switch(by.mInputs[0]) != 0;
-        timed = timed || on;
-        other = other || !on;
-    }
-}
-
 // The drills of the edge, high and low, at work and stopped by a switch: unless nothing sets it back, or it is in the
 // Brewery under its own drill or only timed.
 void Domain::Builder::WantTheDrillsOfThatEdgeStoppedByASwitch(Rescuing& rescuing, const s32 idx)
@@ -128,35 +79,6 @@ void Domain::Builder::WantTheDrillsOfThatEdgeStoppedByASwitch(Rescuing& rescuing
             }
         }
         FindWhetherALeverOrARingOnlyStartsIt(rescuing);
-        if (world.mFeeco && stopped.mValue == 0 && setOn && !setBack && world.Switch(drill->mSwitch) != 0)
-        {
-            continue;
-        }
-        // (AE, saving them, the Brewery: nor one whose every lever stands under a drill of that same switch at
-        // work: there is no getting to it, and the lead is under the drills as they run (GoToTask's drills).
-        // Zulag 10, #11000: Lever#4000 of 62 under its own drill ("the drill leaves no time to get through");
-        // "you have to run with him under the drill to the right". The rescue needed 62 off: given up.)
-        if (world.mBrewery && stopped.mValue == 0 && world.Switch(drill->mSwitch) != 0)
-        {
-            FindWhetherEveryLeverOfItStandsUnderADrillOfTheSameSwitch(rescuing);
-            if (any && !open)
-            {
-                continue;
-            }
-        }
-        // (AE, saving them, the Brewery: nor one that a timer of a wheel logic has set going, on now with the timer's
-        // input: nothing sets that back, and the lead is ahead of the drill. The final Zulag's drill of 91 over
-        // 1125..1493,1240, started 50 frames after the three wheels of 21..23 set 24 (MultiSwitchController
-        // set_true): "Quickly have All o' ya Follow me to the lift on the right and ride it up before the drill
-        // arrives". The rescue needed 91 off: no plan after the wheels, #3006 died under it, STUCK, nec/smg31.)
-        if (world.mBrewery && stopped.mValue == 0 && world.Switch(drill->mSwitch) != 0)
-        {
-            FindWhetherOnlyATimerOfAWheelLogicSetsItGoing(rescuing);
-            if (timed && !other)
-            {
-                continue;
-            }
-        }
         Goap::AddOnce(pre, stopped);
     }
 }

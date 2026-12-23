@@ -34,46 +34,6 @@ s32 DrillShelterTask::Find(Bot& bot)
     {
         return -1;
     }
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    std::vector<char> shelter(nav.Nodes().size(), 0);
-    bool any = false;
-    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-    {
-        const NavNode& c = nav.Nodes()[n];
-        if (c.mLine < 0 || c.mRide || c.mHalf != bot.Abe().mHalfScale)
-        {
-            continue;
-        }
-        const NavLine& line = nav.Input().mLines[c.mLine];
-        const s32 cell = NavGraph::GridStep(c.mHalf);
-        const bool corner = c.mX - std::min(line.mX1, line.mX2) < cell || std::max(line.mX1, line.mX2) - c.mX < cell;
-        const s32 tall = c.mHalf ? 30 : 60;
-        for (const Entity& drill : corner ? world.mEntities : NoneOf<Entity>())
-        {
-            // (one that goes along, over where he stands and clear of him crouched: 678 over the floor of 719)
-            if (drill.mKind == EntityKind::eDrill && drill.mHalf == c.mHalf && drill.mX2 - drill.mX1 > drill.mY2 - drill.mY1 && world.SweepLive(drill) && c.mX >= drill.mX1 - 11 && c.mX <= drill.mX2 + 11 &&
-                drill.mY2 >= c.mY - tall && drill.mY2 < c.mY - tall / 2 - 4)
-            {
-                shelter[n] = 1;
-                any = true;
-            }
-        }
-    }
-    if (!any)
-    {
-        return -1;
-    }
-    if (shelter[bot.AbeNode()])
-    {
-        return bot.AbeNode();
-    }
-    std::vector<s32> path;
-    if (!nav.FindPath(bot.AbeNode(), [&shelter](s32 n) { return shelter[n] != 0; }, bot.EdgeCostFn(), path) || path.empty())
-    {
-        return -1;
-    }
-    return nav.Edges()[path.back()].mTo;
 }
 
 TaskStep DrillShelterTask::Next(Bot& bot, const std::string& lastFailed)

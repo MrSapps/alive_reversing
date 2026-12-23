@@ -53,7 +53,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedNoSlogLooseOnTheFloorHeComes
             // the Slog at 4389,216 and the mine left of it, and another Slog loose on the floor below, so that
             // nothing was ever crossed onto its floor. "When you anger him enough that he is chasing you...")
             bool lured = false;
-            for (const SlogMine& lure : SlogMines(world, false))
+            for (const SlogMine& lure : SlogMines(world))
                 {
                     const Entity* slog = LureSlog(world, lure.mSlog);
                     const s32 bait = slog ? SlogMineBait(nav, world, lure) : -1;

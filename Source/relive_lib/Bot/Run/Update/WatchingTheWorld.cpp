@@ -92,8 +92,7 @@ void Bot::NoteWhichGatesAreGoneForGood()
             // (AE, saving them, Zulag 2: nor one a flying Slig spawner's switch is too, which the spawner turns off again when its
             // flying Slig is gone. The slam door of 1600,960 and spawner #2005 are both switch 4: taken for on for good, #2005 was
             // planned for Lever#2002 with its switch off, "no flying Slig came to be taken over", z2/runs/d2.end.json.)
-            bool spawners = false;
-            if (!doors && !spawners && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mA == 1 && f.mSwitch > 1 && mWorld.mGatesGone.count(f.mSwitch) == 0 && (mWorld.Switch(f.mSwitch, true) != 0) == f.mStartClosed)
+            if (!doors && f.mKind == FeatureKind::eBarrier && f.mSolid && f.mA == 1 && f.mSwitch > 1 && mWorld.mGatesGone.count(f.mSwitch) == 0 && (mWorld.Switch(f.mSwitch, true) != 0) == f.mStartClosed)
             {
                 mWorld.mGatesGone[f.mSwitch] = mWorld.Switch(f.mSwitch, true);
             }

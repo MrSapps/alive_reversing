@@ -114,7 +114,6 @@ std::optional<TaskStep> RescueTask::ChantForIt(Rescuing& r, Chanting& chanting)
 {
     return TaskStep::Do(Prim::Wait(40, Btn::eChant));
     return std::nullopt;
-    return std::nullopt;
 }
 
 } // namespace Bot

@@ -368,7 +368,6 @@ void Bot::FindWhetherLiftsAreCalledBack(EdgeSituation& situation) const
     // open whichever way the mover's switch is, as Domain has it)
 
     situation.mCallLifts = false;
-    situation.mSavesAe = false;
 }
 
 // Whether any Slig shoots from the background.

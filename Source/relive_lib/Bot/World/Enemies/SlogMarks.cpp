@@ -250,7 +250,7 @@ void MarkSlogPens(NavInput* in, World& world, bool bones)
 // is dead
 void MarkSlogMines(NavInput& in, const World& world)
 {
-    for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
+    for (const Domain::SlogMine& lure : Domain::SlogMines(world))
     {
         NavFeature f;
         f.mKind = FeatureKind::eDanger;

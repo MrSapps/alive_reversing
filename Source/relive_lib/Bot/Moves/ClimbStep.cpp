@@ -322,8 +322,6 @@ TaskStep GoToTask::HoistDownStep(Bot& bot, const std::string& lastFailed, const 
     // Brew"; let down with the two walking his way, he was shot as he landed.)
     // (with Mudokons to save, OpenPiece owns the piece unless no certain window can ever come: then the older rule below, too)
     OpenVerdict letV;
-    bool letOwned = false;
-    bool beatTimed = false;
     mDropWait = 0;
     mLastEdge = path[0];
     // (and once down, the step into the shadow beside before anything else: next)

@@ -31,8 +31,7 @@ void Bot::FindWhetherAMudokonGivenUpOnDied(UpdateNotes& notes)
 {
     // (AE, saving them: a Mudokon given up on that dies (by Fleeches let out in a secret left to them) is no failure:
     // going back for it led to the same each time, for good. The Mudanchee hub's Secret 13.)
-    bool givenUpDied = false;
-    notes.mGivenUpDied = givenUpDied;
+    notes.mGivenUpDied = false;
 }
 
 } // namespace Bot

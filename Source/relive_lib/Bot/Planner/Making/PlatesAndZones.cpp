@@ -89,47 +89,6 @@ std::unique_ptr<Task> Bot::StepOnAPlate(const Domain& domain, const Goap::Action
     }
     return stepOn;
 }
-
-// Paramites wait at the gates the plate opens, one on the way on: that one is taken off to the end of its floor first.
-std::unique_ptr<Task> Bot::ParamitesAtTheGatesAreSetAside(const Goap::Action& action, const DomainStep& step, const Entity* plate, s32 dir, std::unique_ptr<StepOnTask>& stepOn)
-{
-    const NavGraph& nav = mKnow->mNav;
-    const NavNode& on = nav.Nodes()[step.mEdge];
-    s32 out = 0;
-    bool ahead = false;
-    // (only a step that opens them: the one in, that shuts them, is no matter)
-    bool opens = false;
-    for (const ParamiteAt& p : mWorld.mParamites)
-    {
-        const s32 at = p.mPossessed || p.Hidden() || p.mHalf != on.mHalf ? -1 : nav.NodeAt(p.mX, p.mY, p.mHalf, 30);
-        if (at < 0 || nav.Nodes()[at].mLine != on.mLine || std::abs(p.mX - on.mX) > 10 * NavGraph::GridStep(on.mHalf))
-        {
-            continue;
-        }
-        bool gated = false;
-        for (const NavFeature& g : nav.Input().mFeatures)
-        {
-            const s32 gx = (g.mX1 + g.mX2) / 2;
-            gated = gated || (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == plate->mSwitch && gx > std::min(p.mX, on.mX) && gx < std::max(p.mX, on.mX));
-        }
-        if (gated)
-        {
-            out++;
-            ahead = ahead || (p.mX - on.mX) * dir > 0;
-        }
-    }
-    for (const NavFeature& g : nav.Input().mFeatures)
-    {
-        opens = opens || (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == plate->mSwitch && step.mOther != 0 && static_cast<s32>(step.mOther) - 1 == (g.mStartClosed ? 1 : 0));
-    }
-    if (out >= 2 && ahead && opens)
-    {
-        Log("Paramites wait at the gates the plate opens, one on the way on: that one off to the end of its floor first");
-        return std::make_unique<SequenceTask>(action.mName, std::make_unique<ParamiteAsideTask>(dir), std::move(stepOn));
-    }
-    return nullptr;
-}
-
 // Into a zone that sets a switch, after a run up to its ledge where the plan has one.
 std::unique_ptr<Task> Bot::WalkIntoATriggerZone(const Goap::Action& action, const DomainStep& step)
 {

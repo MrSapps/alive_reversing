@@ -94,7 +94,7 @@ bool Domain::BlindWay(const NavGraph& nav, const World& world, s32 from, const E
         // timed stretch. Zulag 7: "lead the blind Mudokon under each drill as it rises. Make sure to say 'Wait' early
         // enough for him to stop somewhere other than under the drill." No way known for #1000 and #11000, s22/brew/z7d.)
         // (a not-interactable drill runs whatever its start state: Zulag 7's Drill#11002 under #11000's ledge, start off)
-        const bool timed = !strict && bringLifts && world.mBrewery && drill->mInputs[0] == 0 && drill->mSwitch <= 1;
+        const bool timed = !strict && bringLifts && false && drill->mInputs[0] == 0 && drill->mSwitch <= 1;
         return strict ? !world.SweepLive(*drill) : ((drill->mInputs[0] == 1 && drill->mInputs[2] == 0) || (bringLifts && !world.SweepLive(*drill)) || timed);
     };
     const auto can = [&](const NavEdge& e)
@@ -197,53 +197,6 @@ bool Domain::HelloReaches(s32 abeX, s32 abeY, bool abeLeft, const Hearer& mud, c
     }
     return true;
 }
-
-s32 Domain::BeamTalkSpot(const NavGraph& nav, const World& world, s32 mudNode, s32 mudX, s32 carX, s32 dir)
-{
-    if (mudNode < 0 || dir == 0)
-    {
-        return -1;
-    }
-    const NavNode& at = nav.Nodes()[mudNode];
-    const s32 cell = NavGraph::GridStep(at.mHalf);
-    const s32 lo = std::min(mudX, carX);
-    const s32 hi = std::max(mudX, carX);
-    std::vector<const BeamArea*> beams;
-    for (const BeamArea& area : world.mBeamAreas)
-    {
-        // (one on its floor, still on, between it and the car)
-        if (area.mHalf != at.mHalf || area.mY2 < at.mY - 30 || area.mY1 > at.mY + 5 || (area.mDisable > 1 && world.Switch(area.mDisable) != 0) || area.mX2 < lo || area.mX1 > hi)
-        {
-            continue;
-        }
-        beams.push_back(&area);
-    }
-    if (beams.empty())
-    {
-        return -1;
-    }
-    const s32 cam = nav.CameraOf(mudX, at.mY - 5);
-    s32 best = -1;
-    for (std::size_t n = 0; n < nav.Nodes().size(); n++)
-    {
-        const NavNode& node = nav.Nodes()[n];
-        if (node.mLine != at.mLine || node.mHalf != at.mHalf || (node.mX - mudX) * dir <= 0 || node.mHazard || nav.CameraOf(node.mX, node.mY - 5) != cam || nav.AtScreenEdge(static_cast<s32>(n)))
-        {
-            continue;
-        }
-        bool inBeam = false;
-        for (const BeamArea* area : beams)
-        {
-            inBeam = inBeam || (node.mX >= area->mX1 - cell && node.mX <= area->mX2 + cell);
-        }
-        if (!inBeam && (best < 0 || std::abs(node.mX - mudX) > std::abs(nav.Nodes()[best].mX - mudX)))
-        {
-            best = static_cast<s32>(n);
-        }
-    }
-    return best;
-}
-
 s32 Domain::BlindLiftAway(const NavGraph& nav, const World& world, const std::vector<s32>& way)
 {
     for (const s32 idx : way)

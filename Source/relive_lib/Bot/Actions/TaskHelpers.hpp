@@ -43,9 +43,6 @@ inline const s32 kHoistPastDrill = 56;
 u32 LandingBits(const Bot& bot, const NavGraph& nav, const std::vector<s32>& path);
 
 u32 WalkOutOfLanding(Bot& bot, const NavGraph& nav, const std::vector<s32>& path, std::size_t at, bool second);
-
-void NoteSligTurns(const Bot& bot);
-
 bool ZBacksTurnedFor(Bot& bot, const NavGraph& nav, const NavNode& here, s32 need, bool seenEnds = false);
 
 s32 SligBackFor(const SligAt& slig, s32 x);
@@ -112,9 +109,6 @@ bool HoldForSlig(Bot& bot, const Entity& mud, s32 need, std::unique_ptr<GoToTask
 bool ZHoldForTalk(Bot& bot, const Entity& mud, s32 need, bool close, std::unique_ptr<GoToTask>& go, u32& from, u32& until, s32& held, TaskStep& step);
 
 s32 LineAt(const NavGraph& nav, s32 x, s32 y, bool half);
-
-bool RaidShotClear(const NavGraph& nav, const World& world, const SligAt& me, s32 targetX, s32 aheadX);
-
 bool DrilledSoon(const World& world, s32 x, s32 y, bool half, s32 frames);
 
 // AE, saving them: where a Paramite he is in waits for rocks set falling onto its floor (by a foot switch he came over):

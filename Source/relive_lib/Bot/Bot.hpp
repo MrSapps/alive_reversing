@@ -502,12 +502,6 @@ public:
     friend struct BotTestAccess;
 
     void Update(BaseMap& map, bool betweenFrames);
-
-    void SetSeed(u64 seed)
-    {
-        mRng.Seed(seed);
-    }
-
     // One Prim at a time, for scripts and tests
     void Do(const Prim& prim);
     void KeepOnUntil(u32 frame)
@@ -687,11 +681,6 @@ public:
     {
         return mInvisCross;
     }
-    // AE, saving them all: the task at hand is a run of crossings that want him unseen, gone in one go
-    bool UnseenMerged() const
-    {
-        return mUnseenMerged;
-    }
     // He is unseen by a chant made for a crossing: the way is run against the power's clock
     bool InvisRun() const
     {
@@ -725,27 +714,10 @@ public:
     {
         mDashUntil = untilFrame;
     }
-    bool Dashing() const
-    {
-        return mAbe.mFrame <= mDashUntil && mDashUntil - mAbe.mFrame < 10;
-    }
     // What the Sligs that shoot from the background of his screen have been seen to do
     const BombCycle& GetBombCycle() const
     {
         return mBombCycle;
-    }
-    // The least frames each Slig of the background has been SEEN to stand (motion 0) before it turned round, 0 until one has been seen
-    // (ZWindow's mLeastStand: the data's pause is not used, it begins while the Slig still walks on to its stand)
-    s32 LeastStandOf(const SligAt& s) const
-    {
-        const auto it = mStands.find(StandKey(s));
-        return it == mStands.end() ? 0 : it->second.second;
-    }
-    // The frames it has stood so far in the stand it is in (0 when it is not standing)
-    s32 StoodNowOf(const SligAt& s) const
-    {
-        const auto it = mStands.find(StandKey(s));
-        return it == mStands.end() ? 0 : it->second.first;
     }
     static s32 StandKey(const SligAt& s)
     {
@@ -833,11 +805,6 @@ public:
     {
         return lying >= 1 && onFloor && thingOnFloor && !atThing;
     }
-    // Which game he is in
-    bool IsAe() const
-    {
-        return false;
-    }
     // A Fleech (its entity) a Scrab was made to kill
     void NoBomb(u32 id)
     {
@@ -910,8 +877,6 @@ public:
     bool ZoneCyclesHere(s32 sw) const;
     // The switches (below 256) with an AE switch zone over x, y: a necessary condition of Domain::ZoneCycled
     static std::array<bool, 256> ZonesOver(const NavInput& in, s32 x, s32 y);
-    // AE: the motion detectors' beams about him are all of Greeters a shut slam door keeps from him (BeamHolds)
-    bool PennedGreeterBeams() const;
     // AO, saving them: whether he may be sent off the screen of the bird portal at x to bring its doves back. A portal is made anew
     // each time its screen is loaded (BirdPortal's destructor calls TLV_Reset), so a trip off the screen and back always brings its
     // doves back, as many times as it is asked. What is not asked is the same again with no trip made: he has not been off its
@@ -979,12 +944,6 @@ public:
     void NoteFlierLostHop(s32 fromX, s32 fromY, s32 toX, s32 toY)
     {
         mFlierLostHops[{mAbe.mLevel, mAbe.mPath}].push_back(FlierLostHop{fromX, fromY, toX, toY});
-    }
-    const std::vector<FlierLostHop>& FlierLostHops() const
-    {
-        static const std::vector<FlierLostHop> kNone;
-        const auto it = mFlierLostHops.find({mAbe.mLevel, mAbe.mPath});
-        return it == mFlierLostHops.end() ? kNone : it->second;
     }
     // AE, saving them: where the flying Slig he had was when it was lost, for this level and path, kept past the rewinds: a place
     // within 40 of one is not a throw or a waiting place again
@@ -1091,12 +1050,6 @@ public:
     // The buttons that say hello and follow me in this game
     u32 SpeakHello() const;
     u32 SpeakFollow() const;
-    // AE, a secret: the word due to its Mudokons before the next leg, said where they stand (null if none); SecretWordPending: one is due
-    // and he is not yet at rest to say it
-    std::unique_ptr<Task> SecretWordStep()
-    {
-        return SecretMudsStep(true);
-    }
     bool SecretWordPending() const
     {
         return mSecretWordPending;
@@ -1119,11 +1072,6 @@ public:
     void BanEdge(s32 edge);
     // A banned edge a way again (one under a saw whose timing a lever has just changed)
     void UnbanEdge(s32 edge);
-    // (saving them) That Mudokon's goal given up for the rest of this visit of the path, with why in the log
-    void GiveUpMudokon(u32 id, const std::string& why);
-    // AE, saving them: banned for the Sligs in the background of the screen of cell `at` (ZWatched), and open again once those
-    // are gone (Replan)
-    void BanZEdge(s32 edge, s32 at);
     // AO: a way the flying mines leave no time for: kept for the planner as one that wants them gone (World::mMineBlocked)
     // where there are moving bombs on its screen to throw rocks at, else banned. True when it was kept.
     bool MineBlockEdge(s32 edge);
@@ -1312,11 +1260,6 @@ public:
     bool LetDovesFromHere();
     void SayStandUp(const Prim& prim, const std::string& who);
     std::string mStandUpSaid;
-    // In a secret gone into by a bird portal past a Scrab (mSecretPortal; not one gone into by a well)
-    bool InScrabSecret() const
-    {
-        return mSecretPortal >= 0 && mSecretPortal != kSecretByWell;
-    }
     bool MayStopSweep() const
     {
         const s32 since = static_cast<s32>(mAbe.mFrame) - mSweepStopFrame;
@@ -1521,12 +1464,8 @@ public:
     // in it (nothing in it may change the Bot or the world: it is the callers' const Bot&). The line EdgeCostFn left in RefusedAt() by an edge
     // is left again when the edge is asked a second time, so the last refusal is the same as with no memo.
     NavGraph::EdgeCost MemoEdgeCost(NavGraph::EdgeCost inner) const;
-    // AE: the cells of a running jump's run-up out in the open on a screen whose floor an awake Slig walks
-    static s32 OpenRunUnderSligs(const NavGraph& nav, const World& world, const NavEdge& e);
-    static bool OntoDovesScreen(const NavGraph& nav, const World& world, s32 node);
     // A way down by a bird portal not open that scares its doves off (AO: or a hoist onto its floor where another doesn't)
     static bool FallScaresPortal(const NavGraph& nav, const World& world, const NavEdge& e, const std::set<s32>* let, bool* dear = nullptr);
-    static bool BeatEndsBy(const NavGraph& nav, const World& world, s32 node);
     void Log(const std::string& text);
     // What the presses of the pad were seen to do (EffectCheck): fed each frame with the buttons that go in
     const EffectCheck& Effects() const
@@ -1555,10 +1494,6 @@ public:
     {
         mGoalStandFrames = n;
     }
-    s32 GoalStandFrames() const
-    {
-        return mGoalStandFrames;
-    }
     // See World::QuietFrames, with the beats this run has seen
     s32 QuietFrames(s32 x, s32 y, bool half) const;
     // AE: the frames before a Slig of that floor has its point on the screen shown (World::QuietForWord)
@@ -1572,50 +1507,13 @@ public:
     // come by it (armed, it stands 15 frames and shoots only at what is a cell in front of it: Slig's
     // Brain_32_Inactive)
     bool Hurry() const;
-    // AE, saving them: what is walked is run until that frame (a teleporter onto a floor a Slig walks: off it at a run,
-    // Bonewerkz' Secret 22)
-    // (dir: -1 or 1, the way on from where it lets him out is off its screen that way along that floor: off the end of it at
-    // a run as he lands, whatever the step after; 0 none)
-    void TeleRun(u32 until, s32 dir = 0, s32 landX = 0, s32 landY = 0)
-    {
-        mTeleRunFrom = mAbe.mFrame;
-        mTeleRunUntil = until;
-        mTeleOffDir = dir;
-        mTeleLandX = landX;
-        mTeleLandY = landY;
-    }
-    s32 TeleOffDir() const
-    {
-        return TeleRunning() ? mTeleOffDir : 0;
-    }
     s32 TeleLandX() const
     {
         return mTeleLandX;
     }
-    s32 TeleLandY() const
-    {
-        return mTeleLandY;
-    }
-    void TeleOffTaken()
-    {
-        mTeleOffDir = 0;
-    }
-    // (that run off is over, at this frame: the step of the teleporter itself, whichever task ran it, is done)
-    void TeleOffDone(u32 frame)
-    {
-        mTeleOffDoneAt = frame;
-    }
-    u32 TeleOffDoneAt() const
-    {
-        return mTeleOffDoneAt;
-    }
     std::map<u32, std::array<s32, 2>>& SligTurnsSeen() const
     {
         return mSligTurnsSeen;
-    }
-    std::map<u32, bool>& SligFacesSeen() const
-    {
-        return mSligFacesSeen;
     }
     bool TeleRunning() const
     {
@@ -1665,7 +1563,7 @@ public:
     // The cell a walk to `to` from fromX goes on to along the same floor so as not to end where a drill or saw at work gets
     // him, or `to`. AE, saving them: under a drill that runs (GoToTask::SweepOver). AO, saving them: where a meat saw seen
     // about (World::mSweeps) comes down on him standing in the next 200 frames.
-    static s32 PastSweptCells(const NavGraph& nav, const World& world, bool ae, bool saves, s32 to, s32 fromX);
+    static s32 PastSweptCells(const NavGraph& nav, const World& world, bool saves, s32 to, s32 fromX);
     // Only the time a bone thrown to Slogs is eaten in (RunFor)
     bool BoneRunOn() const
     {
@@ -1675,12 +1573,6 @@ public:
     {
         return mTimedRun || mFlierRun || Hurry::On(static_cast<s32>(mAbe.mFrame), mRunUntil, mRunPath, mAbe.mLevel * 1000 + mAbe.mPath);
     }
-    // The cell he waits in for a flying Slig to have gone by (GoToTask, out of a tunnel): not hidden from there
-    // AE, saving them: the plan node whose way on after it is not waited for to be clear of the flying Slig (HideTask,
-    // after a long hide): only the thing itself is
-    // and stuck hidden from it with the way on after the plan's next thing never clear: true when that thing has been
-    // given up on from here (another order to be planned), else the thing alone is minded from now on (FlierLooseAt)
-    bool FlierStuck();
     void FlierTimedAt(s32 node)
     {
         mFlierTimedNode = node;
@@ -1727,10 +1619,6 @@ public:
     {
         return mPlanNodes.empty() ? -1 : mPlanNodes[0];
     }
-    s32 PlanNodeAt(std::size_t i) const
-    {
-        return i < mPlanNodes.size() ? mPlanNodes[i] : -1;
-    }
     u32 PlanEntity() const
     {
         return mPlanEntity;
@@ -1739,11 +1627,6 @@ public:
     const std::string& FlierWhy() const
     {
         return mFlierWhy;
-    }
-    // (and whether it was with a way on of the thing to do after it, FlierWhy's ", way on of ")
-    bool FlierWayOn() const
-    {
-        return mFlierWayOn;
     }
     // Whether the last prim of his that failed did for nothing coming of the press
     bool LastPrimNoReaction() const
@@ -1762,15 +1645,8 @@ public:
     bool BeatOf(const SligAt& slig, s32& lo, s32& hi) const;
     // A save with a Slig awake on his screen is made only in cover: in a hidden cell, or off the height of each of them
     // The save is not made now: AE, a Slig awake on his screen (watched), not a door's save, and he is not in cover
-    static bool SaveWaitsForCover(bool ae, bool watched, bool doorSave, bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake);
+    static bool SaveWaitsForCover(bool watched, bool doorSave, bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake);
     static bool SaveInCover(bool hidden, s32 abeY, bool half, const std::vector<const SligAt*>& awake);
-    // The frames waited in a path for a way along a floor out of the sight of its Sligs (GoToTask), over every task and
-    // plan there and kept over a rewind: once there are too many, that way is given up for good. (The Brewery's path 15,
-    // Secret 27: kept by the task, it started over at each plan, and he waited at 2037,460 for 60,000 frames, s27 build 8.)
-    s32& FloorWaits(s32 level, s32 path)
-    {
-        return mFloorWaitsIn[level * 1000 + path];
-    }
     bool KnowsBeat(const SligAt& slig) const
     {
         for (const SligBeat& beat : mBeats)
@@ -1781,11 +1657,6 @@ public:
             }
         }
         return false;
-    }
-    // How many tries from the newest checkpoint ended in a death
-    s32 Attempt() const
-    {
-        return mAttempt;
     }
     // Frames to hold back before this try
     s32 RetryDelay();
@@ -2048,7 +1919,6 @@ private:
         bits = slig.mWaitsForNoise ? 0 : bits;
         slig.mSeenToTurn = bits == 3;
     }
-    bool GiveUpTrip(BaseMap& map, const std::string& why);
     // AE, saving them: Zulag 1's rescue under way (its Mudokons not all out, not given up on yet)
     bool ZulagOneTrying() const;
     // and given up: back to the first save in the path, its Mudokons left as before (ZulagOneSpent). False with no such save.
@@ -2274,8 +2144,6 @@ private:
     // No task for the step (a switch that follows from others, a door a lock opens): wait for it, at the way out if
     // that is the next step.
     std::optional<bool> WaitWhenThereIsNoTask(Replanning& re);
-    // (two lambdas of Replan that two of its rules use)
-    bool WithHand(const Goap::Fact& hand, const Goap::Fact& goal);
     bool HandForExit(const Domain& domain, const Goap::Fact& goal);
     // parts of WeighEachGoal (written by cut_inner.py from replan_inner.py)
     // Three goals have plans: the rest are not looked at.
@@ -2455,8 +2323,6 @@ private:
     std::unique_ptr<Task> ThrowBonesToDrawTheSlogsOffTheirStretch(const DomainStep& step);
     // Step on a plate, with the Paramites waiting at the gates it opens set aside first.
     std::unique_ptr<Task> StepOnAPlate(const Domain& domain, const Goap::Action& action, const DomainStep& step);
-    // Paramites wait at the gates the plate opens, one on the way on: that one is taken off to the end of its floor first.
-    std::unique_ptr<Task> ParamitesAtTheGatesAreSetAside(const Goap::Action& action, const DomainStep& step, const Entity* plate, s32 dir, std::unique_ptr<StepOnTask>& stepOn);
     // Into a zone that sets a switch, after a run up to its ledge where the plan has one.
     std::unique_ptr<Task> WalkIntoATriggerZone(const Goap::Action& action, const DomainStep& step);
     // The bells rung from a cell, timed past a Scrab on the floor the way leads over.
@@ -2543,7 +2409,7 @@ private:
     // AO, saving them: a death at the very frame and place of the last one at that action: the save gone back to was too late to
     // change anything, and the next is an earlier one. It is no further try of the action, up to kSameDeathsFree times.
     static constexpr s32 kSameDeathsFree = 2;
-    static bool SameDeathAgain(bool ae, bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted);
+    static bool SameDeathAgain(bool saves, const std::array<s32, 3>& last, s32 frame, s32 x, s32 y, s32 uncounted);
     // Saving them: a death is Abe's to count against a place, a crossing or an action unless a Mudokon's died under the task or
     std::map<u32, s32> mVictimDeaths;
     std::map<s32, std::pair<s32, s32>> mStands;
@@ -2577,7 +2443,7 @@ public:
     // (a rescue of A, B dies in the blast) is not. Not known which died (none read): as before, the task's.
     // (a death with another's of a Mudokon is the action's own when Abe died on this very spot in it before, with a Mudokon's too: he
     // is the one shot at, so it is not endless. Barracks 5: a rescue where a Slig's shot took another with him at 1362,1224, six times.)
-    static bool DeathIsTasks(bool ae, bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore);
+    static bool DeathIsTasks(bool saves, bool mudDeath, const std::string& action, const std::vector<u32>& dead, bool diedHereBefore);
     std::map<std::string, std::array<s32, 2>> mActionNotOwnAt;
 private:
     std::set<std::string> mMudGiveUps;
@@ -2718,13 +2584,13 @@ private:
     // Kept past every rewind.
     std::map<std::pair<s32, u32>, s32> mAoMudDeaths;
 public:
-    static s32 StuckBackAt(bool ae, bool saves, StuckWhy why);
+    static s32 StuckBackAt(bool saves, StuckWhy why);
     // AO, saving them: the level's way out from this path (its level graph distance 0), planned on this visit, is to be shut now
     // (LevelGraph::Shut, tried on a copy of level): what was done here since shut it, so the visit is done again from the last save
     // before it, a stuck (Bot::RewindStuck, why "level shut"), rather than on through the level's other paths, which leaves it shut
     // for good. Only while the newest saves (saveKeys, oldest first) are of this path (key) with one of another before them, and
     // fewer than twice here before.
-    static bool ShutGoesBack(bool ae, bool saves, const LevelGraph& level, s32 path, bool planned, const std::vector<s32>& saveKeys, s32 key, s32 shutRewinds);
+    static bool ShutGoesBack(bool saves, const LevelGraph& level, s32 path, bool planned, const std::vector<s32>& saveKeys, s32 key, s32 shutRewinds);
     // AO, saving them: stuck with no plan (why "no_plan") in a pocket of the path (key: one region in reach and nothing in it to do but
     // cross), with the newest saves (saveKeys, oldest first) of this path and one of another path of the level before them: that
     // path's key, gone back to, and this path not gone into from it again (Bot::mPocketExits). -1 otherwise.
@@ -2732,12 +2598,12 @@ public:
     // screen off or more: not run from yet, he goes on his way. It comes when it sees him, and the run from it is then. Scrabania's
     // path 9: the portal's Slog lost him in the well and stood by the portal, 1095 off; each time he set off for the portal he
     // was turned back into the well, and the way out was given up after 3 (aosa/by4).
-    static bool AoSlogStandsOff(bool ae, const SlogAt& slog, s32 abeX, bool otherScreen);
+    static bool AoSlogStandsOff(const SlogAt& slog, s32 abeX, bool otherScreen);
     // A pocket of a path: one region in reach (regions), under a quarter of its cells, and he still where he came in (arrivedX, Y).
     // Scrabania's path 7 from path 8's left end: 6 of 348 cells. Not the Scrabanian Temple's hub (path 10, 57 of 72, all its doors
     // shut but the one back), nor path 6 after its portal took him up to a ledge away from where he came in (30 of 298).
     static bool IsPocket(s32 regions, s32 cellsInReach, s32 cells, s32 abeX, s32 abeY, s32 arrivedX, s32 arrivedY);
-    static s32 DeadEndGoesBack(bool ae, bool saves, StuckWhy why, bool pocket, const std::vector<s32>& saveKeys, s32 key);
+    static s32 DeadEndGoesBack(bool saves, StuckWhy why, bool pocket, const std::vector<s32>& saveKeys, s32 key);
     // (AO, saving them) A Slig he is in is on the Mudokon's screen
     static bool SligHeIsInSees(const World& world, const NavGraph& nav, const Entity& mud)
     {
@@ -2909,7 +2775,7 @@ private:
     bool DeathsMayBan(s32 edge) const;
     // DeathsMayBan by what it asks: led, one follows him; theirs, the edge is a walk, fall or lift; hisOther, theirOther: another
     // way for him, and by their ways only
-    static bool DeathsMayBanBy(bool ae, bool saves, bool led, bool theirs, bool hisOther, bool theirOther);
+    static bool DeathsMayBanBy(bool saves, bool led, bool theirs, bool hisOther, bool theirOther);
     // Whether the run may take an exit to that path now
     bool ExitAllowed(BaseMap& map, const NavFeature& exit, bool* sideTrip);
     // Whether the errand to path errand is still open from this path: a feature of it leads there. saves (AE, saving them): and a feature
@@ -2925,7 +2791,6 @@ private:
     bool FollowingEndangers() const;
     bool mDawdled = false;
     bool mSkipPulse = false;
-    bool mIsAe = false;
 
     BotState mState = BotState::eIdle;
     std::string mWhy;
@@ -2992,7 +2857,6 @@ private:
     std::map<s32, PathLeft> mPathLeft;
     std::map<s32, std::vector<s32>> mPathDoorSwitches;
     std::set<std::pair<s32, u64>> mReturnSaid;
-    u64 DoorsHash(const std::vector<s32>& switches) const;
     mutable std::string mFlierWhy;
     mutable bool mFlierWayOn = false;
     // Whether an invisible zone can be got to from a cell on foot in so many moves; way: how, cost: in about
@@ -3093,18 +2957,18 @@ private:
     bool SaveGoalSkipped(const Entity& e) const;
     static Goap::Plan PlanSparingWantedSligs(const Goap::State& start, const std::vector<Goap::Fact>& facts, const std::vector<Goap::Action>& actions, const Goap::Plan& plan,
                                              const std::vector<std::vector<Goap::Fact>>& others, const std::set<u32>& sligKeys, std::string* spared);
-    static s32 PathEntryLimit(bool ae, bool saves);
-    static bool ReentryForgivesMineBlocks(bool ae, bool saves, s32 times);
+    static s32 PathEntryLimit(bool saves);
+    static bool ReentryForgivesMineBlocks(bool saves, s32 times);
     // AO: the goals before which the moving bombs a grenade can get are blown up first (the door's errand, a rescue)
-    static bool MovingBombsFirstFor(bool ae, const std::string& goal, GoalId id);
+    static bool MovingBombsFirstFor(const std::string& goal, GoalId id);
     static bool KeepsPathsBeenOverABlankSave(bool saves, bool hasMemory);
     // AO, saving them: a way out kept from a try that died, made after the save gone back to while a rescue had no plan, is
     // thought out again there (what left the rescue no plan may have come after that save)
-    static bool KeptWayOutStale(bool ae, bool saves, bool leftSaves, u32 madeAt, u32 backTo);
+    static bool KeptWayOutStale(bool saves, bool leftSaves, u32 madeAt, u32 backTo);
     static std::string TimedPullMissed(const std::string& task, const std::string& why, FailWhy fail);
     // AO: the reflex off a floor (a Slig's, a Slog's, a Scrab's) turned him back from a step of a plan (action) turns times in
     // this path, and the step isn't given up already (failed: mFailedActions): it is now. NoteFleeTurn, between steps and on the way.
-    static bool FleeTurnsGiveUp(bool ae, const std::string& action, s32 turns, s32 failed);
+    static bool FleeTurnsGiveUp(const std::string& action, s32 turns, s32 failed);
     // (AO, saving them) What a step onto another floor costs more when an awake Slig not taken over is on that floor, on its screen (EdgeCostFn)
     static s32 AoSligFloorCost(const NavGraph& nav, const NavEdge& e, const std::vector<SligAt>& sligs);
     // (AE, saving them) The extra cost of a way down onto a Slig's floor when another way down from that cell onto it has fewer frames in the
@@ -3122,13 +2986,13 @@ private:
     // thing pulled, the y he came down at), and still down there (abeY): that door led into a dead end
     // (and not seen back up above where he came down since, leftAt, TimedThroughLeftAt: out of there again, what he is stuck in
     // now is not where that door let him in)
-    static bool TimedThroughDeadEnd(bool ae, bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt = -1, s32 now = 0);
+    static bool TimedThroughDeadEnd(bool saves, s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, StuckWhy why, s32 leftAt = -1, s32 now = 0);
     // The frame he was first seen back up above where a timed trap door let him down (through) in that path (key), given the one
     // known (leftAt; -1: not yet) and where he is now (abeY) at the frame now. A rewind to before it has him down there again:
     // TimedThroughDeadEnd counts it only once the frame is reached.
     static s32 TimedThroughLeftAt(s32 key, const std::tuple<s32, std::string, s32>& through, s32 abeY, s32 now, s32 leftAt);
     // AO, saving them: stuck with no plan in the path where a run from a Slog to a ledge was taken: that run is a dead end
-    static bool RunInDeadEnd(bool ae, bool saves, s32 key, const std::pair<s32, s32>& runIn, StuckWhy why);
+    static bool RunInDeadEnd(bool saves, s32 key, const std::pair<s32, s32>& runIn, StuckWhy why);
     static bool TimedPullOf(const std::string& action, const std::string& thing);
     static constexpr s32 kTimedMissesMax = 2;
     static bool GoalsPingPong(const std::vector<GoalStart>& starts);
@@ -3219,9 +3083,6 @@ private:
     s32 mSecretDoorY = 0;
     u32 mSecretDoorFrame = 0;
     void SecretFailed();
-    // Into the secret by the bird portal crossing through: its Mudokons (the ones on the portal's far screen's column,
-    // from its screen down, not on Abe's: notHere). False if none.
-    bool IntoSecret(s32 through, bool notHere);
     // (the secret's path and Mudokons as it was gone into, kept after mSecretPortal is let go of: its way out is gone by
     // after they are saved; what SecretMudsStep has done there; where the first of them was)
     s32 mSecretDashPath = -1;

@@ -261,7 +261,8 @@ void Domain::Builder::SpawnedSligTakeOvers()
                 step.mTarget = other.mId + 1;
                 add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
                         std::to_string(other.mId) + " with it",
-                    {regionFact(at), {Key::Switch(sw), 0}}, {{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 600, step);
+                    {
+                        regionFact(at), {Key::Switch(sw), 0}}, {{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(other.mId), 2}}, 600, step);
             }
             // (and on from there to a second, a little cheaper: the guide's way has the one Slig kill all it can get to, "go right
             // and kill both the Sligs in this room. Take the elevator down ... Continue down and head right and kill the Slig
@@ -280,7 +281,8 @@ void Domain::Builder::SpawnedSligTakeOvers()
                     step.mTargetsAfter = {second.first->mId + 1};
                     add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" +
                             std::to_string(first.first->mId) + ", then Slig#" + std::to_string(second.first->mId) + " with it",
-                        {regionFact(at), {Key::Switch(sw), 0}},
+                        {
+                            regionFact(at), {Key::Switch(sw), 0}},
                         {{Key::Switch(sw), 1}, {Key::Mud(slig.mId), 2}, {Key::Mud(first.first->mId), 2}, {Key::Mud(second.first->mId), 2}}, 590, step);
                 }
             }
@@ -324,7 +326,8 @@ void Domain::Builder::SpawnedSligTakeOvers()
                     gives.push_back({Key::Mud(chain[k]->mId), 2});
                 }
                 add(what + ", take over Slig#" + std::to_string(slig.mId) + " it lets out and shoot Slig#" + names + " with it",
-                    {regionFact(at), {Key::Switch(sw), 0}}, gives, 580, step);
+                    {
+                        regionFact(at), {Key::Switch(sw), 0}}, gives, 580, step);
             }
         }
     }
@@ -467,7 +470,8 @@ void Domain::Builder::ChaserBurst(const Entity& slig, s32 sw, s32 use, s32 at)
     step.mLure = chant + 1;
     add("Walk into the zone of switch " + std::to_string(sw) + " at " + std::to_string(nav.Nodes()[at].mX) + "," + std::to_string(nav.Nodes()[at].mY) + ", take over Slig#" +
             std::to_string(slig.mId) + " it lets out and burst it",
-        {regionFact(at), {Key::Switch(sw), 0}}, {{Key::Switch(sw), 1}, dead, regionFact(chant)}, 600, step);
+        {
+            regionFact(at), {Key::Switch(sw), 0}}, {{Key::Switch(sw), 1}, dead, regionFact(chant)}, 600, step);
 }
 
 } // namespace Bot

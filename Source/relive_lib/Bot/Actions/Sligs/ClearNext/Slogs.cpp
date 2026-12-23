@@ -258,7 +258,7 @@ std::optional<TaskStep> ClearSligTask::HoldFacingAKennelThatStillLetsSlogsOut(Cl
     s32 kennelX = 0;
     // (the one on the other side from the Slog it shot last first, as above)
     const s32 otherSide = mSlogLastFrame < 0 ? 0 : mSlogLastX < me->mX ? 1 : -1;
-    if ((KennelGoing(world, *me, &kennelX, otherSide) || KennelGoing(world, *me, &kennelX)))
+    if (KennelGoing(world, *me, &kennelX, otherSide) || KennelGoing(world, *me, &kennelX))
     {
         if (mLeverShotAt != -2 - kennelX)
         {

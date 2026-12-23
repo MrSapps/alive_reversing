@@ -1,34 +1,6 @@
 #include "../GameViewHelpers.hpp"
 
 namespace Bot {
-
-// AE: what one Slig does, from its beat to what it hears.
-void GameView::ReadAeSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& slig, s16 motion)
-{
-    World& world = reading.mWorld;
-
-    s32 wakeCells = 0;
-    static_cast<::Slig*>(pObj)->Beat(slig.mBeatMin, slig.mBeatMax, wakeCells, slig.mSightDelay);
-    slig.mBeatPause = static_cast<::Slig*>(pObj)->BeatPause();
-    static_cast<::Slig*>(pObj)->BeatPauses(slig.mPauseLeft, slig.mPauseRight);
-    static_cast<::Slig*>(pObj)->BeatPausesMax(slig.mPauseLeftMax, slig.mPauseRightMax);
-    slig.mPanics = static_cast<::Slig*>(pObj)->PanicsAtAChant();
-    // (Motion_6_Shoot; or Motion_7_Falling and Motion_40_LandingSoft under a spawner whose Slig starts
-    // out after him: one a lever calls to be taken over drops in the same way and does not shoot)
-    slig.mShootsNow = motion == 6;
-    for (const Entity& spawner : world.mEntities)
-    {
-        slig.mShootsNow = slig.mShootsNow || ((motion == 7 || motion == 40) && spawner.mKind == EntityKind::eSlig && spawner.mSwitch > 1 && spawner.mInputs[0] == 1 && std::abs(spawner.CentreX() - slig.mX) <= 40);
-    }
-    slig.mWake = wakeCells * (slig.mHalf ? 13 : 25);
-    slig.mZShoot = slig.mHalf && static_cast<::Slig*>(pObj)->CanZShoot();
-    slig.mZLooks = slig.mZShoot && static_cast<::Slig*>(pObj)->LooksToZShoot();
-    slig.mPauseLeftNow = static_cast<::Slig*>(pObj)->PauseFramesLeft();
-    slig.mIdleLeftNow = static_cast<::Slig*>(pObj)->IdleFramesLeft();
-    slig.mWaitsForNoise = static_cast<::Slig*>(pObj)->WaitsForANoise();
-    static_cast<::Slig*>(pObj)->ZShootTiming(slig.mZShootDelay, slig.mZShots);
-}
-
 // AO: what one Slig does, from its beat to whether it is the game's ender.
 void GameView::ReadAoSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& slig, bool& disappears)
 {

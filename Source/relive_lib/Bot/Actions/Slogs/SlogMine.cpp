@@ -67,7 +67,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
         }
         // (run past it: no word, past it at a run and over the mine just behind it, and it comes after him onto it)
         bool runPast = false;
-        for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world))
         {
             runPast = runPast || (lure.mSlog == mSlog && lure.mMine == mMine && lure.mRunPast);
             // (AO: by a ledge the other way, where there is one: SlogMineLedge)
@@ -117,7 +117,7 @@ TaskStep SlogMineTask::Next(Bot& bot, const std::string& lastFailed)
     if (mPhase == 3)
     {
         s32 dir = 0;
-        for (const Domain::SlogMine& lure : Domain::SlogMines(world, false))
+        for (const Domain::SlogMine& lure : Domain::SlogMines(world))
         {
             dir = lure.mSlog == mSlog && lure.mMine == mMine ? lure.mDir : dir;
         }

@@ -102,7 +102,7 @@ std::optional<TaskStep> ScrabWaryTask::KeepWalkingTheWayAlreadyBegun(Waiting& wa
     {
         TaskStep step;
         const bool going = mGo != nullptr;
-        if (HurryOnTheFloor(false, going, mWentAt))
+        if (HurryOnTheFloor( going, mWentAt))
         {
             mGo->SetHurry(true);
         }

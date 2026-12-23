@@ -119,8 +119,6 @@ std::optional<TaskStep> GoToTask::FindTheWayTheFollowersCanTake(Going& going)
             {
                 return false;
             }
-            const NavFeature& trap = nav.Input().mFeatures[e.mOnTrap];
-            return world.Switch(trap.mSwitch) == (trap.mStartClosed ? 1 : 0);
         };
         // (AO, saving them: not off a lift's stop by a fall, where a way without that will do: AoLeadFallOffLift)
         const bool aoLift = bot.SavesMudokons();

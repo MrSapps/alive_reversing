@@ -187,7 +187,7 @@ std::optional<bool> Bot::BlowUpTheMovingBombsBeforeTheErrand(Replanning& re)
     // (and so for a rescue: the same door's Mudokon, #2010 at 1339, is got to over the gap the right one flies in and led back
     // over it, "jump the gap and have the Mudokon drop down and follow you". Timed past them, the jumps to 565 killed him up to
     // 70 times and were given up, and he left without it: saved in 4 of path 5's 32 cases (with their grenades), 32 with this.)
-    for (s32 once = 0; once < 1 && best.mFound && MovingBombsFirstFor(false, bestGoal, bestGoalId); once++)
+    for (s32 once = 0; once < 1 && best.mFound && MovingBombsFirstFor(bestGoal, bestGoalId); once++)
     {
         std::vector<Goap::Fact> gone;
         for (const Goap::Action& a : actions)

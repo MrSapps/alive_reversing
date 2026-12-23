@@ -65,11 +65,6 @@ public:
     {
         mLandRun = way;
     }
-    // A lever he falls through a door it opens after: these buttons held as he lands (the walk out of the landing, no stand)
-    void SetLandBits(u32 bits)
-    {
-        mLandBits = bits;
-    }
     // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
     // (and when it is to be used that many frames from now, for a way to it timed to that: SetWhenAhead)
     void SetWhenAhead(std::function<bool(const Bot& bot, s32 ahead)> when)

@@ -227,45 +227,6 @@ const Entity* GoToTask::StopFor(Bot& bot, const Entity& drill, s32 from)
     }
     return nullptr;
 }
-
-bool GoToTask::FollowMeClear(const World& world, s32 mudX, s32 floorY, s32 toX, bool half, s32 topY, s32 setOffMin, s32 setOffMax)
-{
-    // (it sets off setOffMin to setOffMax frames after the follow me, at 1.55 a frame half scale, and a crate's box hits it
-    // within 10 of its x the last 3 frames before the crate lands, as the crate comes down on its height: #12015 crushed
-    // at 1631 by the crates of 1613..1622, #11007 at 1995 by those of 1982..1991)
-    const double speed = half ? 1.55 : 3.1;
-    const s32 reach = half ? 10 : 20;
-    const s32 dir = toX < mudX ? -1 : 1;
-    for (const RockAt& r : world.mFallers)
-    {
-        if (r.mFallIn < 0 || r.mHalf != half || r.mBoxX2 <= r.mBoxX1 || r.mBoxX2 < std::min(mudX, toX) || r.mBoxX1 > std::max(mudX, toX) || r.mY >= floorY + 10 || floorY - r.mY >= 700)
-        {
-            continue;
-        }
-        const s32 top = r.mFallIn > 0 && r.mY < floorY - 10 ? r.mY : topY;
-        const s32 first = FramesToSmash(r, top, floorY);
-        RockAt up = r;
-        up.mFallIn = r.mEvery;
-        up.mY = top;
-        const s32 cycle = FramesToSmash(up, top, floorY) + 1;
-        for (s32 setOff = setOffMin; setOff <= setOffMax; setOff++)
-        {
-            for (s32 land = first; land < setOffMax + 300; land += cycle)
-            {
-                for (s32 t = land - 2; t <= land; t++)
-                {
-                    const double x = mudX + dir * speed * std::max(0, t - setOff);
-                    if ((x - toX) * dir < 0 && x + reach >= r.mBoxX1 && x - reach <= r.mBoxX2)
-                    {
-                        return false;
-                    }
-                }
-            }
-        }
-    }
-    return true;
-}
-
 bool GoToTask::StandClear(const World& world, s32 x, s32 y, bool half, s32 frames)
 {
     // (standing up and stood, full height: 60, as Bodies has him)

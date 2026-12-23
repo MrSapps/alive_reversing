@@ -217,10 +217,6 @@ struct ActionId final
     {
         return mKind == kind;
     }
-    bool Via(u32 flag) const
-    {
-        return (mVia & flag) != 0;
-    }
     bool operator==(const ActionId& rhs) const
     {
         return mKind == rhs.mKind && mVia == rhs.mVia;
