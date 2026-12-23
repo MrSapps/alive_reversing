@@ -3,9 +3,37 @@
 #include "../../AliveLibAO/BirdPortal.hpp"
 #include "../../AliveLibAO/Math.hpp"
 #include "ViewPlaces.hpp"
+#include "../Collisions.hpp"
+#include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
+
+// Where the game puts the portal and the floor it finds for it: its own placement (BirdPortalInit: a ray through the TLV) on the path's own lines.
+// Where the ray meets no line (a table world has none) the floor is the TLV's bottom.
+PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool half)
+{
+    std::vector<PathLine> lines;
+    for (const Bot::NavLine& l : map.Input().mLines)
+    {
+        // (only those the ray can meet)
+        if (std::max(l.mX1, l.mX2) < tlv.mX || std::min(l.mX1, l.mX2) > tlv.mX + tlv.mW)
+        {
+            continue;
+        }
+        PathLine line;
+        line.mRect = {static_cast<s16>(l.mX1), static_cast<s16>(l.mY1), static_cast<s16>(l.mX2), static_cast<s16>(l.mY2)};
+        line.mLineType = static_cast<eLineTypes>(l.mType);
+        lines.push_back(line);
+    }
+    const BirdPortalInit::Result at = BirdPortalInit::Run(Placement::Game::eAo, tlv, half, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
+    return {FP_GetExponent(FP_FromRaw(at.mXRaw)), at.mFound ? FP_GetExponent(FP_FromRaw(at.mHitYRaw)) : tlv.mY + tlv.mH};
+}
+
+FP ScaleOf(bool half)
+{
+    return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
+}
 
 static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {

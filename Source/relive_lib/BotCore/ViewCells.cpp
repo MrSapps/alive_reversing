@@ -48,6 +48,20 @@ static std::vector<Cell> LeverStandCells(const Lever& lever)
     return cells;
 }
 
+// The cells off a portal's screen on the side of it the place id says
+std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left)
+{
+    std::vector<Cell> cells;
+    for (const Cell cell : portal.mOffCells)
+    {
+        if ((map.Nodes()[static_cast<std::size_t>(cell)].mX < portal.mX) == left)
+        {
+            cells.push_back(cell);
+        }
+    }
+    return cells;
+}
+
 std::vector<Cell> View::CellsOf(Place place) const
 {
     std::vector<Cell> cells = CellsOfAll(place);
@@ -177,17 +191,16 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
             return sligOf(place.mId) && sligOf(place.mId)->mFloorCell >= 0 ? ShootFromCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
+        case PlaceKind::eGiver:
+        case PlaceKind::eThrowFrom:
+            return CellsToThrow(place);
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
         case PlaceKind::eCount:
         case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:
-            if (place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0)
-            {
-                return ExitCells(mMap, mMap.Exits()[place.mId]);
-            }
-            break;
+            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCells(mMap, mMap.Exits()[place.mId]) : std::vector<Cell>();
     }
     return {};
 }

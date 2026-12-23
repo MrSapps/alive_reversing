@@ -1,0 +1,27 @@
+#pragma once
+
+#include "../Action.hpp"
+
+// Take what a boom machine gives: its button pressed, what drops out picked up from the floor. One line, because the game can't be asked while a grenade is
+// about (Checkpoint::CantSaveReason). The machine gives only while nothing is out and he has none (Thrown(eGiven), the game's ThrowableArray).
+// Which cell of the floor it comes to lie in is not reckoned: each near one is a variant.
+// May know: the machine's stand cells (View).
+namespace BotCore {
+
+class TakeThrowable final : public Action
+{
+public:
+    explicit TakeThrowable(const Giver& giver) : mGiver(giver) {}
+    Who WhoDoes() const override { return Who::Abe(); }
+    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eGiver, mGiver.mId}), Thrown(Throwing::eGiven, false)}; }
+    Facts Changes() const override { return {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)}; }
+    Lines Do(const View& view) const override; // {Press(action), Until(one lies there), MoveTo(cell), crouch, Until(carries), stand up}
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    std::string Text() const override;
+    static void Find(const View& view, Offers& offers);
+
+private:
+    Giver mGiver;
+};
+
+} // namespace BotCore

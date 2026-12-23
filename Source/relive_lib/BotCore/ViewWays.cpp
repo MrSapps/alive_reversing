@@ -47,7 +47,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         {
             return kNoLine;
         }
-        const bool through = (edge.mClear >= 0 && gone.count(edge.mClear) == 0) || FallsBeforeAWall(map, edge);
+        const bool through = (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge);
         return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) : kNoLine;
     };
 }
@@ -68,6 +68,11 @@ std::vector<s32> View::WayEdges(Cell from, Cell to) const
         edges.clear();
     }
     return edges;
+}
+
+bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+{
+    return mMap.Condition(edge, &switchId, &value);
 }
 
 } // namespace BotCore

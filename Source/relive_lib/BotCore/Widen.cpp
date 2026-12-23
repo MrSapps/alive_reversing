@@ -1,4 +1,5 @@
 #include "Widen.hpp"
+#include <cstdlib>
 
 namespace BotCore {
 
@@ -98,6 +99,10 @@ bool Widen::IsFault(const Bot::Answer& answer)
     const Bot::Answer::Stop& first = answer.mStops[0];
     bool early = true;    // every start stopped before the line began, or by a keep in the first frame
     bool sameDelay = answer.mStops.size() >= kMinTriesForAFault; // every start stopped in the same step the same number of turns after its start
+    // (the first start may still have a turn, a slide or a chant to end before the line begins: it may differ by a step between the starts, as in
+    // Runner::NoteAlike; the others are measured against the second)
+    const Bot::Answer::Stop& usual = answer.mStops[sameDelay ? 1 : 0];
+    const s32 step = usual.mStart - first.mStart;
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
         if (TheGameStoppedIt(stop.mKind))
@@ -106,7 +111,8 @@ bool Widen::IsFault(const Bot::Answer& answer)
         }
         const bool alike = stop.mKind == first.mKind && stop.mPrim == first.mPrim;
         early = early && alike && (stop.mPrim < 0 || (stop.mKind == Bot::StopKind::eKeepBroken && stop.mFrame == 0));
-        sameDelay = sameDelay && alike && stop.mFrame - stop.mStart == first.mFrame - first.mStart;
+        const s32 off = std::abs((stop.mFrame - stop.mStart) - (usual.mFrame - usual.mStart));
+        sameDelay = sameDelay && alike && off <= (&stop == &first ? step : 0);
     }
     return early || sameDelay;
 }

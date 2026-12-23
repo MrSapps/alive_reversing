@@ -9,6 +9,8 @@
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Shoot.hpp"
 #include "Actions/TakeOver.hpp"
+#include "Actions/TakeThrowable.hpp"
+#include "Actions/Throw.hpp"
 
 namespace BotCore {
 
@@ -155,6 +157,8 @@ void FindAll(const View& view, Offers& offers)
     TakeOver::Find(view, offers);
     Leave::Find(view, offers);
     Shoot::Find(view, offers);
+    TakeThrowable::Find(view, offers);
+    Throw::Find(view, offers);
 }
 
 } // namespace BotCore

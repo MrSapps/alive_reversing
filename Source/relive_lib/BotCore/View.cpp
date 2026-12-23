@@ -1,5 +1,6 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
+#include "ThrowFacts.hpp"
 #include "Line.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
@@ -111,7 +112,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eDead:
             return LiveSlig(world, map, fact);
         default:
-            return false;
+            return KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
     }
 }
 
@@ -232,7 +233,7 @@ void View::NoteWhatIsGone(const Bot::World& world)
     {
         if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
         {
-            mGoneFeatures.insert(edge.mClear);
+            mGoneFeatures.push_back(edge.mClear);
         }
     }
 }
@@ -278,6 +279,7 @@ void View::NotePlaces()
             note(PlaceKind::eShootFrom, slig.mId);
         }
     }
+    NoteThrowPlaces();
 }
 
 Cell View::CellOf(Who who) const

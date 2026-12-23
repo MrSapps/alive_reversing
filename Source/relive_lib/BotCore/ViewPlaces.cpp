@@ -1,5 +1,6 @@
 #include "ViewPlaces.hpp"
 #include "Line.hpp"
+#include "ThrowFacts.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -7,8 +8,8 @@
 #include "../../AliveLibAO/Math.hpp"
 #include "../../AliveLibAO/MudokonListens.hpp"
 #include "../Grid.hpp"
-#include "../Collisions.hpp"
 #include "../ObjectInit/BirdPortalInit.hpp"
+#include "../data_conversion/relive_tlvs.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -21,27 +22,6 @@ static const s32 kChantCellsOffered = 4; // search: the nearest cells of each si
 
 static const s32 kAboveFloor = 5; // search: lifts a point off the floor line so the map finds the camera it is in
 
-// Where the game puts the portal and the floor it finds for it: its own placement (BirdPortalInit: a ray through the TLV) on the path's own lines.
-// Where the ray meets no line (a table world has none) the floor is the TLV's bottom.
-PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool half)
-{
-    std::vector<PathLine> lines;
-    for (const Bot::NavLine& l : map.Input().mLines)
-    {
-        // (only those the ray can meet)
-        if (std::max(l.mX1, l.mX2) < tlv.mX || std::min(l.mX1, l.mX2) > tlv.mX + tlv.mW)
-        {
-            continue;
-        }
-        PathLine line;
-        line.mRect = {static_cast<s16>(l.mX1), static_cast<s16>(l.mY1), static_cast<s16>(l.mX2), static_cast<s16>(l.mY2)};
-        line.mLineType = static_cast<eLineTypes>(l.mType);
-        lines.push_back(line);
-    }
-    const BirdPortalInit::Result at = BirdPortalInit::Run(Placement::Game::eAo, tlv, half, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
-    return {FP_GetExponent(FP_FromRaw(at.mXRaw)), at.mFound ? FP_GetExponent(FP_FromRaw(at.mHitYRaw)) : tlv.mY + tlv.mH};
-}
-
 PortalSpot SpotOfPortal(const Bot::NavGraph& map, const Bot::Entity& portal)
 {
     return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf);
@@ -50,11 +30,6 @@ PortalSpot SpotOfPortal(const Bot::NavGraph& map, const Bot::Entity& portal)
 static s32 CameraAt(const Bot::NavGraph& map, s32 x, s32 y)
 {
     return map.CameraOf(x, y - kAboveFloor);
-}
-
-FP ScaleOf(bool half)
-{
-    return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
 }
 
 static bool Inside(const Bot::Entity& e, const Bot::NavNode& n)
@@ -230,23 +205,67 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
     return !portal.mGone && (portal.mCamera != abe.mCamera || world.mScreenChanges);
 }
 
-// The cells off a portal's screen on the side of it the place id says 
-std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left)
+bool CanBeBlownUp(Bot::EntityKind kind)
+{
+    return kind == Bot::EntityKind::eMine || kind == Bot::EntityKind::eUxb;
+}
+
+// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
+static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
 {
     std::vector<Cell> cells;
-    for (const Cell cell : portal.mOffCells)
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if ((map.Nodes()[static_cast<std::size_t>(cell)].mX < portal.mX) == left)
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && Inside(machine, n))
         {
-            cells.push_back(cell);
+            cells.push_back(static_cast<Cell>(i));
         }
     }
     return cells;
 }
 
-bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+// What he has to throw, what gives it and what it can be thrown at
+void View::NoteThrowing(const Bot::World& world)
 {
-    return mMap.Condition(edge, &switchId, &value);
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
+    {
+        Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
+    }
+    mCarried = ThrowFacts::Carried();
+    mThrowsBurn = !world.mRealRocks;
+    for (std::size_t i = 0; i < world.mEntities.size(); i++)
+    {
+        const Bot::Entity& e = world.mEntities[i];
+        if (CanBeBlownUp(e.mKind))
+        {
+            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+        }
+        const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
+        if (machine)
+        {
+            mGivers.push_back({e.mId, GiverStands(mMap, e)});
+        }
+    }
+    if (mGivers.empty() && mCarried == 0)
+    {
+        return;
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (CanBeBlownUp(e.mKind) && !e.mGone)
+        {
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid)});
+        }
+    }
+    for (const Sligger& slig : mSligs)
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
+        {
+            const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
+            mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
+        }
+    }
 }
 
 } // namespace BotCore
