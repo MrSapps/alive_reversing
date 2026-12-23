@@ -209,6 +209,12 @@ void QuikSave::UnstashStart()
 
 void QuikSave::LoadActive(BaseMap& map)
 {
+    // Nothing was saved (none yet, or the save was refused because Abe was dying): nothing to load
+    if (gActiveQuicksaveData.mWorldInfo.mLevel == EReliveLevelIds::eNone)
+    {
+        LOG_WARNING("quick load: there is no quick save");
+        return;
+    }
     map.GetResourceManager().RequestLoadingWait(LoadingIcon::eNow);
 
     DestroyObjects();
