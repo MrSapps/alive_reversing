@@ -34,6 +34,7 @@ public:
     }
     Lines Do(const View& view) const override;
     std::size_t GaitsPerWay() const override;
+    Cell EndCell(const View& view, std::size_t variant) const override;
     std::string WhyNoLine(const View& view) const override;
     Facts Leaves(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override
@@ -46,6 +47,8 @@ public:
     static void Find(const View& view, Offers& offers);
 
 private:
+    // The cells of the place he tries, each with the frames of the way to it, in the order they are asked
+    std::vector<std::pair<s32, Cell>> WaysFrom(const View& view) const;
     Who mWho;
     Place mPlace;
 };

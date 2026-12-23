@@ -949,6 +949,7 @@ SET(relive_lib_src
     BotCore/OwnerGoals.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerTried.cpp
+    BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
     BotCore/ViewPlaces.cpp
     Bot/Task.hpp

@@ -10,7 +10,6 @@
 namespace BotCore {
 
 // The starts a try may use: the span is the tail W (he stands unhurt, and no Mudokon dies, that long after the line)
-static const s32 kHorizonFrames = 1500; // search: a try longer than this is a no way
 static const s32 kMaxReplans = 40; // search: replans before eStuck
 
 Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
@@ -58,78 +57,6 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
     return mAsk.Live(fact);
 }
 
-// A Slig he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
-static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
-{
-    if (action.WhoDoes().mKind == Who::Kind::eSlig)
-    {
-        const Guid object = view.SligObject(action.WhoDoes().mId);
-        ask.mDriven = object;
-        ask.mReadBody = SligBody::Reader(object);
-        ask.mEndsPossession = action.EndsPossession();
-    }
-}
-
-void Runner::Put(const View& view, const Action& action)
-{
-    Bot::Ask ask;
-    ask.mLine = AskLineOf(view, action, mVariant);
-    mLastLine = ask.mLine;
-    ask.mStarts = Widen::StartsOf(mStage);
-    ask.mSafeAfter = Widen::Tail();
-    ask.mHorizon = kHorizonFrames;
-    ask.mMaxTries = Widen::TriesOf(mStage);
-    ask.mTrace = true;
-    SetDrivenBody(ask, view, action);
-    ask.mTraceNote = [this]() { return mAsk.Probe(); };
-    LogAsk(view, action);
-    ask.mPlay = true;
-    ask.mGoNow = true;
-    ask.mWatchMudokons = true;
-    std::vector<std::function<bool()>> done;
-    // (a way inside the path may not lead over an exit's cells: only the action that leaves it may)
-    ask.mMayLeavePath = false;
-    for (const Fact& fact : action.Changes())
-    {
-        ask.mMayLeavePath = ask.mMayLeavePath || KindOf(fact) == FactKind::eLeft;
-        if (IsObservable(fact))
-        {
-            done.push_back(LiveOf(view, fact));
-        }
-    }
-    ask.mDone.mKind = Bot::Goal::Kind::eFact;
-    ask.mDone.mFact = [done](bool lineOver) {
-        for (const auto& f : done)
-        {
-            if (!f())
-            {
-                return false;
-            }
-        }
-        return lineOver;
-    };
-    mKeepNames.clear();
-    mKeepFacts.clear();
-    for (const Fact& keep : KeepsOf(view, action))
-    {
-        // (a kept fact holds until the line has done what it was for: the Mudokon the portal took is no longer with him, and the portal is gone)
-        std::function<bool()> live = LiveOf(view, keep);
-        std::vector<std::function<bool()>> ends;
-        for (const Fact& end : action.Ends(view))
-        {
-            ends.push_back(LiveOf(view, end));
-        }
-        ask.mKeeps.push_back({[live, ends]() {
-                                  return live() || std::any_of(ends.begin(), ends.end(), [](const std::function<bool()>& end) { return end(); });
-                              },
-                              FactText(keep)});
-        mKeepNames.push_back(FactText(keep));
-        mKeepFacts.push_back(keep);
-    }
-    mTicket = mAsk.Put(ask);
-    mCount.mAsks++;
-}
-
 void Runner::Absorb(const Bot::Answer& answer, const View& view)
 {
     mCount.mTries += static_cast<s32>(answer.mTried.size());
@@ -146,6 +73,15 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
+            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && mChainAction)
+            {
+                ChainFailed(*answer.mThenAnswer, view);
+                break;
+            }
+            if (answer.mThenAnswer)
+            {
+                mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
+            }
             mVerify = true;
             break;
         case Bot::Verdict::eCantAsk:
@@ -197,6 +133,7 @@ Turn Runner::Step(const View& view)
         mTicket = 0;
         const bool cantAsk = answer->mVerdict == Bot::Verdict::eCantAsk;
         Absorb(*answer, view);
+        GiveWhatIsLearned(view); // (a cell barred by this answer is out of its place for the plan made in this same turn)
         // (a line that passed is verified a turn later, when the game has played it; a can't-ask waits a frame; else the next question is put at once,
         // from the same world: thinking does not let a frame pass)
         if (mFault || mVerify || cantAsk)
