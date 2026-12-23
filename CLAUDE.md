@@ -25,6 +25,9 @@ cmake --build build -j5 --target relive_lib_tests # unit tests
 ```
 
 - Build with `-j5`. Higher parallelism runs out of memory.
+- Under a 2 GB memory cap (`systemd-run --user --scope -p MemoryMax=2G`) `-j5` is too much for a Debug build: use `-j2` for
+  `relive_lib` and `-j1` for the test binaries, whose bot tests are big. A capped build that ends with "Terminated" (exit 143)
+  has hit the cap: lower `-j`.
 - On Linux, Debug builds have ASan and UBSan on (see top-level `CMakeLists.txt`). Quitting
   the game should give no ASan leak report, so a new one means something leaks. UBSan's
   `vptr`, `alignment`, `null` and `pointer-overflow` checks are off because they made Debug
