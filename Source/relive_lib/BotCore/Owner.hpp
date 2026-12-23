@@ -65,6 +65,26 @@ private:
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
     std::vector<Parked> mParked;
+    // While a Slig is held its use is not left to the goal in hand: what stopped tries (a Slig alive) is worth killing with it before it is let go
+    // (OwnerWorth.cpp). The goals so found are taken, cheapest first, whenever a plan holds the Slig throughout; one that fails is not tried again in the same world.
+    struct Failed final
+    {
+        Fact mFact;
+        Facts mWorld;
+    };
+    void NoteWorth(const View& view);
+public:
+    // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
+    void AddWorth(const Fact& fact);
+private:
+    void LookAtHeld(const View& view);
+    bool TakeWorth(const View& view);
+    Facts mWorth;
+    std::vector<Failed> mWorthFailed;
+    u32 mHeld = 0;          // the Slig held at the last look
+    bool mCheckWorth = false;
+    bool mSubGoal = false;  // the goal in hand is one of mWorth
+    Fact mSubFact;
 };
 
 } // namespace BotCore
