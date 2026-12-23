@@ -59,9 +59,9 @@ enum class PlaceKind : u8
     eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
     eZone, // a part of the map where a lost fact is not lost by moving inside it (Zones): only the search has it, no cell of it is asked for
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
-    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
+    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eCount, // (the last: how many there are)
 };
 
