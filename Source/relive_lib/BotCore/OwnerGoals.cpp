@@ -125,6 +125,7 @@ Turn Owner::StepGoals(const View& view)
         if (turn == Turn::eStuck && mSubGoal && view.KilledCount() <= mKilledAtStart)
         {
             mWorthFailed.push_back({mSubFact, WorldOf(view)});
+            mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
             mSubGoal = false;
             continue;
         }

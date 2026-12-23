@@ -5,6 +5,8 @@
 // planned with the Slig held throughout (no step of the plan lets it go) and played like any goal: the game says whether it works.
 namespace BotCore {
 
+static const s32 kAsleepLast = 100000; // search: a sleeping Slig comes after every awake one (a rank, not a cost)
+
 // The Slig Abe holds now (0: none)
 static u32 HeldId(const View& view)
 {
@@ -28,6 +30,14 @@ void Owner::AddWorth(const Fact& fact)
 
 void Owner::NoteWorth(const View& view)
 {
+    // Every other living Slig of the path is worth a shot while one is held (the game says whether it can be done): the user's rule, no stopper needed
+    for (const Sligger& slig : view.Sligs())
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mCell >= 0)
+        {
+            AddWorth(Dead(slig.mId));
+        }
+    }
     for (const Never& never : mRunner->Nevers())
     {
         for (const Never::Stopper& stopper : never.mStoppers)
@@ -80,10 +90,12 @@ bool Owner::TakeWorth(const View& view)
             continue;
         }
         const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
+        const bool asleep = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& s) { return Dead(s.mId) == goal && !s.mAwake; });
         const bool lets = std::any_of(plan.mSteps.begin(), plan.mSteps.end(), [&](s32 step) { return probe.All()[static_cast<std::size_t>(step)]->EndsPossession(); });
-        if (plan.mFound && !lets && (best < 0 || plan.mCost < best))
+        const s32 rank = plan.mCost + (asleep ? kAsleepLast : 0);
+        if (plan.mFound && !lets && (best < 0 || rank < best))
         {
-            best = plan.mCost;
+            best = rank;
             chosen = &goal;
         }
     }
