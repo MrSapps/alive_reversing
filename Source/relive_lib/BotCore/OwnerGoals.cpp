@@ -128,6 +128,7 @@ Turn Owner::StepGoals(const View& view)
             mWorthFailed.push_back({mSubFact, WorldOf(view)});
             mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
             mSubGoal = false;
+            TakeWorth(view); // (the next of the list, while it is still held)
             continue;
         }
         if (turn == Turn::eDone)
