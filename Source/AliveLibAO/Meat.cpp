@@ -216,7 +216,7 @@ void Meat::VPostRestore()
     if (mSavedPathLineType != -1)
     {
         // The line it was on, when it is still the kind of line it was
-        PathLine* pSaved = mSavedPathLineIdx >= 0 && mSavedPathLineIdx < gCollisions->mMaxCount ? gCollisions->Get_Line_At_Idx(static_cast<s16>(mSavedPathLineIdx)) : nullptr;
+        PathLine* pSaved = mSavedPathLineIdx > 0 && mSavedPathLineIdx <= gCollisions->mMaxCount ? gCollisions->Get_Line_At_Idx(static_cast<s16>(mSavedPathLineIdx - 1)) : nullptr;
         if (pSaved && static_cast<s32>(pSaved->mLineType) == mSavedPathLineType)
         {
             mPathLine = pSaved;
@@ -426,7 +426,7 @@ void Meat::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mBaseThrowableCount = mBaseThrowableCount;
     data.mBaseThrowableDead = mBaseThrowableDead;
     data.mPathLineType = mPathLine ? static_cast<s32>(mPathLine->mLineType) : -1;
-    data.mPathLineIdx = mPathLine ? static_cast<s32>(mPathLine - gCollisions->mCollisionArray) : -1;
+    data.mPathLineIdx = mPathLine ? static_cast<s32>(mPathLine - gCollisions->mCollisionArray) + 1 : 0;
     pSaveBuffer.Write(data);
 }
 

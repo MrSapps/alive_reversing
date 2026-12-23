@@ -19,7 +19,7 @@ struct MeatSaveState final : public SaveStateBase
     s16 mBaseThrowableCount;
     s16 mBaseThrowableDead;
     s32 mPathLineType;
-    // Its place among the lines, which a raycast from where it lies may miss or answer with another line
+    // Its place among the lines plus 1 (0: not known, as in an older save), which a raycast from where it lies may miss or answer with another line
     s32 mPathLineIdx;
 };
 
