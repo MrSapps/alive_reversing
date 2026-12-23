@@ -1,0 +1,105 @@
+#include "Owner.hpp"
+#include <algorithm>
+
+// What a held Slig is worth doing before it is let go: the Sligs that stopped tries (a never's stoppers) and are alive. Each is a goal of its own, Dead(id),
+// planned with the Slig held throughout (no step of the plan lets it go) and played like any goal: the game says whether it works.
+namespace BotCore {
+
+// The Slig Abe holds now (0: none)
+static u32 HeldId(const View& view)
+{
+    for (const Sligger& slig : view.Sligs())
+    {
+        if (slig.mHeld)
+        {
+            return slig.mId;
+        }
+    }
+    return 0;
+}
+
+void Owner::AddWorth(const Fact& fact)
+{
+    if (std::find(mWorth.begin(), mWorth.end(), fact) == mWorth.end())
+    {
+        mWorth.push_back(fact);
+    }
+}
+
+void Owner::NoteWorth(const View& view)
+{
+    for (const Never& never : mRunner->Nevers())
+    {
+        for (const Never::Stopper& stopper : never.mStoppers)
+        {
+            for (const Sligger& slig : view.Sligs())
+            {
+                const Fact dead = Dead(slig.mId);
+                if (slig.mAlive && NumberOfGuid(stopper.mTlv) == slig.StopperKey() && std::find(mWorth.begin(), mWorth.end(), dead) == mWorth.end())
+                {
+                    mWorth.push_back(dead);
+                    mPort.Log("[core] worth doing with a held Slig: " + FactText(dead));
+                }
+            }
+        }
+    }
+}
+
+// At each turn: a Slig newly held (or a goal of the list done with it still held) is the time to look at the list, where nothing is asked or played
+void Owner::LookAtHeld(const View& view)
+{
+    if (HeldId(view) != mHeld)
+    {
+        mHeld = HeldId(view);
+        mCheckWorth = mHeld != 0;
+    }
+    if (mCheckWorth && !mExitGoal && !mSubGoal && mRunner && mRunner->AtBoundary())
+    {
+        mCheckWorth = false;
+        TakeWorth(view);
+    }
+}
+
+// A goal of mWorth with a plan that keeps the held Slig: the cheapest is taken (false when there is none)
+bool Owner::TakeWorth(const View& view)
+{
+    if (HeldId(view) == 0)
+    {
+        return false;
+    }
+    Offers probe;
+    mFind(view, probe);
+    const Facts world = WorldOf(view);
+    const Fact* chosen = nullptr;
+    s32 best = -1;
+    for (const Fact& goal : mWorth)
+    {
+        const bool failed = std::any_of(mWorthFailed.begin(), mWorthFailed.end(), [&](const Failed& f) { return f.mFact == goal && f.mWorld == world; });
+        if (failed || view.IsTrue(goal))
+        {
+            continue;
+        }
+        const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
+        const bool lets = std::any_of(plan.mSteps.begin(), plan.mSteps.end(), [&](s32 step) { return probe.All()[static_cast<std::size_t>(step)]->EndsPossession(); });
+        if (plan.mFound && !lets && (best < 0 || plan.mCost < best))
+        {
+            best = plan.mCost;
+            chosen = &goal;
+        }
+    }
+    if (!chosen)
+    {
+        return false;
+    }
+    mSubFact = *chosen;
+    mPort.Log("[core] with the held Slig: " + FactText(mSubFact) + " first, cost " + std::to_string(best));
+    std::unique_ptr<Runner> last = std::move(mRunner);
+    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner->Begin(view, {mSubFact});
+    mRunner->TakeLearnedFrom(*last);
+    mSubGoal = true;
+    mCurrent = 0;
+    return true;
+}
+
+} // namespace BotCore

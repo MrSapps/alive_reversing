@@ -57,6 +57,15 @@ public:
     {
         return mCount;
     }
+    // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
+    bool AtBoundary() const
+    {
+        return mTicket == 0 && !mVerify;
+    }
+    const std::vector<Never>& Nevers() const
+    {
+        return mNevers;
+    }
     const std::string& Why() const
     {
         return mWhy;

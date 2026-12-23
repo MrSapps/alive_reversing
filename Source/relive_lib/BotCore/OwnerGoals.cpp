@@ -95,7 +95,8 @@ Turn Owner::StepGoals(const View& view)
 {
     for (int tries = 0; tries < 2; tries++)
     {
-        if (mCurrent == 0 && !mExitGoal)
+        LookAtHeld(view);
+        if (mCurrent == 0 && !mExitGoal && !mSubGoal)
         {
             if (OpenMudokons(view).empty() && mParked.empty() && mExit >= 0)
             {
@@ -110,9 +111,22 @@ Turn Owner::StepGoals(const View& view)
             }
         }
         const Turn turn = mRunner->Step(view);
+        NoteWorth(view);
         if (turn == Turn::eDone && mExitGoal)
         {
             return Turn::eDone;
+        }
+        if (turn == Turn::eDone && mSubGoal)
+        {
+            mSubGoal = false;
+            TakeWorth(view); // (if the Slig is still held, the next of the list: the goal is done, nothing is in flight)
+            continue;
+        }
+        if (turn == Turn::eStuck && mSubGoal && view.KilledCount() <= mKilledAtStart)
+        {
+            mWorthFailed.push_back({mSubFact, WorldOf(view)});
+            mSubGoal = false;
+            continue;
         }
         if (turn == Turn::eDone)
         {
