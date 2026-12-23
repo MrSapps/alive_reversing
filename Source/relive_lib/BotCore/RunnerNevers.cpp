@@ -160,6 +160,10 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
+    if (mHurry && GiveUpTheWishes(action, view, true))
+    {
+        return;
+    }
     if (mStage == kWidthsWithTheWishes && GiveUpTheWishes(action, view, false))
     {
         return;

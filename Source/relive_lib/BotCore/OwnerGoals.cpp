@@ -48,7 +48,7 @@ void Owner::Park(u32 mud, const std::string& reason, const View& view)
 {
     const std::string& shown = reason;
     mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [mud](const Parked& p) { return p.mMud == mud; }), mParked.end());
-    mParked.push_back({mud, shown, WorldOf(view)});
+    mParked.push_back({mud, shown, mCurrent == mud && mRunner && mRunner->CalmBroke(), WorldOf(view)});
     mPort.Log("[core] goal Rescued(" + std::to_string(mud) + ") parked: " + shown);
 }
 
@@ -84,6 +84,7 @@ bool Owner::ChooseGoal(const View& view)
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->Begin(view, {Rescued(mCurrent)});
+    mRunner->SetHurry(mHurried.count(mCurrent) != 0);
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)
     {
@@ -92,13 +93,28 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
+// Nothing is left but what was parked: what a Slig that noticed him was in the way of comes back once, to be done in a hurry (a sniper sees whoever
+// comes in: a person runs). False when there is none
+bool Owner::HurryWithTheParked()
+{
+    const std::size_t before = mParked.size();
+    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [this](const Parked& p) { return p.mCalmBroke && mHurried.insert(p.mMud).second; }), mParked.end());
+    if (mParked.size() == before)
+    {
+        return false;
+    }
+    mPort.Log("[core] only parked goals are left: " + std::to_string(before - mParked.size()) + " again in a hurry (a Slig may notice him)");
+    return true;
+}
+
 Turn Owner::StepGoals(const View& view)
 {
     // (while he walks in, falls or climbs he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
-    if (view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
+    if (!view.Map().Nodes().empty() && view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
     {
         return Turn::eAsking;
     }
+    mOpen = static_cast<s32>(OpenMudokons(view).size());
     for (int tries = 0; tries < 2; tries++)
     {
         LookAtHeld(view);
@@ -113,7 +129,7 @@ Turn Owner::StepGoals(const View& view)
                 mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
                 mRunner->Begin(view, {Left(mExit)});
             }
-            else if (!ChooseGoal(view))
+            else if (!ChooseGoal(view) && !(HurryWithTheParked() && ChooseGoal(view)))
             {
                 return Turn::eDone; // only parked goals are left (the report lists them)
             }
