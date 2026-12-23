@@ -8,9 +8,11 @@ Lines Shoot::Do(const View& view) const
     const Cell here = view.CellOf(Who::Slig(mSligId));
     for (const Sligger& slig : view.Sligs())
     {
-        if (slig.mId == mTarget && slig.mCell >= 0 && here >= 0)
+        // (the cell it stands in, or while it walks or its screen is not loaded the one of its floor)
+        const Cell there = slig.mCell >= 0 ? slig.mCell : slig.mFloorCell;
+        if (slig.mId == mTarget && there >= 0 && here >= 0)
         {
-            const bool left = view.Map().Nodes()[static_cast<std::size_t>(slig.mCell)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
+            const bool left = view.Map().Nodes()[static_cast<std::size_t>(there)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
             return {{Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))}};
         }
     }
@@ -32,7 +34,7 @@ void Shoot::Find(const View& view, Offers& offers)
         }
         for (const Sligger& target : view.Sligs())
         {
-            if (target.mId != held.mId && target.mAlive && target.mCell >= 0)
+            if (target.mId != held.mId && target.mAlive && target.mFloorCell >= 0)
             {
                 offers.Add<Shoot>(held.mId, target.mId, target.StopperKey());
             }

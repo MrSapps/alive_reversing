@@ -3,7 +3,7 @@
 #include <algorithm>
 
 // What a held Slig is worth doing before it is let go: the Sligs that stopped tries (a never's stoppers) and are alive. Each is a goal of its own, Dead(id),
-// planned with the Slig held throughout (no step of the plan lets it go) and played like any goal: the game says whether it works.
+// planned with the Slig held throughout (what lets it go is not offered) and played like any goal: the game says whether it works.
 namespace BotCore {
 
 static const s32 kAsleepLast = 100000; // search: a sleeping Slig comes after every awake one (a rank, not a cost)
@@ -34,7 +34,8 @@ void Owner::NoteWorth(const View& view)
     // Every other living Slig of the path is worth a shot while one is held (the game says whether it can be done): the user's rule, no stopper needed
     for (const Sligger& slig : view.Sligs())
     {
-        if (slig.mAlive && !slig.mHeld && slig.mCell >= 0)
+        // (one whose screen is not loaded yet counts too: its floor is known from the path's data)
+        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
         {
             AddWorth(Dead(slig.mId));
         }
@@ -85,27 +86,30 @@ bool Owner::TakeWorth(const View& view)
         return false;
     }
     mPort.Log("[core] Slig#" + std::to_string(HeldId(view)) + " is held: " + std::to_string(mWorth.size()) + " goals on the list");
+    const Runner::Finder keepsIt = [this](const View& v, Offers& offers) {
+        mFind(v, offers);
+        offers.DropEndsOfPossession();
+    };
     Offers probe;
-    mFind(view, probe);
+    keepsIt(view, probe);
     const Facts world = WorldOf(view);
     const Fact* chosen = nullptr;
     s32 best = -1;
     for (const Fact& goal : mWorth)
     {
         const bool failed = std::any_of(mWorthFailed.begin(), mWorthFailed.end(), [&](const Failed& f) { return f.mFact == goal && f.mWorld == world; });
-        if (failed || view.IsTrue(goal))
+        if (failed || view.IsTrue(goal) || goal == Dead(HeldId(view)))
         {
             continue;
         }
         const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
         const bool asleep = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& s) { return Dead(s.mId) == goal && !s.mAwake; });
-        const bool lets = std::any_of(plan.mSteps.begin(), plan.mSteps.end(), [&](s32 step) { return probe.All()[static_cast<std::size_t>(step)]->EndsPossession(); });
         const s32 rank = plan.mCost + (asleep ? kAsleepLast : 0);
-        if (!plan.mFound || lets)
+        if (!plan.mFound)
         {
-            mPort.Log("[core] worth: " + FactText(goal) + " with Slig#" + std::to_string(HeldId(view)) + (lets ? ": every plan lets it go first" : ": no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {})));
+            mPort.Log("[core] worth: " + FactText(goal) + " with Slig#" + std::to_string(HeldId(view)) + ": no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {}));
         }
-        if (plan.mFound && !lets && (best < 0 || rank < best))
+        if (plan.mFound && (best < 0 || rank < best))
         {
             best = rank;
             chosen = &goal;
@@ -118,7 +122,7 @@ bool Owner::TakeWorth(const View& view)
     mSubFact = *chosen;
     mPort.Log("[core] with the held Slig: " + FactText(mSubFact) + " first, cost " + std::to_string(best));
     std::unique_ptr<Runner> last = std::move(mRunner);
-    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner = std::make_unique<Runner>(mPort, mOffers, keepsIt);
     mRunner->Begin(view, {mSubFact});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     mRunner->TakeLearnedFrom(*last);
