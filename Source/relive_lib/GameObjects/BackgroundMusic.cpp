@@ -8,6 +8,7 @@
 
 static s16 sBackgroundMusicSeqId = -1;
 static WorldStatic<s16> sPendingMusicId("BackgroundMusic.sPendingMusicId", -1);
+static WorldStatic<Guid> sPendingMusicObject("BackgroundMusic.sPendingMusicObject", Guid{});
 
 void BackgroundMusic::MakeIfPending(ResourceManager& resMan, BaseMap& map)
 {
@@ -22,6 +23,8 @@ void BackgroundMusic::MakeIfPending(ResourceManager& resMan, BaseMap& map)
             return;
         }
     }
+    // With the id it had, so that the list of objects of the save finds it
+    Guid::CreationScope idScope(sPendingMusicObject.Get());
     relive_new BackgroundMusic(sPendingMusicId.Get(), resMan, map);
 }
 
@@ -31,6 +34,7 @@ BackgroundMusic::BackgroundMusic(s32 musicId, ResourceManager& resMan, BaseMap& 
     mMusicId = static_cast<s16>(musicId);
     sBackgroundMusicSeqId = -1;
     sPendingMusicId = mMusicId;
+    sPendingMusicObject = mBaseGameObjectId;
 }
 
 void BackgroundMusic::VUpdate()
