@@ -163,6 +163,10 @@ public:
     {
         mState.Set(fact.mKey, 0);
     }
+    void Add(const Sligger& slig)
+    {
+        mSligs.push_back(slig);
+    }
     void Add(const Mudokon& mud)
     {
         mMuds.push_back(mud);
