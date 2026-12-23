@@ -42,7 +42,6 @@ TEST(Facts, HasPowerReadsEachPowerOnItsOwn)
     EXPECT_TRUE(Is(world, HasPower(Power::eRing)));
     EXPECT_TRUE(Is(world, HasPower(Power::eInvisible)));
     EXPECT_FALSE(Is(world, HasPower(Power::eShrykull)));
-    EXPECT_FALSE(Is(world, HasPower(Power::eBrew)));
     EXPECT_FALSE(Is(world, HasPower(Power::eHealing)));
 }
 

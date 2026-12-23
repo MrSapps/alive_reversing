@@ -19,21 +19,6 @@
 
 namespace Bot {
 
-// AE, Barracks: the plan is a rescue by the secret's flying Slig: a door's errand that can be done goes before it
-// (fills secretBest).
-std::optional<bool> Bot::NoteWhenThePlanIsASecretsFlyingSligRescue(Replanning& re)
-{
-    std::vector<Goap::Action>& actions = re.mActions;
-    Goap::Plan& best = re.mBest;
-
-    // (AE, saving them, the Barracks' path 14: a rescue by Secret 20's flying Slig, Domain::Builder::SecretFlierPulls, is not
-    // to be had before a door's errand that can be: that, and the rest of the path it opens, first. Gone for first, the
-    // flying Slig over the secret threw at him on his way down into it, and the blast scared off its bird portal's doves,
-    // s20/runs/n5s1. "Don't leave yet, though, because there's a secret".)
-    re.mSecretBest = false;
-    bool& secretBest = re.mSecretBest;
-    return std::nullopt;
-}
 
 // AO: out for a spirit ring for another path: got here, and back with it.
 std::optional<bool> Bot::FetchTheRingForAnotherPath(Replanning& re)

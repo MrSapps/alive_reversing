@@ -492,18 +492,6 @@ TEST(BotLossRewind, Bot_LossRewind_GoesBackToBeforeTheTaskBegan)
     EXPECT_EQ(::Bot::Bot::LossRewindTarget(saves, 1010, 0, 0), 2);
 }
 
-TEST(BotLossRewind, Bot_FliersGone_NotedWhenNoneWasHis)
-{
-    // some -> none at f=500
-    EXPECT_EQ(::Bot::Bot::FliersGoneAt(0, true, false, false, 500), 500u);
-    // one possessed: none gone
-    EXPECT_EQ(::Bot::Bot::FliersGoneAt(0, true, false, true, 500), 0u);
-    // none -> none keeps it
-    EXPECT_EQ(::Bot::Bot::FliersGoneAt(500, false, false, false, 600), 500u);
-    // one about again: cleared
-    EXPECT_EQ(::Bot::Bot::FliersGoneAt(500, false, true, false, 600), 0u);
-}
-
 TEST(BotLossRewind, LossRewindsAreCountedByPathWhenSavingMudokons)
 {
     ASSERT_EQ(::Bot::Bot::LossRewindKey(false, 5, 12), 0);
@@ -1290,28 +1278,6 @@ TEST(BotGiveUp, ANoGoalIsGivenUpWhenNothingElseHasAPlan)
 
 // A2: a use after which a flying Slig was seen to go is not done over and over (a spawner's lever: its flier dies each time); the
 // Mines' wheels, whose switch is back with nothing seen to cause it, are still given up on the sixth.
-TEST(BotGiveUp, AUseWhoseEffectWasSeenTakenBackIsNotDoneOverAndOver)
-{
-    ::Bot::Bot lever;
-    s32 most = 0;
-    for (s32 i = 0; i < 25; i++)
-    {
-        most = std::max(most, lever.CountUse("0/9 Use #1004 on"));
-        lever.NoteFlierSeenGone();
-    }
-    EXPECT_EQ(most, 1);
-    ::Bot::Bot wheel;
-    s32 count = 0;
-    for (s32 i = 0; i < 6; i++)
-    {
-        count = wheel.CountUse("4/4 Use #21001 on");
-    }
-    EXPECT_EQ(count, 6);
-    // a flier gone in between starts the count again; one gone before the first count does not matter
-    wheel.NoteFlierSeenGone();
-    EXPECT_EQ(wheel.CountUse("4/4 Use #21001 on"), 1);
-}
-
 // A3: what a path cost on a visit is forgotten when it is come into anew: the goals given up in it, the uses counted
 TEST(BotGiveUp, ThePriceOfAVisitIsForgottenOnComingIntoThePathAnew)
 {
@@ -1500,19 +1466,6 @@ TEST(BotErrand, TheFetchWaitsTillTheyAreDownAndLanded)
 }
 
 // ---- AE, saving them (ae2): a Mudokon's death is not "it killed Abe" ----
-
-TEST(BotGiveUp, AMudokonIsNotLedUnderAFlyingSlig)
-{
-    FlierAt flier;
-    flier.mX = 1390;
-    flier.mY = 1463;
-    const std::vector<FlierAt> about{flier};
-    EXPECT_TRUE(RescueTask::FlierOverLead(about, 1587, 1287, 1500));
-    // well past the stretch, or a floor away
-    EXPECT_FALSE(RescueTask::FlierOverLead(about, 2000, 1800, 1500));
-    EXPECT_FALSE(RescueTask::FlierOverLead(about, 1587, 1287, 1900));
-    EXPECT_FALSE(RescueTask::FlierOverLead({}, 1587, 1287, 1500));
-}
 
 // Section 17.2: a word is an act with a length (hello and follow me as one piece, 95 frames): said only when no awake Slig of the floor has its
 // own point on the screen shown for all of it, by its real speed, its stand timer and the ends of its beat

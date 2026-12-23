@@ -31,7 +31,7 @@ u32 NarrowBeatLanding(const NavGraph& nav, const World& world, const NavEdge& e)
     }
     for (const Entity& slig : world.mEntities)
     {
-        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf || slig.mBeatMax <= slig.mBeatMin || world.mFleechKilled.count(slig.mId) != 0)
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf || slig.mBeatMax <= slig.mBeatMin || world.mGotRidOf.count(slig.mId) != 0)
         {
             continue;
         }
@@ -68,7 +68,7 @@ std::vector<u32> BeatSligsOver(const NavGraph& nav, const World& world, const Do
     for (const Entity& slig : world.mEntities)
     {
         if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != half || slig.mBeatMax <= slig.mBeatMin ||
-            world.mFleechKilled.count(slig.mId) != 0 || d.mStart.Has({Key::Mud(slig.mId), 2}))
+            world.mGotRidOf.count(slig.mId) != 0 || d.mStart.Has({Key::Mud(slig.mId), 2}))
         {
             continue;
         }

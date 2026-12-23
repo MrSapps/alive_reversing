@@ -51,7 +51,7 @@ void Domain::Builder::ScrabThing(const Entity& entity, const std::string& name, 
     std::vector<Goap::Fact> gives;
     for (const Entity& other : world.mEntities)
     {
-        const s32 at = other.mKind == EntityKind::eScrab || other.mKind == EntityKind::eFleech || other.mKind == EntityKind::eFootSwitch ? nav.NodeAt(other.CentreX(), other.mY2, other.mHalf, 30) : -1;
+        const s32 at = other.mKind == EntityKind::eScrab || other.mKind == EntityKind::eFootSwitch ? nav.NodeAt(other.CentreX(), other.mY2, other.mHalf, 30) : -1;
         if (at < 0 || nav.Nodes()[at].mLine != line)
         {
             continue;
@@ -79,7 +79,7 @@ void Domain::Builder::ScrabThing(const Entity& entity, const std::string& name, 
     bool getsOut = true;
     for (const Entity& other : world.mEntities)
     {
-        const s32 at = (other.mKind == EntityKind::eScrab || other.mKind == EntityKind::eFleech) && other.mId != entity.mId ? nav.NodeAt(other.CentreX(), other.mY2, other.mHalf, 30) : -1;
+        const s32 at = (other.mKind == EntityKind::eScrab) && other.mId != entity.mId ? nav.NodeAt(other.CentreX(), other.mY2, other.mHalf, 30) : -1;
         if (at < 0 || nav.Nodes()[at].mLine != line)
         {
             continue;

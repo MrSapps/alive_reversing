@@ -212,42 +212,16 @@ Domain Domain::Build(const NavGraph& nav, const World& world, s32 abeNode, const
     return b.Run();
 }
 
-// A crossing given a Slig farted dead first (BrewMachines) where the only farts at it are flown from past that crossing:
-// wanted first, it is never crossed. Let go of where nothing known gets the Slig dead without it. (Zulag 9's first
-// executive office: its door lands 250 from Slig#8008, which a fart only gets from inside the office, and which the
-// guide has the Glukkon back into the electric fence. The door was never gone through.)
-void Domain::Builder::FartsFirstToHand()
-{
-    Domain& d = mD;
-    for (const std::pair<std::size_t, Goap::Fact>& first : mFartFirst)
-    {
-        std::vector<Goap::Action> without = d.mActions;
-        without.erase(without.begin() + static_cast<std::ptrdiff_t>(first.first));
-        if (Goap::Planner::Short(d.mStart, {first.second}, without) >= 0)
-        {
-            continue;
-        }
-        std::vector<Goap::Fact>& pre = d.mActions[first.first].mPre;
-        const auto it = std::find(pre.begin(), pre.end(), first.second);
-        if (it != pre.end())
-        {
-            pre.erase(it);
-        }
-    }
-}
 
 Domain Domain::Builder::Run()
 {
     Start();
     Crossings();
-    FleechLocks();
-    FleechScrabs();
     Entities();
     ParamitePacks();
     ParamiteOrderSteps();
     Exits();
     TrapDoorSligs();
-    Farts();
     Grenades();
     NakedSligButtons();
     VoiceLocks();
@@ -256,15 +230,10 @@ Domain Domain::Builder::Run()
     GlukkonCalls();
     DrillSlogs();
     Orbs();
-    Fliers();
     SligLocks();
-    BrewMachines();
     PantsSligs();
     Zones();
     FootSwitchGates();
-    ParamiteFleeches();
-    WallFries();
-    FleechDropRescues();
     Scrabs();
     DrillsOverMudokons();
     TrapDoorsUnderMudokons();
@@ -304,7 +273,6 @@ Domain Domain::Builder::Run()
     ShrykullZaps();
     SligsDeadBeforeRescues();
     ShrykullGroups();
-    FartsFirstToHand();
     PortalScreenChants();
     ChaseKillsOpenItsFloors();
     ChaseZoneGuardsWithNoWay();
@@ -451,7 +419,7 @@ Domain Domain::Builder::Run()
             }
         }
     BlindSlogEscorts();
-    BreweryHealRings();
+    DropTheOnesOnATrapDoorFirst();
     SickGathers();
     TrapGathers();
     PenDrops();
@@ -513,12 +481,7 @@ bool Domain::PenDrops(Domain& d, const World& world, PenGroup& group)
             {
                 continue;
             }
-            bool given = false;
-            for (const Goap::Action& a : d.mActions)
-            {
-                given = given || (d.mSteps[a.mTag].mKind == StepKind::eFlierPull && std::find(a.mEffects.begin(), a.mEffects.end(), f) != a.mEffects.end());
-            }
-            pulled = pulled && given;
+            pulled = false;
         }
         if (pulled)
         {
@@ -727,10 +690,6 @@ void Domain::Builder::Entities()
     bool& kills = mKills;
     Domain& d = mD;
     std::vector<std::pair<s32, s32>>& follows = mFollows;
-    std::map<u32, FleechLure>& lures = mLures;
-    std::set<s32>& letOut = mLetOut;
-    std::set<u32>& huntable = mHuntable;
-    std::set<s32>& huntGates = mHuntGates;
     for (const Entity& entity : world.mEntities)
     {
         DomainStep step;
@@ -747,9 +706,6 @@ void Domain::Builder::Entities()
                 break;
             case EntityKind::eScrab:
                 ScrabThing(entity, name, step);
-                break;
-            case EntityKind::eFleech:
-                FleechThing(entity, name, step);
                 break;
             case EntityKind::eSwitchLogic:
                 SwitchLogicThing(entity, name, step);
@@ -784,7 +740,6 @@ void Domain::Builder::Exits()
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    std::set<u32>& huntable = mHuntable;
     for (std::size_t i = 0; i < nav.Exits().size(); i++)
     {
         DomainStep step;
@@ -798,20 +753,6 @@ void Domain::Builder::Exits()
             continue;
         }
         std::vector<Goap::Fact> pre{regionFact(x.mNode)};
-        // A lock in the path that makes him invisible, and Fleeches in it: that is how they are meant to be got
-        // past, so not out without it
-        bool lock = false;
-        bool fleeches = false;
-        for (const Entity& e : world.mEntities)
-        {
-            // (a lock that gives the power and nothing else: one with a ghost is on the way to a door anyhow)
-            lock = lock || (e.mKind == EntityKind::eSlapLock && e.mInputs[0] > 0 && e.mSwitch <= 1);
-            fleeches = fleeches || e.mKind == EntityKind::eFleech;
-        }
-        if (lock && fleeches)
-        {
-            pre.push_back({Key::kInvis, 1});
-        }
         if (f.mKind == FeatureKind::eDoor && f.mStartClosed && f.mSwitch > 0)
         {
             pre.push_back({Key::Switch(f.mSwitch), 1});
@@ -839,14 +780,6 @@ void Domain::Builder::Exits()
                 pre.push_back({Key::Switch(drill.mSwitch), drill.mInputs[1] ? 1 : 0});
             }
         }
-        for (const Entity& fl : world.mEntities)
-        {
-            const NavNode& at = nav.Nodes()[x.mNode];
-            if (fl.mKind == EntityKind::eFleech && huntable.count(fl.mId) != 0 && fl.mHalf == at.mHalf && std::abs(fl.mY2 - at.mY) * (at.mHalf ? 2 : 1) <= 30 && std::abs(fl.CentreX() - at.mX) * (at.mHalf ? 2 : 1) <= 100)
-            {
-                pre.push_back({Key::Mud(fl.mId), 2});
-            }
-        }
         // AO: a Slig awake that stands on the way out, a door: dead first (it doesn't make way). The Rupture Farms return's
         // path 4, the Slig on the door of 4636 to path 8: gone for with it there, Abe was shot twelve times over.
         for (const Entity& guard : world.mEntities)
@@ -866,7 +799,7 @@ void Domain::Builder::Exits()
             // (from the map's Sligs too, as LiftPastSligs: one on a screen not loaded yet is there all the same)
             for (const Entity& slig : world.mEntities)
             {
-                if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf || world.mFleechKilled.count(slig.mId) != 0 ||
+                if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != at.mHalf || world.mGotRidOf.count(slig.mId) != 0 ||
                     d.mStart.Has({Key::Mud(slig.mId), 2}))
                 {
                     continue;

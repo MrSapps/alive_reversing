@@ -527,50 +527,6 @@ Domain Bot::BuildDomain(const PathKnowledge* know, s32 abeNode)
     }
     mWorld.mPackBusy = static_cast<s32>(mAbe.mFrame) - mPackFedFrame >= 0 && static_cast<s32>(mAbe.mFrame) - mPackFedFrame < 400;
     Domain domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
-    // A flying Slig that was to be got rid of before its stretch is gone into (FeatureKind::eDanger), with no fart
-    // that can be got flown at it: got by as it is after all. The Mines' path 2 has a Brew machine and a flying
-    // Slig, and the machine is past the Slig.
-    bool passed = false;
-    for (Entity& e : mWorld.mEntities)
-    {
-        if (e.mKind != EntityKind::eFlier || e.mInputs[0] != 1 || mWorld.Switch(e.mSwitch))
-        {
-            continue;
-        }
-        // (no way to get one flown at it from where he is, that is: the plan for just that)
-        bool fart = false;
-        for (const DomainStep& s : domain.mSteps)
-        {
-            fart = fart || (s.mKind == StepKind::eFartBomb && s.mEntity == e.mId);
-        }
-        // (or it is to be taken over and burst: Terminal 5's, under the Chant Protector a fart is for)
-        for (const Goap::Action& a : domain.mActions)
-        {
-            const StepKind kind = domain.mSteps[a.mTag].mKind;
-            fart = fart || ((kind == StepKind::eFlierBomb || kind == StepKind::eFlierPull) && std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::Switch(e.mSwitch), 1}) != a.mEffects.end());
-        }
-        fart = fart && Goap::Planner::Find(domain.mStart, {{Key::Switch(e.mSwitch), 1}}, domain.mActions).mFound;
-        // (nor is one under a security orb, with a Brew to be had: the Brew is for the orb and the flying Slig is
-        // taken over then, from a place that may not be in reach yet)
-        bool underOrb = false;
-        bool brew = false;
-        for (const Entity& o : mWorld.mEntities)
-        {
-            underOrb = underOrb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && o.mCamera == e.mCamera);
-            brew = brew || (o.mKind == EntityKind::eBrew && !o.mGone);
-        }
-        fart = fart || (underOrb && brew);
-        if (!fart)
-        {
-            Log("no fart can be flown at FlyingSlig#" + std::to_string(e.mId) + ": got by as it is");
-            e.mInputs[0] = 0;
-            passed = true;
-        }
-    }
-    if (passed)
-    {
-        domain = Domain::Build(mKnow->mNav, mWorld, abeNode, allowed, mProfile.mEnding == Ending::eKillAll, SavesMudokons());
-    }
     return domain;
 }
 
@@ -617,13 +573,6 @@ std::vector<Goap::Action> Bot::UsableActions(BaseMap& map, const Domain& domain)
         // (AO: a grenade fetch is no part of a plan for a rescue: an errand is a means, started where the way out is decided,
         // StartTheGrenadeErrand, and its own planning leaves to its ways out)
         if (domain.mSteps[a.mTag].mKind == StepKind::eGrenadeFetch)
-        {
-            continue;
-        }
-        // (AE, saving them: left out after a flying Slig kept the way on after it shut, FlierStuck: until another use
-        // is done, for 6000 frames at the most)
-        const auto held = mFlierHeld.find(a.mName);
-        if (held != mFlierHeld.end() && static_cast<s32>(mAbe.mFrame) - held->second >= 0 && static_cast<s32>(mAbe.mFrame) - held->second < 6000)
         {
             continue;
         }

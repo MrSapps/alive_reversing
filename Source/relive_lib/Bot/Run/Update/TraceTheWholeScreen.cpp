@@ -10,7 +10,6 @@
 #include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Moves/GoTo.hpp"
-#include "../../Actions/Sligs/Hide.hpp"
 #include "../../NavGraph.hpp"
 #include "../../BombCycle.hpp"
 #include <algorithm>
@@ -90,14 +89,6 @@ void Bot::TraceTheWholeScreen()
         for (const SligAt& slig : mWorld.mSligs)
         {
             mTrace += " slig" + std::to_string(slig.mX) + "," + std::to_string(slig.mY) + (slig.mFacingLeft ? "L" : "R") + "m" + std::to_string(slig.mMotion);
-        }
-        if (mWorld.mFlown.mLive)
-        {
-            mTrace += " flown" + std::to_string(mWorld.mFlown.mX100 / 100) + "," + std::to_string(mWorld.mFlown.mY100 / 100);
-        }
-        for (const FlierAt& flier : mWorld.mFliers)
-        {
-            mTrace += " flier" + std::to_string(flier.mX) + "," + std::to_string(flier.mY);
         }
         for (const GlukkonAt& glukkon : mWorld.mGlukkons)
         {

@@ -666,87 +666,8 @@ TEST(BotAoSaves, ASligSlidingToAStandComesToRestPastWhereItIs)
 
 // RuptureFarms' path 16: the Slig to take over burst already, the one it was to shoot walked off his screen. Not listed in
 // World::mSligs is not dead: the take-over with nobody to take over fails, it is not done, till the game has that Slig dead.
-TEST(BotAoSaves, ASligToShootThatWalkedOffTheScreenIsNotShot)
-{
-    const auto run = [](bool gone, bool fleeched)
-    {
-        ::Bot::Bot bot;
-        BotTestAccess::Set(bot, SecretAreaCInSmall(false, true), true, 300, 214);
-        World& world = BotTestAccess::TheWorld(bot);
-        Entity b = MakeEntity(EntityKind::eSlig, 6005, 2286, 756, 2310, 796);
-        b.mGone = gone;
-        world.mEntities.push_back(b);
-        if (fleeched)
-        {
-            world.mFleechKilled.insert(6005);
-        }
-        BotTestAccess::SetSligs(bot, {});
-        std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
-        task->ShootFirst(6005 + 1);
-        // (the Slig the plan takes over, burst already: gone, not listed)
-        Entity a = MakeEntity(EntityKind::eSlig, 7012, 286, 274, 310, 314);
-        a.mGone = true;
-        world.mEntities.push_back(a);
-        task->Taking(7012);
-        TaskStep step = task->Next(bot, "");
-        for (s32 i = 0; i < 60 && step.mKind == TaskStep::Kind::ePrim; i++)
-        {
-            BotTestAccess::Put(bot, 300, 214);
-            step = task->Next(bot, "");
-        }
-        return step;
-    };
-    const TaskStep alive = run(false, false);
-    EXPECT_EQ(alive.mKind, TaskStep::Kind::eFailed);
-    EXPECT_NE(alive.mWhy.find("shot Slig#6005"), std::string::npos) << alive.mWhy;
-    EXPECT_EQ(run(true, false).mKind, TaskStep::Kind::eDone);
-    EXPECT_EQ(run(false, true).mKind, TaskStep::Kind::eDone);
-
-    // and the same of the check the task makes once the Slig he was in is gone
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 6005, 2286, 756, 2310, 796));
-    std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
-    task->ShootFirst(6005 + 1);
-    EXPECT_EQ(task->Undone(world, true), "shot Slig#6005");
-    EXPECT_EQ(task->Undone(world, false), "");
-    world.mEntities[0].mGone = true;
-    EXPECT_EQ(task->Undone(world, true), "");
-}
-
 // RuptureFarms return's path 16: "Take over Slig#2001 and burst it" with #2001 alive and off his screen. Nobody to take over
 // is not the take-over done: it fails till the game has that Slig dead (it was done every 150 frames to the frame cap, x5a).
-TEST(BotAoSaves, ATakeOverOfASligOffHisScreenFailsNotDone)
-{
-    const auto run = [](bool gone, bool fleeched)
-    {
-        ::Bot::Bot bot;
-        BotTestAccess::Set(bot, SecretAreaCInSmall(false, true), true, 300, 214);
-        World& world = BotTestAccess::TheWorld(bot);
-        Entity slig = MakeEntity(EntityKind::eSlig, 2001, 2286, 756, 2310, 796);
-        slig.mGone = gone;
-        world.mEntities.push_back(slig);
-        if (fleeched)
-        {
-            world.mFleechKilled.insert(2001);
-        }
-        BotTestAccess::SetSligs(bot, {});
-        std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
-        task->Taking(2001);
-        TaskStep step = task->Next(bot, "");
-        for (s32 i = 0; i < 60 && step.mKind == TaskStep::Kind::ePrim; i++)
-        {
-            BotTestAccess::Put(bot, 300, 214);
-            step = task->Next(bot, "");
-        }
-        return step;
-    };
-    const TaskStep alive = run(false, false);
-    EXPECT_EQ(alive.mKind, TaskStep::Kind::eFailed);
-    EXPECT_NE(alive.mWhy.find("Slig#2001 was never his"), std::string::npos) << alive.mWhy;
-    EXPECT_EQ(run(true, false).mKind, TaskStep::Kind::eDone);
-    EXPECT_EQ(run(false, true).mKind, TaskStep::Kind::eDone);
-}
-
 // AO: a Slig TLV marked made with no Slig of it about is spent (its Slig died and its destructor marked the TLV next to it:
 // RuptureFarms return's path 16, #2001 by #2000); made with its Slig about, or not made, it is not
 // A Slig taken over doesn't go after a Slig past a wall on its floor: it would walk into the wall holding the way to it
@@ -1587,4 +1508,87 @@ TEST(BotAoSaves, ASligPastAWallIsNoSligToHideFromOnTheMudokonsFloor)
     over.Build(high);
     slig.mX = 4393;
     EXPECT_FALSE(RecruitTask::SligWalledOff(over, slig, 5686, 317));
+}
+
+// RuptureFarms return's path 16: "Take over Slig#2001 and burst it" with #2001 alive and off his screen. Nobody to take over
+// is not the take-over done: it fails till the game has that Slig dead (it was done every 150 frames to the frame cap, x5a).
+TEST(BotAoSaves, ATakeOverOfASligOffHisScreenFailsNotDone)
+{
+    const auto run = [](bool gone, bool fleeched)
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, SecretAreaCInSmall(false, true), true, 300, 214);
+        World& world = BotTestAccess::TheWorld(bot);
+        Entity slig = MakeEntity(EntityKind::eSlig, 2001, 2286, 756, 2310, 796);
+        slig.mGone = gone;
+        world.mEntities.push_back(slig);
+        if (fleeched)
+        {
+            world.mGotRidOf.insert(2001);
+        }
+        BotTestAccess::SetSligs(bot, {});
+        std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
+        task->Taking(2001);
+        TaskStep step = task->Next(bot, "");
+        for (s32 i = 0; i < 60 && step.mKind == TaskStep::Kind::ePrim; i++)
+        {
+            BotTestAccess::Put(bot, 300, 214);
+            step = task->Next(bot, "");
+        }
+        return step;
+    };
+    const TaskStep alive = run(false, false);
+    EXPECT_EQ(alive.mKind, TaskStep::Kind::eFailed);
+    EXPECT_NE(alive.mWhy.find("Slig#2001 was never his"), std::string::npos) << alive.mWhy;
+    EXPECT_EQ(run(true, false).mKind, TaskStep::Kind::eDone);
+    EXPECT_EQ(run(false, true).mKind, TaskStep::Kind::eDone);
+}
+
+// RuptureFarms' path 16: the Slig to take over burst already, the one it was to shoot walked off his screen. Not listed in
+// World::mSligs is not dead: the take-over with nobody to take over fails, it is not done, till the game has that Slig dead.
+TEST(BotAoSaves, ASligToShootThatWalkedOffTheScreenIsNotShot)
+{
+    const auto run = [](bool gone, bool fleeched)
+    {
+        ::Bot::Bot bot;
+        BotTestAccess::Set(bot, SecretAreaCInSmall(false, true), true, 300, 214);
+        World& world = BotTestAccess::TheWorld(bot);
+        Entity b = MakeEntity(EntityKind::eSlig, 6005, 2286, 756, 2310, 796);
+        b.mGone = gone;
+        world.mEntities.push_back(b);
+        if (fleeched)
+        {
+            world.mGotRidOf.insert(6005);
+        }
+        BotTestAccess::SetSligs(bot, {});
+        std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
+        task->ShootFirst(6005 + 1);
+        // (the Slig the plan takes over, burst already: gone, not listed)
+        Entity a = MakeEntity(EntityKind::eSlig, 7012, 286, 274, 310, 314);
+        a.mGone = true;
+        world.mEntities.push_back(a);
+        task->Taking(7012);
+        TaskStep step = task->Next(bot, "");
+        for (s32 i = 0; i < 60 && step.mKind == TaskStep::Kind::ePrim; i++)
+        {
+            BotTestAccess::Put(bot, 300, 214);
+            step = task->Next(bot, "");
+        }
+        return step;
+    };
+    const TaskStep alive = run(false, false);
+    EXPECT_EQ(alive.mKind, TaskStep::Kind::eFailed);
+    EXPECT_NE(alive.mWhy.find("shot Slig#6005"), std::string::npos) << alive.mWhy;
+    EXPECT_EQ(run(true, false).mKind, TaskStep::Kind::eDone);
+    EXPECT_EQ(run(false, true).mKind, TaskStep::Kind::eDone);
+
+    // and the same of the check the task makes once the Slig he was in is gone
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 6005, 2286, 756, 2310, 796));
+    std::unique_ptr<ClearSligTask> task = ClearSligTask::Ambush();
+    task->ShootFirst(6005 + 1);
+    EXPECT_EQ(task->Undone(world, true), "shot Slig#6005");
+    EXPECT_EQ(task->Undone(world, false), "");
+    world.mEntities[0].mGone = true;
+    EXPECT_EQ(task->Undone(world, true), "");
 }

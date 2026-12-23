@@ -78,7 +78,7 @@ public:
         for (u32 id : kill)
         {
             const Entity* e = world.Find(id);
-            if (e && !e->mGone && world.mFleechKilled.count(id) == 0)
+            if (e && !e->mGone && world.mGotRidOf.count(id) == 0)
             {
                 alive.push_back(id);
             }

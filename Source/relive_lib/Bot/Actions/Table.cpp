@@ -6,7 +6,6 @@
 #include "Slogs/Table.hpp"
 #include "Scrabs/Table.hpp"
 #include "Paramites/Table.hpp"
-#include "Fleeches/Table.hpp"
 
 namespace Bot {
 
@@ -19,7 +18,6 @@ void FindAllActions(const WorldView& world, PossibleActions& actions)
     FindSlogActions(world, actions);
     FindScrabActions(world, actions);
     FindParamiteActions(world, actions);
-    FindFleechActions(world, actions);
 }
 
 } // namespace Bot

@@ -63,22 +63,6 @@ TaskStep ScrabWaryTask::Next(Bot& bot, const std::string& lastFailed)
     {
         return *outcome;
     }
-    if (const std::optional<TaskStep> outcome = LookForATeleporterAwayFromFleechesAtHisHeels(waiting))
-    {
-        return *outcome;
-    }
-    if (const std::optional<TaskStep> outcome = HoldAtTheLedgesEndWhileTheScrabIsAtTheLanding(waiting))
-    {
-        return *outcome;
-    }
-    if (const std::optional<TaskStep> outcome = WalkOntoTheTeleporterAfterTheDrop(waiting))
-    {
-        return *outcome;
-    }
-    if (const std::optional<TaskStep> outcome = RunOnOutOfTheTeleporter(waiting))
-    {
-        return *outcome;
-    }
     if (const std::optional<TaskStep> outcome = PlanTheWayOverTheScrabsFloor(waiting))
     {
         return *outcome;

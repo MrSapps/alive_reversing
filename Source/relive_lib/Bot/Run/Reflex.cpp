@@ -14,13 +14,10 @@
 #include "../Actions/Mudokons/BlindEscort.hpp"
 #include "../Actions/Sligs/ClearSlig.hpp"
 #include "../Actions/Use/DrillOff.hpp"
-#include "../Actions/Use/DrillShelter.hpp"
 #include "../Actions/Slogs/FeedSlogs.hpp"
-#include "../Actions/Fleeches/FleechDrop.hpp"
 #include "../Actions/Use/GateShepherd.hpp"
 #include "../Moves/GoTo.hpp"
 #include "../Actions/Sligs/HangDrillSlig.hpp"
-#include "../Actions/Sligs/Hide.hpp"
 #include "../Actions/Mudokons/Recruit.hpp"
 #include "../Actions/Scrabs/ScrabPen.hpp"
 #include "../Actions/Sligs/SligCall.hpp"
@@ -28,7 +25,6 @@
 #include "../Actions/Slogs/SlogGuard.hpp"
 #include "../Actions/Slogs/SlogTrap.hpp"
 #include "../Actions/Use/TimedDoor.hpp"
-#include "../Actions/Mudokons/WorkTogether.hpp"
 #include "BotHelpers.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
 
@@ -247,54 +243,6 @@ std::unique_ptr<Task> Bot::MakeReflex()
             return std::make_unique<SlogGuardTask>(setup);
         }
     }
-    // A flying Slig that is coming, or is where he has to go: into an invisible zone, if one is near on this
-    // floor, and there until it has gone by and is behind him. (It only sees what is on its screen, in front of
-    // it and not in such a zone: FlyingSlig::CanChase.)
-    if (mFlierDash)
-    {
-        bool here = false;
-        for (const FlierAt& flier : mWorld.mFliers)
-        {
-            here = here || mKnow->mNav.CameraOf(flier.mX, flier.mY) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
-        }
-        mFlierDash = here;
-    }
-    // (AE: not for Mudokons worked from under their floor, which keeps out of their sight itself, by what each one sees
-    // from where it is: the Mines' path 7, where the two of camera 12 never leave and the way to the next thing is
-    // under their track all along, so this held him in the shadow at 1812,640 for good)
-    const WorkTogetherTask* together = dynamic_cast<const WorkTogetherTask*>(mTask.get());
-    // (AE, saving them, Zulag 2: not from the flying Sligs a spawner let out, which chase him left to where he takes one over:
-    // "pull the lever and run left from the flying Sligs, jumping over the mines". A hide in the shadows by the mines held him
-    // at 2712 and 2737, their grenades set the mines off under them, and both were lost, or he was. On at a run instead.)
-    const bool zulag2Run = Zulag2Chase();
-    if (zulag2Run)
-    {
-        RunFor(20);
-    }
-    if (!zulag2Run && !mWorld.mFliers.empty() && !mFlierDash && AbeNode() != mFlierTimedNode && FlierThreat() && mFlierHides < 40)
-    {
-        const NavGraph& nav = mKnow->mNav;
-        const s32 node = AbeNode();
-        // (AE, saving them: not where hides have ended three times with it never gone by: the plan is gone on with, and
-        // what that comes to is dealt with as deaths are. The Barracks' path 14: in the zone at 1662,1500 with Lever#4002
-        // to pull, a hide begun every 4000 frames for 3.2 million frames, never STUCK, nec/smg30.)
-        if (node >= 0 && nav.Nodes()[node].mHidden)
-        {
-            return std::make_unique<HideTask>();
-        }
-        const NavGraph* graph = &nav;
-        const auto shadow = [graph](s32 n)
-        {
-            return graph->Nodes()[n].mHidden;
-        };
-        std::vector<s32> way;
-        if (ShadowNear(node, 40, &way, nullptr))
-        {
-            mFlierHides++;
-            Log("a flying Slig is about at " + std::to_string(mWorld.mFliers[0].mX) + "," + std::to_string(mWorld.mFliers[0].mY) + " (" + mFlierWhy + "): into the invisible zone " + std::to_string(way.size()) + " cells off until it has gone by");
-            return std::make_unique<GoToTask>("into an invisible zone", shadow);
-        }
-    }
     if (std::unique_ptr<Task> flee = MakeFlee())
     {
         // (AO: a stock-up turned back by a Slig awake on the way counts as one that killed him: after kStockDeaths it is
@@ -379,15 +327,6 @@ std::unique_ptr<Task> Bot::MakeReflex()
     for (const SligAt& slig : mWorld.Threats())
     {
         if (slig.mAsleep && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5))
-        {
-            return nullptr;
-        }
-    }
-    // (nor with a flying Slig about within two screens: the slaps are a second each stood still under it. The
-    // Barracks' path 14: bombed at 1487,1500 sorting out the two the slam door at 1589 let through.)
-    for (const FlierAt& f : mWorld.mFliers)
-    {
-        if (f.mHalf == mAbe.mHalfScale && std::abs(f.mX - mAbe.mX) < 750 && std::abs(f.mY - mAbe.mY) < 300)
         {
             return nullptr;
         }

@@ -11,7 +11,6 @@
 #include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Moves/GoTo.hpp"
-#include "../../Actions/Sligs/Hide.hpp"
 #include "../../NavGraph.hpp"
 #include "../../BombCycle.hpp"
 #include <algorithm>
@@ -102,10 +101,6 @@ void Bot::TellWhenABirdPortalsDovesAreGone()
     }
 }
 
-// AE, the Brewery: where each Mudokon was seen last, kept for a while after it is gone.
-void Bot::NoteWhereTheMudokonsAreInTheBrewery()
-{
-    }
 
 // AO, saving Mudokons: one that dies again and again while he is at other things is lost, no going back for it (and
 // who was rescued is named).

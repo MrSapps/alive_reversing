@@ -62,7 +62,6 @@ public:
     DirectionalStandSpot SpotOnSide(const Entity& thing, s32 side) const;
     // What a lever does to its switch when used now
     s32 ValueAfterUse(const Entity& thing) const;
-    bool FleechAwake() const;
     // The stretch of floor (from x to x) that the Slogs of the Slog `slog` wait on; 0,0 where there is no such Slog
     std::pair<s32, s32> StretchOfFloorSlogsWaitOn(u32 slog) const;
     // Bees are out of their nest and after him

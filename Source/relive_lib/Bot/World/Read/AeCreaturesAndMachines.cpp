@@ -3,7 +3,7 @@
 
 namespace Bot {
 
-// Clears what the last read had of the Paramites, Slurgs, Fleeches, slap locks and Glukkons (and keeps the Slurgs, to
+// Clears what the last read had of the Paramites, Slurgs, slap locks and Glukkons (and keeps the Slurgs, to
 // tell which way each goes).
 void GameView::ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading)
 {
@@ -12,8 +12,6 @@ void GameView::ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading)
     world.mParamites.clear();
     reading.mSlurgsBefore = world.mSlurgs;
     world.mSlurgs.clear();
-    world.mFleechesAwake.clear();
-    world.mFleechesAsleep.clear();
     world.mLocksIntact.clear();
     world.mGlukkons.clear();
 }
@@ -25,12 +23,6 @@ void GameView::ReadAeGlukkons(Reading& reading)
 
 }
 
-// AE: how many bottles each brew machine has left; with none left it is as good as gone.
-void GameView::ReadAeBrewMachines(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
 
 // Clears the crawling Sligs and whether Abe is one.
 void GameView::ForgetTheCrawlingSligsOfTheLastRead(Reading& reading)
@@ -70,12 +62,6 @@ void GameView::ReadAoSecurityClaws(Reading& reading)
 
 // AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
 void GameView::ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-// AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
-void GameView::ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading)
 {
     World& world = reading.mWorld;
 

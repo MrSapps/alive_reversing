@@ -73,7 +73,7 @@ s32 GetRocksTask::AoGuard(const Bot& bot, const Entity& sack, s32 under) const
     for (const Entity& e : world.mEntities)
     {
         guard = guard || (e.mKind == EntityKind::eSlig && !e.mGone && e.mState != 1 && e.mSwitch <= 1 && e.mHalf == at.mHalf && std::abs(e.mY2 - at.mY) <= 45 &&
-                          nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam && world.mFleechKilled.count(e.mId) == 0);
+                          nav.CameraOf(e.CentreX(), e.mY2 - 5) == cam && world.mGotRidOf.count(e.mId) == 0);
     }
     if (!machine || !guard)
     {
@@ -553,7 +553,7 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
         bool slog = false;
         for (const Entity& e : world.mEntities)
         {
-            slog = slog || (e.mKind == EntityKind::eSlog && !e.mGone && world.mFleechKilled.count(e.mId) == 0 && e.mHalf == down.mHalf && std::abs(e.mY2 - down.mY) <= 30 && std::abs(e.CentreX() - down.mX) < 400);
+            slog = slog || (e.mKind == EntityKind::eSlog && !e.mGone && world.mGotRidOf.count(e.mId) == 0 && e.mHalf == down.mHalf && std::abs(e.mY2 - down.mY) <= 30 && std::abs(e.CentreX() - down.mX) < 400);
         }
         s32 best = -1;
         for (std::size_t i = 0; slog && i < nav.Edges().size(); i++)

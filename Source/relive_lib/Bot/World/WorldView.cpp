@@ -110,10 +110,6 @@ s32 WorldView::ValueAfterUse(const Entity& thing) const
     return thing.mOp == 0 ? 1 : 0;
 }
 
-bool WorldView::FleechAwake() const
-{
-    return !mBot.GetWorld().mFleechesAwake.empty();
-}
 
 bool WorldView::GatePlateOn(Cell cell) const
 {

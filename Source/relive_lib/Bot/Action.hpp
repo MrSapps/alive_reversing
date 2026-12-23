@@ -15,7 +15,6 @@ enum class StepKind : u8
     eRescue,    // lead Mudokon mEntity to portal mOther and chant
     eLogic,     // nothing to do: a switch that follows from others
     eExit,      // leave the path by exit mEdge (an index into the graph's exits)
-    eTogether,  // turn the wheels of switch logic mEntity at once, with Mudokons
     eKill,      // slap Mudokon mEntity until it is dead
     eRocks,     // jump into rock sack mEntity and pick up what falls out
     eBlow,      // throw rocks at mine mEntity until it goes off
@@ -30,16 +29,11 @@ enum class StepKind : u8
     eRide,      // get into mine car mEntity, drive it to the cell mEdge and get out
     eScrabRampage, // take over a Scrab of the floor Scrab mEntity is on from the cell mEdge, kill every other Scrab
                 // and Fleech of that floor with it, walk it into the trap its foot switches make and let it go
-    eScrabKill, // take over Scrab mOther from by lever mEdge (an entity id), which opens the gate between it and
-                // Fleech mEntity, stamp on the Fleech, walk the Scrab home, let it go and shut the gate
-    eScrabHunt, // take over Scrab mEntity from the cell mEdge, walk it to the Fleeches on the floor of its floor and
-                // stamp on them, then leave it where a gate can be shut on it and let it go
     eScrabLure, // get the Scrabs of a floor to run off its end: up the hoist to the cell mEdge, seen, down to hang
                 // from it while they run at him and over the edge, and up again
     eParamitePull, // take over Paramite mOther from the cell mEdge, walk it under pull ring mEntity, have it pull
                 // the ring and let it go
     eMeatUse,   // throw meat to draw Paramite mOther off entity mEntity, then use it
-    eFleechLure, // lead the Fleeches that guard entity mEntity off and use it
     eSligDrop,  // at lever mEntity until Slig mOther walks onto the trap door (feature mEdge) the lever opens,
                 // then pull it
     eSlogRing,  // the Slogs of the floor under pull ring mEntity (pulled from the cell mEdge): from a floor over
@@ -58,16 +52,10 @@ enum class StepKind : u8
                 // GameSpeak (Domain::ParamiteOrdersFrom) before it is let go
     eMeatFeed,  // on the way to the cell mEdge, from the last cell before the level of Paramites that team up:
                 // throw meat onto their level away from the way, and wait until they are off after it
-    eFleechPen, // pull lever mEntity, which wakes Fleeches, lead them over the top to behind the gate (feature
-                // mOther) that one foot switch opens and another shuts, and shut it on them
-    eFleechLead, // let Fleeches out with the lever mEntity, lead them to where they drop to a Scrab and kill them with it
     eScrabPen,  // work lever mEntity so that the gate it moves (feature mOther) is shut with every Scrab of that
                 // floor on one side of it: left of it if mEdge is 1, else right
     eScrabLift, // AO: lever mEntity takes the lift the Scrab at the cell mEdge stands on away (its mover), and back
                 // empty: the lift's floor then clear of it
-    eFartBomb,  // drink at Brew machine mOther, fart, take the fart over and fly it to mine or Slig mEntity. With
-                // no machine (mOther 0): from the cell mEdge with the Brew he has in him, at flying Slig mEntity
-    eDrink,     // drink at Brew machine mEntity
     eRingMud,   // from the cell mEdge, hello to Mudokon mEntity (EntityKind::eRingMud), then its code back: the ring, or its lever
     eRingBlast, // to the cell mEdge and chant with the ring's power: the bombs on that screen go up
     eLeadBees,  // with the bees of nest mOther after him, past the beast at honey mEntity to the cell mEdge: they set upon it
@@ -84,11 +72,6 @@ enum class StepKind : u8
                 // hop mOther (an edge) down onto its floor and a run and running jump into the portal (SlogPortalDashTask)
     eSligLock,  // call Slig mOther with lever mEdge (an entity id), take it over, walk it to Slig lock mEntity
                 // and say the lock's code with it
-    eFlierBomb, // from the cell mEdge take over the flying Slig that spawner mEntity makes and throw its grenades
-                // at the Sligs it can get at (Domain::FlierTargets)
-    eFlierPull, // from the cell mEdge take over the flying Slig that spawner mEntity makes and pull lever mOther (or, a security orb, burst it by that)
-    eFlierLock, // the same, and fly it to Slig lock mOther and say the lock's code back to it
-                // with it
     eGrenade,   // throw a grenade at Slig mEntity from the stretch of floor of the cell mEdge
     eZoneSlog,  // AO: from the cell mEdge, crouched, roll a grenade held mOther frames at the Slog asleep mEntity (World::mAoSlogsAsleep)
                 // that an invisible switch beside it wakes, and roll away from it (ZoneSlogTask)
@@ -168,16 +151,12 @@ enum class StepKind : u8
     eDoorDraw,   // AE: through the door mEdge onto the floor of Slig mEntity (and Slig mOther - 1), seen there, back through it,
                  // and the first of them that comes after him onto the door's screen taken over from there: it shoots the
                  // other and bursts (Domain::DoorDraw, DoorDrawTask)
-    eWallFry,    // AE, saving them: the Fleeches under lever mEntity's electric wall let out, led back over the top through
-                 // the wall and fried with it as they come (Domain::WallFleeches, WallFryTask)
     eSlogPen,    // AE, saving them: blind Mudokon mEntity walked to portal mOther past the Slog of its floor, shut away by its
                  // gates from the floor above, from the cell mEdge on (Domain::FindSlogPen, SlogPenTask)
     eHangDrillSlig, // AE, saving them: up the hoist mTarget to hang from a ledge, the hop mEdge from there over to hang from the end
                     // of the floor of Slig mOther as it turns its back, and up again as it next turns its back to pull lever
                     // mEntity there: the drill it drops lands on the Slig (Domain's HangDrillSligs, HangDrillSligTask)
     eHealRing,      // AE, the Brewery: from the cell mEdge on its screen, hello to the ring giver Mudokon mEntity: the healing ring
-    eFleechDrop,    // AE, saving them, the Brewery: lever mEntity's Mudokons gathered by its gate, the lever pulled, chanted for at
-                    // once, and its Fleeches dropped through its trap door and shut in (Domain::FleechDrops, FleechDropTask)
     eBlindEscort,   // AE, saving them, the Brewery: the blind Mudokons mGroup, gathered at the cell mEdge, led together down over the
                     // Slogs' floors under it to portal mEntity (Domain's BlindSlogEscorts, BlindEscortTask)
     eSickGather,    // AE, saving them, the Brewery's path 9: the sick Mudokons mGroup on a floor beside a lift, cured, ridden down

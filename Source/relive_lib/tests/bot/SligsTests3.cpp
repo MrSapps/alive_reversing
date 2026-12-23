@@ -1525,20 +1525,6 @@ TEST(BotGlukkon, ASligSeenOnTheLeversFloorIsOneItCanBeToldToPull)
 
 // The Brewery's path 14 (Zulag 14; AE `any`, 2 of 6 left): the lock opened with one of the Sligs it was to kill alive is not "done": the action's result is the lock open
 // and those Sligs gone. A lost Slig with one alive is a failure that says who is alive, so that the plan calls the next Slig.
-TEST(BotSligLock, TheKillPartIsDoneOnlyWithTheSligsGone)
-{
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8005, 100, 76, 124, 100));
-    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8006, 200, 76, 224, 100));
-    const std::vector<u32> kill{8005, 8006};
-    EXPECT_EQ(SligLockTask::KillsAlive(world, kill).size(), 2u);
-    world.mEntities[0].mGone = true;
-    ASSERT_EQ(SligLockTask::KillsAlive(world, kill).size(), 1u);
-    EXPECT_EQ(SligLockTask::KillsAlive(world, kill)[0], 8006u);
-    world.mFleechKilled.insert(8006);
-    EXPECT_TRUE(SligLockTask::KillsAlive(world, kill).empty());
-}
-
 // The spawner's switch as the game has it, for every profile: with its gate opened for good the switch the bot kept said "on" and the lever was never pulled again.
 TEST(BotSligLock, TheSwitchOfASpawnerIsReadAsTheGameHasIt)
 {
@@ -1549,4 +1535,20 @@ TEST(BotSligLock, TheSwitchOfASpawnerIsReadAsTheGameHasIt)
     EXPECT_FALSE(SligLockTask::SpawnerSwitchOn(world, 7));
     world.mSwitches[7] = 1;
     EXPECT_TRUE(SligLockTask::SpawnerSwitchOn(world, 7));
+}
+
+// The Brewery's path 14 (Zulag 14; AE `any`, 2 of 6 left): the lock opened with one of the Sligs it was to kill alive is not "done": the action's result is the lock open
+// and those Sligs gone. A lost Slig with one alive is a failure that says who is alive, so that the plan calls the next Slig.
+TEST(BotSligLock, TheKillPartIsDoneOnlyWithTheSligsGone)
+{
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8005, 100, 76, 124, 100));
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 8006, 200, 76, 224, 100));
+    const std::vector<u32> kill{8005, 8006};
+    EXPECT_EQ(SligLockTask::KillsAlive(world, kill).size(), 2u);
+    world.mEntities[0].mGone = true;
+    ASSERT_EQ(SligLockTask::KillsAlive(world, kill).size(), 1u);
+    EXPECT_EQ(SligLockTask::KillsAlive(world, kill)[0], 8006u);
+    world.mGotRidOf.insert(8006);
+    EXPECT_TRUE(SligLockTask::KillsAlive(world, kill).empty());
 }

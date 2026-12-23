@@ -1,6 +1,6 @@
 #pragma once
+#include "GlukkonOrders.hpp"
 #include "../TaskBase.hpp"
-#include "FlierBomb.hpp"
 #include "../../Moves/GoTo.hpp"
 
 namespace Bot {

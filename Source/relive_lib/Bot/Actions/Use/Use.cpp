@@ -235,10 +235,6 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         {
             mSide = SweepFreeSide(bot.Nav(), bot.GetWorld().mSweeps, *entity, mSide);
         }
-        if (entity->mKind == EntityKind::eLever && !bot.GetWorld().mFleechesAwake.empty())
-        {
-            mSide = bot.Abe().mX > entity->CentreX() ? 1 : -1;
-        }
         // One that lets a Slig loose on its screen that comes shooting: from the side where he then faces a
         // running jump up a hoist, the only way off the floor that is quick enough (the Barracks' war room)
         for (const Entity& slig : bot.GetWorld().mEntities)
@@ -550,14 +546,8 @@ TaskStep UseTask::Next(Bot& bot, const std::string& lastFailed)
         {
             return TaskStep::Do(Prim::Press(Btn::eUp));
         }
-        // (the power to go invisible, if it gives that, comes to him as a ring: that he does wait for, unless
-        // the slap has woken Fleeches on his screen: the ring finds him as he goes)
-        bool fleechesUp = false;
-        for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-        {
-            fleechesUp = fleechesUp || bot.Nav().CameraOf(f.mX, f.mY - 5) == bot.Nav().CameraOf(bot.Abe().mX, bot.Abe().mY - 5);
-        }
-        if (entity->mInputs[0] > 0 && !fleechesUp && !bot.GetWorld().mInvisCharge && !bot.GetWorld().mInvisible && ++mLookTaps < 150)
+        // (the power to go invisible, if it gives that, comes to him as a ring: that he does wait for)
+        if (entity->mInputs[0] > 0 && !bot.GetWorld().mInvisCharge && !bot.GetWorld().mInvisible && ++mLookTaps < 150)
         {
             return TaskStep::Do(Prim::Wait(4));
         }

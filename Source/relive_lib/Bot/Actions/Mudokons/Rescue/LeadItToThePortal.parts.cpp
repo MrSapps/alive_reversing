@@ -170,24 +170,6 @@ std::optional<TaskStep> RescueTask::TurnASawThatNeverRestsFirst(Rescuing& r, Lea
     return std::nullopt;
 }
 
-// AE: not while a flying Slig is about over the stretch it is led along: it shoots the Mudokons.
-std::optional<TaskStep> RescueTask::WaitWhileAFlyingSligIsAbout(Rescuing& r, Leading& leading)
-{
-    Bot& bot = r.mBot;
-    const Entity*& mud = r.mMud;
-    const AbeState& abe = *r.mAbe;
-    s32& leadNode = leading.mLeadNode;
-
-    // (AE, saving them: not while a flying Slig is about over the stretch it is led along: it shoots the Mudokons, which are in its
-    // sight all the way. The Barracks' path 14, #4005 and #4009 led 1587 -> 1287 under the loose one of 1390,1463, shot 11 times
-    // and given up as "it killed Abe 3 times".)
-    if (mud->mLive && WaitForFliers(bot, std::min(mud->mLiveX, abe.mX), bot.Nav().Nodes()[leadNode].mX, mud->mLiveY, "the Mudokon led"))
-    {
-        return TaskStep::Do(Prim::Wait(10));
-    }
-    return std::nullopt;
-}
-
 // Leads it to the portal's cell.
 std::optional<TaskStep> RescueTask::LeadItToTheCell(Rescuing& r, Leading& leading)
 {

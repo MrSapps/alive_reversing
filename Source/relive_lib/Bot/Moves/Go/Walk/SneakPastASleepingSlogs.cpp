@@ -17,8 +17,8 @@
 
 namespace Bot {
 
-// HOW: a sleeping Fleech within earshot of where he is or is going: quietly.
-std::optional<TaskStep> GoToTask::SneakPastASleepingFleech(Walking& walk)
+// HOW: a Slog asleep on the screen he is on or is going onto: quietly, and a stop short of the Slurgs on the way.
+std::optional<TaskStep> GoToTask::SneakPastASleepingSlogs(Walking& walk)
 {
     const Way& way = *walk.mWay;
     NavGraph& nav = way.mNav;
@@ -33,17 +33,6 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingFleech(Walking& walk)
     const NavNode& here = *walk.mHere;
     const s32& cell = walk.mCell;
 
-    // A sleeping Fleech within earshot of where he is or is going (150, and a step's length more): quietly
-    for (const RockAt& fleech : bot.GetWorld().mFleechesAsleep)
-    {
-        const s32 reach = (150 + 40) / (here.mHalf ? 2 : 1);
-        bool hears = std::abs(fleech.mX - here.mX) <= reach;
-        for (std::size_t i = 0; i <= last; i++)
-        {
-            hears = hears || std::abs(fleech.mX - nav.Nodes()[nav.Edges()[path[i]].mTo].mX) <= reach;
-        }
-        sneak = sneak || (hears && fleech.mHalf == here.mHalf && nav.CameraOf(fleech.mX, fleech.mY - 5) == nav.CameraOf(here.mX, here.mY - 5));
-    }
     // A Slog asleep on the screen he is on or is going onto: quietly. It hears what is on its screen, on any
     // floor of it (Slog.cpp, Brain_1_Idle: a noise in range a frame adds to what wakes it), and comes down
     // to him. On a screen that is not loaded yet it is where the map has it. (Bonewerkz' first annex: "Walk
@@ -63,21 +52,6 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingFleech(Walking& walk)
             }
             return on;
         };
-        // (only one that wakes at the first noise, its TLV's wake-up anger: the others sleep through a
-        // run past, and the Mines and the trials are run past them. Shown, it is the live one that says
-        // whether it still sleeps.)
-        for (const RockAt& at : bot.GetWorld().mSlogsAsleepAt)
-        {
-            continue;
-            const bool shown = nav.CameraOf(at.mX, at.mY - 5) == nav.CameraOf(here.mX, here.mY - 5);
-            bool asleep = !shown;
-            for (const SlogAt& slog : bot.GetWorld().mSlogs)
-            {
-                asleep = asleep || (shown && slog.mAsleep && std::abs(slog.mX - at.mX) <= 60 && std::abs(slog.mY - at.mY) <= 30);
-            }
-            sneak = sneak || asleep;
-            slogSneak = slogSneak || asleep;
-        }
         // (AO: any the map has asleep, each step he walks near one adds to what wakes it: Zulag 3's first path, "sneak to
         // your left so you don't wake the sleeping Slog", the one at 1555)
         for (const Entity& e : bot.GetWorld().mAoSlogsAsleep)

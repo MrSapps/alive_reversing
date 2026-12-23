@@ -248,73 +248,23 @@ inline std::optional<s32> EdgeRules::MakeAWalkThroughAnOpenGateUnderAnOrbDear(Ed
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
-// JumpsThatWakeOrNeedAFlyingSlig: Running jumps with no stop between, and running jumps that wake a Fleech.
+// JumpsWithNoStopBetween: Running jumps with no stop between.
 
-// Running jumps with no stop between are refused unless a flying Slig is about to get him where he stops.
-inline std::optional<s32> EdgeRules::RefuseRunningJumpsWithNoStopBetweenWithoutAFlyingSlig(EdgeAsk& ask)
+// Running jumps with no stop between are refused (ridden ones are the only way across the floor between them).
+inline std::optional<s32> EdgeRules::RefuseRunningJumpsWithNoStopBetween(EdgeAsk& ask)
 {
     const NavEdge& e = *ask.mEdge;
     const auto& know = ask.mSituation.mKnow;
-    const auto& world = ask.mSituation.mWorld;
     const auto& refused = ask.mSituation.mRefused;
 
-    // Running jumps with no stop between: only with a flying Slig about, which gets him where he stops
-    // (ridden ones are the only way across the floor between them: NavGraph's ride layer)
     if (e.mX2 != 0 && !know->mNav.Nodes()[e.mFrom].mRide)
     {
-        bool flier = false;
-        const NavNode& at = know->mNav.Nodes()[e.mFrom];
-        for (const FlierAt& f : world->mFliers)
-        {
-            flier = flier || (f.mHalf == at.mHalf && std::abs(f.mY - at.mY) < 220 && std::abs(f.mX - at.mX) < 1000);
-        }
-        if (!flier)
-        {
-            *refused = __LINE__;
-            return -1;
-        }
+        *refused = __LINE__;
+        return -1;
     }
     return std::nullopt;
 }
 
-// A running jump that starts within nine cells of a Fleech asleep, with none awake to get away from, is refused.
-inline std::optional<s32> EdgeRules::RefuseARunningJumpThatWakesAFleech(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& know = ask.mSituation.mKnow;
-    const auto& world = ask.mSituation.mWorld;
-    const auto& refused = ask.mSituation.mRefused;
-
-    // A running jump begun by a Fleech asleep, with none awake on that screen to get away from: no. The run
-    // wakes it: a noise within six cells of it, on the screen shown (Fleech::IncreaseAnger). Measured from where
-    // the jump starts, with its run-up: three cells more. (Necrum's path 6: the jumps up to the levers'
-    // ledges, new with the stand jumps, woke the one that hangs at 912 in the second room, a cell from the
-    // run-up, and had him bitten at the levers of the third: 9 deaths where there were 2. One awake behind a
-    // shut door, on another screen, is nothing to run from. The Scrab trial's jump over the pit at 1562,840
-    // starts 275 from the one asleep at 1837 and is left alone.)
-    if (e.mKind == EdgeKind::eRunJump && !world->mFleechesAsleep.empty() && !world->mInvisible)
-    {
-        const NavNode& a = know->mNav.Nodes()[e.mFrom];
-        const s32 cam = know->mNav.CameraOf(a.mX, a.mY - 5);
-        const s32 near = NavGraph::GridStep(a.mHalf) * 9;
-        bool asleep = false;
-        bool awake = false;
-        for (const RockAt& f : world->mFleechesAsleep)
-        {
-            asleep = asleep || (f.mHalf == a.mHalf && know->mNav.CameraOf(f.mX, f.mY - 5) == cam && std::abs(f.mX - a.mX) < near);
-        }
-        for (const RockAt& f : world->mFleechesAwake)
-        {
-            awake = awake || (f.mHalf == a.mHalf && know->mNav.CameraOf(f.mX, f.mY - 5) == cam);
-        }
-        if (asleep && !awake)
-        {
-            *refused = __LINE__;
-            return -1;
-        }
-    }
-    return std::nullopt;
-}
 
 // ----------------------------------------------------------------------------------------------------------------------
 // WaysThatAreShutNow: Ways that a switch, a mine or a trap door shuts for now.
@@ -569,29 +519,6 @@ inline std::optional<s32> EdgeRules::MakeALandingByASligDearWhereAJumpCatchesThe
 // ----------------------------------------------------------------------------------------------------------------------
 // ClimbsAndJumpsUp: Climbs and jumps up to a ledge: dear near a flying Slig, cheap where something is after him.
 
-// A climb that ends within a flying Slig's track is very dear (+30000).
-inline std::optional<s32> EdgeRules::MakeAClimbByAFlyingSligsTrackDear(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& world = ask.mSituation.mWorld;
-    const auto& flierBoxes = ask.mSituation.mFlierBoxes;
-    const NavNode& from = *ask.mFrom;
-    const NavNode& to = *ask.mTo;
-
-    // (a climb by a flying Slig's track, see flierBoxes: before the ways a jump up a hoist is the quick one)
-    if ((e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && to.mY < from.mY - 20 && !to.mHidden && !world->mInvisible)
-    {
-        for (const std::array<s32, 5>& box : flierBoxes)
-        {
-            if ((box[4] != 0) == to.mHalf && to.mX >= box[0] - 60 && to.mX <= box[2] + 60 && to.mY >= box[1] - 60 && to.mY <= box[3] + 120)
-            {
-                // (dearer than what the way round may cost: by a bird portal is 3000 a cell, six cells of it)
-                return e.mCost + 30000;
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 // AO: a running jump whose run-up starts on the first or last cell of a screen's floor is dear (+100).
 inline std::optional<s32> EdgeRules::MakeAJumpFromTheLastCellOfAScreenDear(EdgeAsk& ask)
@@ -870,30 +797,6 @@ inline std::optional<s32> EdgeRules::MakeAFallIntoAShadowDearWhereAHoistDownIs(E
     return std::nullopt;
 }
 
-// A standing hop along a floor with a flying Slig about is dear (+30): a running jump is the way.
-inline std::optional<s32> EdgeRules::MakeAStandingHopAlongAFloorWithAFlyingSligDear(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& world = ask.mSituation.mWorld;
-    const NavNode& from = *ask.mFrom;
-    const NavNode& to = *ask.mTo;
-
-    // A standing hop along a floor with a flying Slig about: the stop before it and after is what the Slig
-    // gets him in, so a running jump is the way where there is one (it cruises at his run's pace and comes
-    // after him at about half that. Feeco's path 7: walked and hopped along its corridor he was blown up at
-    // 937,980.)
-    if (e.mKind == EdgeKind::eHop && to.mY == from.mY)
-    {
-        for (const FlierAt& f : world->mFliers)
-        {
-            if (f.mHalf == from.mHalf && std::abs(f.mY - from.mY) < 220 && std::abs(f.mX - from.mX) < 1000)
-            {
-                return e.mCost + 30;
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 // A hop off the end of a floor, unseen where Sligs watch, is dear (+60): the run off the end is the way.
 inline std::optional<s32> EdgeRules::MakeAHopOffTheEndOfAFloorDearWhenUnseen(EdgeAsk& ask)
@@ -1000,18 +903,6 @@ inline std::optional<s32> EdgeRules::RefuseDownOntoAFloorInFrontOfASligThatFaces
     return std::nullopt;
 }
 
-// AE: down right by an awake Slig, out of the shadows, where there are Brews to fart it with, is refused.
-inline std::optional<s32> EdgeRules::RefuseDownRightByASligWhereBrewsAre(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& know = ask.mSituation.mKnow;
-    const auto& world = ask.mSituation.mWorld;
-    const auto& refused = ask.mSituation.mRefused;
-    const NavNode& from = *ask.mFrom;
-    const NavNode& to = *ask.mTo;
-    const bool& unseenNow = ask.mUnseenNow;
-    return std::nullopt;
-}
 
 // AE: a fall or hop down that every Slig on that screen hears is dear (+400), where a hoist down is to be had.
 inline std::optional<s32> EdgeRules::MakeALandingHeardByASligOnItsScreenDear(EdgeAsk& ask)
@@ -1097,31 +988,8 @@ inline std::optional<s32> EdgeRules::MakeALandingOnTheBeatOfASligThatStaysOnItsS
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
-// ThingsThatWakeOrHuntHim: Fleeches, Slogs, plates and bird portals near where he goes.
+// ThingsThatWakeOrHuntHim: Slogs, plates and bird portals near where he goes.
 
-// Up a hoist with a Fleech awake on the screen is dear (+2000): it is up after him in 25 frames.
-inline std::optional<s32> EdgeRules::MakeAClimbWithAFleechAwakeOnTheScreenDear(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& know = ask.mSituation.mKnow;
-    const auto& world = ask.mSituation.mWorld;
-    const NavNode& from = *ask.mFrom;
-
-    // Up a hoist with a Fleech awake on the screen: it is up after him in 25 frames and has him as he hangs.
-    // A well or a door on the same screen is the way to be rid of it. (A running jump up a hoist is a climb
-    // like the other: with only the one made dear, Necrum's path 1 turned back from the hoist to its well.)
-    if (!world->mInvisible && (e.mKind == EdgeKind::eHoistUp || (e.mKind == EdgeKind::eRunJump && e.mFeature >= 0 && know->mNav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eHoist)))
-    {
-        for (const RockAt& f : world->mFleechesAwake)
-        {
-            if (f.mHalf == from.mHalf && know->mNav.CameraOf(f.mX, f.mY - 5) == know->mNav.CameraOf(from.mX, from.mY - 5))
-            {
-                return e.mCost + 2000;
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 // A far hop down onto a floor a Slig walks is refused unless it lands in a shadow.
 inline std::optional<s32> EdgeRules::RefuseAFarHopDownOntoAFloorASligWalks(EdgeAsk& ask)
@@ -1164,28 +1032,6 @@ inline std::optional<s32> EdgeRules::MakeWalkingOntoAPlateThatTurnsOnABarrierAhe
     return std::nullopt;
 }
 
-// A landing close by a Fleech asleep is dear (+3000): it wakes at the thud.
-inline std::optional<s32> EdgeRules::MakeAFallBesideAFleechAsleepDear(EdgeAsk& ask)
-{
-    const NavEdge& e = *ask.mEdge;
-    const auto& world = ask.mSituation.mWorld;
-    const NavNode& from = *ask.mFrom;
-    const NavNode& to = *ask.mTo;
-
-    // Coming down from a fall is heard (Abe::Motion_16_LandSoft: not after letting go of a ledge), and a Fleech
-    // asleep close by wakes at it
-    if (!world->mInvisible && (e.mKind == EdgeKind::eFall || (e.mKind == EdgeKind::eHop && to.mY > from.mY + 20)))
-    {
-        for (const RockAt& f : world->mFleechesAsleep)
-        {
-            if (f.mHalf == to.mHalf && std::abs(f.mY - to.mY) <= 90 && std::abs(f.mX - to.mX) < 150)
-            {
-                return e.mCost + 3000;
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 // Close by a bird portal its birds fly off, and that is the end of it until the screen comes round again: dear
 // (+3000).
@@ -1438,19 +1284,10 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
         }
     }
 
-    // JumpsThatWakeOrNeedAFlyingSlig: Running jumps with no stop between, and running jumps that wake a Fleech.
-    // Running jumps with no stop between are refused unless a flying Slig is about to get him where he stops.
-    if (const Answer answer = RefuseRunningJumpsWithNoStopBetweenWithoutAFlyingSlig(ask))
+    // JumpsWithNoStopBetween: Running jumps with no stop between.
+    if (const Answer answer = RefuseRunningJumpsWithNoStopBetween(ask))
     {
         return answer;
-    }
-    // A running jump that starts within nine cells of a Fleech asleep, with none awake to get away from, is refused.
-    if ((kind & Kinds(EdgeKind::eRunJump)) != 0)
-    {
-        if (const Answer answer = RefuseARunningJumpThatWakesAFleech(ask))
-        {
-            return answer;
-        }
     }
 
     // WaysThatAreShutNow: Ways that a switch, a mine or a trap door shuts for now.
@@ -1503,15 +1340,6 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
         return answer;
     }
 
-    // ClimbsAndJumpsUp: Climbs and jumps up to a ledge: dear near a flying Slig, cheap where something is after him.
-    // A climb that ends within a flying Slig's track is very dear (+30000).
-    if ((kind & Kinds(EdgeKind::eRunJump, EdgeKind::eHop)) != 0)
-    {
-        if (const Answer answer = MakeAClimbByAFlyingSligsTrackDear(ask))
-        {
-            return answer;
-        }
-    }
     // AO: a running jump whose run-up starts on the first or last cell of a screen's floor is dear (+100).
     if ((kind & Kinds(EdgeKind::eRunJump)) != 0)
     {
@@ -1541,7 +1369,7 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
             return answer;
         }
     }
-    // A running jump up a hoist is cheap (20) when bats, a timed way, Slogs, a Scrab, a Slig, a Fleech or Paramites would catch
+    // A running jump up a hoist is cheap (20) when bats, a timed way, Slogs, a Scrab, a Slig or Paramites would catch
     // him in the stop and the climb.
     if ((kind & Kinds(EdgeKind::eRunJump)) != 0)
     {
@@ -1598,14 +1426,6 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
             return answer;
         }
     }
-    // A standing hop along a floor with a flying Slig about is dear (+30): a running jump is the way.
-    if ((kind & Kinds(EdgeKind::eHop)) != 0)
-    {
-        if (const Answer answer = MakeAStandingHopAlongAFloorWithAFlyingSligDear(ask))
-        {
-            return answer;
-        }
-    }
     // A hop off the end of a floor, unseen where Sligs watch, is dear (+60): the run off the end is the way.
     if ((kind & Kinds(EdgeKind::eHop)) != 0)
     {
@@ -1640,14 +1460,6 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
     {
         return answer;
     }
-    // AE: down right by an awake Slig, out of the shadows, where there are Brews to fart it with, is refused.
-    if ((kind & Kinds(EdgeKind::eFall, EdgeKind::eHop, EdgeKind::eHoistDown, EdgeKind::eWell, EdgeKind::eRunJump)) != 0)
-    {
-        if (const Answer answer = RefuseDownRightByASligWhereBrewsAre(ask))
-        {
-            return answer;
-        }
-    }
     // AE: a fall or hop down that every Slig on that screen hears is dear (+400), where a hoist down is to be had.
     if ((kind & Kinds(EdgeKind::eFall, EdgeKind::eHop)) != 0)
     {
@@ -1666,15 +1478,6 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
         }
     }
 
-    // ThingsThatWakeOrHuntHim: Fleeches, Slogs, plates and bird portals near where he goes.
-    // Up a hoist with a Fleech awake on the screen is dear (+2000): it is up after him in 25 frames.
-    if ((kind & Kinds(EdgeKind::eHoistUp, EdgeKind::eRunJump)) != 0)
-    {
-        if (const Answer answer = MakeAClimbWithAFleechAwakeOnTheScreenDear(ask))
-        {
-            return answer;
-        }
-    }
     // A far hop down onto a floor a Slig walks is refused unless it lands in a shadow.
     if ((kind & Kinds(EdgeKind::eHop)) != 0)
     {
@@ -1695,14 +1498,6 @@ EdgeRules::Answer EdgeRules::AskTheRules(EdgeAsk& ask)
     if ((kind & Kinds(EdgeKind::eWalk)) != 0)
     {
         if (const Answer answer = MakeWalkingOntoAPlateThatTurnsOnABarrierAheadDear(ask))
-        {
-            return answer;
-        }
-    }
-    // A landing close by a Fleech asleep is dear (+3000): it wakes at the thud.
-    if ((kind & Kinds(EdgeKind::eFall, EdgeKind::eHop)) != 0)
-    {
-        if (const Answer answer = MakeAFallBesideAFleechAsleepDear(ask))
         {
             return answer;
         }

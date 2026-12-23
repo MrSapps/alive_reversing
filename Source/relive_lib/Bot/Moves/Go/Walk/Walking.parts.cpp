@@ -509,26 +509,10 @@ std::optional<TaskStep> GoToTask::RunOverAnAngerSwitchAheadOfAnAwakeSlog(Walking
     return std::nullopt;
 }
 
-// WHEN: no further than the cell before a Slurg; waited for up to 80 frames (mSlurgWaits).
-std::optional<TaskStep> GoToTask::StopTheCellBeforeASlurg(Walking& walk)
+// WHEN: a walk begins with no hiding done yet (mHiding, counted by the Slig he hides from).
+std::optional<TaskStep> GoToTask::StartAWalkWithNoHidingDoneYet(Walking&)
 {
-    const Way& way = *walk.mWay;
-    NavGraph& nav = way.mNav;
-    std::vector<s32>& path = way.mPath;
-    Bot& bot = *walk.mBot;
-    std::size_t& last = walk.mLast;
-
     mHiding = 0;
-    // No further than the cell before a Slurg
-    for (std::size_t i = 1; i <= last && mSlurgWaits < 80 && !bot.GetWorld().mFleechesAsleep.empty() && !mFleechAwakeHere && !bot.GetWorld().mInvisible; i++)
-    {
-        const NavNode& cellAt = nav.Nodes()[nav.Edges()[path[i]].mTo];
-        if (bot.GetWorld().SlurgBy(cellAt.mX, cellAt.mY, cellAt.mHalf))
-        {
-            last = i - 1;
-            break;
-        }
-    }
     return std::nullopt;
 }
 
@@ -743,36 +727,6 @@ std::optional<TaskStep> GoToTask::TakeTheGaitOfTheStep(Walking& walk)
     return std::nullopt;
 }
 
-// HOW: one asleep on the next screen, which is not there to be seen until he is on it: by where the level has it.
-std::optional<TaskStep> GoToTask::SneakPastASleepingSligOnTheNextScreen(Walking& walk)
-{
-    const Way& way = *walk.mWay;
-    NavGraph& nav = way.mNav;
-    std::vector<s32>& path = way.mPath;
-    Bot& bot = *walk.mBot;
-    std::size_t& last = walk.mLast;
-    bool& sneak = walk.mSneak;
-    const NavNode& here = *walk.mHere;
-
-    // (and one asleep on the next screen, which is not there to be seen until he is on it: by where the
-    // level has it. The Mudomo vault's path 4: the run from 662,1000 to the lever under three of them at
-    // 1012 was begun a screen away and woke them.)
-    for (const Entity& e : bot.GetWorld().mEntities)
-    {
-        if (e.mKind != EntityKind::eFleech || e.mGone || e.mInputs[0] == 0 || e.mHalf != here.mHalf || bot.GetWorld().mFleechKilled.count(e.mId) != 0 ||
-            nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(here.mX, here.mY - 5))
-        {
-            continue;
-        }
-        const s32 reach = (150 + 40) / (here.mHalf ? 2 : 1);
-        for (std::size_t i = 0; i <= last; i++)
-        {
-            const NavNode& on = nav.Nodes()[nav.Edges()[path[i]].mTo];
-            sneak = sneak || (std::abs(e.CentreX() - on.mX) <= reach && std::abs(e.mY2 - on.mY) <= 200 / (here.mHalf ? 2 : 1) && nav.CameraOf(e.CentreX(), e.mY2 - 5) == nav.CameraOf(on.mX, on.mY - 5));
-        }
-    }
-    return std::nullopt;
-}
 
 // HOW (AO): a Slig asleep, which a step heard within its TLV's wake distance wakes.
 std::optional<TaskStep> GoToTask::SneakPastASleepingSligInAO(Walking& walk)
@@ -808,52 +762,7 @@ std::optional<TaskStep> GoToTask::SneakPastASleepingSligInAO(Walking& walk)
     return std::nullopt;
 }
 
-// HOW: a flying Slig about and no shadow to stand in: at a run.
-std::optional<TaskStep> GoToTask::RunPastAFlyingSligWithNoShadowToStandIn(Walking& walk)
-{
-    Bot& bot = *walk.mBot;
-    const NavNode& here = *walk.mHere;
 
-    // A flying Slig about and no shadow to stand in (the reflex takes him to one if there is): at a run
-    walk.mFlier = false;
-    bool& flier = walk.mFlier;
-    for (const FlierAt& f : bot.GetWorld().mFliers)
-    {
-        flier = flier || (f.mHalf == here.mHalf && std::abs(f.mY - here.mY) < 220 && std::abs(f.mX - here.mX) < 1000);
-    }
-    return std::nullopt;
-}
-
-// HOW: a Fleech awake on his screen crawls faster than he walks and slower than he runs; invisible, nothing hears or
-// sees him.
-std::optional<TaskStep> GoToTask::RunFromAFleechAwakeOnHisScreen(Walking& walk)
-{
-    const Way& way = *walk.mWay;
-    NavGraph& nav = way.mNav;
-    Bot& bot = *walk.mBot;
-    bool& sneak = walk.mSneak;
-    const NavNode& here = *walk.mHere;
-
-    // A Fleech awake on his screen: it crawls faster than he walks and slower than he runs
-    walk.mFleech = false;
-    bool& fleech = walk.mFleech;
-    for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-    {
-        fleech = fleech || (f.mHalf == here.mHalf && nav.CameraOf(f.mX, f.mY - 5) == nav.CameraOf(here.mX, here.mY - 5));
-    }
-    // (invisible, nothing hears or sees him and the clock is running)
-    if (bot.GetWorld().mInvisible)
-    {
-        sneak = false;
-        fleech = true;
-    }
-    if (mFleechAwakeHere)
-    {
-        sneak = false;
-        fleech = true;
-    }
-    return std::nullopt;
-}
 
 // WHEN (AO): a Scrab on a ledge over his floor that is ahead of him, or not far enough behind: waited for where he
 // is, up to 600 frames.
@@ -1039,24 +948,6 @@ std::optional<TaskStep> GoToTask::RunFromAPackOfParamitesInSight(Walking& walk)
         sneak = false;
         fleech = true;
         chased = true;
-    }
-    // And so is a crowd of Fleeches that is after him: one or two can be led about, three or more only
-    // run from (the Mudomo trial: four let loose at its lever and more woken on every screen)
-    {
-        s32 after = 0;
-        for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-        {
-            // (not ones a wall keeps from him: Necrum's path 6, the three left behind the door of the room
-            // before, 125 off through the wall, had him walk in under the two that sleep over the rings)
-            after += f.mChasing && f.mHalf == here.mHalf && std::abs(f.mX - here.mX) < 500 && std::abs(f.mY - here.mY) < 200 && !Domain::ParamiteWall(nav, f.mX, here.mX, here.mY, here.mHalf) ? 1 : 0;
-        }
-        if (after >= 3)
-        {
-            sneak = false;
-            fleech = true;
-            chased = true;
-            pack = true;
-        }
     }
     return std::nullopt;
 }

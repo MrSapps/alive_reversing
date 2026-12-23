@@ -1,8 +1,8 @@
 #pragma once
 #include <cmath>
 #include "TaskBase.hpp"
+#include "Sligs/GlukkonOrders.hpp"
 #include "../World/Enemies/SligWatch.hpp"
-#include "Sligs/FlierBomb.hpp"
 #include "../Moves/GoTo.hpp"
 #include "../BeatWay.hpp"
 #include "../ZWindow.hpp"

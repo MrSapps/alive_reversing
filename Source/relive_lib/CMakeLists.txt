@@ -724,25 +724,12 @@ SET(relive_lib_src
     SpawnDump.hpp
     SpawnDump.cpp
     Bot/Bot.hpp
-    Bot/Actions/Fleeches/FleechDrop.cpp
-    Bot/Actions/Fleeches/FleechDrop.hpp
-    Bot/Actions/Fleeches/FleechLead.cpp
-    Bot/Actions/Fleeches/FleechLead.hpp
-    Bot/Actions/Fleeches/FleechLure.cpp
-    Bot/Actions/Fleeches/FleechLure.hpp
-    Bot/Actions/Fleeches/FleechOffers.cpp
-    Bot/Actions/Fleeches/FleechPen.cpp
-    Bot/Actions/Fleeches/FleechPen.hpp
-    Bot/Actions/Fleeches/WallFry.cpp
-    Bot/Actions/Fleeches/WallFry.hpp
     Bot/Actions/Items/BlowMine.cpp
     Bot/Actions/Items/BlowMine.hpp
     Bot/Actions/Items/ClearTheDrop.cpp
     Bot/Actions/Items/ClearTheDrop.hpp
     Bot/Actions/Items/Disarm.cpp
     Bot/Actions/Items/Disarm.hpp
-    Bot/Actions/Items/Drink.cpp
-    Bot/Actions/Items/Drink.hpp
     Bot/Actions/Items/GetRocks.cpp
     Bot/Actions/Items/GetRocks.hpp
     Bot/Actions/Items/GrenadeOrb.cpp
@@ -796,8 +783,6 @@ SET(relive_lib_src
     Bot/Actions/Scrabs/Table.cpp
     Bot/Actions/Paramites/Table.hpp
     Bot/Actions/Paramites/Table.cpp
-    Bot/Actions/Fleeches/Table.hpp
-    Bot/Actions/Fleeches/Table.cpp
     Bot/Actions/Bridge.hpp
     Bot/Moves/Hurry.hpp
     Bot/Actions/Bridge.cpp
@@ -856,7 +841,6 @@ SET(relive_lib_src
     Bot/Actions/Mudokons/RecruitNext/Wait.cpp
     Bot/Actions/Mudokons/RecruitNext/Where.cpp
     Bot/Actions/Mudokons/Recruit.hpp
-    Bot/Actions/Mudokons/Rescue.cpp
     Bot/Actions/Mudokons/Rescue.hpp
     Bot/Actions/Mudokons/RescueLeadBlind.cpp
     Bot/Actions/Mudokons/Rescue/Blind/Car.cpp
@@ -923,9 +907,6 @@ SET(relive_lib_src
     Bot/Actions/Mudokons/SickGroup.hpp
     Bot/Actions/Mudokons/TrapGather.cpp
     Bot/Actions/Mudokons/TrapGather.hpp
-    Bot/Actions/Mudokons/WorkTogether.cpp
-    Bot/Actions/Mudokons/WorkTogether.hpp
-    Bot/Actions/Mudokons/WorkTogetherPlan.cpp
     Bot/Actions/Paramites/MeatCorner.cpp
     Bot/Actions/Paramites/MeatDash.cpp
     Bot/Actions/Paramites/MeatFeed.cpp
@@ -943,10 +924,6 @@ SET(relive_lib_src
     Bot/Actions/Paramites/SmashParamite.hpp
     Bot/Actions/Scrabs/ScrabFight.cpp
     Bot/Actions/Scrabs/ScrabFight.hpp
-    Bot/Actions/Scrabs/ScrabHunt.cpp
-    Bot/Actions/Scrabs/ScrabHunt.hpp
-    Bot/Actions/Scrabs/ScrabKill.cpp
-    Bot/Actions/Scrabs/ScrabKill.hpp
     Bot/Actions/Scrabs/ScrabLift.cpp
     Bot/Actions/Scrabs/ScrabLift.hpp
     Bot/Actions/Scrabs/ScrabLure.cpp
@@ -973,7 +950,6 @@ SET(relive_lib_src
     Bot/Actions/Scrabs/WaryNext/SetOut.cpp
     Bot/Actions/Scrabs/WaryNext/Start.cpp
     Bot/Actions/Scrabs/WaryNext/Tease.cpp
-    Bot/Actions/Scrabs/WaryNext/Teleporter.cpp
     Bot/Actions/Scrabs/WaryNext/Wait.cpp
     Bot/Actions/Scrabs/WaryNext/Walk.cpp
     Bot/Actions/Scrabs/ScrabWaryPlan.cpp
@@ -1002,58 +978,6 @@ SET(relive_lib_src
     Bot/Actions/Sligs/ClearNext/Start.cpp
     Bot/Actions/Sligs/ClearNext/Watchers.cpp
     Bot/Actions/Sligs/ClearSligRaid.cpp
-    Bot/Actions/Sligs/FartBomb.cpp
-    Bot/Actions/Sligs/FartBomb.hpp
-    Bot/Actions/Sligs/FlierBomb.cpp
-    Bot/Actions/Sligs/FlierBomb/Abe.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/AmbushTheOtherFlyingSligWhereItCannotHitIt.cpp
-    Bot/Actions/Sligs/FlierBomb/BeginTheLegOfTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/BlowUpTheOrbWithAGrenadeInAE.cpp
-    Bot/Actions/Sligs/FlierBomb/Bomb.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb.cpp
-    Bot/Actions/Sligs/FlierBomb/BombTheParkedBombsInTheBarracksPathFourteen.cpp
-    Bot/Actions/Sligs/FlierBomb/ChantAtAFlyingSligThatIsAboutOrWaitForOne.cpp
-    Bot/Actions/Sligs/FlierBomb/ChooseWhatToFlyTo.cpp
-    Bot/Actions/Sligs/FlierBomb/Cross.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/CrossAScreenWithASligOfTheBackground.cpp
-    Bot/Actions/Sligs/FlierBomb/CrossTheScreenOfASligOfTheBackground.cpp
-    Bot/Actions/Sligs/FlierBomb/Deal.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/DealWithTheOtherFlyingSligInTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/Finish.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/FinishWhatNothingIsLeftFor.cpp
-    Bot/Actions/Sligs/FlierBomb/Fly.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyTheLegOfTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyTheWayToWhereItWaits.cpp
-    Bot/Actions/Sligs/FlierBomb/Flying.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/Foe.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/GoBackToTheWaitAfterTheThrow.cpp
-    Bot/Actions/Sligs/FlierBomb/GoOnToASecurityOrbByABirdPortalInTheBarracks.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt.cpp
-    Bot/Actions/Sligs/FlierBomb/HoldShortOfZulagTwosElectricWall.cpp
-    Bot/Actions/Sligs/FlierBomb/InterceptTheMovingBombInTheBarracksPathFourteen.cpp
-    Bot/Actions/Sligs/FlierBomb/KeepClearOfTheFlyingSligsOnTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/KeepUnderTheOtherOnItsRoundByTheLever.cpp
-    Bot/Actions/Sligs/FlierBomb/Near.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/NoteWhetherItIsStuck.cpp
-    Bot/Actions/Sligs/FlierBomb/Rise.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/RiseAndThrow.cpp
-    Bot/Actions/Sligs/FlierBomb/Stages.cpp
-    Bot/Actions/Sligs/FlierBomb/StartTheAmbushOfThePrey.cpp
-    Bot/Actions/Sligs/FlierBomb/StayAbeUntilAFlyingSligIsAboutAndTakeItOver.cpp
-    Bot/Actions/Sligs/FlierBomb/TakeTheRoundOfAFlyingSligOnItsRound.cpp
-    Bot/Actions/Sligs/FlierBomb/ThrowTheGrenadeWhenItIsThere.cpp
-    Bot/Actions/Sligs/FlierBomb/TurnBackOnceHeldAtTheSamePlaceAThirdTime.cpp
-    Bot/Actions/Sligs/FlierBomb/WaitForASligsBackBeforeTheNextLeg.cpp
-    Bot/Actions/Sligs/FlierBomb/WorkOutTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/Helpers.cpp
-    Bot/Actions/Sligs/FlierBomb/Steering.cpp
-    Bot/Actions/Sligs/FlierBomb/FoeHang.cpp
-    Bot/Actions/Sligs/FlierBomb/ClearTo.cpp
-    Bot/Actions/Sligs/FlierBomb/WayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb.hpp
-    Bot/Actions/Sligs/FlierClock.cpp
-    Bot/Actions/Sligs/FlierClock.hpp
-    Bot/Actions/Sligs/FlierOffers.cpp
     Bot/Actions/Sligs/GlukkonOffers.cpp
     Bot/Actions/Sligs/GreeterLure.cpp
     Bot/Actions/Sligs/GreeterLure.hpp
@@ -1061,8 +985,7 @@ SET(relive_lib_src
     Bot/Actions/Sligs/GrenadeSlig.hpp
     Bot/Actions/Sligs/HangDrillSlig.cpp
     Bot/Actions/Sligs/HangDrillSlig.hpp
-    Bot/Actions/Sligs/Hide.cpp
-    Bot/Actions/Sligs/Hide.hpp
+    Bot/Actions/Sligs/GlukkonOrders.hpp
     Bot/Actions/Sligs/LureSlig.cpp
     Bot/Actions/Sligs/LureSlig.hpp
     Bot/Actions/Sligs/PantsSlig.cpp
@@ -1152,8 +1075,6 @@ SET(relive_lib_src
     Bot/Actions/Use/DoorDraw.hpp
     Bot/Actions/Use/DrillOff.cpp
     Bot/Actions/Use/DrillOff.hpp
-    Bot/Actions/Use/DrillShelter.cpp
-    Bot/Actions/Use/DrillShelter.hpp
     Bot/Actions/Use/Exit.cpp
     Bot/Actions/Use/Exit.hpp
     Bot/Actions/Use/GateShepherd.cpp
@@ -1230,7 +1151,6 @@ SET(relive_lib_src
     Bot/Moves/Go/TellAFollowerWhoStoppedToFollowAgain.cpp
     Bot/Moves/Go/TheStepItself.cpp
     Bot/Moves/Go/WaitBetweenFallingThings.cpp
-    Bot/Moves/Go/WaitForAFlyingSligByTheBirdPortal.cpp
     Bot/Moves/Go/WaitForTheFollowersToStandOnTheLift.cpp
     Bot/Moves/Go/WaitForTheScrabUnderTheLedge.cpp
     Bot/Moves/Go/WaitWhenTheFollowersHaveNoWay.cpp
@@ -1246,6 +1166,7 @@ SET(relive_lib_src
     Bot/Moves/Go/Walk/FindTheLiftsOnTheRunningJumpChain.cpp
     Bot/Moves/Go/Walk/OneThreat.parts.cpp
     Bot/Moves/Go/Walk/PickTheGaitOfTheStep.cpp
+    Bot/Moves/Go/Walk/SneakPastASleepingSlogs.cpp
     Bot/Moves/Go/Walk/RunJumpLifts.parts.cpp
     Bot/Moves/Go/Walk/RunJumps.parts.cpp
     Bot/Moves/Go/Walk/RunStraightThroughRunningJumpsWithNoStop.cpp
@@ -1253,7 +1174,6 @@ SET(relive_lib_src
     Bot/Moves/Go/Walk/RunUpTheRollIntoARunningJump.cpp
     Bot/Moves/Go/Walk/RunUpToAHoistAsARunningJumpInAHurry.cpp
     Bot/Moves/Go/Walk/RunningJumpOverAPackOfParamitesInAE.cpp
-    Bot/Moves/Go/Walk/SneakPastASleepingFleech.cpp
     Bot/Moves/Go/Walk/Walking.parts.cpp
     Bot/Moves/Go/Walk/WatchTheLiftsOfTheRunningJumpsBeforeCrossing.cpp
     Bot/Moves/Go/Walk/WorkOutHowTheSligsOnTheFloorAreGotPast.cpp
@@ -1320,18 +1240,15 @@ SET(relive_lib_src
     Bot/Planner/Deciding/AfterWeighing.cpp
     Bot/Planner/Deciding/DecideTheWayOutOrExplore.cpp
     Bot/Planner/Deciding/FindAWayOut.cpp
-    Bot/Planner/Deciding/GoStraightOnToWheelsWorkedTogether.cpp
     Bot/Planner/Deciding/HandForExit.cpp
     Bot/Planner/Deciding/JoinTheCrossingsWhenACrowdIsAfterHim.cpp
     Bot/Planner/Deciding/KeepOrDropThePlanInHand.cpp
     Bot/Planner/Deciding/KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst.cpp
-    Bot/Planner/Deciding/KillTheSligAwakeWhereAFartDropLands.cpp
     Bot/Planner/Deciding/ListTheGoals.cpp
     Bot/Planner/Deciding/LookAtHimself.cpp
     Bot/Planner/Deciding/LookForASideTripWayOut.cpp
     Bot/Planner/Deciding/NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften.cpp
     Bot/Planner/Deciding/PrepareToWeighTheGoals.cpp
-    Bot/Planner/Deciding/PutTheLeverThatLetsAFlyingSligOutLast.cpp
     Bot/Planner/Deciding/RememberTheDecision.cpp
     Bot/Planner/Deciding/RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach.cpp
     Bot/Planner/Deciding/Rules.cpp
@@ -1343,7 +1260,6 @@ SET(relive_lib_src
     Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.parts.cpp
     Bot/Planner/Deciding/TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIsNone.cpp
     Bot/Planner/Deciding/WeighEachGoal.parts.cpp
-    Bot/Planner/Deciding/SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain.cpp
     Bot/Planner/Deciding/StartTheTask.cpp
     Bot/Planner/Deciding/WeighEachGoal.cpp
     Bot/Planner/Deciding/WorkOutWhatCanBeDone.cpp
@@ -1353,14 +1269,13 @@ SET(relive_lib_src
     Bot/Run/Throws.cpp
     Bot/World/AoLead.cpp
     Bot/World/BuildNavInput.cpp
-    Bot/World/Enemies/Fleech.cpp
-    Bot/World/Enemies/FlyingSlig.cpp
     Bot/World/Enemies/Paramite.cpp
     Bot/World/Enemies/Scrab.cpp
     Bot/World/Enemies/Slig.cpp
     Bot/World/Enemies/SligLands.cpp
     Bot/World/Enemies/SligMarks.cpp
     Bot/World/Enemies/Slog.cpp
+    Bot/World/Enemies/GrenadeTargets.cpp
     Bot/World/Enemies/SlogMarks.cpp
     Bot/World/GameViewHelpers.hpp
     Bot/World/Hazards.cpp
@@ -1378,7 +1293,7 @@ SET(relive_lib_src
     Bot/World/Build/Hops.cpp
     Bot/World/Build/KeepAwayFromWhereBatsFly.cpp
     Bot/World/Build/MakeTheCellsOfEveryFloor.cpp
-    Bot/World/Build/MakeWaysWaitForMinesAndFlyingSligs.cpp
+    Bot/World/Build/MakeWaysWaitForMinesAndDangers.cpp
     Bot/World/Build/Rolls.cpp
     Bot/World/Build/RunningJumps.cpp
     Bot/World/Build/Start.cpp
@@ -1452,8 +1367,6 @@ SET(relive_lib_src
     Bot/SligCycle.cpp
     Bot/Lookahead.hpp
     Bot/Lookahead.cpp
-    Bot/FlierFlight.hpp
-    Bot/FlierFlight.cpp
     Bot/Pilot.cpp
     Bot/Effect.hpp
     Bot/Effect.cpp
@@ -2451,7 +2364,6 @@ add_executable(relive_lib_tests
     tests/bot/DomainTests1.cpp
     tests/bot/DomainTests2.cpp
     tests/bot/FactsThrowsTests.cpp
-    tests/bot/FliersTests.cpp
     tests/bot/MinesTests1.cpp
     tests/bot/MinesTests2.cpp
     tests/bot/MiscTests.cpp

@@ -51,24 +51,10 @@ std::optional<TaskStep> GoToTask::RollOnlyAfterTheListeningSligHasTurnedItsBack(
         {
             const s32 scale = from.mHalf ? 2 : 1;
             bool near = false;
-            for (const RockAt& f : w.mFleechesAwake)
-            {
-                near = near || nav.CameraOf(f.mX, f.mY - 5) == nav.CameraOf(from.mX, from.mY - 5);
-            }
-            for (const RockAt& f : w.mFleechesAsleep)
-            {
-                near = near || (f.mHalf == from.mHalf && std::abs(f.mY - from.mY) * scale <= 30 && std::abs(f.mX - from.mX) * scale < 320);
-            }
             // (kept for a step of the plan that wants him unseen: then, and not for these)
             if (bot.InvisSaved())
             {
-                // (or a step sooner with a Fleech awake on his screen: it will not wait)
-                bool awake = false;
-                for (const RockAt& f : w.mFleechesAwake)
-                {
-                    awake = awake || (f.mHalf == from.mHalf && nav.CameraOf(f.mX, f.mY - 5) == nav.CameraOf(from.mX, from.mY - 5));
-                }
-                near = bot.InvisChantNow() || (awake && bot.InvisChantSoon());
+                near = bot.InvisChantNow();
                 // (as late as can be: where the way goes onto a floor a Scrab can get at him on, only at the
                 // last cell before it)
                 // (the same before a floor Sligs watch that has no shadow; and no chant on a screen with a
@@ -148,55 +134,10 @@ std::optional<TaskStep> GoToTask::RollOnlyAfterTheListeningSligHasTurnedItsBack(
             {
                 if (mInvisChants++ == 0)
                 {
-                    bot.Log(bot.InvisSaved() ? "the step that wants him unseen is next: chanting for it" : scrabFloor ? "onto a Scrab's floor with the power to go invisible: chanting for it" : "Fleeches ahead and the power to go invisible: chanting for it");
+                    bot.Log(bot.InvisSaved() ? "the step that wants him unseen is next: chanting for it" : "onto a Scrab's floor with the power to go invisible: chanting for it");
                 }
                 mSteps--;
                 return TaskStep::Do(Prim::Wait(20, Btn::eChant));
-            }
-        }
-    }
-    // A woken Fleech under the ledge he is about to leave, and another climb ahead of him (hanging from a hoist
-    // is where it gets him): not until it has started up after him. It then has to come down again, which is
-    // worth a couple of seconds. (Fleech.cpp: it climbs by the hoists, about 25 frames a floor.)
-    {
-        const NavNode& from = nav.Nodes()[cur];
-        const NavNode& down = nav.Nodes()[first.mTo];
-        const s32 scale = from.mHalf ? 2 : 1;
-        bool climbAhead = false;
-        for (std::size_t i = 1; i < path.size(); i++)
-        {
-            climbAhead = climbAhead || nav.Edges()[path[i]].mKind == EdgeKind::eHoistUp;
-        }
-        const bool leaves = (first.mKind == EdgeKind::eFall || first.mKind == EdgeKind::eHop) && (down.mY - from.mY) * scale > 40;
-        if (leaves && climbAhead && mLureWaits < 150)
-        {
-            bool under = false;
-            bool coming = false;
-            for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-            {
-                if (f.mHalf != from.mHalf || nav.CameraOf(f.mX, f.mY - 5) != nav.CameraOf(from.mX, from.mY - 5) || std::abs(f.mX - from.mX) * scale > 150)
-                {
-                    continue;
-                }
-                // (on the floor below; or off it and on its way up, or up already)
-                under = under || f.mY >= down.mY - 5;
-                coming = coming || f.mY < down.mY - 25 / scale;
-            }
-            // (not with a crowd of them about: the Mudomo trial, where four are let loose behind him and three more
-            // wake under the ledge. There is only going on.)
-            s32 crowd = 0;
-            for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-            {
-                crowd += f.mHalf == from.mHalf && std::abs(f.mX - from.mX) * scale < 500 ? 1 : 0;
-            }
-            if (under && !coming && crowd <= 2)
-            {
-                if (mLureWaits++ == 0)
-                {
-                    bot.Log("a Fleech awake under this ledge: waiting for it to start up before leaving");
-                }
-                mSteps--;
-                return TaskStep::Do(Prim::Wait(1));
             }
         }
     }

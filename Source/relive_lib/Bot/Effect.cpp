@@ -391,7 +391,7 @@ void EffectCheck::Frame(const AbeState& abe, const World& world, u32 bits, std::
         slig = s.mPossessed ? &s : slig;
     }
     // (a lever pulled by Abe, or by the Slig taken over: from where the one driven stands)
-    const bool sligDriven = world.mControlled == Speaker::eSlig && slig && !world.mFlown.mLive;
+    const bool sligDriven = world.mControlled == Speaker::eSlig && slig;
     const Entity* lever = nullptr;
     if ((down & Btn::eAction) != 0 && abeDriven && abe.mMove == Move::eIdle)
     {

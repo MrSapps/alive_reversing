@@ -710,69 +710,6 @@ TEST(BotVault, AHopDownOntoAWellGoesWhereTheWellLeads)
     EXPECT_TRUE(found);
 }
 
-TEST(BotVault, AGateBetweenAScrabAndAPlaceIsWhatKeepsItOffOrCouldIfShut)
-{
-    NavGraph g;
-    g.Build(ScrabHuntRoom());
-    World world = ScrabHuntWorld();
-    std::vector<Goap::Fact> keep;
-    std::vector<Goap::Fact> shut;
-    bool canShut = false;
-    // Shut: it does not get to the far side, and the gate staying shut is why
-    EXPECT_FALSE(Domain::ScrabReaches(g, world, 950, 700, false, false, &keep, &shut, &canShut));
-    ASSERT_EQ(keep.size(), 1u);
-    EXPECT_TRUE(keep[0] == (Goap::Fact{Key::Switch(121), 0}));
-    EXPECT_TRUE(shut.empty());
-    // Its own side it has
-    EXPECT_TRUE(Domain::ScrabReaches(g, world, 700, 700, false, false));
-    // Open: it does, and shutting the gate would stop it
-    world.mSwitches[121] = 1;
-    keep.clear();
-    EXPECT_TRUE(Domain::ScrabReaches(g, world, 950, 700, false, false, &keep, &shut, &canShut));
-    EXPECT_TRUE(keep.empty());
-    ASSERT_EQ(shut.size(), 1u);
-    EXPECT_TRUE(shut[0] == (Goap::Fact{Key::Switch(121), 0}));
-    EXPECT_TRUE(canShut);
-    // No gate between it and its own side: nothing to shut
-    EXPECT_TRUE(Domain::ScrabReaches(g, world, 700, 700, false, false, &keep, &shut, &canShut));
-    EXPECT_FALSE(canShut);
-}
-
-TEST(BotVault, LedFleechesGoneUpAHoistAreNotWaitedFor)
-{
-    World world;
-    const s32 floorY = 400;
-    const auto fleech = [](s32 x, s32 y, bool half, bool climbing)
-    {
-        RockAt f;
-        f.mX = x;
-        f.mY = y;
-        f.mHalf = half;
-        f.mClimbing = climbing;
-        return f;
-    };
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, false), ScrabHuntTask::Led::eNone);
-    world.mFleechesAwake = {fleech(500, floorY, false, false)};
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, true), ScrabHuntTask::Led::eNear);
-    world.mFleechesAwake = {fleech(500, floorY - 100, false, false)};
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, false), ScrabHuntTask::Led::eOffFloor);
-    world.mFleechesAwake = {fleech(500, floorY - 10, false, true)};
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, false), ScrabHuntTask::Led::eOffFloor);
-    world.mFleechesAwake = {fleech(500, floorY - 100, true, false)};
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, false), ScrabHuntTask::Led::eNone);
-    world.mFleechesAwake = {fleech(1700, floorY - 100, false, false)};
-    EXPECT_EQ(ScrabHuntTask::LedLeft(world, 500, floorY, false, false), ScrabHuntTask::Led::eNone);
-}
-
-TEST(BotVault, FledFleechesAreLedToTheScrabAgainTwice)
-{
-    EXPECT_TRUE(FleechLeadTask::LeadsAgain(true, true, 0));
-    EXPECT_TRUE(FleechLeadTask::LeadsAgain(true, true, 1));
-    EXPECT_FALSE(FleechLeadTask::LeadsAgain(true, true, 2));
-    EXPECT_FALSE(FleechLeadTask::LeadsAgain(true, false, 0));
-    EXPECT_FALSE(FleechLeadTask::LeadsAgain(false, true, 0));
-}
-
 TEST(BotMines, AMineIsToldAheadOnceItHasBeenWatchedRoundItsTrack)
 {
     BombCycle cycle;

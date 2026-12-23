@@ -77,8 +77,6 @@ bool WorldView::HasPower(Power power) const
     const World& world = mBot.GetWorld();
     switch (power)
     {
-        case Power::eBrew:
-            return world.mBrew;
         case Power::eRing:
             return world.mRing;
         case Power::eHealing:

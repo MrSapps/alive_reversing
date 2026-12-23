@@ -82,9 +82,7 @@ void SpawnerBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 tlvY, s32& beatMi
 
 void BuildEntities(BinaryPath& path, World& world);
 
-void MarkFliers(const NavInput& in, World& world);
 
-void MarkFlierTargets(NavInput& in, const World& world);
 
 void MarkRingSligs(NavInput& in, World& world);
 

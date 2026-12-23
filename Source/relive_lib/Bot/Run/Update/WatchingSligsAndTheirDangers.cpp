@@ -10,7 +10,6 @@
 #include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Moves/GoTo.hpp"
-#include "../../Actions/Sligs/Hide.hpp"
 #include "../../NavGraph.hpp"
 #include "../../BombCycle.hpp"
 #include <algorithm>
@@ -25,29 +24,6 @@
 
 namespace Bot {
 
-// Which way along its track the first flying Slig goes (kept while it waits at an end of it).
-void Bot::FollowTheWayAFlyingSligGoes()
-{
-    // The way a flying Slig goes along its track (kept while it waits at an end of it)
-    if (mWorld.mFliers.empty())
-    {
-        mFlierDir = 0;
-        mFlierAt = -1;
-    }
-    else
-    {
-        s32 at = 0;
-        s32 total = 0;
-        if (TrackAt(mKnow->mNav.Input(), mWorld.mFliers[0].mX, mWorld.mFliers[0].mY, at, total))
-        {
-            if (mFlierAt >= 0 && at != mFlierAt)
-            {
-                mFlierDir = at > mFlierAt ? 1 : -1;
-            }
-            mFlierAt = at;
-        }
-    }
-}
 
 // Where the Sligs walk, as it shows: the beats.
 void Bot::LearnWhereTheSligsWalk()

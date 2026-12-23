@@ -93,15 +93,6 @@ std::optional<s32> EdgeRules::TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldB
                 return 20;
             }
         }
-        // (or with Fleeches awake and after him: the climb they would catch him on is the slow way. Unseen
-        // nothing is after him.)
-        for (const RockAt& f : world->mFleechesAwake)
-        {
-            if (!world->mInvisible && f.mHalf == from.mHalf && std::abs(f.mX - from.mX) <= 750 && std::abs(f.mY - from.mY) <= 260)
-            {
-                return 20;
-            }
-        }
         // (or with Paramites on his floor: two together run him down, faster than he runs, and the stop to
         // climb is where they get him. Measured in the Mudomo hub at 2137,460.)
         for (const ParamiteAt& para : world->mParamites)

@@ -114,7 +114,7 @@ TaskStep SligDropTask::Next(Bot& bot, const std::string& lastFailed)
             }
             if (!below)
             {
-                bot.FleechKilled(mSlig);
+                bot.GotRidOf(mSlig);
             }
             return TaskStep::Done();
         }

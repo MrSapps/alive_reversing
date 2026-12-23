@@ -206,7 +206,6 @@ struct NavInput final
     // FartFlight::Route's answers for this input
     NavRouteMemo mRouteMemo;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one
-    bool mBrew = false;
 };
 
 enum class EdgeKind : u8
@@ -732,7 +731,7 @@ private:
     void DropWalksOntoATrapDoorThatItsZoneOpens(Making& making);
     // Into a cell with a mine, or out of one, or into a flying Slig's stretch from outside it: the way waits until
     // the mine or the Slig is gone.
-    void MakeWaysWaitForMinesAndFlyingSligs(Making& making);
+    void MakeWaysWaitForMinesAndDangers(Making& making);
     // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells too.
     void MakeEveryFallBetweenTwoCellsHangIfOneDoes(Making& making);
     // Pulled up onto a ledge he reaches into the cell ahead: with an electric wall there, only while it is off.

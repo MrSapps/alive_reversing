@@ -11,7 +11,6 @@
 #include "../../../AliveLibAO/GameEnderController.hpp"
 #include <cstdio>
 #include "../Moves/GoTo.hpp"
-#include "../Actions/Sligs/Hide.hpp"
 #include "../NavGraph.hpp"
 #include "../BombCycle.hpp"
 #include <algorithm>
@@ -263,48 +262,6 @@ bool Bot::Hurry() const
 
 Prim Bot::Keen(Prim prim) const
 {
-    // (AE, saving them, Zulag 2, the spawner's flying Sligs after him: a running jump begun from a run, not a stand, with its
-    // take-off cell on a mine: from the cell before it. At a run from 3062 into the jump over the mines of 2400..2474 he set
-    // the one of 2450 off, "run jump left from 2462".)
-    if (prim.mKind == Prim::Kind::eRunJump && Zulag2Chase())
-    {
-        const s32 cell = NavGraph::GridStep(mAbe.mHalfScale);
-        const auto offMine = [&](s32& x)
-        {
-            for (s32 tries = 0; tries < 3 && x != 0; tries++)
-            {
-                bool onMine = false;
-                for (const Entity& mine : mWorld.mEntities)
-                {
-                    onMine = onMine || (mine.mKind == EntityKind::eMine && !mine.mGone && mine.mHalf == mAbe.mHalfScale && std::abs(mine.mY2 - mAbe.mY) <= 20 && x + 12 >= mine.mX1 && x - 12 <= mine.mX2);
-                }
-                if (!onMine)
-                {
-                    break;
-                }
-                x += prim.mFaceLeft ? cell : -cell;
-            }
-        };
-        // (the jumps chained on from the run he lands in, and this one when it is begun from a run)
-        if (!mAbe.Settled())
-        {
-            offMine(prim.mX);
-        }
-        offMine(prim.mX2);
-        offMine(prim.mX3);
-        offMine(prim.mX4);
-        // (the jump over 2100..2149 and the one over 1975..2024 as one: let go after the first, he slid onto the mine of 2000)
-        // (in whichever place of the chain it comes)
-        s32* const chain[4] = {&prim.mX, &prim.mX2, &prim.mX3, &prim.mX4};
-        for (s32 k = 0; false; k++)
-        {
-            if (*chain[k] != 0 && *chain[k + 1] == 0 && NavGraph::Zulag2NextTakeoff(*chain[k]) != 0)
-            {
-                *chain[k + 1] = NavGraph::Zulag2NextTakeoff(*chain[k]);
-                break;
-            }
-        }
-    }
     // (what was to be sneaked is run too, unless a Slig with a gun is near on his floor with nothing shut between
     // them: the Barracks' Slig bunks, where one walks the floor the naked ones crawl on)
     bool hears = false;
@@ -436,7 +393,6 @@ void Bot::Think(BaseMap& map)
         }
     }
 
-    mFlierRun = false;
     {
         bool inGlukkon = false;
         for (const GlukkonAt& g : mWorld.mGlukkons)
@@ -603,15 +559,6 @@ void Bot::Think(BaseMap& map)
         // it: given up, and not tried again in the path. More than the 4,000 a wait in a shadow for a Slig to go can be. Path
         // 1's boom machine floor, Try switch 14015, the orb of 62,1240 to be burst for the sake of it: stood at 262,1240
         // between the two Sligs of that floor for 20,000 frames, then again, 40,000 of the run's frames, s22f44rb.)
-        const bool flierLeft = SavesMudokons() && FlierLeftOver(mWorld.mFlown.mLive, mTask->Name(), mKeptPlan) && mFlierLetGo < 600;
-        if (!mWorld.mFlown.mLive)
-        {
-            mFlierLetGo = 0;
-        }
-        else if (flierLeft && mFlierLetGo++ == 0)
-        {
-            Log("still in a flying Slig with nothing left for it: bursting it");
-        }
         mTimedLeftAt = TimedThroughLeftAt(mAbe.mLevel * 1000 + mAbe.mPath, mTimedThrough, mAbe.mY, static_cast<s32>(mAbe.mFrame), mTimedLeftAt);
         // (hung where the greeting after the crossing starts: what fails from then on is the greeting's, not the hoist's the rescue needs later)
         if (mErrandHangNode >= 0 && !mErrandHandedOver && mAbe.mMove == Move::eHang && AbeNode() == mErrandHangNode)
@@ -623,7 +570,6 @@ void Bot::Think(BaseMap& map)
         const TaskStep step = effectFailed                                ? noEffect :
                               mAbe.mFrame - mTask->mBegan > kTaskFrames ? TaskStep::Failed("ran " + std::to_string(kTaskFrames) + " frames without an end") :
                               stalled                                    ? TaskStep::Failed("2000 frames with nothing new") :
-                              flierLeft                                  ? TaskStep::Do(Prim::Wait(1, Btn::eChant)) :
                                                                            mTask->Next(*this, mLastPrimFailed);
         mLastPrimFailed.clear();
         mLastPrimNoReaction = false;
@@ -808,7 +754,6 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         {
             return;
         }
-        WatchTheFlyingSligsAndTheDrills();
         NoteWhenEachSwitchTurnedOver();
         KeepRunningFromSlogsWhileTheyAreAbout();
         NoteWhichGatesAreGoneForGood();
@@ -820,7 +765,6 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         NoteWhenALooseScrabHasSeenHim();
         NoteTheRingComingAndTheRocksInTheAir();
     }
-    FollowTheWayAFlyingSligGoes();
     LearnWhereTheSligsWalk();
     HandOnWhatWasLearnedOfTheBeats();
     CountBeingHurtAsDyingWhileLookingAhead();
@@ -828,7 +772,6 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
     NoteWhenHeIsUnseen();
     TellWhenABirdPortalsDovesAreGone();
     FindWhetherAMudokonGivenUpOnDied(notes);
-    NoteWhereTheMudokonsAreInTheBrewery();
     FindWhetherAMudokonDiedThatDiesWhateverHeDoes(notes);
     NoteWhichMudokonsAreGone();
     NoteWhichMudokonsAreAlive();
@@ -865,12 +808,10 @@ void Bot::Update(BaseMap& map, bool betweenFrames)
         TraceHisHealth();
         TraceHisBox();
         TraceTheFlyingMines();
-        TraceTheFlyingSligs();
         TraceTheParamites();
         TraceTheBats();
         TraceTheScrabs();
         TraceTheSligsAndMudokonsNearTheView();
-        TraceTheFleeches();
         TraceTheSlurgs();
         TraceTheInvisibility();
         TraceTheWholeScreen();

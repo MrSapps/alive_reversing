@@ -36,8 +36,6 @@ enum class EntityKind : u8
     eSecurityOrb,
     // Sets its switch when Abe looks into it
     eHandStone,
-    // A Fleech where the map puts it: mSwitch is the switch that wakes it (0: none)
-    eFleech,
     // A Scrab where the map puts it: it goes for whoever comes onto its floor
     eScrab,
     // A switch in the floor that whoever steps on it sets (mOp: 0 on, 1 off, 2 toggles)
@@ -63,17 +61,9 @@ enum class EntityKind : u8
     // A Paramite where the map puts it. mInputs: how it comes (0 walks its floor, 1 and 2 down a web when its
     // switch comes on), that switch, whether it hisses before it goes for him
     eParamite,
-    // A SoulStorm Brew machine: up at it and he drinks one, and the next fart is one that goes off (and can be
-    // flown, FartFlight). mInputs: how many Brews it has to start with
-    eBrew,
-    // A flying Slig where the map puts it (FlierAt is one that is about)
-    eFlier,
     // AE's Greeter where the map puts it: it patrols its floor with a motion detector's beam, and one that sees him
     // moving in it comes and zaps him
     eGreeter,
-    // What makes a flying Slig while its switch mSwitch is on, and another once that one is dead and the switch
-    // has come on again
-    eFlierSpawner,
     // A lock that opens for a Slig that says its code back to it (AE's security door). mSwitch is what it sets.
     // World::mLockCodes has the code. mState, while it is about: 0 idle, 1 waits for "Hi", 2 says its code,
     // 3 waits for the code, 4 open, 5 said no
@@ -433,66 +423,8 @@ struct SligAt final
     }
 };
 
-// A flying Slig that is about. It goes along its track from end to end, and goes for Abe (grenades) when it is on
-// his screen, faces him and he isn't in an invisible zone.
-// What a flying Slig is at (its brain, by the game's own brain functions)
-enum class FlierBrain : u8
-{
-    // On its round along its track (Brain_2)
-    eRound,
-    // Waiting out its patrol pause at an end of its track
-    ePausing,
-    // Seen him: braking and waiting out its delay before it chases (alerted, spotted)
-    eSawHim,
-    // After him, throwing grenades
-    eChasing,
-    // Anything else (dying, possessed, panicking, ...)
-    eOther,
-};
 
-struct FlierAt final
-{
-    s32 mX = 0;
-    s32 mY = 0;
-    // What it moves a frame, x256 (0 while it waits at an end of its track)
-    s32 mVelX = 0;
-    s32 mVelY = 0;
-    bool mHalf = false;
-    bool mFacingLeft = false;
-    // The map's flying Slig (EntityKind::eFlier) it is, by its TLV: 0 for a spawner's
-    u32 mEntity = 0;
-    FlierBrain mBrain = FlierBrain::eOther;
-    // It goes along its track the way the lines are drawn (from each line's first point to its last) and not back
-    bool mForward = true;
-    // Its top speed along its track, whole pixels a frame (the TLV's max_velocity): it goes at that along a line on its round
-    s32 mTopSpeed = 6;
-    // Frames left of its brain's timer (the wait before it chases, its patrol pause), 0 if none
-    s32 mTimerLeft = 0;
-};
 
-// The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
-// pixel (it is drawn under that point, and bobbing)
-struct FlownAt final
-{
-    bool mLive = false;
-    s32 mX100 = 0;
-    s32 mY100 = 0;
-    s32 mVelX100 = 0;
-    s32 mVelY100 = 0;
-    bool mHalf = false;
-    bool mFacingLeft = false;
-    // Throw pressed now would throw a grenade: not while it turns or ends a climb, nor for a second or so after
-    // the last one
-    bool mCanThrow = false;
-    // The game's motion number (0: idle, the only one a lever is pulled from)
-    s32 mMotion = 0;
-    // Its box now (VGetBoundingRect), as how far it reaches each way from its point: wholly inside a z cover it
-    // isn't shot by the Sligs of the background
-    s32 mBoxLeft = 0;
-    s32 mBoxRight = 0;
-    s32 mBoxOver = 0;
-    s32 mBoxUnder = 0;
-};
 
 // A Slog that is about. Awake it runs Abe down wherever he is.
 struct SlogAt final
@@ -840,8 +772,6 @@ struct FartAt final
     s32 mY100 = 0;
     s32 mVelX100 = 0;
     s32 mVelY100 = 0;
-    // Abe flies it
-    bool mFlown = false;
     bool mExploded = false;
     s32 mFramesLeft = 0;
     bool mHalf = false;
@@ -850,9 +780,7 @@ struct FartAt final
 struct World final
 {
     // He has drunk a Brew: his next fart goes off
-    bool mBrew = false;
     FartAt mFart;
-    FlownAt mFlown;
     // Rocks Abe has on him, and those lying about
     s32 mRocks = 0;
     // What he has on him (mRocks) and what the sacks give are rocks, not grenades, bones or meat (the level's throwable,
@@ -1507,7 +1435,6 @@ struct World final
     // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
     // keeps him ahead of them
     std::vector<RockAt> mBeesAfter;
-    std::vector<FlierAt> mFliers;
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path
     bool mInvisCharge = false;
@@ -1706,9 +1633,6 @@ struct World final
     // Turns a Scrab makes after the one it is in when it sees him with its back to him: AO's turn plays the turn its
     // chase asks for as it ends (Scrab::Motion_4_Turn's ToNextMotion), then turns back to him again; AE's stands.
     s32 mScrabTurnsAgain = 0;
-    // Fleeches (their entities) that a Scrab has been made to kill in this path
-    // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
-    std::set<u32> mNoBomb;
     // In the Slig Barracks (barracks or barracks_ender): the rules made for its save_all only hold there (set by the Bot)
     // In SoulStorm Brewery (brewery or brewery_ender): the rules made for its save_all only hold there (set by the Bot)
     // AE save_all in SoulStorm Brewery (set by the Bot before the path is read): a slam door that is open still ends
@@ -1716,10 +1640,7 @@ struct World final
     bool mOpenGatesPen = false;
     // In FeeCo Depot (feeco_depot or feeco_depot_ender): the same (set by the Bot)
     // In FeeCo Depot's lobby, path 2 (not the ender's), where Secret 26 is: the Sligs in pairs, a screen each (set by the Bot)
-    // Spawners of flying Sligs (their entities) that gave none when he waited for one: nothing is planned with
-    // a flying Slig of theirs after
-    std::set<u32> mNoFlier;
-    std::set<u32> mFleechKilled;
+    std::set<u32> mGotRidOf;
     std::vector<SlurgAt> mSlurgs;
     // AE: the flying mines there are now (see BombCycle)
     std::vector<BombCycle::Seen> mBombs;
@@ -1759,11 +1680,6 @@ struct World final
         }
         return false;
     }
-    // Fleeches that are awake (asleep or hanging they are no danger until a noise or their switch wakes them)
-    std::vector<RockAt> mFleechesAwake;
-    // And the ones asleep: a noise within 150 of one (a footstep that is not a sneaking one) angers it, and two
-    // in a row wake it
-    std::vector<RockAt> mFleechesAsleep;
     // Where the bird portals that are open now are
     std::vector<RockAt> mPortalsOpen;
     // AE: where the Mudokons' bird portals are whose doves sit waiting for the chant (BirdPortal's IdlePortal_1), x and the
@@ -2162,7 +2078,7 @@ struct World final
                 {
                     // (or dropped by a ring, which the map does not mark: Zulag 5's big Slog, whose pen was kept off
                     // after it went down, and the Mudokon over it was not got to)
-                    if (e.mGone || mFleechKilled.count(e.mId) != 0)
+                    if (e.mGone || mGotRidOf.count(e.mId) != 0)
                     {
                         return 1;
                     }
@@ -2213,13 +2129,12 @@ struct World final
                     }
                     return 1;
                 }
-                // (a Slig that a flying Slig is to get rid of: Domain::FlierTargets)
                 // (the Sligs over a pull ring's trap doors, GameView's MarkRingSligs: once they are all down)
                 if (e.mKind == EntityKind::ePullRing && HazardSwitch(e.mId) == id)
                 {
                     for (const Entity& o : mEntities)
                     {
-                        if (o.mKind == EntityKind::eSlig && o.mInputs[4] == static_cast<s32>(e.mId) + 1 && !o.mGone && mFleechKilled.count(o.mId) == 0)
+                        if (o.mKind == EntityKind::eSlig && o.mInputs[4] == static_cast<s32>(e.mId) + 1 && !o.mGone && mGotRidOf.count(o.mId) == 0)
                         {
                             return 0;
                         }
@@ -2228,18 +2143,12 @@ struct World final
                 }
                 if (e.mKind == EntityKind::eSlig && HazardSwitch(e.mId) == id)
                 {
-                    // (or the grenades did not get it: its floor is then gone onto as any Slig's is)
-                    return e.mGone || mFleechKilled.count(e.mId) != 0 || mNoBomb.count(e.mId) != 0 ? 1 : 0;
+                    return e.mGone || mGotRidOf.count(e.mId) != 0 ? 1 : 0;
                 }
                 if (e.mKind == EntityKind::eHoney && e.mSwitch == id)
                 {
                     // (the beast at it, eating)
                     return mMount.mLive && mMount.mEating && std::abs(mMount.mX - e.CentreX()) <= 150 && std::abs(mMount.mY - e.mY2) <= 40 ? 0 : 1;
-                }
-                if (e.mKind == EntityKind::eFlier && e.mSwitch == id)
-                {
-                    // (mInputs[0] 0: one that is not to be got rid of, see FeatureKind::eDanger)
-                    return e.mGone || mFleechKilled.count(e.mId) != 0 || e.mInputs[0] == 0 ? 1 : 0;
                 }
                 if (e.mKind == EntityKind::eSwitchLogic && e.mSwitch == id)
                 {

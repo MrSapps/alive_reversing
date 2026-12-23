@@ -122,7 +122,7 @@ std::vector<u32> Domain::AoLeverDropsAlive(const NavGraph& nav, const World& wor
         }
         for (const Entity& slig : world.mEntities)
         {
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || world.mFleechKilled.count(slig.mId) != 0 || slig.mHalf != f.mHalf ||
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || world.mGotRidOf.count(slig.mId) != 0 || slig.mHalf != f.mHalf ||
                 std::abs(slig.mY2 - f.mY1) > 40 || std::abs(slig.CentreX() - dx) > 250 || slig.mBeatMax <= slig.mBeatMin || !AoBeatReaches(slig, f.mX1, f.mX2))
             {
                 continue;

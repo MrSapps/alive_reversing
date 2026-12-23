@@ -21,8 +21,6 @@ const Entity* SadKeeper(const NavGraph& nav, const World& world, const Entity& m
 s32 RaidCell(const NavGraph& nav, const World& world, const std::vector<s32>& regions, const Entity& keeper);
 s32 RaidCell(const NavGraph& nav, const World& world, const std::vector<s32>& regions, const Entity& keeper);
 
-// How far from its spawner, along and up or down together, a Slig or a lever is one for the flying Slig
-inline const s32 kFlierReach = 1200;
 
 // How far to the side of a mine a flying Slig is safe from it going off (56 was not, 108 was)
 inline const s32 kMineBlast = 95;
@@ -53,11 +51,7 @@ inline const s32 kUnseenUse = 150;
 // to its lever
 inline const s32 kPastDrillCost = 2500;
 
-// How far a fart is flown at most (it has 900 frames at up to 4 pixels each), and how near a Slig it can get to
-// nothing is crossed to on that Slig's floor until it is dead
-inline const s32 kFartReach = 2600;
 
-inline const s32 kFartSligZone = 300;
 
 // The games' line type of a floor a mine car runs on
 inline const s32 kMineCarFloor = 11;
@@ -82,7 +76,6 @@ struct Domain::Builder final
     // What can be done with one thing of the path, by its kind (Entities)
     void UseThing(const Entity& entity, const std::string& name, DomainStep& step);
     void ScrabThing(const Entity& entity, const std::string& name, DomainStep& step);
-    void FleechThing(const Entity& entity, const std::string& name, DomainStep& step);
     void SwitchLogicThing(const Entity& entity, const std::string& name, DomainStep& step);
     void MineCarThing(const Entity& entity, const std::string& name, DomainStep& step);
     void RockSackThing(const Entity& entity, const std::string& name, DomainStep& step);
@@ -96,14 +89,11 @@ struct Domain::Builder final
     // The parts of the path's problem, in the order Run works them out
     void Start();
     void Crossings();
-    void FleechLocks();
-    void FleechScrabs();
     void Entities();
     void ParamitePacks();
     void ParamiteOrderSteps();
     void Exits();
     void TrapDoorSligs();
-    void Farts();
     void Grenades();
     void NakedSligButtons();
     void VoiceLocks();
@@ -169,18 +159,13 @@ struct Domain::Builder final
     void GlukkonCalls();
     void DrillSlogs();
     void Orbs();
-    void Fliers();
     // (AE, saving them, Zulag 2: the levers with no use of his own that a spawner's flying Slig pulls, Fliers)
     s32 CheapestApart(const NavEdge& e, bool barrier) const;
     void PenDrops();
     void SligLocks();
-    void BrewMachines();
     void PantsSligs();
     void Zones();
     void FootSwitchGates();
-    void ParamiteFleeches();
-    void WallFries();
-    void FleechDropRescues();
     void Scrabs();
     void DrillsOverMudokons();
     void TrapDoorsUnderMudokons();
@@ -193,12 +178,11 @@ struct Domain::Builder final
     void ShrykullGroups();
     // (AO, the power planned or had, with a zap for it: the chants that it would turn into the Shrykull's wait for it to be used)
     void ShrykullChantsWait();
-    void FartsFirstToHand();
     void GasHazards();
-    void BreweryHealRings();
     void BlindSlogEscorts();
     void SickGathers();
     void TrapGathers();
+    void DropTheOnesOnATrapDoorFirst();
     void FeecoBlindLedge();
 
     // An action for the planner, and the step it is
@@ -326,10 +310,8 @@ struct Domain::Builder final
     // AO: onto the floor of a Slig he has run from this visit, near it, or of a spawner's Slig that is out after him:
     // with it dead (landGuards, spawnGuards).
     std::optional<CrossingVerdict> NeedTheSligsHeHasRunFromOrThatAreOutAfterHimDeadInAo(Crossing& crossing);
-    // Down onto a floor right by a Slig awake on it, out of the shadows, where there are Brews to fart it with (or a
-    // narrow beat, a bomb, a smashable Slig): with it dead.
-    std::optional<CrossingVerdict> NeedTheSligOfALandingDeadWhereBrewsLetHimFartIt(Crossing& crossing);
     // Down in front of a Slig awake that faces where he lands: with it dead, or unseen (facingGuards, facing).
+    std::optional<CrossingVerdict> NeedTheSligOfALandingDeadWhereItsBeatIsNarrowOrABombOrADropSmashesIt(Crossing& crossing);
     std::optional<CrossingVerdict> NeedTheSligsFacingWhereHeLandsDeadOrUnseen(Crossing& crossing);
     // AO: up a hoist from another screen in front of one the map has face it; down into the zone of spawners' Sligs
     // or onto their floor: with them dead.
@@ -541,10 +523,6 @@ struct Domain::Builder final
     // Domain::ShuttingZones
     std::vector<s32> mShutZones;
     std::map<s32, std::vector<u32>> mZapLines;
-    std::map<u32, FleechLure> mLures;
-    std::set<s32> mLetOut;
-    std::set<u32> mHuntable;
-    std::set<s32> mHuntGates;
     // A Slog dropped by a ring once a barrier is open (Key::Released): its entity, that barrier's switch fact, and
     // its floor (the ring's cell)
     struct Release final
@@ -557,9 +535,6 @@ struct Domain::Builder final
     std::vector<Release> mReleases;
     std::vector<char> mPackAt;
     std::vector<GrenadeTarget> mGrenadeTargets;
-    // What a crossing onto a Slig's floor by it was given to want first (BrewMachines: that Slig farted dead), by
-    // the action's index: let go again by FartsFirstToHand where nothing known gets that without the crossing
-    std::vector<std::pair<std::size_t, Goap::Fact>> mFartFirst;
     std::vector<Goap::Fact> mEatenAll;
     std::set<s32> mLinesAll;
 
@@ -607,8 +582,6 @@ struct Domain::Builder final
         bool mNearOpen{};
         // the step that throws meat for that Paramite
         DomainStep mMeatStep{};
-        // where a Fleech can be led off from the thing, if anywhere
-        FleechLure mLure{};
         // the thing's switch, as a fact key
         u32 mKey{};
         // turning the switch on opens a gate with a Scrab behind it
@@ -665,10 +638,6 @@ struct Domain::Builder final
         std::vector<u32> mTour{};
     };
 
-    // pieces of UseThing (written by cut_task.py from use_table.py)
-    // A Fleech hanging over a lock bites whoever slaps it, so it has to be dead first: they are found, and which lock
-    // holds Paramites is made ready.
-    void FindTheFleechesThatHangOverALock(Offering& offering);
     // A Paramite that came down its web counts as well, once it is down (saving runs only).
     void FindWhetherTheParamiteCameDownItsWeb(Offering& offering, const Entity& para);
     // Each Paramite of the path that is on the floor of the thing, or is let down a web onto it, with no gate or wall
@@ -681,8 +650,6 @@ struct Domain::Builder final
     void FindTheParamitesLooseOnTheFloorOfTheThing(Offering& offering);
     // What it takes with the meat thrown: everything but that Paramite out of the way.
     std::vector<Goap::Fact> TakeTheMeatThrownOutOfWhatIsNeeded(Offering& offering, std::vector<Goap::Fact> pre);
-    // The step that throws the meat, and where a Fleech can be led off to the thing.
-    void GetReadyTheMeatAndTheFleechLure(Offering& offering);
     // A Ghost Lock that gives the power to go unseen: slapped for it, with the meat thrown first if a Paramite has to
     // be drawn off.
     void OfferToGetInvisibilityFromALock(Offering& offering);
@@ -701,9 +668,6 @@ struct Domain::Builder final
     // AO, saving them: not pulled by him where its self-closing trap door drops Sligs alive onto his floor: those are
     // dead first.
     void WantTheSligsOfAnAoLeversTrapDoorDeadFirst(Offering& offering);
-    // Nor is a gate opened onto a Fleech that sleeps just behind it: that one is killed first, unless this lever is
-    // the one the Scrab is let through by.
-    void WantAFleechAsleepBehindTheGateItOpensDeadFirst(Offering& offering);
     // On a floor with a gate, a Scrab that can get to him where he works the thing: its gate shut first, or unseen.
     void WantTheScrabsGateShutWhereAScrabCanGetAtHim(Offering& offering);
     // On the floor of a Scrab that no gate can be shut on, in reach of it: unseen.
@@ -721,9 +685,6 @@ struct Domain::Builder final
     // At a place a Slig watches, with a security orb on its screen (no chant there): unseen, or with the Sligs and
     // the orb blown up first.
     void GoUnseenWhereASligWatchesUnderAnOrb(Offering& offering);
-    // A lever that opens such a gate by way of something else (a timer) is not held back: the crossings onto that
-    // Scrab's floor want its gate shut or him unseen.
-    void WantTheLeversThatOpenItByWayOfSomethingElsePulledFirst(Offering& offering);
     // A Ghost Lock gives the power to go unseen as well as its switch.
     void MakeAGhostLockGiveTheInvisibilityToo(Offering& offering);
     // Dear on a floor a Glukkon stands on with Sligs awake on its screen: that lever is the Glukkon's to have pulled.
@@ -735,17 +696,8 @@ struct Domain::Builder final
     void OfferToUseItWithTheParamitesOfItsFloorAbout(Offering& offering);
     // With the one Paramite that keeps off him drawn off with meat first.
     void OfferToThrowMeatForTheLoneParamiteAndUseIt(Offering& offering);
-    // A lever with a trap door for the cell on its other side: from there too, where that is another part of the
-    // path.
-    void OfferToUseALeverAndShutItsFleechesInBehindAGate(Offering& offering);
     // A lever pulled from its other side or from the trap door, where that is another region.
     void OfferToUseALeverFromItsOtherSide(Offering& offering);
-    // A lock Fleeches guard: unseen they do not find him at it.
-    void OfferToUseALockThatFleechesGuardUnseen(Offering& offering);
-    // Led off: the Fleeches follow him away and he comes back by another way.
-    void OfferToLeadTheFleechesOffAndUseIt(Offering& offering);
-    // What its gate keeps in is led to a Scrab and killed with it.
-    void OfferToLetTheFleechesOutAndLeadThemToAScrab(Offering& offering);
     // Where the Paramite is now, and whether it is down: the cell it is on, or the floor it comes down on from its
     // web.
     void FindWhereTheParamiteOfTheRingIs(Offering& offering, const Entity& para);
@@ -923,8 +875,6 @@ struct Domain::Builder final
     void FindThePortalItIsLedTo(Rescuing& rescuing);
     // What the rescue makes true: it saved, or killed where it is led (AE, killing them), and its switch on.
     void WorkOutWhatTheRescueGives(Rescuing& rescuing);
-    // AE, saving them: on a ledge he has no way up onto, told from under it, where a fall off it lands on its screen.
-    void WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(Rescuing& rescuing);
     // Not where a Scrab gets at him as he chants or tells it: only on cells it can not get at, and reached over its
     // floor, if need be as one timed stint.
     bool IsOnAScrabsFloor(Rescuing& rescuing, s32 c);
@@ -1118,15 +1068,6 @@ std::set<s32> AlarmCams(const NavGraph& nav, const World& world);
 // dead first, and the plain one dearer, for when the kill can't be had.
 inline const s32 kAloneBeforeLed = 1000;
 
-// (AE, saving them, the Barracks' path 14, Secret 20) A flying Slig of the map's, no spawner's, on the screen of a floor of
-// his: from there he takes it over and flies it to the levers by it, one after another, those it can
-// get to once the ones before are pulled. "Possess the flying Slig. ... Pull the lever at the bottom, then go up and right
-// through the deactivated electric wall. ... pull the lever at the top right from the left side". The second lever turns
-// the electric walls off for him, to the bird portal on to the Mudokons.
-// (dear: the rest of the path first, as the guide has it, "Don't leave yet, though, because there's a secret". Cheap, it was
-// planned first, and the way down into it had the flying Slig over the secret's screen throw at him: its blast scared the
-// bird portal's doves off, s20/runs/n4s1.)
-inline const s32 kSecretFlierCost = 8000;
 
 bool ZoneSetsSpawner(const NavInput& in, const Entity& spawner);
 

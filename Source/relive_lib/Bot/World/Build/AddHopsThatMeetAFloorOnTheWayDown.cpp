@@ -99,10 +99,8 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
                 const bool offWay = (f.mX2 <= std::min(n.mX, x) - 13 / scale || f.mX1 >= std::max(n.mX, x) + 13 / scale);
                 drill = drill || (!overFloor && !overIt && !offWay && f.mKind == FeatureKind::eSweep && f.mX2 >= std::min(n.mX, x) - step && f.mX1 <= std::max(n.mX, x) + step && f.mY2 >= n.mY - 70 / scale && f.mY1 <= gy);
             }
-            // (onto where a mine is only once it is gone: the edge is given that below. Only where
-            // a Brew is to be had, and mines go a cluster at a time: with rocks, one mine each, such a
-            // hop sent the plan in the Mines' path 4 after mines in an order that left it stuck.)
-            if (to >= 0 && to != from && gy - n.mY >= 20 / scale && (!mNodes[to].mHazard || (mInput.mBrew && mNodes[to].mClear >= 0)) && !mNodes[to].mLow && !drill)
+            // (onto where a mine is only once it is gone: the edge is given that below)
+            if (to >= 0 && to != from && gy - n.mY >= 20 / scale && !mNodes[to].mHazard && !mNodes[to].mLow && !drill)
             {
                 // (the far ones onto a floor are dear, kFarHop: a way taken where there is no other, and
                 // never down onto a floor a Slig walks, Bot::EdgeCostFn. They were new ways down to the

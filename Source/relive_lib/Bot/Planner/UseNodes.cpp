@@ -179,7 +179,6 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
         }
         case EntityKind::eWorkWheel:
         case EntityKind::eHandStone:
-        case EntityKind::eBrew:
             node = nav.NodeAt(cx, entity.mY2, entity.mHalf, 40);
             break;
         case EntityKind::eSlapLock:
@@ -289,126 +288,6 @@ s32 Domain::UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s
     return node;
 }
 
-std::vector<s32> Domain::PulledFirst(const NavGraph& nav, const World& world, const Entity& lever)
-{
-    // Levers that open a door between them, where pulling them wakes Fleeches (each its own, or the door's
-    // switch all of them): the one the door is quickest to get to from is pulled last, so that he is through it
-    // before a Fleech has crawled to him. The switches the others set come first.
-    std::vector<s32> first;
-    const auto wakes = [&](s32 sw)
-    {
-        for (const Entity& e : world.mEntities)
-        {
-            if (e.mKind == EntityKind::eFleech && !e.mGone && sw > 1 && e.mSwitch == sw)
-            {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (const Entity& logic : world.mEntities)
-    {
-        if (logic.mKind != EntityKind::eSwitchLogic || std::find(std::begin(logic.mInputs), std::end(logic.mInputs), lever.mSwitch) == std::end(logic.mInputs))
-        {
-            continue;
-        }
-        bool fleeches = wakes(logic.mSwitch);
-        for (s32 input : logic.mInputs)
-        {
-            fleeches = fleeches || wakes(input);
-        }
-        s32 door = -1;
-        for (const NavFeature& f : nav.Input().mFeatures)
-        {
-            if (f.mKind == FeatureKind::eDoor && f.mSwitch == logic.mSwitch && door < 0)
-            {
-                door = nav.NodeAt((f.mX1 + f.mX2) / 2, f.mY2, f.mHalf, 30);
-            }
-        }
-        if (!fleeches || door < 0)
-        {
-            continue;
-        }
-        const NavGraph::EdgeCost any = [](const NavEdge& e)
-        {
-            return e.mCost;
-        };
-        // (the last is one of those that wake a Fleech, if any does: the others are done before those)
-        bool anyWakes = false;
-        for (s32 input : logic.mInputs)
-        {
-            anyWakes = anyWakes || wakes(input);
-        }
-        s32 best = 0;
-        s32 bestCost = -1;
-        // (how far each is from the door, for the order of the rest: the furthest first, a sweep towards the door)
-        std::vector<std::pair<s32, s32>> costs;
-        for (const Entity& other : world.mEntities)
-        {
-            if ((other.mKind != EntityKind::eLever && other.mKind != EntityKind::ePullRing) || std::find(std::begin(logic.mInputs), std::end(logic.mInputs), other.mSwitch) == std::end(logic.mInputs) || other.mSwitch <= 1 || (anyWakes && !wakes(other.mSwitch)))
-            {
-                continue;
-            }
-            const s32 at = UseNode(nav, other, nullptr);
-            std::vector<s32> way;
-            s32 cost = 0;
-            bool found = at >= 0 && nav.FindPath(at, door, any, way, &cost);
-            // (in frames as he really takes them with a Fleech after him: a drop off a ledge is quicker than
-            // three cells of floor, which the planner's costs have the other way round)
-            cost = 0;
-            for (s32 edge : way)
-            {
-                const NavEdge& e = nav.Edges()[edge];
-                const s32 drop = std::abs(nav.Nodes()[e.mTo].mY - nav.Nodes()[e.mFrom].mY);
-                cost += e.mKind == EdgeKind::eWalk ? 9 : (e.mKind == EdgeKind::eFall ? 12 + drop / 10 : (e.mKind == EdgeKind::eHop ? 23 : e.mCost));
-            }
-            if (found)
-            {
-                costs.push_back({other.mSwitch, cost});
-            }
-            if (found && (bestCost < 0 || cost < bestCost))
-            {
-                bestCost = cost;
-                best = other.mSwitch;
-            }
-        }
-        // And what wakes none (the walkthrough: "pull the rings first, because the levers wake up the Fleeches")
-        // before what wakes one
-        if (wakes(lever.mSwitch))
-        {
-            for (s32 input : logic.mInputs)
-            {
-                if (input > 1 && input != lever.mSwitch && !wakes(input))
-                {
-                    Goap::AddOnce(first, input);
-                }
-            }
-        }
-        s32 own = -1;
-        for (const std::pair<s32, s32>& c : costs)
-        {
-            own = c.first == lever.mSwitch ? c.second : own;
-        }
-        for (const std::pair<s32, s32>& c : costs)
-        {
-            if (own >= 0 && c.first != lever.mSwitch && c.second > own)
-            {
-                Goap::AddOnce(first, c.first);
-            }
-        }
-        if (best == lever.mSwitch)
-        {
-            for (s32 input : logic.mInputs)
-            {
-                if (input > 1 && input != lever.mSwitch)
-                {
-                    Goap::AddOnce(first, input);
-                }
-            }
-        }
-    }
-    return first;
-}
 
 bool Domain::LeverWalkOfSlig(const NavGraph& nav, const World& world, const DomainStep& st, s32 from, std::vector<s32>& cells)
 {

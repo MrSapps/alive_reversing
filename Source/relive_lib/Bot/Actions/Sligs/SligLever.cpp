@@ -1,6 +1,5 @@
 #include <cmath>
 #include "../TaskBase.hpp"
-#include "FlierBomb.hpp"
 #include "../../Moves/GoTo.hpp"
 #include "SligLever.hpp"
 #include "../../BeatWay.hpp"

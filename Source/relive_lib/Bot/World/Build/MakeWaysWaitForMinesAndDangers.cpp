@@ -9,9 +9,9 @@
 
 namespace Bot {
 
-// Into a cell with a mine, or out of one, or into a flying Slig's stretch from outside it: the way waits until the
+// Into a cell with a mine, or out of one, or into the stretch of a danger (a Slig, Slog or Paramite that can be got rid of) from outside it: the way waits until the
 // mine or the Slig is gone.
-void NavGraph::MakeWaysWaitForMinesAndFlyingSligs(Making& making)
+void NavGraph::MakeWaysWaitForMinesAndDangers(Making& making)
 {
     std::vector<NavEdge>& edges = making.mEdges;
 

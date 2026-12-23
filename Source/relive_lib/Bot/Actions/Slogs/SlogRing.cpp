@@ -115,7 +115,7 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
         bool nearOne = false;
         for (const Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eSlog && !e.mGone && world.mFleechKilled.count(e.mId) == 0 && std::abs(e.mY2 - under.mY) <= 40 && std::abs(e.CentreX() - under.mX) <= 600)
+            if (e.mKind == EntityKind::eSlog && !e.mGone && world.mGotRidOf.count(e.mId) == 0 && std::abs(e.mY2 - under.mY) <= 40 && std::abs(e.CentreX() - under.mX) <= 600)
             {
                 nearOne = nearOne || std::abs(e.CentreX() - under.mX) <= 200;
                 slogX = e.mLive && e.mLiveX != 0 ? e.mLiveX : e.CentreX();
@@ -132,7 +132,7 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
         s32 slogX = 0;
         for (const Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eSlog && !e.mGone && world.mFleechKilled.count(e.mId) == 0 && std::abs(e.mY2 - under.mY) <= 40 && std::abs(e.CentreX() - under.mX) <= 600)
+            if (e.mKind == EntityKind::eSlog && !e.mGone && world.mGotRidOf.count(e.mId) == 0 && std::abs(e.mY2 - under.mY) <= 40 && std::abs(e.CentreX() - under.mX) <= 600)
             {
                 slogX = e.mLive && e.mLiveX != 0 ? e.mLiveX : e.CentreX();
             }
@@ -168,7 +168,7 @@ TaskStep SlogRingTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 if (e.mKind == EntityKind::eSlog && !e.mGone && mSeenIds.count(e.mId) != 0)
                 {
-                    bot.FleechKilled(e.mId);
+                    bot.GotRidOf(e.mId);
                 }
             }
             return TaskStep::Done();

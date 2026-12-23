@@ -2,7 +2,6 @@
 #include <optional>
 #include "../Actions/TaskBase.hpp"
 #include "../Actions/Items/Disarm.hpp"
-#include "../Actions/Sligs/FlierClock.hpp"
 #include "Go/WhenAsk.hpp"
 #include "Hurry.hpp"
 
@@ -915,8 +914,6 @@ private:
     // TheStepItself: The step along the first edge of the way, and what comes just before it.
     // Gathers what the step along the edge is worked out from (fills the way values).
     std::optional<TaskStep> GatherWhatTheStepIsWorkedOutFrom(Going& going);
-    // AE: onto the screen of a bird portal with a flying Slig near: wait, and chant the portal open.
-    std::optional<TaskStep> WaitForAFlyingSligByTheBirdPortal(Going& going);
     // Riding the beast with a mine after him: hop at a run, as the beast's running jump.
     std::optional<TaskStep> HopAsARunningJumpWithAMineAfterHim(Going& going);
     // AO: a bird portal not open yet that the way passes within three cells: chant it open first.
@@ -984,8 +981,8 @@ private:
     // Mixed (cut again): for each Slig on the floor how he gets past it, sneaking, running, waiting; the delays are
     // WHEN, the cells WHERE, the gait HOW.
     std::optional<TaskStep> WorkOutHowTheSligsOnTheFloorAreGotPast(Walking& walk);
-    // WHEN: no further than the cell before a Slurg; waited for up to 80 frames (mSlurgWaits).
-    std::optional<TaskStep> StopTheCellBeforeASlurg(Walking& walk);
+    // WHEN: a walk begins with no hiding done yet (mHiding, counted by the Slig he hides from).
+    std::optional<TaskStep> StartAWalkWithNoHidingDoneYet(Walking& walk);
     // WHEN: no further than the cell before a motion detector's sweep, and walked in it a step at a time, each timed
     // between its passes.
     std::optional<TaskStep> WalkAStepAtATimeInAMotionDetectorsSweep(Walking& walk);
@@ -1005,17 +1002,10 @@ private:
     // HOW: the gait the bot asks for this step; a run is left for a walk a few cells short of its end; a run over a
     // screen's edge is from a full run.
     std::optional<TaskStep> TakeTheGaitOfTheStep(Walking& walk);
-    // HOW: a sleeping Fleech within earshot of where he is or is going: quietly.
-    std::optional<TaskStep> SneakPastASleepingFleech(Walking& walk);
-    // HOW: one asleep on the next screen, which is not there to be seen until he is on it: by where the level has it.
-    std::optional<TaskStep> SneakPastASleepingSligOnTheNextScreen(Walking& walk);
+    // HOW: a Slog asleep on the screen he is on or is going onto: quietly.
+    std::optional<TaskStep> SneakPastASleepingSlogs(Walking& walk);
     // HOW (AO): a Slig asleep, which a step heard within its TLV's wake distance wakes.
     std::optional<TaskStep> SneakPastASleepingSligInAO(Walking& walk);
-    // HOW: a flying Slig about and no shadow to stand in: at a run.
-    std::optional<TaskStep> RunPastAFlyingSligWithNoShadowToStandIn(Walking& walk);
-    // HOW: a Fleech awake on his screen crawls faster than he walks and slower than he runs; invisible, nothing hears
-    // or sees him.
-    std::optional<TaskStep> RunFromAFleechAwakeOnHisScreen(Walking& walk);
     // WHEN (AO): a Scrab on a ledge over his floor that is ahead of him, or not far enough behind: waited for where
     // he is, up to 600 frames.
     std::optional<TaskStep> WaitForAScrabOnALedgeOverHisFloor(Walking& walk);
@@ -1325,7 +1315,6 @@ private:
     // Tries at a teleporter that goes off when its plate is stood on
     s32 mPlateSteps = 0;
     // Steps spent waiting for a Slurg to get out of the way
-    s32 mSlurgWaits = 0;
     s32 mHopWaits = 0;
     // (AO) the frames waited for a Slig that listens to a noise of his to be done (ListeningSligOnLevel)
     s32 mListenWaits = 0;
@@ -1385,8 +1374,6 @@ private:
     std::map<u32, std::pair<s32, s32>> mWindowStood;
     s32 mHopOverAt = -1;
     bool mFallerUnder = false;
-    bool mFleechAwakeHere = false;
-    s32 mLandWaits = 0;
     // Frames held back for AO's swinging balls and bats (AoSwingHold)
     s32 mSwingWaits = 0;
     // (down on purpose for them: not stood up again by the way on, AoSwingHold says when)
@@ -1440,13 +1427,8 @@ private:
     s32 mScrabUnderWaits = 0;
     // Waits over a floor a Slig walks for it to leave before he drops onto it
     s32 mFallWaits = 0;
-    // The flying Slig of the screen he is about to drop onto out of a tunnel, and the frames waited for it to
-    // have gone by under the tunnel's end
-    FlierWatch mFlierWatch;
-    s32 mFlierWaits = 0;
     // (AE, saving them: waited at the top of a hoist under a drill over his head for the walk on, RollStep)
     s32 mWalkInWaits = 0;
-    static bool FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge);
 public:
     // AO, saving them: whether Slig s, awake on the floor of a shadow he is in, gives him `need` frames on x1..x2 of that floor
     // (the walk along it out of the shadow to the way off it): it walks away from all of it, and its walk to the end of its beat
@@ -1522,7 +1504,6 @@ private:
     bool mHushKnown = false;
     bool mHushLogged = false;
     bool mChaseLogged = false;
-    s32 mLureWaits = 0;
     // Frames waited for a Slog under the ledge to leap up, and whether it was in the air the frame before
     s32 mSlogWaits = 0;
     bool mSlogUp = false;

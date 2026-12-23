@@ -168,16 +168,6 @@ std::optional<bool> Bot::ThrowTheBoneJustBeforeTheStepThatWantsTheSlogsFed(Repla
     return std::nullopt;
 }
 
-// AE, Brewery: a lever that has a Slig made is pulled after the farts the plan flies, where the plan can still be
-// done that way.
-std::optional<bool> Bot::PutTheBreweryLeversAfterTheFartsTheSligWalksInto(Replanning& re)
-{
-    Domain& domain = re.mDomain;
-    std::vector<Goap::Action>& actions = re.mActions;
-    Goap::Plan& best = re.mBest;
-    std::vector<Goap::Fact>& bestFacts = re.mBestFacts;
-    return std::nullopt;
-}
 
 // Writes down the plan's steps, its lift stops, and where the next two things to do are (what the walk and the tasks
 // look at).
@@ -248,20 +238,6 @@ std::optional<bool> Bot::NoteWhetherGivingTheGoalUpWouldLeaveSomething(Replannin
     mStockGoal = bestGoalId.Is(GoalKind::eStockUp);
     re.mFirst = &actions[best.mSteps[0]];
     const Goap::Action& first = *re.mFirst;
-    if (mFlierLossAt != 0)
-    {
-        const s32 used = mLossRewinds[LossRewindKey(SavesMudokons(), mAbe.mLevel, mAbe.mPath, mFlierLossAction)];
-        const u32 lossAt = mFlierLossAt;
-        mFlierLossAt = 0;
-        if (SavesMudokons() && LossCostsMudokons(mFlierLossMisses, mSaveMisses, used, 8))
-        {
-            const std::string keep = mTaskAction;
-            mTaskAction = mFlierLossAction;
-            WantLossRewind(lossAt, mFlierLossTaskBegan);
-            mTaskAction = keep;
-            Log("the flying Slig's loss costs " + std::to_string(mSaveMisses - mFlierLossMisses) + " Mudokons: rewound");
-        }
-    }
     return std::nullopt;
 }
 

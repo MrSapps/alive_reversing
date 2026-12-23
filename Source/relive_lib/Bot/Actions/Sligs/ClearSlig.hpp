@@ -244,7 +244,7 @@ public:
         mShootSlig = sligPlusOne;
     }
     // What the take-over was for that is not done yet, "" when nothing: the lever not pulled, the mine not walked onto, and
-    // (shotToo) the Slig to shoot not dead yet. Dead is the game's dead state (Entity::mGone, World::mFleechKilled): one
+    // (shotToo) the Slig to shoot not dead yet. Dead is the game's dead state (Entity::mGone, World::mGotRidOf): one
     // off the screen is still about.
     std::string Undone(const World& world, bool shotToo) const;
     // AO: and then this one (+ 1), walked on to from there, after any given before

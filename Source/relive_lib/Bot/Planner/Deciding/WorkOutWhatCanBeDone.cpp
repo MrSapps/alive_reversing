@@ -121,15 +121,5 @@ std::optional<bool> Bot::NoteHowManyMudokonsAreLeftHere(Replanning& re)
     return std::nullopt;
 }
 
-// AE, Barracks: a flying Slig was let out on his screen and the plan has one to take over: no Mudokon first (fills
-// flierFirst).
-std::optional<bool> Bot::LookForAFlyingSligLetOutOnHisScreen(Replanning& re)
-{
-    std::vector<Goap::Action>& actions = re.mActions;
-
-    re.mFlierFirst = false;
-    bool& flierFirst = re.mFlierFirst;
-    return std::nullopt;
-}
 
 } // namespace Bot

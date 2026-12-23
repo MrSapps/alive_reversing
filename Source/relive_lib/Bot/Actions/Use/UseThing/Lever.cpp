@@ -15,56 +15,6 @@
 
 namespace Bot {
 
-// A lever with a trap door for the cell on its other side: from there too, where that is another part of the path.
-void Domain::Builder::OfferToUseALeverAndShutItsFleechesInBehindAGate(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    const std::string& name = offering.mName;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = offering.mNode;
-    std::vector<Goap::Fact>& pre = offering.mPre;
-    std::vector<Goap::Fact>& gives = offering.mGives;
-
-    // A lever with a trap door for the cell on its other side: from there too, where that is another
-    // part of the path (he comes down on it, and what the lever does is open it under him. The
-    // Mudomo hub at 3187,1140: "immediately pull the lever beside you or you're lunch".)
-    if (entity.mKind == EntityKind::eLever && node >= 0)
-    {
-        s32 penGate = -1;
-        s32 penOpen = -1;
-        s32 penShut = -1;
-        std::vector<u32> penGroup;
-        if (FleechPen(nav, world, entity, &penGate, &penOpen, &penShut, &penGroup))
-        {
-            std::vector<Goap::Fact> penPre;
-            std::vector<Goap::Fact> penGives = gives;
-            for (const Goap::Fact& f : pre)
-            {
-                bool ofGroup = false;
-                for (u32 id : penGroup)
-                {
-                    ofGroup = ofGroup || (f.mKey == Key::Mud(id) && f.mValue == 2);
-                }
-                if (!ofGroup)
-                {
-                    penPre.push_back(f);
-                }
-            }
-            for (u32 id : penGroup)
-            {
-                penGives.push_back({Key::Mud(id), 2});
-            }
-            penGives.push_back(regionFact(penShut));
-            DomainStep pen;
-            pen.mKind = StepKind::eFleechPen;
-            pen.mEntity = entity.mId;
-            pen.mOther = static_cast<u32>(penGate);
-            const NavFeature& pg = nav.Input().mFeatures[penGate];
-            add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on and shut its Fleeches in behind the gate at " + std::to_string((pg.mX1 + pg.mX2) / 2) + "," + std::to_string(pg.mY2), penPre, penGives, 700, pen);
-        }
-    }
-}
 
 // A lever pulled from its other side or from the trap door, where that is another region.
 void Domain::Builder::OfferToUseALeverFromItsOtherSide(Offering& offering)
@@ -104,40 +54,6 @@ void Domain::Builder::OfferToUseALeverFromItsOtherSide(Offering& offering)
     }
 }
 
-// What its gate keeps in is led to a Scrab and killed with it.
-void Domain::Builder::OfferToLetTheFleechesOutAndLeadThemToAScrab(Offering& offering)
-{
-    const std::string& name = offering.mName;
-    const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const s32& node = offering.mNode;
-    const u32& key = offering.mKey;
-
-    // Or what its gate keeps in is led to a Scrab and killed with it
-    if (entity.mKind == EntityKind::eLever)
-    {
-        const FleechLead led = LeadFleeches(nav, world, node, entity.mSwitch);
-        if (led.mFound)
-        {
-            DomainStep lead;
-            lead.mKind = StepKind::eFleechLead;
-            lead.mEntity = entity.mId;
-            // (not with the power to go unseen in hand: the chant for the Scrab would spend it)
-            std::vector<Goap::Fact> leadPre{regionFact(node), {key, 0}, {Key::kInvisNow, 0}};
-            for (s32 first : PulledFirst(nav, world, entity))
-            {
-                leadPre.push_back({Key::Switch(first), 1});
-            }
-            std::vector<Goap::Fact> leadGives{{key, 1}};
-            for (u32 f : led.mGroup)
-            {
-                leadGives.push_back({Key::Mud(f), 2});
-            }
-            add("Let the Fleeches out with " + name + " and lead them to Scrab#" + std::to_string(led.mScrab), leadPre, leadGives, 1500, lead);
-        }
-    }
-}
 
 // A lever that makes a Slig level with him on a floor of its own: pulled, then at a run to the hoist, hung unseen
 // until the Slig has walked off, then taken over from above.

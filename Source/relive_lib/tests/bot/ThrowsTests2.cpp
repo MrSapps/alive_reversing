@@ -555,12 +555,6 @@ TEST(BotGrenadeTargets, DISABLED_AnAoSpawnersSligThatIsOutIsOneForAGrenadeDownOn
     EXPECT_FALSE(Domain::SpawnerOut(ae.in, ae.world, 1));
 }
 
-TEST(BotFartBomb, AFailedWalkToThePerchIsSaidAndEndsTheTaskTheSecondTime)
-{
-    EXPECT_FALSE(FartBombTask::FailedWalkEnds(1));
-    EXPECT_TRUE(FartBombTask::FailedWalkEnds(2));
-}
-
 // Such doors are crossed as timed, not as a switch is: the walk onto one has no switch value to wait for (it would never be
 // had for all of them), and its cell is timed as a drill's (the tunnel of the Rupture Farms' path 20 to #6001, #6002, #6010).
 // One that doesn't take turns is crossed as its switch is, as ever.
@@ -1049,24 +1043,6 @@ TEST(BotAoPortal, AChantFromAfarNeedsTheMineOnThePortalsFloorGone)
 
 // The Brewery's path 17 (Zulag 9, the executive offices; AE `any`, 3 of 6 left): a stand in the open on the floor a Slig walks, on its screen, is no place to fly a fart at it
 // from: the flight takes some 330 frames and it shoots on the way (1337,980 to the Slig of 1412..1562). A fact of the game, the same for every profile.
-TEST(BotFart, NoStandOnTheTargetsFloorInItsSightWhateverIsBeingDone)
-{
-    NavGraph g;
-    g.Build(BrewCorridor(false));
-    World world = BrewWorld(false);
-    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 3500, 250, 276, 274, 300));
-    world.mEntities.back().mCamera = 1;
-    const Domain domain = Domain::Build(g, world, g.NodeAt(12, 300, false), nullptr);
-    s32 flown = 0;
-    for (const Goap::Action& a : domain.mActions)
-    {
-        const DomainStep& s = domain.mSteps[a.mTag];
-        // (from a stand on the Slig's own screen, 0..374: none)
-        flown += s.mKind == StepKind::eFartBomb && s.mEntity == 3500 && s.mOther == 0xFFFFFFFFu && g.Nodes()[s.mEdge].mX < 375 ? 1 : 0;
-    }
-    EXPECT_EQ(flown, 0) << domain.Text();
-}
-
 // The speed out of Abe's hand is the game's own table (kThrowVelocities, which both games' Abe read), by the game's throw direction of each kind of throw (up 1,
 // back 0, forward 2, down 3, crouched 4); the second frame of a flight is the first and one step on, pulled down by the game's gravity of that game's thrown thing.
 TEST(BotThrowArc, TheSpeedsOutOfTheHandAreTheGamesOwnForEveryKind)

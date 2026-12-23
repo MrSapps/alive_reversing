@@ -83,10 +83,6 @@ std::optional<TaskStep> ScrabWaryTask::WaitForTheScrabToBeFarEnoughOffAndSetOut(
         {
             return *outcome;
         }
-        if (const std::optional<TaskStep> outcome = WorkOutWhetherAFleechIsAtHim(waiting))
-        {
-            return *outcome;
-        }
         if (const std::optional<TaskStep> outcome = WorkOutWhetherToGoAnywayWithNoMoment(waiting))
         {
             return *outcome;

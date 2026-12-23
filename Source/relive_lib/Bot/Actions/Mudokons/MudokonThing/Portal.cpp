@@ -193,19 +193,5 @@ void Domain::Builder::WorkOutWhatTheRescueGives(Rescuing& rescuing)
     }
 }
 
-// AE, saving them: on a ledge he has no way up onto, told from under it, where a fall off it lands on its screen.
-void Domain::Builder::WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(Rescuing& rescuing)
-{
-    const s32& node = rescuing.mNode;
-
-    // (AE, saving them, the Barracks: on a ledge he has no way up onto, told from under it, where a fall off it lands on its
-    // screen, and it comes down to him as it follows (RescueTask, RecruitTask::SetRemote). Block 1's lone #4018 on the
-    // ledge of 1237..1262,340: "go back one screen to the right, and from safety tell the lone Mudokon there to Follow me".)
-    // (and the Brewery: Zulag 9's second executive office, #10008 and #10014 on the ledge of 1549..1699,1400 over the floor
-    // of 1500, its way down the trap door of 191 that one of them opens with Lever#10012: "Have Abe go right, get the
-    // Mudokons down to the floor, then lead them left and chant them free")
-    rescuing.mAskFrom = node;
-    
-}
 
 } // namespace Bot

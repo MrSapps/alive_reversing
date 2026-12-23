@@ -62,8 +62,6 @@ std::optional<TaskStep> RescueTask::LeadItToThePortal(Rescuing& r)
         {"LeadTheFiveOfAShrykullGroupAtOnce", &RescueTask::LeadTheFiveOfAShrykullGroupAtOnce},
         // A saw over its way to the portal that never rests as its switch is: turned the way that rests first.
         {"TurnASawThatNeverRestsFirst", &RescueTask::TurnASawThatNeverRestsFirst},
-        // AE: not while a flying Slig is about over the stretch it is led along: it shoots the Mudokons.
-        {"WaitWhileAFlyingSligIsAbout", &RescueTask::WaitWhileAFlyingSligIsAbout},
         // Leads it to the portal's cell.
         {"LeadItToTheCell", &RescueTask::LeadItToTheCell},
     };

@@ -134,13 +134,12 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
     if (mPhase == 2)
     {
         // What is left to kill, the nearest first: another Scrab that is about or one the map has on this floor
-        // and that has not been seen dead; then the Fleeches
+        // and that has not been seen dead
         const Entity* target = nullptr;
         for (const Entity& e : world.mEntities)
         {
             const bool scrab = e.mKind == EntityKind::eScrab && e.mId != mSelf && !e.mGone && !world.mScrabsKilled.count(e.mId);
-            const bool fleech = e.mKind == EntityKind::eFleech && !e.mGone && !world.mFleechKilled.count(e.mId);
-            if ((scrab || fleech) && onFloor(e) && std::find(mLeft.begin(), mLeft.end(), e.mId) == mLeft.end() && (!target || std::abs(e.CentreX() - me->mX) < std::abs(target->CentreX() - me->mX)))
+            if (scrab && onFloor(e) && std::find(mLeft.begin(), mLeft.end(), e.mId) == mLeft.end() && (!target || std::abs(e.CentreX() - me->mX) < std::abs(target->CentreX() - me->mX)))
             {
                 target = &e;
             }
@@ -172,93 +171,32 @@ TaskStep ScrabRampageTask::Next(Bot& bot, const std::string& lastFailed)
             mPhase = 3;
             return TaskStep::Do(Prim::Wait(4));
         }
-        const bool isScrab = target->mKind == EntityKind::eScrab;
         // Where it is now, if it is about
         s32 tx = target->CentreX();
         bool seen = false;
-        if (isScrab)
+        for (const ScrabAt& other : world.mScrabs)
         {
-            for (const ScrabAt& other : world.mScrabs)
+            if (!other.mPossessed && std::abs(other.mY - floorY) <= 30 && (!seen || std::abs(other.mX - me->mX) < std::abs(tx - me->mX)))
             {
-                if (!other.mPossessed && std::abs(other.mY - floorY) <= 30 && (!seen || std::abs(other.mX - me->mX) < std::abs(tx - me->mX)))
-                {
-                    tx = other.mX;
-                    seen = true;
-                }
-            }
-        }
-        else
-        {
-            for (const std::vector<RockAt>* list : {&world.mFleechesAsleep, &world.mFleechesAwake})
-            {
-                for (const RockAt& f : *list)
-                {
-                    if (std::abs(f.mY - floorY) <= 160 && std::abs(f.mX - target->CentreX()) <= 400 && (!seen || std::abs(f.mX - me->mX) < std::abs(tx - me->mX)))
-                    {
-                        tx = f.mX;
-                        seen = true;
-                    }
-                }
+                tx = other.mX;
+                seen = true;
             }
         }
         const s32 dist = std::abs(tx - me->mX);
         if (!seen && dist < 150)
         {
             // Where it should be and nothing there: dead
-            bot.Log(std::string(isScrab ? "Scrab #" : "Fleech #") + std::to_string(target->mId) + " is dead");
-            if (isScrab)
-            {
-                bot.ScrabKilled(target->mId);
-            }
-            else
-            {
-                bot.FleechKilled(target->mId);
-            }
+            bot.Log("Scrab #" + std::to_string(target->mId) + " is dead");
+            bot.ScrabKilled(target->mId);
             mCharged = false;
             return TaskStep::Do(Prim::Wait(10));
-        }
-        // A Fleech that has got up onto a ledge is out of the Scrab's reach for good
-        bool upOut = false;
-        if (!isScrab && seen)
-        {
-            for (const std::vector<RockAt>* list : {&world.mFleechesAsleep, &world.mFleechesAwake})
-            {
-                for (const RockAt& f : *list)
-                {
-                    upOut = upOut || (f.mX == tx && f.mY < floorY - 40);
-                }
-            }
-        }
-        if (upOut)
-        {
-            bot.Log("Fleech #" + std::to_string(target->mId) + " has climbed out of the Scrab's reach: left");
-            mLeft.push_back(target->mId);
-            return TaskStep::Do(Prim::Wait(4));
         }
         // (save_all) One in the trap is out of reach as well: the Scrab is not to go in there
         if (trapSide != 0 && trapSide * (tx - trapGate) > 0)
         {
-            bot.Log(std::string(isScrab ? "Scrab #" : "Fleech #") + std::to_string(target->mId) + " is in the trap, out of the Scrab's reach: left");
+            bot.Log("Scrab #" + std::to_string(target->mId) + " is in the trap, out of the Scrab's reach: left");
             mLeft.push_back(target->mId);
             return TaskStep::Do(Prim::Wait(4));
-        }
-        // (a Fleech that sleeps is come at like a Scrab, with the power and at a run: it wakes as the gate before
-        // it opens and is up the nearest hoist in forty frames. One that is awake and near is stamped on.)
-        if (!isScrab && (dist <= 60 || mFleechRuns >= 2))
-        {
-            if (dist > 8)
-            {
-                return hold(tx, 0, dist > 40 ? 4 : 1);
-            }
-            if (++mStamps > 60)
-            {
-                return TaskStep::Failed("the Scrab could not kill the Fleech");
-            }
-            return TaskStep::Do(Prim::Wait(mStamps % 2 ? 3 : 14, mStamps % 2 ? static_cast<u32>(Btn::eDown) : 0u));
-        }
-        if (!isScrab && mCharged && dist <= 110)
-        {
-            mFleechRuns++;
         }
         // Another Scrab: the howl first, from out of its reach, then at it at a run, spinning
         if (!mCharged)

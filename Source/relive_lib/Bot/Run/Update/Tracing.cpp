@@ -10,7 +10,6 @@
 #include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Moves/GoTo.hpp"
-#include "../../Actions/Sligs/Hide.hpp"
 #include "../../NavGraph.hpp"
 #include "../../BombCycle.hpp"
 #include <algorithm>
@@ -76,16 +75,6 @@ void Bot::TraceTheFlyingMines()
     }
 }
 
-// The flying Sligs about: where, which way they face and how fast they go.
-void Bot::TraceTheFlyingSligs()
-{
-    // The flying Sligs about: where, which way they face and how fast they go
-    for (const FlierAt& flier : mWorld.mFliers)
-    {
-        mTrace.pop_back();
-        mTrace += " fl=" + std::to_string(flier.mX) + "," + std::to_string(flier.mY) + (flier.mFacingLeft ? "L" : "R") + std::to_string(flier.mVelX * 10 / 256) + "\n";
-    }
-}
 
 // The Paramites near him: where, doing what, facing which way.
 void Bot::TraceTheParamites()
@@ -178,22 +167,6 @@ void Bot::TraceTheSligsAndMudokonsNearTheView()
     }
 }
 
-// The Fleeches near him (awake, asleep).
-void Bot::TraceTheFleeches()
-{
-    // The Fleeches near him (a: awake, s: asleep), and the invisibility he has or can chant for
-    for (s32 pass = 0; pass < 2; pass++)
-    {
-        for (const RockAt& fleech : pass == 0 ? mWorld.mFleechesAwake : mWorld.mFleechesAsleep)
-        {
-            if (std::abs(fleech.mX - mAbe.mX) < 500 && std::abs(fleech.mY - mAbe.mY) < 300)
-            {
-                mTrace.pop_back();
-                mTrace += " fl=" + std::to_string(fleech.mX) + "," + std::to_string(fleech.mY) + (pass == 0 ? (fleech.mChasing ? "c\n" : "a\n") : "s\n");
-            }
-        }
-    }
-}
 
 // The Slurgs near him.
 void Bot::TraceTheSlurgs()

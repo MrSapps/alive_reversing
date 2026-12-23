@@ -568,65 +568,6 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsHeHasRunFromOrThatAr
     return std::nullopt;
 }
 
-// Down onto a floor right by a Slig awake on it, out of the shadows, where there are Brews to fart it with (or a
-// narrow beat, a bomb, a smashable Slig): with it dead.
-std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBrewsLetHimFartIt(Crossing& crossing)
-{
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const NavEdge& e = *crossing.mE;
-    std::vector<Goap::Fact>& landGuards = crossing.mLandGuards;
-
-    {
-        const NavNode& from = nav.Nodes()[e.mFrom];
-        const NavNode& to = nav.Nodes()[e.mTo];
-        bool brews = false;
-        for (const Entity& b : world.mEntities)
-        {
-            brews = brews || (b.mKind == EntityKind::eBrew && !b.mGone);
-        }
-        // (not beside a shadow: let down as it turns away, he steps into that, GoToTask::HoistDownStep. Zulag 9's
-        // second level: "Lower yourself over the edge when the Slig is facing right, drop and immediately sneak
-        // one step forward to the shadow.")
-        bool beside = false;
-        for (const NavNode& h : nav.Nodes())
-        {
-            beside = beside || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
-        }
-        for (const Entity& slig : to.mY > from.mY + 30 || e.mKind == EdgeKind::eWell ? world.mEntities : NoneOf<Entity>())
-        {
-            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf)
-            {
-                continue;
-            }
-            // (with no Brews, where its beat is so short that he lands in it wherever it is: NarrowBeatLanding)
-            // (or a bomb in its beat to be armed for it: Scrabania's path 1, down from the bell onto the floor of
-            // the Slig at 3387 that turns to the landing, "arm the bomb ... The Slig will eventually trip the bomb")
-            // (or, in AO, one that a thing dropped from the ceiling smashes (SligSmashes), down into its beat: the
-            // Scrabanian Temple's path 3, down at 1464,1295 into the beat 1280..1553 of the Slig that shoots on
-            // sight, under the orb, shot 240 times. "Sneak to the left and pull the lever to crush the foreground
-            // Slig when he approaches the X-crack.")
-            const bool smash = SmashableSlig(nav, world, slig) && std::abs(slig.mY2 - to.mY) <= 30 && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax;
-            if (!brews && NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig) && !smash)
-            {
-                continue;
-            }
-            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
-            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
-            const s32 at = nav.NodeAt(sx, sy, slig.mHalf, 30);
-            // (or a fall from just over its floor down past it close by, there being no stop on that floor at the
-            // fall's column: the tunnel down the shaft's left side from 462,1140, past level 4's Slig at 512. Not
-            // one from far up: the first fall down the whole shaft is the guide's way past it.)
-            const bool past = e.mKind == EdgeKind::eFall && sy > from.mY + 30 && sy - from.mY <= 150 && sy < to.mY - 30 && std::abs(sx - from.mX) <= 60;
-            const bool by = !beside && !to.mHidden && !to.mHiddenStill && at >= 0 && nav.Nodes()[at].mLine == to.mLine && std::abs(sx - to.mX) <= 75;
-            if (by || past || smash)
-            {
-                Goap::AddOnce(landGuards, {Key::Mud(slig.mId), 2});
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 // Down in front of a Slig awake that faces where he lands: with it dead, or unseen (facingGuards, facing).
 std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsFacingWhereHeLandsDeadOrUnseen(Crossing& crossing)
@@ -1211,6 +1152,61 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWayPastAMovingBombTimedAg
         }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " past the moving bomb",
             going, {regionFact(e.mTo)}, 400 + e.mCost, step);
+    }
+    return std::nullopt;
+}
+
+// Down onto a floor right by a Slig awake on it, out of the shadows, where its beat is narrow, a bomb can be armed for it or
+// a drop smashes it: with it dead.
+std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereItsBeatIsNarrowOrABombOrADropSmashesIt(Crossing& crossing)
+{
+    const NavGraph& nav = mNav;
+    const World& world = mWorld;
+    const NavEdge& e = *crossing.mE;
+    std::vector<Goap::Fact>& landGuards = crossing.mLandGuards;
+
+    {
+        const NavNode& from = nav.Nodes()[e.mFrom];
+        const NavNode& to = nav.Nodes()[e.mTo];
+        // (not beside a shadow: let down as it turns away, he steps into that, GoToTask::HoistDownStep. Zulag 9's
+        // second level: "Lower yourself over the edge when the Slig is facing right, drop and immediately sneak
+        // one step forward to the shadow.")
+        bool beside = false;
+        for (const NavNode& h : nav.Nodes())
+        {
+            beside = beside || ((h.mHidden || h.mHiddenStill) && h.mLine == to.mLine && std::abs(h.mX - to.mX) <= 2 * NavGraph::GridStep(to.mHalf));
+        }
+        for (const Entity& slig : to.mY > from.mY + 30 || e.mKind == EdgeKind::eWell ? world.mEntities : NoneOf<Entity>())
+        {
+            if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mSwitch > 1 || slig.mState == 1 || slig.mHalf != to.mHalf)
+            {
+                continue;
+            }
+            // (its beat so short that he lands in it wherever it is: NarrowBeatLanding)
+            // (or a bomb in its beat to be armed for it: Scrabania's path 1, down from the bell onto the floor of
+            // the Slig at 3387 that turns to the landing, "arm the bomb ... The Slig will eventually trip the bomb")
+            // (or, in AO, one that a thing dropped from the ceiling smashes (SligSmashes), down into its beat: the
+            // Scrabanian Temple's path 3, down at 1464,1295 into the beat 1280..1553 of the Slig that shoots on
+            // sight, under the orb, shot 240 times. "Sneak to the left and pull the lever to crush the foreground
+            // Slig when he approaches the X-crack.")
+            const bool smash = SmashableSlig(nav, world, slig) && std::abs(slig.mY2 - to.mY) <= 30 && to.mX >= slig.mBeatMin && to.mX <= slig.mBeatMax;
+            if (NarrowBeatLanding(nav, world, e) != slig.mId && !ArmableFor(nav, world, slig) && !smash)
+            {
+                continue;
+            }
+            const s32 sx = slig.mLive ? slig.mLiveX : slig.CentreX();
+            const s32 sy = slig.mLive ? slig.mLiveY : slig.mY2;
+            const s32 at = nav.NodeAt(sx, sy, slig.mHalf, 30);
+            // (or a fall from just over its floor down past it close by, there being no stop on that floor at the
+            // fall's column: the tunnel down the shaft's left side from 462,1140, past level 4's Slig at 512. Not
+            // one from far up: the first fall down the whole shaft is the guide's way past it.)
+            const bool past = e.mKind == EdgeKind::eFall && sy > from.mY + 30 && sy - from.mY <= 150 && sy < to.mY - 30 && std::abs(sx - from.mX) <= 60;
+            const bool by = !beside && !to.mHidden && !to.mHiddenStill && at >= 0 && nav.Nodes()[at].mLine == to.mLine && std::abs(sx - to.mX) <= 75;
+            if (by || past || smash)
+            {
+                Goap::AddOnce(landGuards, {Key::Mud(slig.mId), 2});
+            }
+        }
     }
     return std::nullopt;
 }

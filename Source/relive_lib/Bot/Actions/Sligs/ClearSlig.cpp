@@ -456,9 +456,9 @@ std::string ClearSligTask::Undone(const World& world, bool shotToo) const
         return "got onto the mine";
     }
     // (dead is the game's dead state only, the TLV destroyed or the body seen (Entity::mGone), or got rid of some other way
-    // (World::mFleechKilled): one off the screen, not listed in World::mSligs, is still about)
+    // (World::mGotRidOf): one off the screen, not listed in World::mSligs, is still about)
     const Entity* target = shotToo && mShootSlig != 0 ? world.Find(mShootSlig - 1) : nullptr;
-    if (target && !target->mGone && world.mFleechKilled.count(target->mId) == 0)
+    if (target && !target->mGone && world.mGotRidOf.count(target->mId) == 0)
     {
         return "shot Slig#" + std::to_string(target->mId);
     }

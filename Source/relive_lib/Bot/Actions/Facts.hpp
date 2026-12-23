@@ -44,7 +44,6 @@ enum class Item : u8
 
 enum class Power : u8
 {
-    eBrew,      // he has drunk a Brew: his next fart goes off
     eRing,      // AO: a ring Mudokon gave him the ring's power
     eHealing,   // AE: he can cure the sick
     eInvisible, // he can go invisible, or is

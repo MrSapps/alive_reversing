@@ -236,43 +236,15 @@ void Domain::Builder::TrapGathers()
     }
 }
 
-// AE, saving them, the Brewery only (World::mBrewery): sick Mudokons and the ring givers of their path. A hello to a giver
-// on its screen gives the healing ring (Key::kHealing); what is done with a sick one (led, saved) needs it and uses it
-// up: the chant that cures takes it (Abe.cpp). Cured ones are seen well after. A giver is no Mudokon to save. (Zulag 4's
-// path 19: "Say "Hi" to get a chant ring, and go back up to your sick buddies. Chant"; Zulag 11 needs three rings.)
-void Domain::Builder::BreweryHealRings()
+// A Mudokon on a trap door a lever opens, over a floor he can get to: dropped onto it first, and saved from there.
+void Domain::Builder::DropTheOnesOnATrapDoorFirst()
 {
     const NavGraph& nav = mNav;
     const World& world = mWorld;
     Domain& d = mD;
-    // (and the Barracks, for the trap door rule below only: Block 2's #10008/#10009 at 837,1400 on the trap door of 126
-    // over the floor at 837,1500, "can't be had from here" all run. "Pull the lever ... Roll left off the edge and slap
-    // some sense into the Mudokons.")
-    // (and AO, for that rule too: one waiting on a self-closing trap door)
     if (!mSaves)
     {
         return;
-    }for (std::size_t ai = 0; false; ai++)
-    {
-        Goap::Action& a = d.mActions[ai];
-        const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
-        const Entity* mud = st ? world.Find(st->mEntity) : nullptr;
-        if (!mud || mud->mKind != EntityKind::eMudokon)
-        {
-            continue;
-        }
-        if (mud->mRingGiver)
-        {
-            a.mPre.push_back({Key::kRegion, -1});
-            continue;
-        }
-        const bool sick = mud->mSick && !(mud->mLive && mud->mMood != MudMood::eSick) && !d.mStart.Has({Key::Mud(mud->mId), 1});
-        if (!sick)
-        {
-            continue;
-        }
-        a.mPre.push_back({Key::kHealing, 1});
-        a.mEffects.push_back({Key::kHealing, 0});
     }
     // (one sat on a trap door a lever opens, over a floor he can get to: dropped onto it first, and saved from there.
     // Path 19's three sick ones on the trap doors of 211, Lever#3011 under them: "can't be had from here", the plan
@@ -327,129 +299,6 @@ void Domain::Builder::BreweryHealRings()
             Goap::AddOnce(a.mPre, {Key::Switch(sw), value});
             a.mName += ", dropped through its trap door first";
             break;
-        }
-    }
-    // (the Barracks: the laughing gas a lever turns off, with UXBs on the floor of its Mudokons: those off first. Out of the
-    // gas they walk, and one walked onto the UXB of 950..974,1500 by them and it went off, him at the lever and it: Block 2's
-    // Lever#10005 of 125, pulled with UXB#10016 still on, killed 2 over and over. "Walk to the UXBs and turn them off
-    // [red-red-green] ... pull the lever".)
-    for (const Entity& gas : world.mEntities) // (protects Mudokons)
-    {
-        if (gas.mKind != EntityKind::eLaughingGas || gas.mSwitch <= 1)
-        {
-            continue;
-        }
-        std::vector<Goap::Fact> offFirst;
-        for (const Entity& uxb : world.mEntities)
-        {
-            const Goap::Fact off{Key::Switch(uxb.mSwitch), 1};
-            if (uxb.mKind != EntityKind::eUxb || uxb.mGone || uxb.mSwitch <= 1 || uxb.CentreX() < gas.mX1 - 120 || uxb.CentreX() > gas.mX2 + 120 || uxb.mY2 < gas.mY1 || uxb.mY2 > gas.mY2 + 10 ||
-                d.mStart.Has(off))
-            {
-                continue;
-            }
-            bool can = false;
-            for (const Goap::Action& a : d.mActions)
-            {
-                can = can || std::find(a.mEffects.begin(), a.mEffects.end(), off) != a.mEffects.end();
-            }
-            if (can)
-            {
-                offFirst.push_back(off);
-            }
-        }
-        const Goap::Fact gasOff{Key::Switch(gas.mSwitch), 0};
-        for (std::size_t ai = 0; ai < d.mActions.size() && !offFirst.empty(); ai++)
-        {
-            Goap::Action& a = d.mActions[ai];
-            if (a.mName.rfind("Use Lever#", 0) != 0 || std::find(a.mEffects.begin(), a.mEffects.end(), gasOff) == a.mEffects.end())
-            {
-                continue;
-            }
-            for (const Goap::Fact& f : offFirst)
-            {
-                Goap::AddOnce(a.mPre, f);
-            }
-            a.mName += ", the UXBs of its Mudokons' floor off first";
-        }
-    }
-    // (and on a path where a flying Slig is had to pull a lever: the ring once that is done. Its spawner's lever lets it
-    // out, and it shoots him on his way to the giver: Zulag 11's Lever#1004 pulled, then "Get the healing ring from
-    // Mudokon#2001" died 8 times at 1112..1237,460 and was given up, nec/sv_full. "Possess the flying Slig ... pull the
-    // lever ... When done with your flying Slig, roll Abe through the tunnel to the right. Say "Hi" to the free Mudokon".)
-    std::vector<Goap::Fact> flierPulls;
-    for (std::size_t ai = 0; false; ai++)
-    {
-        const Goap::Action& a = d.mActions[ai];
-        const DomainStep* st = a.mTag >= 0 && a.mTag < static_cast<s32>(d.mSteps.size()) ? &d.mSteps[a.mTag] : nullptr;
-        // (and the Sligs it bombs: the walk down with the cured ones goes by their floor, and a sick one's rescue waits
-        // for them too. Zulag 11: the bombing lost its flying Slig with #7000/#7001 alive, the plan went on without
-        // them, and Slig#7000 at 1762,1500 shot him at 1562 on every lead. "Use grenades to dispatch the patrolling
-        // Sligs below you".)
-        if (st && st->mKind == StepKind::eFlierBomb && a.mName.rfind("Bomb Sligs", 0) == 0)
-        {
-            // (the Sligs named, not the flying Slig's own facts)
-            const std::string named = a.mName.substr(0, a.mName.find(" with the flying Slig")) + " ";
-            for (const Goap::Fact& f : a.mEffects)
-            {
-                if (f.mKey != Key::kRegion && f.mValue == 1 && f.mKey > Key::Switch(World::HazardSwitch(0)) &&
-                    named.find(" #" + std::to_string(f.mKey - Key::Switch(World::HazardSwitch(0))) + " ") != std::string::npos &&
-                    !d.mStart.Has(f))
-                {
-                    Goap::AddOnce(flierPulls, f);
-                }
-            }
-            continue;
-        }
-        if (!st || st->mKind != StepKind::eFlierPull || a.mName.rfind("Have the flying Slig", 0) != 0)
-        {
-            continue;
-        }
-        const Entity* lever = world.Find(st->mOther);
-        const Goap::Fact on{Key::Switch(lever ? lever->mSwitch : 0), 1};
-        if (lever && lever->mSwitch > 1 && !d.mStart.Has(on) && std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end())
-        {
-            Goap::AddOnce(flierPulls, on);
-        }
-    }
-    // (AE, saving them, the Brewery's path 15, Secret 27: the Slig of the floor of 460 that walks onto the screen of the
-    // lock's floor of 340 (1462..1770), taken over from that floor once the lock has been answered (the Glukkon gone, the
-    // chant takes the Slig), shoots the others of 460 and bursts: "Get a Slig and have him shoot all the others". Left alive,
-    // they shot him on his way back from 2037 to the ring giver of 1337, or never let him go, s27 builds 7 and 8.)
-    u32 secret27Slig = 0;for (const Entity& giver : world.mEntities)
-    {
-        continue;
-        // (from anywhere on its screen: the nearest cell of each region, of either scale)
-        std::map<s32, s32> nearest;
-        const s32 cam = nav.CameraOf(giver.CentreX(), giver.mY2 - 5);
-        for (s32 n = 0; n < static_cast<s32>(nav.Nodes().size()); n++)
-        {
-            const NavNode& c = nav.Nodes()[n];
-            if (c.mRide || c.mHazard || nav.CameraOf(c.mX, c.mY - 5) != cam || nav.AtScreenEdge(n))
-            {
-                continue;
-            }
-            const auto found = nearest.find(d.mRegions[n]);
-            if (found == nearest.end() || std::abs(c.mX - giver.CentreX()) + std::abs(c.mY - giver.mY2) < std::abs(nav.Nodes()[found->second].mX - giver.CentreX()) + std::abs(nav.Nodes()[found->second].mY - giver.mY2))
-            {
-                nearest[d.mRegions[n]] = n;
-            }
-        }
-        for (const auto& near : nearest)
-        {
-            DomainStep step;
-            step.mKind = StepKind::eHealRing;
-            step.mEntity = giver.mId;
-            step.mEdge = near.second;
-            const NavNode& at = nav.Nodes()[near.second];
-            std::vector<Goap::Fact> pre{regionFact(near.second), {Key::kHealing, 0}};
-            pre.insert(pre.end(), flierPulls.begin(), flierPulls.end());
-            // (AE, saving them, the Brewery's path 15, Secret 27: once the Glukkon has said "Do it" to the lock of switch 113 that drops
-            // the sick ones. Gone for first, its cell at 1337,460 is in the open between the shadows, in the sight of the Sligs of
-            // 1312..1412 and 1462..1770, and he was shot there; "Return to the tear extractor machine and talk to the Glukkon Voice
-            // Lock ... Get Abe to run back to the Mudokons, picking up the yellow chant ring from the Mudokon in the background")
-            
-            add("Get the healing ring from Mudokon#" + std::to_string(giver.mId) + " from " + std::to_string(at.mX) + "," + std::to_string(at.mY), pre, {{Key::kHealing, 1}}, 200, step);
         }
     }
 }
@@ -681,7 +530,7 @@ void Domain::Builder::ShrykullZaps(bool planned)
         // (AO: not a spawner's Slig not let out yet: it isn't there to be zapped. The Rupture Farms return's path 2, Slig#5006 of
         // the alarm zone of 200: "A single Slig will arrive just after the blast", planned as zapped with the mines)
         const bool unborn = aoSaves && e.mKind == EntityKind::eSlig && ShrykullSpawnerNotOut(world, e);
-        const bool foe = ((e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eFlier || e.mKind == EntityKind::eSecurityOrb) || (slogs && e.mKind == EntityKind::eSlog)) && !e.mGone && !unborn;
+        const bool foe = ((e.mKind == EntityKind::eSlig || e.mKind == EntityKind::eSecurityOrb) || (slogs && e.mKind == EntityKind::eSlog)) && !e.mGone && !unborn;
         if (bomb || foe)
         {
             const s32 x = e.mLive ? e.mLiveX : e.CentreX();

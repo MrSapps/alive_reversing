@@ -987,7 +987,7 @@ void Domain::Builder::PantsSligs()
                 }
                 for (const Entity& target : world.mEntities)
                 {
-                    if (added || target.mKind != EntityKind::eSlig || target.mGone || target.mHalf != locker->mHalf || target.mY2 > floorY - 100 || world.mFleechKilled.count(target.mId) != 0)
+                    if (added || target.mKind != EntityKind::eSlig || target.mGone || target.mHalf != locker->mHalf || target.mY2 > floorY - 100 || world.mGotRidOf.count(target.mId) != 0)
                     {
                         continue;
                     }
@@ -1005,11 +1005,11 @@ void Domain::Builder::PantsSligs()
                         continue;
                     }
                     const Goap::Fact dead{Key::Mud(target.mId), 2};
-                    // (what is drunk or used on its floor waits for that)
+                    // (what is used on its floor waits for that)
                     for (Goap::Action& a : d.mActions)
                     {
                         const DomainStep& s2 = d.mSteps[a.mTag];
-                        const Entity* thing = s2.mKind == StepKind::eDrink || s2.mKind == StepKind::eUse ? world.Find(s2.mEntity) : nullptr;
+                        const Entity* thing = s2.mKind == StepKind::eUse ? world.Find(s2.mEntity) : nullptr;
                         if (thing && thing->mHalf == target.mHalf && std::abs(thing->mY2 - target.mY2) <= 30 && std::abs(thing->CentreX() - target.CentreX()) <= 400)
                         {
                             a.mPre.push_back(dead);
@@ -1030,7 +1030,7 @@ void Domain::Builder::PantsSligs()
     }
     for (const Entity& slig : world.mEntities)
     {
-        // (gone, or dropped through a trap door: World::mFleechKilled holds whatever was got rid of that way)
+        // (gone, or dropped through a trap door: World::mGotRidOf holds whatever was got rid of that way)
         // (or seen on a floor under the one it was put on: down a trap door whoever opened it)
         // (AE, saving them, in FeeCo: not one down there with another Slig of its screen, which is taken over with it: the
         // lobby's Secret 26, the top Slig let down its trap door onto the floor of the other)
@@ -1047,7 +1047,7 @@ void Domain::Builder::PantsSligs()
         // down there to be taken over from its ledge)
         SwapSpot swap;
         const bool swapped = slig.mKind == EntityKind::eSlig && slig.mLive && !slig.mGone && mSaves && SwapSpotOf(nav, world, slig, swap);
-        if (slig.mKind == EntityKind::eSlig && (slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mLive && !withMate && !dropped && !swapped && (slig.mLiveY - slig.mY2) * (slig.mHalf ? 2 : 1) > 60)))
+        if (slig.mKind == EntityKind::eSlig && (slig.mGone || world.mGotRidOf.count(slig.mId) != 0 || (slig.mLive && !withMate && !dropped && !swapped && (slig.mLiveY - slig.mY2) * (slig.mHalf ? 2 : 1) > 60)))
         {
             d.mStart.Set(Key::Mud(slig.mId), 2);
         }

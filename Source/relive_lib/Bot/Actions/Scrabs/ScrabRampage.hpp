@@ -31,13 +31,11 @@ private:
     u32 mSelf = 0;
     bool mCharged = false;
     s32 mAttacks = 0;
-    // Fleeches that got away up a ledge, and runs made at one
+    // Scrabs left alone: out of reach
     std::vector<u32> mLeft;
-    s32 mFleechRuns = 0;
     // 0 not asked for, 1 asked, 2 howling
     s32 mHowl = 0;
     s32 mHowlWait = 0;
-    s32 mStamps = 0;
     s32 mTrapX = 0;
     s32 mTrapSwitch = 0;
     // (save_all) It got shut in the trap with the floor not clear: let go, then failed

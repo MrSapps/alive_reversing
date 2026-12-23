@@ -154,44 +154,6 @@ void Bot::FindWhetherThePowerToGoUnseenCanBeHadFirst(EdgeSituation& situation) c
     situation.mPowerFirst = powerFirst;
 }
 
-// The boxes of the tracks that flying Sligs fly (and that spawners which are on will let them fly).
-void Bot::FindWhereFlyingSligsFly(EdgeSituation& situation) const
-{
-    const auto& know = situation.mKnow;
-
-    // Where flying Sligs that are about fly (the boxes of their tracks): a climb that ends hung from a ledge by
-    // one is dear, he is still there for a second with it over him. The Barracks' path 14: up to the ledge at
-    // 787,1420, at the end of the track of the one from the spawner at 775, he was bombed; the way under that
-    // ledge is rolled.
-    std::vector<std::array<s32, 5>> flierBoxes;
-    for (const FlierAt& f : mWorld.mFliers)
-    {
-        s32 x1 = 0;
-        s32 y1 = 0;
-        s32 x2 = 0;
-        s32 y2 = 0;
-        if (Domain::FlierTrack(know->mNav.Input(), f.mX, f.mY - 15, x1, y1, x2, y2, nullptr, nullptr, 3))
-        {
-            flierBoxes.push_back({x1, y1, x2, y2, f.mHalf ? 1 : 0});
-        }
-    }
-    // (and of the ones spawners that are on have let out, whose screens have not been seen yet: decided a screen
-    // off, the jump to that ledge was under way before the flying Slig there was to be seen)
-    for (const Entity& spawner : mWorld.mEntities)
-    {
-        s32 x1 = 0;
-        s32 y1 = 0;
-        s32 x2 = 0;
-        s32 y2 = 0;
-        if (spawner.mKind == EntityKind::eFlierSpawner && spawner.mSwitch > 1 && mWorld.Switch(spawner.mSwitch) != 0 && mWorld.mNoFlier.count(spawner.mId) == 0 &&
-            Domain::FlierTrack(know->mNav.Input(), spawner.CentreX(), (spawner.mY1 + spawner.mY2) / 2, x1, y1, x2, y2, nullptr, nullptr, 3))
-        {
-            flierBoxes.push_back({x1, y1, x2, y2, spawner.mHalf ? 1 : 0});
-        }
-    }
-
-    situation.mFlierBoxes = std::move(flierBoxes);
-}
 
 // Where the line that refused the last way is noted, for the log of a way that is not found.
 void Bot::FindWhereARefusalIsNoted(EdgeSituation& situation) const

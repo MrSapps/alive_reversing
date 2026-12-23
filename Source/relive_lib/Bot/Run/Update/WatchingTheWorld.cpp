@@ -10,7 +10,6 @@
 #include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Moves/GoTo.hpp"
-#include "../../Actions/Sligs/Hide.hpp"
 #include "../../NavGraph.hpp"
 #include "../../BombCycle.hpp"
 #include <algorithm>
@@ -25,11 +24,6 @@
 
 namespace Bot {
 
-// AE, saving Mudokons: the clock of the flying Sligs, when they were gone, and where each drill was seen, frame by
-// frame.
-void Bot::WatchTheFlyingSligsAndTheDrills()
-{
-    }
 
 // For each switch, the frames it was seen to turn over (the last eight).
 void Bot::NoteWhenEachSwitchTurnedOver()

@@ -48,12 +48,7 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
     mUnseenMerged = false;
     if (mTask && domain.mSteps[first.mTag].mKind == StepKind::eCross && domain.mSteps[first.mTag].mOther == 0 && !scrabs)
     {
-        s32 fleeches = 0;
         bool hunted = false;
-        for (const RockAt& f : mWorld.mFleechesAwake)
-        {
-            fleeches += f.mChasing && f.mHalf == mAbe.mHalfScale && std::abs(f.mX - mAbe.mX) < 600 && std::abs(f.mY - mAbe.mY) < 250 && !Domain::ParamiteWall(mKnow->mNav, f.mX, mAbe.mX, mAbe.mY, mAbe.mHalfScale) ? 1 : 0;
-        }
         for (const ParamiteAt& p : mWorld.mParamites)
         {
             hunted = hunted || (!p.mPossessed && p.mBrain == 2 && p.mHalf == mAbe.mHalfScale);
@@ -69,7 +64,7 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
             return std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
         };
         const bool unseenRun = UnseenRunWanted(first);
-        if (fleeches >= 3 || hunted || RecentlyChased() || unseenRun)
+        if (hunted || RecentlyChased() || unseenRun)
         {
             const NavGraph& nav = mKnow->mNav;
             s32 to = nav.Edges()[domain.mSteps[first.mTag].mEdge].mTo;
@@ -86,7 +81,7 @@ std::optional<bool> Bot::JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re)
                 // sight, on up off the floor as the power fades: FeeCo's path 3, out of the roll under the fence at 887,2020
                 // the hoist up at 837 to the ledge of 1960, the walkthrough's "jump up the small platforms as your
                 // invisibility fades". Stopped to think at 837 with the power gone, the Slig of 1037 shot him there.)
-                if (unseenRun && !(fleeches >= 3 || hunted || RecentlyChased()))
+                if (unseenRun && !(hunted || RecentlyChased()))
                 {
                     if (next.mKind != StepKind::eCross || next.mOther != 0 || outOfSight)
                     {

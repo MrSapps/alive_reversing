@@ -35,21 +35,7 @@ void GameView::ReadTheBirdPortals(Reading& reading)
     }
 }
 
-// AE: the flying Slig Abe is flying, if he is.
-void GameView::ReadTheFlyingSligAbeFlies(Reading& reading)
-{
-    World& world = reading.mWorld;
 
-    world.mFlown = FlownAt();
-}
-
-// AE: where each flying Slig that nobody flies is, and what it is doing.
-void GameView::ReadTheFlyingSligsThatHuntHim(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-    world.mFliers.clear();
-}
 
 // AE: where each mine car is and whether Abe rides it.
 void GameView::ReadAeMineCars(Reading& reading)

@@ -191,7 +191,7 @@ TaskStep GreetOffTask::Next(Bot& bot, const std::string& lastFailed)
         {
             bot.Log("Slig #" + std::to_string(mSlig) + " walked off its floor's end");
             // (got rid of: the plans after it have it dead, as they have one dropped through a trap door)
-            bot.FleechKilled(mSlig);
+            bot.GotRidOf(mSlig);
             mDescend = true;
             mGo.reset();
             return Next(bot, lastFailed);

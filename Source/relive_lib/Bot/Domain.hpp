@@ -4,7 +4,6 @@
 #include "Goap.hpp"
 #include "NavGraph.hpp"
 #include "World.hpp"
-#include "FlierFlight.hpp"
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -228,29 +227,6 @@ struct ThrowSpot final
     u32 mDrill = 0;
 };
 
-// Who turns which wheel when several have to turn at once
-struct Team final
-{
-    std::vector<u32> mWheels;
-    std::vector<u32> mMuds;
-    // The one left for Abe: the last on the Mudokons' way
-    u32 mAbeWheel = 0;
-    // The wheels no Mudokon stood at when it was planned, and where the Mudokons brought to them come onto
-    // their floor
-    std::vector<u32> mFree;
-    s32 mFromX = 0;
-    // AE, from below (Domain::PlanFromBelow): the wheels are on a floor he can't get to, and he works them from the
-    // floor under it on their screen (mLead, a cell of it). Every wheel wants a Mudokon (mAbeWheel is 0), and those
-    // not on the wheels' floor yet are dropped onto it, one at a time in mMuds' order, through the trap door
-    // (feature mTrap) that lever mLever opens, the barrier (feature mBarrier, or -1) on their way to it on the same
-    // switch. The edge mDrop is their fall through it.
-    bool mBelow = false;
-    s32 mLead = -1;
-    u32 mLever = 0;
-    s32 mTrap = -1;
-    s32 mBarrier = -1;
-    s32 mDrop = -1;
-};
 
 // What a path off the way has for a run that wants Mudokons, seen from where Abe would come into it
 struct SideTrip final
@@ -279,31 +255,11 @@ struct Domain final
     // than a screen from them (SligBursts): planned with World::mFarGuess, there may be take-overs this domain hasn't
     bool mFarGuessed = false;
 
-    // edgeUsable: false for edges that turned out not to work. abeNode: where Abe is.
-    // kills: with the actions that kill a Mudokon
-    // A Slig that a flying Slig Abe has taken over can throw a grenade at: one he can't take over himself (a
-    // security orb on its screen), with a place in the air off its level to throw from that can be flown to
-    // from where the flying Slig is made. Where it stands and its floor, and those places, the likeliest first.
-    struct FlierTarget final
-    {
-        u32 mSlig = 0;
-        s32 mX = 0;
-        s32 mFloorY = 0;
-        // It is a mine, not a Slig: nothing of its floor is kept off for it
-        bool mMine = false;
-        // The places to throw from that can be flown to as things are
-        std::vector<FlierFlight::Shot> mShots;
-        // With none: the switches (and what each has to be) that open the way to one
-        std::vector<std::pair<s32, s32>> mNeeds;
-    };
-    // (mineReach: how far from the spawner its mines are looked for, 0 for kFlierReach)
-    static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner, s32 mineReach = 0);
     // Within 16 of the side of its screen that faces the screen of fromX: a flying Slig come in from there is still on the
     // screen before as the game has it
     // Room for a flying Slig at x,y to go kRiseOverBlast up, its sides and top clear: over a mine's ground blast (113 to either
     // side, 50 up) where it threw from 60 over the mine's floor
     static constexpr s32 kRiseOverBlast = 35;
-    static bool FlierRoomAbove(const NavInput& in, bool half, s32 x, s32 y);
     // (AO) Abe at x,y scares a bird portal's doves off (AO BirdPortal::IsScaredAway: within 75, scaled, of its mXPos, which
     // in AO is the TLV's left edge (AE's is its middle), and within 30 of its floor)
     static bool AoDovesScared(s32 x, s32 y, s32 portalX1, s32 portalY, bool half)
@@ -426,30 +382,12 @@ struct Domain final
         const s32 in = x % camW;
         return fromX < x ? in < 16 : in >= camW - 16;
     }
-    // AE save_all, the Brewery's path 3: the gates and trap doors of half that are shut now and that an action opens, as the
-    // switch and the value that opens them (Builder::Fliers)
-    static std::map<s32, s32> FlierOpens(const NavInput& in, const World& world, bool half, const std::vector<Goap::Action>& actions);
-    static bool IsPenLever(const NavInput& in, const World& world, const Entity& lever);
     static constexpr s32 kPensLeft = 850;
     static constexpr s32 kPensRight = 2150;
-    // The Slogs on floor y within 200 of x as a flying Slig's grenade targets, as mines are (FlierBombTask::SetSlogBurst):
-    // each with its places to throw from over the floor it is on. Their ids are kSlogTarget on.
-    static std::vector<FlierTarget> SlogTargets(const NavInput& in, const World& world, s32 x, s32 y);
     static constexpr u32 kSlogTarget = 0xFFFF0000u;
-    // What an errand of a flying Slig costs: 700, and a little more for each stretch it has to fly from where it is made to the lever, so
-    // that of two the nearer is first and it does not fly back for it (Zulag 11: #2005 by the spawner, after #9005 and a lost flier)
-    static s32 FlierErrandCost(s32 fromX, s32 fromY, s32 leverX, s32 leverY)
-    {
-        const s32 away = std::abs(leverX - fromX) + std::abs(leverY - fromY);
-        return 700 + std::min<s32>(250, away / 10);
-    }
-    static FlierFlight::Shot FlierLeverPull(const NavInput& in, const World& world, const Entity& lever, bool fromRight);
     static constexpr s32 kNearPullLeft = 22;
     static constexpr s32 kNearPullRight = 20;
     static constexpr s32 kNearRunIn = 15;
-    static bool FlierOpensWay(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const Entity& lever, std::map<s32, s32>& set);
-    // The same to any of the places to (FlierOpensWay's are the lever's two pulls)
-    static bool FlierOpensWayTo(const NavInput& in, const World& world, bool half, s32 fromX, s32 fromY, const std::vector<std::pair<s32, s32>>& to, std::map<s32, s32>& set);
     // AE save_all, the Brewery's path 3: the Slogs about on the bottom floor (World::mSlogs), as stretches (their middle and
     // floor); a flying Slig is burst over each (Builder::Fliers), Key::PenSlogs by its place in this list
     static std::vector<std::pair<s32, s32>> PenSlogs(const World& world);
@@ -647,10 +585,6 @@ struct Domain final
     // map's own Sligs are not the only ones: one a spawner let out is seen where it is (Zulag 9's third office, lever 9015's Slig under lever 9006).
     static std::vector<s32> SligsSeenOnTheFloorOf(const NavGraph& nav, const World& world, const Entity& lever);
     static bool SligWalksOnScreenOf(const NavGraph& nav, const Entity& slig, s32 x, s32 y);
-    static bool FartStandInItsSight(const NavNode& stand, s32 floorY, bool sameScreen)
-    {
-        return sameScreen && std::abs(stand.mY - floorY) <= 10 && !stand.mHidden && !stand.mHiddenStill;
-    }
     // Whether the edge e lets him down onto a floor in front of a Slig awake on it and facing where he lands, out of the
     // shadows (it shoots before he is off its floor again): live ones as they are, those not seen yet as the map has
     // them. sligs, if given, gets the entities of those Sligs (0 for one that is of none, a spawner's).
@@ -925,26 +859,9 @@ struct Domain final
     static constexpr double kPullUpLead = 20;
     // How far up or down from such a Slig's floor a cell counts as on it
     static const s32 kGrenadeFloorY = 30;
-    // A way through the air for a flying Slig (FartFlight::Route) that keeps to the screens the path has:
-    // those with something of its floors and walls in them. Past the last screen there is nothing to stop a
-    // way on the grid, and nothing to fly in either.
-    // (world: where the lifts are, whose platforms are in the way at their stops; without it no lift stop is)
-    static bool FlierWay(const NavInput& in, bool half, s32 fromX, s32 fromY, s32 toX, s32 toY, const std::vector<NavLine>* shut, std::vector<std::pair<s32, s32>>& corners, const World* world = nullptr);
-    // How near such a Slig, along its floor and up or down from it, a cell is one it shoots him in
-    static const s32 kFlierTargetX = 250;
-    static const s32 kFlierTargetY = 30;
-    // Where Abe takes the flying Slig of a spawner over from: of the cells he can get to (reach, by cell), one on
-    // its screen where he isn't seen, or else the one furthest from its track. With no security orb on that
-    // screen. -1: none.
-    // (ownOnly: only where the spawner's own track goes, for one that has still to be turned on. A cell with a
-    // floor, ceiling or wall between it and all of the track is taken first: it is not seen there,
-    // FlyingSlig::IsWallBetween.)
-    static s32 FlierSpot(const NavGraph& nav, const World& world, const Entity& spawner, const std::vector<u8>& reach, bool ownOnly = false);
     // Whether a floor, ceiling or wall of that scale is between two points
     // (flying: and the lines that only stop what flies, type 17)
     static bool SightBlocked(const NavInput& in, bool half, s32 x1, s32 y1, s32 x2, s32 y2, bool flying = false);
-    // Whether a cell is on that Slig's floor, near enough for it to shoot him there
-    static bool OnFlierTargetsFloor(const NavGraph& nav, const FlierTarget& target, s32 node);
 
     static Domain Build(const NavGraph& nav, const World& world, s32 abeNode, const std::function<bool(s32 edge)>& edgeUsable, bool kills = false, bool saves = false);
     // (AE save_all, the Brewery's Zulag 7) The blind Mudokons whose "Lead Mudokon#N to the lift at ..." has failed twice
@@ -1196,41 +1113,6 @@ struct Domain final
     // Hung 240 frames for the first, he met the second at cam 3's trap door. The walkthrough: "Turn and jump and run to
     // the right as Paramites close in from all directions".
     static bool ParamiteWebElsewhere(const NavGraph& nav, const World& world, s32 topNode);
-    // A lever that wakes Fleeches, with a gate on its floor that one foot switch beyond it opens and one on the
-    // lever's side of it shuts: the Fleeches follow him to the first and are shut in as he comes back over the
-    // second (the walkthrough's way with the fifth Mudomo vault: "Walk right off the top level onto the pressure
-    // plate, which drops the gate. Once the Fleeches are coming down to meet you, run left over the other pressure
-    // plate to trap them"). gate: its feature. open, shut: the cells of the two switches. group: the Fleeches.
-    static bool FleechPen(const NavGraph& nav, const World& world, const Entity& lever, s32* gate, s32* open, s32* shut, std::vector<u32>* group);
-    // AE, saving them: a lever whose electric wall only flashes on (a zone round the cell it is pulled from puts its switch
-    // off again at once), over a floor under it where Fleeches are shut in by gates, with Mudokons further along that
-    // floor. The gate beyond the Fleeches is opened, they come up after him and back over the top through the wall,
-    // and the lever is pulled as each goes through it. The walkthrough's Secret 14 (the fourth Mudanchee vault, path 8):
-    // "pull the lever. Have the Fleeches chase you back up and across the left ... stand and pull the lever to fry
-    // those little buggers. Repeat for any remaining straggling Fleeches".
-    struct WallFry final
-    {
-        // The cell the lever is pulled from, and the way he faces to pull it
-        s32 mStand = -1;
-        bool mFaceLeft = false;
-        // The floor the walls stand on, and where a Fleech's middle is in a wall's flash (the beams' x: ElectricWall
-        // zaps what overlaps 4 either side of it, and a Fleech is some 14 either side of its middle)
-        s32 mWallY = 0;
-        s32 mBeamX1 = 0;
-        s32 mBeamX2 = 0;
-        // The Fleeches' floor
-        s32 mFloorY = 0;
-        // The lever of the gate that shuts them in from beyond (0: none), and its switch
-        u32 mFarLever = 0;
-        s32 mFarSwitch = 0;
-        // The switch of the foot switch (Abe's) whose clocks open the gates on the Mudokons' side (0: none), and the
-        // switches those clocks set
-        s32 mPlate = 0;
-        std::vector<s32> mClocked;
-        std::vector<u32> mFleeches;
-        std::vector<u32> mMuds;
-    };
-    static bool WallFleeches(const NavGraph& nav, const World& world, const Entity& lever, WallFry* fry);
     // AE, saving them, the Brewery: a rescue whose way wants switch sw both ways (a wall of it off, wall, to walk past, and
     // then its trap door open, open, to drop through: Zulag 6's five on path 5), where its wants have the one or the other
     // or both. Its wants as far as the trap door: the door's value left out, the wall's in. False if the way doesn't want
@@ -1239,41 +1121,6 @@ struct Domain final
     // top stop), and not on the floor below it that its way to its portal starts from
     static bool FeecoOnLedge(s32 x, s32 y);
     static bool TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open, s32 wall, std::vector<Goap::Fact>& lead);
-    // AE, saving them, the Brewery: a toggle lever on a ledge, by the trap door one Mudokon sits on, that a clock (TimerTrigger)
-    // opens each time the lever's switch changes; over a bird portal on the floor below, behind a gate of that switch. The same
-    // switch opens a gate that pens Fleeches in. The Mudokons of the portal's floor are brought to the far side of the portal's
-    // gate first; the lever is pulled, the Mudokon on the trap door drops by the portal, the gate opens, and the chant sends them
-    // all in before the Fleeches get to them; then the Fleeches come round and up after him, over the trap door, and the lever
-    // is pulled as each comes onto it: they drop by the portal, and the gate shuts on them. The walkthrough's Zulag 9, part 2
-    // (the Brewery's path 21): "lead them back left. Climb up and roll to the far left. Stand and pull the lever. Immediately
-    // start chanting. Once the 4 Mudokons are free, pull the lever again once any Fleeches climb up to your level, and they'll
-    // fall through the gap as they race towards you. Keep pulling until all Fleeches have fallen through and are trapped
-    // behind the slamdoor".
-    struct FleechDrop final
-    {
-        // The cell the lever is pulled from (off the trap door), and the way he faces to pull it (UseNode's side: -1 left)
-        s32 mStand = -1;
-        s32 mSide = -1;
-        // The cell on the portal's floor the Mudokons are brought to: beside the portal's gate, on its far side
-        s32 mGather = -1;
-        // The trap door: its floor's ends and height
-        s32 mGapX1 = 0;
-        s32 mGapX2 = 0;
-        s32 mGapY = 0;
-        // The portal's floor, its gate's x (the Fleeches below on the portal's side of it are shut in once the switch is
-        // off), and which side of it the portal is
-        s32 mFloorY = 0;
-        s32 mGateX = 0;
-        bool mPortalLeft = true;
-        // How far the Mudokons may stand from the gate (the gate the switch shuts on the far side of the floor)
-        s32 mRoomX = 0;
-        u32 mPortal = 0;
-        // The one on the trap door, and the ones of the portal's floor
-        u32 mDropped = 0;
-        std::vector<u32> mMuds;
-        std::vector<u32> mFleeches;
-    };
-    static bool FleechDrops(const NavGraph& nav, const World& world, const Entity& lever, FleechDrop* drop);
     // Whether a loose Scrab or a pack of Paramites gets at him at x, y if he is seen
     static bool HuntedAt(const NavGraph& nav, const World& world, s32 x, s32 y, bool half)
     {
@@ -1285,60 +1132,7 @@ struct Domain final
     // The cell a Scrab chased to the top of a hoist at the end of its floor comes down on when it runs off that
     // end, or -1 if this is no such hoist top (it is not at an end, there is floor to jump to, a wall stops it)
     static s32 LureLanding(const NavGraph& nav, s32 top);
-    // A way to get at something Fleeches guard by leading them off. They come at where he is, not along the way
-    // he went, crawl at 3.57 px a frame against his 6.24, go up a hoist after him (some 40 frames) and off the end
-    // of a floor, and cannot take a well or a jump. So: he shows himself (mOut, from mBait towards them), goes back
-    // to mBait with them after him, and from there to the thing by another way (mBack), which they follow. At
-    // mCommit, the last place to turn back from, where they really are decides it. mAway is the way out of their
-    // reach after (empty: none found).
-    struct FleechLure final
-    {
-        bool mFound = false;
-        s32 mBait = -1;
-        std::vector<s32> mOut;
-        std::vector<s32> mBack;
-        s32 mCommit = -1;
-        std::vector<s32> mAway;
-        // The frames they lose on him over mBack
-        s32 mLead = 0;
-        // The switch that has to be set first to let them out, and to what (0: none)
-        s32 mSwitch = 0;
-        s32 mValue = 0;
-    };
-    // homes: the cells the Fleeches are on. abe: the frames an edge takes him as things stand (-1: shut).
-    // after: the same once the thing is used (a lock that turns a well round).
-    // assume: a switch whose barriers are taken to be open (-1: none), to see what letting them out would do.
-    // from: where he is (-1: not known): only places he gets to well before they do will do.
-    static FleechLure LureFleeches(const NavGraph& nav, const World& world, const std::vector<s32>& homes, s32 target, const NavGraph::EdgeCost& abe, const NavGraph::EdgeCost& after, s32 assume = -1, s32 from = -1);
-    // Fleeches let out by a switch and led to a Scrab's floor (the walkthrough's way with the sixth Mudanchee vault:
-    // "pull the lever to free the Fleeches. Lead them back across the top. When they drop down to the Scrab,
-    // they'll cower in fear. Possess the Scrab and take them out"). They follow him along mWay (edges they can
-    // take, from where the switch is set) to mDrop, where he goes on by mOver, a hop they cannot make: they go off
-    // the end there and come down at mLand, on the floor of the Scrab mScrab and near enough to it to stay scared.
-    // mSpot is where he chants for the Scrab from. mGroup: the Fleeches the switch lets out.
-    struct FleechLead final
-    {
-        bool mFound = false;
-        u32 mScrab = 0;
-        std::vector<s32> mWay;
-        s32 mDrop = -1;
-        s32 mOver = -1;
-        s32 mLand = -1;
-        s32 mSpot = -1;
-        std::vector<u32> mGroup;
-    };
-    // from: the cell the switch is set from. assume: the switch, taken to be on.
-    static FleechLead LeadFleeches(const NavGraph& nav, const World& world, s32 from, s32 assume);
-    // The frames an edge takes a Fleech (-1: it cannot take it, or a barrier on it is shut), and Abe at a run
-    static s32 FleechFrames(const NavGraph& nav, const World& world, const NavEdge& e, s32 assume = -1);
     static s32 RunFrames(const NavGraph& nav, const NavEdge& e);
-    // The frames at least each cell is from a Fleech that makes for the cells in zone (100000: it cannot get there)
-    // (away: the frames it needs from there to each cell instead)
-    static std::vector<s32> FleechTimes(const NavGraph& nav, const World& world, const std::vector<s32>& zone, s32 assume = -1, bool away = false);
-    // The cells a Fleech can lick him from while he is on the cell at: its floor within three cells (and one more)
-    static std::vector<s32> FleechReach(const NavGraph& nav, s32 at);
-    // The switches that have to be on before a lever is pulled, where the order matters (Fleeches: see the .cpp)
-    static std::vector<s32> PulledFirst(const NavGraph& nav, const World& world, const Entity& lever);
     static s32 UseNode(const NavGraph& nav, const Entity& entity, bool* faceLeft, s32 firstSide = -1);
     // AO, saving them: whether a cell is where a greeting is made from: the top of a hoist up from a hang under it, the hoist down from it ending
     // there too. He waits hung there, unseen, and picks the moment (GreetOffTask); from a floor cell he stood in the open, in the Sligs' sight.
@@ -1447,13 +1241,6 @@ struct Domain final
     // (SligSpawner::VUpdate makes its Slig on the frame its screen loads with the switch on), or 0. The claw's alarm sets
     // it off again when it ends (Alarm's destructor), 30 + its duration frames after the shot (*frames, when given).
     static s32 AlarmLetsOut(const NavGraph& nav, const World& world, s32 cam, s32* frames = nullptr);
-    // The box a flying Slig's track is in: the track lines joined end to end that go by (fx, fy), where the map puts it.
-    // ends: the two ends of that track. False with no track there.
-    // (join: how far apart the ends of two stretches may be and still be one track)
-    static bool FlierTrack(const NavInput& in, s32 fx, s32 fy, s32& x1, s32& y1, s32& x2, s32& y2, std::vector<std::pair<s32, s32>>* ends = nullptr, std::vector<NavLine>* lines = nullptr, s32 join = 2);
-    // A flying Slig whose track is more than a screen from him and from the cell of the next thing he has to do
-    // (null: nothing): no threat. False where its track isn't found.
-    static bool FlierFar(const NavInput& in, const FlierAt& flier, s32 abeX, s32 abeY, const NavNode* next);
     // AE: that cell is under a thing that falls again sooner than he is through under it at a walk (its box and
     // his, at a cell's width in 9 frames): no walk goes into it, it is hopped or run under
     static bool TooFastToWalk(const NavGraph& nav, const World& world, const NavNode& cell);
@@ -1516,14 +1303,8 @@ struct Domain final
     // while the other is off.)
     static bool ZoneCycled(const NavGraph& nav, s32 sw, s32 x, s32 y);
     static bool ZoneCycled(const NavInput& in, s32 sw, s32 x, s32 y);
-    // The gates a flying Slig's way is kept from (FartFlight::Gates), but for such walls: it waits for them to go off
-    // (FlierBombTask). Zulag 2: "fly past the lower electric gate and go down to pull a lever".
-    static std::vector<NavLine> FlierGates(const NavInput& in, bool half, const World* world, std::vector<s32>* which = nullptr);
     // AE save_all: a sick Mudokon while he has no healing power (World::CantCure): it is left out of every plan
     static bool SickForNow(const NavGraph& nav, const World& world, const Entity& mud);
-    // ledDown (AE save_all): blind Mudokons with no way to the wheels as they stand, and the cell of their portal's floor they
-    // would stand at once led down there (Key::LedDown): one of the team from there, with that as a precondition
-    static bool PlanTogether(const NavGraph& nav, const World& world, const Entity& logic, Team& team, std::vector<Goap::Fact>& pre, const std::map<u32, s32>* ledDown = nullptr);
     // Where a Mudokon is: where it was last seen once it has been about (a Mudokon off its screen is not about, and
     // one that has been moved is not at its TLV any more), else at its TLV
     static void MudAt(const Entity& mud, s32& x, s32& y);

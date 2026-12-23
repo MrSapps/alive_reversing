@@ -27,7 +27,7 @@ void NavGraph::Build(const NavInput& input)
     DropTheWaysIntoTheCellPastAGapBetweenScreens(making);
     JoinRunningJumpsAlongOneFloorIntoOne(making);
     DropWalksOntoATrapDoorThatItsZoneOpens(making);
-    MakeWaysWaitForMinesAndFlyingSligs(making);
+    MakeWaysWaitForMinesAndDangers(making);
     MakeEveryFallBetweenTwoCellsHangIfOneDoes(making);
     MakePullUpsWaitForAnElectricWallToBeOff(making);
     MakeWaysPastAnElectricWallWaitForItToBeOff(making);

@@ -174,30 +174,6 @@ std::optional<bool> Bot::WaitWhenThereIsNoTask(Replanning& re)
             mFailedActions[first.mName] = 2;
             mLogicWaits = 0;
         }
-        // (where the step after it is, if that is the way out: a door a slapped lock opens is waited for at the
-        // door, got to quietly. Where he slapped it is where what guards it finds him.)
-        s32 waitAt = -1;
-        for (std::size_t i = 1; i < best.mSteps.size() && waitAt < 0; i++)
-        {
-            const DomainStep& next = domain.mSteps[actions[best.mSteps[i]].mTag];
-            if (next.mKind == StepKind::eLogic)
-            {
-                continue;
-            }
-            if (next.mKind == StepKind::eExit && next.mEdge >= 0 && next.mEdge < static_cast<s32>(mKnow->mNav.Exits().size()))
-            {
-                waitAt = mKnow->mNav.Exits()[next.mEdge].mNode;
-            }
-            break;
-        }
-        if (waitAt >= 0 && waitAt != abeNode && !mWorld.mFleechesAwake.empty())
-        {
-            std::unique_ptr<GoToTask> go = std::make_unique<GoToTask>("wait for " + first.mName + " at the way out", [waitAt](s32 node)
-                                                                      { return node == waitAt; });
-            go->SetQuiet(true);
-            mTask = std::move(go);
-            return true;
-        }
         mTask = std::make_unique<GoToTask>("wait for " + first.mName, [](s32)
                                            { return true; });
         mPilot.Start(Prim::Wait(15), mAbe);

@@ -62,14 +62,12 @@ bool Bot::Replan(BaseMap& map)
         // AE, Brewery: the first path's two angry workers are left once their rescue is spent (out by the way a run to the ending
         // takes); where none is left to go for but some could be with the rules eased, a few more tries (every 5,000 frames at
         // most) before the way out.
-        {"SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain", &Bot::SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain},
         // AO: rescues that failed with ways ruled out: those ways allowed again and the rescues tried once more before leaving.
         {"TryTheFailedRescuesAgainBeforeLeaving", &Bot::TryTheFailedRescuesAgainBeforeLeaving},
         // AE: remember how many Mudokons are left on this path and the switches as they are, for a return later.
         {"NoteHowManyMudokonsAreLeftHere", &Bot::NoteHowManyMudokonsAreLeftHere},
         // AE, Barracks: a flying Slig was let out on his screen and the plan has one to take over: no Mudokon first (fills
         // flierFirst).
-        {"LookForAFlyingSligLetOutOnHisScreen", &Bot::LookForAFlyingSligLetOutOnHisScreen},
 
         // ListTheGoals: What he could want, in the order it looks nearest.
         // Lists the Mudokons this run saves (or kills), the cheapest first (fills goals).
@@ -134,7 +132,6 @@ bool Bot::Replan(BaseMap& map)
         {"RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach", &Bot::RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach},
         // AE, Barracks: the plan is a rescue by the secret's flying Slig: a door's errand that can be done goes before it (fills
         // secretBest).
-        {"NoteWhenThePlanIsASecretsFlyingSligRescue", &Bot::NoteWhenThePlanIsASecretsFlyingSligRescue},
         // AO: out for a spirit ring for another path: got here, and back with it.
         {"FetchTheRingForAnotherPath", &Bot::FetchTheRingForAnotherPath},
         // AO: out for grenades for another path: on to a boom machine, stocked up there, and back with them.
@@ -170,16 +167,13 @@ bool Bot::Replan(BaseMap& map)
         {"KeepTheInvisibilityForTheStepThatWantsHimUnseen", &Bot::KeepTheInvisibilityForTheStepThatWantsHimUnseen},
         // AE: in a path with orbs, invisibility is got and used at once when the step at hand wants him unseen; and levers one
         // flying Slig is to pull one after the other: the one that lets another flying Slig out is pulled last.
-        {"PutTheLeverThatLetsAFlyingSligOutLast", &Bot::PutTheLeverThatLetsAFlyingSligOutLast},
         // A bone for Slogs is eaten in a couple of seconds: thrown just before the step that wants them fed, later by as many
         // steps as do nothing to where he is.
         {"ThrowTheBoneJustBeforeTheStepThatWantsTheSlogsFed", &Bot::ThrowTheBoneJustBeforeTheStepThatWantsTheSlogsFed},
         // AE, Brewery: a lever that has a Slig made is pulled after the farts the plan flies, where the plan can still be done
         // that way.
-        {"PutTheBreweryLeversAfterTheFartsTheSligWalksInto", &Bot::PutTheBreweryLeversAfterTheFartsTheSligWalksInto},
         // AE, Brewery: at a Brew machine the plan farts from, a Brew left over goes on a Slig awake by where a drop lands (a drop
         // the walk will not take): added to the plan as a step.
-        {"KillTheSligAwakeWhereAFartDropLands", &Bot::KillTheSligAwakeWhereAFartDropLands},
         // Writes down the plan's steps, its lift stops, and where the next two things to do are (what the walk and the tasks look
         // at).
         {"WriteDownThePlan", &Bot::WriteDownThePlan},
@@ -204,7 +198,6 @@ bool Bot::Replan(BaseMap& map)
         {"JoinTheCrossingsWhenACrowdIsAfterHim", &Bot::JoinTheCrossingsWhenACrowdIsAfterHim},
         // Crossings that only take him to where wheels are worked together from: straight on to that, its task leads the Mudokons
         // there by the same way.
-        {"GoStraightOnToWheelsWorkedTogether", &Bot::GoStraightOnToWheelsWorkedTogether},
         // AO: walks that lead into a zone that lets out a Slig to take over: straight on to the take-over, so that it is taken
         // over however soon the zone is set off.
         {"GoStraightOnToTheZoneThatLetsASligOut", &Bot::GoStraightOnToTheZoneThatLetsASligOut},

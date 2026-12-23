@@ -83,14 +83,6 @@ bool GoToTask::UpBehind(const NavGraph& nav, const World& world, s32 ledge, cons
     return true;
 }
 
-// Whether that edge is a fall onto a screen a flying Slig lives on
-bool GoToTask::FlierUnderFall(const Bot& bot, const NavGraph& nav, s32 edge)
-{
-    const NavEdge& fall = nav.Edges()[edge];
-    const NavNode& from = nav.Nodes()[fall.mFrom];
-    const NavNode& to = nav.Nodes()[fall.mTo];
-    return false;
-}
 
 bool GoToTask::RunsOffTheFall(bool onAlong, bool wallBy, bool pack)
 {

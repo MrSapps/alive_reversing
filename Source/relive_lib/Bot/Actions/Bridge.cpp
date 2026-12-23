@@ -22,7 +22,6 @@ static DirectionalStandSpot ChooseSpot(const WorldView& world, const Entity& thi
     s32 side = fixedSide != 0 ? fixedSide : -1;
     if (fixedSide == 0)
     {
-        side = thing.mKind == EntityKind::eLever && world.FleechAwake() ? mine : side;
         const Cell far = world.SpotOnSide(thing, -mine).mCell;
         side = far >= 0 && world.GatePlateOn(far) && world.SpotOnSide(thing, mine).mCell >= 0 ? mine : side;
     }

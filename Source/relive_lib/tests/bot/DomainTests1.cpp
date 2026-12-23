@@ -1299,31 +1299,6 @@ TEST(BotDomain, DISABLED_ATimerTriggerTogglesItsOutputsAndALogicThatTogglesTurns
     EXPECT_FALSE(Gives(*on, Key::Switch(105), 1));
 }
 
-TEST(BotDomain, DISABLED_LeversThatOnlyCountPulledWithinAShortWhileOfEachOtherAreForAMudokonAndHim)
-{
-    NavGraph g;
-    g.Build(CorridorWithDoor());
-    World world = TwoLevers(30);
-    Team team;
-    std::vector<Goap::Fact> pre;
-    // No Mudokon: nobody for the second lever
-    EXPECT_FALSE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
-    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 4, 300, 80, 324, 100));
-    ASSERT_TRUE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
-    EXPECT_EQ(team.mWheels.size(), 2u);
-    ASSERT_EQ(team.mMuds.size(), 1u);
-    EXPECT_EQ(team.mMuds[0], 4u);
-    // (his own is the one furthest from where the Mudokon comes from)
-    EXPECT_EQ(team.mAbeWheel, 1u);
-    const Domain domain = Domain::Build(g, world, g.NodeAt(12, 100, false), nullptr);
-    EXPECT_NE(ActionNamed(domain, "Work together"), nullptr) << domain.Text();
-    // With time enough between them he pulls both himself
-    world.mEntities[2].mState = 200;
-    EXPECT_FALSE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
-    // (and a logic with no delay at all is not one of these)
-    world.mEntities[2].mState = 0;
-    EXPECT_FALSE(Domain::PlanTogether(g, world, world.mEntities[2], team, pre));
-}
 
 TEST(BotDomain, ElectricWallsAcrossASligsFloorAreTheWayToBeRidOfItAndTheFloorIsDearUntilTheyHave)
 {
@@ -1372,4 +1347,50 @@ TEST(BotDomain, ElectricWallsAcrossASligsFloorAreTheWayToBeRidOfItAndTheFloorIsD
     world.mSligs[0].mBeatMin = 300;
     domain = Domain::Build(g, world, g.NodeAt(12, 200, false), nullptr);
     EXPECT_EQ(ActionNamed(domain, "ElectricWall sw30 gets Slig#9"), nullptr);
+}
+
+TEST(BotDomain, ATasksDoorWithLeversForHubsSetsItsOwnSwitchWhenTheyAreAllOn)
+{
+    // The Barracks' path 14: a tasks door (its "all hubs on" a switch of the bot's own, 256 and up) whose own
+    // switch is 218 and whose hubs are 208 and 210, each a lever's
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 600, 100, 0));
+    World world;
+    Entity a = MakeEntity(EntityKind::eLever, 1, 88, 80, 112, 104);
+    a.mSwitch = 208;
+    Entity b = MakeEntity(EntityKind::eLever, 2, 288, 80, 312, 104);
+    b.mSwitch = 210;
+    Entity door = MakeEntity(EntityKind::eSwitchLogic, 3, 488, 80, 512, 104);
+    door.mSwitch = World::DoorSwitch(3);
+    door.mState = 218;
+    door.mInputs[0] = 208;
+    door.mInputs[1] = 210;
+    world.mEntities.push_back(a);
+    world.mEntities.push_back(b);
+    world.mEntities.push_back(door);
+    NavGraph g;
+    g.Build(in);
+    const auto gives = [&g](const World& w)
+    {
+        const Domain d = Domain::Build(g, w, g.NodeAt(12, 100, false), nullptr);
+        for (const Goap::Action& act : d.mActions)
+        {
+            if (d.mSteps[act.mTag].mKind == StepKind::eLogic && std::find(act.mEffects.begin(), act.mEffects.end(), Goap::Fact{Key::Switch(218), 1}) != act.mEffects.end())
+            {
+                EXPECT_NE(std::find(act.mPre.begin(), act.mPre.end(), Goap::Fact{Key::Switch(208), 1}), act.mPre.end());
+                EXPECT_NE(std::find(act.mPre.begin(), act.mPre.end(), Goap::Fact{Key::Switch(210), 1}), act.mPre.end());
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(gives(world));
+    // Not with a hub that no lever sets (a wheel's, a lock's): those blocks are got through one switch at a time
+    World wheel = world;
+    wheel.mEntities[1].mKind = EntityKind::eWorkWheel;
+    EXPECT_FALSE(gives(wheel));
+    // Nor a logic that is no tasks door (its switch one of the game's)
+    World plain = world;
+    plain.mEntities[2].mSwitch = 99;
+    EXPECT_FALSE(gives(plain));
 }

@@ -35,92 +35,6 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
     {
         return;
     }
-    // AE, with Mudokons to save: wheels on a floor he can't get to, worked from the floor under it (PlanFromBelow).
-    // He goes between the lever that drops them, the cells over them on their screen and that floor: one region.
-    
-    Team team;
-    std::vector<Goap::Fact> teamPre;
-    if (PlanTogether(nav, world, entity, team, teamPre))
-    {
-        const Entity* wheel = world.Find(team.mAbeWheel);
-        teamPre.insert(teamPre.begin(), regionFact(UseNode(nav, *wheel, nullptr)));
-        // (one of the team that works a lever in anger is sorried first: it follows no one as it is, and the
-        // switch of its lever, which the wheels may want one way, is turned over and over until then. Zulag 5's
-        // Mudokon at lever 139 on the ledge over the Sloggies' pit: "Bring the Mudokon here to the wheels".)
-        for (u32 id : team.mMuds)
-        {
-            const Entity* mud = world.Find(id);
-            const Goap::Fact calm{Key::Calm(id), 1};
-            if (mud && AngryWorker(*mud))
-            {
-                Goap::AddOnce(teamPre, calm);
-            }
-        }
-        // Drills along the floor the Mudokons are brought by, that a lever stops or slows: that first. A
-        // Mudokon is not timed under a drill as he is. (The brewery's third Zulag: "pulling the levers
-        // to stop most of the drills ... The drills move slow enough now that you can lead the whole
-        // group past them". Led back as they ran, the first one was drilled.)
-        {
-            s32 x1 = wheel->CentreX();
-            s32 x2 = wheel->CentreX();
-            for (u32 id : team.mMuds)
-            {
-                if (const Entity* mud = world.Find(id))
-                {
-                    x1 = std::min(x1, mud->mLive ? mud->mLiveX : mud->CentreX());
-                    x2 = std::max(x2, mud->mLive ? mud->mLiveX : mud->CentreX());
-                }
-            }
-            for (const Entity& drill : world.mEntities)
-            {
-                if (drill.mKind != EntityKind::eDrill || drill.mGone || drill.mInputs[0] != 1 || drill.mSwitch <= 1 || drill.mHalf != wheel->mHalf || std::abs(drill.mY2 - wheel->mY2) > 40 ||
-                    drill.CentreX() < x1 || drill.CentreX() > x2)
-                {
-                    continue;
-                }
-                bool lever = false;
-                for (const Entity& l : world.mEntities)
-                {
-                    lever = lever || (l.mKind == EntityKind::eLever && l.mSwitch == drill.mSwitch);
-                }
-                const Goap::Fact stopped{Key::Switch(drill.mSwitch), drill.mInputs[1] ? 1 : 0};
-                if (lever)
-                {
-                    Goap::AddOnce(teamPre, stopped);
-                }
-            }
-            // And the ones by them that come down each time a lever is pulled, with a Mudokon at that
-            // lever pulling it in anger: sorry to him first ("hop across and say Sorry to each of the top
-            // Mudokons": the Mudokons of that Zulag sit between two pairs of such drills, and Abe was
-            // drilled talking to them).
-            for (const Entity& drill : world.mEntities)
-            {
-                if (drill.mKind != EntityKind::eDrill || drill.mGone || drill.mInputs[0] != 2 || drill.mSwitch <= 1 || drill.mHalf != wheel->mHalf || std::abs(drill.mY2 - wheel->mY2) > 40 ||
-                    drill.CentreX() < x1 - 100 || drill.CentreX() > x2 + 100)
-                {
-                    continue;
-                }
-                for (const Entity& l : world.mEntities)
-                {
-                    if (l.mKind != EntityKind::eLever || l.mSwitch != drill.mSwitch)
-                    {
-                        continue;
-                    }
-                    for (const Entity& mud : world.mEntities)
-                    {
-                        const Goap::Fact calm{Key::Calm(mud.mId), 1};
-                        if (AngryWorker(mud) && mud.CentreX() >= l.mX1 - 30 && mud.CentreX() <= l.mX2 + 30 && std::abs(mud.mY2 - l.mY2) < 30)
-                        {
-                            Goap::AddOnce(teamPre, calm);
-                        }
-                    }
-                }
-            }
-        }
-        step.mKind = StepKind::eTogether;
-        add("Work together " + name + " sw" + std::to_string(entity.mSwitch), teamPre, {{Key::Switch(entity.mSwitch), entity.mOp == 1 ? 0 : 1}}, 600, step);
-        return;
-    }
     // Several wheels that only count while they turn have to be turned at once: without Mudokons for
     // them there's nothing to do. (Ones that stay on are turned one after the other.)
     s32 wheelInputs = 0;
@@ -411,7 +325,7 @@ void Domain::Builder::TrapDoorSligs()
         std::vector<std::pair<Goap::Fact, std::vector<Goap::Fact>>> each;
         for (const Entity& slog : world.mEntities)
         {
-            if (slog.mKind != EntityKind::eSlog || slog.mGone || world.mFleechKilled.count(slog.mId) != 0 || slog.mHalf != under.mHalf || std::abs(slog.mY2 - under.mY) > 40 || std::abs(slog.CentreX() - under.mX) > 600)
+            if (slog.mKind != EntityKind::eSlog || slog.mGone || world.mGotRidOf.count(slog.mId) != 0 || slog.mHalf != under.mHalf || std::abs(slog.mY2 - under.mY) > 40 || std::abs(slog.CentreX() - under.mX) > 600)
             {
                 continue;
             }
@@ -549,7 +463,7 @@ void Domain::Builder::TrapDoorSligs()
                 // (AO, saving them: one asleep as well, whose beat is known: a word wakes it (AO Slig::Brain_Sleeping:
                 // kEventSpeaking on its screen), SligDropTask, and it walks its beat)
                 const bool wakeable = nav.Input().mSaves && slig.mBeatMax > slig.mBeatMin;
-                if (slig.mKind != EntityKind::eSlig || slig.mGone || world.mFleechKilled.count(slig.mId) != 0 || (slig.mState == 1 && !wakeable) || slig.mHalf != door.mHalf || std::abs(slig.mY2 - door.mY1) > 40 || std::abs(slig.CentreX() - dx) > 250 || (sameFloor && !ringBeside))
+                if (slig.mKind != EntityKind::eSlig || slig.mGone || world.mGotRidOf.count(slig.mId) != 0 || (slig.mState == 1 && !wakeable) || slig.mHalf != door.mHalf || std::abs(slig.mY2 - door.mY1) > 40 || std::abs(slig.CentreX() - dx) > 250 || (sameFloor && !ringBeside))
                 {
                     continue;
                 }
@@ -657,7 +571,7 @@ void Domain::Builder::TrapDoorSligs()
         std::vector<Goap::Fact> each;
         for (const Entity& slig : world.mEntities)
         {
-            if (ring.mKind == EntityKind::ePullRing && slig.mKind == EntityKind::eSlig && slig.mInputs[4] == static_cast<s32>(ring.mId) + 1 && !slig.mGone && world.mFleechKilled.count(slig.mId) == 0)
+            if (ring.mKind == EntityKind::ePullRing && slig.mKind == EntityKind::eSlig && slig.mInputs[4] == static_cast<s32>(ring.mId) + 1 && !slig.mGone && world.mGotRidOf.count(slig.mId) == 0)
             {
                 each.push_back({Key::Mud(slig.mId), 2});
             }

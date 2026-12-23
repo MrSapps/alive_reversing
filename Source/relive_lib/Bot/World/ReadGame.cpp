@@ -435,14 +435,12 @@ bool GameView::ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world)
     }
     input = BuildNavInput(*pPath, static_cast<s32>(map.mCurrentLevel), pathId);
     BuildEntities(*pPath, world);
-    MarkFliers(input, world);
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {
         const relive::Path_TLV* pTlv = static_cast<const relive::Path_TLV*>(world.mTlvs[i]);
         world.mEntities[i].mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
         world.mEntities[i].mGone = world.mEntities[i].mGone || (world.mEntities[i].mKind == EntityKind::eUxb && UxbOff(*pTlv));
     }
-    MarkFlierTargets(input, world);
     MarkRingSligs(input, world);
     MarkGrenadeTargets(input, world);
     MarkZoneSlogs(input, world);

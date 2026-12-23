@@ -109,8 +109,8 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // Mixed (cut again): for each Slig on the floor how he gets past it, sneaking, running, waiting; the delays are WHEN, the
         // cells WHERE, the gait HOW.
         {"WorkOutHowTheSligsOnTheFloorAreGotPast", &GoToTask::WorkOutHowTheSligsOnTheFloorAreGotPast},
-        // WHEN: no further than the cell before a Slurg; waited for up to 80 frames (mSlurgWaits).
-        {"StopTheCellBeforeASlurg", &GoToTask::StopTheCellBeforeASlurg},
+        // WHEN: a walk begins with no hiding done yet (mHiding, counted by the Slig he hides from).
+        {"StartAWalkWithNoHidingDoneYet", &GoToTask::StartAWalkWithNoHidingDoneYet},
         // WHEN: no further than the cell before a motion detector's sweep, and walked in it a step at a time, each timed between
         // its passes.
         {"WalkAStepAtATimeInAMotionDetectorsSweep", &GoToTask::WalkAStepAtATimeInAMotionDetectorsSweep},
@@ -130,17 +130,10 @@ TaskStep GoToTask::WalkStep(Bot& bot, const std::string& lastFailed, const Way& 
         // HOW: the gait the bot asks for this step; a run is left for a walk a few cells short of its end; a run over a screen's
         // edge is from a full run.
         {"TakeTheGaitOfTheStep", &GoToTask::TakeTheGaitOfTheStep},
-        // HOW: a sleeping Fleech within earshot of where he is or is going: quietly.
-        {"SneakPastASleepingFleech", &GoToTask::SneakPastASleepingFleech},
-        // HOW: one asleep on the next screen, which is not there to be seen until he is on it: by where the level has it.
-        {"SneakPastASleepingSligOnTheNextScreen", &GoToTask::SneakPastASleepingSligOnTheNextScreen},
+        // HOW: a Slog asleep on the screen he is on or is going onto: quietly.
+        {"SneakPastASleepingSlogs", &GoToTask::SneakPastASleepingSlogs},
         // HOW (AO): a Slig asleep, which a step heard within its TLV's wake distance wakes.
         {"SneakPastASleepingSligInAO", &GoToTask::SneakPastASleepingSligInAO},
-        // HOW: a flying Slig about and no shadow to stand in: at a run.
-        {"RunPastAFlyingSligWithNoShadowToStandIn", &GoToTask::RunPastAFlyingSligWithNoShadowToStandIn},
-        // HOW: a Fleech awake on his screen crawls faster than he walks and slower than he runs; invisible, nothing hears or sees
-        // him.
-        {"RunFromAFleechAwakeOnHisScreen", &GoToTask::RunFromAFleechAwakeOnHisScreen},
         // WHEN (AO): a Scrab on a ledge over his floor that is ahead of him, or not far enough behind: waited for where he is, up
         // to 600 frames.
         {"WaitForAScrabOnALedgeOverHisFloor", &GoToTask::WaitForAScrabOnALedgeOverHisFloor},

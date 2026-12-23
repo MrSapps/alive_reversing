@@ -46,8 +46,8 @@ TaskStep GoToTask::RollStep(Bot& bot, const std::string& lastFailed, const Way& 
         last++;
     }
     // Another low stretch the same way within three cells: rolled on to, not stood up for in between,
-    // when there is no time for that (unseen for a while only, or a Fleech awake)
-    while (bot.GetWorld().mInvisible || !bot.GetWorld().mFleechesAwake.empty())
+    // when there is no time for that (unseen for a while only)
+    while (bot.GetWorld().mInvisible)
     {
         std::size_t j = last + 1;
         while (j < path.size() && j <= last + 3 && nav.Edges()[path[j]].mKind == EdgeKind::eWalk && nav.Edges()[path[j]].mLeft == first.mLeft)
@@ -67,81 +67,6 @@ TaskStep GoToTask::RollStep(Bot& bot, const std::string& lastFailed, const Way& 
     if (sweepStop <= last)
     {
         last = sweepStop - 1;
-    }
-    // Out of a tunnel by a fall at its end, onto a screen a flying Slig lives on. What the game does
-    // (FlyingSlig.cpp), measured in the Barracks' path 14, out of the tunnel at 1437,1400 down to
-    // 1412,1500:
-    // - The flying Slig is made as he comes onto its screen in the tunnel, hangs facing the tunnel for
-    //   105 frames, then goes round its track every 146: along under the tunnel's end and right over the
-    //   floor he comes down on. It sees what is in front of it on its screen; 22 to 29 frames later it is
-    //   after him, at 7 a frame to his 6 at a run, keeps 80 from him and throws. Run from, its grenades
-    //   come down where he was; it is standing (the landing, a turn, a lever) that it gets him at.
-    // - Dropped at once he is seen as he falls, and whether it has him at the lever 125 on turned on a
-    //   few frames (out by f=3,104 or dead, with the start 12 frames later).
-    // - Inside the tunnel, a cell short of its end, it never sees him (500 frames, measured).
-    // So: the roll ends a cell short. There he watches it go round once, and goes on so that he
-    // lands as it is as far off as its round takes it, its back to him all the way down: the thud stops
-    // it there to listen (it hears a landing, and one it has just gone by it hangs over and finds him
-    // at the lever), and from there it is not at him before the lever is pulled and he is off at a run.
-    if (last >= 1 && last + 1 < path.size() && FlierUnderFall(bot, nav, path[last + 1]))
-    {
-        last--;
-        bot.FlierTimedAt(nav.Edges()[path[last]].mTo);
-    }
-    else if (last == 0 && path.size() >= 2 && mFlierWaits < 900 && bot.Abe().mMove == Move::eCrouch && FlierUnderFall(bot, nav, path[1]))
-    {
-        const NavNode& to = nav.Nodes()[nav.Edges()[path[1]].mTo];
-        const FlierAt* flier = nullptr;
-        for (const FlierAt& f : bot.GetWorld().mFliers)
-        {
-            // (the one of that screen, where it goes off it too)
-            if (f.mHalf == to.mHalf && std::abs(f.mX - to.mX) <= 500 && std::abs(f.mY - to.mY) <= 260 && (!flier || std::abs(f.mX - to.mX) < std::abs(flier->mX - to.mX)))
-            {
-                flier = &f;
-            }
-        }
-        mFlierWatch.See(bot.Abe().mFrame, flier);
-        // (and it is not hidden from meanwhile: it is on his screen for good, and what he does is timed
-        // by it)
-        bot.FlierDash(flier != nullptr);
-        bot.FlierTimedAt(cur);
-        // (from here he is in the air 27 frames on: the last cell, up, and off the end. Then 26 for
-        // the fall and the landing.)
-        const s32 kToAir = 27;
-        const s32 kDown = 26;
-        bool go = !flier;
-        s32 fx = 0;
-        s32 fy = 0;
-        bool left = false;
-        if (flier && mFlierWatch.Ahead(kToAir + kDown, fx, fy, left))
-        {
-            // (as far off as its round takes it when he lands, and its back to him all the way down)
-            const s32 lands = std::abs(fx - to.mX);
-            s32 far = 0;
-            for (s32 t = 0; mFlierWatch.Ahead(t, fx, fy, left); t++)
-            {
-                far = std::max(far, std::abs(fx - to.mX));
-            }
-            go = lands >= far - 20;
-            for (s32 t = kToAir; t <= kToAir + kDown && go; t++)
-            {
-                go = mFlierWatch.Ahead(t, fx, fy, left) && (left ? fx < to.mX : fx > to.mX);
-            }
-        }
-        if (!go)
-        {
-            if (mFlierWaits++ == 0)
-            {
-                bot.Log("a flying Slig goes round under the tunnel's end at " + std::to_string(nav.Nodes()[first.mTo].mX) + "," + std::to_string(nav.Nodes()[first.mTo].mY) + ": out when it is at the far end of its round");
-            }
-            mSteps--;
-            return TaskStep::Do(Prim::Wait(1));
-        }
-        if (mFlierWaits > 0)
-        {
-            bot.Log("the flying Slig will be at the far end as he lands: out of the tunnel after " + std::to_string(mFlierWaits) + " frames");
-            mFlierWaits = 900;
-        }
     }
     if (last + 1 < path.size() && nav.Edges()[path[last + 1]].mKind == EdgeKind::eRunJump && nav.Edges()[path[last + 1]].mLeft == first.mLeft && sweepStop > last &&
         std::abs(nav.Edges()[path[last + 1]].mX - nav.Nodes()[cur].mX) % (2 * NavGraph::GridStep(nav.Nodes()[cur].mHalf)) == 0)

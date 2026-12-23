@@ -229,7 +229,7 @@ std::optional<TaskStep> ClearSligTask::FinishWhenNoSligIsOnHisScreen(Clearing& c
             // return's path 16: "Take over Slig#2001 and burst it from 2538,213" with #2001 off his screen was done every 150
             // frames, and the plan that had it dead was made again to the frame cap, x5a.)
             const Entity* taken = bot.SavesMudokons() && mTaking != 0 ? world.Find(mTaking) : nullptr;
-            if (taken && !taken->mGone && world.mFleechKilled.count(taken->mId) == 0)
+            if (taken && !taken->mGone && world.mGotRidOf.count(taken->mId) == 0)
             {
                 return TaskStep::Failed("no Slig on his screen to take over: Slig#" + std::to_string(taken->mId) + " was never his");
             }

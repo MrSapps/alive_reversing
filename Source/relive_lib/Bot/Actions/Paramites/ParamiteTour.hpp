@@ -41,26 +41,11 @@ private:
     s32 mLegTo = -1;
     s32 mLegX = 0;
     s32 mLegFrames = 0;
-    // The frames spent after Fleeches
-    s32 mHunt = 0;
-    // A Fleech it could not eat where it stood (its x), left alone for that many turns, and the bites tried
-    s32 mSkipPreyX = -100000;
-    s32 mSkipPreyFor = 0;
-    // (where the ones it could not get at were: left for good, not gone back to)
-    std::vector<s32> mUneatable;
-    s32 mEatTries = 0;
-    s32 mHuntLastX = -100000;
-    s32 mHuntStill = 0;
-    // Times it went back for a Fleech of its floor that was still alive when it was to be let go
-    s32 mHuntRounds = 0;
-    s32 mChaseDx = 0;
-    s32 mChaseStill = 0;
     // The frames waited at a gap for a falling rock to go by
     s32 mWaitRock = 0;
     bool mClear = false;
-    // Clearing: the Fleeches (their entities) whose places it has been to, the Paramites it has called, what it
+    // Clearing: the Paramites it has called, what it
     // is saying (0 nothing, then hello, come on, and stay at the end), and where it goes next (-1 none)
-    std::set<u32> mBeenTo;
     std::set<u32> mCalled;
     s32 mSay = 0;
     s32 mGoal = -1;

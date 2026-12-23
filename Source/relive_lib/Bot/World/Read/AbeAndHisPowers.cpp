@@ -3,14 +3,6 @@
 
 namespace Bot {
 
-// AE: whether Abe has the Brew's fart, and where the one he let go is flying.
-void GameView::ReadAeEvilFart(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-    world.mBrew = false;
-    world.mFart = {};
-}
 
 // Whether Abe can turn invisible, can chant to the Shrykull, can heal, is invisible now, and how long it lasts.
 void GameView::ReadAbesPowers(Reading& reading)

@@ -52,22 +52,6 @@ u32 SligLockTask::Say(s32 lockState, const std::vector<s32>& code, bool standing
 bool SligLockTask::DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next, bool shortBeat)
 {
     const s32 cam = nav.CameraOf(x, y - 5);
-    // (AE, saving them: nor with a flying Slig over where it lands, or coming within some 40 frames of its flight: its
-    // grenades kill it there. FeeCo Depot's path 3: down to 1612,1238 with the two of 1660..1700,1110..1165 over it;
-    // it shot them and the near Slig and died of their grenades, s22/dfc e_66.)
-    // (Their track there is 1642..1811, never 250 off: one near it, or flying its way, waits; one flying off beyond 120 lets
-    // it go. The caller gives up on them after a while.)
-    if (next)
-    {
-        for (const FlierAt& f : world.mFliers)
-        {
-            const bool toward = f.mVelX != 0 && (f.mVelX < 0) == (f.mX > x);
-            if (f.mHalf == half && f.mY <= y && f.mY >= y - 250 && (std::abs(f.mX - x) <= 120 || (toward && std::abs(f.mX - x) <= 250)))
-            {
-                return false;
-            }
-        }
-    }
     for (const SligAt& s : world.mSligs)
     {
         // (a Slig sees what is on its screen: one on the next screen is shot as it comes onto this one)

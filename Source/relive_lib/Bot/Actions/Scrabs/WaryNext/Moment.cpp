@@ -61,24 +61,6 @@ std::optional<TaskStep> ScrabWaryTask::FaceTheWayOfTheFirstDropOrHop(Waiting& wa
     return std::nullopt;
 }
 
-// A Fleech at him where he waits: no waiting for the best moment, the first that will do it is.
-std::optional<TaskStep> ScrabWaryTask::WorkOutWhetherAFleechIsAtHim(Waiting& waiting)
-{
-    Bot& bot = waiting.mBot;
-    const NavGraph& nav = bot.Nav();
-    const World& world = bot.GetWorld();
-    const s32& cur = waiting.mCur;
-
-    // A Fleech at him where he waits: there is no waiting for the best moment, the first that will do it is
-    // (the Mudanchee trial, where two are let loose on the ledge he drops from)
-    waiting.mBitten = false;
-    bool& bitten = waiting.mBitten;
-    for (const RockAt& f : world.mFleechesAwake)
-    {
-        bitten = bitten || (f.mHalf == nav.Nodes()[cur].mHalf && std::abs(f.mY - nav.Nodes()[cur].mY) <= 30 && std::abs(f.mX - nav.Nodes()[cur].mX) * (f.mHalf ? 2 : 1) <= 200);
-    }
-    return std::nullopt;
-}
 
 // AO: with no moment for a long while, one anyway, at the best of those seen; not while the Scrab is after him for
 // good, or a Fleech is at him.

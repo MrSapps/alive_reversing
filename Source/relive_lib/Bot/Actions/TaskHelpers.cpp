@@ -1,7 +1,6 @@
 #include <cmath>
 #include "../World/WorldView.hpp"
 #include "TaskBase.hpp"
-#include "Sligs/FlierBomb.hpp"
 #include "../Moves/GoTo.hpp"
 #include "Mudokons/Recruit.hpp"
 #include "Sligs/VoiceLock.hpp"

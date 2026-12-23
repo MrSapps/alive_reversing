@@ -82,11 +82,6 @@ public:
         }
         return *this;
     }
-    TestWorld& Fleech() // one awake on the screen
-    {
-        mFleech = true;
-        return *this;
-    }
 
     // The map and the things of a world that the helpers above do not make: the test fills them in before the world is built
     NavInput& Map()
@@ -248,10 +243,6 @@ private:
         World& world = BotTestAccess::TheWorld(mBot);
         world.mEntities = mThings;
         world.mLooseRocks = mRocks;
-        if (mFleech)
-        {
-            world.mFleechesAwake.push_back(RockAt());
-        }
     }
 public:
     // The twin helper: plays an old Task the same way (true: done), so that its buttons can be compared with the action's
@@ -419,7 +410,6 @@ private:
     s32 mBusy = 0;
     bool mCrouchedAfterAMove = false;
     bool mBuilt = false;
-    bool mFleech = false;
     std::function<void(::Bot::World&, const AbeInput&)> mReact;
 };
 

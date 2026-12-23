@@ -54,7 +54,7 @@ bool Domain::SligWatched(const NavGraph& nav, const World& world, s32 x, s32 y, 
     {
         // (one that starts asleep is another matter. One a spawner makes counts when it is seen there, below:
         // its switch says little, the Mudanchee trial's last room has one on with no Slig on the floor)
-        if (e.mKind != EntityKind::eSlig || e.mGone || e.mHalf != half || e.mState == 1 || e.mSwitch > 0 || world.mFleechKilled.count(e.mId) != 0)
+        if (e.mKind != EntityKind::eSlig || e.mGone || e.mHalf != half || e.mState == 1 || e.mSwitch > 0 || world.mGotRidOf.count(e.mId) != 0)
         {
             continue;
         }
@@ -106,7 +106,7 @@ s32 Domain::SligBeat(const NavGraph& nav, const World& world, s32 node)
     const NavNode& n = nav.Nodes()[node];
     for (const Entity& e : world.mEntities)
     {
-        if (e.mKind != EntityKind::eSlig || e.mGone || e.mHalf != n.mHalf || e.mState == 1 || e.mSwitch > 0 || world.mFleechKilled.count(e.mId) != 0)
+        if (e.mKind != EntityKind::eSlig || e.mGone || e.mHalf != n.mHalf || e.mState == 1 || e.mSwitch > 0 || world.mGotRidOf.count(e.mId) != 0)
         {
             continue;
         }

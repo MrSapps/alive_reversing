@@ -27,7 +27,6 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     ReadTheSligs(reading);
     ReadAoSligsWhoseMarkSaysTheyAreGone(reading);
     // AbeAndHisPowers: the powers and gifts Abe has now
-    ReadAeEvilFart(reading);
     ReadAbesPowers(reading);
     // AoBatsAndBalls: AO: the bats and the balls that fly or roll
     ReadAoBats(reading);
@@ -36,18 +35,14 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // AeCreaturesAndMachines: AE: the Glukkons, brew machines, security orbs and crawling Sligs
     ForgetWhatTheLastReadHadOfTheCreatures(reading);
     ReadAeGlukkons(reading);
-    ReadAeBrewMachines(reading);
     ForgetTheCrawlingSligsOfTheLastRead(reading);
     ReadAoSecurityClaws(reading);
     ReadAeSecurityOrbsAndCrawlingSligs(reading);
-    ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(reading);
     // AoCreatures: AO: the Scrabs and Paramites
     ReadAoScrabs(reading);
     ReadAoParamites(reading);
     // PortalsAndFlyingSligs: the bird portals, and AE's flying Sligs, mine cars and Greeters
     ReadTheBirdPortals(reading);
-    ReadTheFlyingSligAbeFlies(reading);
-    ReadTheFlyingSligsThatHuntHim(reading);
     ReadAeMineCars(reading);
     ReadAeGreeters(reading);
     // ThingsThatCanBeThrownOrFall: the rocks, bones and grenades, and the things that fall

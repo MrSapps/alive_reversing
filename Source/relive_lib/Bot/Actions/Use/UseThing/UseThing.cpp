@@ -34,9 +34,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
     }
     offering.mNode = UseNode(nav, entity, nullptr);
     const s32& node = offering.mNode;
-    FindTheFleechesThatHangOverALock(offering);
     FindTheParamitesLooseOnTheFloorOfTheThing(offering);
-    GetReadyTheMeatAndTheFleechLure(offering);
     OfferToGetInvisibilityFromALock(offering);
     OfferToGetInvisibilityAgainFromALockAlreadySlapped(offering);
     OfferToCallAGlukkonWithAWheel(offering);

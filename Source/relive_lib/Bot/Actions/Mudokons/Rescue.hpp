@@ -298,13 +298,7 @@ private:
     s32 mGroupSwaps = 0;
     s32 mLeftSwaps = 0;
     bool mUnderFar = false;
-    // AE, saving them: the frames waited for a flying Slig over the way a Mudokon is led to go by
-    s32 mFlierWaits = 0;
 public:
-    // A flying Slig over the stretch a Mudokon is led along (x1 to x2 at about y), its sight a screen either side
-    static bool FlierOverLead(const std::vector<FlierAt>& fliers, s32 x1, s32 x2, s32 y);
-    // Whether to wait this step for a flying Slig before a crossing, counting the frames waited (mFlierWaits); logs once
-    bool WaitForFliers(Bot& bot, s32 x1, s32 x2, s32 y, const char* what);
     bool mGapSaid = false;
 private:
     bool mDovesWait = false;
@@ -618,7 +612,6 @@ private:
     // A saw over its way to the portal that never rests as its switch is: turned the way that rests first.
     std::optional<TaskStep> TurnASawThatNeverRestsFirst(Rescuing& r, Leading& leading);
     // AE: not while a flying Slig is about over the stretch it is led along: it shoots the Mudokons.
-    std::optional<TaskStep> WaitWhileAFlyingSligIsAbout(Rescuing& r, Leading& leading);
     // Leads it to the portal's cell.
     std::optional<TaskStep> LeadItToTheCell(Rescuing& r, Leading& leading);
     // end of parts of LeadItToThePortal

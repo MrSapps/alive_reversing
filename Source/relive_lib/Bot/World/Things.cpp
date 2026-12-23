@@ -182,8 +182,7 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mTlvs.clear();
     world.mPath = &path;
     world.mInvisEver = false;
-    world.mFleechKilled.clear();
-    world.mNoBomb.clear();
+    world.mGotRidOf.clear();
     world.mSlogsAsleepAt.clear();
     world.mSlogAsleepTlvs.clear();
     world.mAoSlogsAsleep.clear();
@@ -192,7 +191,6 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
     world.mFallersAt.clear();
-    world.mNoFlier.clear();
     world.mGatesGone.clear();
     world.mScrabsKilled.clear();
     world.mLocksSlapped.clear();
@@ -428,25 +426,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eMineCar;
                     keep = GetGameType() == GameType::eAe;
                     e.mHalf = static_cast<const relive::Path_MineCar&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eFlyingSlig:
-                    e.mKind = EntityKind::eFlier;
-                    e.mSwitch = World::HazardSwitch(e.mId);
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_FlyingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eFlyingSligSpawner:
-                    e.mKind = EntityKind::eFlierSpawner;
-                    e.mSwitch = static_cast<const relive::Path_FlyingSligSpawner&>(tlv).mSpawnerSwitchId;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_FlyingSligSpawner&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eBrewMachine:
-                    e.mKind = EntityKind::eBrew;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mInputs[0] = static_cast<const relive::Path_BrewMachine&>(tlv).mBrewCount;
-                    // (what it has left: its count until it is seen, then what it says)
-                    e.mState = e.mInputs[0];
                     break;
                 case ReliveTypes::eMovieHandStone:
                     // (a stone that shows a film: looked into it sets its switch like the other kind)
@@ -747,16 +726,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = static_cast<s32>(t.mEntranceType);
                     e.mInputs[1] = t.mSurpriseWebSwitchId;
                     e.mInputs[2] = t.mHissBeforeAttack ? 1 : 0;
-                    break;
-                }
-                case ReliveTypes::eFleech:
-                {
-                    const auto& t = static_cast<const relive::Path_Fleech&>(tlv);
-                    e.mKind = EntityKind::eFleech;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mWakeUpSwitchId;
-                    e.mInputs[0] = t.mAsleep ? 1 : 0;
-                    e.mInputs[1] = t.mHanging ? 1 : 0;
                     break;
                 }
                 case ReliveTypes::eSlapLock:

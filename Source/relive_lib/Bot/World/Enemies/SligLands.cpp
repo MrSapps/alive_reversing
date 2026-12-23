@@ -167,7 +167,7 @@ bool Domain::LiftPastSligs(const NavGraph& nav, const World& world, const NavEdg
     bool any = false;
     for (const Entity& slig : world.mEntities)
     {
-        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != from.mHalf || world.mFleechKilled.count(slig.mId) != 0)
+        if (slig.mKind != EntityKind::eSlig || slig.mGone || slig.mState == 1 || slig.mSwitch > 1 || slig.mHalf != from.mHalf || world.mGotRidOf.count(slig.mId) != 0)
         {
             continue;
         }
@@ -327,7 +327,7 @@ bool Domain::HoistsUpBySlig(const NavGraph& nav, const World& world, const NavEd
     std::vector<SligAt> all;
     for (const Entity& ent : across ? world.mEntities : NoneOf<Entity>())
     {
-        if (ent.mKind == EntityKind::eSlig && !ent.mGone && !ent.mLive && ent.mSwitch <= 1 && ent.mState != 1 && world.mFleechKilled.count(ent.mId) == 0)
+        if (ent.mKind == EntityKind::eSlig && !ent.mGone && !ent.mLive && ent.mSwitch <= 1 && ent.mState != 1 && world.mGotRidOf.count(ent.mId) == 0)
         {
             SligAt at;
             at.mX = ent.CentreX();

@@ -43,51 +43,6 @@ void Domain::Builder::WantTheSligsOfAnAoLeversTrapDoorDeadFirst(Offering& offeri
     }
 }
 
-// Nor is a gate opened onto a Fleech that sleeps just behind it: that one is killed first, unless this lever is the
-// one the Scrab is let through by.
-void Domain::Builder::WantAFleechAsleepBehindTheGateItOpensDeadFirst(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    std::set<s32>& letOut = mLetOut;
-    const s32& node = offering.mNode;
-    std::vector<Goap::Fact>& pre = offering.mPre;
-
-    // Nor is a gate opened onto a Fleech that sleeps just behind it: that one is killed first
-    // (one that is awake there is led off, where that is what the gate is opened for: see the locks.
-    // And one asleep on the floor sleeps on: a gate makes no noise, and he sneaks by it.)
-    for (const NavFeature& f : nav.Input().mFeatures)
-    {
-        if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mSwitch != entity.mSwitch || !f.mStartClosed)
-        {
-            continue;
-        }
-        // (pulled from the other layer than its gate is in, what the gate lets out does not
-        // get at him: the second Mudomo vault, whose levers are in the background)
-        if (node >= 0 && nav.Nodes()[node].mHalf != f.mHalf)
-        {
-            continue;
-        }
-        for (const Entity& fl : world.mEntities)
-        {
-            const Goap::Fact dead{Key::Mud(fl.mId), 2};
-            if (fl.mKind == EntityKind::eFleech && (fl.mInputs[1] != 0 || (fl.mInputs[0] == 0 && letOut.count(entity.mSwitch) == 0)) && fl.mHalf == f.mHalf && std::abs(fl.CentreX() - (f.mX1 + f.mX2) / 2) <= 80 && fl.mY2 <= f.mY2 + 10 && fl.mY2 >= f.mY2 - 120 && std::find(pre.begin(), pre.end(), dead) == pre.end())
-            {
-                // (unless this lever is the one the Scrab is let through by)
-                bool scrabGate = false;
-                for (const Entity& scrab : world.mEntities)
-                {
-                    scrabGate = scrabGate || (scrab.mKind == EntityKind::eScrab && std::abs(scrab.mY2 - f.mY2) <= 30 && std::abs(scrab.CentreX() - (f.mX1 + f.mX2) / 2) <= 300);
-                }
-                if (!scrabGate)
-                {
-                    pre.push_back(dead);
-                }
-            }
-        }
-    }
-}
 
 // On a floor with a gate, a Scrab that can get to him where he works the thing: its gate shut first, or unseen.
 void Domain::Builder::WantTheScrabsGateShutWhereAScrabCanGetAtHim(Offering& offering)
@@ -146,22 +101,6 @@ void Domain::Builder::GoUnseenOnAFloorOfAScrabThatNoGateCanBeShutOn(Offering& of
     }
 }
 
-// A lever that opens such a gate by way of something else (a timer) is not held back: the crossings onto that Scrab's
-// floor want its gate shut or him unseen.
-void Domain::Builder::WantTheLeversThatOpenItByWayOfSomethingElsePulledFirst(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    std::vector<Goap::Fact>& pre = offering.mPre;
-
-    // (one that opens such a gate by way of something else, a timer in the Mudanchee vault's path 4,
-    // is not held back: the crossings onto that Scrab's floor want its gate shut or him unseen)
-    for (s32 first : PulledFirst(nav, world, entity))
-    {
-        pre.push_back({Key::Switch(first), 1});
-    }
-}
 
 // A Ghost Lock gives the power to go unseen as well as its switch.
 void Domain::Builder::MakeAGhostLockGiveTheInvisibilityToo(Offering& offering)
@@ -255,67 +194,7 @@ void Domain::Builder::OfferToThrowMeatForTheLoneParamiteAndUseIt(Offering& offer
     }
 }
 
-// A lock Fleeches guard: unseen they do not find him at it.
-void Domain::Builder::OfferToUseALockThatFleechesGuardUnseen(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    const std::string& name = offering.mName;
-    DomainStep& step = offering.mStep;
-    const World& world = mWorld;
-    std::vector<Goap::Fact>& guards = offering.mGuards;
-    std::vector<Goap::Fact>& pre = offering.mPre;
-    bool& watchedOrb = offering.mWatchedOrb;
-    std::vector<Goap::Fact>& gives = offering.mGives;
 
-    // A lock Fleeches guard: unseen they do not find him at it. The Mudanchee trial's last: its
-    // door takes a while to open after the slap, the Fleeches of its room wake as he comes and
-    // walk their ledges, and take no notice of him unseen, or seen but quiet on the floor below.
-    // (with enough of the power's time left for the way there, the slap and the way down: some
-    // 170 frames, measured there)
-    if (!guards.empty() && !watchedOrb && !(entity.mKind == EntityKind::eSlapLock && entity.mInputs[0] > 0) &&
-        (world.mInvisCharge || world.mInvisComing || !world.mInvisible || world.mInvisLeft >= kUnseenUse))
-    {
-        std::vector<Goap::Fact> unseenPre;
-        for (const Goap::Fact& f : pre)
-        {
-            if (std::find(guards.begin(), guards.end(), f) == guards.end())
-            {
-                unseenPre.push_back(f);
-            }
-        }
-        unseenPre.push_back({Key::kInvisNow, 1});
-        add("Use " + name + " sw" + std::to_string(entity.mSwitch) + " on unseen", unseenPre, gives, 450, step);
-    }
-}
-
-// Led off: the Fleeches follow him away and he comes back by another way.
-void Domain::Builder::OfferToLeadTheFleechesOffAndUseIt(Offering& offering)
-{
-    const std::string& name = offering.mName;
-    const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    const FleechLure& lure = offering.mLure;
-    const u32& key = offering.mKey;
-    std::vector<Goap::Fact>& gives = offering.mGives;
-
-    if (lure.mFound)
-    {
-        DomainStep lead;
-        lead.mKind = StepKind::eFleechLure;
-        lead.mEntity = entity.mId;
-        std::vector<Goap::Fact> leadPre{regionFact(lure.mBait), {key, 0}};
-        if (lure.mSwitch > 1)
-        {
-            leadPre.push_back({Key::Switch(lure.mSwitch), lure.mValue});
-        }
-        for (s32 first : PulledFirst(nav, world, entity))
-        {
-            leadPre.push_back({Key::Switch(first), 1});
-        }
-        add("Lead the Fleeches off and use " + name, leadPre, gives, 600, lead);
-    }
-}
 
 // Used on, plain or with what watches it gone or the Scrabs shut in: the gates that keep Paramites out kept shut,
 // unseen where a Scrab is, and the Slig that watches it dead.
@@ -395,7 +274,6 @@ void Domain::Builder::OfferToUseItOn(Offering& offering)
         std::vector<Goap::Fact>& pre = offering.mPre;
         pre.insert(pre.end(), guards.begin(), guards.end());
         WantTheSligsOfAnAoLeversTrapDoorDeadFirst(offering);
-        WantAFleechAsleepBehindTheGateItOpensDeadFirst(offering);
         if (freesOn)
         {
             pre.push_back({Key::kInvisNow, 1});
@@ -410,7 +288,6 @@ void Domain::Builder::OfferToUseItOn(Offering& offering)
         GoUnseenOnAFloorOfAScrabThatNoGateCanBeShutOn(offering);
         offering.mWatchedOrb = false;
         GoUnseenWhereASligWatchesUnderAnOrb(offering);
-        WantTheLeversThatOpenItByWayOfSomethingElsePulledFirst(offering);
         offering.mGives = std::vector<Goap::Fact>{{key, 1}};
         MakeAGhostLockGiveTheInvisibilityToo(offering);
         MakeItDearWhereAGlukkonAndSligsAre(offering);
@@ -434,11 +311,7 @@ void Domain::Builder::OfferToUseItOn(Offering& offering)
         }
         OfferToUseItWithTheParamitesOfItsFloorAbout(offering);
         OfferToThrowMeatForTheLoneParamiteAndUseIt(offering);
-        OfferToUseALeverAndShutItsFleechesInBehindAGate(offering);
         OfferToUseALeverFromItsOtherSide(offering);
-        OfferToUseALockThatFleechesGuardUnseen(offering);
-        OfferToLeadTheFleechesOffAndUseIt(offering);
-        OfferToLetTheFleechesOutAndLeadThemToAScrab(offering);
         OfferToHaveAParamitePullTheRing(offering);
     }
 }

@@ -9,7 +9,6 @@
 #include "../../logger.hpp"
 #include "../../../AliveLibAE/Input.hpp"
 #include <cstdio>
-#include "../Actions/Use/DrillShelter.hpp"
 #include "../Moves/GoTo.hpp"
 #include "BotHelpers.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"

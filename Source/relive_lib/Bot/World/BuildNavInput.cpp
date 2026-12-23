@@ -149,7 +149,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     NavInput in;
     in.mPath = pathId;
     const std::set<s32> cycling = CyclingTrapSwitches(path);
-    s32 brews = 0;
     std::vector<std::array<s32, 3>> movers;
     std::set<s32> setters;
     // The lift points a lift starts at (x, id), the ones that only say so too
@@ -508,17 +507,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     in.mFeatures.push_back(f);
                     break;
                 }
-                case ReliveTypes::eFlyingSlig:
-                {
-                    NavFeature f = MakeFeature(FeatureKind::eDanger, tlv, camera, id);
-                    f.mHalf = static_cast<const relive::Path_FlyingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
-                    f.mSwitch = World::HazardSwitch(id);
-                    in.mFeatures.push_back(f);
-                    break;
-                }
-                case ReliveTypes::eBrewMachine:
-                    brews++;
-                    break;
                 case ReliveTypes::eUXB:
                 {
                     NavFeature f = MakeFeature(FeatureKind::eHazard, tlv, camera, id);
@@ -823,65 +811,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             f.mA = 1;
         }
     }
-    // A flying Slig's stretch is what its track goes along, down to the floor under it. Only where a Brew is to
-    // be had is one something to get rid of first (a fart is flown at it): elsewhere it is got by as it is.
-    // One per corridor: with several over the same stretch it is the one that flies highest (a Brew is one
-    // fart), the others are got by.
-    std::vector<NavFeature> kept;
-    for (NavFeature& f : in.mFeatures)
-    {
-        if (f.mKind != FeatureKind::eDanger)
-        {
-            kept.push_back(f);
-            continue;
-        }
-        s32 x1 = 0;
-        s32 y1 = 0;
-        s32 x2 = 0;
-        s32 y2 = 0;
-        if (brews == 0 || GetGameType() != GameType::eAe || !Domain::FlierTrack(in, (f.mX1 + f.mX2) / 2, (f.mY1 + f.mY2) / 2, x1, y1, x2, y2))
-        {
-            continue;
-        }
-        f.mX1 = x1 - 50;
-        f.mX2 = x2 + 50;
-        f.mY1 = y1 - 60;
-        f.mY2 = y2 + 140;
-        kept.push_back(f);
-    }
-    // (mA 1: the one to get rid of. The others' stretches are still not gone into where there is another way.)
-    for (NavFeature& a : kept)
-    {
-        if (a.mKind != FeatureKind::eDanger)
-        {
-            continue;
-        }
-        a.mA = 1;
-        for (const NavFeature& b : kept)
-        {
-            if (&a != &b && b.mKind == FeatureKind::eDanger && a.mHalf == b.mHalf && a.mX1 < b.mX2 && b.mX1 < a.mX2 && a.mY1 < b.mY2 && b.mY1 < a.mY2 && (a.mY1 > b.mY1 || (a.mY1 == b.mY1 && a.mId > b.mId)))
-            {
-                a.mA = 0;
-            }
-        }
-    }
-    // (the one to get rid of stands for the whole corridor: its stretch is all of theirs, so that what waits for
-    // it is the way into the corridor and not a step in the middle of it, where he would stop)
-    for (NavFeature& a : kept)
-    {
-        for (const NavFeature& b : kept)
-        {
-            if (a.mKind == FeatureKind::eDanger && a.mA == 1 && b.mKind == FeatureKind::eDanger && b.mA == 0 && a.mHalf == b.mHalf && a.mX1 < b.mX2 && b.mX1 < a.mX2 && a.mY1 < b.mY2 && b.mY1 < a.mY2)
-            {
-                a.mX1 = std::min(a.mX1, b.mX1);
-                a.mX2 = std::max(a.mX2, b.mX2);
-                a.mY1 = std::min(a.mY1, b.mY1);
-                a.mY2 = std::max(a.mY2, b.mY2);
-            }
-        }
-    }
-    in.mFeatures = std::move(kept);
-    in.mBrew = brews > 0 && GetGameType() == GameType::eAe;
     return in;
 }
 
@@ -902,7 +831,6 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
         things.mEntities[i].mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
         things.mEntities[i].mGone = things.mEntities[i].mGone || (things.mEntities[i].mKind == EntityKind::eUxb && UxbOff(*pTlv));
     }
-    MarkFlierTargets(in, things);
     MarkRingSligs(in, things);
     MarkGrenadeTargets(in, things);
     MarkZoneSlogs(in, things);

@@ -484,7 +484,6 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     FindTheEdgeHeWasSentToFleeBy(*situation);
     FindWhetherHeHasThePowerToGoUnseen(*situation);
     FindWhetherThePowerToGoUnseenCanBeHadFirst(*situation);
-    FindWhereFlyingSligsFly(*situation);
     FindWhereARefusalIsNoted(*situation);
     FindTheLiftsKeptForAGlukkon(*situation);
     FindTheLiftsThePlanNeeds(*situation);
@@ -496,7 +495,6 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     NavGraph::EdgeCost cost = EdgeRules::AsCostFunction(situation);
     cost = MakeCellsHeDiedAtOftenDear(*situation, cost);
     cost = MakeLandingsByADovesScreenDear(*situation, cost);
-    cost = MakeDropsOntoASligsFloorInTheBreweryDearOrRefused(*situation, cost);
     cost = MakeAFallOntoGreetersDearInFeeCoDepotPath10(*situation, cost);
     cost = MakeTheHopOntoASligsLedgeInFeeCoLobbyDear(*situation, cost);
     cost = MakeWalkingOnATeleportersPlateDear(*situation, cost);

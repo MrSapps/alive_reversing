@@ -358,81 +358,6 @@ TEST(BotDomain, BreweryZulagFoursGreeterInTheGasIsShotBeforeItsLever)
 // trap door is open ("dropped through its trap door first"), and a flying Slig's pulls that open 42 and 40 but not 28. The two
 // are led to the portal together, the one furthest right first and the one nearest the portal leading, after the Slogs of
 // the floor are got; every rescue of the three one at a time is left out, and so is a Mudokon's pull of a lever.
-TEST(BotDomain, TheMudokonsDroppedFromThePensAreLedToThePortalTogether)
-{
-    Domain d;
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 2007, 950, 600, 974, 624));
-    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 3003, 1375, 600, 1399, 624));
-    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 5002, 2125, 600, 2149, 624));
-    SlogAt slog;
-    slog.mX = 1059;
-    slog.mY = 719;
-    world.mSlogs.push_back(slog);
-    // (and a Sloggie past them all, by the ledge he comes down from: got first as well)
-    slog.mX = 2525;
-    world.mSlogs.push_back(slog);
-    const auto action = [&d](const std::string& name, StepKind kind, u32 entity, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects)
-    {
-        DomainStep step;
-        step.mKind = kind;
-        step.mEntity = entity;
-        step.mOther = 1003;
-        Goap::Action a;
-        a.mName = name;
-        a.mPre = std::move(pre);
-        a.mEffects = std::move(effects);
-        a.mTag = static_cast<s32>(d.mSteps.size());
-        d.mSteps.push_back(step);
-        d.mActions.push_back(a);
-    };
-    action("Rescue Mudokon#2007 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 2007, {{Key::kRegion, 2}, {Key::Switch(42), 1}}, {{Key::Mud(2007), 1}, {Key::Switch(5), 1}});
-    action("Rescue Mudokon#3003 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 3003, {{Key::kRegion, 6}, {Key::Switch(40), 1}, {Key::Switch(42), 1}}, {{Key::Mud(3003), 1}, {Key::Switch(5), 1}});
-    action("Rescue Mudokon#5002 via BirdPortal#1003, dropped through its trap door first", StepKind::eRescue, 5002, {{Key::kRegion, 10}, {Key::Switch(28), 1}}, {{Key::Mud(5002), 1}});
-    action("Rescue Mudokon#2007 via BirdPortal#1003", StepKind::eRescue, 2007, {{Key::kRegion, 47}}, {{Key::Mud(2007), 1}});
-    action("Have the flying Slig of FlierSpawner#11006 pull Lever#2006 sw22 on", StepKind::eFlierPull, 11006, {{Key::kRegion, 13}}, {{Key::Switch(22), 1}, {Key::Switch(42), 1}});
-    action("Have the flying Slig of FlierSpawner#11006 pull Lever#3002 sw21 on", StepKind::eFlierPull, 11006, {{Key::kRegion, 13}}, {{Key::Switch(21), 1}, {Key::Switch(40), 1}});
-    action("Use Lever#5001 sw19 on", StepKind::eUse, 5001, {{Key::kRegion, 22}}, {{Key::Switch(28), 1}});
-    action("Have Mudokon#3003 work Lever#3002 sw21 from 1337,720", StepKind::eUse, 3003, {{Key::kRegion, 6}}, {{Key::Switch(21), 1}});
-    // (and one dropped already, on the floor under its pen: led with them)
-    Entity dropped = MakeEntity(EntityKind::eMudokon, 4007, 1700, 600, 1724, 624);
-    dropped.mLive = true;
-    dropped.mLiveX = 1712;
-    dropped.mLiveY = 720;
-    world.mEntities.push_back(dropped);
-    action("Rescue Mudokon#4007 via BirdPortal#1003", StepKind::eRescue, 4007, {{Key::kRegion, 6}}, {{Key::Mud(4007), 1}});
-    Domain::PenGroup group;
-    ASSERT_TRUE(Domain::PenDrops(d, world, group));
-    ASSERT_EQ(group.mMuds, (std::vector<u32>{4007, 3003, 2007}));
-    EXPECT_EQ(group.mLead, 2007u);
-    EXPECT_EQ(group.mPortal, 1003u);
-    const auto has = [](const std::vector<Goap::Fact>& facts, const Goap::Fact& f) { return std::find(facts.begin(), facts.end(), f) != facts.end(); };
-    // (from where the one furthest right is had, with its trap door and the other's open, and the Slogs burst over)
-    EXPECT_TRUE(has(group.mPre, {Key::kRegion, 6}));
-    EXPECT_FALSE(has(group.mPre, {Key::kRegion, 2}));
-    EXPECT_TRUE(has(group.mPre, {Key::Switch(40), 1}));
-    EXPECT_TRUE(has(group.mPre, {Key::Switch(42), 1}));
-    EXPECT_TRUE(has(group.mPre, {Key::PenSlogs(0), 1}));
-    EXPECT_TRUE(has(group.mPre, {Key::PenSlogs(1), 1}));
-    EXPECT_TRUE(has(group.mGives, {Key::Mud(2007), 1}));
-    EXPECT_TRUE(has(group.mGives, {Key::Mud(3003), 1}));
-    EXPECT_TRUE(has(group.mGives, {Key::Mud(4007), 1}));
-    EXPECT_FALSE(has(group.mGives, {Key::Mud(5002), 1}));
-    for (const Goap::Action& a : d.mActions)
-    {
-        const bool out = d.mSteps[a.mTag].mKind == StepKind::eRescue || a.mName.rfind("Have Mudokon#", 0) == 0;
-        EXPECT_EQ(has(a.mPre, {Key::Switch(255), 7}), out) << a.mName;
-    }
-    // (with only one to be had: no group, and its own rescue once the Slogs are burst)
-    Domain one;
-    one.mSteps = d.mSteps;
-    one.mActions = {d.mActions[0], d.mActions[4]};
-    one.mActions[0].mPre.pop_back();
-    EXPECT_FALSE(Domain::PenDrops(one, world, group));
-    EXPECT_FALSE(has(one.mActions[0].mPre, {Key::Switch(255), 7}));
-    EXPECT_TRUE(has(one.mActions[0].mPre, {Key::PenSlogs(0), 1}));
-}
-
 // AO save_all: the count a level's way out sets (KillUnsavedMuds) is not a Mudokon's death
 TEST(BotDomain, AnAoLevelsWayOutWritingOffTheOnesLeftIsNoMudokonsDeath)
 {
@@ -556,19 +481,6 @@ TEST(BotDomain, AGreeterInTheGasIsDeadBeforeItsLeverInAnyPath)
         return d.Text();
     };
     EXPECT_EQ(build(18), build(4));
-}
-
-TEST(BotDomain, NoFartFlownFromAnAwakeSligsFloorInTheOpen)
-{
-    NavNode open;
-    open.mY = 980;
-    EXPECT_TRUE(Domain::FartStandInItsSight(open, 980, true));
-    // not on its screen, on another floor, or hidden
-    EXPECT_FALSE(Domain::FartStandInItsSight(open, 980, false));
-    EXPECT_FALSE(Domain::FartStandInItsSight(open, 880, true));
-    NavNode shade = open;
-    shade.mHidden = true;
-    EXPECT_FALSE(Domain::FartStandInItsSight(shade, 980, true));
 }
 
 // AE, saving them: a Slog that goes along a floor of the next screen is a hazard for the Shrykull's zap in any level, with no

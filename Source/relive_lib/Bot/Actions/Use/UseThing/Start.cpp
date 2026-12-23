@@ -15,65 +15,6 @@
 
 namespace Bot {
 
-// A Fleech hanging over a lock bites whoever slaps it, so it has to be dead first: they are found, and which lock
-// holds Paramites is made ready.
-void Domain::Builder::FindTheFleechesThatHangOverALock(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    const NavGraph& nav = mNav;
-    const World& world = mWorld;
-    std::set<u32>& huntable = mHuntable;
-    const s32& node = offering.mNode;
-
-    // A Fleech hanging over a lock bites whoever slaps it: it has to be dead first (the walkthrough has
-    // a Scrab do it)
-    offering.mGuards = {};
-    std::vector<Goap::Fact>& guards = offering.mGuards;
-    // (the ones of them that are Paramites loose on its floor: see the last resort at the plain use)
-    offering.mPackGuards = {};
-    // (the gates that shut those Paramites out of where he works it, and whether every one of them has one)
-    offering.mPackShut = {};
-    offering.mPackGated = true;
-    // (the shut gates that keep Paramites out of where he works it now, and how many they keep out)
-    offering.mPackKept = {};
-    offering.mShutOutNow = 0;
-    offering.mParamitesNear = 0;
-    if (entity.mKind == EntityKind::eSlapLock)
-    {
-        for (const Entity& f : world.mEntities)
-        {
-            if (f.mKind == EntityKind::eFleech && f.mHalf == entity.mHalf && std::abs(f.CentreX() - entity.CentreX()) <= 40 && std::abs(f.mY2 - entity.mY2) <= 120)
-            {
-                // (nor one asleep on the floor by a lock that gives the power to go unseen: the slap
-                // wakes it, and he is off and unseen before it strikes. The walkthrough's way with
-                // the fifth of the Mudanchee vaults: "sneak up to the Ghost Lock and slap it. Run
-                // back to the right and climb up. Turn invisible")
-                // (unless a Scrab can be had to kill it first: then that is the way, and the power is
-                // kept for something else)
-                if (f.mInputs[0] != 0 && f.mInputs[1] == 0 && entity.mInputs[0] > 0 && huntable.count(f.mId) == 0)
-                {
-                    continue;
-                }
-                // (nor one that is under the lock's floor altogether: on the floor below, or hung
-                // from the underside of this one. The Mudomo vault's path 12)
-                if (node >= 0 && f.mY1 >= nav.Nodes()[node].mY - 5)
-                {
-                    continue;
-                }
-                // (not one with a floor between it and the lock: it hangs over that floor)
-                bool floorBetween = false;
-                for (const NavNode& n : nav.Nodes())
-                {
-                    floorBetween = floorBetween || (n.mHalf == f.mHalf && std::abs(n.mX - f.CentreX()) <= 13 && n.mY >= f.mY2 && n.mY < entity.mY2 - 20);
-                }
-                if (!floorBetween)
-                {
-                    guards.push_back({Key::Mud(f.mId), 2});
-                }
-            }
-        }
-    }
-}
 
 // What it takes with the meat thrown: everything but that Paramite out of the way.
 std::vector<Goap::Fact> Domain::Builder::TakeTheMeatThrownOutOfWhatIsNeeded(Offering& offering, std::vector<Goap::Fact> pre)
@@ -85,22 +26,6 @@ std::vector<Goap::Fact> Domain::Builder::TakeTheMeatThrownOutOfWhatIsNeeded(Offe
     return pre;
 }
 
-// The step that throws the meat, and where a Fleech can be led off to the thing.
-void Domain::Builder::GetReadyTheMeatAndTheFleechLure(Offering& offering)
-{
-    const Entity& entity = offering.mEntity;
-    std::map<u32, FleechLure>& lures = mLures;
-    u32& shy = offering.mShy;
-
-    offering.mMeatStep = {};
-    DomainStep& meatStep = offering.mMeatStep;
-    meatStep.mKind = StepKind::eMeatUse;
-    meatStep.mEntity = entity.mId;
-    meatStep.mOther = shy;
-    // Or led off: got to follow him away from it and come back to by another way (the walkthrough's
-    // way with the first of the Mudanchee vaults)
-    offering.mLure = lures.count(entity.mId) ? lures[entity.mId] : FleechLure();
-}
 
 // A Ghost Lock that gives the power to go unseen: slapped for it, with the meat thrown first if a Paramite has to be
 // drawn off.
@@ -259,7 +184,6 @@ void Domain::Builder::FindWhetherAGateItWorksFreesAScrab(Offering& offering)
     const Entity& entity = offering.mEntity;
     const NavGraph& nav = mNav;
     const World& world = mWorld;
-    std::set<s32>& huntGates = mHuntGates;
 
     // A gate with a Scrab behind it is only opened with the power to go invisible in hand (the
     // walkthrough's way past the vault's second screen): it is there to keep the Scrab in. Shutting
@@ -270,8 +194,7 @@ void Domain::Builder::FindWhetherAGateItWorksFreesAScrab(Offering& offering)
     bool& freesOff = offering.mFreesOff;
     for (const NavFeature& f : nav.Input().mFeatures)
     {
-        // (not a gate a Scrab is to be walked through to Fleeches: that one is opened for it)
-        if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mSwitch != entity.mSwitch || huntGates.count(f.mSwitch) != 0)
+        if (f.mKind != FeatureKind::eBarrier || !f.mSolid || f.mSwitch != entity.mSwitch)
         {
             continue;
         }

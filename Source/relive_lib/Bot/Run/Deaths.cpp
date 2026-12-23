@@ -109,15 +109,6 @@ bool Bot::GiveUpZulagOne(BaseMap& map, const std::string& why)
     return true;
 }
 
-bool Bot::Zulag2Chase() const
-{
-    bool chase = false;
-    for (const FlierAt& flier : std::vector<FlierAt>())
-    {
-        chase = chase || flier.mEntity == 0;
-    }
-    return chase;
-}
 
 s32 Bot::RetryDelay()
 {
@@ -125,21 +116,7 @@ s32 Bot::RetryDelay()
     {
         return 0;
     }
-    // (not with a flying Slig on his screen: that one is no patrol, it comes for him, and to stand is to be
-    // bombed. FeeCo's Executive Offices in the run from Bonewerkz: a save at 680,408 with one on its way, from
-    // which the fifth try on stood 84 frames and died there, twelve times over.)
-    if (mKnow)
-    {
-        const s32 cam = mKnow->mNav.CameraOf(mAbe.mX, mAbe.mY - 5);
-        for (const FlierAt& flier : mWorld.mFliers)
-        {
-            if (flier.mHalf == mAbe.mHalfScale && mKnow->mNav.CameraOf(flier.mX, flier.mY) == cam)
-            {
-                return mRng.Range(0, 6);
-            }
-        }
-    }
-    // (nor under a thing that falls again and again: there is no standing there. Bonewerkz' fourth boiler in the
+    // (not under a thing that falls again and again: there is no standing there. Bonewerkz' fourth boiler in the
     // run from the Mines: come down at 1687,960 under the crate of 1675 with the next move still to begin, he
     // held back 27 frames and was crushed, twenty times.)
     for (const RockAt& r : mWorld.mFallers)
@@ -510,7 +487,7 @@ void Bot::OnDeath(BaseMap& map)
                 MineBlockEdge(mCurrentEdge);
             }
             // (Zulag 2: not a way the flying Sligs' grenades got him on: it is the way, at a run, and the timing is what changes)
-            else if (DeathsMayBan(mCurrentEdge) && !Zulag2Chase())
+            else if (DeathsMayBan(mCurrentEdge))
             {
                 BanEdge(mCurrentEdge);
             }
@@ -547,7 +524,7 @@ void Bot::OnDeath(BaseMap& map)
             // time, until the same cell has killed him twenty times: ruled out after two, it left no plan at
             // all. Bonewerkz' path 2, the hop at 3512,1240; the Scrab trial's last drop.)
             const bool another = DeathsMayBan(mCurrentEdge);
-            if (another && !Zulag2Chase())
+            if (another)
             {
                 BanEdge(mCurrentEdge);
             }
@@ -791,10 +768,8 @@ bool Bot::DeathsMayBan(s32 edge) const
 
 s32 Bot::CountUse(const std::string& key)
 {
-    const auto was = mUsesDoneGone.find(key);
     s32& count = mUsesDone[key];
-    count = UsesDoneAfter(count, was != mUsesDoneGone.end() ? was->second : mFliersSeenGone, mFliersSeenGone);
-    mUsesDoneGone[key] = mFliersSeenGone;
+    count++;
     return count;
 }
 
@@ -827,7 +802,6 @@ void Bot::ForgetVisit(s32 level, s32 path)
                 mFailedTotal.erase(action);
                 mFailedWhere.erase(action);
             }
-            mUsesDoneGone.erase(it->first);
         }
         it = his ? mUsesDone.erase(it) : std::next(it);
     }
@@ -1087,10 +1061,6 @@ std::string Bot::MudokonKillerNote()
             who = what + " at " + std::to_string(x) + "," + std::to_string(y);
         }
     };
-    for (const FlierAt& f : mWorld.mFliers)
-    {
-        consider("a flying Slig", f.mX, f.mY);
-    }
     for (const SligAt& slig : mWorld.mSligs)
     {
         if (!slig.mAsleep && !slig.mPossessed)

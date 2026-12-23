@@ -190,7 +190,6 @@ const GoToTask::Rule GoToTask::kRules[] = {
     // Gathers what the step along the edge is worked out from (fills the way values).
     {"GatherWhatTheStepIsWorkedOutFrom", &GoToTask::GatherWhatTheStepIsWorkedOutFrom},
     // AE: onto the screen of a bird portal with a flying Slig near: wait, and chant the portal open.
-    {"WaitForAFlyingSligByTheBirdPortal", &GoToTask::WaitForAFlyingSligByTheBirdPortal},
     // Riding the beast with a mine after him: hop at a run, as the beast's running jump.
     {"HopAsARunningJumpWithAMineAfterHim", &GoToTask::HopAsARunningJumpWithAMineAfterHim},
     // AO: a bird portal not open yet that the way passes within three cells: chant it open first.

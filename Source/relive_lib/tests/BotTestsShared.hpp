@@ -13,7 +13,6 @@
 #include "Bot/LevelGraph.hpp"
 #include "Bot/Lookahead.hpp"
 #include "Bot/OpenPiece.hpp"
-#include "Bot/FlierFlight.hpp"
 #include "Bot/NavGraph.hpp"
 #include "Bot/Pilot.hpp"
 #include "Bot/Profile.hpp"
@@ -549,69 +548,7 @@ inline NavInput FleechRoom(bool eastHoist)
     return in;
 }
 
-inline World FleechRoomWorld()
-{
-    World world;
-    Entity fleech;
-    fleech.mKind = EntityKind::eFleech;
-    fleech.mId = 1;
-    fleech.mX1 = 901;
-    fleech.mX2 = 925;
-    fleech.mY1 = 679;
-    fleech.mY2 = 703;
-    world.mEntities.push_back(fleech);
-    fleech.mId = 2;
-    fleech.mX1 = 1026;
-    fleech.mX2 = 1050;
-    world.mEntities.push_back(fleech);
-    Entity lock;
-    lock.mKind = EntityKind::eSlapLock;
-    lock.mId = 3;
-    lock.mX1 = 1002;
-    lock.mX2 = 1026;
-    lock.mY1 = 680;
-    lock.mY2 = 704;
-    lock.mSwitch = 124;
-    world.mEntities.push_back(lock);
-    return world;
-}
 
-// The Fleech room with a gate across its floor, a Scrab on the near side of it, the Fleeches asleep on the far side
-// by a lock that gives the power to go unseen, and the gate's lever up on the ledge
-inline World ScrabHuntWorld()
-{
-    World world = FleechRoomWorld();
-    for (Entity& e : world.mEntities)
-    {
-        if (e.mKind == EntityKind::eFleech)
-        {
-            e.mInputs[0] = 1;
-        }
-        if (e.mKind == EntityKind::eSlapLock)
-        {
-            e.mInputs[0] = 120;
-        }
-    }
-    Entity scrab;
-    scrab.mKind = EntityKind::eScrab;
-    scrab.mId = 5;
-    scrab.mX1 = 588;
-    scrab.mX2 = 612;
-    scrab.mY1 = 676;
-    scrab.mY2 = 700;
-    world.mEntities.push_back(scrab);
-    Entity lever;
-    lever.mKind = EntityKind::eLever;
-    lever.mId = 4;
-    lever.mX1 = 637;
-    lever.mX2 = 712;
-    lever.mY1 = 600;
-    lever.mY2 = 620;
-    lever.mSwitch = 121;
-    lever.mOp = 2;
-    world.mEntities.push_back(lever);
-    return world;
-}
 
 inline NavInput ScrabHuntRoom()
 {
@@ -649,50 +586,6 @@ inline NavInput FleechLeadRoom()
     return in;
 }
 
-inline World FleechLeadWorld()
-{
-    World world;
-    Entity fleech;
-    fleech.mKind = EntityKind::eFleech;
-    fleech.mY1 = 440;
-    fleech.mY2 = 464;
-    for (u32 i = 0; i < 3; i++)
-    {
-        fleech.mId = 1 + i;
-        fleech.mX1 = 901 + 24 * static_cast<s32>(i);
-        fleech.mX2 = fleech.mX1 + 24;
-        world.mEntities.push_back(fleech);
-    }
-    Entity lever;
-    lever.mKind = EntityKind::eLever;
-    lever.mId = 4;
-    lever.mX1 = 1025;
-    lever.mX2 = 1100;
-    lever.mY1 = 440;
-    lever.mY2 = 460;
-    lever.mSwitch = 103;
-    lever.mOp = 2;
-    world.mEntities.push_back(lever);
-    Entity scrab;
-    scrab.mKind = EntityKind::eScrab;
-    scrab.mId = 5;
-    scrab.mX1 = 427;
-    scrab.mX2 = 452;
-    scrab.mY1 = 442;
-    scrab.mY2 = 462;
-    world.mEntities.push_back(scrab);
-    Entity lock;
-    lock.mKind = EntityKind::eSlapLock;
-    lock.mId = 6;
-    lock.mX1 = 876;
-    lock.mX2 = 900;
-    lock.mY1 = 439;
-    lock.mY2 = 463;
-    lock.mSwitch = 106;
-    lock.mInputs[0] = 120;
-    world.mEntities.push_back(lock);
-    return world;
-}
 
 // The Mudomo hub's third ring: a floor with a Paramite on it, a ledge over it with the ring, and a web from the one
 // up to the other
@@ -891,35 +784,6 @@ inline bool CorneredLandingWantsUnseen(s32 floorEnd, bool saves, bool possessed,
     return unseen;
 }
 
-// AE save_all: down onto a floor of Fleeches a Paramite walks to: with them eaten first, or (dearly) unseen. The Mudomo
-// vault's path 12 back from path 15: from 487,1380 onto the Fleeches of 1500, no Paramite to be taken over from there.
-inline void FleechFloorWays(bool saves, bool* eaten, bool* unseen)
-{
-    NavInput in;
-    in.mSaves = saves;
-    in.mLines.push_back(Line(0, 100, 100, 100, 0));
-    in.mLines.push_back(Line(100, 200, 800, 200, 0));
-    NavGraph g;
-    g.Build(in);
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eParamite, 10, 575, 180, 599, 204));
-    world.mEntities.push_back(MakeEntity(EntityKind::eFleech, 11, 300, 180, 324, 204));
-    ParamiteAt p = SeenParamite(587, 0);
-    p.mId = 10;
-    p.mY = 200;
-    world.mParamites.push_back(p);
-    const Domain d = Domain::Build(g, world, g.NodeAt(62, 100, false), nullptr, false, saves);
-    *eaten = false;
-    *unseen = false;
-    for (const Goap::Action& a : d.mActions)
-    {
-        if (a.mName.compare(0, 11, "Cross fall ") == 0)
-        {
-            *eaten = *eaten || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(11), 2}) != a.mPre.end();
-            *unseen = *unseen || std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) != a.mPre.end();
-        }
-    }
-}
 
 // A floor cut by a gate that starts shut: a lever on the left whose switch wakes a Fleech, and a foot switch at
 // each end of the floor that works the gate (the one beyond it sets, the other clears, unless they are swapped)
@@ -935,28 +799,6 @@ inline NavInput FleechPenRoom()
     return in;
 }
 
-inline World FleechPenWorld(bool sameSide)
-{
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 1, 25, 80, 99, 104));
-    world.mEntities.back().mSwitch = 50;
-    world.mEntities.push_back(MakeEntity(EntityKind::eFleech, 2, 300, 80, 324, 104));
-    world.mEntities.back().mSwitch = 50;
-    Entity on = MakeEntity(EntityKind::eFootSwitch, 3, 340, 90, 364, 104);
-    on.mSwitch = 60;
-    on.mOp = 0;
-    world.mEntities.push_back(on);
-    Entity off = MakeEntity(EntityKind::eFootSwitch, 4, 100, 90, 124, 104);
-    off.mSwitch = 60;
-    off.mOp = 1;
-    if (sameSide)
-    {
-        off.mX1 = 240;
-        off.mX2 = 264;
-    }
-    world.mEntities.push_back(off);
-    return world;
-}
 
 // The fourth Mudanchee vault's Secret 14, cut down: a lever on a top floor whose electric wall a zone round it puts off
 // again at once (a flash), a Fleech on the floor under the wall and a Mudokon further along that floor
@@ -979,16 +821,6 @@ inline NavInput WallFryRoom(bool flash)
     return in;
 }
 
-inline World WallFryWorld()
-{
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eLever, 1, 25, 80, 99, 104));
-    world.mEntities.back().mSwitch = 39;
-    world.mEntities.back().mOp = 2;
-    world.mEntities.push_back(MakeEntity(EntityKind::eFleech, 2, 300, 180, 324, 204));
-    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 3, 25, 180, 49, 204));
-    return world;
-}
 
 inline const NavEdge* FindWellEdge(const NavGraph& g, s32 from, s32 to)
 {
@@ -1350,43 +1182,7 @@ inline NavInput BrewCorridor(bool gate)
     return in;
 }
 
-inline World BrewWorld(bool orb)
-{
-    World world;
-    for (u32 i = 0; i < 4; i++)
-    {
-        Entity mine = MakeEntity(EntityKind::eMine, 2000 + i, 500 + i * 25, 280, 524 + i * 25, 304);
-        mine.mSwitch = World::HazardSwitch(mine.mId);
-        world.mEntities.push_back(mine);
-    }
-    Entity brew = MakeEntity(EntityKind::eBrew, 3000, 100, 266, 124, 302);
-    brew.mCamera = 1;
-    // (the Brews it has, as the game's map gives them, and left: GameView)
-    brew.mInputs[0] = 4;
-    brew.mState = 4;
-    world.mEntities.push_back(brew);
-    if (orb)
-    {
-        Entity o = MakeEntity(EntityKind::eSecurityOrb, 3001, 200, 150, 224, 174);
-        o.mCamera = 1;
-        world.mEntities.push_back(o);
-    }
-    return world;
-}
 
-inline const Goap::Action* FartAction(const Domain& d, u32 target)
-{
-    for (const Goap::Action& a : d.mActions)
-    {
-        const DomainStep& s = d.mSteps[a.mTag];
-        // (flown from a machine: one left by the mine names no machine)
-        if (s.mKind == StepKind::eFartBomb && s.mEntity == target && s.mOther != 0)
-        {
-            return &a;
-        }
-    }
-    return nullptr;
-}
 
 // A lobby (2) with its own door out of the level and one to a path (5) that leaves it too, both of which can be
 // shut; and a junction (9) that leads to the paths 3 and 4, which leave the level
@@ -1784,13 +1580,6 @@ inline s32 FailedSomewhereElse(Bot::Lookahead::Stretch& stretch, s32 frames)
     return Bot::Lookahead::Failed(stretch, frames, ++place);
 }
 
-// One frame of a flying Slig that is flown, as FlierFlight has it: its speed changed by what is held, then moved
-inline void FlyAFrame(s32& x, s32& y, s32& velX, s32& velY, u32 held)
-{
-    Bot::FlierFlight::Step(velX, velY, held);
-    x += velX;
-    y += velY;
-}
 
 inline std::vector<Bot::NavLine> FoeTrackL()
 {
@@ -1812,14 +1601,6 @@ inline NavInput FlierColumn()
     return in;
 }
 
-inline World FlierColumnWorld()
-{
-    World world;
-    world.mEntities.push_back(MakeEntity(EntityKind::eFlierSpawner, 2001, 188, 600, 212, 624));
-    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 1001, 188, 420, 212, 444));
-    world.mEntities.push_back(MakeEntity(EntityKind::eSecurityOrb, 1002, 300, 300, 324, 324));
-    return world;
-}
 
 // The Barracks' boom machine rooms (path 1, screen 12): the ground with its shadows, the middle ledge and the
 // top floor with a Slig each, the short platform by the door, and the machine a screen to the left
@@ -2404,27 +2185,6 @@ inline SweepAt Zulag7Drill(s32 bottom, s32 phase)
     return s;
 }
 
-// Where a flying Slig's grenade thrown right from its point (bx, by) at speed100 first comes down on a floor at floorY, or
-// hits the underside or side of a block (blockX1..blockX2, blockTop..blockBottom): false if it hits the block
-inline bool GrenadeDownBy(s32 bx, s32 by, s32 speed100, s32 blockX1, s32 blockX2, s32 blockTop, s32 blockBottom, s32 floorY, s32& downX)
-{
-    for (s32 t = 1; t < 100; t++)
-    {
-        s32 gx = 0;
-        s32 gy = 0;
-        Bot::FlierFlight::GrenadeAt(bx, by, false, t, speed100, gx, gy);
-        if (gx >= blockX1 && gx <= blockX2 && gy >= blockTop && gy <= blockBottom)
-        {
-            return false;
-        }
-        if (gy >= floorY)
-        {
-            downX = gx;
-            return true;
-        }
-    }
-    return false;
-}
 
 // AO save_all, RuptureFarms' path 18: one hello is answered by one Mudokon, none while another is alerted and only the
 // nearest to Abe (Mudokon::IAmNearestToAbe)

@@ -210,13 +210,6 @@ private:
     s32 mPrefixFails = 0;
     s32 mDepth = 0;
     // The teleporter by the landing was gone for once (see Next)
-    bool mTeleTried = false;
-    s32 mTeleDrop = -1;
-    s32 mTeleHeld = 0;
-    s32 mTeleLand = -1;
-    s32 mTeleOut = -1;
-    std::set<s32> mTeleFirst;
-    std::set<s32> mTeleOn;
     std::unique_ptr<GoToTask> mGo;
     std::unique_ptr<Task> mUse;
 
@@ -231,10 +224,6 @@ private:
         std::vector<char> mHot{};
         // the thing he goes to use (a trap door, a lever), or none when he goes to a place
         const Entity* mEntity{};
-        // whether a Fleech is awake and chasing him within reach
-        bool mChased{};
-        // the way to the teleporter that was found
-        std::vector<s32> mBest{};
         // the place the way over the Scrab's floor is planned from
         s32 mPlanCur{};
         // the way over the Scrab's floor that was found
@@ -330,24 +319,6 @@ private:
     // The thing is used (or he is at the place): done when he is out of the Scrab's sight, else to the place picked
     // for it or the nearest way out of it.
     std::optional<TaskStep> FinishWhenHeHasGotThereAndIsOutOfItsSight(Waiting& waiting);
-    // A Fleech awake and chasing him, on his side of the floor and within five hundred.
-    std::optional<TaskStep> WorkOutWhetherAFleechIsAtHisHeels(Waiting& waiting);
-    // A drop onto the Scrab's floor with a teleporter by the landing whose way out leads on to his goal, by the plain
-    // edges.
-    std::optional<TaskStep> FindADropToATeleporterThatLeadsOnAlongTheScrabsFloor(Waiting& waiting);
-    // The way: to the end of the ledge first, the drop, onto the teleporter at a walk, on from where it puts him at a
-    // run.
-    std::optional<TaskStep> SetOutForTheTeleporter(Waiting& waiting);
-    // With Fleeches awake and at his heels there is no waiting for the Scrab: a drop to a teleporter that leads on
-    // along its floor is looked for, to come out behind the Scrab.
-    std::optional<TaskStep> LookForATeleporterAwayFromFleechesAtHisHeels(Waiting& waiting);
-    // At the end of the ledge: down, but not into the Scrab's teeth: held a moment while it is near the landing and
-    // not on its way off, for as long as the Fleeches allow.
-    std::optional<TaskStep> HoldAtTheLedgesEndWhileTheScrabIsAtTheLanding(Waiting& waiting);
-    // Down: onto the teleporter at a walk, to stand in it.
-    std::optional<TaskStep> WalkOntoTheTeleporterAfterTheDrop(Waiting& waiting);
-    // Out of the teleporter: on at a run.
-    std::optional<TaskStep> RunOnOutOfTheTeleporter(Waiting& waiting);
     // The way over its floor, planned from the take-off of a hop's run-up when he is not yet out, else from where he
     // stands.
     std::optional<TaskStep> PlanTheWayOverTheScrabsFloor(Waiting& waiting);
@@ -389,8 +360,6 @@ private:
     // AO: down past the Scrab as it turns at the end of its beat under his ledge, and on at once by a running jump to
     // the ledge across (the Stock Yards' path 6).
     std::optional<TaskStep> GoDownPastTheScrabAsItTurnsAtTheEndOfItsBeat(Waiting& waiting);
-    // A Fleech at him where he waits: no waiting for the best moment, the first that will do it is.
-    std::optional<TaskStep> WorkOutWhetherAFleechIsAtHim(Waiting& waiting);
     // AO: with no moment for a long while, one anyway, at the best of those seen; not while the Scrab is after him
     // for good, or a Fleech is at him.
     std::optional<TaskStep> WorkOutWhetherToGoAnywayWithNoMoment(Waiting& waiting);

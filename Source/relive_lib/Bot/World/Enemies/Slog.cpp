@@ -50,57 +50,6 @@ bool Domain::FindSlogPen(const NavGraph& nav, const World& world, const Entity& 
     return false;
 }
 
-bool Domain::FleechPen(const NavGraph& nav, const World& world, const Entity& lever, s32* gate, s32* open, s32* shut, std::vector<u32>* group)
-{
-    std::vector<u32> woken;
-    for (const Entity& f : world.mEntities)
-    {
-        if (f.mKind == EntityKind::eFleech && !f.mGone && world.mFleechKilled.count(f.mId) == 0 && lever.mSwitch > 1 && f.mSwitch == lever.mSwitch && f.mHalf == lever.mHalf)
-        {
-            woken.push_back(f.mId);
-        }
-    }
-    if (woken.empty())
-    {
-        return false;
-    }
-    for (std::size_t fi = 0; fi < nav.Input().mFeatures.size(); fi++)
-    {
-        const NavFeature& g = nav.Input().mFeatures[fi];
-        if (g.mKind != FeatureKind::eBarrier || !g.mSolid || g.mSwitch <= 1 || g.mSwitch == lever.mSwitch || !g.mStartClosed || g.mHalf != lever.mHalf)
-        {
-            continue;
-        }
-        const s32 gx = (g.mX1 + g.mX2) / 2;
-        const Entity* on = nullptr;
-        const Entity* off = nullptr;
-        for (const Entity& e : world.mEntities)
-        {
-            if (e.mKind == EntityKind::eFootSwitch && e.mSwitch == g.mSwitch && e.mHalf == g.mHalf && std::abs(e.mY2 - g.mY2) <= 30)
-            {
-                on = e.mOp == 0 ? &e : on;
-                off = e.mOp == 1 ? &e : off;
-            }
-        }
-        const bool leverLeft = lever.CentreX() < gx;
-        if (!on || !off || (on->CentreX() < gx) == leverLeft || (off->CentreX() < gx) != leverLeft)
-        {
-            continue;
-        }
-        const s32 a = nav.NodeAt(on->CentreX(), on->mY2, g.mHalf, 30);
-        const s32 b = nav.NodeAt(off->CentreX(), off->mY2, g.mHalf, 30);
-        if (a < 0 || b < 0)
-        {
-            continue;
-        }
-        *gate = static_cast<s32>(fi);
-        *open = a;
-        *shut = b;
-        *group = woken;
-        return true;
-    }
-    return false;
-}
 
 s32 Domain::AoKennelZoneWalk(const NavGraph& nav, const World& world, s32 from, const NavFeature& zone, std::vector<s32>* clears, std::vector<std::size_t>* kennels, bool* certain)
 {
@@ -972,65 +921,7 @@ bool Domain::KennelsAround(const World& world, const Entity& lever, s32* midX, b
     return true;
 }
 
-bool Domain::IsPenLever(const NavInput& in, const World& world, const Entity& lever)
-{
-    return false;
-}
 
-std::vector<Domain::FlierTarget> Domain::SlogTargets(const NavInput& in, const World& world, s32 x, s32 y)
-{
-    std::vector<FlierTarget> targets;
-    u32 id = 0;
-    for (const SlogAt& slog : world.mSlogs)
-    {
-        id++;
-        if (std::abs(slog.mY - y) > 25 || std::abs(slog.mX - x) > 200)
-        {
-            continue;
-        }
-        // (never with a Mudokon in the blast: a grenade's goes 113 either side)
-        bool mudNear = false;
-        for (const Entity& e : world.mEntities)
-        {
-            const s32 ex = e.mLive ? e.mLiveX : e.CentreX();
-            const s32 ey = e.mLive ? e.mLiveY : e.mY2;
-            mudNear = mudNear || (e.mKind == EntityKind::eMudokon && !e.mGone && std::abs(ex - slog.mX) <= 140 && std::abs(ey - slog.mY) <= 60);
-        }
-        if (mudNear)
-        {
-            continue;
-        }
-        // (the floor under it)
-        s32 floorY = -1;
-        s32 floorX1 = 0;
-        s32 floorX2 = 0;
-        for (const NavLine& line : in.mLines)
-        {
-            if (line.mType == 0 && line.mX1 != line.mX2 && std::min(line.mX1, line.mX2) <= slog.mX && std::max(line.mX1, line.mX2) >= slog.mX)
-            {
-                const s32 fy = line.mY1 + (line.mY2 - line.mY1) * (slog.mX - line.mX1) / (line.mX2 - line.mX1);
-                if (fy >= slog.mY - 10 && (floorY < 0 || fy < floorY))
-                {
-                    floorY = fy;
-                    floorX1 = std::min(line.mX1, line.mX2);
-                    floorX2 = std::max(line.mX1, line.mX2);
-                }
-            }
-        }
-        if (floorY < 0)
-        {
-            continue;
-        }
-        FlierTarget target;
-        target.mSlig = kSlogTarget + id;
-        target.mX = slog.mX;
-        target.mFloorY = floorY;
-        target.mMine = true;
-        target.mShots = FlierFlight::Shots(slog.mX, floorY, floorX1, floorX2);
-        targets.push_back(target);
-    }
-    return targets;
-}
 
 std::vector<std::pair<s32, s32>> Domain::PenSlogs(const World& world)
 {
@@ -1091,7 +982,7 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
     {
         const Entity& slog = *slogAt;
         // (one awake, of no stretch it keeps to with others: pens are SlogPens')
-        if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[3] > slog.mInputs[2] || world.mFleechKilled.count(slog.mId) != 0)
+        if (slog.mKind != EntityKind::eSlog || slog.mGone || slog.mInputs[3] > slog.mInputs[2] || world.mGotRidOf.count(slog.mId) != 0)
         {
             continue;
         }

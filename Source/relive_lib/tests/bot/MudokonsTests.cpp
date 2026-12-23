@@ -317,7 +317,7 @@ static std::string PairWithAGreet(bool drop, bool* greeted, std::string* names, 
     b.mBeatTurnMax = 2400;
     if (deadOther)
     {
-        world.mFleechKilled.insert(2001);
+        world.mGotRidOf.insert(2001);
     }
     world.mEntities.push_back(b);
     const s32 abe = g.NodeAt(2538, 213, false);

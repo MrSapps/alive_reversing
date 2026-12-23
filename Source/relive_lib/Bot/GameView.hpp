@@ -223,8 +223,6 @@ private:
     // AO: a Slig the map marks as made but with none of its kind about is dead, and gone.
     static void ReadAoSligsWhoseMarkSaysTheyAreGone(Reading& reading);
     // AbeAndHisPowers: the powers and gifts Abe has now
-    // AE: whether Abe has the Brew's fart, and where the one he let go is flying.
-    static void ReadAeEvilFart(Reading& reading);
     // Whether Abe can turn invisible, can chant to the Shrykull, can heal, is invisible now, and how long it lasts.
     static void ReadAbesPowers(Reading& reading);
     // AoBatsAndBalls: AO: the bats and the balls that fly or roll
@@ -234,34 +232,26 @@ private:
     static void ReadTheRoundEachAoBatFlies(Reading& reading);
     // AO: where each of the glowing balls that hunt is.
     static void ReadAoZBalls(Reading& reading);
-    // AeCreaturesAndMachines: AE: the Glukkons, brew machines, security orbs and crawling Sligs
-    // Clears what the last read had of the Paramites, Slurgs, Fleeches, slap locks and Glukkons (and keeps the
+    // AeCreaturesAndMachines: AE: the Glukkons, security orbs and crawling Sligs
+    // Clears what the last read had of the Paramites, Slurgs, slap locks and Glukkons (and keeps the
     // Slurgs, to tell which way each goes).
     static void ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading);
     // AE: where each Glukkon is and what it is doing.
     static void ReadAeGlukkons(Reading& reading);
-    // AE: how many bottles each brew machine has left; with none left it is as good as gone.
-    static void ReadAeBrewMachines(Reading& reading);
     // Clears the crawling Sligs and whether Abe is one.
     static void ForgetTheCrawlingSligsOfTheLastRead(Reading& reading);
     // AO: the box of the security claw as it swings.
     static void ReadAoSecurityClaws(Reading& reading);
     // AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
     static void ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading);
-    // AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
-    static void ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading);
     // AoCreatures: AO: the Scrabs and Paramites
     // AO: where each Scrab is, which of the path's it is, and whether it is fighting or chasing.
     static void ReadAoScrabs(Reading& reading);
     // AO: where each Paramite is and what its brain is doing; a dead one is gone from the map.
     static void ReadAoParamites(Reading& reading);
-    // PortalsAndFlyingSligs: the bird portals, and AE's flying Sligs, mine cars and Greeters
+    // PortalsAndFlyingSligs: the bird portals, and AE's mine cars and Greeters
     // Which bird portals are open, and which wait for a chant (or, in AO, are not open).
     static void ReadTheBirdPortals(Reading& reading);
-    // AE: the flying Slig Abe is flying, if he is.
-    static void ReadTheFlyingSligAbeFlies(Reading& reading);
-    // AE: where each flying Slig that nobody flies is, and what it is doing.
-    static void ReadTheFlyingSligsThatHuntHim(Reading& reading);
     // AE: where each mine car is and whether Abe rides it.
     static void ReadAeMineCars(Reading& reading);
     // AE: where each Greeter is, which way it goes and whether it is after Abe.

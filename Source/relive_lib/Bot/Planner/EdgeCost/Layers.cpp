@@ -63,61 +63,6 @@ NavGraph::EdgeCost Bot::MakeLandingsByADovesScreenDear(const EdgeSituation& situ
     return base00d;
 }
 
-// AE, saving Mudokons, in the Brewery: down onto an awake Slig's floor by the fall instead of the hoist is dear
-// (+1000), and refused beside one that stands and turns.
-NavGraph::EdgeCost Bot::MakeDropsOntoASligsFloorInTheBreweryDearOrRefused(const EdgeSituation& situation, const NavGraph::EdgeCost& previous) const
-{
-    const auto& know = situation.mKnow;
-    const auto& world = situation.mWorld;
-    const NavGraph::EdgeCost& base00d = previous;
-
-    const Bot* self = this;
-    const NavGraph::EdgeCost base0 = !false ? base00d : NavGraph::EdgeCost([know, world, base00d, self](const NavEdge& e) -> s32
-                                                                                                         {
-                                                                                                             const s32 cost = base00d(e);
-                                                                                                             if (cost < 0 || (e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eHoistDown))
-                                                                                                             {
-                                                                                                                 return cost;
-                                                                                                             }
-                                                                                                             const NavGraph& nav = know->mNav;
-                                                                                                             const NavNode& from = nav.Nodes()[e.mFrom];
-                                                                                                             const NavNode& to = nav.Nodes()[e.mTo];
-                                                                                                             for (const SligAt& s : (!to.mHidden && !to.mHiddenStill && to.mY > from.mY + 30) ? world->mSligs : std::vector<SligAt>{})
-                                                                                                             {
-                                                                                                                 s32 lo = 0;
-                                                                                                                 s32 hi = 0;
-                                                                                                                 if (!s.mAsleep && !s.mPossessed && s.mSeen && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && std::abs(s.mX - to.mX) <= 50 &&
-                                                                                                                     (s.mMotion == 0 || s.mMotion == 5) && !self->BeatOf(s, lo, hi) && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
-                                                                                                                 {
-                                                                                                                     return -1;
-                                                                                                                 }
-                                                                                                             }
-                                                                                                             if (e.mKind != EdgeKind::eFall)
-                                                                                                             {
-                                                                                                                 return cost;
-                                                                                                             }
-                                                                                                             bool hoist = false;
-                                                                                                             for (s32 k = 0; k < from.mEdgeCount; k++)
-                                                                                                             {
-                                                                                                                 const NavEdge& h = nav.Edges()[from.mFirstEdge + k];
-                                                                                                                 hoist = hoist || (h.mKind == EdgeKind::eHoistDown && nav.Nodes()[h.mTo].mLine == to.mLine);
-                                                                                                             }
-                                                                                                             for (const SligAt& s : hoist ? world->mSligs : std::vector<SligAt>{})
-                                                                                                             {
-                                                                                                                 // (not one walking away from it off that screen: the fall is the quick way down behind its back.
-                                                                                                                 // Zulag 9's third executive office, off the ledge of 1187,880 to the Brew machine as the Slig of
-                                                                                                                 // 1412..1562 walked off the screen: by the hop to 1287 instead, and the walk back, s22/brew/z9o58.)
-                                                                                                                 const bool leaving = s.mMotion == 2 && s.mFacingLeft == (s.mX < to.mX) && std::abs(s.mX - to.mX) >= 250;
-                                                                                                                 if (!s.mAsleep && !s.mPossessed && !leaving && s.mHalf == to.mHalf && std::abs(s.mY - to.mY) <= 30 && nav.CameraOf(s.mX, s.mY - 5) == nav.CameraOf(to.mX, to.mY - 5))
-                                                                                                                 {
-                                                                                                                     return cost + 1000;
-                                                                                                                 }
-                                                                                                             }
-                                                                                                             return cost;
-                                                                                                         });
-
-    return base0;
-}
 
 // AE, saving Mudokons, FeeCo Depot's path 10: a fall onto a floor Greeters patrol is dear (+1000): the hoist is the
 // way.

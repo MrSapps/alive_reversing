@@ -63,7 +63,8 @@ void Domain::Builder::MudokonThing(const Entity& entity, const std::string& name
     step.mKind = StepKind::eRescue;
     step.mOther = best->mId;
     WorkOutWhatTheRescueGives(rescuing);
-    WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(rescuing);
+    // (he tells it from the cell it is at)
+    askFrom = rescuing.mNode;
     // (AO, saving them: on a floor he can never get onto, its portal along that floor on another screen: told from a cell of
     // its own screen he can get to (it hears him anywhere on its screen), and brought along its floor by his x onto the
     // portal's screen, where it runs to the portal alone at his chant (RescueTask's lead by x, AoLeadByX). The Paramonian

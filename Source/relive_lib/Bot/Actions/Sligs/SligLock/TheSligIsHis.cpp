@@ -128,7 +128,7 @@ std::optional<TaskStep> SligLockTask::ChooseTheSligToKillFirst(Going& going)
     for (u32 id : open ? mKill : std::vector<u32>{})
     {
         const Entity* e = world.Find(id);
-        if (!e || e->mGone || world.mFleechKilled.count(id) != 0 || (e->mLive && (e->mLiveY - e->mY2) * (e->mHalf ? 2 : 1) > 60) || mKillSkip.count(id) != 0)
+        if (!e || e->mGone || world.mGotRidOf.count(id) != 0 || (e->mLive && (e->mLiveY - e->mY2) * (e->mHalf ? 2 : 1) > 60) || mKillSkip.count(id) != 0)
         {
             continue;
         }

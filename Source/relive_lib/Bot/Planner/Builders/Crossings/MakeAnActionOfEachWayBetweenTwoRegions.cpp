@@ -87,9 +87,9 @@ void Domain::Builder::MakeAnActionOfEachWayBetweenTwoRegions(Ways& ways)
             // AO: onto the floor of a Slig he has run from this visit, near it, or of a spawner's Slig that is out after him:
             // with it dead (landGuards, spawnGuards).
             {"NeedTheSligsHeHasRunFromOrThatAreOutAfterHimDeadInAo", &Domain::Builder::NeedTheSligsHeHasRunFromOrThatAreOutAfterHimDeadInAo},
-            // Down onto a floor right by a Slig awake on it, out of the shadows, where there are Brews to fart it with (or a
-            // narrow beat, a bomb, a smashable Slig): with it dead.
-            {"NeedTheSligOfALandingDeadWhereBrewsLetHimFartIt", &Domain::Builder::NeedTheSligOfALandingDeadWhereBrewsLetHimFartIt},
+            // Down onto a floor right by a Slig awake on it, out of the shadows, where its beat is narrow, a bomb can be armed for
+            // it or a drop smashes it: with it dead.
+            {"NeedTheSligOfALandingDeadWhereItsBeatIsNarrowOrABombOrADropSmashesIt", &Domain::Builder::NeedTheSligOfALandingDeadWhereItsBeatIsNarrowOrABombOrADropSmashesIt},
             // Down in front of a Slig awake that faces where he lands: with it dead, or unseen (facingGuards, facing).
             {"NeedTheSligsFacingWhereHeLandsDeadOrUnseen", &Domain::Builder::NeedTheSligsFacingWhereHeLandsDeadOrUnseen},
             // AO: up a hoist from another screen in front of one the map has face it; down into the zone of spawners' Sligs or

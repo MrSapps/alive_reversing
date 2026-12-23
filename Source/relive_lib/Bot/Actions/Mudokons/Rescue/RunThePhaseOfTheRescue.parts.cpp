@@ -157,10 +157,6 @@ std::optional<TaskStep> RescueTask::ComeBackToACellOutOfReachOfTheDoves(Rescuing
     const s32 left = portal->mX1;
     const s32 py = portal->mY2;
     const s32 scale = portal->mHalf ? 2 : 1;
-    if (WaitForFliers(bot, abe.mX, portal->CentreX(), abe.mY, "him coming back"))
-    {
-        return TaskStep::Do(Prim::Wait(10));
-    }
     mPhase = RescuePhase::eChantAfterComingBack;
     bot.Log("off the portal's screen: back to chant from out of reach of its doves");
     const bool anyFloor = mDovesAnyFloor;

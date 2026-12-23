@@ -30,7 +30,6 @@ struct EdgeSituation final
     bool mChanted = false;   // taken by FindWhetherHeHasThePowerToGoUnseen
     bool mUnseenRun = false;   // taken by FindWhetherHeHasThePowerToGoUnseen
     bool mPowerFirst = false;   // taken by FindWhetherThePowerToGoUnseenCanBeHadFirst
-    std::vector<std::array<s32, 5>> mFlierBoxes;   // taken by FindWhereFlyingSligsFly
     s32* mRefused = nullptr;   // taken by FindWhereARefusalIsNoted
     std::vector<s32> mKeepLiftAt;   // taken by FindTheLiftsKeptForAGlukkon
     std::vector<s32> mKeepShafts;   // taken by FindTheLiftsThePlanNeeds
@@ -121,11 +120,8 @@ struct EdgeRules final
     // AE: a jump or a drop onto a screen where a Slig is awake under a security orb is dear (+4000) where a quiet way
     // down is near.
     static Answer MakeAJumpOrDropOntoASligsScreenUnderAnOrbDear(EdgeAsk& ask);
-    // JumpsThatWakeOrNeedAFlyingSlig: Running jumps with no stop between, and running jumps that wake a Fleech.
-    // Running jumps with no stop between are refused unless a flying Slig is about to get him where he stops.
-    static inline Answer RefuseRunningJumpsWithNoStopBetweenWithoutAFlyingSlig(EdgeAsk& ask);
-    // A running jump that starts within nine cells of a Fleech asleep, with none awake to get away from, is refused.
-    static inline Answer RefuseARunningJumpThatWakesAFleech(EdgeAsk& ask);
+    // JumpsWithNoStopBetween: Running jumps with no stop between are refused.
+    static inline Answer RefuseRunningJumpsWithNoStopBetween(EdgeAsk& ask);
     // WaysThatAreShutNow: Ways that a switch, a mine or a trap door shuts for now.
     // A way whose switch is not as it needs to be is refused (dear, where Sligs walk it in pairs), unless it turns
     // over by itself or a lift is there.
@@ -148,9 +144,6 @@ struct EdgeRules final
     // AO: over a gap to land stood by an awake Slig is dear (+400) where a jump from the same floor catches the ledge
     // instead.
     static inline Answer MakeALandingByASligDearWhereAJumpCatchesTheLedge(EdgeAsk& ask);
-    // ClimbsAndJumpsUp: Climbs and jumps up to a ledge: dear near a flying Slig, cheap where something is after him.
-    // A climb that ends within a flying Slig's track is very dear (+30000).
-    static inline Answer MakeAClimbByAFlyingSligsTrackDear(EdgeAsk& ask);
     // AO: a running jump whose run-up starts on the first or last cell of a screen's floor is dear (+100).
     static inline Answer MakeAJumpFromTheLastCellOfAScreenDear(EdgeAsk& ask);
     // AE: under a thing that falls again before he is through is dear (+2000), so that the hop over where it lands is
@@ -160,7 +153,7 @@ struct EdgeRules final
     static inline Answer MakeTheJumpOffALiftUpToALedgeCheapOnlyFromTheLift(EdgeAsk& ask);
     // AO: a jump up a hoist from a stand, with a Scrab after him or over his floor, is cheap (20).
     static inline Answer TakeAJumpFromAStandUpAHoistWithAScrabAbout(EdgeAsk& ask);
-    // A running jump up a hoist is cheap (20) when bats, a timed way, Slogs, a Scrab, a Slig, a Fleech or Paramites
+    // A running jump up a hoist is cheap (20) when bats, a timed way, Slogs, a Scrab, a Slig or Paramites
     // would catch him in the stop and the climb.
     static Answer TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldBeCaught(EdgeAsk& ask);
     // Lifts: Lifts: onto a platform only where the lift is, and not over a shaft while it is there.
@@ -178,8 +171,6 @@ struct EdgeRules final
     // FallsAndHopsDown: Falls and hops down: dear where something hears the landing or waits below.
     // AE: a walk off a ledge into a shadow on a floor Sligs are awake on is dear (+300) where a hoist down is.
     static inline Answer MakeAFallIntoAShadowDearWhereAHoistDownIs(EdgeAsk& ask);
-    // A standing hop along a floor with a flying Slig about is dear (+30): a running jump is the way.
-    static inline Answer MakeAStandingHopAlongAFloorWithAFlyingSligDear(EdgeAsk& ask);
     // A hop off the end of a floor, unseen where Sligs watch, is dear (+60): the run off the end is the way.
     static inline Answer MakeAHopOffTheEndOfAFloorDearWhenUnseen(EdgeAsk& ask);
     // AO: in a timed run through a trap door, the hop off the end is dear (+60): the run off the end is the way.
@@ -190,24 +181,17 @@ struct EdgeRules final
     static inline Answer MakeWaitingForADrillDear(EdgeAsk& ask);
     // Down onto a floor in front of an awake Slig that faces the landing is refused: it shoots before he is away.
     static inline Answer RefuseDownOntoAFloorInFrontOfASligThatFacesTheLanding(EdgeAsk& ask);
-    // AE: down right by an awake Slig, out of the shadows, where there are Brews to fart it with, is refused.
-    static inline Answer RefuseDownRightByASligWhereBrewsAre(EdgeAsk& ask);
     // AE: a fall or hop down that every Slig on that screen hears is dear (+400), where a hoist down is to be had.
     static inline Answer MakeALandingHeardByASligOnItsScreenDear(EdgeAsk& ask);
     // AE: down onto the beat of an awake Slig that never leaves its screen, in the open, is very dear where a hidden
     // cell of that floor is to be had.
     static inline Answer MakeALandingOnTheBeatOfASligThatStaysOnItsScreenDear(EdgeAsk& ask);
-    // ThingsThatWakeOrHuntHim: Fleeches, Slogs, plates and bird portals near where he goes.
-    // Up a hoist with a Fleech awake on the screen is dear (+2000): it is up after him in 25 frames.
-    static inline Answer MakeAClimbWithAFleechAwakeOnTheScreenDear(EdgeAsk& ask);
     // A far hop down onto a floor a Slig walks is refused unless it lands in a shadow.
     static inline Answer RefuseAFarHopDownOntoAFloorASligWalks(EdgeAsk& ask);
     // AE: down onto a floor with Slogs up on it is dear (+3000).
     static inline Answer MakeDownOntoAFloorWithSlogsUpOnItDear(EdgeAsk& ask);
     // AE: walked or run onto a plate that turns on a barrier ahead is dear (+3000), so that it is hopped over.
     static inline Answer MakeWalkingOntoAPlateThatTurnsOnABarrierAheadDear(EdgeAsk& ask);
-    // A landing close by a Fleech asleep is dear (+3000): it wakes at the thud.
-    static inline Answer MakeAFallBesideAFleechAsleepDear(EdgeAsk& ask);
     // Close by a bird portal its birds fly off, and that is the end of it until the screen comes round again: dear
     // (+3000).
     static inline Answer MakeAWayCloseByABirdPortalDear(EdgeAsk& ask);

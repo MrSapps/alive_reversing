@@ -1534,38 +1534,3 @@ TEST(BotGoTo, LandedOutOfAPortalOnAPacksFloorTheStepIsDone)
 
 // AO save_all: with a pack up and about on his floor a way that a sleeper's ears would have him sneak is run, not sneaked: no stopping to walk. A sleeper alone is sneaked
 // past still. The Paramonian Temple's path 2: the pack's meal is 220 frames.
-TEST(BotGoTo, WithAPackUpAndAboutOnHisFloorASleepersEarsDoNotHaveHimSneak)
-{
-    const auto gait = [](s32 paramites)
-    {
-        ::Bot::Bot bot;
-        NavInput in;
-        in.mSaves = true;
-        in.mCamW = 1024;
-        in.mCamH = 480;
-        in.mLines.push_back(Line(0, 313, 900, 313, 0));
-        NavGraph probe;
-        probe.Build(in);
-        BotTestAccess::Set(bot, in, true, probe.Nodes()[NodeNear(probe, 700, 313)].mX, 313);
-        RockAt sleeper;
-        sleeper.mX = 450;
-        sleeper.mY = 313;
-        BotTestAccess::TheWorld(bot).mFleechesAsleep.push_back(sleeper);
-        for (s32 i = 0; i < paramites; i++)
-        {
-            ParamiteAt p = SeenParamite(1200 + 25 * i, 0);
-            p.mY = 313;
-            BotTestAccess::TheWorld(bot).mParamites.push_back(p);
-        }
-        const NavGraph& nav = bot.Nav();
-        const s32 to = NodeNear(nav, 300, 313);
-        GoToTask task("along the floor", [to](s32 n)
-                      { return n == to; });
-        const TaskStep step = task.Next(bot, "");
-        EXPECT_EQ(step.mKind, TaskStep::Kind::ePrim);
-        return step.mPrim.mGait;
-    };
-    EXPECT_EQ(gait(0), Gait::eSneak);
-    EXPECT_NE(gait(2), Gait::eSneak);
-    EXPECT_EQ(gait(1), Gait::eSneak);
-}

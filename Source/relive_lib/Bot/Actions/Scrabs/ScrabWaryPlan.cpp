@@ -945,32 +945,6 @@ ScrabWaryTask::Stint ScrabWaryTask::Plan(const Bot& bot, s32 cur, s32 target, bo
             break;
         }
     }
-    // A way that will do at its best moment, but not now: if another that sets out from here will do now, that is
-    // the one (the Mudanchee trial: the Fleeches at him on the ledge leave no time to wait for the first). Only
-    // with something after him where he waits: else the wait costs nothing, and the other way may be a crossing
-    // to another ledge that gets him no nearer (Mudanchee vault path 5: to and fro over the floor for ever).
-    if (!best && !bot.GetWorld().mFleechesAwake.empty() && stint.mFound && stint.mFirst >= 0 && Spare(bot, stint, hot, false) < kWaryLeast)
-    {
-        // (leaving out only the step that goes on from where each came onto its floor, as below)
-        std::set<s32> others;
-        Stint other = stint;
-        for (s32 tries = 0; tries < 6; tries++)
-        {
-            if (!others.insert(other.mPath[std::min(static_cast<std::size_t>(other.mFirst) + 1, other.mPath.size() - 1)]).second)
-            {
-                break;
-            }
-            other = PlanOnce(bot, cur, target, use, face, drop, hot, best, others, all);
-            if (!other.mFound || other.mFirst < 0)
-            {
-                break;
-            }
-            if (other.mFirst == 0 && Spare(bot, other, hot, true) >= kWaryLeast && Spare(bot, other, hot, false) >= kWaryLeast)
-            {
-                return other;
-            }
-        }
-    }
     // Nothing left that way: again, leaving out only the step that goes on from where each way that was too slow
     // came onto its floor, so that another way may come onto it and go off it by the same edges (the Mudanchee
     // trial: not along its floor to the well, but by the teleporter that puts him down behind it and then to the
@@ -1004,29 +978,6 @@ bool ScrabWaryTask::Wanted(const Bot& bot, s32 goal, u32 entity, std::string* no
     if (cur < 0 || Scrabs(bot.GetWorld()).empty() || bot.GetWorld().mInvisible || (bot.InvisSaved() && bot.InvisChantNow() && bot.GetWorld().mInvisCharge))
     {
         return false;
-    }
-    // (no waiting for a Scrab with a Fleech after him: one awake of his size and as near as it follows him from,
-    // Fleech.cpp's 750 by 260. Those of another screen he left behind are not.)
-    // (nor are those that have no way to him)
-    std::vector<s32> times;
-    for (const RockAt& f : bot.GetWorld().mFleechesAwake)
-    {
-        if (!chased && f.mHalf == nav.Nodes()[cur].mHalf && std::abs(f.mX - nav.Nodes()[cur].mX) <= 750 && std::abs(f.mY - nav.Nodes()[cur].mY) <= 260)
-        {
-            if (times.empty())
-            {
-                times = Domain::FleechTimes(nav, bot.GetWorld(), {cur});
-            }
-            const s32 at = nav.NodeAt(f.mX, f.mY, f.mHalf, 30);
-            if (at < 0 || times[at] < 100000)
-            {
-                if (note)
-                {
-                    *note = "over a Scrab's floor: not waited at with a Fleech awake and after him";
-                }
-                return false;
-            }
-        }
     }
     const Entity* e = entity ? bot.GetWorld().Find(entity) : nullptr;
     const std::vector<char> hot = Hot(bot);
