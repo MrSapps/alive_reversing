@@ -13,6 +13,19 @@ def wrap(body):
     return 'void Bot::Think()\n{\n    ' + body + '\n}\n'
 
 
+class Declarations(unittest.TestCase):
+    def test_a_declaration_is_no_gate(self):
+        self.assertEqual(kinds('static bool Zulag14Stands(const NavGraph& nav, s32 x);\n'), [])
+        self.assertEqual(kinds('const Entity* FeecoScreenMate(const NavGraph& nav,\n                          const World& world);\n'), [])
+
+    def test_the_definition_and_a_variable_still_count(self):
+        self.assertEqual(kinds('static bool Zulag14Stands(s32 x)\n{\n    return x;\n}\n'), [('(file scope)', 'flag')])
+        self.assertEqual(kinds('static const s32 kZulag2[2] = {1, 2};\n'), [('(file scope)', 'flag')])
+
+    def test_an_indented_declaration_or_a_call_counts(self):
+        self.assertEqual(kinds(wrap('Zulag14Stands(a);')), [('Bot::Think', 'flag')])
+
+
 class MustFail(unittest.TestCase):
     def test_level_enum(self):
         self.assertEqual(kinds(wrap('if (lvl == EReliveLevelIds::eBrewery) {}')), [('Bot::Think', 'level')])

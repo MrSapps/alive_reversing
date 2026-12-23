@@ -1,0 +1,20 @@
+#pragma once
+
+#include "../Task.hpp"
+#include "Action.hpp"
+
+namespace Bot {
+
+// Lets an Action run where today's Tasks are run (until the planner makes Actions itself)
+class ActionTask final : public Task
+{
+public:
+    explicit ActionTask(std::unique_ptr<Action> action);
+    std::string Name() const override;
+    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+
+private:
+    std::unique_ptr<Action> mAction;
+};
+
+} // namespace Bot

@@ -3417,6 +3417,10 @@ struct BotTestAccess
     {
         bot.mAbe.mMove = Move::eTurn;
     }
+    static void SetMove(::Bot::Bot& bot, Move move)
+    {
+        bot.mAbe.mMove = move;
+    }
     static void FaceLeft(::Bot::Bot& bot, bool left)
     {
         bot.mAbe.mFacingLeft = left;

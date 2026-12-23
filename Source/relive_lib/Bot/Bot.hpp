@@ -18,7 +18,10 @@
 #include "Effect.hpp"
 #include "SligCycle.hpp"
 #include "BombCycle.hpp"
-#include "Task.hpp"
+#include "Actions/TaskBase.hpp"
+#include "Actions/Sligs/FlierClock.hpp"
+#include "Moves/GoTo.hpp"
+#include "Actions/Bridge.hpp"
 #include <array>
 #include <map>
 #include <memory>
@@ -220,6 +223,7 @@ struct BotMemory
     SligCycle mSligCycle;
     s32 mWarySligKey = -1;
     BombCycle mBombCycle;
+    ActionUse mActionUse;
     // The rocks lying about to be picked up when he last stood (World::mLooseRocks)
     std::size_t mLooseRocksSeen = 0;
     // Paths (level x 1000 + path) where all there is to look into without leaving the beast behind has been
@@ -695,6 +699,10 @@ public:
     bool Dashing() const
     {
         return mAbe.mFrame <= mDashUntil && mDashUntil - mAbe.mFrame < 10;
+    }
+    ActionUse& Used()
+    {
+        return mActionUse;
     }
     // What the Sligs that shoot from the background of his screen have been seen to do
     const BombCycle& GetBombCycle() const

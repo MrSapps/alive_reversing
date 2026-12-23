@@ -137,6 +137,23 @@ def functions(nostr):
     return marks
 
 
+DECLARATION = re.compile(r'^(?:(?:static|extern|inline|constexpr)\s+)*[\w:<>,*&\s]+?\(.*\)\s*(?:const\s*)?(?:noexcept\s*)?;$', re.S)
+
+
+def in_declaration(nostr, pos):
+    """True when pos lies in a function declaration at file scope (`static bool Zulag(const X& x);`): a statement that starts in
+    column 0, ends with ';' and holds no '=' (a variable) and no call-only text. A declaration says a function exists, it decides nothing."""
+    a = max(nostr.rfind(';', 0, pos), nostr.rfind('{', 0, pos), nostr.rfind('}', 0, pos)) + 1
+    b = nostr.find(';', pos)
+    if b < 0:
+        return False
+    stmt = nostr[a:b + 1]
+    lines = [l for l in stmt.split('\n') if l.strip()]
+    if not lines or lines[0][0] in ' \t' or '=' in stmt or 'return' in stmt:
+        return False
+    return bool(DECLARATION.match(stmt.strip()))
+
+
 class Hit:
     def __init__(self, file, line, fn, kind, text):
         self.file, self.line, self.fn, self.kind, self.text = file, line, fn, kind, text
@@ -166,6 +183,8 @@ def scan_text(name, text):
                 continue  # values to try in a range-for, or a table of speeds, frames or widths
             if kind == 'coord' and not m.group(0).startswith('{') and DIFFERENCE.search(nostr[max(0, m.start() - 80):m.start()]):
                 continue  # a distance between two things (a.mY - b.mY <= 150), not a place
+            if in_declaration(nostr, m.start()):
+                continue
             seen.add((kind, m.start()))
             ln = bisect.bisect_right(starts, m.start())
             fn = marks[bisect.bisect_right(offs, m.start()) - 1][1]
@@ -176,10 +195,13 @@ def scan_text(name, text):
 
 def scan_dir(bot_dir):
     hits = []
-    for f in sorted(os.listdir(bot_dir)):
-        if f.endswith('.cpp') or f.endswith('.hpp'):
-            with open(os.path.join(bot_dir, f), encoding='utf-8', errors='replace') as fh:
-                hits += scan_text(f, fh.read())
+    for root, dirs, files in sorted(os.walk(bot_dir)):
+        dirs.sort()
+        for f in sorted(files):
+            if f.endswith('.cpp') or f.endswith('.hpp'):
+                name = os.path.relpath(os.path.join(root, f), bot_dir).replace(os.sep, '/')
+                with open(os.path.join(root, f), encoding='utf-8', errors='replace') as fh:
+                    hits += scan_text(name, fh.read())
     return hits
 
 

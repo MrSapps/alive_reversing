@@ -1,6 +1,7 @@
 #pragma once
 
-#include "Task.hpp"
+#include "Actions/TaskBase.hpp"
+#include "Moves/GoTo.hpp"
 
 #include <algorithm>
 #include <vector>

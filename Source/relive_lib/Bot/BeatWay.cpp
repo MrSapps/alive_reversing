@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <set>
+#include "Moves/GoTo.hpp"
 
 namespace Bot {
 
