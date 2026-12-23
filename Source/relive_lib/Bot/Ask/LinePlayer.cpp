@@ -54,7 +54,7 @@ bool LinePlayer::NextCommand(u32& bits)
             mStarted = true;
             mHoldEnd = mTurn + step.mUntilMax;
         }
-        bits = step.mUntilBits;
+        bits = step.mUntilBits | (step.mPullsUp && mHangs ? static_cast<u32>(Btn::eUp) : 0);
         if (step.mUntil())
         {
             bits = 0;
@@ -123,6 +123,7 @@ PilotStatus LinePlayer::Commands(u32& bits)
 PilotStatus LinePlayer::Turn(const AbeState& abe, u32& bits)
 {
     bits = 0;
+    mHangs = abe.mMove == Move::eHang;
     if (StartOfTurn(abe, bits) == PilotStatus::eFailed)
     {
         return PilotStatus::eFailed;
