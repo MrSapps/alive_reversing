@@ -193,10 +193,10 @@ public:
     }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Target& target) { mTargets.push_back(target); }
-    // Where the picture would be if Abe stood in that cell: for asking what comes next before the line to it is played
-    void PretendAt(Cell cell)
+    // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
+    void PretendAt(Who who, Cell cell)
     {
-        mState.Set(At(Who::Abe(), 0).mKey, cell + 1);
+        mState.Set(At(who, 0).mKey, cell + 1);
         Refresh();
     }
     // After the Adds: the places and where Abe is in them

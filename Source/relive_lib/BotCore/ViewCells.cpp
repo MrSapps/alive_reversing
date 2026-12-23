@@ -214,11 +214,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:
-            if (place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0)
-            {
-                return {mMap.Exits()[place.mId].mNode};
-            }
-            break;
+            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? std::vector<Cell>{mMap.Exits()[place.mId].mNode} : std::vector<Cell>();
     }
     return {};
 }
