@@ -1418,6 +1418,47 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     (void)farPasses;
 }
 
+// A step that does not move him (a lever pull) is chained too: the next step needs no place, it is asked from where the first ends, and when it fails
+// from there the first is not played
+TEST(BotCoreRunner, AStepThatStaysWhereHeIsIsNotPlayedWhenTheNextOneFailsFromItsEnd)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
+        o.Add<FakeAction>("Hello", BotCore::Facts{switched}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    bool chained = false;
+    port.mRespond = [&chained](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        if (ask.mThen)
+        {
+            chained = true;
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+            answer.mThenAnswer->mTried.push_back({0, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 6; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(chained);
+    EXPECT_EQ(runner.Count().mSteps, 0); // the pull was not played
+    bool failed = false;
+    for (const std::string& line : port.mLogs)
+    {
+        failed = failed || line.find("fails from its end (cell 5)") != std::string::npos;
+    }
+    EXPECT_TRUE(failed);
+}
+
 // A parked goal is tried again when the world's facts are other than at the parking (no timer): here a switch changes between two plays of the step
 TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
 {

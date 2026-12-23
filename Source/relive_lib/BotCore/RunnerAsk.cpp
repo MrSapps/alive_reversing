@@ -97,37 +97,27 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     return ask;
 }
 
-// Whether the action needs him in a place (its line is asked from a cell of it): the ones a cell can be barred for
-static bool NeedsAPlaceHeStandsIn(const Action& action)
-{
-    for (const Fact& need : action.Needs())
-    {
-        Who who;
-        Place place;
-        if (AsIn(need, who, place) && who.mKind == Who::Kind::eAbe)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 static const s32 kWidthsOfTheNextAsk = 2; // search: the next ask of a chain is asked at the first two widths, from the end of the line before it
 
 void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
-    // A line that ends in one cell (a Go) is not played before the next action of the plan is asked from that cell: standing there may be the end of him
+    // A line is not played before the next action of the plan is asked from where it ends: standing there may be the end of him (or of the Slig he holds)
     // (the world at the line's goal is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
     mChainAction = nullptr;
     mChainCell = -1;
+    mChainWho = action.WhoDoes();
     const Cell end = action.EndCell(view, mVariant);
     if (end >= 0 && mAt + 1 < mPlan.mSteps.size())
     {
         const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
         View there = view;
-        there.PretendAt(end);
-        if (next.WhoDoes().mKind == Who::Kind::eAbe && NeedsAPlaceHeStandsIn(next) && next.Do(there).size() == 1 && !AskLineOf(there, next, 0).empty())
+        for (const Fact& change : action.Changes())
+        {
+            there.SetTrue(change);
+        }
+        there.PretendAt(action.WhoDoes(), end);
+        if (next.Do(there).size() == 1 && !AskLineOf(there, next, 0).empty())
         {
             Bot::Ask then = MakeAsk(there, next, 0, 0, true);
             then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
@@ -162,7 +152,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view)
         SayNever(next, then, true);
         return;
     }
-    if (!BarCell(next, view, mChainCell))
+    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mChainCell)))
     {
         SayNever(next, then, false);
     }

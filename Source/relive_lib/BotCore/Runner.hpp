@@ -175,6 +175,7 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
+    Who mChainWho;
 
     u32 mTicket = 0;
     bool mVerify = false;

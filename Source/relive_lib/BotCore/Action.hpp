@@ -60,10 +60,11 @@ public:
     {
         return 0;
     }
-    // The cell the line of this variant ends in, when it is one cell the world could be asked from before the line is played (a Go): else -1
-    virtual Cell EndCell(const View& /*view*/, std::size_t /*variant*/) const
+    // The cell of WhoDoes() when the line of this variant is done, for asking the next step of the plan from there before the line is played:
+    // where he stands now unless the line moves him (a Go: its cell), or -1 when it is not known (a Lead: the Mudokon's way, an Exit: the level is left)
+    virtual Cell EndCell(const View& view, std::size_t /*variant*/) const
     {
-        return -1;
+        return view.CellOf(WhoDoes());
     }
     // The place the line ends in, for what moves Abe: where he is when it is done (the search counts the zones it crosses)
     virtual bool Destination(Place& /*place*/) const
