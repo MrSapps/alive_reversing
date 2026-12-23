@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
+#include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/TakeThrowable.hpp"
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/Plan.hpp"
@@ -193,4 +194,38 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     EXPECT_EQ(view.Targets()[0].mId, 4001u);
     EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).empty());
     EXPECT_TRUE(view.Conflict().empty());
+}
+
+// Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up
+TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::World world;
+    const BotCore::Cell cell = map.NodeAt(440, 100, false);
+    ASSERT_GE(cell, 0);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true; // (the game keeps the ledge's line)
+    abe.mX = 440;
+    abe.mY = 100;
+    abe.mMove = Bot::Move::eHang;
+    const BotCore::Fact stands = BotCore::At(BotCore::Who::Abe(), cell);
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, stands));
+    EXPECT_FALSE(BotCore::View(world, abe, map).IsTrue(stands));
+    abe.mMove = Bot::Move::eIdle;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, stands));
+    EXPECT_TRUE(BotCore::View(world, abe, map).IsTrue(stands));
+}
+
+// In the air he is in no cell: what the log says of it is the same in every play (it read the map's cell -1, whatever lay in memory there)
+TEST(BotCoreGo, WithNoCellUnderHimTheLogSaysSo)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {1}});
+    view.Refresh();
+    const std::string why = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).WhyNoLine(view);
+    EXPECT_NE(why.find("he is in no cell of the map"), std::string::npos) << why;
 }

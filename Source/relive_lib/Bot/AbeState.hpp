@@ -117,6 +117,12 @@ struct AbeState final
         return mHalfScale ? 25 : 50;
     }
 
+    // On a floor and not hung from its edge (hanging, the game still has the ledge's line as his)
+    bool OnHisFeet() const
+    {
+        return mOnGround && mMove != Move::eHang;
+    }
+
     bool Settled() const
     {
         return mMove == Move::eIdle || mMove == Move::eCrouch || mMove == Move::eHang || mMove == Move::eLiftIdle;
