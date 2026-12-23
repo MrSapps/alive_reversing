@@ -2,6 +2,7 @@
 #include "../relive_lib/WorldStatic.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Mudokon.hpp"
+#include "MudokonListens.hpp"
 #include "../relive_lib/ObjectInit/MudokonInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "GameSpeak.hpp"
@@ -3488,7 +3489,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
 
             field_1B4_idle_time++;
 
-            if (field_1B4_idle_time <= 150 || BetweenCameras_418500() != BetweenCamPos::None_0)
+            if (MudokonListens::StillWaits(field_1B4_idle_time, BetweenCameras_418500() != BetweenCamPos::None_0))
             {
                 if (!VIsFacingMe(gAbe))
                 {
@@ -3496,9 +3497,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                     return field_1BA_brain_sub_state;
                 }
 
-                if (VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2), gAbe)
-                    || bHitWall
-                    || bEndOfLine)
+                if (MudokonListens::Listens(true, VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(MudokonListens::kCellsNearEnoughToListen), gAbe), bHitWall, bEndOfLine))
                 {
                     GameSpeakEvents last_speak = {};
                     if (bHitWall || bEndOfLine)
@@ -3519,7 +3518,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                             1))
                     {
                         field_1B0 = field_1BA_brain_sub_state;
-                        field_1C0_timer = MakeTimer(Math_RandomRange(22, 30));
+                        field_1C0_timer = MakeTimer(Math_RandomRange(MudokonListens::kLeastFramesBeforeItAnswersAComfort, MudokonListens::kMostFramesBeforeItAnswersAComfort));
                         return 13;
                     }
 
@@ -3529,7 +3528,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                     }
 
                     field_1B0 = field_1BA_brain_sub_state;
-                    field_1C0_timer = MakeTimer(20);
+                    field_1C0_timer = MakeTimer(MudokonListens::kFramesBeforeItAnswers);
 
                     switch (last_speak)
                     {
@@ -3540,7 +3539,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                             return 18;
 
                         case GameSpeakEvents::eAbe_Fart:
-                            field_1C0_timer = MakeTimer(30);
+                            field_1C0_timer = MakeTimer(MudokonListens::kFramesBeforeItAnswersAFart);
                             return 13;
 
                         case GameSpeakEvents::eAbe_Laugh:
@@ -3750,7 +3749,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
 
             field_1B4_idle_time++;
 
-            if (field_1B4_idle_time <= 150
+            if (field_1B4_idle_time <= MudokonListens::kIdleFramesBeforeItGivesUp
                 && mMap.Is_Point_In_Current_Camera(
                     mCurrentLevel,
                     mCurrentPath,
@@ -3774,7 +3773,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                         1))
                 {
                     field_1B0 = field_1BA_brain_sub_state;
-                    field_1C0_timer = MakeTimer(Math_RandomRange(22, 30));
+                    field_1C0_timer = MakeTimer(Math_RandomRange(MudokonListens::kLeastFramesBeforeItAnswersAComfort, MudokonListens::kMostFramesBeforeItAnswersAComfort));
                     return 13;
                 }
                 const GameSpeakEvents speak = LastGameSpeak();
@@ -3783,7 +3782,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                     return field_1BA_brain_sub_state;
                 }
 
-                field_1C0_timer = MakeTimer(20);
+                field_1C0_timer = MakeTimer(MudokonListens::kFramesBeforeItAnswers);
                 field_1B0 = field_1BA_brain_sub_state;
 
                 switch (speak)
@@ -3795,7 +3794,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
                         return 18;
 
                     case GameSpeakEvents::eAbe_Fart:
-                        field_1C0_timer = MakeTimer(30);
+                        field_1C0_timer = MakeTimer(MudokonListens::kFramesBeforeItAnswersAFart);
                         return 13;
 
                     case GameSpeakEvents::eAbe_Laugh:
@@ -3841,7 +3840,7 @@ s16 Mudokon::Brain_10_ListeningToAbe()
         case 8:
             if (mCurrentMotion == eMudMotions::Motion_0_Idle)
             {
-                field_1C0_timer = MakeTimer(20);
+                field_1C0_timer = MakeTimer(MudokonListens::kFramesBeforeItAnswers);
                 field_1B0 = 6;
                 return 10;
             }

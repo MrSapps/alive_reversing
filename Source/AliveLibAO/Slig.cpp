@@ -4,6 +4,7 @@
 #include "../relive_lib/Function.hpp"
 #include "Slig.hpp"
 #include "../relive_lib/SligWalk.hpp"
+#include "SligSenses.hpp"
 #include "../relive_lib/ObjectInit/SligInit.hpp"
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "Lever.hpp"
@@ -919,37 +920,12 @@ bool Slig::VOnSameYLevel(BaseAnimatedWithPhysicsGameObject* pOther)
 {
     PSX_RECT ourRect = VGetBoundingRect();
     PSX_RECT objRect = pOther->VGetBoundingRect();
-    return ((objRect.y + objRect.h) / 2) <= ourRect.h && objRect.h >= ourRect.y;
+    return SligSenses::IsOnTheSameFloor(ourRect.y, ourRect.h, objRect.y, objRect.h);
 }
 
 bool Slig::VIsFacingMe(BaseAnimatedWithPhysicsGameObject* pWho)
 {
-    if (mCurrentMotion != eSligMotions::Motion_5_TurnAroundStanding
-        || GetAnimation().GetCurrentFrame() < 6)
-    {
-        if (pWho->mXPos <= mXPos && GetAnimation().GetFlipX())
-        {
-            return true;
-        }
-
-        if (pWho->mXPos >= mXPos && !GetAnimation().GetFlipX())
-        {
-            return true;
-        }
-    }
-    else
-    {
-        if (pWho->mXPos <= mXPos && !GetAnimation().GetFlipX())
-        {
-            return true;
-        }
-
-        if (pWho->mXPos >= mXPos && GetAnimation().GetFlipX())
-        {
-            return true;
-        }
-    }
-    return false;
+    return SligSenses::IsFacing(GetAnimation().GetFlipX(), mCurrentMotion == eSligMotions::Motion_5_TurnAroundStanding, GetAnimation().GetCurrentFrame(), mXPos, pWho->mXPos);
 }
 
 void Slig::VUpdateAnimData()
@@ -3789,9 +3765,7 @@ s16 Slig::Brain_SpottedEnemy()
             0)
         || !field_174_tlv->mChaseAbeWhenSpotted)
     {
-        if (VOnSameYLevel(sControlledCharacter)
-            && VIsObj_GettingNear_On_X(sControlledCharacter)
-            && VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(3), sControlledCharacter) && !EventGet(Event::kEventResetting))
+        if (SligSenses::ShootsAtOnceWhenSpotted(VOnSameYLevel(sControlledCharacter), VIsObj_GettingNear_On_X(sControlledCharacter), VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(3), sControlledCharacter)) && !EventGet(Event::kEventResetting))
         {
             ToShoot();
         }
@@ -4097,7 +4071,7 @@ s16 Slig::Brain_Sleeping()
         {
             const auto kScaleGrid = ScaleToGridSize(GetSpriteScale());
             const auto wake_up_dist_scaled = kScaleGrid * FP_FromInteger(field_174_tlv->mNoiseWakeUpDistance);
-            if (VIsObjNearby(wake_up_dist_scaled, pEvent) && field_114_timer <= static_cast<s32>(sGnFrame) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+            if (SligSenses::WakesFromAFootstep(true, VIsObjNearby(wake_up_dist_scaled, pEvent), field_114_timer <= static_cast<s32>(sGnFrame), mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0), EventGet(Event::kEventResetting) != nullptr))
             {
                 WakeUp();
                 return 102;
@@ -4107,7 +4081,7 @@ s16 Slig::Brain_Sleeping()
 
     if (EventGet(Event::kEventSpeaking) || EventGet(Event::kEventAlarm) || EventGet(Event::kEventLoudNoise))
     {
-        if (pEvent != this && field_114_timer <= static_cast<s32>(sGnFrame) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+        if (SligSenses::WakesFromALoudThing(true, pEvent != this, field_114_timer <= static_cast<s32>(sGnFrame), mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0), EventGet(Event::kEventResetting) != nullptr))
         {
             WakeUp();
             return 102;
@@ -4666,20 +4640,11 @@ s16 Slig::Brain_Idle()
         return 104;
     }
 
-    if (VOnSameYLevel(sControlledCharacter)
-        && VIsFacingMe(sControlledCharacter)
-        && !IsInInvisibleZone(sControlledCharacter)
-        && !IsWallBetween(this, sControlledCharacter)
+    if (SligSenses::Sees(VOnSameYLevel(sControlledCharacter), VIsFacingMe(sControlledCharacter), IsInInvisibleZone(sControlledCharacter), IsWallBetween(this, sControlledCharacter), mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
         && (!mSpottedPossessedSlig
             || sControlledCharacter->Type() != ReliveTypes::eSlig)
         && !IsAbeEnteringDoor(sControlledCharacter)
-        && !EventGet(Event::kEventResetting)
-        && mMap.Is_Point_In_Current_Camera(
-            mCurrentLevel,
-            mCurrentPath,
-            mXPos,
-            mYPos,
-            0))
+        && !EventGet(Event::kEventResetting))
     {
         Slig::RespondToEnemyOrPatrol();
         return 104;
@@ -4697,7 +4662,7 @@ s16 Slig::Brain_Idle()
         pEvent = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
     }
 
-    if (!pEvent || pEvent->GetSpriteScale() != GetSpriteScale() || pEvent == this || !mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) || EventGet(Event::kEventResetting))
+    if (!SligSenses::Hears(pEvent != nullptr, pEvent && pEvent->GetSpriteScale() == GetSpriteScale(), pEvent == this, mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0), EventGet(Event::kEventResetting) != nullptr))
     {
         if (sControlledCharacter->GetSpriteScale() > GetSpriteScale()
             && (sControlledCharacter == gAbe
@@ -4859,7 +4824,7 @@ s16 Slig::Brain_Walking()
         return 108;
     }
 
-    if (VOnSameYLevel(sControlledCharacter) && VIsFacingMe(sControlledCharacter) && !IsInInvisibleZone(sControlledCharacter) && !IsWallBetween(this, sControlledCharacter) && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0))
+    if (SligSenses::Sees(VOnSameYLevel(sControlledCharacter), VIsFacingMe(sControlledCharacter), IsInInvisibleZone(sControlledCharacter), IsWallBetween(this, sControlledCharacter), mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0)))
     {
         if (!mSpottedPossessedSlig
             || sControlledCharacter->Type() != ReliveTypes::eSlig)
@@ -4892,7 +4857,7 @@ s16 Slig::Brain_Walking()
     {
         pEvent = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventSpeaking));
     }
-    if (pEvent && pEvent->GetSpriteScale() == GetSpriteScale() && pEvent != this && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
+    if (SligSenses::Hears(pEvent != nullptr, pEvent && pEvent->GetSpriteScale() == GetSpriteScale(), pEvent == this, mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0), EventGet(Event::kEventResetting) != nullptr))
     {
         if (VIsFacingMe(sControlledCharacter))
         {

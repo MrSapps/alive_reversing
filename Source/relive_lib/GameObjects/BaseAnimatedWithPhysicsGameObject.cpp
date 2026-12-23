@@ -10,6 +10,7 @@
 #include "Sfx.hpp"
 #include "Particle.hpp"
 #include "../Grid.hpp"
+#include "../Nearness.hpp"
 #include "GameType.hpp"
 #include "ShadowZone.hpp"
 #include "../AliveLibAE/Math.hpp"
@@ -262,34 +263,12 @@ void BaseAnimatedWithPhysicsGameObject::DeathSmokeEffect(bool bPlaySound)
 
 bool BaseAnimatedWithPhysicsGameObject::VIsObjNearby(FP radius, BaseAnimatedWithPhysicsGameObject* pOtherObj)
 {
-    FP distance = FP_Abs(pOtherObj->mXPos - mXPos);
-    // TODO: Factor out
-    if (GetGameType() == GameType::eAo)
-    {
-        if (distance > FP_FromInteger(400))
-        {
-            distance += ScaleToGridSize(GetSpriteScale()) - FP_FromInteger(656);
-        }
-    }
-    return distance <= radius;
+    return Nearness::IsWithin(GetGameType() == GameType::eAo, FP_Abs(pOtherObj->mXPos - mXPos), radius, ScaleToGridSize(GetSpriteScale()));
 }
 
 bool BaseAnimatedWithPhysicsGameObject::VIsObj_GettingNear_On_X(BaseAnimatedWithPhysicsGameObject* pOther)
 {
-    if (pOther->mXPos < mXPos && pOther->mVelX > mVelX)
-    {
-        // Its before our xpos but its velocity is moving towards our xpos!
-        return true;
-    }
-
-    if (pOther->mXPos > mXPos && pOther->mVelX < mVelX)
-    {
-        // Its after our xpos but its velocity is moving towards our xpos!
-        return true;
-    }
-
-    // Not heading our way
-    return false;
+    return Nearness::IsGettingNearOnX(mXPos, mVelX, pOther->mXPos, pOther->mVelX);
 }
 
 // Muds use this to face "away" from Abe when stood on the same grid block. Also used to follow Abe in the correct direction etc.

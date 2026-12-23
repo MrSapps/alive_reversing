@@ -3,6 +3,7 @@
 #include "../relive_lib/SerializedObjectData.hpp"
 #include "../relive_lib/Function.hpp"
 #include "Lever.hpp"
+#include "NoisesMade.hpp"
 #include "../relive_lib/ObjectInit/LeverInit.hpp"
 #include "../AliveLibAE/stdlib.hpp"
 #include "../relive_lib/SwitchStates.hpp"
@@ -88,8 +89,7 @@ void Lever::VUpdate()
 
         if (GetAnimation().GetIsLastFrame())
         {
-            EventBroadcast(Event::kEventNoise, this);
-            EventBroadcast(Event::kEventSuspiciousNoise, this);
+            NoisesMade::Broadcast(NoisesMade::kLeverPulled, this);
             if (mMap.GetLevelInfo().mSound.mIndustrialMachines)
             {
                 SfxPlayMono(relive::SoundEffects::IndustrialTrigger, 60);

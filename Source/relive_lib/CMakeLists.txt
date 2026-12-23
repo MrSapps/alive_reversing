@@ -57,10 +57,14 @@ SET(AliveLibSrcAO
    ../AliveLibAO/SlingMudokon.cpp
    ../AliveLibAO/Mudokon.hpp
    ../AliveLibAO/Mudokon.cpp
+   ../AliveLibAO/MudokonListens.hpp
+   ../AliveLibAO/MudokonListens.cpp
    ../AliveLibAO/Slig.hpp
    ../AliveLibAO/Slig.cpp
    SligWalk.hpp
    SligWalk.cpp
+   ../AliveLibAO/SligSenses.hpp
+   ../AliveLibAO/SligSenses.cpp
    ../AliveLibAO/Slog.hpp
    ../AliveLibAO/Slog.cpp
    ../AliveLibAO/Scrab.hpp
@@ -89,6 +93,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/SecurityDoor.cpp
    ../AliveLibAO/Lever.hpp
    ../AliveLibAO/Lever.cpp
+   ../AliveLibAO/NoisesMade.hpp
+   ../AliveLibAO/NoisesMade.cpp
    ../AliveLibAO/RollingBall.hpp
    ../AliveLibAO/RollingBall.cpp
    ../AliveLibAO/HoistRocksEffect.hpp
@@ -149,6 +155,8 @@ SET(AliveLibSrcAO
    ../AliveLibAO/Slig.cpp
    SligWalk.hpp
    SligWalk.cpp
+   ../AliveLibAO/SligSenses.hpp
+   ../AliveLibAO/SligSenses.cpp
    ../AliveLibAO/SligSpawner.hpp
    ../AliveLibAO/SligSpawner.cpp
    ../AliveLibAO/PathData.hpp
@@ -743,6 +751,12 @@ SET(relive_lib_src
     Bot/Actions/Items/PickUp.cpp
     Bot/World/DirectionalStandSpot.hpp
     Bot/World/WorldView.hpp
+    Bot/Facts/SligSenses.cpp
+    Bot/Facts/SligSenses.hpp
+    Bot/Facts/NoisesMade.cpp
+    Bot/Facts/NoisesMade.hpp
+    Bot/Facts/MudokonListens.cpp
+    Bot/Facts/MudokonListens.hpp
     Bot/World/WorldView.cpp
     Bot/World/WorldViewOnAndAt.cpp
     Bot/World/OrbShots.cpp
@@ -1584,6 +1598,8 @@ SET(relive_lib_src
     OrbWhirlWindParticle.cpp
     Grid.hpp
     Grid.cpp
+    Nearness.hpp
+    Nearness.cpp
     Factory.hpp
     Factory.cpp
     Mods.hpp
@@ -2435,6 +2451,11 @@ add_executable(relive_lib_tests
     tests/bot/AskDoorTest.cpp
     tests/bot/WhenToGoTest.cpp
     tests/bot/KnockSackTwin.cpp
+    tests/bot/SligSensesTest.cpp
+    tests/bot/NoisesMadeTest.cpp
+    tests/bot/SligSensesRecordedTest.cpp
+    tests/bot/MudokonListensTest.cpp
+    tests/bot/MudokonListensRecordedTest.cpp
     tests/bot/MeatDashTwin.cpp
     tests/bot/ZoneSlogTwin.cpp
     tests/bot/PullLeverTest.cpp
