@@ -1,4 +1,5 @@
 #include "Explain.hpp"
+#include "../ObjectTypes.hpp"
 #include <algorithm>
 #include <set>
 
@@ -7,8 +8,29 @@ namespace BotCore {
 static const u32 kWordBits = 32; // packing
 static const s32 kMaxDepth = 5; // search: how far back the sentence walks
 
+// Which creatures a Changed(id) is about: the stoppers of the never that has that id (their class and TLV), so the line says what has to change
+static std::string NamesOfWhatChanges(const Fact& fact, const std::vector<Never>& nevers)
+{
+    if (KindOf(fact) != FactKind::eChanged)
+    {
+        return "";
+    }
+    std::string out;
+    for (const Never& never : nevers)
+    {
+        for (const Never::Stopper& stopper : never.mStoppers)
+        {
+            if (never.mStopperId == IdOf(fact) || NumberOfGuid(stopper.mTlv) == IdOf(fact))
+            {
+                out += std::string(out.empty() ? "" : ", ") + ReliveTypeName(stopper.mType) + " tlv " + stopper.mTlv.ToString() + " (never of " + never.mAction + ")";
+            }
+        }
+    }
+    return out.empty() ? "" : " [" + out + "]";
+}
+
 // "fact needs ...": the first action that makes it and the first of its needs that is not true and has no way, recursively
-static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions, const Fact& fact, s32 depth, std::set<u64>& seen, std::string& out)
+static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions, const Fact& fact, s32 depth, std::set<u64>& seen, const std::vector<Never>& nevers, std::string& out)
 {
     const u64 key = (static_cast<u64>(fact.mKey) << kWordBits) | static_cast<u32>(fact.mValue);
     if (view.IsTrue(fact) || !seen.insert(key).second)
@@ -32,14 +54,14 @@ static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions
             if (!view.IsTrue(need))
             {
                 out += "; " + FactText(fact) + " <- " + action.mName + " needs " + FactText(need);
-                Walk(view, actions, need, depth + 1, seen, out);
+                Walk(view, actions, need, depth + 1, seen, nevers, out);
                 break;
             }
         }
     }
     if (makers == 0)
     {
-        out += "; " + FactText(fact) + ": no action makes it";
+        out += "; " + FactText(fact) + ": no action makes it" + NamesOfWhatChanges(fact, nevers);
     }
 }
 
@@ -78,7 +100,7 @@ std::string ExplainNeeds(const View& view, const Offers& offers, const Facts& go
     std::set<u64> seen;
     for (const Fact& fact : goal)
     {
-        Walk(view, actions, fact, 0, seen, out);
+        Walk(view, actions, fact, 0, seen, nevers, out);
     }
     return out;
 }
