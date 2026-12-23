@@ -80,6 +80,15 @@ std::string Rescue::Text() const
            (mChant.mKind == PlaceKind::eChantFar ? " from another floor" : "");
 }
 
+// Whether a way leads to the floor the Mudokon is on
+static bool GetsToItsFloor(const View& view, const Mudokon& mud)
+{
+    const auto& nodes = view.Map().Nodes();
+    return mud.mCell >= 0 && std::any_of(mud.mTalkCells.begin(), mud.mTalkCells.end(), [&](Cell cell) {
+               return nodes[static_cast<std::size_t>(cell)].mLine == nodes[static_cast<std::size_t>(mud.mCell)].mLine && view.WalkFrames(view.CellOf(Who::Abe()), cell) >= 0;
+           });
+}
+
 void Rescue::Find(const View& view, Offers& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
@@ -94,7 +103,8 @@ void Rescue::Find(const View& view, Offers& offers)
             offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChant, portal.mId}, From::eFollowing);
             if (!portal.mFarChantCells.empty())
             {
-                if (std::find(mud.mWorksBy.begin(), mud.mWorksBy.end(), portal.mId) != mud.mWorksBy.end())
+                // (from another floor when his way does not lead to its own)
+                if (std::find(mud.mWorksBy.begin(), mud.mWorksBy.end(), portal.mId) != mud.mWorksBy.end() && view.CellOf(Who::Abe()) >= 0 && !GetsToItsFloor(view, mud))
                 {
                     offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChantFar, portal.mId}, From::eStandsThere);
                 }

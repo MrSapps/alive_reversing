@@ -165,7 +165,7 @@ static bool ChantsFrom(const Bot::NavGraph& map, const Bot::NavNode& n, const Po
 }
 
 // The cells he chants from. Far false: of the portal's own floor, where a Mudokon that follows him runs in, a few of each side, nearest first.
-// Far true: the other floors of its screen (the chant is heard on the whole screen), the nearest few of each floor.
+// Far true: every cell of the other floors of its screen: the chant is heard on the whole of it, and from the first one he comes to he is soonest.
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far)
 {
     const PortalSpot spot = SpotOfPortal(map, portal);
@@ -188,7 +188,7 @@ std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal
         for (const auto& [distance, cell] : found)
         {
             const Bot::NavNode& n = map.Nodes()[static_cast<std::size_t>(cell)];
-            if ((n.mX >= spot.mX) == right && taken[{n.mLine, right}]++ < kChantCellsOffered)
+            if ((n.mX >= spot.mX) == right && (far || taken[{n.mLine, right}]++ < kChantCellsOffered))
             {
                 cells.push_back(cell);
             }
