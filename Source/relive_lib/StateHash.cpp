@@ -186,11 +186,10 @@ static bool IsRenderOrSoundOnlyClass(const std::string& className)
 // The object's own memory, word by word, as a hash: this is what finds a timer or a counter that no save and no
 // accessor shows. Words that are addresses are left out, as the same object is somewhere else in another world,
 // and what they point at isn't looked at (ids are what link objects). Needs the allocator to say how big the
-// object is, so only where AddressSanitizer is on, which is every Linux Debug build; otherwise there's no hash.
+// object is: AddressSanitizer's allocator (every Linux Debug build) or BaseGameObject's own list of sizes (-hash_raw); otherwise there's no hash.
 // pDump, if given, gets the words as hex ("?" for an address, which is left out).
 static u64 HashRawMemory(const BaseGameObject& obj, const MappedRanges& mapped, std::string* pDump)
 {
-#if defined(__SANITIZE_ADDRESS__)
     if (mapped.Empty())
     {
         return 0;
@@ -202,7 +201,18 @@ static u64 HashRawMemory(const BaseGameObject& obj, const MappedRanges& mapped, 
         return 0;
     }
 
-    const std::size_t size = __sanitizer_get_allocated_size(&obj);
+    // (the size the object was made with, when -hash_raw tracks it; in an AddressSanitizer build the allocator knows it)
+    std::size_t size = BaseGameObject::SizeOfObject(&obj);
+#if defined(__SANITIZE_ADDRESS__)
+    if (size == 0)
+    {
+        size = __sanitizer_get_allocated_size(&obj);
+    }
+#endif
+    if (size == 0)
+    {
+        return 0;
+    }
     // What an animation drew with last (its poly) is output, its resource is handles and caches made when it is
     // drawn, and its colour is set as it is drawn: none is state (which animation it is, is hashed with the
     // object's fields). Every animation the object holds is looked for in the list of animations.
@@ -301,12 +311,6 @@ static u64 HashRawMemory(const BaseGameObject& obj, const MappedRanges& mapped, 
         h.Add(word);
     }
     return h.Value();
-#else
-    (void) obj;
-    (void) mapped;
-    (void) pDump;
-    return 0;
-#endif
 }
 
 static s64 ToS64(const FP& value)

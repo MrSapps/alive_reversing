@@ -78,6 +78,7 @@ CommandLineOptions CommandLineOptions::Parse(const CommandLineParser& clp)
     }
 
     options.mRendererChecks = clp.HasSwitch("-renderer_checks");
+    options.mHashRaw = clp.HasSwitch("-hash_raw");
     options.mSoundDebug = clp.HasSwitch("-sound_debug");
     options.mNullAudio = clp.HasSwitch("-null_audio");
     if (const auto ps1Data = clp.GetValue("-ps1_data"))
@@ -147,6 +148,7 @@ const char* CommandLineOptions::Usage()
            "  -ddnoskip                   Render every frame instead of skipping to keep up\n"
            "  -ddslowload=<ms>            Make each resource take at least this long to load\n"
            "  -renderer_checks            Check for renderer errors as it goes (slower)\n"
+           "  -hash_raw                   Hash the memory of every game object too (bot and test runs: finds unsaved members)\n"
            "  -sound_debug                Show a window to play music, sound effects and SEQs by hand\n"
            "  -null_audio                 Make no sound (the music sequencer still runs), for bot runs\n"
            "  -ps1_data=<dir>             Play the PS1's own sound data, read from the LVL files\n"

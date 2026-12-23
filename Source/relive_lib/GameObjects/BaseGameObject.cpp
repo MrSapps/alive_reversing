@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "BaseGameObject.hpp"
+#include <mutex>
+#include <unordered_map>
 #include "../AliveLibAE/Map.hpp"
 #include "../AliveLibAO/Map.hpp"
 #include "ResourceManager.hpp"
@@ -24,15 +26,41 @@
 
 DynamicArrayT<BaseGameObject>* gBaseGameObjects = nullptr;
 
+static bool sTrackSizes = false;
+static std::unordered_map<const void*, std::size_t> sObjectSizes;
+static std::mutex sObjectSizesMutex;
+
+void BaseGameObject::TrackSizes(bool on)
+{
+    sTrackSizes = on;
+}
+
+std::size_t BaseGameObject::SizeOfObject(const void* pObj)
+{
+    std::lock_guard<std::mutex> lock(sObjectSizesMutex);
+    const auto it = sObjectSizes.find(pObj);
+    return it == sObjectSizes.end() ? 0 : it->second;
+}
+
 void* BaseGameObject::operator new(std::size_t size)
 {
     void* ptr = ::operator new(size);
     std::memset(ptr, 0, size);
+    if (sTrackSizes)
+    {
+        std::lock_guard<std::mutex> lock(sObjectSizesMutex);
+        sObjectSizes[ptr] = size;
+    }
     return ptr;
 }
 
 void BaseGameObject::operator delete(void* ptr)
 {
+    if (sTrackSizes)
+    {
+        std::lock_guard<std::mutex> lock(sObjectSizesMutex);
+        sObjectSizes.erase(ptr);
+    }
     ::operator delete(ptr);
 }
 
