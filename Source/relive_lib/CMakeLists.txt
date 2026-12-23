@@ -948,6 +948,7 @@ SET(relive_lib_src
     BotCore/Zones.cpp
     BotCore/OwnerGoals.cpp
     BotCore/RunnerTried.cpp
+    BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
     BotCore/ViewPlaces.cpp
     Bot/Task.hpp

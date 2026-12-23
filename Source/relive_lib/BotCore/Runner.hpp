@@ -91,6 +91,7 @@ private:
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
+    void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     void ChainFailed(const Bot::Answer& then, const View& view);
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
