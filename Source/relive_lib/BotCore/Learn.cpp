@@ -55,6 +55,7 @@ void Runner::GiveWhatIsLearned(const View& view) const
         bars.push_back({bar.mPlace, bar.mCell});
     }
     view.SetBars(bars);
+    view.SetNearer(mNearer);
 }
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not

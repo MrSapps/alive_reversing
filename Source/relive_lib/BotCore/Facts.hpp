@@ -29,6 +29,8 @@ enum class FactKind : u32
     eIn,
     eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
+    eDucks, // the Mudokon is down in its duck, so that a shot goes over it
+    eCount, // (the last: how many there are)
 };
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
@@ -45,6 +47,8 @@ enum class PlaceKind : u8
     eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
     eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
     eZone, // a part of the map where a lost fact is not lost by moving inside it (Zones): only the search has it, no cell of it is asked for
+    eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
+    eCount, // (the last: how many there are)
 };
 
 // The place of the cells off a portal's screen on its left or its right (the id of a place holds the portal and the side)
@@ -75,6 +79,7 @@ Fact First(u32 sligId);                  // it is the one the game takes over on
 Fact Calm(u32 sligNumber);              // a Slig does not know of him (the number of its object's Guid)
 Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
+Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig (or other creature) is dead

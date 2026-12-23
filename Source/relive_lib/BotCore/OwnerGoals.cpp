@@ -84,6 +84,7 @@ bool Owner::ChooseGoal(const View& view)
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->Begin(view, {Rescued(mCurrent)});
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)
     {
         mRunner->TakeLearnedFrom(*last);
@@ -96,6 +97,8 @@ Turn Owner::StepGoals(const View& view)
     for (int tries = 0; tries < 2; tries++)
     {
         LookAtHeld(view);
+        // (one that was given up may have gone through a portal opened for another: it is off the list)
+        mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&view](const Parked& p) { return view.IsTrue(Rescued(p.mMud)); }), mParked.end());
         if (mCurrent == 0 && !mExitGoal && !mSubGoal)
         {
             if (OpenMudokons(view).empty() && mParked.empty() && mExit >= 0)
@@ -125,7 +128,9 @@ Turn Owner::StepGoals(const View& view)
         if (turn == Turn::eStuck && mSubGoal && view.KilledCount() <= mKilledAtStart)
         {
             mWorthFailed.push_back({mSubFact, WorldOf(view)});
+            mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
             mSubGoal = false;
+            TakeWorth(view); // (the next of the list, while it is still held)
             continue;
         }
         if (turn == Turn::eDone)
