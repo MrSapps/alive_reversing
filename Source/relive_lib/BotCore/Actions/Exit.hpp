@@ -2,7 +2,7 @@
 
 #include "../Action.hpp"
 
-// Leave the path by an exit of the map: the goal's last fact, Left(exit). The one tail that is not W frames: its far side is another path
+// Leave the path by an exit of the map (walked through, or a door): the goal's last fact, Left(exit). The one tail that is not W frames: its far side is another path
 // (a level load), so the try ends at the transition.
 // May know: the exit's cell (the map).
 namespace BotCore {
@@ -10,14 +10,17 @@ namespace BotCore {
 class Exit final : public Action
 {
 public:
-    Exit(s32 exitIndex, bool left) : mExit(exitIndex), mLeft(left) {}
+    // bits: the key that is held to go through; open: what must be so for it to let him (a door's switch), empty when nothing must
+    Exit(s32 exitIndex, u32 bits, const Facts& open) : mExit(exitIndex), mBits(bits), mOpen(open) {}
     Who WhoDoes() const override
     {
         return Who::Abe();
     }
     Facts Needs() const override
     {
-        return {In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)})};
+        Facts needs = mOpen;
+        needs.push_back(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)}));
+        return needs;
     }
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the level is left)
     Facts Changes() const override
@@ -34,7 +37,8 @@ public:
 
 private:
     s32 mExit;
-    bool mLeft; // the side the exit is on
+    u32 mBits;
+    Facts mOpen;
 };
 
 } // namespace BotCore

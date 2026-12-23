@@ -48,6 +48,8 @@ static bool LiveMudokon(const Bot::World& world, const Fact& fact)
             return mud->mAlerted;
         case FactKind::eWaitsForAWord:
             return mud->mWaitsForAWord;
+        case FactKind::eDucks:
+            return mud->mDucks;
         case FactKind::eFollowing:
             // (while the game changes its screen a Mudokon with no object is being made again: not there is not gone)
             return mud->mLive ? Follows(*mud) : world.mScreenChanges && !mud->mGone;
@@ -95,6 +97,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         }
         case FactKind::eAnswered:
         case FactKind::eWaitsForAWord:
+        case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:
         case FactKind::eStandsBy:
@@ -132,6 +135,7 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mAlive = !e.mGone;
     mud.mRescuedNow = e.mGone;
     mud.mTalkCells = HelloCells(map, world, e);
+    mud.mCell = map.NodeAt(e.mLive ? e.mLiveX : e.CentreX(), e.mLive ? e.mLiveY : e.mY2, e.mHalf);
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
     Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
@@ -288,11 +292,6 @@ std::vector<s32> View::WayEdges(Cell from, Cell to) const
         edges.clear();
     }
     return edges;
-}
-
-bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
-{
-    return mMap.Condition(edge, &switchId, &value);
 }
 
 } // namespace BotCore

@@ -2,6 +2,7 @@
 
 #include "Line.hpp"
 #include "View.hpp"
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -96,6 +97,11 @@ public:
                 mActions.erase(mActions.begin() + static_cast<std::ptrdiff_t>(i));
             }
         }
+    }
+    // Without the actions that let the held Slig go: what is planned to be done with it
+    void DropEndsOfPossession()
+    {
+        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->EndsPossession(); }), mActions.end());
     }
     const std::vector<std::unique_ptr<Action>>& All() const
     {
