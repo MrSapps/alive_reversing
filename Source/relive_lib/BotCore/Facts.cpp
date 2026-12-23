@@ -97,6 +97,11 @@ Fact BirdsAt(u32 portalId)
     return {Key(FactKind::eBirdsAt, portalId), 1};
 }
 
+Fact PortalOpen(u32 portalId)
+{
+    return {Key(FactKind::ePortalOpen, portalId), 1};
+}
+
 Fact WaitsForAWord(u32 mudId)
 {
     return {Key(FactKind::eWaitsForAWord, mudId), 1};
@@ -175,7 +180,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "Thrown"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown"};
     static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
@@ -185,7 +190,7 @@ std::string FactText(const Fact& fact)
         Who who;
         Place place;
         AsIn(fact, who, place);
-        static const char* const places[] = {"Hello", "Chant", "LeverStand", "Exit", "OffScreen", "SligScreen", "ShootFrom", "Zone", "Nearer", "Giver", "ThrowFrom"};
+        static const char* const places[] = {"Hello", "Chant", "LeverStand", "Exit", "OffScreen", "SligScreen", "ShootFrom", "Zone", "Nearer", "Giver", "ThrowFrom", "ChantFar"};
         static_assert(sizeof(places) / sizeof(places[0]) == static_cast<std::size_t>(PlaceKind::eCount), "a place has no name");
         return std::string("In(") + (slig ? "Slig " : "") + places[static_cast<u32>(place.mKind)] + "#" + std::to_string(place.mId) + ")=" + std::to_string(fact.mValue);
     }

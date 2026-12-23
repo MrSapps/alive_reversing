@@ -12,6 +12,7 @@ void GameView::ReadTheBirdPortals(Reading& reading)
     world.mPortalsIdle.clear();
     world.mAoPortalsIdle.clear();
     world.mPortalsWithBirds.clear();
+    world.mOpenPortals.clear();
     world.mScreenChanges = reading.mMap.mCamState != BaseMap::CamChangeStates::eInactive_0;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
@@ -36,6 +37,7 @@ void GameView::ReadTheBirdPortals(Reading& reading)
                 at.mX = FP_GetExponent(pPortal->mXPos);
                 at.mY = FP_GetExponent(pPortal->mYPos);
                 world.mPortalsOpen.push_back(at);
+                world.mOpenPortals.push_back(pPortal->VTlvId());
             }
         }
     }

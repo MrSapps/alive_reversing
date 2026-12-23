@@ -1,5 +1,6 @@
 #include "Go.hpp"
 #include "../Line.hpp"
+#include "../PortalWay.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -30,6 +31,33 @@ Facts Go::Leaves(const View& view) const
     return left;
 }
 
+// Why the map's way there is no line: the kinds of edge on it that no line holds, or that the map has no way at all (a mine cuts the floor)
+static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std::vector<Cell>& cells)
+{
+    std::vector<s32> edges;
+    const bool any = map.FindPath(from, [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }, nullptr, edges);
+    if (!any)
+    {
+        return "the map has no way there by any kind of edge";
+    }
+    std::string out = "the map's way needs:";
+    for (const s32 at : edges)
+    {
+        const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(at)];
+        if (!EdgeKindInLines(edge.mKind))
+        {
+            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);
+        }
+        else if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
+        {
+            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            out += " a portal at " + std::to_string(node.mX) + "," + std::to_string(node.mY) + " with no cell to hop from (a mine lies there, or the doves mind him)";
+        }
+    }
+    return out;
+}
+
 std::string Go::WhyNoLine(const View& view) const
 {
     const std::vector<Cell> cells = view.CellsOf(mPlace);
@@ -40,8 +68,28 @@ std::string Go::WhyNoLine(const View& view) const
         const Bot::NavNode& n = view.Map().Nodes()[static_cast<std::size_t>(cells[i])];
         out += " " + std::to_string(cells[i]) + "@" + std::to_string(n.mX) + "," + std::to_string(n.mY);
     }
+    if (from < 0)
+    {
+        return out + "; he is in no cell of the map";
+    }
     const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
-    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY);
+    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + "; " + WhatALineLacks(view.Map(), from, cells);
+}
+
+// A word reaches the whole screen: he says it from another floor than the Mudokon's only when no cell of its own has a way
+static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s32, Cell>>& ways)
+{
+    const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [mudId](const Mudokon& m) { return m.mId == mudId; });
+    if (mud == view.Mudokons().end() || mud->mCell < 0)
+    {
+        return;
+    }
+    const auto& nodes = view.Map().Nodes();
+    const auto off = [&](const std::pair<s32, Cell>& way) { return nodes[static_cast<std::size_t>(way.second)].mLine != nodes[static_cast<std::size_t>(mud->mCell)].mLine; };
+    if (!std::all_of(ways.begin(), ways.end(), off))
+    {
+        ways.erase(std::remove_if(ways.begin(), ways.end(), off), ways.end());
+    }
 }
 
 std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
@@ -63,6 +111,10 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     if (mPlace.mKind != PlaceKind::eHello)
     {
         std::stable_sort(ways.begin(), ways.end());
+    }
+    if (mPlace.mKind == PlaceKind::eHello)
+    {
+        KeepToItsFloor(view, mPlace.mId, ways);
     }
     if (mPlace.mKind == PlaceKind::eOffScreen)
     {

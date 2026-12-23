@@ -11,7 +11,14 @@ namespace BotCore {
 class Rescue final : public Action
 {
 public:
-    Rescue(u32 mudId, u32 portalId, bool hello) : mMud(mudId), mPortal(portalId), mHello(hello) {}
+    enum class From : u8
+    {
+        eHello,       // he says hello to it first
+        eFollowing,   // it follows him already
+        eStandsThere, // it works or stands by the portal and runs in by itself when that opens (Mudokon::FindBirdPortal): only a chant
+    };
+    // chant: where he chants from, the portal's own floor (eChant) or another one of its screen (eChantFar)
+    Rescue(u32 mudId, Place chant, From from) : mMud(mudId), mPortal(chant.mId), mChant(chant), mFrom(from) {}
 
     Who WhoDoes() const override
     {
@@ -19,7 +26,7 @@ public:
     }
     bool Destination(Place& place) const override
     {
-        place = {PlaceKind::eChant, mPortal};
+        place = mChant;
         return true;
     }
     Facts Needs() const override;
@@ -40,7 +47,8 @@ public:
 private:
     u32 mMud;
     u32 mPortal;
-    bool mHello; // else it follows him already: no hello
+    Place mChant;
+    From mFrom;
 };
 
 } // namespace BotCore
