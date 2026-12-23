@@ -1,3 +1,4 @@
+#include "FallStep.hpp"
 #include "BinaryPath.hpp"
 #include "stdafx.h"
 #include "../logger.hpp"
@@ -1109,12 +1110,7 @@ bool BaseAliveGameObject::MapFollowMeAE(bool snapToGrid)
 
 bool BaseAliveGameObject::InAirCollision(PathLine** ppLine, FP* hitX, FP* hitY, FP velY)
 {
-    mVelY += GetSpriteScale() * velY;
-
-    if (mVelY > (GetSpriteScale() * FP_FromInteger(20)))
-    {
-        mVelY = GetSpriteScale() * FP_FromInteger(20);
-    }
+    mVelY = FallVelY(mVelY, GetSpriteScale(), velY);
 
     const FP old_xpos = mXPos;
     const FP old_ypos = mYPos;

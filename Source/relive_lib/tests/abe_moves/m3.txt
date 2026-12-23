@@ -1,0 +1,22 @@
+timeout 600000
+start rupture_farms 15 1
+wait_frames 60
+record_frames /dev/shm/am_m3.tsv eAbe
+hold hop 3
+wait_frames 60
+hold hop 3
+wait_frames 60
+hold right 3
+wait_frames 20
+hold left 3
+wait_frames 40
+record_frames off
+start rupture_farms 15 1 1565 328
+wait_frames 40
+record_frames /dev/shm/am_m3b.tsv eAbe
+hold down 60
+wait_frames 80
+hold up 40
+wait_frames 100
+record_frames off
+quit

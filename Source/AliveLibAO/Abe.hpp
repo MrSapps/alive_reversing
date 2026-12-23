@@ -5,6 +5,7 @@
 #include "../relive_lib/GameObjects/ThrowableCarry.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
+#include "../relive_lib/Grid.hpp"
 #include <memory>
 
 class SerializedObjectData;
@@ -435,6 +436,44 @@ struct AbeSaveState final : public SaveStateBase
     bool mShadowEnabled;
     bool mShadowAtBottom;
 };
+
+// The numbers of Abe's own moves in Oddysee, named here so that Abe.cpp and the bot (Bot/Facts/Oddysee/AbeMoves) read the same ones. Pixels, and pixels
+// a frame, at full scale: the game multiplies each by the sprite scale (1, or 0.5 in the background); ScaleToGridSize is 25 at full scale and 13 at half.
+// Exodus has the same numbers for some (its Abe.cpp types them in too) but not all (its running jump does not scale the speed along): not shared.
+// A walk, a run (a roll starts at a run's speed) and a sneak go a part of a grid cell a frame: grid / divisor.
+inline constexpr int kAbeWalkGridDivisor = 9;
+inline constexpr int kAbeRunGridDivisor = 4;
+inline constexpr int kAbeSneakGridDivisor = 10;
+// The fall a frame faster each frame (FallVelY adds it, capped at kFallVelYMax a frame, both by the scale)
+inline constexpr double kAbeGravity = 1.8;
+// A standing hop: Motion_29_HopBegin steps 17 on at its frame 9, then goes off at 13.57 along and 2.7 up
+inline constexpr int kAbeHopStepOnFrame9 = 17;
+inline constexpr double kAbeHopVelX = 13.57;
+inline constexpr double kAbeHopVelY = -2.7;
+// A running jump: Motion_32_RunJumpBegin goes off at 7.6 along and 9.6 up
+inline constexpr double kAbeRunJumpVelX = 7.6;
+inline constexpr double kAbeRunJumpVelY = -9.6;
+// A hoist: Motion_16_HoistBegin goes up 8 at its last frame; a long hoist (Motion_99_HoistBeginLong) up 8 times 1.3
+inline constexpr int kAbeHoistBeginVelY = -8;
+inline constexpr double kAbeHoistLongFactor = 1.3;
+// The slowing of the speed a frame (MoveWithVelocity) of a run slide and a run turn
+inline constexpr double kAbeRunSlideSlowBy = 0.375;
+
+// The speed a frame of a walk, a run and a sneak at that sprite scale
+inline FP AbeWalkSpeed(FP scale)
+{
+    return ScaleToGridSize(scale) / FP_FromInteger(kAbeWalkGridDivisor);
+}
+
+inline FP AbeRunSpeed(FP scale)
+{
+    return ScaleToGridSize(scale) / FP_FromInteger(kAbeRunGridDivisor);
+}
+
+inline FP AbeSneakSpeed(FP scale)
+{
+    return ScaleToGridSize(scale) / FP_FromInteger(kAbeSneakGridDivisor);
+}
 
 class Abe final : public BaseAbe
 {

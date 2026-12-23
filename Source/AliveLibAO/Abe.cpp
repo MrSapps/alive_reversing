@@ -3950,11 +3950,11 @@ void Abe::Motion_2_StandingTurn()
 
             if (GetAnimation().GetFlipX())
             {
-                mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                mVelX = -(AbeRunSpeed(GetSpriteScale()));
             }
             else
             {
-                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                mVelX = (AbeRunSpeed(GetSpriteScale()));
             }
             return;
         }
@@ -4062,7 +4062,7 @@ void Abe::Motion_3_Fall()
     FP hitX = {};
     FP hitY = {};
     PathLine* pPathLine = nullptr;
-    const s32 bCollision = InAirCollision(&pPathLine, &hitX, &hitY, FP_FromDouble(1.8));
+    const s32 bCollision = InAirCollision(&pPathLine, &hitX, &hitY, FP_FromDouble(kAbeGravity));
     SetActiveCameraDelayedFromDir();
 
     BaseAliveGameObjectPathTLV = mMap.TLV_Get_At(
@@ -4370,7 +4370,7 @@ void Abe::Motion_16_HoistBegin()
     if (GetAnimation().GetIsLastFrame())
     {
         BaseAliveGameObjectLastLineYPos = mYPos;
-        const FP velY = GetSpriteScale() * FP_FromInteger(-8);
+        const FP velY = GetSpriteScale() * FP_FromInteger(kAbeHoistBeginVelY);
         mVelY = velY;
         mYPos += velY;
         VOnTrapDoorOpen();
@@ -4386,7 +4386,7 @@ void Abe::Motion_17_HoistIdle()
     PathLine* pPathLine = nullptr;
     FP hitX = {};
     FP hitY = {};
-    const auto bCollision = InAirCollision(&pPathLine, &hitX, &hitY, FP_FromDouble(1.8));
+    const auto bCollision = InAirCollision(&pPathLine, &hitX, &hitY, FP_FromDouble(kAbeGravity));
     SetActiveCameraDelayedFromDir();
     if (bCollision)
     {
@@ -4760,11 +4760,11 @@ void Abe::Motion_24_RollBegin()
 {
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = -(AbeRunSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = (AbeRunSpeed(GetSpriteScale()));
     }
 
     if (WallHit(GetSpriteScale() * FP_FromInteger(20), mVelX))
@@ -4905,7 +4905,7 @@ void Abe::Motion_27_RunSlideStop()
     }
     else
     {
-        MoveWithVelocity(FP_FromDouble(0.375));
+        MoveWithVelocity(FP_FromDouble(kAbeRunSlideSlowBy));
         if (mCurrentMotion == eAbeMotions::Motion_27_RunSlideStop
             && !RunTryEnterWell()
             && !RunTryEnterDoor())
@@ -4944,7 +4944,7 @@ void Abe::Motion_28_RunTurn()
     }
     else
     {
-        MoveWithVelocity(FP_FromDouble(0.375));
+        MoveWithVelocity(FP_FromDouble(kAbeRunSlideSlowBy));
         if (mCurrentMotion == eAbeMotions::Motion_28_RunTurn
             && !RunTryEnterWell()
             && !RunTryEnterDoor())
@@ -4993,7 +4993,7 @@ void Abe::Motion_29_HopBegin()
 
     if (GetAnimation().GetCurrentFrame() == 9)
     {
-        const FP velX = GetSpriteScale() * (GetAnimation().GetFlipX() ? FP_FromInteger(-17) : FP_FromInteger(17));
+        const FP velX = GetSpriteScale() * (GetAnimation().GetFlipX() ? FP_FromInteger(-kAbeHopStepOnFrame9) : FP_FromInteger(kAbeHopStepOnFrame9));
         mVelX = velX;
 
         if (!field_1A0_portal)
@@ -5013,11 +5013,11 @@ void Abe::Motion_29_HopBegin()
     if (GetAnimation().GetIsLastFrame())
     {
         BaseAliveGameObjectLastLineYPos = mYPos;
-        const FP velX = GetSpriteScale() * (GetAnimation().GetFlipX() ? FP_FromDouble(-13.57) : FP_FromDouble(13.57));
+        const FP velX = GetSpriteScale() * (GetAnimation().GetFlipX() ? FP_FromDouble(-kAbeHopVelX) : FP_FromDouble(kAbeHopVelX));
         mVelX = velX;
         mXPos += velX;
 
-        const FP velY = GetSpriteScale() * FP_FromDouble(-2.7);
+        const FP velY = GetSpriteScale() * FP_FromDouble(kAbeHopVelY);
         mVelY = velY;
         mYPos += velY;
 
@@ -5053,7 +5053,7 @@ void Abe::IntoPortalStates()
                 field_1A0_portal->VGiveShrykull(true);
                 field_19E_portal_sub_state = PortalSubStates::eSetNewActiveCamera_1;
             }
-            mVelY += GetSpriteScale() * FP_FromDouble(1.8);
+            mVelY += GetSpriteScale() * FP_FromDouble(kAbeGravity);
             mXPos += mVelX;
             mYPos += mVelY;
             return;
@@ -5142,7 +5142,7 @@ void Abe::Motion_30_HopMid()
 
             // this has to be called before SetActiveCameraDelayedFromDir,
             // due to both of them modifying the same private fields in a fixed order
-            bool hasCollidedWithAir = InAirCollision(&pLine, &hitX, &hitY, FP_FromDouble(1.80));
+            bool hasCollidedWithAir = InAirCollision(&pLine, &hitX, &hitY, FP_FromDouble(kAbeGravity));
 
             SetActiveCameraDelayedFromDir();
 
@@ -5251,14 +5251,14 @@ void Abe::Motion_32_RunJumpBegin()
 
             if (GetAnimation().GetFlipX())
             {
-                mVelX = (GetSpriteScale() * FP_FromDouble(-7.6));
+                mVelX = (GetSpriteScale() * FP_FromDouble(-kAbeRunJumpVelX));
             }
             else
             {
-                mVelX = (GetSpriteScale() * FP_FromDouble(7.6));
+                mVelX = (GetSpriteScale() * FP_FromDouble(kAbeRunJumpVelX));
             }
 
-            mVelY = (GetSpriteScale() * FP_FromDouble(-9.6));
+            mVelY = (GetSpriteScale() * FP_FromDouble(kAbeRunJumpVelY));
             mYPos += mVelY;
             VOnTrapDoorOpen();
             mCurrentMotion = eAbeMotions::Motion_33_RunJumpMid;
@@ -5298,7 +5298,7 @@ void Abe::Motion_33_RunJumpMid()
     FP hitX = {};
     FP hitY = {};
     PathLine* pLine = nullptr;
-    auto bCollision = InAirCollision(&pLine, &hitX, &hitY, FP_FromDouble(1.8));
+    auto bCollision = InAirCollision(&pLine, &hitX, &hitY, FP_FromDouble(kAbeGravity));
 
     SetActiveCameraDelayedFromDir();
 
@@ -5449,26 +5449,26 @@ void Abe::Motion_34_RunJumpLand()
                     if (Input().IsAnyHeld(InputCommands::eRun))
                     {
                         mCurrentMotion = eAbeMotions::Motion_56_RunJumpLandRun;
-                        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                        mVelX = -(AbeRunSpeed(GetSpriteScale()));
                     }
                     else
                     {
                         if (WallHit(GetSpriteScale() * FP_FromInteger(50), -ScaleToGridSize(GetSpriteScale())))
                         {
                             mCurrentMotion = eAbeMotions::Motion_27_RunSlideStop;
-                            mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                            mVelX = -(AbeRunSpeed(GetSpriteScale()));
                         }
                         else
                         {
                             mCurrentMotion = eAbeMotions::Motion_57_RunJumpLand_Walk;
-                            mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                            mVelX = -(AbeWalkSpeed(GetSpriteScale()));
                         }
                     }
                     return;
                 }
 
                 mCurrentMotion = eAbeMotions::Motion_28_RunTurn;
-                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                mVelX = (AbeRunSpeed(GetSpriteScale()));
                 Environment_SFX(EnvironmentSfx::eRunSlide_4, 0, 0x7FFF, this, mMap);
                 return;
             }
@@ -5508,7 +5508,7 @@ void Abe::Motion_34_RunJumpLand()
 
             if (Input().IsAnyHeld(InputCommands::eRun))
             {
-                mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                mVelX = (AbeRunSpeed(GetSpriteScale()));
                 mCurrentMotion = eAbeMotions::Motion_56_RunJumpLandRun;
             }
             else
@@ -5516,11 +5516,11 @@ void Abe::Motion_34_RunJumpLand()
                 if (WallHit(GetSpriteScale() * FP_FromInteger(50), ScaleToGridSize(GetSpriteScale())))
                 {
                     mCurrentMotion = eAbeMotions::Motion_27_RunSlideStop;
-                    mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                    mVelX = (AbeRunSpeed(GetSpriteScale()));
                 }
                 else
                 {
-                    mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+                    mVelX = (AbeWalkSpeed(GetSpriteScale()));
                     mCurrentMotion = eAbeMotions::Motion_57_RunJumpLand_Walk;
                 }
             }
@@ -5532,12 +5532,12 @@ void Abe::Motion_34_RunJumpLand()
                 mCurrentMotion = eAbeMotions::Motion_27_RunSlideStop;
                 if (GetAnimation().GetFlipX())
                 {
-                    mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                    mVelX = -(AbeRunSpeed(GetSpriteScale()));
                     Environment_SFX(EnvironmentSfx::eRunSlide_4, 0, 0x7FFF, this, mMap);
                 }
                 else
                 {
-                    mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+                    mVelX = (AbeRunSpeed(GetSpriteScale()));
                     Environment_SFX(EnvironmentSfx::eRunSlide_4, 0, 0x7FFF, this, mMap);
                 }
                 return;
@@ -5766,11 +5766,11 @@ void Abe::Motion_40_RunToRoll()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = -(AbeRunSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = (AbeRunSpeed(GetSpriteScale()));
     }
 
     if (WallHit(GetSpriteScale() * FP_FromInteger(20), mVelX))
@@ -5906,11 +5906,11 @@ void Abe::Motion_43_WalkToSneak()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(10));
+        mVelX = -(AbeSneakSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(10));
+        mVelX = (AbeSneakSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -5935,11 +5935,11 @@ void Abe::Motion_44_SneakToWalk()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = -(AbeWalkSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = (AbeWalkSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -5964,11 +5964,11 @@ void Abe::Motion_45_MidWalkToSneak()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(10));
+        mVelX = -(AbeSneakSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(10));
+        mVelX = (AbeSneakSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -5995,11 +5995,11 @@ void Abe::Motion_46_MidSneakToWalk()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = -(AbeWalkSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = (AbeWalkSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -6082,11 +6082,11 @@ void Abe::Motion_50_WalkToRun()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = -(AbeRunSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = (AbeRunSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -6115,11 +6115,11 @@ void Abe::Motion_51_MidWalkToRun()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = -(AbeRunSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(4));
+        mVelX = (AbeRunSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -6149,11 +6149,11 @@ void Abe::Motion_52_RunToWalk()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = -(AbeWalkSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = (AbeWalkSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -6180,11 +6180,11 @@ void Abe::Motion_53_MidRunToWalk()
 
     if (GetAnimation().GetFlipX())
     {
-        mVelX = -(ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = -(AbeWalkSpeed(GetSpriteScale()));
     }
     else
     {
-        mVelX = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(9));
+        mVelX = (AbeWalkSpeed(GetSpriteScale()));
     }
 
     if (GetAnimation().GetIsLastFrame())
@@ -8057,7 +8057,7 @@ void Abe::Motion_99_HoistBeginLong()
     if (GetAnimation().GetIsLastFrame())
     {
         BaseAliveGameObjectLastLineYPos = mYPos;
-        mVelY = (GetSpriteScale() * FP_FromInteger(-8)) * FP_FromDouble(1.3);
+        mVelY = (GetSpriteScale() * FP_FromInteger(kAbeHoistBeginVelY)) * FP_FromDouble(kAbeHoistLongFactor);
         mYPos += mVelY;
         VOnTrapDoorOpen();
         mCurrentMotion = eAbeMotions::Motion_17_HoistIdle;

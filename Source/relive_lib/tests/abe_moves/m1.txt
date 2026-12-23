@@ -1,0 +1,26 @@
+timeout 600000
+start rupture_farms 15 1
+wait_frames 60
+record_frames /dev/shm/am_m1.tsv eAbe
+hold right 30
+wait_frames 20
+hold left+run 30
+wait_frames 20
+hold right+sneak 30
+wait_frames 20
+hold left+run 12
+hold roll 4
+wait_frames 40
+hold right+hop 8
+wait_frames 60
+hold left+run 20
+hold hop 3
+wait_frames 60
+hold down 12
+wait_frames 20
+hold up 12
+wait_frames 30
+hold right 3
+wait_frames 30
+record_frames off
+quit
