@@ -176,10 +176,10 @@ struct SligSaveState final : public SaveStateBase
     // What the Slig was made with, which is the TLV of the bound that made it as often as its own
     Guid mMadeWithTlvInfo;
     bool mbMotionChanged = false;
-    s16 mPreventDepossession = 0;
     // The positions it patrols between (the first is where it was made, which a restore can't tell)
     PSX_Point mPoints[10] = {};
     s16 mPointsCount = 0;
+    s16 mPreventDepossession = 0;
 };
 
 class Slig final : public ::BaseAliveGameObject
