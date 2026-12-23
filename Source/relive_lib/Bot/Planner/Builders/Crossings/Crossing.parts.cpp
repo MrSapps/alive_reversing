@@ -271,9 +271,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheOtherDangersTheEdgeCarrie
     for (const s32 more : e.mMoreClear)
     {
         const Goap::Fact gone{Key::Switch(nav.Input().mFeatures[static_cast<std::size_t>(more)].mSwitch), 1};
-        if (gone.mKey != Key::Switch(condSwitch) && std::find(pre.begin(), pre.end(), gone) == pre.end())
+        if (gone.mKey != Key::Switch(condSwitch))
         {
-            pre.push_back(gone);
+            Goap::AddOnce(pre, gone);
         }
     }
     // (AO: and so does a step into a mine that an electric wall's beam reaches too: the wall's is the one it carries,
@@ -316,9 +316,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheKennelOfTheZoneHeEntersLe
             {
                 zoneOf = zoneOf || World::HazardSwitch(slog.mId) == f.mSwitch;
             }
-            if (zoneOf && f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch > 1 && f.mSwitch != condSwitch && in(to) && !in(from) && std::find(pre.begin(), pre.end(), kennel) == pre.end())
+            if (zoneOf && f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch > 1 && f.mSwitch != condSwitch && in(to) && !in(from))
             {
-                pre.push_back(kennel);
+                Goap::AddOnce(pre, kennel);
             }
         }
     }
@@ -351,9 +351,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheLocksOfATeleportersSwitch
                 {
                     own = own || (plate.mKind == EntityKind::eFootSwitch && plate.mSwitch == in && plate.CentreX() >= tele.mX1 && plate.CentreX() <= tele.mX2 && plate.mY2 >= tele.mY1 && plate.mY2 <= tele.mY2 + 12);
                 }
-                if (!own && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(in), 1}) == pre.end())
+                if (!own)
                 {
-                    pre.push_back({Key::Switch(in), 1});
+                    Goap::AddOnce(pre, {Key::Switch(in), 1});
                 }
             }
         }
@@ -435,10 +435,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheScarersAndTheMinesOfABird
     {
         for (const u32 id : PortalScarers(nav, world, e))
         {
-            if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
-            {
-                pre.push_back({Key::Mud(id), 2});
-            }
+            Goap::AddOnce(pre, {Key::Mud(id), 2});
         }
     }
     // (AO, saving them: a bird portal gone into from cells before it, over a mine on the way to it: with that mine blown first,
@@ -448,10 +445,7 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheScarersAndTheMinesOfABird
     {
         for (const s32 sw : PortalRunUpMines(nav, world, e))
         {
-            if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(sw), 1}) == pre.end())
-            {
-                pre.push_back({Key::Switch(sw), 1});
-            }
+            Goap::AddOnce(pre, {Key::Switch(sw), 1});
         }
     }
     return std::nullopt;
@@ -549,9 +543,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsHeHasRunFromOrThatAr
         const bool inSight = on >= 0 && off.mHalf == at.mHalf && std::abs(off.mY - at.mY) <= 30 && nav.CameraOf(off.mX, off.mY - 5) == nav.CameraOf(at.mX, at.mY - 5) &&
                              !WallBetween(nav, off.mX, at.mX, off.mY, off.mHalf);
         if (slig && slig->mKind == EntityKind::eSlig && slig->mSwitch > 1 && slig->mInputs[0] == 1 && !at.mAsleep && !at.mPossessed && on >= 0 && (nav.Nodes()[on].mLine == off.mLine || inSight) &&
-            (mAbeNode < 0 || nav.Nodes()[mAbeNode].mLine != nav.Nodes()[on].mLine) && !d.mStart.Has(dead) && std::find(landGuards.begin(), landGuards.end(), dead) == landGuards.end())
+            (mAbeNode < 0 || nav.Nodes()[mAbeNode].mLine != nav.Nodes()[on].mLine) && !d.mStart.Has(dead))
         {
-            landGuards.push_back(dead);
+            Goap::AddOnce(landGuards, dead);
         }
     }
     for (const std::pair<const u32, s32>& fled : world.mSligsFled)
@@ -583,11 +577,6 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBr
     const NavEdge& e = *crossing.mE;
     std::vector<Goap::Fact>& landGuards = crossing.mLandGuards;
 
-    // (hung from the end of its floor he is no landing by it: not level with it, he is not seen)
-    if (e.mHung)
-    {
-        return std::nullopt;
-    }
     {
         const NavNode& from = nav.Nodes()[e.mFrom];
         const NavNode& to = nav.Nodes()[e.mTo];
@@ -630,9 +619,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligOfALandingDeadWhereBr
             // one from far up: the first fall down the whole shaft is the guide's way past it.)
             const bool past = e.mKind == EdgeKind::eFall && sy > from.mY + 30 && sy - from.mY <= 150 && sy < to.mY - 30 && std::abs(sx - from.mX) <= 60;
             const bool by = !beside && !to.mHidden && !to.mHiddenStill && at >= 0 && nav.Nodes()[at].mLine == to.mLine && std::abs(sx - to.mX) <= 75;
-            if ((by || past || smash) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == landGuards.end())
+            if ((by || past || smash))
             {
-                landGuards.push_back({Key::Mud(slig.mId), 2});
+                Goap::AddOnce(landGuards, {Key::Mud(slig.mId), 2});
             }
         }
     }
@@ -668,9 +657,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsAHoistUpOrASpawnersZ
         {
             for (u32 id : facing)
             {
-                if (id != 0 && std::find(facingGuards.begin(), facingGuards.end(), Goap::Fact{Key::Mud(id), 2}) == facingGuards.end())
+                if (id != 0)
                 {
-                    facingGuards.push_back({Key::Mud(id), 2});
+                    Goap::AddOnce(facingGuards, {Key::Mud(id), 2});
                 }
             }
         }
@@ -683,9 +672,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsAHoistUpOrASpawnersZ
         {
             for (u32 id : upFacing)
             {
-                if (!d.mStart.Has({Key::Mud(id), 2}) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(id), 2}) == landGuards.end())
+                if (!d.mStart.Has({Key::Mud(id), 2}))
                 {
-                    landGuards.push_back({Key::Mud(id), 2});
+                    Goap::AddOnce(landGuards, {Key::Mud(id), 2});
                 }
             }
         }
@@ -696,9 +685,8 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligsAHoistUpOrASpawnersZ
     // (or along their floor into the zone, or in onto their screen: those of where he comes to that are not yet those of where he is)
     for (const u32 id : SpawnGuards(nav, world, e))
     {
-        if (!d.mStart.Has({Key::Mud(id), 2}) && std::find(landGuards.begin(), landGuards.end(), Goap::Fact{Key::Mud(id), 2}) == landGuards.end())
+        if (!d.mStart.Has({Key::Mud(id), 2}) && Goap::AddOnce(landGuards, {Key::Mud(id), 2}))
         {
-            landGuards.push_back({Key::Mud(id), 2});
             spawnGuards.push_back({Key::Mud(id), 2});
         }
     }
@@ -738,10 +726,7 @@ std::optional<CrossingVerdict> Domain::Builder::GoUnseenOrWithTheWatchersDeadFro
                 }
                 for (u32 id : watchers)
                 {
-                    if (std::find(dead.begin(), dead.end(), Goap::Fact{Key::Mud(id), 2}) == dead.end())
-                    {
-                        dead.push_back({Key::Mud(id), 2});
-                    }
+                    Goap::AddOnce(dead, {Key::Mud(id), 2});
                 }
                 add("Cross " + nav.EdgeName(e) + " " + std::to_string(from.mX) + "," + std::to_string(from.mY) + "->" + std::to_string(to.mX) + "," + std::to_string(to.mY), dead, {regionFact(e.mTo)}, 100 + e.mCost, step);
             }
@@ -775,10 +760,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWaysWithTheSligsItLandsBy
         // (and with the spawners' Sligs of where it lands dead, as the way with no one facing has it)
         for (const Goap::Fact& f : spawnGuards)
         {
-            if (std::find(dead.begin(), dead.end(), f) == dead.end())
-            {
-                dead.push_back(f);
-            }
+            Goap::AddOnce(dead, f);
         }
         // (AO, saving them: under a name of its own, so that the plain way given up, Bot's mFailedActions, does not take
         // this one along. The Rupture Farms return's path 15: "Cross fall 4536,795->4611,1172" refused where it was
@@ -860,9 +842,9 @@ std::optional<CrossingVerdict> Domain::Builder::NeedTheSligAsleepAtHisLevelDeadB
     s32& wokenBy = crossing.mWokenBy;
     {
         const s32 sleeper = SleeperWoken(nav, world, e.mTo);
-        if (sleeper != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(sleeper)), 2}) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(static_cast<u32>(sleeper)), 2}) == pre.end())
+        if (sleeper != 0 && !d.mStart.Has({Key::Mud(static_cast<u32>(sleeper)), 2}))
         {
-            pre.push_back({Key::Mud(static_cast<u32>(sleeper)), 2});
+            Goap::AddOnce(pre, {Key::Mud(static_cast<u32>(sleeper)), 2});
         }
         // (AO, on foot: and coming down in its waking reach, the same: with it dead first, a grenade from above as it
         // sleeps. Zulag 3's Door #2, path 5: "Throw a grenade at Slig#2006 from 1312,694", then down.)
@@ -1245,10 +1227,7 @@ std::optional<CrossingVerdict> Domain::Builder::MakeTheWayPastAMovingBombTimedAg
         for (const Goap::Fact& f : pre)
         {
             const Goap::Fact g = f == Goap::Fact{Key::Switch(hazard), 1} ? started : f;
-            if (std::find(going.begin(), going.end(), g) == going.end())
-            {
-                going.push_back(g);
-            }
+            Goap::AddOnce(going, g);
         }
         add("Cross " + nav.EdgeName(e) + " " + std::to_string(nav.Nodes()[e.mFrom].mX) + "," + std::to_string(nav.Nodes()[e.mFrom].mY) + "->" + std::to_string(nav.Nodes()[e.mTo].mX) + "," + std::to_string(nav.Nodes()[e.mTo].mY) + " past the moving bomb",
             going, {regionFact(e.mTo)}, 400 + e.mCost, step);

@@ -464,6 +464,8 @@ public:
     static const s32 kFarHop = 4000;
     static constexpr s32 kRunDownCost = 3400;
     s32 CameraOf(s32 x, s32 y) const;
+    // A shut-able gate (a solid barrier a switch works) stands on the floor of a cell, on its scale
+    bool GateOnFloorOf(const NavNode& at) const;
     // His box (from x + lo to x + hi, `tall` up from the floor at y) is wholly inside a Z cover
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 

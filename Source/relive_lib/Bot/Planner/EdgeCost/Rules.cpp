@@ -14,6 +14,7 @@
 #include "../../../data_conversion/relive_tlvs.hpp"
 
 #include "EdgeRules.hpp"
+#include <cassert>
 
 namespace Bot {
 
@@ -85,12 +86,13 @@ inline std::optional<s32> EdgeRules::MakeAClimbOutOfAShadowDearWhereASligsBeatEn
 inline std::optional<s32> EdgeRules::RefuseARunningJumpUpOverTheOpenFloorOfAwakeSligs(EdgeAsk& ask)
 {
     const NavEdge& e = *ask.mEdge;
+    const s32& idx = ask.mIndex;
     const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
     const auto& refused = ask.mSituation.mRefused;
     const auto& savesAe = ask.mSituation.mSavesAe;
 
-    if (savesAe && e.mKind == EdgeKind::eRunJump && know->mNav.Nodes()[e.mTo].mY < know->mNav.Nodes()[e.mFrom].mY - 20 && !world->mInvisible && Bot::OpenRunUnderSligs(know->mNav, *world, e) >= (Bot::OntoDovesScreen(know->mNav, *world, e.mTo) ? 1 : 2))
+    if (savesAe && e.mKind == EdgeKind::eRunJump && know->mNav.Nodes()[e.mTo].mY < know->mNav.Nodes()[e.mFrom].mY - 20 && !world->mInvisible && ask.mSpans.OpenRun(idx, ask.mAwakeSligs) >= (Bot::OntoDovesScreen(know->mNav, *world, e.mTo) ? 1 : 2))
     {
         *refused = __LINE__;
         return -1;
@@ -920,27 +922,21 @@ inline std::optional<s32> EdgeRules::RefuseAJumpWhoseFlightGoesThroughADrill(Edg
 // A hop or running jump along a floor with a drill at work over a cell on the way is refused.
 inline std::optional<s32> EdgeRules::RefuseAHopOverCellsADrillIsOver(EdgeAsk& ask)
 {
-    const NavEdge& e = *ask.mEdge;
-    const auto& know = ask.mSituation.mKnow;
     const auto& world = ask.mSituation.mWorld;
     const auto& refused = ask.mSituation.mRefused;
+    const s32& idx = ask.mIndex;
     const NavNode& from = *ask.mFrom;
-    const NavNode& to = *ask.mTo;
 
     // (AO, saving them: but a hop over the cells a meat saw comes down on, or a trap door of ones that take turns opens under, is
     // timed as a whole, GoToTask::HopStep: in the air over them while the saw is up. The Rupture Farms' path 20, "When the
     // first grinder is going up, jump to get past it", where the door of 1353 under it is open all but 4 frames in 42.)
-    if ((e.mKind == EdgeKind::eRunJump || e.mKind == EdgeKind::eHop) && from.mHalf == to.mHalf && !GoToTask::AoHopOverSweep(know->mNav, e))
+    // (the cells of floor he runs or lands on, EdgeSpans: a drill down in a gap he jumps is under him)
+    for (const s32* x = ask.mSpans.HopCellsBegin(idx); x != ask.mSpans.HopCellsEnd(idx); x++)
     {
-        const s32 cell = NavGraph::GridStep(from.mHalf);
-        for (s32 x = std::min(from.mX, to.mX) + cell; x < std::max(from.mX, to.mX); x += cell)
+        if (EdgeSpans::DrillOver(ask.mDrills, *world, *x, from.mY, from.mHalf))
         {
-            // (a cell of floor he runs or lands on: a drill down in a gap he jumps is under him)
-            if (know->mNav.NodeAt(x, from.mY, from.mHalf, 10) >= 0 && world->SweepOver(x, from.mY, from.mHalf))
-            {
-                *refused = __LINE__;
-                return -1;
-            }
+            *refused = __LINE__;
+            return -1;
         }
     }
     return std::nullopt;
@@ -1516,11 +1512,39 @@ inline std::optional<s32> EdgeRules::MakePassingAnAwakeSligAlongAFloorDear(EdgeA
 
 EdgeAsk::EdgeAsk(const EdgeSituation& situation)
     : mSituation(situation)
+    , mSpans(EdgeSpans::Of(*situation.mKnow))
 {
+    mMadeInFrame = *situation.mFrameNow;
+    mEntitiesThen = situation.mWorld->mEntities.data();
+    mEntityCountThen = situation.mWorld->mEntities.size();
+    mSligsThen = situation.mWorld->mSligs.data();
+    mSligCountThen = situation.mWorld->mSligs.size();
+    for (const Entity& thing : situation.mWorld->mEntities)
+    {
+        if (thing.mKind == EntityKind::eDrill)
+        {
+            mDrills.push_back(&thing);
+        }
+    }
+    const NavGraph& nav = situation.mKnow->mNav;
+    for (const SligAt& slig : situation.mWorld->mSligs)
+    {
+        if (!slig.mAsleep && !slig.mPossessed && slig.mSightDelay < World::kOutrunDelay)
+        {
+            AwakeSlig awake;
+            awake.mHalf = slig.mHalf;
+            awake.mY = slig.mY;
+            awake.mCamera = nav.CameraOf(slig.mX, slig.mY - 5);
+            mAwakeSligs.push_back(awake);
+        }
+    }
 }
 
 void EdgeAsk::Set(const NavEdge& e)
 {
+    // the drills and awake Sligs picked out when the cost function was made are those of this world: a frame later, or other lists, they are not
+    assert(*mSituation.mFrameNow == mMadeInFrame && mSituation.mWorld->mEntities.data() == mEntitiesThen && mSituation.mWorld->mEntities.size() == mEntityCountThen &&
+           mSituation.mWorld->mSligs.data() == mSligsThen && mSituation.mWorld->mSligs.size() == mSligCountThen);
     const NavGraph& nav = mSituation.mKnow->mNav;
     mEdge = &e;
     mIndex = static_cast<s32>(&e - nav.Edges().data());

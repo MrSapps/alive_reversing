@@ -587,7 +587,7 @@ void Bot::MaybeCheckpoint(BaseMap& map)
     // drills' phase of the moment they were set loose, so a save made inside the corner replays the same death every try. The Mudomo vault's
     // path 15: eight deaths at f=238515 from saves of 238225..238317. Deaths there go back to before they were set loose, and the retries
     // set them loose later each time (RetryDelay): another phase.
-    if (NoSaveInShelter(IsAe(), dynamic_cast<const DrillShelterTask*>(mTask.get()) != nullptr || dynamic_cast<const DrillShelterTask*>(mReflex.get()) != nullptr))
+    if (NoSaveInShelter(IsAe(), SavesMudokons(), dynamic_cast<const DrillShelterTask*>(mTask.get()) != nullptr || dynamic_cast<const DrillShelterTask*>(mReflex.get()) != nullptr))
     {
         return;
     }

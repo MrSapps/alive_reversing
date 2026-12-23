@@ -82,9 +82,9 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
         {
             const Entity* mud = world.Find(id);
             const Goap::Fact calm{Key::Calm(id), 1};
-            if (mud && AngryWorker(*mud) && std::find(teamPre.begin(), teamPre.end(), calm) == teamPre.end())
+            if (mud && AngryWorker(*mud))
             {
-                teamPre.push_back(calm);
+                Goap::AddOnce(teamPre, calm);
             }
         }
         // Drills along the floor the Mudokons are brought by, that a lever stops or slows: that first. A
@@ -115,9 +115,9 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
                     lever = lever || (l.mKind == EntityKind::eLever && l.mSwitch == drill.mSwitch);
                 }
                 const Goap::Fact stopped{Key::Switch(drill.mSwitch), drill.mInputs[1] ? 1 : 0};
-                if (lever && std::find(teamPre.begin(), teamPre.end(), stopped) == teamPre.end())
+                if (lever)
                 {
-                    teamPre.push_back(stopped);
+                    Goap::AddOnce(teamPre, stopped);
                 }
             }
             // And the ones by them that come down each time a lever is pulled, with a Mudokon at that
@@ -140,9 +140,9 @@ void Domain::Builder::SwitchLogicThing(const Entity& entity, const std::string& 
                     for (const Entity& mud : world.mEntities)
                     {
                         const Goap::Fact calm{Key::Calm(mud.mId), 1};
-                        if (AngryWorker(mud) && mud.CentreX() >= l.mX1 - 30 && mud.CentreX() <= l.mX2 + 30 && std::abs(mud.mY2 - l.mY2) < 30 && std::find(teamPre.begin(), teamPre.end(), calm) == teamPre.end())
+                        if (AngryWorker(mud) && mud.CentreX() >= l.mX1 - 30 && mud.CentreX() <= l.mX2 + 30 && std::abs(mud.mY2 - l.mY2) < 30)
                         {
-                            teamPre.push_back(calm);
+                            Goap::AddOnce(teamPre, calm);
                         }
                     }
                 }
@@ -914,10 +914,7 @@ void Domain::Builder::GuardedLevers()
         }
         const s32 cam = nav.CameraOf(lever.CentreX(), lever.mY2 - 5);
         bool orb = false;
-        for (const Entity& e : world.mEntities)
-        {
-            orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-        }
+        orb = orb || world.OrbOnScreen(nav, cam);
         // (or a Glukkon there: the chant takes it, not the Slig, Abe::FindObjectToPossess. Zulag 9's third executive
         // office, the lever of 189 on the beat of the Slig at 1612..1762: "Possess the Glukkon, then ... tell a Slig
         // below to "C'mere" and "Do it" to pull the lever below.")
@@ -1208,10 +1205,7 @@ void Domain::Builder::DoorDraws()
             for (const u32 id : draw.mSligs)
             {
                 const Goap::Fact dead{Key::Mud(id), 2};
-                if (std::find(action.mPre.begin(), action.mPre.end(), dead) == action.mPre.end())
-                {
-                    action.mPre.push_back(dead);
-                }
+                Goap::AddOnce(action.mPre, dead);
             }
         }
     }

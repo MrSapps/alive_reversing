@@ -35,14 +35,20 @@ class BaseMap;
 
 namespace Bot {
 
+class ClearSligTask;
+class StepOnTask;
+
 struct UpdateNotes;
 
 struct EdgeSituation;
+struct EdgeSpans;
 
 // What the bot has worked out about one path: where Abe can go, and what turned out not to work
 struct PathKnowledge final
 {
     NavGraph mNav;
+    // What each way of the graph passes over, worked out once from the graph when it is first asked about (Planner/EdgeCost/EdgeSpans.hpp)
+    mutable std::shared_ptr<const EdgeSpans> mEdgeSpans;
     std::set<s32> mBannedEdges;
     // AO: ways the flying mines leave no time for, and the moving bombs of their screen (World::mMineBlocked)
     std::map<s32, std::vector<u32>> mMineBlocked;
@@ -361,7 +367,7 @@ struct BotMemory
     // The name of the plan's next thing to do (its first step not a crossing)
     std::string mPlanThing;
     s32 mPerchKills = 0;
-    // (AE: so many in each path (level*1000+path), not in the whole run: the Barracks used the six by Block 3's
+    // (AE, saving them: so many in each path (level*1000+path), not in the whole run: the Barracks used the six by Block 3's
     // path 7, and Suite C's Slig was waited out under its floor until the Mudokons wandered off)
     std::map<s32, s32> mPerchKillsIn;
     std::vector<SligBeat> mBeats;
@@ -400,23 +406,18 @@ enum class WeighingVerdict;
 class Bot final : private BotMemory, public AskDesk
 {
 public:
-    // (AE: a hide that ended three times with the flying Slig never gone by is spent: neither it nor a walk to a shadow is begun there again.
+    // (AE, saving them: a hide that ended three times with the flying Slig never gone by is spent: neither it nor a walk to a shadow is begun there again.
     // The walk from a cell that is itself the shadow ended at once, same frame, again and again, until the stack ran out: the Barracks' path 14, s4 r80)
-    static bool HideIsSpent(s32 fails)
+    static bool HideIsSpent(bool savesMudokons, s32 fails)
     {
-        return fails >= 3;
-    }
-    // The perch kills (a Slig taken over from where he stands) are counted in each path of AE, in every profile (AO: in the whole run)
-    static bool PerchKillsPerPath(bool isAe)
-    {
-        return isAe;
+        return savesMudokons && fails >= 3;
     }
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
-    // (AE) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
-    static bool NoSaveInShelter(bool isAe, bool inShelterTask)
+    // (AE, saving them) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
+    static bool NoSaveInShelter(bool isAe, bool saves, bool inShelterTask)
     {
-        return isAe && inShelterTask;
+        return isAe && saves && inShelterTask;
     }
     // (AO, saving them) The Mudokons still here whose own rescue was tried and failed (a "Rescue Mudokon#id" in failed), and that
     // goable (no way to it now, or nothing to do for it) does not pass: the ones a round before leaving the path tries again, with the ways ruled out allowed again.
@@ -2346,6 +2347,97 @@ private:
     std::unique_ptr<Task> MakeStepTask(const Domain& domain, const Goap::Action& action);
     // (a zone's step, eZone: its switch set by walking into it, and the Slig it lets out taken over)
     std::unique_ptr<Task> ZoneTask(const Goap::Action& action, const DomainStep& step);
+    // The parts of MakeStepTask: what a step needs more than its line for (MakeTask.cpp and Planner/Making)
+    // A crossing: the cheapest of the ways below that fit the edge, else a walk to the cell it ends at.
+    std::unique_ptr<Task> CrossTheEdge(const Domain& domain, const Goap::Action& action, const DomainStep& step);
+    // A fall onto a floor an awake Slig walks: gone by the hoist down instead (AE, saving them, in the Brewery).
+    std::unique_ptr<Task> GoDownByTheHoistWhereASligWalksUnder(const Goap::Action& action, const DomainStep& step, s32 to);
+    // A bird portal on the floors of a Scrab (AE, saving them): by the wells, or a dash in from a ledge.
+    std::unique_ptr<Task> GoIntoABirdPortalOnAScrabsFloor(const Goap::Action& action, const DomainStep& step);
+    // Running jumps one after another with a mine about to come after him: all in one go.
+    std::unique_ptr<Task> RunTheJumpsOneAfterAnother(const Domain& domain, const Goap::Action& action, const DomainStep& step);
+    // Hops one after another along a floor: all in one go.
+    std::unique_ptr<Task> HopAfterHopAlongTheFloor(const Domain& domain, const Goap::Action& action, const DomainStep& step);
+    // AO: more than one Scrab on the floor the way leads over: the one on his screen is set on the next first.
+    std::unique_ptr<Task> FightTheScrabsOfTheFloorFirst(s32 to);
+    // Crossings that follow, gone through in one run when he is hunted or in a hurry: the end moves on to the last of them.
+    void JoinTheCrossingsThatFollowInOneRun(const Domain& domain, const Goap::Action& action, const DomainStep& step, s32& to);
+    // Hunted: on onto the plate that is stepped on next, where that is along the same floor the same way.
+    void ContinueOntoThePlateSteppedOnNext(const Domain& domain, bool hunted, std::size_t i, s32 dir, s32& to);
+    // On to the cell a lever is used from, where that is next and along the same floor the same way.
+    void ContinueOntoTheLeverUsedNext(const Domain& domain, std::size_t i, s32 dir, s32& to);
+    // A Scrab on the way: timed against it, led away by a well, or run past (AO).
+    std::unique_ptr<Task> TimeTheWayPastTheScrabs(const Domain& domain, const Goap::Action& action, const DomainStep& step, s32 to);
+    // AO: a cell by a screen's edge, gone to over that edge from the screen before.
+    std::unique_ptr<Task> GoOverAScreensEdge(const Domain& domain, const Goap::Action& action, const DomainStep& step, s32 to);
+    // The cells the crossing counts as done on.
+    std::function<bool(s32)> GoalOfTheCrossing(const Domain& domain, const Goap::Action& action, const DomainStep& step, s32 to);
+    // AO, saving them: through a bird portal, done where it lets him out. True when the goal was changed so.
+    bool EndWhereTheBirdPortalLetsHimOut(const Domain& domain, const Goap::Action& action, const DomainStep& step, std::function<bool(s32)>& goal);
+    // AO, saving them: a hoist up that a greeting from its end follows: the greeting, once he hangs at its start.
+    std::unique_ptr<Task> HoistUpThatAGreetingFollows(const Domain& domain, const Goap::Action& action, const DomainStep& step, s32& errandHang);
+    // Pull a lever or read a stone, past the Scrabs and Sligs that watch it.
+    std::unique_ptr<Task> PullALeverOrReadAStone(const Goap::Action& action, const DomainStep& step);
+    // AO: a lever with a spawner on its screen that makes a Slig: the Slig is chanted at as soon as it comes.
+    std::unique_ptr<Task> UseALeverThatMakesASlig(const Goap::Action& action, const DomainStep& step, u32 entity, s32 value);
+    // A Mudokon led or chanted for to its portal.
+    std::unique_ptr<Task> RescueAMudokon(const DomainStep& step);
+    // To the exit, timed past a Scrab or the Sligs' beats on the way, then out.
+    std::unique_ptr<Task> WalkToTheExit(const Goap::Action& action, const DomainStep& step);
+    // Walk to the cell, then chant to take the Slig over and burst it.
+    std::unique_ptr<Task> TakeOverASligAndBurstIt(const Domain& domain, const Goap::Action& action, const DomainStep& step);
+    // The chant at a Slig on its beat, set up from the step: who to shoot, what to pull, where to walk.
+    std::unique_ptr<ClearSligTask> AmbushToTakeOver(const DomainStep& step);
+    // AO: a Slig asleep on another screen is woken first, by a run that gets it after him.
+    std::unique_ptr<Task> WakeTheSligWithARunFirst(const Goap::Action& action, const DomainStep& step, s32 at);
+    // AO: a pair: the first taken over is shot by the other, however that goes, and the other taken over next.
+    std::unique_ptr<Task> ThenTheOtherOfAPair(const Goap::Action& action, const DomainStep& step, std::unique_ptr<Task>& go, std::unique_ptr<ClearSligTask>& take);
+    // AO: a Slig on a screen it can't be taken over on: led off that screen at a run, and taken over where it follows.
+    std::unique_ptr<Task> LureASligOffItsScreenToTakeItOver(const Goap::Action& action, const DomainStep& step);
+    // AO: at a run over the screen's edge past a Slig, off the end of the floor and on; or to a door and in.
+    std::unique_ptr<Task> RunPastASligOverAScreensEdge(const Goap::Action& action, const DomainStep& step);
+    // Lead a blind Mudokon out from under a drill, down to the portal's floor, or to a cell.
+    std::unique_ptr<Task> LeadABlindMudokonOutFromUnderADrill(const DomainStep& step);
+    // Throw bones onto the Slogs' floor, away from their stretch, so that the Slogs after him go for them.
+    std::unique_ptr<Task> ThrowBonesToDrawTheSlogsOffTheirStretch(const DomainStep& step);
+    // Step on a plate, with the Paramites waiting at the gates it opens set aside first.
+    std::unique_ptr<Task> StepOnAPlate(const Domain& domain, const Goap::Action& action, const DomainStep& step);
+    // Paramites wait at the gates the plate opens, one on the way on: that one is taken off to the end of its floor first.
+    std::unique_ptr<Task> ParamitesAtTheGatesAreSetAside(const Goap::Action& action, const DomainStep& step, const Entity* plate, s32 dir, std::unique_ptr<StepOnTask>& stepOn);
+    // Into a zone that sets a switch, after a run up to its ledge where the plan has one.
+    std::unique_ptr<Task> WalkIntoATriggerZone(const Goap::Action& action, const DomainStep& step);
+    // The bells rung from a cell, timed past a Scrab on the floor the way leads over.
+    std::unique_ptr<Task> RingTheBells(const Goap::Action& action, const DomainStep& step);
+    // AO: a grenade thrown onto a trap door from by its lever, which is then pulled so that it drops on the Slig.
+    std::unique_ptr<Task> ThrowAGrenadeOntoATrapDoor(const Goap::Action& action, const DomainStep& step);
+    // Slap a Mudokon until it is dead, past the Sligs that watch it.
+    std::unique_ptr<Task> SlapAMudokonDead(const DomainStep& step);
+    // A rock sack hopped into, or rocks picked up.
+    std::unique_ptr<Task> RocksOrSackHop(const DomainStep& step);
+    // Pull a lever so that what it drops lands on a Slig walking under it.
+    std::unique_ptr<Task> PullTheLeverThatDropsOnASlig(const DomainStep& step);
+    // Turn a UXB off (or on, for a trap) with a slap, crouched beside it.
+    std::unique_ptr<Task> SlapAUxbOffOrOn(const DomainStep& step);
+    // Hang over a UXB until a Greeter's beam is on him.
+    std::unique_ptr<Task> LureAGreeterOntoAUxb(const DomainStep& step);
+    // AE: rolled past a Slig whose screen is not loaded: off a ledge in front of it, or in behind its back.
+    std::unique_ptr<Task> RollPastASligWhoseScreenIsNotLoaded(const Goap::Action& action, const DomainStep& step);
+    // Through a door onto the floor of Sligs, seen, back through it; the first that comes is taken over.
+    std::unique_ptr<Task> DrawSligsThroughADoorAndTakeOneOver(const Goap::Action& action, const DomainStep& step);
+    // Say sorry to a Mudokon and nothing else.
+    std::unique_ptr<Task> SaySorryToAMudokon(const DomainStep& step);
+    // A bone thrown to lie under a thing that falls over and over, for the Slog after him.
+    std::unique_ptr<Task> ThrowABoneUnderAFallingThing(const DomainStep& step);
+    // Take over a flying Slig and pull a lever with it; or burst a security orb, or the Slogs of a floor, with its bomb.
+    std::unique_ptr<Task> PullALeverOrBurstAnOrbWithAFlyingSlig(const DomainStep& step);
+    // Take over a Slig, walk it to a Slig lock and say the lock's code with it.
+    std::unique_ptr<Task> OpenASligLockWithASlig(const DomainStep& step);
+    // AO: rocks thrown at the flying mines that leave no time for the way past them.
+    std::unique_ptr<Task> ThrowRocksAtTheFlyingMines(const Goap::Action& action, const DomainStep& step);
+    // AO: out to the next path for its ring, and back: the errand is Bot's.
+    void NoteTheErrandForTheRing(const DomainStep& step);
+    // AO: out through the level to a boom machine, and back with grenades: the errand is Bot's.
+    void NoteTheErrandForGrenades(const DomainStep& step);
 
     AbeState mAbe;
     BotRng mRng;

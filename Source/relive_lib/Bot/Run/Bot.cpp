@@ -590,7 +590,7 @@ void Bot::Think(BaseMap& map)
                 break;
             }
             Log(std::string(step.mKind == TaskStep::Kind::eDone ? "done: " : "gave up: ") + mReflex->Name() + (step.mWhy.empty() ? "" : ": " + step.mWhy));
-            if (mIsAe && step.mKind == TaskStep::Kind::eFailed && dynamic_cast<const HideTask*>(mReflex.get()) && AbeNode() >= 0 &&
+            if (mIsAe && SavesMudokons() && step.mKind == TaskStep::Kind::eFailed && dynamic_cast<const HideTask*>(mReflex.get()) && AbeNode() >= 0 &&
                 ++mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, AbeNode()}] == 3)
             {
                 Log("the flying Slig never went by in three hides here: no more hides at this cell, the plan goes on");

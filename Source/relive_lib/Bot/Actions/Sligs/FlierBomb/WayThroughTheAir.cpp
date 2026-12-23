@@ -184,20 +184,14 @@ FlierBombTask::LegInfo FlierBombTask::LegInfoOf(Flying& fly, const std::vector<s
                 continue;
             }
             li.mOpen += 4;
-            if (std::find(li.mOpenCams.begin(), li.mOpenCams.end(), qCam) == li.mOpenCams.end())
-            {
-                li.mOpenCams.push_back(qCam);
-            }
+            Goap::AddOnce(li.mOpenCams, qCam);
             li.mX1 = std::min(li.mX1, qx);
             li.mX2 = std::max(li.mX2, qx);
             li.mEndX = qx;
             for (const s32 dx : {-40, 0, 40})
             {
                 const s32 cam = nav.CameraOf(qx + dx, qy);
-                if (std::find(li.mCams.begin(), li.mCams.end(), cam) == li.mCams.end())
-                {
-                    li.mCams.push_back(cam);
-                }
+                Goap::AddOnce(li.mCams, cam);
             }
         }
         along += len;

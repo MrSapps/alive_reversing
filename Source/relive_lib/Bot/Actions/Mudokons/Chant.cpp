@@ -138,8 +138,7 @@ public:
             mBombWaits++;
             return Step::Play(AbeInput::Wait(1));
         }
-        // (a walk that is under way is finished, where he stands in the cell or not yet)
-        if (mWalk.UnderWay() || world.AbeCell() != mChantFrom)
+        if (!mWalk.HasArrivedAt(world, mChantFrom))
         {
             if (!mWalk.UnderWay() && ++mWalks > kMostWalks)
             {

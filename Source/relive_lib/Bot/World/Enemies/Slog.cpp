@@ -1030,10 +1030,7 @@ std::vector<Goap::Fact> Domain::LeadWayKennels(const NavGraph& nav, const World&
         if (nav.Condition(nav.Edges()[static_cast<std::size_t>(k)], &sw, &value) && sw >= World::KennelSwitch(0) && sw < World::KennelSwitch(world.mSlogSpawners.size()))
         {
             const Goap::Fact need{Key::Switch(sw), value};
-            if (std::find(needs.begin(), needs.end(), need) == needs.end())
-            {
-                needs.push_back(need);
-            }
+            Goap::AddOnce(needs, need);
         }
     }
     return needs;

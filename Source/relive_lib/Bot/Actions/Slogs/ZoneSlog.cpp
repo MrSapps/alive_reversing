@@ -87,7 +87,7 @@ private:
                 return walked;
             }
         }
-        if (world.AbeCell() != mRollFrom)
+        if (!mWalk.HasArrivedAt(world, mRollFrom))
         {
             if (abe.mMove == Move::eCrouch)
             {

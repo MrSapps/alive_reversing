@@ -43,10 +43,7 @@ std::optional<TaskStep> ClearSligTask::LookForWhatStopsAChantFromThere(Clearing&
     // No chanting with a security orb on the screen
     clearing.mOrb = false;
     bool& orb = clearing.mOrb;
-    for (const Entity& e : world.mEntities)
-    {
-        orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-    }
+    orb = orb || world.OrbOnScreen(nav, cam);
     // (nor with a Glukkon on it: the chant takes the Glukkon before any Slig, Abe::FindObjectToPossess. Zulag 9's
     // third executive office: he chanted at the Slig under 1637,879 for 2400 frames in the Glukkon.)
     for (const GlukkonAt& g : world.mGlukkons)

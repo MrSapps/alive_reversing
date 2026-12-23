@@ -120,7 +120,7 @@ private:
         {
             return Step::Failed(FailWhy::eOther, "nowhere to throw a grenade at the orb from");
         }
-        if (world.AbeCell() != shot.mCell)
+        if (!mWalk.HasArrivedAt(world, shot.mCell))
         {
             const Cell goal = shot.mCell;
             mWalkingTo = goal;

@@ -209,9 +209,9 @@ std::optional<bool> Bot::BlowUpTheMovingBombsBeforeTheErrand(Replanning& re)
             }
             for (const Goap::Fact& f : a.mEffects)
             {
-                if (!domain.mStart.Has(f) && std::find(gone.begin(), gone.end(), f) == gone.end())
+                if (!domain.mStart.Has(f))
                 {
-                    gone.push_back(f);
+                    Goap::AddOnce(gone, f);
                 }
             }
         }

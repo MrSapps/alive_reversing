@@ -1,4 +1,5 @@
 #include <cmath>
+#include "../../World/WorldView.hpp"
 #include "../TaskBase.hpp"
 #include "../../Moves/GoTo.hpp"
 #include "Kill.hpp"
@@ -35,7 +36,7 @@ TaskStep KillTask::Next(Bot& bot, const std::string& lastFailed)
     }
 
     // (before he is out in the open on his way to it)
-    if (SligNeverLeaves(bot, *mud))
+    if (WorldView(bot).SligNeverLeavesTheScreenOf(*mud, SligScreenOf(bot)))
     {
         return TaskStep::Failed("a Slig that never leaves the screen walks the Mudokon's floor", FailWhy::eOther, FailFlag::kNeverLeavesScreen);
     }
@@ -62,7 +63,7 @@ TaskStep KillTask::Next(Bot& bot, const std::string& lastFailed)
         return TaskStep::Do(Prim::Wait(10));
     }
     // A slap is heard too, and so is what the Mudokon says to it
-    if (HoldForSlig(bot, *mud, 25, mGo, mHeld, step))
+    if (HoldForSlig(bot, *mud, QuietNeeded::kForASlap, mGo, mHeld, step))
     {
         return step;
     }

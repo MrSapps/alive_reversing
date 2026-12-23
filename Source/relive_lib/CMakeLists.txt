@@ -744,6 +744,7 @@ SET(relive_lib_src
     Bot/World/OrbShots.cpp
     Bot/World/WorldViewFacts.cpp
     Bot/World/WorldViewUseSpots.cpp
+    Bot/World/Enemies/SligWatchesHim.cpp
     Bot/Actions/Facts.hpp
     Bot/Actions/Facts.cpp
     Bot/Actions/Action.hpp
@@ -812,8 +813,30 @@ SET(relive_lib_src
     Bot/Actions/Mudokons/MudLever.cpp
     Bot/Actions/Mudokons/MudokonCrewOffers.cpp
     Bot/Actions/Mudokons/MudokonGroupOffers.cpp
-    Bot/Actions/Mudokons/MudokonOffers.cpp
+    Bot/Actions/Mudokons/MudokonThing/Across.cpp
+    Bot/Actions/Mudokons/MudokonThing/Blind.cpp
+    Bot/Actions/Mudokons/MudokonThing/Chant.cpp
+    Bot/Actions/Mudokons/MudokonThing/Drills.cpp
+    Bot/Actions/Mudokons/MudokonThing/MudokonThing.cpp
+    Bot/Actions/Mudokons/MudokonThing/Needs.cpp
+    Bot/Actions/Mudokons/MudokonThing/Offers.cpp
+    Bot/Actions/Mudokons/MudokonThing/Portal.cpp
+    Bot/Actions/Mudokons/MudokonThing/Start.cpp
+    Bot/Actions/Mudokons/MudokonThing/Tell.cpp
+    Bot/Actions/Mudokons/MudokonThing/WantWhatEachWayAcrossNeeds.cpp
     Bot/Actions/Mudokons/Recruit.cpp
+    Bot/Actions/Mudokons/RecruitNext/Ao.cpp
+    Bot/Actions/Mudokons/RecruitNext/Face.cpp
+    Bot/Actions/Mudokons/RecruitNext/Falls.cpp
+    Bot/Actions/Mudokons/RecruitNext/Go.cpp
+    Bot/Actions/Mudokons/RecruitNext/Hold.cpp
+    Bot/Actions/Mudokons/RecruitNext/Line.cpp
+    Bot/Actions/Mudokons/RecruitNext/Next.cpp
+    Bot/Actions/Mudokons/RecruitNext/Plain.cpp
+    Bot/Actions/Mudokons/RecruitNext/Remote.cpp
+    Bot/Actions/Mudokons/RecruitNext/Start.cpp
+    Bot/Actions/Mudokons/RecruitNext/Wait.cpp
+    Bot/Actions/Mudokons/RecruitNext/Where.cpp
     Bot/Actions/Mudokons/Recruit.hpp
     Bot/Actions/Mudokons/Rescue.cpp
     Bot/Actions/Mudokons/Rescue.hpp
@@ -989,12 +1012,12 @@ SET(relive_lib_src
     Bot/Actions/Sligs/FlierBomb/Foe.parts.cpp
     Bot/Actions/Sligs/FlierBomb/GoBackToTheWaitAfterTheThrow.cpp
     Bot/Actions/Sligs/FlierBomb/GoOnToASecurityOrbByABirdPortalInTheBarracks.cpp
-    Bot/Actions/Sligs/FlierBomb/GoRoundTheOtherFlyingSlig.cpp
+    Bot/Actions/Sligs/FlierBomb/FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt.cpp
     Bot/Actions/Sligs/FlierBomb/HoldShortOfZulagTwosElectricWall.cpp
     Bot/Actions/Sligs/FlierBomb/Intercept.parts.cpp
     Bot/Actions/Sligs/FlierBomb/InterceptTheMovingBombInTheBarracksPathFourteen.cpp
     Bot/Actions/Sligs/FlierBomb/KeepClearOfTheFlyingSligsOnTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches.cpp
+    Bot/Actions/Sligs/FlierBomb/SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn.cpp
     Bot/Actions/Sligs/FlierBomb/KeepUnderTheOtherOnItsRoundByTheLever.cpp
     Bot/Actions/Sligs/FlierBomb/Near.parts.cpp
     Bot/Actions/Sligs/FlierBomb/NoteWhetherItIsStuck.cpp
@@ -1058,6 +1081,17 @@ SET(relive_lib_src
     Bot/Actions/Sligs/SligLever.hpp
     Bot/Actions/Sligs/SligLock.cpp
     Bot/Actions/Sligs/SligLock.hpp
+    Bot/Actions/Sligs/SligLock/CallASligWithTheLeverOrGiveUp.cpp
+    Bot/Actions/Sligs/SligLock/GetOffTheFloorTheCalledSligComesOnto.cpp
+    Bot/Actions/Sligs/SligLock/LetTheSligSeeHimFromItsFloor.cpp
+    Bot/Actions/Sligs/SligLock/LookAtWhatTheStepIsAbout.cpp
+    Bot/Actions/Sligs/SligLock/Rules.cpp
+    Bot/Actions/Sligs/SligLock/ShootFromTheBackgroundOverSligsAhead.cpp
+    Bot/Actions/Sligs/SligLock/ShootTheSligsThatWouldShootItOnItsFloor.cpp
+    Bot/Actions/Sligs/SligLock/StandAndShootTheSligsThatComeOntoItsScreen.cpp
+    Bot/Actions/Sligs/SligLock/SwapPlacesWithTheSligComingDown.cpp
+    Bot/Actions/Sligs/SligLock/TheSligIsHis.cpp
+    Bot/Actions/Sligs/SligLock/TheSligIsNotHisYet.cpp
     Bot/Actions/Sligs/SligOffers.cpp
     Bot/Actions/Sligs/SligRollPast.cpp
     Bot/Actions/Sligs/SligRollPast.hpp
@@ -1128,7 +1162,15 @@ SET(relive_lib_src
     Bot/Actions/Use/Use.cpp
     Bot/Actions/Use/Use.hpp
     Bot/Actions/Use/UseOffers.cpp
-    Bot/Actions/Use/UseThingOffers.cpp
+    Bot/Actions/Use/UseThing/Guards.cpp
+    Bot/Actions/Use/UseThing/Lever.cpp
+    Bot/Actions/Use/UseThing/Off.cpp
+    Bot/Actions/Use/UseThing/On.cpp
+    Bot/Actions/Use/UseThing/Orb.cpp
+    Bot/Actions/Use/UseThing/Paramites.cpp
+    Bot/Actions/Use/UseThing/Ring.cpp
+    Bot/Actions/Use/UseThing/Start.cpp
+    Bot/Actions/Use/UseThing/UseThing.cpp
     Bot/Actions/Use/Zap.cpp
     Bot/Actions/Use/Zap.hpp
     Bot/Moves/ArrivalStep.cpp
@@ -1188,6 +1230,23 @@ SET(relive_lib_src
     Bot/Moves/PortalStep.cpp
     Bot/Moves/RollStep.cpp
     Bot/Moves/WalkStep.cpp
+    Bot/Moves/Go/Walk/Chased.parts.cpp
+    Bot/Moves/Go/Walk/FindTheLiftsOnTheRunningJumpChain.cpp
+    Bot/Moves/Go/Walk/OneThreat.parts.cpp
+    Bot/Moves/Go/Walk/PickTheGaitOfTheStep.cpp
+    Bot/Moves/Go/Walk/RunJumpLifts.parts.cpp
+    Bot/Moves/Go/Walk/RunJumps.parts.cpp
+    Bot/Moves/Go/Walk/RunStraightThroughRunningJumpsWithNoStop.cpp
+    Bot/Moves/Go/Walk/RunTheWayWhenChased.cpp
+    Bot/Moves/Go/Walk/RunUpTheRollIntoARunningJump.cpp
+    Bot/Moves/Go/Walk/RunUpToAHoistAsARunningJumpInAHurry.cpp
+    Bot/Moves/Go/Walk/RunningJumpOverAPackOfParamitesInAE.cpp
+    Bot/Moves/Go/Walk/SneakPastASleepingFleech.cpp
+    Bot/Moves/Go/Walk/Walking.parts.cpp
+    Bot/Moves/Go/Walk/WatchTheLiftsOfTheRunningJumpsBeforeCrossing.cpp
+    Bot/Moves/Go/Walk/WorkOutHowTheSligsOnTheFloorAreGotPast.cpp
+    Bot/Moves/Go/Walk/Helpers.cpp
+    Bot/Moves/Go/Walk/Steps.cpp
     Bot/Moves/ZCross.cpp
     Bot/Planner/Builders/Builder.cpp
     Bot/Planner/Builders/Crossings.cpp
@@ -1206,6 +1265,7 @@ SET(relive_lib_src
     Bot/Planner/DomainHelpers.cpp
     Bot/Planner/DomainHelpers.hpp
     Bot/Planner/EdgeCost.cpp
+    Bot/Planner/EdgeCost/EdgeSpans.cpp
     Bot/Planner/EdgeCost/Facts.cpp
     Bot/Planner/EdgeCost/Layers.cpp
     Bot/Planner/EdgeCost/MakeAJumpOrDropOntoASligsScreenUnderAnOrbDear.cpp
@@ -1216,13 +1276,17 @@ SET(relive_lib_src
     Bot/Planner/GlukkonWay.cpp
     Bot/Planner/Knowledge.cpp
     Bot/Planner/MakeTask.cpp
+    Bot/Planner/Making/Crossing.cpp
+    Bot/Planner/Making/CrossingTheWay.cpp
+    Bot/Planner/Making/PlatesAndZones.cpp
+    Bot/Planner/Making/TakeOverASlig.cpp
+    Bot/Planner/Making/UseAThing.cpp
     Bot/Planner/NoWayOut.cpp
     Bot/Planner/Reach.cpp
     Bot/Planner/ThrowSpots.cpp
     Bot/Planner/UseNodes.cpp
     Bot/Run/Beams.cpp
     Bot/Run/Bot.cpp
-    Bot/BotDriver.cpp
     Bot/Run/Update/FindWhetherAMudokonGivenUpOnDied.cpp
     Bot/Run/Update/LearnWhatTheScrabsDo.cpp
     Bot/Run/Update/NoteRescuesAndKillsOfMudokons.cpp
@@ -1353,8 +1417,6 @@ SET(relive_lib_src
     Bot/Ask/Oracle.cpp
     Bot/Ask/OracleTry.cpp
     Bot/Ask/OracleJudge.cpp
-    LineScript.cpp
-    MudokonCounts.cpp
     Bot/Ask/AskDesk.cpp
     Bot/Ask/AskDoor.cpp
     Bot/Run/BotAsk.cpp
@@ -1384,6 +1446,9 @@ SET(relive_lib_src
     Bot/Effect.cpp
     Bot/ThrowArc.hpp
     Bot/ThrowArc.cpp
+    Bot/BotDriver.cpp
+    LineScript.cpp
+    MudokonCounts.cpp
     WorldStatic.hpp
     WorldStatic.cpp
     SoundDebug.hpp
@@ -2377,6 +2442,7 @@ add_executable(relive_lib_tests
     tests/bot/ChantTest.cpp
     tests/bot/RingMudTest.cpp
     tests/bot/FactsTest.cpp
+    tests/bot/WalkTest.cpp
     tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
@@ -2424,6 +2490,8 @@ endif()
 # relive_lib_tests REUSE_FROM relive_lib's own PCH is set up in the top-level CMakeLists.txt,
 # alongside relive_lib's own target_precompile_headers call it needs to come after.
 add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
+
+
 # The placement measurement tool's rules (Source/Tools/placement_baseline), which need no game data
 find_program(RELIVE_PYTHON3 NAMES python3 python)
 if (RELIVE_PYTHON3)

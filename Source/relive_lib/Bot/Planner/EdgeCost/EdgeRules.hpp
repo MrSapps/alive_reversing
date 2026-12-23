@@ -2,6 +2,7 @@
 
 #include "../../Bot.hpp"
 #include "../../Domain.hpp"
+#include "EdgeSpans.hpp"
 #include <array>
 #include <memory>
 #include <optional>
@@ -16,6 +17,7 @@ struct EdgeSituation final
     bool mPastScrabs = false;   // from the arguments of EdgeCostFn
     bool mInTheOpen = false;   // from the arguments of EdgeCostFn
     bool mPastFacing = false;   // from the arguments of EdgeCostFn
+    const u32* mFrameNow = nullptr;   // the bot's frame, to see that a cost function is not asked in another frame than the one it was made in
     const PathKnowledge* mKnow = nullptr;   // taken by TakeThePlainFacts
     const World* mWorld = nullptr;   // taken by TakeThePlainFacts
     const std::set<s32>* mOnly = nullptr;   // taken by TakeThePlainFacts
@@ -57,6 +59,16 @@ struct EdgeAsk final
     s32 mCondSwitch = 0;   // the switch the way depends on (0: none), found by the rule that asks
     s32 mCondValue = 0;   // the value that switch must have
     bool mUnseenNow = false;   // he is unseen now, or the power to be so is on its way
+    const EdgeSpans& mSpans;   // what each way passes over (the graph's, worked out once)
+    // The things of the world that matter to the rules, picked out once when the cost function is made (the world does not change while it is held)
+    std::vector<const Entity*> mDrills;   // the drills (World::SweepOver looks through all the things)
+    // What the snapshots above were taken from: the frame, and the world's lists (EdgeAsk::Set asserts they are still so)
+    u32 mMadeInFrame = 0;
+    const void* mEntitiesThen = nullptr;
+    std::size_t mEntityCountThen = 0;
+    const void* mSligsThen = nullptr;
+    std::size_t mSligCountThen = 0;
+    std::vector<AwakeSlig> mAwakeSligs;   // the Sligs awake and in sight of what runs in the open, with the screen of each
 };
 
 // The reasons a way is refused or dear, as rules asked in order (Rules.cpp: AskTheRules)

@@ -83,10 +83,7 @@ void Domain::Builder::WaitForAnElectricWallToGetASligOfItsFloor(Ways& ways)
                         continue;
                     }
                     std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];
-                    if (std::find(line.begin(), line.end(), slig.mId) == line.end())
-                    {
-                        line.push_back(slig.mId);
-                    }
+                    Goap::AddOnce(line, slig.mId);
                     DomainStep pulse;
                     pulse.mKind = StepKind::eZapPulse;
                     pulse.mEntity = lever->mId;
@@ -96,10 +93,7 @@ void Domain::Builder::WaitForAnElectricWallToGetASligOfItsFloor(Ways& ways)
                     continue;
                 }
                 std::vector<u32>& line = zapLines[nav.Nodes()[at].mLine];
-                if (std::find(line.begin(), line.end(), slig.mId) == line.end())
-                {
-                    line.push_back(slig.mId);
-                }
+                Goap::AddOnce(line, slig.mId);
                 DomainStep wait;
                 wait.mKind = StepKind::eZapWait;
                 wait.mEntity = slig.mId;

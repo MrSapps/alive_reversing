@@ -54,7 +54,7 @@ public:
                 mIsWalkingBack = false;
                 mBeginsAWalk = true;
             }
-            else if (world.AbeCell() != mTrapCell)
+            else if (!mWalk.HasArrivedAt(world, mTrapCell))
             {
                 if (++mWalks > kMostWalks)
                 {

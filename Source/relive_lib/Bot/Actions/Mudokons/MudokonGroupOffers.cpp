@@ -45,10 +45,7 @@ void Domain::Builder::MudLevers()
             // (where a security orb watches the lever: Abe at it is zapped, a Mudokon is not. Elsewhere he pulls it
             // himself.)
             bool orb = false;
-            for (const Entity& e : world.mEntities)
-            {
-                orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nav.CameraOf(lever.CentreX(), lever.mY2 - 5));
-            }
+            orb = orb || world.OrbOnScreen(nav, nav.CameraOf(lever.CentreX(), lever.mY2 - 5));
             // (AE, saving them, the Brewery: or one in a cage with its lever, where no way in from outside gets him to within
             // two cells of it: told to follow him it comes up to the bars, and then works the lever. Zulag 9's second level:
             // "have the Mudokon in the cage "Follow me" one step and "Work" the lever to free himself", #6005 at 687,1660,

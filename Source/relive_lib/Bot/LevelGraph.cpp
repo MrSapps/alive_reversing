@@ -1,4 +1,5 @@
 #include "LevelGraph.hpp"
+#include "Goap.hpp"
 #include <algorithm>
 
 namespace Bot {
@@ -210,9 +211,9 @@ std::vector<s32> LevelGraph::Next(s32 at) const
     {
         for (const auto& exit : p.mPath == at ? p.mExits : std::vector<std::pair<s32, s32>>())
         {
-            if (exit.first == mLevel && exit.second != at && std::find(next.begin(), next.end(), exit.second) == next.end())
+            if (exit.first == mLevel && exit.second != at)
             {
-                next.push_back(exit.second);
+                Goap::AddOnce(next, exit.second);
             }
         }
     }
@@ -528,9 +529,9 @@ std::vector<s32> LevelGraph::Errands(s32 path) const
     {
         for (const s32 sw : p.mSets)
         {
-            if (p.mPath == path && std::find(wanted.begin(), wanted.end(), sw) != wanted.end() && std::find(out.begin(), out.end(), sw) == out.end())
+            if (p.mPath == path && std::find(wanted.begin(), wanted.end(), sw) != wanted.end())
             {
-                out.push_back(sw);
+                Goap::AddOnce(out, sw);
             }
         }
     }

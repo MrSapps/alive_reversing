@@ -247,9 +247,8 @@ void Domain::Builder::GasHazards()
                 continue;
             }
             const Goap::Fact dead{Key::Mud(h.mId), 2};
-            if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end())
+            if (Goap::AddOnce(a.mEffects, dead))
             {
-                a.mEffects.push_back(dead);
                 step.mKill.push_back(h.mId);
                 a.mName += std::string(step.mKill.size() == 1 ? ", shooting " : " ") + EntityKindName(h.mKind) + "#" + std::to_string(h.mId);
             }
@@ -329,9 +328,9 @@ void Domain::Builder::GasHazards()
                 for (const Goap::Fact& dead : deadFirst)
                 {
                     // (the Slig that pulls it and shoots them after: its own doing)
-                    if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end() && std::find(a.mPre.begin(), a.mPre.end(), dead) == a.mPre.end())
+                    if (std::find(a.mEffects.begin(), a.mEffects.end(), dead) == a.mEffects.end())
                     {
-                        a.mPre.push_back(dead);
+                        Goap::AddOnce(a.mPre, dead);
                     }
                 }
             }
@@ -692,10 +691,7 @@ void Domain::Builder::MineThing(const Entity& entity, const std::string& name, D
             const NavNode& at = nav.Nodes()[spot.mNode];
             for (const u32 id : BeatSligsOver(nav, world, d, at.mLine, at.mHalf, at.mX, at.mX, -1))
             {
-                if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
-                {
-                    pre.push_back({Key::Mud(id), 2});
-                }
+                Goap::AddOnce(pre, {Key::Mud(id), 2});
             }
         }
         std::vector<std::vector<Goap::Fact>>& kept = from[{d.mRegions[spot.mNode], drill ? drill->mId : 0}];
@@ -1058,9 +1054,9 @@ void Domain::Builder::Grenades()
             // for Slig#12004 from 4536,795 under the ledge of Slig#11006, which came down at 4502 and had him.)
             for (const u32 chaser : mSaves && !nav.Input().mIsAe ? ChasersOver(nav, world, node) : std::vector<u32>())
             {
-                if (chaser != target.mSlig && !d.mStart.Has({Key::Mud(chaser), 2}) && std::find(tossPre.begin(), tossPre.end(), Goap::Fact{Key::Mud(chaser), 2}) == tossPre.end())
+                if (chaser != target.mSlig && !d.mStart.Has({Key::Mud(chaser), 2}))
                 {
-                    tossPre.push_back({Key::Mud(chaser), 2});
+                    Goap::AddOnce(tossPre, {Key::Mud(chaser), 2});
                 }
             }
             // (AO, saving them: for a spawner's Slig that is out after him and seen awake, a way of last resort too: it is looking

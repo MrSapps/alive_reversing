@@ -39,14 +39,11 @@ void Domain::Builder::ParamiteOrderSteps()
         s32 px = para.CentreX();
         s32 py = para.mY2;
         bool down = para.mInputs[0] == 0;
-        for (const ParamiteAt& live : world.mParamites)
+        if (const ParamiteAt* now = world.ParamiteNow(para.mId))
         {
-            if (live.mId == para.mId)
-            {
-                px = live.mX;
-                py = live.mY;
-                down = !live.Hidden() && !live.mPossessed;
-            }
+            px = now->mX;
+            py = now->mY;
+            down = !now->Hidden() && !now->mPossessed;
         }
         const s32 at = down ? nav.NodeAt(px, py, para.mHalf, 30) : -1;
         if (at < 0)
@@ -60,10 +57,7 @@ void Domain::Builder::ParamiteOrderSteps()
             continue;
         }
         bool watched = false;
-        for (const Entity& o : world.mEntities)
-        {
-            watched = watched || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-        }
+        watched = watched || world.OrbOnScreen(nav, cam);
         if (watched)
         {
             continue;
@@ -683,20 +677,14 @@ void Domain::Builder::ParamiteFleeches()
                     }
                     walled = walled || g.mSwitch <= 1;
                     const Goap::Fact o{Key::Switch(g.mSwitch), g.mStartClosed ? 1 : 0};
-                    if (std::find(open.begin(), open.end(), o) == open.end())
-                    {
-                        open.push_back(o);
-                    }
+                    Goap::AddOnce(open, o);
                 }
                 if (!walled && !open.empty())
                 {
                     behind.push_back({Key::Mud(f.mId), 2});
                     for (const Goap::Fact& o : open)
                     {
-                        if (std::find(behindOpen.begin(), behindOpen.end(), o) == behindOpen.end())
-                        {
-                            behindOpen.push_back(o);
-                        }
+                        Goap::AddOnce(behindOpen, o);
                     }
                 }
             }
@@ -710,25 +698,16 @@ void Domain::Builder::ParamiteFleeches()
         eatenOpen.insert(eatenOpen.end(), behind.begin(), behind.end());
         for (const Goap::Fact& f : behind)
         {
-            if (std::find(eatenAll.begin(), eatenAll.end(), f) == eatenAll.end())
-            {
-                eatenAll.push_back(f);
-            }
+            Goap::AddOnce(eatenAll, f);
         }
         for (const Goap::Fact& f : eaten)
         {
-            if (std::find(eatenAll.begin(), eatenAll.end(), f) == eatenAll.end())
-            {
-                eatenAll.push_back(f);
-            }
+            Goap::AddOnce(eatenAll, f);
         }
         linesAll.insert(lines.begin(), lines.end());
         const s32 cam = nav.CameraOf(live.mX, live.mY - 5);
         bool watched = false;
-        for (const Entity& o : world.mEntities)
-        {
-            watched = watched || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-        }
+        watched = watched || world.OrbOnScreen(nav, cam);
         std::set<s32> from;
         for (std::size_t n = 0; !watched && n < nav.Nodes().size(); n++)
         {
@@ -789,10 +768,7 @@ void Domain::Builder::ParamiteFleeches()
                 if (mSaves && nav.Input().mIsAe && s.mKind == StepKind::eCross && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::kInvisNow, 0}) == a.mPre.end())
                 {
                     Goap::Action unseen = a;
-                    if (std::find(unseen.mPre.begin(), unseen.mPre.end(), Goap::Fact{Key::kInvisNow, 1}) == unseen.mPre.end())
-                    {
-                        unseen.mPre.push_back({Key::kInvisNow, 1});
-                    }
+                    Goap::AddOnce(unseen.mPre, {Key::kInvisNow, 1});
                     unseen.mCost += 1000;
                     unseenWays.push_back(unseen);
                 }

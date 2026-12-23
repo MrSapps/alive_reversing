@@ -892,9 +892,9 @@ std::vector<Goap::Fact> Bot::FrontierLacks(const Goap::State& s, const std::vect
         }
         for (const Goap::Fact& f : a.mPre)
         {
-            if (f.mKey != Key::kRegion && f.mKey != Key::kExited && !has(f) && std::find(lacks.begin(), lacks.end(), f) == lacks.end())
+            if (f.mKey != Key::kRegion && f.mKey != Key::kExited && !has(f))
             {
-                lacks.push_back(f);
+                Goap::AddOnce(lacks, f);
             }
         }
     }
@@ -949,9 +949,9 @@ Goap::Plan Bot::PlanSparingWantedSligs(const Goap::State& start, const std::vect
     {
         for (const Goap::Fact& f : actions[static_cast<std::size_t>(k)].mEffects)
         {
-            if (f.mValue == 2 && sligKeys.count(f.mKey) != 0 && !start.Has(f) && std::find(kills.begin(), kills.end(), f) == kills.end())
+            if (f.mValue == 2 && sligKeys.count(f.mKey) != 0 && !start.Has(f))
             {
-                kills.push_back(f);
+                Goap::AddOnce(kills, f);
             }
         }
     }

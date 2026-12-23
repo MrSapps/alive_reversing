@@ -653,10 +653,7 @@ void Domain::Builder::SligLocks()
                 }
                 const s32 cam = nav.CameraOf(nav.Nodes()[stand].mX, nav.Nodes()[stand].mY - 5);
                 bool orb = false;
-                for (const Entity& e : world.mEntities)
-                {
-                    orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-                }
+                orb = orb || world.OrbOnScreen(nav, cam);
                 // (and none with a Glukkon on that screen: see below)
                 if (GlukkonOn(nav, world, cam, lever.mSwitch))
                 {
@@ -766,10 +763,7 @@ void Domain::Builder::SligLocks()
             }
             const s32 cam = nav.CameraOf(nav.Nodes()[start].mX, nav.Nodes()[start].mY - 5);
             bool orb = false;
-            for (const Entity& e : world.mEntities)
-            {
-                orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-            }
+            orb = orb || world.OrbOnScreen(nav, cam);
             if (orb || GlukkonOn(nav, world, cam, 0))
             {
                 continue;
@@ -891,10 +885,7 @@ void Domain::Builder::SligLocks()
                 }
                 const s32 cam = nav.CameraOf(nav.Nodes()[stand].mX, nav.Nodes()[stand].mY - 5);
                 bool orb = false;
-                for (const Entity& e : world.mEntities)
-                {
-                    orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-                }
+                orb = orb || world.OrbOnScreen(nav, cam);
                 // (nor with a Glukkon on that screen: the chant takes it before the Slig, Abe::FindObjectToPossess.
                 // Zulag 9's third executive office, where the Glukkon is the one to call the Slig.)
                 orb = orb || GlukkonOn(nav, world, cam, lever.mSwitch);
@@ -950,9 +941,9 @@ void Domain::Builder::SligLocks()
                                 {
                                     const Entity* drill = DrillAt(nav, world, n, high != 0);
                                     const Goap::Fact still{Key::Switch(drill ? drill->mSwitch : 0), drill && drill->mInputs[1] ? 1 : 0};
-                                    if (drill && drill->mSwitch > 1 && std::find(killPre.begin(), killPre.end(), still) == killPre.end())
+                                    if (drill && drill->mSwitch > 1)
                                     {
-                                        killPre.push_back(still);
+                                        Goap::AddOnce(killPre, still);
                                     }
                                 }
                             }

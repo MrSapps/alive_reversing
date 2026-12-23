@@ -279,12 +279,12 @@ std::unique_ptr<Task> Bot::MakeReflex()
             return std::make_unique<DrillOffTask>(drill);
         }
     }
-    // AE: Fleeches after him, and a corner under a drill they have to come down through to get at him:
+    // AE, saving them all: Fleeches after him, and a corner under a drill they have to come down through to get at him:
     // crouched there until it has had them (DrillShelterTask, the Mudomo vault's path 15). Stood where he was, under a
     // low ceiling at 1262,620, he was eaten there over and over.
     // (not in a secret gone into past a Scrab, mSecretPortal: its Mudokons are led to the portal under the drills, and
     // crouched in the corner there as they came, the Mudanchee hub's Secret 13, one of them died)
-    if (mIsAe && mDrillShelters < 6 && mAbe.Settled() && !dynamic_cast<const DrillShelterTask*>(mTask.get()) && !dynamic_cast<const TimedDoorTask*>(mTask.get()) &&
+    if (mIsAe && SavesMudokons() && mDrillShelters < 6 && mAbe.Settled() && !dynamic_cast<const DrillShelterTask*>(mTask.get()) && !dynamic_cast<const TimedDoorTask*>(mTask.get()) &&
         (mSecretPortal < 0 || mSecretPortal == kSecretByWell))
     {
         const s32 shelter = DrillShelterTask::Find(*this);
@@ -412,15 +412,16 @@ std::unique_ptr<Task> Bot::MakeReflex()
         const NavNode& at = mKnow->mNav.Nodes()[AbeNode()];
         for (const Entity& e : mWorld.mEntities)
         {
-            // (or on a ledge over it, about to go down onto it, by a drop or by the hoist: the second bone before he goes, as in
+            // (AE, saving them: or on a ledge over it, about to drop down onto it: the second bone before he goes, as in
             // the guide's Terminal 4 ("throw a bone down and drop to the ground. Throw another bone so that you'll have
             // time to pull the lever and get back up"). With the one bone the four Slogs were back on him at the lever of
             // 15004, at 62, before he was.)
             const bool dropping = SavesMudokons() && !mKeptPlan.empty() && mKeptPlan[0].rfind("Cross fall ", 0) == 0 && at.mY < e.mInputs[4] - 10 && at.mY >= e.mInputs[4] - 150;
             // (and from just past the end of their stretch: the lever of 15004 at 37, past the door of 100, pulled with the
             // last bone kept, and the Slogs back on him at 45..70 as he walked back to the ledge, five times in the full run)
-            if (e.mKind != EntityKind::eSlog || e.mGone || e.mInputs[3] <= e.mInputs[2] || e.mHalf != at.mHalf ||
-                !FeedSlogsTask::AnotherBoneHere(at.mX, at.mY, e.mInputs[2], e.mInputs[3], e.mInputs[4], dropping) ||
+            const s32 beyond = SavesMudokons() ? 100 : 0;
+            if (e.mKind != EntityKind::eSlog || e.mGone || e.mInputs[3] <= e.mInputs[2] || e.mHalf != at.mHalf || at.mX < e.mInputs[2] - beyond || at.mX > e.mInputs[3] + beyond ||
+                (std::abs(at.mY - e.mInputs[4]) > 10 && !dropping) ||
                 mWorld.mRocks <= later)
             {
                 continue;
@@ -443,7 +444,8 @@ std::unique_ptr<Task> Bot::MakeReflex()
             {
                 shot = shot || (slig.mZShoot && !slig.mPossessed && !at.mZCover && mKnow->mNav.CameraOf(slig.mX, slig.mY - 5) == mKnow->mNav.CameraOf(at.mX, at.mY - 5));
             }
-            const bool spareWaits = SpareBoneWaits(lying, std::abs(at.mY - e.mInputs[4]) <= 10, PlanNode() >= 0 && mKnow->mNav.Nodes()[PlanNode()].mLine == at.mLine, PlanNode() == AbeNode());
+            // (only for the profiles that keep Mudokons alive: `any` throws it as before, its run must not change)
+            const bool spareWaits = SavesMudokons() && SpareBoneWaits(lying, std::abs(at.mY - e.mInputs[4]) <= 10, PlanNode() >= 0 && mKnow->mNav.Nodes()[PlanNode()].mLine == at.mLine, PlanNode() == AbeNode());
             if (slogs && !shot && lying <= 1 && !spareWaits && Domain::BoneThrow(mKnow->mNav, AbeNode(), e.mInputs[2], e.mInputs[3], e.mInputs[4], aim, frames, nullptr, nullptr, false, &mWorld))
             {
                 mRefeeds++;
@@ -558,7 +560,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (AE, saving them: not where hides have ended three times with it never gone by: the plan is gone on with, and
         // what that comes to is dealt with as deaths are. The Barracks' path 14: in the zone at 1662,1500 with Lever#4002
         // to pull, a hide begun every 4000 frames for 3.2 million frames, never STUCK, nec/smg30.)
-        const bool hideSpent = mIsAe && node >= 0 && HideIsSpent(mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, node}]);
+        const bool hideSpent = mIsAe && node >= 0 && HideIsSpent(SavesMudokons(), mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, node}]);
         if (node >= 0 && nav.Nodes()[node].mHidden && !hideSpent)
         {
             return std::make_unique<HideTask>();
@@ -595,7 +597,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
     // security orb: one is taken over from where he stands, shoots the rest and bursts. Left alone they shoot
     // out of the screen at him as soon as he is in front of them at full size.
     // (not a Slig he has called for a lock: that one is the task's to take over and keep)
-    const bool perPath = PerchKillsPerPath(mIsAe);
+    const bool perPath = mIsAe && SavesMudokons();
     s32& perchKills = perPath ? mPerchKillsIn[mAbe.mLevel * 1000 + mAbe.mPath] : mPerchKills;
     if (perchKills < 6 && !dynamic_cast<const SligLockTask*>(mTask.get()) && !dynamic_cast<const SligCallTask*>(mTask.get()))
     {
@@ -608,10 +610,10 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (AE, saving Mudokons: nor where the plan takes a Slig over to walk it onto a mine, Domain's take-over onto a mine:
         // burst from here, the mine stays, and what is behind it with it. The Mines' path 2, Secret 4, the Slig of 3637,1680.)
         can = can && !(SavesMudokons() && mPlanText.find("and walk it onto Mine#") != std::string::npos);
-        // (AE, in FeeCo: nor at one lured into a drill, on its way to it: FeeCo's lobby, Secret 26, Slig#23005
+        // (AE, saving them, in FeeCo: nor at one lured into a drill, on its way to it: FeeCo's lobby, Secret 26, Slig#23005
         // came after him onto the screen of the drill of 1762 and stood under him at 1812; the chant turned it back off the
         // screen, not taken over, and the lure began again, for ever)
-        can = can && !(mWorld.mFeeco && mPlanText.find("into the drill") != std::string::npos);
+        can = can && !(SavesMudokons() && mWorld.mFeeco && mPlanText.find("into the drill") != std::string::npos);
         for (const Entity& e : mWorld.mEntities)
         {
             can = can && !(e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);

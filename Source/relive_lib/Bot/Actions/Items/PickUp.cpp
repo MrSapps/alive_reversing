@@ -16,7 +16,7 @@ public:
     Facts Preconditions(const WorldView& world) const override
     {
         // Where he already is there is nothing to walk to (crouched, he stands up where he is)
-        return world.Abe().mMove == Move::eCrouch || world.AbeCell() == mCell ? Facts{} : Facts{AbeIsAt(mCell)};
+        return world.Abe().mMove == Move::eCrouch || world.AbeCell() == mCell ? Facts{} : Facts{AbeIsAt(mCell)}; // a fact, no walk
     }
     Facts ExpectedResult(const WorldView&) const override
     {
@@ -68,9 +68,9 @@ public:
             // He has it: up again, unless the ceiling is low there too
             return crouched && !world.Map().Nodes()[mBeside].mLow ? Step::Play(AbeInput::Press(Btn::eUp)) : Step::Done();
         }
-        if (world.AbeCell() != mBeside)
+        if (!mWalk.HasArrivedAt(world, mBeside))
         {
-            if (crouched && world.AbeCell() == mRock)
+            if (crouched && world.AbeCell() == mRock) // crouched on the rock itself, no walk
             {
                 // Crouched on the rock itself: off it to the cell beside
                 return ++mTried > kTriesToLeaveTheRock ? Failed() : Step::Play(AbeInput::Press(world.Map().Nodes()[mBeside].mX < rock.mX ? Btn::eLeft : Btn::eRight));
@@ -80,7 +80,7 @@ public:
             {
                 return walked;
             }
-            if (world.AbeCell() != mBeside)
+            if (!mWalk.HasArrivedAt(world, mBeside))
             {
                 return Step::Failed(FailWhy::eOther, "can't get to the rock");
             }

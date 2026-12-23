@@ -30,14 +30,14 @@ public:
         {
             return Step::Done();
         }
-        if (world.AbeCell() != mCell)
+        if (!mWalk.HasArrivedAt(world, mCell))
         {
             const Step walked = context.WalkTo(mWalk, {AbeIsAt(mCell)}, 0);
             if (!walked.IsDone())
             {
                 return walked;
             }
-            if (world.AbeCell() != mCell)
+            if (!mWalk.HasArrivedAt(world, mCell))
             {
                 return Step::Failed(FailWhy::eOther, "can't get past the beast");
             }

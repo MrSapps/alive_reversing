@@ -18,7 +18,7 @@
 namespace Bot {
 
 // Behind it or coming at it: on past, or kept under.
-std::optional<TaskStep> FlierBombTask::GoRoundTheOtherFlyingSlig(Flying& fly)
+std::optional<TaskStep> FlierBombTask::FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt(Flying& fly)
 {
     Bot& bot = *fly.mBot;
     const World& world = *fly.mWorld;

@@ -50,6 +50,11 @@ bool Walk::UnderWay() const
     return mGo != nullptr;
 }
 
+bool Walk::HasArrivedAt(const WorldView& world, Cell cell) const
+{
+    return !UnderWay() && world.AbeCell() == cell; // the one place that asks it
+}
+
 void Walk::Forget()
 {
     mGo.reset();
@@ -108,7 +113,7 @@ Step ActionContext::WalkTo(Walk& walk, const Facts& needs, s32 standFrames, bool
 
 Step ActionContext::WalkToCell(Walk& walk, Cell cell, const std::string& notThere)
 {
-    if (mWorld.AbeCell() == cell)
+    if (walk.HasArrivedAt(mWorld, cell))
     {
         return Step::Done();
     }
@@ -117,7 +122,7 @@ Step ActionContext::WalkToCell(Walk& walk, Cell cell, const std::string& notTher
     {
         return walked;
     }
-    return mWorld.AbeCell() == cell ? walked : Step::Failed(FailWhy::eOther, notThere);
+    return walk.HasArrivedAt(mWorld, cell) ? walked : Step::Failed(FailWhy::eOther, notThere);
 }
 
 void ActionContext::SetGoalStandFrames(s32 frames)

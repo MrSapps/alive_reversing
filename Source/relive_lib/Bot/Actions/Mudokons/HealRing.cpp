@@ -53,14 +53,14 @@ public:
             return Step::Failed(FailWhy::eOther, "the ring giver isn't there");
         }
         context.SetGoalStandFrames(mFramesStanding);
-        if (world.AbeCell() != mStandAt)
+        if (!mWalk.HasArrivedAt(world, mStandAt))
         {
             const Step walked = context.WalkTo(mWalk, {AbeIsAt(mStandAt)}, 0);
             if (!walked.IsDone())
             {
                 return walked;
             }
-            if (world.AbeCell() != mStandAt)
+            if (!mWalk.HasArrivedAt(world, mStandAt))
             {
                 context.SetGoalStandFrames(0);
                 return Step::Failed(FailWhy::eOther, "not at the cell on the ring giver's screen");

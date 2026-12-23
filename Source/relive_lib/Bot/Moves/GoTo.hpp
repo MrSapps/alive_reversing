@@ -9,6 +9,7 @@
 namespace Bot {
 
 // Walk, hop, climb... to a cell the goal accepts, by the nav graph
+enum class OneThreatVerdict;
 class GoToTask final : public Task
 {
 public:
@@ -966,6 +967,226 @@ private:
     TaskStep RollStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep RunJumpStep(Bot& bot, const std::string& lastFailed, const Way& way);
     TaskStep WalkStep(Bot& bot, const std::string& lastFailed, const Way& way);
+    struct Walking;
+    // Whether the walk edge i of the way crosses more than three cells (a screen's edge, where the game puts him across what lies between)
+    bool CrossesAScreenEdge(Walking& walk, std::size_t i);
+    struct Walking;
+    // parts of WalkStep (written by cut_inner.py from walk_inner.py)
+    // HOW (AO): a running jump whose run-up starts on the first cell of a screen: no stop there, at a run and off at
+    // its takeoff.
+    std::optional<TaskStep> RunStraightFromTheFirstCellOfAScreenIntoARunningJump(Walking& walk);
+    // HOW (AO): in a hurry, a walk along plain floor the way of a running jump that comes next, its takeoff three
+    // cells or more ahead.
+    std::optional<TaskStep> RunOnTowardsARunningJumpInAHurry(Walking& walk);
+    // HOW (AO): the walk's run into a running jump (RunIntoJump), not past a Slig seen on the floor, not into an open
+    // bird portal.
+    std::optional<TaskStep> RunIntoARunningJumpFromTheWalk(Walking& walk);
+    // HOW (AO): back a cell for a run up to a running jump: the walk to its takeoff and the jump in one, at a run.
+    std::optional<TaskStep> WalkBackACellForARunUp(Walking& walk);
+    // HOW (AO), in a hurry: a walk to the foot of a hoist that is climbed next is a running jump.
+    std::optional<TaskStep> RunUpToAHoistAsARunningJumpInAHurry(Walking& walk);
+    // WHERE: as far as the walk goes the same way, and not on through an electric wall others can turn on.
+    std::optional<TaskStep> FindHowFarTheWalkGoesTheSameWay(Walking& walk);
+    // WHEN: stopped two cells short of an electric wall, looked at again, waited for up to 150 frames.
+    std::optional<TaskStep> StopShortOfAnElectricWallOthersTurnOn(Walking& walk);
+    // WHERE: on through the whole of the wall and a cell on in one go, or the stop before it.
+    std::optional<TaskStep> GoThroughAnElectricWallInOneGo(Walking& walk);
+    // HOW: running jumps with no stop between: straight into them from the run; the lifts waited for (mLiftWaits) are
+    // a WHEN inside.
+    std::optional<TaskStep> RunStraightThroughRunningJumpsWithNoStop(Walking& walk);
+    // WHERE: with followers no further than three cells; short of the drills the sweep found; or the roll through
+    // them.
+    std::optional<TaskStep> LimitTheWalkToWhatIsLedAndTheDrills(Walking& walk);
+    // WHERE (AO): a step from one screen's floor to the next's that leaves fewer than four cells to where this ends
+    // is no place for a run.
+    std::optional<TaskStep> StopShortOfAnEdgeThatLeavesNoRoomToStop(Walking& walk);
+    // WHERE (AO): the walk's end is moved back so that a stop is not made less than four cells after a screen
+    // crossing.
+    std::optional<TaskStep> LeaveRoomToStopAfterAScreenCrossing(Walking& walk);
+    // HOW (AE): a Slig that stands guard between him and a hoist three cells on: up it by a running jump.
+    std::optional<TaskStep> RunUpAHoistPastAGuardSligInAE(Walking& walk);
+    // HOW (AE): a Slig that stands guard on this floor between him and a well, its back to him: through it at a run
+    // and into the well.
+    std::optional<TaskStep> RunPastAGuardSligIntoAWellInAE(Walking& walk);
+    // HOW: the flags of the walk: sneak, run, hold, the cell he is on.
+    std::optional<TaskStep> StartTheGaitFlags(Walking& walk);
+    // HOW (AO): a Slog awake that an invisible switch ahead sets on him: at a run from here, over the switch and on.
+    std::optional<TaskStep> RunOverAnAngerSwitchAheadOfAnAwakeSlog(Walking& walk);
+    // Mixed (cut again): for each Slig on the floor how he gets past it, sneaking, running, waiting; the delays are
+    // WHEN, the cells WHERE, the gait HOW.
+    std::optional<TaskStep> WorkOutHowTheSligsOnTheFloorAreGotPast(Walking& walk);
+    // WHEN: no further than the cell before a Slurg; waited for up to 80 frames (mSlurgWaits).
+    std::optional<TaskStep> StopTheCellBeforeASlurg(Walking& walk);
+    // WHEN: no further than the cell before a motion detector's sweep, and walked in it a step at a time, each timed
+    // between its passes.
+    std::optional<TaskStep> WalkAStepAtATimeInAMotionDetectorsSweep(Walking& walk);
+    // WHERE (AO): the first cell of the next screen, or the edge of the screen of a Slig in the background that
+    // shoots into the foreground, is no place to stop: one cell on.
+    std::optional<TaskStep> DoNotStopAtTheFirstCellOfTheNextScreen(Walking& walk);
+    // WHERE (AO): not the last cell before a screen crossing: a walk's stop slides him on over it.
+    std::optional<TaskStep> DoNotStopRightBeforeAScreenCrossing(Walking& walk);
+    // WHERE (AO): where the way goes on down off the end of the floor onto the other screen: walked on off it, as the
+    // fall it is.
+    std::optional<TaskStep> WalkOnOffTheEndOfTheFloorOntoTheOtherScreen(Walking& walk);
+    // WHERE (AO): the same one more cell on.
+    std::optional<TaskStep> DoNotStopRightBeforeAWalkOffTheScreen(Walking& walk);
+    // HOW (AE, saving them all): unseen for a while only, and a low stretch where the walk ends: run to its mouth and
+    // on into the roll.
+    std::optional<TaskStep> RunToTheMouthOfALowStretchWhileUnseen(Walking& walk);
+    // HOW: the gait the bot asks for this step; a run is left for a walk a few cells short of its end; a run over a
+    // screen's edge is from a full run.
+    std::optional<TaskStep> TakeTheGaitOfTheStep(Walking& walk);
+    // HOW: a sleeping Fleech within earshot of where he is or is going: quietly.
+    std::optional<TaskStep> SneakPastASleepingFleech(Walking& walk);
+    // HOW: one asleep on the next screen, which is not there to be seen until he is on it: by where the level has it.
+    std::optional<TaskStep> SneakPastASleepingSligOnTheNextScreen(Walking& walk);
+    // HOW (AO): a Slig asleep, which a step heard within its TLV's wake distance wakes.
+    std::optional<TaskStep> SneakPastASleepingSligInAO(Walking& walk);
+    // HOW: a flying Slig about and no shadow to stand in: at a run.
+    std::optional<TaskStep> RunPastAFlyingSligWithNoShadowToStandIn(Walking& walk);
+    // HOW: a Fleech awake on his screen crawls faster than he walks and slower than he runs; invisible, nothing hears
+    // or sees him.
+    std::optional<TaskStep> RunFromAFleechAwakeOnHisScreen(Walking& walk);
+    // WHEN (AO): a Scrab on a ledge over his floor that is ahead of him, or not far enough behind: waited for where
+    // he is, up to 600 frames.
+    std::optional<TaskStep> WaitForAScrabOnALedgeOverHisFloor(Walking& walk);
+    // HOW: a Scrab loose on his floor: there is only running; unseen with a floor Sligs watch on the way: run like a
+    // chase.
+    std::optional<TaskStep> RunFromAScrabLooseOnHisFloor(Walking& walk);
+    // HOW: each Scrab about, by where it is and whether it is after him.
+    std::optional<TaskStep> RunFromEachScrabOnHisFloor(Walking& walk);
+    // HOW: a Slog up on his floor, or about to be, is the same.
+    std::optional<TaskStep> RunFromASlogUpOnHisFloor(Walking& walk);
+    // HOW: Paramites that are after him, a team or one set on him, and ones on their way down a web.
+    std::optional<TaskStep> RunFromParamitesAfterHim(Walking& walk);
+    // HOW (AO, saving them): a pack up and about on his floor within its sight: no stopping to walk.
+    std::optional<TaskStep> RunFromAPackOfParamitesInSight(Walking& walk);
+    // HOW: a pack is chased from; once chased in a path, in a hurry for the rest of it; through something that shuts
+    // by itself; told to be.
+    std::optional<TaskStep> RunOnceChasedUntilThePathIsDone(Walking& walk);
+    // HOW (AE): a pack of Paramites on this floor in the way, a few cells on: over them at a running jump, and on
+    // beyond.
+    std::optional<TaskStep> RunningJumpOverAPackOfParamitesInAE(Walking& walk);
+    // HOW: chased: no walking the last cells to stop on the right one; into the roll, the drop or the climb at a run;
+    // cut again.
+    std::optional<TaskStep> RunTheWayWhenChased(Walking& walk);
+    // WHERE (AO): quiet: not to a cell in a screen's void past its edge but to the first cell out of it.
+    std::optional<TaskStep> SneakToTheFirstCellOutOfTheVoid(Walking& walk);
+    // WHERE: behind a Slig in the background no nearer than a cell and a half behind it; in front of it at a run.
+    std::optional<TaskStep> StayBehindASligInTheBackground(Walking& walk);
+    // The flags of the walk, for the log.
+    std::optional<TaskStep> NoteTheWalkFlagsForTheLog(Walking& walk);
+    // HOW: crossing under Sligs in the background: at a run to the cell.
+    std::optional<TaskStep> RunBetweenBackgroundSligs(Walking& walk);
+    // HOW: run, sneak, walk or roll by what the flags say; and if the way goes on under something low, from the run
+    // into the roll.
+    std::optional<TaskStep> PickTheGaitOfTheStep(Walking& walk);
+    // AO, a diagnostic: the way he goes past a Slig asleep in reach of the way's end.
+    std::optional<TaskStep> NoteHowHeGoesPastASligAsleepAtTheWaysEnd(Walking& walk);
+    // HOW: past a Slog asleep: a few cells at a time, and a look at what is ahead between.
+    std::optional<TaskStep> WalkPastASleepingSlogAFewCellsAtATime(Walking& walk);
+    // HOW: a sneak is made to the stop before a Slurg.
+    std::optional<TaskStep> SneakToTheStopBeforeASlurg(Walking& walk);
+    // HOW: on to the plate of a teleporter that is next, if it is the cell after.
+    std::optional<TaskStep> StopAtTheEdgeOfATeleportersPlateWhileInvisible(Walking& walk);
+    // HOW: out from under a thing that falls: at a run.
+    std::optional<TaskStep> RunOutFromUnderAFallingThing(Walking& walk);
+    // HOW (AO, saving them): with a pack of Paramites about, a walk to a cell a few before an open bird portal is not
+    // stopped at.
+    std::optional<TaskStep> RunPastAPackToABirdPortal(Walking& walk);
+    // HOW: the move, and into the run from the turn five frames sooner.
+    std::optional<TaskStep> MakeTheMove(Walking& walk);
+    // end of parts of WalkStep
+    // parts of RunStraightThroughRunningJumpsWithNoStop (written by cut_inner.py from walk_inner.py)
+    // HOW: the run into the next running jump goes on into it, without the stop at the cell the run-up would begin
+    // at.
+    std::optional<TaskStep> RunIntoTheNextRunningJumpWithNoStop(Walking& walk);
+    // WHEN: the lifts the chain of running jumps goes over: watched, and waited for until they are all just come.
+    std::optional<TaskStep> WatchTheLiftsOfTheRunningJumpsBeforeCrossing(Walking& walk);
+    // end of parts of RunStraightThroughRunningJumpsWithNoStop
+    // parts of WatchTheLiftsOfTheRunningJumpsBeforeCrossing (written by cut_inner.py from walk_inner.py)
+    // WHERE: the lifts the chain goes over: which of them are here, moving, worked by a mover.
+    std::optional<TaskStep> FindTheLiftsOnTheRunningJumpChain(Walking& walk);
+    // WHEN: lifts a mover works are watched a while first (130 frames), to see whether they come and go.
+    std::optional<TaskStep> WatchTheLiftsAMoverWorksBeforeTheChain(Walking& walk);
+    // WHEN: waited for until all of them have just come, then crossed at a run in one go, the led ones with him.
+    std::optional<TaskStep> WaitUntilTheLiftsAreAllJustCome(Walking& walk);
+    // end of parts of WatchTheLiftsOfTheRunningJumpsBeforeCrossing
+    // parts of RunTheWayWhenChased (written by cut_inner.py from walk_inner.py)
+    // The way the run goes: left or right.
+    std::optional<TaskStep> NoteWhichWayTheRunGoes(Walking& walk);
+    // HOW: up a hoist at the end of the run: by the running jump into it from here, if there is one.
+    std::optional<TaskStep> RunUpAHoistAtTheEndOfTheRunByARunningJump(Walking& walk);
+    // HOW: off the end of the floor at the end of the run, where the way goes on down: without stopping.
+    std::optional<TaskStep> RunOffTheEndOfTheFloorWithoutStopping(Walking& walk);
+    // WHERE: a run off the end carries him a quarter of the drop past the walk's landing.
+    std::optional<TaskStep> NoteWhetherTheRunCarriesIntoAWall(Walking& walk);
+    // HOW: run off the end into the fall the same way.
+    std::optional<TaskStep> RunOffTheEndOfTheFloorBeforeTheFallLandsOnTheWay(Walking& walk);
+    // HOW: run off the end of the floor and on after the fall.
+    std::optional<TaskStep> RunOffTheEndOfTheFloorAndOnAfterTheFall(Walking& walk);
+    // HOW: into a well at the end of the run without stopping.
+    std::optional<TaskStep> RunIntoAWellAtTheEndOfTheRun(Walking& walk);
+    // WHERE: on under something low: from the run into the roll and through it.
+    std::optional<TaskStep> FindTheEndOfALowStretch(Walking& walk);
+    // WHERE: and on under the next low thing a few cells on, and the next: one roll under the lot.
+    std::optional<TaskStep> RollUnderTheNextLowThingsInOne(Walking& walk);
+    // HOW: and on from there with a running jump the same way: the run-up, the roll under and the jump.
+    std::optional<TaskStep> RunUpTheRollIntoARunningJump(Walking& walk);
+    // WHEN: through a gate only if it is one that stands open now.
+    std::optional<TaskStep> RunIntoTheRollOnlyThroughAGateThatIsOpen(Walking& walk);
+    // HOW: from the run straight into the roll.
+    std::optional<TaskStep> RunIntoTheRollUnderTheLowThing(Walking& walk);
+    // HOW: the last cells of the way at a run.
+    std::optional<TaskStep> RunTheLastCellsOfTheWay(Walking& walk);
+    // end of parts of RunTheWayWhenChased
+    struct OneThreat;
+    // parts of WorkOutHowTheSligsOnTheFloorAreGotPast (written by cut_inner.py from walk_inner.py)
+    // WHERE (AE): a sortie, and this one has walked off his screen: nothing of it to mind until it is back.
+    std::optional<OneThreatVerdict> SkipASligOnASortieThatIsOffHisScreen(OneThreat& threat);
+    // HOW (AO): a sleeping one hears steps on any floor of its screen; one awake sees along its own floor.
+    std::optional<OneThreatVerdict> SneakPastASleepingSligOnAnotherFloorOfItsScreen(OneThreat& threat);
+    // WHERE: a Slig possessed, or awake and on another floor or too far above or below, is not minded.
+    std::optional<OneThreatVerdict> SkipASligNotOnHisFloor(OneThreat& threat);
+    // The screen of the Slig; how far it reaches; which cells are close to it and which open to it.
+    std::optional<OneThreatVerdict> NoteTheSligsReachAndWhereItSeesHim(OneThreat& threat);
+    // Whether he is near it now, and from which of the cells ahead.
+    std::optional<OneThreatVerdict> NoteWhetherHeIsNearAndWhichCellsAreInItsReach(OneThreat& threat);
+    // Not past it from its front to behind its back; nor past it from behind as it walks on, into its sight.
+    std::optional<OneThreatVerdict> NoteWhetherHeWouldBePastItFromFrontToBack(OneThreat& threat);
+    // Nor to a stop by it: the wait is cut short by one that he comes at from within three cells.
+    std::optional<OneThreatVerdict> NoteWhetherTheStopIsNearIt(OneThreat& threat);
+    // WHEN: nor where he is in front of it, out in the open, for longer than it waits.
+    std::optional<OneThreatVerdict> NoteWhereHeIsInFrontOfItInTheOpen(OneThreat& threat);
+    // The walk's flags: past it, near it.
+    std::optional<OneThreatVerdict> NoteWhatIsPastAndNearForTheLog(OneThreat& threat);
+    // HOW: the Slig's sight delay is outrun: sneak.
+    std::optional<OneThreatVerdict> SneakWhenItWillOutrunTheDelay(OneThreat& threat);
+    // WHERE: a Slig asleep: as far as it does not wake.
+    std::optional<OneThreatVerdict> StopShortOfASleepingSligInTheOpen(OneThreat& threat);
+    // The cells ahead up to the first he could see Abe in.
+    std::optional<OneThreatVerdict> FindTheFirstCellHeCouldBeSeenIn(OneThreat& threat);
+    // Out in the open next: only behind his back, as far as the next cover.
+    std::optional<OneThreatVerdict> FindTheLastOpenCellBehindItsBack(OneThreat& threat);
+    // Whether every open cell is behind its back for as long as he is there.
+    std::optional<OneThreatVerdict> FindIfHeIsBehindItsBackAllTheOpenWay(OneThreat& threat);
+    // WHEN (AO): behind its back is behind it as it walks away from him, and with the time for it.
+    std::optional<OneThreatVerdict> TimeTheOpenWayByTheSligsWalk(OneThreat& threat);
+    // WHEN (AE): a Slig standing or turning.
+    std::optional<OneThreatVerdict> TimeTheOpenWayByItsStandingStill(OneThreat& threat);
+    // WHEN (AE): two more ways of being out of its sight for as long as the way to the next cover takes, by its beat.
+    std::optional<OneThreatVerdict> TimeTheOpenWayByItsBeatInAE(OneThreat& threat);
+    // WHEN (AO): the same by its beat.
+    std::optional<OneThreatVerdict> TimeTheOpenWayByItsBeatInAO(OneThreat& threat);
+    // WHEN: in cover, one not about yet can't be watched; waited for while it is seen, up to 4000 frames (AE) or 1500
+    // (AO).
+    std::optional<OneThreatVerdict> WaitInCoverWhileItWatches(OneThreat& threat);
+    // WHERE: caught in the open with it coming: back into a shadow on the side away from it, if one is near.
+    std::optional<OneThreatVerdict> RetreatIntoAShadowWhenCaughtInTheOpen(OneThreat& threat);
+    // WHERE: no further than the cell after the open stretch.
+    std::optional<OneThreatVerdict> CutTheWalkShortAtTheOpenWay(OneThreat& threat);
+    // end of parts of WorkOutHowTheSligsOnTheFloorAreGotPast
+    // end of the parts of WalkStep (written by cut_inner.py)
     // (the running jump told of last by WalkStep's run into it)
     s32 mRunIntoJumpTold = -1;
     // (AO, saving them: the walk was cut short by the run on into the portal's jump, and the step is done: the portal is the next step's)

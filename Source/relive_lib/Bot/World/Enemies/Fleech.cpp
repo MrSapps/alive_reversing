@@ -458,10 +458,9 @@ bool Domain::WallFleeches(const NavGraph& nav, const World& world, const Entity&
             }
             for (const NavFeature& g : nav.Input().mFeatures)
             {
-                if (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == clock.mSwitch && g.mHalf == at.mHalf && std::abs(g.mY2 - out.mFloorY) <= 30 &&
-                    std::find(clocked.begin(), clocked.end(), clock.mSwitch) == clocked.end())
+                if (g.mKind == FeatureKind::eBarrier && g.mSolid && g.mSwitch == clock.mSwitch && g.mHalf == at.mHalf && std::abs(g.mY2 - out.mFloorY) <= 30)
                 {
-                    clocked.push_back(clock.mSwitch);
+                    Goap::AddOnce(clocked, clock.mSwitch);
                 }
             }
         }
@@ -599,10 +598,9 @@ bool Domain::FleechDrops(const NavGraph& nav, const World& world, const Entity& 
         }
         for (const Entity& f : world.mEntities)
         {
-            if (f.mKind == EntityKind::eFleech && !f.mGone && world.mFleechKilled.count(f.mId) == 0 && f.mHalf == g.mHalf && std::abs(f.mY2 - g.mY2) <= 30 && std::abs(f.CentreX() - gx) <= 300 &&
-                std::find(out.mFleeches.begin(), out.mFleeches.end(), f.mId) == out.mFleeches.end())
+            if (f.mKind == EntityKind::eFleech && !f.mGone && world.mFleechKilled.count(f.mId) == 0 && f.mHalf == g.mHalf && std::abs(f.mY2 - g.mY2) <= 30 && std::abs(f.CentreX() - gx) <= 300)
             {
-                out.mFleeches.push_back(f.mId);
+                Goap::AddOnce(out.mFleeches, f.mId);
             }
         }
     }

@@ -1,4 +1,5 @@
 #include "BombCycle.hpp"
+#include "Goap.hpp"
 #include "NavGraph.hpp"
 #include <algorithm>
 #include <cmath>
@@ -336,9 +337,9 @@ std::vector<s32> BombCycle::Sleepers() const
     for (std::size_t t = 0; mTrackKey == mKey && t < mTracks.size(); t++)
     {
         const s32 sw = mTracks[t].mWakeSwitch;
-        if (sw > 1 && !mWoken[t].empty() && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), sw) == mSwitchesOn.end() && std::find(out.begin(), out.end(), sw) == out.end())
+        if (sw > 1 && !mWoken[t].empty() && std::find(mSwitchesOn.begin(), mSwitchesOn.end(), sw) == mSwitchesOn.end())
         {
-            out.push_back(sw);
+            Goap::AddOnce(out, sw);
         }
     }
     return out;

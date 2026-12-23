@@ -124,6 +124,13 @@ public:
         return *this;
     }
 
+    // After a move to a cell he is crouched there (a roll's end): the walk goes on until he stands
+    TestWorld& CrouchedAfterAMove()
+    {
+        mCrouchedAfterAMove = true;
+        return *this;
+    }
+
     // He is dropped `dy` lower once `prims` inputs have been played (off the end of a floor)
     TestWorld& DropsAfter(s32 prims, s32 dy)
     {
@@ -282,7 +289,29 @@ public:
         }
         return true;
     }
+    // What was played, one input as kind:x:bits:frames:gait, equal ones in a row as "input*n"
+    std::string Signature() const
+    {
+        std::string text;
+        for (std::size_t i = 0; i < mPlayed.size();)
+        {
+            std::size_t run = 1;
+            while (i + run < mPlayed.size() && SameInput(mPlayed[i], mPlayed[i + run]))
+            {
+                run++;
+            }
+            const AbeInput& m = mPlayed[i];
+            text += std::to_string(static_cast<int>(m.mKind)) + ":" + std::to_string(m.mX) + ":" + std::to_string(m.mBits) + ":" + std::to_string(m.mFrames) + ":" + std::to_string(static_cast<int>(m.mGait)) +
+                    (m.mFaceLeft ? "L" : "") + (run > 1 ? "*" + std::to_string(run) : "") + " ";
+            i += run;
+        }
+        return text;
+    }
 private:
+    static bool SameInput(const AbeInput& a, const AbeInput& b)
+    {
+        return a.mKind == b.mKind && a.mX == b.mX && a.mBits == b.mBits && a.mFrames == b.mFrames && a.mGait == b.mGait && a.mFaceLeft == b.mFaceLeft;
+    }
     // What the game does with a button
     void Apply(const AbeInput& prim)
     {
@@ -344,6 +373,10 @@ private:
             RunPrim(fake, prim);
             BotTestAccess::Put(mBot, fake.mState.mX, fake.mState.mY);
             BotTestAccess::FaceLeft(mBot, fake.mState.mFacingLeft);
+            if (mCrouchedAfterAMove && prim.mKind == AbeInput::Kind::eMoveTo)
+            {
+                BotTestAccess::SetMove(mBot, Move::eCrouch);
+            }
             for (const NavFeature& zone : mZones)
             {
                 world.mSwitches[zone.mSwitch] = fake.mState.mX >= zone.mX1 && fake.mState.mX <= zone.mX2 ? 1 : world.mSwitches[zone.mSwitch];
@@ -385,6 +418,7 @@ private:
     std::string mWhy;
     s32 mAbeX = 12;
     s32 mBusy = 0;
+    bool mCrouchedAfterAMove = false;
     bool mBuilt = false;
     bool mFleech = false;
     std::function<void(::Bot::World&, const AbeInput&)> mReact;

@@ -240,9 +240,9 @@ bool Domain::PlanTogether(const NavGraph& nav, const World& world, const Entity&
             {
                 s32 sw = 0;
                 s32 value = 0;
-                if (nav.Condition(nav.Edges()[edge], &sw, &value) && std::find(pre.begin(), pre.end(), Goap::Fact{Key::Switch(sw), value}) == pre.end())
+                if (nav.Condition(nav.Edges()[edge], &sw, &value))
                 {
-                    pre.push_back({Key::Switch(sw), value});
+                    Goap::AddOnce(pre, {Key::Switch(sw), value});
                 }
             }
         }
@@ -356,10 +356,7 @@ bool Domain::PlanFromBelow(const NavGraph& nav, const World& world, const Entity
         {
             return false;
         }
-        if (std::find(wheels.begin(), wheels.end(), wheel) == wheels.end())
-        {
-            wheels.push_back(wheel);
-        }
+        Goap::AddOnce(wheels, wheel);
     }
     if (wheels.size() < 2)
     {

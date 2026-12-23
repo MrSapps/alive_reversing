@@ -155,9 +155,9 @@ TaskStep BlowMineTask::Next(Bot& bot, const std::string& lastFailed)
     {
         // Hanging from a ledge: crouching at the top of a hoist is climbing down it, so no crouched throw
         // from this cell. Up again first.
-        if (bot.AbeNode() >= 0 && std::find(mNoWay.begin(), mNoWay.end(), bot.AbeNode()) == mNoWay.end())
+        if (bot.AbeNode() >= 0)
         {
-            mNoWay.push_back(bot.AbeNode());
+            Goap::AddOnce(mNoWay, bot.AbeNode());
         }
         if (++mLost > 20)
         {

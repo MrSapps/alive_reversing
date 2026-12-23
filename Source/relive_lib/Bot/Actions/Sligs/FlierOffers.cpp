@@ -540,10 +540,7 @@ void Domain::Builder::Fliers()
                 gives.push_back(dead);
                 for (const Goap::Fact& f : blast)
                 {
-                    if (std::find(gives.begin(), gives.end(), f) == gives.end())
-                    {
-                        gives.push_back(f);
-                    }
+                    Goap::AddOnce(gives, f);
                 }
                 names += " #" + std::to_string(target.mSlig);
                 continue;

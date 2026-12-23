@@ -177,10 +177,7 @@ public:
             for (const Fact& p : actions[a].mPre)
             {
                 const s32 id = Id(p);
-                if (std::find(act.mPre.begin(), act.mPre.end(), id) == act.mPre.end())
-                {
-                    act.mPre.push_back(id);
-                }
+                Goap::AddOnce(act.mPre, id);
             }
             for (const Fact& e : actions[a].mEffects)
             {
@@ -586,9 +583,9 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
                     {
                         givers += std::find(g.mEffects.begin(), g.mEffects.end(), f) != g.mEffects.end() ? 1 : 0;
                     }
-                    if (f.mKey != key && state.Get(f.mKey) != f.mValue && givers > 0 && givers <= 4 && std::find(wants.begin(), wants.end(), f) == wants.end())
+                    if (f.mKey != key && state.Get(f.mKey) != f.mValue && givers > 0 && givers <= 4)
                     {
-                        wants.push_back(f);
+                        Goap::AddOnce(wants, f);
                     }
                 }
             }

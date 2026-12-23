@@ -46,7 +46,7 @@ std::optional<TaskStep> FlierBombTask::NoteWhetherItIsZulagTwosCagePatrol(Flying
 }
 
 // In reach of the other with its back turned: the grenade is thrown; otherwise the way is found anew.
-std::optional<TaskStep> FlierBombTask::FindWhereItThrowsFromAndThrowAtTheOther(Flying& fly)
+std::optional<TaskStep> FlierBombTask::ThrowAtTheOtherWhereTheGrenadeMeetsIt(Flying& fly)
 {
     Bot& bot = *fly.mBot;
     const World& world = *fly.mWorld;
@@ -90,7 +90,7 @@ std::optional<TaskStep> FlierBombTask::FindWhereItThrowsFromAndThrowAtTheOther(F
 }
 
 // It is coming: a place to wait that is safe.
-std::optional<TaskStep> FlierBombTask::NoteWhetherTheOtherIsComing(Flying& fly)
+std::optional<TaskStep> FlierBombTask::BackOffRoundToComeOntoTheOthersScreenFromBehind(Flying& fly)
 {
     Bot& bot = *fly.mBot;
     const s32& bx = fly.mBx;

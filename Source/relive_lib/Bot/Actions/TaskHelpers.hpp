@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include "TaskBase.hpp"
+#include "../World/Enemies/SligWatch.hpp"
 #include "Sligs/FlierBomb.hpp"
 #include "../Moves/GoTo.hpp"
 #include "../BeatWay.hpp"
@@ -104,7 +105,7 @@ void GlukkonRide(Bot& bot, const GlukkonAt& me, s32 hereNode, GlukkonOrders& ord
 
 std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side = 0, bool sameScreen = false, const std::vector<char>* clearOfSweeps = nullptr, bool clearOfFallers = false, s32 altLine = -1, s32 exactNode = -1);
 
-bool SligNeverLeaves(const Bot& bot, const Entity& mud);
+SligScreen SligScreenOf(const Bot& bot);
 
 bool HoldForSlig(Bot& bot, const Entity& mud, s32 need, std::unique_ptr<GoToTask>& go, s32& held, TaskStep& step);
 

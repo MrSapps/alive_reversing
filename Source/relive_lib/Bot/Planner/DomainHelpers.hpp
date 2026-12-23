@@ -568,6 +568,514 @@ struct Domain::Builder final
     std::vector<std::pair<std::size_t, Goap::Fact>> mFartFirst;
     std::vector<Goap::Fact> mEatenAll;
     std::set<s32> mLinesAll;
+
+    // What the pieces of UseThing share: what stands in the way of using the thing (guards, Paramites, Scrabs, Sligs, orbs) and what the offers need and give
+    struct Offering final
+    {
+        const Entity& mEntity;
+        const std::string& mName;
+        DomainStep& mStep;
+        // the cell the thing is used from
+        s32 mNode{};
+        // what has to be dead before the thing is used: the Fleeches over a lock and the Paramites loose on its floor
+        std::vector<Goap::Fact> mGuards{};
+        // the Paramites among the guards
+        std::vector<Goap::Fact> mPackGuards{};
+        // the gates that shut those Paramites out of where he works the thing
+        std::vector<Goap::Fact> mPackShut{};
+        // every one of those Paramites has a gate to be shut out by
+        bool mPackGated{};
+        // the shut gates that keep Paramites out of where he works it now
+        std::vector<Goap::Fact> mPackKept{};
+        // how many Paramites those shut gates keep out
+        s32 mShutOutNow{};
+        // how many Paramites are loose on its floor or kept out by a gate
+        s32 mParamitesNear{};
+        // the one Paramite that is alone and keeps off him until cornered (to be drawn off with meat), or none
+        u32 mShy{};
+        // what is true when that Paramite is dead
+        Goap::Fact mShyFact{};
+        // the Paramites loose on the thing's floor that could get at him
+        std::vector<u32> mPack{};
+        // how near the nearest of them is, in x
+        s32 mNearest{};
+        // the Paramite was let down its web and is down
+        bool mWebDown{};
+        // where the Paramite is now, x
+        s32 mPx{};
+        // where the Paramite is now, y
+        s32 mPy{};
+        // the cell the Paramite is on
+        s32 mOn{};
+        // the gate between it and the thing that is nearest the thing, or none
+        const NavFeature* mNearGate{};
+        // that gate is open now
+        bool mNearOpen{};
+        // the step that throws meat for that Paramite
+        DomainStep mMeatStep{};
+        // where a Fleech can be led off from the thing, if anywhere
+        FleechLure mLure{};
+        // the thing's switch, as a fact key
+        u32 mKey{};
+        // turning the switch on opens a gate with a Scrab behind it
+        bool mFreesOn{};
+        // turning the switch off opens a gate with a Scrab behind it
+        bool mFreesOff{};
+        // the Sligs that have to be dead before the thing is used
+        std::vector<Goap::Fact> mSligGuards{};
+        // the thing wakes a Slig that would shoot him
+        bool mWakes{};
+        // what has to be true before the thing is used on
+        std::vector<Goap::Fact> mPre{};
+        // the gates to be shut on a Scrab that can get at him where he works the thing
+        std::vector<Goap::Fact> mScrabGates{};
+        // a Slig watches the place under an orb, and he goes unseen for it
+        bool mWatchedOrb{};
+        // a Slig that is awake and near has an orb on its screen or the thing's
+        bool mWatched{};
+        // the security orbs over the Sligs that watch
+        std::set<u32> mOrbs{};
+        // where each Slig that watches the thing stands
+        std::vector<std::pair<s32, s32>> mWatchers{};
+        // the power to go unseen is to be had
+        bool mPower{};
+        // a boom machine can blow the orb up first
+        bool mBoom{};
+        // what using the thing makes true
+        std::vector<Goap::Fact> mGives{};
+        // what using the thing costs, before the dearer ways
+        s32 mUseCost{};
+        // the Slig a lever makes
+        u32 mCalled{};
+        // how many times the cell is taller (2 for a back one)
+        s32 mScale{};
+        // where the Paramite is now, x
+        s32 mRingParamiteX{};
+        // where the Paramite is now, y
+        s32 mRingParamiteY{};
+        // the cell the Paramite is on, or the floor it comes down on from its web
+        s32 mAt{};
+        // the screen the Paramite is on
+        s32 mCam{};
+        // a security orb is on the screen the Paramite is on
+        bool mAnOrbWatchesThatScreen{};
+        // the Paramite is walked to the ring by a longer way, not along its own floor
+        bool mRouted{};
+        // the spot is on a foot plate
+        bool mOnPlate{};
+        // the step that has the Paramite take the ring
+        DomainStep mPull{};
+        // what has to be true before the Paramite takes the ring
+        std::vector<Goap::Fact> mPullPre{};
+        // the rings the Paramite pulls in one go
+        std::vector<u32> mTour{};
+    };
+
+    // pieces of UseThing (written by cut_task.py from use_table.py)
+    // A Fleech hanging over a lock bites whoever slaps it, so it has to be dead first: they are found, and which lock
+    // holds Paramites is made ready.
+    void FindTheFleechesThatHangOverALock(Offering& offering);
+    // A Paramite that came down its web counts as well, once it is down (saving runs only).
+    void FindWhetherTheParamiteCameDownItsWeb(Offering& offering, const Entity& para);
+    // Where the Paramite is now: the map's place for it, or where it has been seen.
+    void FindWhereTheParamiteIs(Offering& offering, const Entity& para);
+    // Of the gates between, the one nearest the thing: shut now it is the one kept shut; open, with another shut
+    // further off, that one is no matter.
+    void FindTheGateBetweenThatIsNearestTheThing(Offering& offering);
+    // A Paramite shut out now behind a gate: that gate is kept shut while the thing is worked.
+    void KeepTheGateThatShutsItOutShutWhileTheThingIsWorked(Offering& offering);
+    // A Paramite on its floor with no gate shut between: it is one of the pack, and the open gate between that would
+    // shut it out is noted.
+    void CountTheParamiteInThePackAndNoteTheGateThatShutsItOut(Offering& offering, const Entity& para);
+    // Each Paramite of the path that is on the floor of the thing, or is let down a web onto it, with no gate or wall
+    // between: it is one of the pack, and the gates that keep it out are noted.
+    void LookAtEachParamiteOfThePath(Offering& offering);
+    // Two or more, or one near: they are guards, and one alone is the one to be drawn off with meat.
+    void GuardAgainstThePackAndDrawOffOneThatIsAlone(Offering& offering);
+    // A lock or lever with Paramites loose on its floor: the ones that would get at him are guards, the gates that
+    // keep them out are noted, and one alone is drawn off with meat.
+    void FindTheParamitesLooseOnTheFloorOfTheThing(Offering& offering);
+    // What it takes with the meat thrown: everything but that Paramite out of the way.
+    std::vector<Goap::Fact> TakeTheMeatThrownOutOfWhatIsNeeded(Offering& offering, std::vector<Goap::Fact> pre);
+    // The step that throws the meat, and where a Fleech can be led off to the thing.
+    void GetReadyTheMeatAndTheFleechLure(Offering& offering);
+    // A Ghost Lock that gives the power to go unseen: slapped for it, with the meat thrown first if a Paramite has to
+    // be drawn off.
+    void OfferToGetInvisibilityFromALock(Offering& offering);
+    // A lock that has given it already gives it again when its screen comes back: off its screen and back.
+    void OfferToGetInvisibilityAgainFromALockAlreadySlapped(Offering& offering);
+    // A wheel turned on only while it calls a Glukkon in: turned till the Glukkon is out.
+    void OfferToCallAGlukkonWithAWheel(Offering& offering);
+    // A blind Mudokon on the wheel's floor can be called to it from anywhere on its screen on the wheel's side: it
+    // walks until the wheel stops it.
+    void OfferToSendABlindMudokonToAWheel(Offering& offering);
+    // A gate with a Scrab behind it is only opened with the power to go unseen in hand; shutting one is fine.
+    void FindWhetherAGateItWorksFreesAScrab(Offering& offering);
+    // Sligs that shoot him at the thing, or that are woken by it: they have to be dead first, and the plain use of it
+    // is no use then.
+    void FindTheSligsThatMustBeDeadBeforeItIsUsed(Offering& offering);
+    // AO, saving them: not pulled by him where its self-closing trap door drops Sligs alive onto his floor: those are
+    // dead first.
+    void WantTheSligsOfAnAoLeversTrapDoorDeadFirst(Offering& offering);
+    // Nor is a gate opened onto a Fleech that sleeps just behind it: that one is killed first, unless this lever is
+    // the one the Scrab is let through by.
+    void WantAFleechAsleepBehindTheGateItOpensDeadFirst(Offering& offering);
+    // On a floor with a gate, a Scrab that can get to him where he works the thing: its gate shut first, or unseen.
+    void WantTheScrabsGateShutWhereAScrabCanGetAtHim(Offering& offering);
+    // On the floor of a Scrab that no gate can be shut on, in reach of it: unseen.
+    void GoUnseenOnAFloorOfAScrabThatNoGateCanBeShutOn(Offering& offering);
+    // Each Slig that is awake, not taken over and near: where it stands, and the security orbs on its screen or the
+    // thing's.
+    void FindTheSligsThatWatchAndTheOrbsOverThem(Offering& offering);
+    // Whether the power to go unseen is to be had: in hand, or a lock that gives it is on a way from where he is.
+    void FindWhetherThePowerToGoUnseenIsToBeHad(Offering& offering);
+    // A path with a boom machine he can get to: the orb is blown up first and the Sligs are taken over as anywhere.
+    void FindWhetherABoomMachineCanBlowTheOrbUp(Offering& offering);
+    // Watched: unseen if he can be; else with the Sligs a grenade is thrown at dead, and the orbs blown up where
+    // there are none.
+    void GoUnseenOrBlowTheOrbAndTheSligsUp(Offering& offering);
+    // At a place a Slig watches, with a security orb on its screen (no chant there): unseen, or with the Sligs and
+    // the orb blown up first.
+    void GoUnseenWhereASligWatchesUnderAnOrb(Offering& offering);
+    // A lever that opens such a gate by way of something else (a timer) is not held back: the crossings onto that
+    // Scrab's floor want its gate shut or him unseen.
+    void WantTheLeversThatOpenItByWayOfSomethingElsePulledFirst(Offering& offering);
+    // A Ghost Lock gives the power to go unseen as well as its switch.
+    void MakeAGhostLockGiveTheInvisibilityToo(Offering& offering);
+    // Dear on a floor a Glukkon stands on with Sligs awake on its screen: that lever is the Glukkon's to have pulled.
+    void MakeItDearWhereAGlukkonAndSligsAre(Offering& offering);
+    // AO: dear, a lever that sets a Slog kennel going by it: that is for a Slig taken over to pull.
+    void MakeItDearWhereItSetsASlogKennelGoing(Offering& offering);
+    // With Paramites loose on its floor and nothing that rids it of them: all the same, dear, or with them shut out
+    // behind gates.
+    void OfferToUseItWithTheParamitesOfItsFloorAbout(Offering& offering);
+    // With the one Paramite that keeps off him drawn off with meat first.
+    void OfferToThrowMeatForTheLoneParamiteAndUseIt(Offering& offering);
+    // A lever with a trap door for the cell on its other side: from there too, where that is another part of the
+    // path.
+    void OfferToUseALeverAndShutItsFleechesInBehindAGate(Offering& offering);
+    // A lever pulled from its other side or from the trap door, where that is another region.
+    void OfferToUseALeverFromItsOtherSide(Offering& offering);
+    // A lock Fleeches guard: unseen they do not find him at it.
+    void OfferToUseALockThatFleechesGuardUnseen(Offering& offering);
+    // Led off: the Fleeches follow him away and he comes back by another way.
+    void OfferToLeadTheFleechesOffAndUseIt(Offering& offering);
+    // What its gate keeps in is led to a Scrab and killed with it.
+    void OfferToLetTheFleechesOutAndLeadThemToAScrab(Offering& offering);
+    // Where the Paramite is now, and whether it is down: the cell it is on, or the floor it comes down on from its
+    // web.
+    void FindWhereTheParamiteOfTheRingIs(Offering& offering, const Entity& para);
+    // A security orb on the screen the Paramite is on: no chant there.
+    void FindWhetherAnOrbWatchesThatScreen(Offering& offering);
+    // The chant takes the nearest Paramite on his screen: from a place that this one is the nearest to.
+    bool IsTheNearestParamiteToTheSpot(Offering& offering, const Entity& para, const NavNode& spot);
+    // AE, saving them: not from on a plate, the next cell of that region instead.
+    void FindWhetherTheSpotIsOnAFootPlate(Offering& offering, const NavNode& spot);
+    // The step that has the Paramite take the ring, and what has to be true first.
+    void GetReadyTheStepForTheParamiteToPullIt(Offering& offering, const Entity& para, std::size_t n);
+    // More than one ring it can be walked to: all of them in one go, and it is left under the last.
+    void OfferToHaveTheParamitePullAllTheRingsOfItsFloorInOneGo(Offering& offering, const Entity& para, std::size_t n, const NavNode& spot);
+    // Each place on the Paramite's screen that it is the nearest from, not on a plate: the ring pulled by it, or all
+    // the rings of its floor in one go.
+    void OfferToHaveItPulledFromEachSpotOnItsScreen(Offering& offering, const Entity& para);
+    // Each Paramite on the floor under the ring, or on one a web or a route leads up to, with no orb on its screen:
+    // pulled from each place on its screen where the chant takes it.
+    void OfferToHaveEachParamiteThatCanBeTakenOverPullTheRing(Offering& offering);
+    // A Paramite of the floor under a ring pulls it: taken over from a place on its screen that is not on its level,
+    // where no orb stops the chant.
+    void OfferToHaveAParamitePullTheRing(Offering& offering);
+    // A lever that makes a Slig level with him on a floor of its own: pulled, then at a run to the hoist, hung unseen
+    // until the Slig has walked off, then taken over from above.
+    void OfferToCallASligWithTheLeverFromUnderItsFloor(Offering& offering);
+    // Used on, plain or with what watches it gone or the Scrabs shut in: the gates that keep Paramites out kept shut,
+    // unseen where a Scrab is, and the Slig that watches it dead.
+    void OfferToUseItPlainAndWithTheGuardsGone(Offering& offering);
+    // Offers to use the thing to turn its switch on.
+    void OfferToUseItOn(Offering& offering);
+    // Offers to use the thing to turn its switch off, from where it is and from its other side.
+    void OfferToUseItOff(Offering& offering);
+    // end of the pieces of UseThing
+
+
+    // What the pieces of MudokonThing share: where the Mudokon is, the portal it goes to and the way there, and what the rescue needs and gives
+    struct Rescuing final
+    {
+        const Entity& mEntity;
+        const std::string& mName;
+        DomainStep& mStep;
+        // the cell the map puts it in
+        s32 mHome{};
+        // the cell it stands in now when it has been led off, or none
+        s32 mLed{};
+        // the cell it is in now
+        s32 mNode{};
+        // for each cell: whether it can walk there from where it is
+        std::vector<bool> mWalks{};
+        // a run that saves Mudokons in AO
+        bool mAoSaves{};
+        // the portal it is led to, or none
+        const Entity* mBest{};
+        // how far that portal is, counted dearer for a way round
+        s32 mBestDist{};
+        // the edges of the way across to that portal when it is in another region
+        std::vector<s32> mBestAcross{};
+        // the way a blind one is walked to the portal
+        std::vector<s32> mBlindWay{};
+        // the edges of the way across to the portal being looked at
+        std::vector<s32> mAcross{};
+        // the portal is in its own region, joined by ways it has not
+        bool mOwnWay{};
+        // what each edge costs a Mudokon on the way across
+        NavGraph::EdgeCost mMudCost{};
+        // what the rescue makes true
+        std::vector<Goap::Fact> mEffects{};
+        // the cell Abe tells it from
+        s32 mAskFrom{};
+        // the rescue spends the meat that feeds a pack of Paramites
+        bool mFeedPack{};
+        // he has to arrive through a bird portal for the sack to be had
+        bool mNeedArrival{};
+        // Abe can get to where it stands
+        bool mReachesMud{};
+        // the screen it stands on
+        s32 mMudCam{};
+        // the cell Abe leads it by along its floor to the portal's screen, or none
+        s32 mBy{};
+        // a pack of Paramites is on that cell's floor
+        bool mPack{};
+        // the cell a meat sack is knocked down from, or none
+        s32 mKnockAt{};
+        // the meat in hand is spent as he comes in through a bird portal
+        bool mArrivalSpends{};
+        // a meat sack is knocked down for the pack instead of meat in hand
+        bool mKnock{};
+        // the cells it can get to
+        std::vector<bool> mMudReach{};
+        // what has to be true before the rescue
+        std::vector<Goap::Fact> mPre{};
+        // the drill being looked at
+        const Entity* mDrill{};
+        // something sets the drill's switch back
+        bool mSetBack{};
+        // something sets the drill's switch on
+        bool mSetOn{};
+        // a lever of the drill's switch is looked at
+        bool mAny{};
+        // a lever of it is not under a drill of the same switch
+        bool mOpen{};
+        // a timer of a wheel logic sets the switch going
+        bool mTimed{};
+        // something else than a timer sets the switch
+        bool mOther{};
+        // the edge being looked at
+        s32 mIdx{};
+        // the switch the edge waits on
+        s32 mCondSwitch{};
+        // the value the edge waits on it to have
+        s32 mCondValue{};
+        // the lever of that switch is on the way between the two edges
+        bool mBetween{};
+        // what the plain rescue costs more when another way is offered
+        s32 mDearer{};
+        // the Slogs asleep near it that have to be dead first
+        std::vector<Goap::Fact> mSleepersDead{};
+        // AO: it runs to the portal alone at the chant
+        bool mAoAlone{};
+        // it is on the floor of a Slog that a zone wakes
+        bool mOnSlogFloor{};
+        // the hello would scare the birds
+        bool mHelloScares{};
+        // AO: it runs to the portal alone
+        bool mAlone{};
+        // where it is, x
+        s32 mMx{};
+        // where it is, y
+        s32 mMy{};
+        // where the portal is, x
+        s32 mPx{};
+        // where the portal is, y
+        s32 mPy{};
+        // the portal's screen
+        s32 mCam{};
+        // for each region: the cell it is chanted for from
+        std::map<s32, s32> mSpots{};
+        // for each region: the cell out of every flying mine's reach
+        std::map<s32, s32> mSafeSpots{};
+        // the flying mines of the screen
+        std::vector<BombCycle::Track> mChantMines{};
+        // a Slig a spawner made is level with the cell
+        bool mSpawnedThere{};
+        // what the rescue gives, with what the wheels held
+        std::vector<Goap::Fact> mLeaves{};
+        // the regions under the wheels
+        std::set<s32> mUnderWheels{};
+    };
+
+    // pieces of MudokonThing (written by cut_task.py from mud_table.py)
+    // Where it is now, once it has been led off from where the map put it; AO, saving them: one in the air, falling,
+    // is where it lands.
+    void FindWhereItIsNow(Rescuing& rescuing);
+    // One that works a lever in anger: sorry stops it; one whose lever is off is calm already.
+    void OfferToSaySorryToAnAngryWorker(Rescuing& rescuing);
+    // Slaps do it, wherever Abe can stand next to it (a sick one does not feel them).
+    void OfferToKillIt(Rescuing& rescuing);
+    // The nearest portal it can walk to with Abe: it walks, drops off ends and rides lifts, and climbs nothing.
+    void StartFromTheCellItWalksFrom(Rescuing& rescuing);
+    // A hoist down onto another screen: the rescue calls it off from his screen first.
+    bool IsAHoistDownOntoAnotherScreenItIsCalledOff(Rescuing& rescuing, const NavEdge& e);
+    // Every cell it can walk to from where it is: walks, falls, lifts, and hoists down called off.
+    void MarkEveryCellItCanWalkTo(Rescuing& rescuing);
+    // How far the portal is (dearer for a way round that goes off the far end of its floor, AO) and the nearest so
+    // far is kept.
+    void WorkOutHowFarThePortalIsAndKeepTheNearest(Rescuing& rescuing, const Entity& portal);
+    // In another region, or in its own joined by ways it has not: by a way it walks, with what shuts that way open (a
+    // way that goes as the switches are now, in the Brewery).
+    void WorkOutWhatEachEdgeCostsOnTheWayAcross(Rescuing& rescuing);
+    // Each bird portal of a rescue on its floor: a blind one is walked to a stretch at a time; any other if it can
+    // walk there, by its own region or across; the nearest is kept.
+    void ConsiderEachBirdPortalOfARescue(Rescuing& rescuing);
+    // The nearest bird portal of a rescue on its floor that it can be led to (a blind one is walked a stretch at a
+    // time), with the way there.
+    void FindThePortalItIsLedTo(Rescuing& rescuing);
+    // What the rescue makes true: it saved, or killed where it is led (AE, killing them), and its switch on.
+    void WorkOutWhatTheRescueGives(Rescuing& rescuing);
+    // AE, saving them: on a ledge he has no way up onto, told from under it, where a fall off it lands on its screen.
+    void WorkOutWhereItIsToldFromOnALedgeInTheBarracksOrBrewery(Rescuing& rescuing);
+    // Not where a Scrab gets at him as he chants or tells it: only on cells it can not get at, and reached over its
+    // floor, if need be as one timed stint.
+    bool IsOnAScrabsFloor(Rescuing& rescuing, s32 c);
+    // The meat in hand is spent as he comes in through a bird portal onto the floor of a pack that is up, so the
+    // rescue is not counted as having it.
+    void FindWhetherTheMeatInHandIsSpentAsHeComesIn(Rescuing& rescuing);
+    // The nearest cell he can get to on its screen (or the knock cell), told from there.
+    void FindTheCellItIsToldFrom(Rescuing& rescuing, s32& tell);
+    // Only the nearest Mudokon to the cell answers his hello: with another of it near, it is not told from there.
+    void DropTheCellWhenAnotherMudokonIsNearerToIt(Rescuing& rescuing, s32& tell);
+    // He goes on from there to the cell he leads it by without a Scrab's floor on the way, or over it as a timed
+    // stint.
+    void DropTheCellWhenTheWayOnPassesAScrab(Rescuing& rescuing, s32& tell);
+    // On a floor he has only a far way onto: from a cell of its screen, as AoFarOnto has it.
+    void DropTheCellWhenItIsTooFarOntoItsFloor(Rescuing& rescuing, s32& tell);
+    // Told from that cell; the pack is fed, and he waits for the arrival where the sack needs it.
+    void TellItFromThatCell(Rescuing& rescuing, s32& tell);
+    // AO, saving them: on a floor he can never get onto, told from a cell of its own screen he can get to, and
+    // brought along by his x onto the portal's screen.
+    void WorkOutWhereItIsToldFromInAo(Rescuing& rescuing);
+    // A feed that is only just done leaves the arrival not so: the rescue by the sack waits until it is over.
+    void WaitForTheFeedOfThePackToBeOver(Rescuing& rescuing);
+    // AE, saving them: one taken down on a lift that he works goes with him from where it gets on, so that is where
+    // he starts from.
+    void StartFromWhereALiftItIsTakenDownOnIsGotOnto(Rescuing& rescuing);
+    // A fact is wanted true before the rescue, once.
+    void WantItTrue(Rescuing& rescuing, const Goap::Fact& fact);
+    // AE, saving them: the middle stop a mover takes its lift to, anywhere on its way, with the mover's switch on.
+    void WantTheMiddleStopOfAMoversLift(Rescuing& rescuing, const NavNode& onto);
+    // A lift that is not at the stop it is walked onto: the switch that brings it, or the mover of it that Abe rides
+    // there.
+    void WantTheSwitchThatBringsTheLiftItIsWalkedOnto(Rescuing& rescuing, const NavEdge& e, const NavNode& onto);
+    // The drills on the edge, high and low: their switch is wanted, except in the Brewery where no switch stops them.
+    void WantTheDrillsOnThatEdgeStopped(Rescuing& rescuing, const NavEdge& e);
+    // Each edge of its way: its switch, the middle stop of a mover's lift, the switch that brings the lift it is
+    // walked onto, and the drills on it.
+    void WantWhatEachEdgeOfItsWayNeeds(Rescuing& rescuing);
+    // A blind one is walked a stretch at a time: what its way needs (switches, lifts, drills) is wanted.
+    void WantTheWayOfABlindOneOpen(Rescuing& rescuing);
+    // AE, saving them: a switch its way wants both ways, two trap doors that are open by turns, is flipped between
+    // the stretches: neither is wanted of the plan.
+    void KeepASwitchItsWayWantsBothWaysOutOfThePlan(Rescuing& rescuing);
+    // AE, saving them: the drills at work on the portal's floor between where its way ends and the portal are
+    // stopped.
+    void WantTheDrillsOnThePortalsFloorOfABlindOneStopped(Rescuing& rescuing);
+    // AE, saving them: a Greeter on the portal's floor zaps any Mudokon that moves in its beam: dead first.
+    void WantAGreeterOnThePortalsFloorDead(Rescuing& rescuing);
+    // AE, saving them: drills kept going by an angry worker's wheel: sorry to that one first.
+    void WantAnAngryWorkersWheelStoppedForTheDrillsOnTheFloor(Rescuing& rescuing);
+    // Unless nothing sets its switch back: a lever that only sets it on started it for good, and the lead is under it
+    // as it runs.
+    void FindWhetherALeverOrARingOnlyStartsIt(Rescuing& rescuing);
+    // AE, saving them, the Brewery: not one whose every lever stands under a drill of that same switch: there is no
+    // getting to it.
+    void FindWhetherEveryLeverOfItStandsUnderADrillOfTheSameSwitch(Rescuing& rescuing);
+    // AE, saving them, the Brewery: nor one that a timer of a wheel logic has set going, on no input: nothing sets
+    // that back.
+    void FindWhetherOnlyATimerOfAWheelLogicSetsItGoing(Rescuing& rescuing);
+    // The drills of the edge, high and low, at work and stopped by a switch: unless nothing sets it back, or it is in
+    // the Brewery under its own drill or only timed.
+    void WantTheDrillsOfThatEdgeStoppedByASwitch(Rescuing& rescuing, const s32 idx);
+    // One that is led: the drills at work on the way it walks to the portal, where a switch stops them (and AO's meat
+    // saws).
+    void WantTheDrillsOnTheWayItIsLedStoppedByASwitch(Rescuing& rescuing);
+    // AE, saving them: an upset one on a floor Sligs walk that electric walls can get: with them got first.
+    void WantTheSligsOnAnUpsetOnesFloorFriedFirst(Rescuing& rescuing);
+    // The chant is on the portal's screen, and a security orb there zaps him for it: each such orb blown up first.
+    void WantTheOrbsOnThePortalsScreenBlownUp(Rescuing& rescuing);
+    // AE, saving them: every Mudokon on the portal's screen runs for it at the chant: a wall on between another one
+    // and the portal is off first.
+    void WantTheWallsBetweenTheOthersAndThePortalOff(Rescuing& rescuing);
+    // The portal is not there until its switch is on.
+    void WantThePortalsSwitchOn(Rescuing& rescuing);
+    // The switch the edge waits on is wanted, at the value it needs.
+    void WantTheSwitchThatEdgeWaitsOn(Rescuing& rescuing);
+    // AE, saving them, the Brewery: an electric wall on the way that another angry Mudokon's lever turns on: that one
+    // saved first.
+    void WantTheOtherAngryMudokonSavedFirst(Rescuing& rescuing);
+    // AE, saving them, the Brewery: a switch its way wants one way and then the other, with that lever on its way
+    // between them: the first is what the plan wants.
+    void FindWhetherTheLeverBetweenTheTwoWaysIsOnTheWay(Rescuing& rescuing, std::size_t at);
+    // Each edge of the way across to the portal: the switches it wants, the lifts it is walked onto, the trap doors
+    // that drop him, and what must not be turned on the way.
+    void WantWhatEachWayAcrossNeeds(Rescuing& rescuing);
+    // AO, saving them: the Sligs level with its way on a screen the way crosses, asleep or not: a word to it wakes
+    // them, one awake shoots along its floor.
+    void WantTheSligsLevelWithItsWayDeadOrAsleep(Rescuing& rescuing);
+    // AE, saving them, the Brewery: a trap door its way lands on shut and then drops through open wants it open.
+    void WantATrapDoorItsWayLandsOnOpenWhenItDropsThroughToo(Rescuing& rescuing);
+    // AE, saving them: a sad one kept for good by a Slig under an orb: that Slig shot by a raid first.
+    void WantASadOnesKeeperShotFirst(Rescuing& rescuing);
+    // AE, saving them, in FeeCo: a Slig on its floor and screen with an orb there, so that it can not be taken over,
+    // is rid of first.
+    void WantASligUnderAnOrbOnItsFloorRidOfFirst(Rescuing& rescuing);
+    // AE, saving them, the Brewery's Zulag 10: with a Slig on its floor whose beat goes over more than one screen
+    // dead first, dearer if it is not.
+    void OfferToRescueWithTheSligOfItsFloorDeadFirst(Rescuing& rescuing);
+    // AO, saving them: a way to its portal through the zone of a Slog kennel wants the kennel's Slogs dealt with
+    // first.
+    void WantTheSlogKennelsOnItsWayEmptiedFirst(Rescuing& rescuing);
+    // AO, saving them: one on a ledge with a Slog asleep on the floor under it, or one within 640: that Slog dead
+    // first.
+    void WantTheSlogsAsleepNearItDeadFirst(Rescuing& rescuing);
+    // AO, saving them: a lead through the sight of a Slig of the background that shoots into the foreground wants it
+    // gone first.
+    void WantTheSligsOfTheBackgroundThatShootGoneFirst(Rescuing& rescuing);
+    // AO, saving them: with the ring's power the chant blows up the bombs of the screen: the rescue is without the
+    // ring.
+    void WantTheRingUsedUpWhereTheChantWouldBlowBombsUp(Rescuing& rescuing);
+    // AO, saving them: no portal is opened with a live mine or bomb on its floor: gone first.
+    void WantTheMinesOnThePortalsWayGoneFirst(Rescuing& rescuing);
+    // AO: a Mudokon at its work runs to an open portal by itself; one on the floor of a Slog that a zone wakes is
+    // loose once he is up on its ledge.
+    void WorkOutWhetherItRunsToThePortalAloneOrIsOnASlogsFloor(Rescuing& rescuing);
+    // AO, saving them: a led rescue is noted.
+    void NoteTheRescueAnAoMudokonIsLedTo(Rescuing& rescuing);
+    // AO, saving them: a Slig a spawner made that is about on that screen, awake, that the rescue's preconditions
+    // have nothing of: it shoots him as he chants.
+    void FindWhetherASligASpawnerMadeIsLevelWithTheCell(Rescuing& rescuing, const NavNode& n);
+    // Each cell of the portal's screen he can get to, not near the portal, not on a hazard: the nearest of each
+    // region (AO: the one out of every flying mine's reach if there is one).
+    void FindTheNearestCellOfEachRegionItCanBeChantedForFrom(Rescuing& rescuing);
+    // The cells out of a flying mine's reach take the place of the nearest ones.
+    void PreferTheCellsOutOfEveryFlyingMinesReach(Rescuing& rescuing);
+    // One at a wheel on its floor leaves it, and what the wheels turned together held goes back: he is to be under
+    // the wheels, on the side of what it held that he goes out by.
+    void FindWhereTheWheelsOnItsFloorAreWorkedFromAndWhatTheyHold(Rescuing& rescuing);
+    // From each such cell: the rescue by a chant, not from a floor a Slog that is after him is loose on, nor level
+    // with a Slig a spawner made.
+    void OfferToRescueByAChantFromEachOfThoseCells(Rescuing& rescuing);
+    // One on a floor he can never get to, on its portal's screen: chanted for from a cell of that screen he can get
+    // to, and it goes by its own way.
+    void OfferToRescueByAChantFromAnotherPlace(Rescuing& rescuing);
+    // end of the pieces of MudokonThing
+
 };
 
 bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge& e);

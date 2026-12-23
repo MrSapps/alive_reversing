@@ -19,7 +19,7 @@ namespace Bot {
 
 // The moving bombs the invisible switches on the way to lever 61 set going: set going on purpose with the flying Slig
 // out of its way until it is past.
-std::optional<TaskStep> FlierBombTask::KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches(Flying& fly)
+std::optional<TaskStep> FlierBombTask::SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn(Flying& fly)
 {
     Bot& bot = *fly.mBot;
     const World& world = *fly.mWorld;

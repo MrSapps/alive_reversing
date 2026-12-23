@@ -63,10 +63,7 @@ std::optional<TaskStep> GoToTask::LeaveTheShadowWhileTheSligsWalkAway(Going& goi
         const NavNode& here = nav.Nodes()[cur];
         const s32 cam = nav.CameraOf(here.mX, here.mY - 5);
         bool orb = false;
-        for (const Entity& o : bot.GetWorld().mEntities)
-        {
-            orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-        }
+        orb = orb || bot.GetWorld().OrbOnScreen(nav, cam);
         bool wait = false;
         const bool toHoist = OutToHoist(nav, path);
         // (AE, saving Mudokons: with no orb too, as above)

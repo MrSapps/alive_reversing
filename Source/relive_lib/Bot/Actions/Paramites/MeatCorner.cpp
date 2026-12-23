@@ -84,14 +84,14 @@ private:
         {
             return Step::Failed(FailWhy::eOther, "no meat");
         }
-        if (world.AbeCell() != mStandAt)
+        if (!mWalk.HasArrivedAt(world, mStandAt))
         {
             const Step walked = context.WalkTo(mWalk, {AbeIsAt(mStandAt)}, 0);
             if (walked.IsPlay())
             {
                 return walked;
             }
-            if (!walked.IsDone() || world.AbeCell() != mStandAt)
+            if (!walked.IsDone() || !mWalk.HasArrivedAt(world, mStandAt))
             {
                 return Step::Failed(FailWhy::eOther, "not at the cell the meat is thrown from");
             }

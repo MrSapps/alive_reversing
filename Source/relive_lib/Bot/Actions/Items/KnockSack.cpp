@@ -84,7 +84,7 @@ private:
         {
             return Step::Failed(FailWhy::eOther, "out of rocks");
         }
-        if (world.AbeCell() != mThrowFrom)
+        if (!mWalkToIt.HasArrivedAt(world, mThrowFrom))
         {
             const Cell goal = mThrowFrom;
             const Step walked = context.WalkToAnyCell(mWalkToIt, [goal](Cell cell)
@@ -93,7 +93,7 @@ private:
             {
                 return walked;
             }
-            if (!walked.IsDone() || world.AbeCell() != mThrowFrom)
+            if (!walked.IsDone() || !mWalkToIt.HasArrivedAt(world, mThrowFrom))
             {
                 return Step::Failed(FailWhy::eOther, "not at the cell the sack is hit from");
             }

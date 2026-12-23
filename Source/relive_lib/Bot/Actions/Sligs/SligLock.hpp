@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include <optional>
 #include "../TaskBase.hpp"
 #include "../Mudokons/Recruit.hpp"
 #include "../Use/Use.hpp"
@@ -42,13 +44,6 @@ public:
     // floor and on the screen it lands on is ahead of it there and walks away
     // (next: AE, saving them: and no flying Slig over the landing)
     static bool DropClear(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, bool left, bool next = false, bool shortBeat = false);
-    // What the Slig that is to drop onto a floor asks DropClear: in AE the flying Sligs over where it lands (for the first 900 waits, after which the
-    // caller gives up on them) and the short-beat Slig just turned away are asked of, whatever the profile or the level: they are facts of the game
-    // (a Slig shoots 30 frames after it sees one, Slig::RespondToEnemyOrPatrol), not of saving Mudokons.
-    static bool DropIsClear(const NavGraph& nav, const World& world, const NavNode& to, bool left, bool isAe, s32 dropWaits)
-    {
-        return DropClear(nav, world, to.mX, to.mY, to.mHalf, left, isAe && dropWaits < 900, isAe);
-    }
     // Whether a Slig let go at x,y walking left or right would come on into an electric wall's beam: it stops a cell or
     // two after the key is let go
     static bool BeamAhead(const NavGraph& nav, s32 x, s32 y, bool half, bool left);
@@ -109,6 +104,122 @@ public:
     static const s32 kSligFreeze = 30;
 
 private:
+    // What the pieces of Next hand on to each other (SligLock/Going.hpp)
+    struct Going;
+    // One piece of Next: gives a step, or nothing, and then the next piece looks
+    struct Rule final
+    {
+        const char* mName;
+        std::optional<TaskStep> (SligLockTask::*mAsk)(Going&);
+    };
+    static const Rule kSetup[];
+    static const Rule kNotHisYet[];
+    static const Rule kHis[];
+    // pieces of Next (written by cut_sl.py from cut_sl_table.py)
+    // LookAtWhatTheStepIsAbout: What the step is about: the lock, the Slig, the lever, the Slig he has taken over, whether the lock is open.
+    // Looks up the lock, the Slig to take over and the lever that calls it, and the code the lock wants (or the lever
+    // the Slig is to pull).
+    std::optional<TaskStep> NoteTheLockTheSligAndTheLever(Going& going);
+    // The lock, the Slig or the lever is not in the game any more, or the lock has no code: the step failed.
+    std::optional<TaskStep> GiveUpWhenSomethingIsGone(Going& going);
+    // A lever the Slig is to pull: the cell it is pulled from, and the way it faces there.
+    std::optional<TaskStep> FindWhereTheLeverIsPulledFrom(Going& going);
+    // Looks for the Slig in the game: found, he has taken it over.
+    std::optional<TaskStep> FindTheSligHeTookOver(Going& going);
+    // Whether the lock is open already.
+    std::optional<TaskStep> NoteIfTheLockIsOpen(Going& going);
+    // TheSligIsNotHisYet: The Slig is not his yet: it is called, shown to, or chanted at until he has it.
+    // It was his and is gone, burst or shot: waits for him to settle, then says how it ended.
+    std::optional<TaskStep> GiveUpWhenTheSligHeHadIsGone(Going& going);
+    // The lock is open and the Slig is gone: how that ended.
+    std::optional<TaskStep> SayTheSligIsGoneWhenTheLockIsOpen(Going& going);
+    // The lever that calls a Slig is being pulled: the next step of that.
+    std::optional<TaskStep> ContinuePullingTheLeverThatCallsTheSlig(Going& going);
+    // A Slig called by a lever comes out near him: he goes down off its floor first, down a hoist or a drop, so that
+    // it does not shoot him at the lever.
+    std::optional<TaskStep> GetOffTheFloorTheCalledSligComesOnto(Going& going);
+    // AO: down off the Slig floor, the swap: up the hoist again as the Slig comes down after him, to chant from the
+    // ledge where it cannot get at him.
+    std::optional<TaskStep> SwapPlacesWithTheSligComingDown(Going& going);
+    // The climb of the swap is being walked: the next step of that.
+    std::optional<TaskStep> ClimbToTheLedgeWhileTheSligComesDown(Going& going);
+    // With a security orb on the lever's screen: he goes to where the Slig is taken over from, at a run along its
+    // floor so that it comes after him.
+    std::optional<TaskStep> RunAlongItsFloorSoThatTheSligComesAfterHim(Going& going);
+    // He is shown to the Slig from its floor: waits for it to see him, then runs on ahead so that it comes after him.
+    std::optional<TaskStep> LetTheSligSeeHimFromItsFloor(Going& going);
+    // The Slig comes after him: he runs on along its floor, over a gap at a running jump, to the ledge it is taken
+    // over from.
+    std::optional<TaskStep> RunOnAheadOfTheSligThatComesAfterHim(Going& going);
+    // The walk along the Slig's floor to where it sees him is going on: the next step of that.
+    std::optional<TaskStep> ContinueTheWalkToWhereTheSligSeesHim(Going& going);
+    // Whether a Slig that can be taken over (and, in the Barracks, can walk to the lock) is on his screen.
+    std::optional<TaskStep> FindIfASligIsOnHisScreen(Going& going);
+    // A Slig the map puts there, no lever: goes to the place on its screen it is taken over from first.
+    std::optional<TaskStep> GoToWhereTheMapSaysTheSligIsTakenOverFrom(Going& going);
+    // No Slig on his screen: the lever is pulled to make one (or the step fails when there is no lever).
+    std::optional<TaskStep> CallASligWithTheLeverOrGiveUp(Going& going);
+    // A Slig is on his screen: he chants for it until it is his, or gives up after 900 frames.
+    std::optional<TaskStep> ChantUntilTheSligIsHis(Going& going);
+    // TheSligIsHis: The Slig is his: it is walked to the lock (or the lever), shooting the Sligs on the way, and speaks or pulls there.
+    // The first time: writes down that the Slig is his, and the cells and edges of the map to walk by.
+    std::optional<TaskStep> NoteTheSligIsHis(Going& going);
+    // It is on a lift that was called: keep the button held until it has moved.
+    std::optional<TaskStep> KeepTheButtonHeldWhileTheLiftRides(Going& going);
+    // It has just pulled a lever: wait for what that does.
+    std::optional<TaskStep> WaitAfterThePullOfTheLever(Going& going);
+    // Another Slig on its floor shoots it on sight, and the naked ones crawl to a locker for a gun: those first,
+    // before the way to the lock.
+    std::optional<TaskStep> ShootTheSligsThatWouldShootItOnItsFloor(Going& going);
+    // The cell it stands on (between cells: wait), and the count of frames it has been stuck on one cell.
+    std::optional<TaskStep> FindTheCellItStandsOn(Going& going);
+    // The goal of a way: the cell a lever is pulled from, or the cell a lock is spoken to from.
+    std::optional<TaskStep> MakeTheGoalOfAWayToALockOrALever(Going& going);
+    // The lock open: the first of the Sligs it is to kill that it can get to, and its floor and screen.
+    std::optional<TaskStep> ChooseTheSligToKillFirst(Going& going);
+    // Writes down which Slig it goes after (gives no step).
+    std::optional<TaskStep> NoteWhichSligItGoesAfter(Going& going);
+    // AO: the lock open, and a spawner on its screen: waits for the Slig it lets out and shoots it as it comes onto
+    // this floor.
+    std::optional<TaskStep> WaitForTheSligTheLockLetsOut(Going& going);
+    // The lock open and none to kill: the Slig is kept for another lock or for what the plan does next, or it is
+    // burst (chanted until it bursts).
+    std::optional<TaskStep> BurstTheSligOrKeepItForTheNextLock(Going& going);
+    // Other Sligs on its floor: it stands where it came onto their floor and shoots each as it comes onto the screen.
+    std::optional<TaskStep> StandAndShootTheSligsThatComeOntoItsScreen(Going& going);
+    // At the lever: faces it and pulls it.
+    std::optional<TaskStep> PullTheLever(Going& going);
+    // At the lock: says "Hi" and then the code the lock wants, a word at a time.
+    std::optional<TaskStep> SpeakToTheLock(Going& going);
+    // Works out the way: to the Slig it is to kill, or to the lock or lever.
+    std::optional<TaskStep> FindTheWayToWhatItIsGoingTo(Going& going);
+    // At the floor of the Slig it is to kill, and that one is not in sight: waits for it.
+    std::optional<TaskStep> WaitForTheSligToComeInSight(Going& going);
+    // AO: no way to the lock it was taken over for and another shut lock it can get to: on to that one instead.
+    std::optional<TaskStep> GoOnToAnotherLockWhenThereIsNoWay(Going& going);
+    // No way to the lock or the lever: the step failed.
+    std::optional<TaskStep> GiveUpWhenThereIsNoWay(Going& going);
+    // Sligs on a floor ahead that it would walk in among: shot from the background over them, where it gets to a cell
+    // there.
+    std::optional<TaskStep> ShootFromTheBackgroundOverSligsAhead(Going& going);
+    // The first edge of the way, and the two cells it goes between.
+    std::optional<TaskStep> TakeTheFirstEdgeOfTheWay(Going& going);
+    // The edge is a lift: stands at it and rides it.
+    std::optional<TaskStep> StandAtTheLiftAndRideIt(Going& going);
+    // The edge is a teleporter: stands at it, pulls its lever when it has one and goes through.
+    std::optional<TaskStep> StandAtTheTeleporterAndUseIt(Going& going);
+    // Not at a lever or a teleporter: the tries of the pull start again.
+    std::optional<TaskStep> ForgetTheTriesOfThePull(Going& going);
+    // The edge is a drop off a floor's end: steps off when none of the Sligs below faces where it lands.
+    std::optional<TaskStep> StepDownWhenNoSligFacesWhereItLands(Going& going);
+    // A walk: on through the cells that follow the same way, and where it has to stop at the end of them.
+    std::optional<TaskStep> WorkOutHowFarItWalksOnTheSameWay(Going& going);
+    // At the end of the walk it has to stop at (a lift, a teleporter, the lever cell, a beam ahead): single steps to
+    // the cell.
+    std::optional<TaskStep> StopAtTheEndOfTheWalk(Going& going);
+    // Walks on a step in the direction of the way.
+    std::optional<TaskStep> WalkOnTowardsTheEndOfTheWalk(Going& going);
+    // end of the pieces of Next
     // Frames it has spent on other Sligs of its floor
     s32 mShot = 0;
     bool mSpareSlogs = false;

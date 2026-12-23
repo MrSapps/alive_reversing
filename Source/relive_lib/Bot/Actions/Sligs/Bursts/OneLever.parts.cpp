@@ -173,10 +173,9 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingAnyOtherLeverItCanGe
         for (const Entity& slog : world.mAoSlogsAsleep)
         {
             const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog.mId)), 1};
-            if (!slog.mGone && slog.mHalf == next.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nextCam && !d.mStart.Has(dead) &&
-                std::find(bothPre.begin(), bothPre.end(), dead) == bothPre.end())
+            if (!slog.mGone && slog.mHalf == next.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == nextCam && !d.mStart.Has(dead))
             {
-                bothPre.push_back(dead);
+                Goap::AddOnce(bothPre, dead);
             }
         }
         DomainStep both = pull;

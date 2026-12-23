@@ -24,6 +24,8 @@ public:
     // side he is on; -1 when neither is
     static s32 BackFromSleeper(const World& world, s32 abeX, s32 abeY, s32 mudX, bool half);
     static constexpr s32 kStoppingCells = 2;
+    // How many half cells off the Mudokon he can talk from at most: the farthest cell of those he can get to where no drill at work comes down on him
+    static s32 SweepFreeReach(const NavGraph& nav, const World& world, s32 mudNode, s32 minHalfCells, s32 maxHalfCells, s32 side, const std::vector<char>& got);
     // The next of the slaps for a wired Mudokon (see RecruitTask::SlapChoice)
     static SlapWhat SlapChoice(bool shared, bool& pressed, s32& slaps, s32& shareSteps);
     // Whether he stands up from a crouch by the Mudokon to talk to it (crouched there, a drill by him, the Mudokon within reach,
@@ -178,6 +180,223 @@ private:
     s32 mOffFloor = 0;
     s32 mWaits = 0;
     bool mPullGates = false;
+
+    // What the pieces of Next share: the Mudokon and where it is, the cells he can talk from, what is by it (things that fall, drills, doves), and whether it listens.
+    struct Talking final
+    {
+        Bot& mBot;
+        const std::string& mLastFailed;
+        // the Mudokon he talks to, as the world has it
+        const Entity* mMud{};
+        // what a hold or a walk gave when it had a step
+        TaskStep mStep{};
+        // the width of a cell on the Mudokon's scale
+        s32 mCell{};
+        // the cell of the map the Mudokon is on
+        s32 mMudNode{};
+        // how far he is from it along the floor
+        s32 mDx{};
+        // the cell of the map he is on (-1: none)
+        s32 mAbeNode{};
+        // the floor level with it across a trap door that he talks from (-1: none)
+        s32 mAltLine{};
+        // he is on its floor (or on the one level with it across the trap door)
+        bool mSameFloor{};
+        // the word to it is a sorry or a slap: said from the next cell
+        bool mClose{};
+        // the least distance he talks from, in half cells
+        s32 mMinHalf{};
+        // the most distance he talks from, in half cells
+        s32 mMaxHalf{};
+        // the side of the Mudokon he talks from (0: either)
+        s32 mSide{};
+        // he is on the other side than the one that was cleared
+        bool mWrongSide{};
+        // it is on another screen than he is
+        bool mOtherScreen{};
+        // the cells he can get to from here (empty: not worked out)
+        std::vector<char> mGot{};
+        // a thing that falls over and over is by the Mudokon
+        bool mFallerBy{};
+        // he is past that thing already, on the Mudokon's side of it
+        bool mPastFaller{};
+        // he stands under the thing that falls
+        bool mUnderFaller{};
+        // a drill at work comes down on him where he stands
+        bool mUnderSweep{};
+        // he is within reach of the doves of a bird portal
+        bool mByDoves{};
+        // he is crouched in a tunnel, where he says nothing
+        bool mInTunnel{};
+        // he is out of cover from the Sligs in the background
+        bool mZOpen{};
+        // AO: a cell was found where this Mudokon is the nearest to answer, and he is to be at it
+        bool mAoCell{};
+        // he stands too near or too far from the Mudokon
+        bool mOffDistance{};
+        // the Mudokon has stood up and waits to be told what to do
+        bool mListening{};
+        // the Mudokon is a normal one (or a wired one not yet calm)
+        bool mPlain{};
+        // the Mudokon that would answer instead is alerted
+        bool mAlerted{};
+        // the Mudokon that would answer instead (0: none)
+        u32 mBlocker{};
+        // the cells he can get to from here (empty: not worked out)
+        std::vector<char> mReach{};
+        // where along the floor the Mudokon is
+        s32 mMudX{};
+    };
+
+    // pieces of Next (written by cut_task.py from recruit_table.py)
+    // The Mudokon is not in the world.
+    std::optional<TaskStep> FailWhenThereIsNoSuchMudokon(Talking& talking);
+    // A UXB by the Mudokon is being turned off: its steps are given until it is done, then the talk goes on.
+    std::optional<TaskStep> GoOnWithTurningTheUxbOff(Talking& talking);
+    // The Mudokon is gone.
+    std::optional<TaskStep> FailWhenTheMudokonIsGone(Talking& talking);
+    // AE, saving them: twenty presses in a row that came to nothing end the talk (not pressing on at what goes
+    // nowhere).
+    std::optional<TaskStep> FailAfterTwentyPressesThatCameToNothing(Talking& talking);
+    // It follows him already (and is calm, where that was asked).
+    std::optional<TaskStep> FinishWhenItFollowsHimAlready(Talking& talking);
+    // AE, saving them: a wired Mudokon is slapped outside the zone of every sleeping Slig on his floor (it runs after
+    // him, and a run wakes one): walked back to the first cell outside it.
+    std::optional<TaskStep> WalkBackFromASleepingSligBeforeTheSlap(Talking& talking);
+    // Only the hello was asked for, and it listens.
+    std::optional<TaskStep> FinishWhenTheHelloIsListenedToAlready(Talking& talking);
+    // Only the sorry was asked for, and it is not angry any more.
+    std::optional<TaskStep> FinishWhenNoOneIsAngry(Talking& talking);
+    // Crouched by the Mudokon with nothing to crouch for (no drill by him, no cover to time, no low ceiling): up is
+    // pressed so that he can speak.
+    std::optional<TaskStep> StandUpWhenHeIsCrouchedByTheMudokonForNoReason(Talking& talking);
+    // Enough quiet for what is left to say (all of it before the first word, a line and its answer after) is asked
+    // before going on towards it, so a walk out of the shadow is not begun at the wrong time.
+    std::optional<TaskStep> HoldForTheSligBeforeTheFirstWord(Talking& talking);
+    // A line and no more is coming (a sorry or a slap): its answer is waited for in the cover.
+    std::optional<TaskStep> HoldInCoverForTheLineToBeSaid(Talking& talking);
+    // Goes on with the walk to where he talks from; a walk that failed ends the call.
+    std::optional<TaskStep> WalkTheWayAlreadyBegunToTheMudokon(Talking& talking);
+    // It is on no floor (between two screens, or farted off its floor on its way down): a wait of five frames, up to
+    // forty times.
+    std::optional<TaskStep> WaitWhenTheMudokonIsOnNoFloor(Talking& talking);
+    // Saving them, in the Barracks or in AO: where no cell of its own floor in reach of it can be got to, the next
+    // floor level with it across a shut trap door's edge is the floor he talks from.
+    std::optional<TaskStep> LookForTheFloorLevelWithItAcrossATrapDoor(Talking& talking);
+    // Sorry is said with a pat on the back, from the cell next to it, and so is a slap; anything else from a cell or
+    // two away (in half cells, a minimum and a maximum).
+    std::optional<TaskStep> WorkOutHowNearToTheMudokonHeTalksFrom(Talking& talking);
+    // Told from across the trap doors: a sad one from the next cell, where the sorry, a touch, is heard.
+    std::optional<TaskStep> TellASadOneFromTheNextCellAcrossTheTrapDoors(Talking& talking);
+    // From the next cell, or from its own, where no cell a cell or two away on its floor can be got to (a gate its
+    // way in shuts, a trap door, a shaft's wall).
+    std::optional<TaskStep> TalkFromFurtherOffWhereNoCellNearIsToBeGotTo(Talking& talking);
+    // AO: the distance AoHelloBlocker found the Mudokon the nearest one from.
+    std::optional<TaskStep> TalkFromTheCellTheHelloBlockerWasClearedFrom(Talking& talking);
+    // Whether he is on the side of the Mudokon that was cleared, and whether it is on another screen than he is (it
+    // does not hear him from the next, however near).
+    std::optional<TaskStep> WorkOutWhetherHeIsOnTheWrongSideOrOnAnotherScreen(Talking& talking);
+    // Saving them: the cells he can get to from here, and, so that no drill at work comes down on him while he talks
+    // (an AO saw too), how far off the Mudokon he may stand. Said from afar: not worked out.
+    std::optional<TaskStep> WorkOutWhichCellsHeCanGetToAndHowFarOffADrillAllowsHimToTalk(Talking& talking);
+    // AE, saving them: a thing that falls over and over by it (Bonewerkz' crates): told from a cell clear of it,
+    // further off if need be, and from where he is when he is past it already. Said from afar: not worked out.
+    std::optional<TaskStep> WorkOutWhetherAThingThatFallsIsByTheMudokon(Talking& talking);
+    // Whether he stands under the thing that falls, or where a drill at work comes down on him while he talks.
+    std::optional<TaskStep> WorkOutWhetherAThingThatFallsOrADrillIsOverHim(Talking& talking);
+    // AE, saving them: he is within reach of a bird portal's doves waiting for the chant. Said from afar: not worked
+    // out.
+    std::optional<TaskStep> WorkOutWhetherTheDovesOfABirdPortalAreNear(Talking& talking);
+    // AE, saving them, the Brewery: crouched in a tunnel, where he says nothing. Said from afar: not worked out.
+    std::optional<TaskStep> WorkOutWhetherHeIsCrouchedInATunnel(Talking& talking);
+    // AE, saving them, the Barracks: out of cover from the Sligs in the background while a cell in it will do. Said
+    // from afar: not worked out.
+    std::optional<TaskStep> WorkOutWhetherHeIsOutOfCoverFromTheBackgroundSligs(Talking& talking);
+    // AO, saving them: at the cell AoHelloBlocker found he is in place (its distance from the Mudokon is in whole
+    // cells, not the half cells above); else whether he stands too near or too far.
+    std::optional<TaskStep> WorkOutWhetherHeIsAtTheCellTheHelloBlockerWasClearedFrom(Talking& talking);
+    // Not where he talks from: a UXB right by the Mudokon is turned off first; else a walk to the cell for the hello,
+    // up to twelve times. Said from afar: not done.
+    std::optional<TaskStep> GoNearTheMudokonWhereHeCanTalkToIt(Talking& talking);
+    // Its camera is not loaded yet, or it has walked off: a wait, up to thirty times.
+    std::optional<TaskStep> WaitForTheMudokonToComeIntoView(Talking& talking);
+    // Not a word while he is still in a motion of his own.
+    std::optional<TaskStep> WaitUntilHeIsStillInAMotionOfHisOwn(Talking& talking);
+    // AE, saving them: not from under a thing that falls over and over: out from under it first, the way he came if
+    // that is clear. Said from afar: not done.
+    std::optional<TaskStep> GetOutFromUnderAThingThatFallsOverAndOver(Talking& talking);
+    // Level with it, the other way to it: he faces it. Else he faces the way he does.
+    std::optional<TaskStep> FaceTheMudokonForTheHello(Talking& talking);
+    // A sick one hears nothing until it is cured: chanted at with the power he has in Necrum (the chant's rings cure
+    // every sick one they reach).
+    std::optional<TaskStep> ChantToCureASickMudokon(Talking& talking);
+    // The hello was said: nothing more until it listens (that takes it a few seconds).
+    std::optional<TaskStep> WaitForItToListenAfterTheHello(Talking& talking);
+    // The follow me was said: a wait for it to move.
+    std::optional<TaskStep> WaitForItToAnswerTheFollowMe(Talking& talking);
+    // The Mudokon that answers a hello instead of this one, and whether it is alerted.
+    std::optional<TaskStep> FindWhichMudokonWouldAnswerTheHelloInsteadOfIt(Talking& talking);
+    // An alerted one is back at its work once it has stood 150 frames (Brain_10): he stands still for that, not a
+    // word.
+    std::optional<TaskStep> WaitForAnAlertedMudokonToBeBackAtItsWork(Talking& talking);
+    // Saving them: the cells he can get to from here.
+    std::optional<TaskStep> WorkOutTheCellsHeCanGetToFromHereForTheHello(Talking& talking);
+    // Each side (the other side of it first) and each distance (four half cells, three, five) for a cell where this
+    // Mudokon is the nearest: a walk there.
+    std::optional<TaskStep> TryEachSideAndDistanceForACellWhereThisOneIsTheNearest(Talking& talking);
+    // Or a cell on another floor, where it is the nearest: a walk there.
+    std::optional<TaskStep> TryACellOffItsFloorForTheHello(Talking& talking);
+    // No cell: the Mudokons that are about are logged and the errand fails (its hello goes to that other).
+    std::optional<TaskStep> GiveUpWhereNoCellMakesItTheNearest(Talking& talking);
+    // Another is the nearest to him: a cell is looked for, a side and a distance at a time, then one off its floor; a
+    // walk there; else the errand fails.
+    std::optional<TaskStep> LookForACellToSayHelloFromWhereItIsTheNearest(Talking& talking);
+    // AO: one hello is answered by one Mudokon (the nearest to him, none while another is alerted): that one is
+    // looked for, waited for, or a cell is found where this one is the nearest.
+    std::optional<TaskStep> LeaveTheHelloToTheNearestMudokonInAo(Talking& talking);
+    // At its work it hears a hello only between strokes (Brain_1_Chisle's first states): ducking from a Slig, or
+    // getting up, it does not.
+    std::optional<TaskStep> WaitForItToBeBetweenStrokesAtItsWork(Talking& talking);
+    // Not a word until the Slig is off the screen with its back to them, for as long as the answer takes.
+    std::optional<TaskStep> HoldForTheSligBeforeTheLine(Talking& talking);
+    // AE, saving them: nor while a drill at work is to come down on its way to him in the time it takes (Necrum's
+    // Secret 11). Said from afar: not done.
+    std::optional<TaskStep> WaitForADrillAtWorkToBeUpOnTheMudokonsWayToHim(Talking& talking);
+    // Said from afar (the hello, SetRemote): from a ledge over its floor a line is said at a time, in the quiet of
+    // the Sligs, up to four thousand frames; then the errand fails with its cause.
+    std::optional<TaskStep> WaitForQuietForAWordFromALedge(Talking& talking);
+    // AE, saving them: the follow me when a thing that falls over and over is between it and him, timed for it to
+    // come under that just after it lands (Bonewerkz' path 3). Said from afar: not done.
+    std::optional<TaskStep> TimeTheFollowMeToPassAThingThatFalls(Talking& talking);
+    // AE, saving them: another blind Mudokon that listens hears the follow me too and would walk the way of it on its
+    // own floor, over the edge: not said.
+    std::optional<TaskStep> LeaveTheFollowMeWhereABlindListenerWouldWalkOffItsFloor(Talking& talking);
+    // The word itself: hello, or follow me when it listens; given up after forty (eight in AO).
+    std::optional<TaskStep> SayTheLine(Talking& talking);
+    // Hello, then nothing more until it listens, then follow me at once: the waits between, the Slig and drill and
+    // falling things to hold for, the line itself.
+    std::optional<TaskStep> TalkToAMudokonThatDoesNotFollowYet(Talking& talking);
+    // Quiet is needed for a line and its answer before the sorry, the slap or the follow me of one that follows.
+    std::optional<TaskStep> HoldForTheSligBeforeALineToAFollowerOrAnUpsetOne(Talking& talking);
+    // Forty words to it and it does not follow: given up.
+    std::optional<TaskStep> FailWhenItWillNotFollow(Talking& talking);
+    // A word and its answer come in turn: after a line he waits forty frames for the answer, a line at a time in
+    // cover.
+    std::optional<TaskStep> WaitForTheAnswerOfTheLineJustSaid(Talking& talking);
+    // AE, saving them: an angry worker is told sorry or slapped when the trap doors of its lever are shut and not
+    // about to turn over (the Mudomo vault's Zulag 1: told as they opened, they were open for good).
+    std::optional<TaskStep> WaitForTheTrapDoorsOfAnAngryWorkersLeverToBeShut(Talking& talking);
+    // The first word to one that does not listen yet, follows no one and is not angry: hello.
+    std::optional<TaskStep> SayHelloToAMudokonThatIsNotAngry(Talking& talking);
+    // AE, saving them: a sad one is told sorry from a cell from it: a walk up to that cell, up to three times.
+    std::optional<TaskStep> WalkUpToASadOneForTheSorry(Talking& talking);
+    // The sorry to a sad one, up to three.
+    std::optional<TaskStep> SaySorryToASadOne(Talking& talking);
+    // A wired one that is calm: the slap, once it does not stand in one cell with another (it would land on that
+    // one): two cells on to let them settle apart, a wait, or given up.
+    std::optional<TaskStep> SlapAWiredOne(Talking& talking);
+    // end of the pieces of Next
+
 };
 
 } // namespace Bot

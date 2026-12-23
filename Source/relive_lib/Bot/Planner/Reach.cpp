@@ -74,9 +74,9 @@ bool Domain::WantedAsItIs(const Goap::State& start, const Goap::Fact& goal, cons
             }
             for (const Goap::Fact& e : a.mEffects)
             {
-                if (e.mKey != asItIs.mKey && std::find(uses.begin(), uses.end(), e) == uses.end())
+                if (e.mKey != asItIs.mKey)
                 {
-                    uses.push_back(e);
+                    Goap::AddOnce(uses, e);
                 }
             }
         }

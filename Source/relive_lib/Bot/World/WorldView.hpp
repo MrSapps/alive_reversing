@@ -4,6 +4,7 @@
 #include "../GameView.hpp"
 #include "../World.hpp"
 #include "DirectionalStandSpot.hpp"
+#include "Enemies/SligWatch.hpp"
 #include <vector>
 
 // What an action may ask about the world: Abe, the map, the things, the switches. It answers; it decides nothing. (For now a thin
@@ -157,6 +158,17 @@ public:
     std::vector<Cell> CellsToGreetFrom(const Entity& giver) const;
     // The levers a Mudokon stands a cell from, that it could pull (not yet pulled, on its floor)
     std::vector<const Entity*> LeversBeside(const Entity& mud) const;
+    // A Slig that is awake walks the Mudokon's floor on the screen Abe is on with it, and its beat never takes it off that screen
+    bool SligNeverLeavesTheScreenOf(const Entity& mud, SligScreen screen) const;
+    // What the Sligs on the Mudokon's floor mean to a word or a slap that needs `quietNeeded` frames of quiet, after he has waited `heldFor` frames
+    SligWatch SligsWatching(const Entity& mud, s32 quietNeeded, s32 heldFor, SligScreen screen) const;
+    // AE: a word to a Mudokon on another floor than his has less than `quietNeeded` frames before a Slig of that floor has its point on the screen
+    bool NoQuietForAWordFromAnotherFloor(const Entity& mud, s32 quietNeeded) const;
+    // A Slig in the background shoots into the floor at the place (not where a cover shields it), and has it in sight now or within `frames`:
+    // that is a watch from the background, no Slig of the floor (StopIt's sorry)
+    bool ASligInTheBackgroundWatches(s32 x, s32 y, bool half, s32 frames) const;
+    // The frames of waiting for the Sligs after which he goes on whatever they do
+    static constexpr s32 kMostFramesHeldForSligs = 3000;
     // The width of one cell of the map on the thing's floor (a half scale floor has finer cells)
     static s32 CellWidthAt(const Entity& thing);
     // The map's cell is within `across` of the point sideways and `down` of it up and down

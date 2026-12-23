@@ -435,16 +435,15 @@ void Domain::Builder::FeecoBlindLedge()
         {
             // (the lower pair, on the floor they are called down to, or on the lift by it, saved first: with them there the
             // ones called down stopped on the lift at 2037,720 and would not come on, called again and again, lo/g2s1)
-            if (std::abs(y - 720) <= 15 && x >= 1880 && x <= 2051 && std::find(lower.begin(), lower.end(), mud->mId) == lower.end())
+            if (std::abs(y - 720) <= 15 && x >= 1880 && x <= 2051)
             {
-                lower.push_back(mud->mId);
+                Goap::AddOnce(lower, mud->mId);
             }
             continue;
         }
         a.mPre.push_back({Key::LedDown(mud->mId), 1});
-        if (std::find(muds.begin(), muds.end(), mud->mId) == muds.end())
+        if (Goap::AddOnce(muds, mud->mId))
         {
-            muds.push_back(mud->mId);
             names += " #" + std::to_string(mud->mId);
         }
     }
@@ -554,9 +553,9 @@ void Domain::Builder::TrapGathers()
             g.mFromX = mud->mLive ? mud->mLiveX : mud->CentreX();
             for (const Goap::Fact& f : lead)
             {
-                if (f.mKey != Key::Mud(mud->mId) && std::find(g.mPre.begin(), g.mPre.end(), f) == g.mPre.end())
+                if (f.mKey != Key::Mud(mud->mId))
                 {
-                    g.mPre.push_back(f);
+                    Goap::AddOnce(g.mPre, f);
                 }
             }
             break;
@@ -739,10 +738,7 @@ void Domain::Builder::BreweryHealRings()
                     p = regionFact(e.mTo);
                 }
             }
-            if (std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(sw), value}) == a.mPre.end())
-            {
-                a.mPre.push_back({Key::Switch(sw), value});
-            }
+            Goap::AddOnce(a.mPre, {Key::Switch(sw), value});
             a.mName += ", dropped through its trap door first";
             break;
         }
@@ -786,10 +782,7 @@ void Domain::Builder::BreweryHealRings()
             }
             for (const Goap::Fact& f : offFirst)
             {
-                if (std::find(a.mPre.begin(), a.mPre.end(), f) == a.mPre.end())
-                {
-                    a.mPre.push_back(f);
-                }
+                Goap::AddOnce(a.mPre, f);
             }
             a.mName += ", the UXBs of its Mudokons' floor off first";
         }
@@ -815,9 +808,9 @@ void Domain::Builder::BreweryHealRings()
             {
                 if (f.mKey != Key::kRegion && f.mValue == 1 && f.mKey > Key::Switch(World::HazardSwitch(0)) &&
                     named.find(" #" + std::to_string(f.mKey - Key::Switch(World::HazardSwitch(0))) + " ") != std::string::npos &&
-                    !d.mStart.Has(f) && std::find(flierPulls.begin(), flierPulls.end(), f) == flierPulls.end())
+                    !d.mStart.Has(f))
                 {
-                    flierPulls.push_back(f);
+                    Goap::AddOnce(flierPulls, f);
                 }
             }
             continue;
@@ -828,10 +821,9 @@ void Domain::Builder::BreweryHealRings()
         }
         const Entity* lever = world.Find(st->mOther);
         const Goap::Fact on{Key::Switch(lever ? lever->mSwitch : 0), 1};
-        if (lever && lever->mSwitch > 1 && !d.mStart.Has(on) && std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end() &&
-            std::find(flierPulls.begin(), flierPulls.end(), on) == flierPulls.end())
+        if (lever && lever->mSwitch > 1 && !d.mStart.Has(on) && std::find(a.mEffects.begin(), a.mEffects.end(), on) != a.mEffects.end())
         {
-            flierPulls.push_back(on);
+            Goap::AddOnce(flierPulls, on);
         }
     }
     // (AE, saving them, the Brewery's path 15, Secret 27: the Slig of the floor of 460 that walks onto the screen of the
@@ -1020,10 +1012,9 @@ void Domain::Builder::GreetOffs()
                     for (Goap::Action& crossing : d.mActions)
                     {
                         const DomainStep& cs = d.mSteps[crossing.mTag];
-                        if (cs.mKind == StepKind::eCross && cs.mOther == 0 && cs.mEdge == static_cast<s32>(e) &&
-                            std::find(crossing.mEffects.begin(), crossing.mEffects.end(), Goap::Fact{Key::Errand(cell.second), 1}) == crossing.mEffects.end())
+                        if (cs.mKind == StepKind::eCross && cs.mOther == 0 && cs.mEdge == static_cast<s32>(e))
                         {
-                            crossing.mEffects.push_back({Key::Errand(cell.second), 1});
+                            Goap::AddOnce(crossing.mEffects, {Key::Errand(cell.second), 1});
                         }
                     }
                 }
@@ -1091,9 +1082,9 @@ void Domain::Builder::SligsDeadBeforeRescues()
             {
                 killable = k != i && std::find(d.mActions[k].mEffects.begin(), d.mActions[k].mEffects.end(), dead) != d.mActions[k].mEffects.end();
             }
-            if (killable && std::find(pre.begin(), pre.end(), dead) == pre.end())
+            if (killable)
             {
-                pre.push_back(dead);
+                Goap::AddOnce(pre, dead);
             }
         }
         const std::size_t before = d.mActions[i].mPre.size();
@@ -1105,9 +1096,9 @@ void Domain::Builder::SligsDeadBeforeRescues()
             for (u32 id : chasers != mDropChasers.end() ? chasers->second : std::vector<u32>{})
             {
                 const Goap::Fact dead{Key::Mud(id), 2};
-                if (!d.mStart.Has(dead) && std::find(d.mActions[i].mPre.begin(), d.mActions[i].mPre.end(), dead) == d.mActions[i].mPre.end())
+                if (!d.mStart.Has(dead))
                 {
-                    d.mActions[i].mPre.push_back(dead);
+                    Goap::AddOnce(d.mActions[i].mPre, dead);
                 }
             }
         };
@@ -1625,9 +1616,9 @@ void Domain::Builder::TrapDoorsUnderMudokons()
                 sets = sets || f.mKey == Key::Switch(sw);
             }
             // (not its own rescue, nor a way: only what sets the switch)
-            if (sets && step.mKind != StepKind::eRescue && step.mKind != StepKind::eCross && std::find(a.mPre.begin(), a.mPre.end(), saved) == a.mPre.end())
+            if (sets && step.mKind != StepKind::eRescue && step.mKind != StepKind::eCross)
             {
-                a.mPre.push_back(saved);
+                Goap::AddOnce(a.mPre, saved);
             }
         }
     }

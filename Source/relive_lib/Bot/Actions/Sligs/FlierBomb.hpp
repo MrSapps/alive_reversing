@@ -747,7 +747,7 @@ private:
     std::optional<TaskStep> NoteTheMovingBombsAndCountTheFrames(Flying& fly);
     // The moving bombs the invisible switches on the way to lever 61 set going: set going on purpose with the flying
     // Slig out of its way until it is past.
-    std::optional<TaskStep> KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches(Flying& fly);
+    std::optional<TaskStep> SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn(Flying& fly);
     // After the throw: where it is until the bomb is gone, or past.
     std::optional<TaskStep> HoldAfterTheThrowUntilTheMovingBombIsGoneOrPast(Flying& fly);
     // The moving bomb on the floor going right, or up the column: a grenade at it head on.
@@ -781,11 +781,11 @@ private:
     // Where it waits for the other without being hit: a place it cannot hit from, out of its fire.
     std::optional<TaskStep> AmbushTheOtherFlyingSligWhereItCannotHitIt(Flying& fly);
     // In reach of the other with its back turned: the grenade is thrown; otherwise the way is found anew.
-    std::optional<TaskStep> FindWhereItThrowsFromAndThrowAtTheOther(Flying& fly);
+    std::optional<TaskStep> ThrowAtTheOtherWhereTheGrenadeMeetsIt(Flying& fly);
     // Behind it or coming at it: on past, or kept under.
-    std::optional<TaskStep> GoRoundTheOtherFlyingSlig(Flying& fly);
+    std::optional<TaskStep> FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt(Flying& fly);
     // It is coming: a place to wait that is safe.
-    std::optional<TaskStep> NoteWhetherTheOtherIsComing(Flying& fly);
+    std::optional<TaskStep> BackOffRoundToComeOntoTheOthersScreenFromBehind(Flying& fly);
     // What is done about the other flying Slig, said once.
     std::optional<TaskStep> SayWhatIsDone(Flying& fly);
     // At rest and turned away from it: turned.

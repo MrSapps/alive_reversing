@@ -43,7 +43,7 @@ std::optional<TaskStep> FlierBombTask::InterceptTheMovingBombInTheBarracksPathFo
             {"NoteTheMovingBombsAndCountTheFrames", &FlierBombTask::NoteTheMovingBombsAndCountTheFrames},
             // The moving bombs the invisible switches on the way to lever 61 set going: set going on purpose with the flying Slig
             // out of its way until it is past.
-            {"KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches", &FlierBombTask::KeepOutOfTheWayOfTheMovingBombsOfTheInvisibleSwitches},
+            {"SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn", &FlierBombTask::SetOffTheMovingBombsOfTheInvisibleSwitchesInTurn},
             // After the throw: where it is until the bomb is gone, or past.
             {"HoldAfterTheThrowUntilTheMovingBombIsGoneOrPast", &FlierBombTask::HoldAfterTheThrowUntilTheMovingBombIsGoneOrPast},
             // The moving bomb on the floor going right, or up the column: a grenade at it head on.

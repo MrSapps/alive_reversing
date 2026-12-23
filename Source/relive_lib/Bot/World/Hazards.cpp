@@ -225,10 +225,7 @@ bool Domain::TrapDropSplit(const std::vector<Goap::Fact>& pre, s32 sw, s32 open,
             lead.push_back(f);
         }
     }
-    if (std::find(lead.begin(), lead.end(), past) == lead.end())
-    {
-        lead.push_back(past);
-    }
+    Goap::AddOnce(lead, past);
     return true;
 }
 
@@ -251,9 +248,9 @@ std::vector<s32> Domain::PortalRunUpMines(const NavGraph& nav, const World& worl
             continue;
         }
         const s32 sw = nav.Input().mFeatures[static_cast<std::size_t>(n.mClear)].mSwitch;
-        if (sw > 1 && !world.Switch(sw) && std::find(out.begin(), out.end(), sw) == out.end())
+        if (sw > 1 && !world.Switch(sw))
         {
-            out.push_back(sw);
+            Goap::AddOnce(out, sw);
         }
     }
     return out;

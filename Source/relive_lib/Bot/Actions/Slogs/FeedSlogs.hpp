@@ -1,7 +1,6 @@
 #pragma once
 #include "../TaskBase.hpp"
 #include "../../Moves/GoTo.hpp"
-#include <cstdlib>
 
 namespace Bot {
 
@@ -17,13 +16,6 @@ public:
         , mLeft(aim % 2 == 1)
         , mPlate(static_cast<s32>(aim >> 8))
     {
-    }
-    // Whether Abe at atX,atY is where another bone is thrown for the Slogs loose on the stretch x1..x2 of the floor at floorY: on that floor (or `dropping`: on a
-    // ledge over it about to go down onto it), and up to 100 past the stretch's ends (the lever of 15004 at 37, past the door of 100). Bones are eaten one after
-    // the other, each buys one meal.
-    static bool AnotherBoneHere(s32 atX, s32 atY, s32 x1, s32 x2, s32 floorY, bool dropping)
-    {
-        return atX >= x1 - 100 && atX <= x2 + 100 && (std::abs(atY - floorY) <= 10 || dropping);
     }
     // Slogs that are loose, on the stretch x1..x2 of the floor at floorY
     FeedSlogsTask(s32 x1, s32 x2, s32 floorY, s32 stand, u32 aim)
@@ -50,8 +42,6 @@ public:
 private:
     // (a step along the floor it is thrown from has failed: the way there is gone by as ever)
     bool mStepFailed = false;
-    // (thrown short of where he was to throw from, at a Slog that was awake on the way)
-    bool mAtSlog = false;
     s32 mNoThrows = 0;
     u32 mSlog;
     bool mDyn = false;

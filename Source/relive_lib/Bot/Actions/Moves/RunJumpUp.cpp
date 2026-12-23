@@ -50,7 +50,8 @@ private:
     }
     bool IsUpOnTheLedge(const WorldView& world)
     {
-        return world.AbeCell() == Jump(world).mTo && world.Abe().Settled() && world.Abe().mMove == Move::eIdle;
+        return world.AbeCell() == Jump(world).mTo && // the jump's result, no walk
+               world.Abe().Settled() && world.Abe().mMove == Move::eIdle;
     }
     // Hanging from the ledge he pulls up; in the air he waits; stood on the floor and not there, the jump failed
     Step WaitToBeUpOnTheLedge(const WorldView& world)

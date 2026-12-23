@@ -107,18 +107,18 @@ std::vector<ThrowSpot> Domain::ThrowSpots(const NavGraph& nav, s32 x, s32 y, boo
                 // Any blast on the screen knocks Abe over if he is standing (not crouched), and he falls on a mine
                 // that is a cell or two from him (measured: Mines path 4, the first throw, one cell behind him)
                 const s32 swNear = nav.Input().mFeatures[other.mClear].mSwitch;
-                if (kind != ThrowSpot::eCrouched && std::abs(other.mX - n.mX) * scale <= 62 && std::abs(other.mY - n.mY) * scale <= 30 && std::find(spot.mNeeds.begin(), spot.mNeeds.end(), swNear) == spot.mNeeds.end())
+                if (kind != ThrowSpot::eCrouched && std::abs(other.mX - n.mX) * scale <= 62 && std::abs(other.mY - n.mY) * scale <= 30)
                 {
-                    spot.mNeeds.push_back(swNear);
+                    Goap::AddOnce(spot.mNeeds, swNear);
                 }
                 // A mine the rock gets to first takes it, and one by where he stands that the rock comes to at
                 // all takes him with it: those have to be gone. (A blast sets no other mine off.)
                 const s32 first = ThrowArc::HitFrame(flight, other.mX, other.mY, half, false);
                 const bool nearHim = std::abs(other.mX - n.mX) * scale <= ThrowArc::kBlastX && std::abs(other.mY - n.mY) * scale <= ThrowArc::kBlastY;
                 const s32 sw = nav.Input().mFeatures[other.mClear].mSwitch;
-                if (first >= 0 && (first <= hit || nearHim) && std::find(spot.mNeeds.begin(), spot.mNeeds.end(), sw) == spot.mNeeds.end())
+                if (first >= 0 && (first <= hit || nearHim))
                 {
-                    spot.mNeeds.push_back(sw);
+                    Goap::AddOnce(spot.mNeeds, sw);
                 }
             }
             // A slam door in the rock's way has to be open: shut it is a wall, eighty high, a cell wide

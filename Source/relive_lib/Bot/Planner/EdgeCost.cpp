@@ -743,6 +743,7 @@ NavGraph::EdgeCost Bot::EdgeCostFn(bool pastScrabs, bool inTheOpen, bool pastFac
     situation->mPastScrabs = pastScrabs;
     situation->mInTheOpen = inTheOpen;
     situation->mPastFacing = pastFacing;
+    situation->mFrameNow = &mAbe.mFrame;
     TakeThePlainFacts(*situation);
     FindTheSwitchesThatKeepTurningOver(*situation);
     FindTheEdgeHeWasSentToFleeBy(*situation);

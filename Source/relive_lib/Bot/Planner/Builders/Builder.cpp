@@ -494,10 +494,7 @@ Domain Domain::Builder::Run()
                 // (and it is the way out of the path, as AE's Final Exit wheel is: a rescue whose way out is the ending, not the
                 // door back, is one with a way out after it. The Boardroom: #6003 led to the portal past the 3 UXBs, below
                 // falls with no way back to the door, was "no way out after 11 steps" and the game ended without him.)
-                if (std::find(a.mEffects.begin(), a.mEffects.end(), Goap::Fact{Key::kExited, 1}) == a.mEffects.end())
-                {
-                    a.mEffects.push_back({Key::kExited, 1});
-                }
+                Goap::AddOnce(a.mEffects, {Key::kExited, 1});
             }
         }
     }
@@ -625,10 +622,7 @@ bool Domain::PenDrops(Domain& d, const World& world, PenGroup& group)
         }
         for (const Goap::Fact& f : a.mEffects)
         {
-            if (std::find(group.mGives.begin(), group.mGives.end(), f) == group.mGives.end())
-            {
-                group.mGives.push_back(f);
-            }
+            Goap::AddOnce(group.mGives, f);
         }
         group.mMuds.push_back(d.mSteps[a.mTag].mEntity);
     }
@@ -963,9 +957,9 @@ void Domain::Builder::Exits()
                 const s32 room = px >= at.mX ? hi - at.mX : at.mX - lo;
                 cornered = cornered || room < 8 * NavGraph::GridStep(at.mHalf);
             }
-            if (cornered && std::find(pre.begin(), pre.end(), Goap::Fact{Key::kInvisNow, 1}) == pre.end())
+            if (cornered)
             {
-                pre.push_back({Key::kInvisNow, 1});
+                Goap::AddOnce(pre, {Key::kInvisNow, 1});
             }
         }
         // Fleeches asleep by the way out that a Scrab can be had to kill: dead first (they wake as he comes up)

@@ -1,6 +1,7 @@
 #pragma once
 #include "../Bot.hpp"
 #include "../OpenPiece.hpp"
+#include "../World/WorldView.hpp"
 #include "../BeatWay.hpp"
 #include <array>
 #include <cctype>
@@ -747,15 +748,7 @@ public:
                 {
                     const NavGraph& nav = bot.Nav();
                     const auto watched = [&](s32 x)
-                    {
-                        const s32 node = nav.NodeAt(x, mud->mLiveY, mud->mHalf);
-                        if (node < 0 || nav.Nodes()[node].mZCover || !GoToTask::ZShooterAbout(nav, bot.GetWorld(), x, mud->mLiveY))
-                        {
-                            return false;
-                        }
-                        const SligCycle& cycle = bot.GetSligCycle();
-                        return cycle.Key() != abe.mPath * 65536 + nav.CameraOf(x, mud->mLiveY - 5) || cycle.WatchedFor(x, std::abs(abe.mX - x) / 2 + 80);
-                    };
+                    { return WorldView(bot).ASligInTheBackgroundWatches(x, mud->mLiveY, mud->mHalf, std::abs(abe.mX - x) / 2 + 80); };
                     const s32 otherX = mud->mLiveX + (fromRight ? -cell : cell);
                     if (watched(standX) && nav.NodeAt(otherX, mud->mLiveY, mud->mHalf) >= 0 && !watched(otherX))
                     {

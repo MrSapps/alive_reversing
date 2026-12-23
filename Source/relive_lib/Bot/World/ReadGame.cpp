@@ -623,9 +623,9 @@ std::vector<PathSummary> GameView::ReadLevel(BaseMap& map, bool saves)
         BuildEntities(*path, things);
         const auto sets = [&summary](s32 sw)
         {
-            if (sw > 1 && sw < 256 && std::find(summary.mSets.begin(), summary.mSets.end(), sw) == summary.mSets.end())
+            if (sw > 1 && sw < 256)
             {
-                summary.mSets.push_back(sw);
+                Goap::AddOnce(summary.mSets, sw);
             }
         };
         for (const Entity& e : things.mEntities)

@@ -381,10 +381,7 @@ s32 Domain::SligLockPerch(const NavGraph& nav, const World& world, const Entity&
     const auto orbOn = [&](s32 cam)
     {
         bool orb = false;
-        for (const Entity& e : world.mEntities)
-        {
-            orb = orb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == cam);
-        }
+        orb = orb || world.OrbOnScreen(nav, cam);
         return orb;
     };
     const s32 cam = nav.CameraOf(lock.CentreX(), lock.mY2 - 5);
@@ -930,10 +927,7 @@ const Entity* SadKeeper(const NavGraph& nav, const World& world, const Entity& m
     const s32 my = mud.mLive ? mud.mLiveY : mud.mY2;
     const s32 cam = nav.CameraOf(mx, my - 5);
     bool orb = false;
-    for (const Entity& o : world.mEntities)
-    {
-        orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-    }
+    orb = orb || world.OrbOnScreen(nav, cam);
     if (!orb)
     {
         return nullptr;
@@ -987,9 +981,9 @@ static bool RaidReaches(const NavGraph& nav, const World& world, s32 line, const
         }
         const auto push = [&seen](s32 l)
         {
-            if (l >= 0 && std::find(seen.begin(), seen.end(), l) == seen.end())
+            if (l >= 0)
             {
-                seen.push_back(l);
+                Goap::AddOnce(seen, l);
             }
         };
         for (const Entity& t : world.mEntities)
@@ -1048,10 +1042,7 @@ s32 RaidCell(const NavGraph& nav, const World& world, const std::vector<s32>& re
             continue;
         }
         bool orb = false;
-        for (const Entity& o : world.mEntities)
-        {
-            orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam.first);
-        }
+        orb = orb || world.OrbOnScreen(nav, cam.first);
         bool all = !orb && world.mGlukkons.empty();
         bool scaleOf[2] = {false, false};
         for (const Entity* s : all ? cam.second : std::vector<const Entity*>())
@@ -1330,10 +1321,7 @@ void Domain::GiveChaseKillsTheirFloors(const World& world, bool isAe, std::vecto
             }
             for (const Goap::Fact& f : {Goap::Fact{Key::Switch(World::ChaseSpawnSwitch(e.mId)), 1}, Goap::Fact{Key::Switch(World::ChaseZoneSwitch(e.mId)), 1}})
             {
-                if (std::find(a.mEffects.begin(), a.mEffects.end(), f) == a.mEffects.end())
-                {
-                    a.mEffects.push_back(f);
-                }
+                Goap::AddOnce(a.mEffects, f);
             }
         }
     }
@@ -1477,9 +1465,9 @@ bool Domain::SwapSpotOf(const NavGraph& nav, const World& world, const Entity& s
                     under = static_cast<s32>(i);
                 }
             }
-            if (under >= 0 && std::find(spot.mDrops.begin(), spot.mDrops.end(), under) == spot.mDrops.end())
+            if (under >= 0)
             {
-                spot.mDrops.push_back(under);
+                Goap::AddOnce(spot.mDrops, under);
             }
         }
     }

@@ -1102,10 +1102,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
             // waiting it out, and no getting off its floor before it is on him. FeeCo's path 7, 187 off: his plan's
             // way down was the better.)
             bool orbHere = false;
-            for (const Entity& o : mWorld.mEntities)
-            {
-                orbHere = orbHere || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == nav.CameraOf(mAbe.mX, mAbe.mY - 5));
-            }
+            orbHere = orbHere || mWorld.OrbOnScreen(nav, nav.CameraOf(mAbe.mX, mAbe.mY - 5));
             // (and stood still in one already: he stays. Run for the hoist from the shadow by the Brew machine, Zulag
             // 9's sixth level, he went past the Slig and was shot.)
             if (mIsAe && orbHere && BeatStaysOnScreen(slig) && (nav.Nodes()[node].mHidden || nav.Nodes()[node].mHiddenStill) && mAbe.mMove == Move::eIdle)

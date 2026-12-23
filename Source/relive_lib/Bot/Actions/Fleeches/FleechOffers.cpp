@@ -168,10 +168,7 @@ void Domain::Builder::FleechScrabs()
             group.push_back(f.mId);
             for (const Goap::Fact& g : open)
             {
-                if (std::find(gates.begin(), gates.end(), g) == gates.end())
-                {
-                    gates.push_back(g);
-                }
+                Goap::AddOnce(gates, g);
             }
         }
         if (dead.empty())
@@ -324,10 +321,7 @@ void Domain::Builder::WallFries()
             }
             for (const Goap::Fact& f : dead)
             {
-                if (std::find(a.mPre.begin(), a.mPre.end(), f) == a.mPre.end())
-                {
-                    a.mPre.push_back(f);
-                }
+                Goap::AddOnce(a.mPre, f);
             }
         }
     }

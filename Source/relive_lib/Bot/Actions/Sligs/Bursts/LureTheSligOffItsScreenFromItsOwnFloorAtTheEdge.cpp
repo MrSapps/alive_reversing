@@ -60,10 +60,7 @@ std::optional<OneSligVerdict> Domain::Builder::LureTheSligOffItsScreenFromItsOwn
                     continue;
                 }
                 bool nextOrb = false;
-                for (const Entity& e : world.mEntities)
-                {
-                    nextOrb = nextOrb || (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == nextCam);
-                }
+                nextOrb = nextOrb || world.OrbOnScreen(nav, nextCam);
                 std::vector<s32> follow;
                 if (nextOrb || !nav.FindPath(from, [&nav, nextCam, sy](s32 x)
                                              { return nav.CameraOf(nav.Nodes()[x].mX, nav.Nodes()[x].mY - 5) == nextCam && std::abs(nav.Nodes()[x].mY - sy) <= 30; },

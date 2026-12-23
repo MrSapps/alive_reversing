@@ -93,7 +93,7 @@ StepsAction::Asked StepsAction::Ask(ActionStep& step, ActionContext& context)
 // Where he is on the cell the step is over; elsewhere he walks there, and a walk that ends short of it fails
 StepsAction::Asked StepsAction::AskWalk(ActionStep& step, ActionContext& context)
 {
-    if (!mWalk.UnderWay() && context.World().AbeCell() == step.mCell)
+    if (mWalk.HasArrivedAt(context.World(), step.mCell))
     {
         return {true, Step::Done()};
     }
@@ -104,7 +104,7 @@ StepsAction::Asked StepsAction::AskWalk(ActionStep& step, ActionContext& context
     {
         return {false, walked};
     }
-    if (walked.mKind == Step::Kind::eFailed || context.World().AbeCell() != cell)
+    if (walked.mKind == Step::Kind::eFailed || !mWalk.HasArrivedAt(context.World(), cell))
     {
         return {false, Step::Failed(FailWhy::eOther, step.mFailure)};
     }

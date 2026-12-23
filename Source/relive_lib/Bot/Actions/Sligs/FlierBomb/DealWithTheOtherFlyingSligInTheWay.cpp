@@ -39,11 +39,11 @@ std::optional<TaskStep> FlierBombTask::DealWithTheOtherFlyingSligInTheWay(Flying
             // Where it waits for the other without being hit: a place it cannot hit from, out of its fire.
             {"AmbushTheOtherFlyingSligWhereItCannotHitIt", &FlierBombTask::AmbushTheOtherFlyingSligWhereItCannotHitIt},
             // In reach of the other with its back turned: the grenade is thrown; otherwise the way is found anew.
-            {"FindWhereItThrowsFromAndThrowAtTheOther", &FlierBombTask::FindWhereItThrowsFromAndThrowAtTheOther},
+            {"ThrowAtTheOtherWhereTheGrenadeMeetsIt", &FlierBombTask::ThrowAtTheOtherWhereTheGrenadeMeetsIt},
             // Behind it or coming at it: on past, or kept under.
-            {"GoRoundTheOtherFlyingSlig", &FlierBombTask::GoRoundTheOtherFlyingSlig},
+            {"FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt", &FlierBombTask::FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt},
             // It is coming: a place to wait that is safe.
-            {"NoteWhetherTheOtherIsComing", &FlierBombTask::NoteWhetherTheOtherIsComing},
+            {"BackOffRoundToComeOntoTheOthersScreenFromBehind", &FlierBombTask::BackOffRoundToComeOntoTheOthersScreenFromBehind},
             // What is done about the other flying Slig, said once.
             {"SayWhatIsDone", &FlierBombTask::SayWhatIsDone},
             // At rest and turned away from it: turned.

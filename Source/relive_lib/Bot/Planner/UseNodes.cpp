@@ -380,9 +380,9 @@ std::vector<s32> Domain::PulledFirst(const NavGraph& nav, const World& world, co
         {
             for (s32 input : logic.mInputs)
             {
-                if (input > 1 && input != lever.mSwitch && !wakes(input) && std::find(first.begin(), first.end(), input) == first.end())
+                if (input > 1 && input != lever.mSwitch && !wakes(input))
                 {
-                    first.push_back(input);
+                    Goap::AddOnce(first, input);
                 }
             }
         }
@@ -393,18 +393,18 @@ std::vector<s32> Domain::PulledFirst(const NavGraph& nav, const World& world, co
         }
         for (const std::pair<s32, s32>& c : costs)
         {
-            if (own >= 0 && c.first != lever.mSwitch && c.second > own && std::find(first.begin(), first.end(), c.first) == first.end())
+            if (own >= 0 && c.first != lever.mSwitch && c.second > own)
             {
-                first.push_back(c.first);
+                Goap::AddOnce(first, c.first);
             }
         }
         if (best == lever.mSwitch)
         {
             for (s32 input : logic.mInputs)
             {
-                if (input > 1 && input != lever.mSwitch && std::find(first.begin(), first.end(), input) == first.end())
+                if (input > 1 && input != lever.mSwitch)
                 {
-                    first.push_back(input);
+                    Goap::AddOnce(first, input);
                 }
             }
         }

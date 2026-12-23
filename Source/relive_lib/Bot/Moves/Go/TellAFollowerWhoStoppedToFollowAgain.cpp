@@ -36,9 +36,9 @@ std::optional<TaskStep> GoToTask::TellAFollowerWhoStoppedToFollowAgain(Going& go
         const World& world = bot.GetWorld();
         for (const Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing && std::find(mFollowers.begin(), mFollowers.end(), e.mId) == mFollowers.end())
+            if (e.mKind == EntityKind::eMudokon && e.mLive && e.mFollowing)
             {
-                mFollowers.push_back(e.mId);
+                Goap::AddOnce(mFollowers, e.mId);
             }
         }
         // (AE, saving them, the Barracks: with more than one, all o' ya and follow me from where he is, not a hello from beside

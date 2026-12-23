@@ -69,6 +69,9 @@ public:
     bool UnderWay() const;
     // Leave off a walk that is under way
     void Forget();
+    // He is on the cell and the walk to it is over, with what it does there once he has come (a hoist's end, a stand). Ask this, never
+    // just whether he is on the cell: he is on it before the walk is over.
+    bool HasArrivedAt(const WorldView& world, Cell cell) const;
 
 private:
     friend class ActionContext;

@@ -744,6 +744,17 @@ s32 NavGraph::FloorEndsBy(const NavGraph& nav, s32 node)
     return 0;
 }
 
+bool NavGraph::GateOnFloorOf(const NavNode& at) const
+{
+    bool gated = false;
+    for (const NavFeature& f : Input().mFeatures)
+    {
+        const s32 by = f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && f.mHalf == at.mHalf ? NodeAt((f.mX1 + f.mX2) / 2, f.mY2, f.mHalf, 30) : -1;
+        gated = gated || (by >= 0 && Nodes()[by].mLine == at.mLine);
+    }
+    return gated;
+}
+
 s32 NavGraph::CameraOf(s32 x, s32 y) const
 {
     return (x / mInput.mCamW) + (y / mInput.mCamH) * 256;

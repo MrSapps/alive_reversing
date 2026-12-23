@@ -424,10 +424,7 @@ std::optional<OneCellVerdict> Domain::Builder::OfferToWalkIntoTheTriggerZoneOfSl
         }
         for (const s32 sw : clears)
         {
-            if (std::find(zonePre.begin(), zonePre.end(), Goap::Fact{Key::Switch(sw), 1}) == zonePre.end())
-            {
-                zonePre.push_back({Key::Switch(sw), 1});
-            }
+            Goap::AddOnce(zonePre, {Key::Switch(sw), 1});
         }
         DomainStep walkIn = step;
         walkIn.mZone = into + 1;

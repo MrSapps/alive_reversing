@@ -45,17 +45,11 @@ std::optional<OneCellVerdict> Domain::Builder::NeedTheMatesAndSlogsTheChantWakes
     pre.insert(pre.end(), orbs.begin(), orbs.end());
     for (const Goap::Fact& f : offFloorMates)
     {
-        if (std::find(pre.begin(), pre.end(), f) == pre.end())
-        {
-            pre.push_back(f);
-        }
+        Goap::AddOnce(pre, f);
     }
     for (const u32 id : levelSligs)
     {
-        if (std::find(pre.begin(), pre.end(), Goap::Fact{Key::Mud(id), 2}) == pre.end())
-        {
-            pre.push_back({Key::Mud(id), 2});
-        }
+        Goap::AddOnce(pre, {Key::Mud(id), 2});
     }
     const auto far = [&node](const Entity& e)
     {

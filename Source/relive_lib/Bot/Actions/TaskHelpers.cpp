@@ -1,4 +1,5 @@
 #include <cmath>
+#include "../World/WorldView.hpp"
 #include "TaskBase.hpp"
 #include "Sligs/FlierBomb.hpp"
 #include "../Moves/GoTo.hpp"
@@ -947,30 +948,11 @@ std::unique_ptr<GoToTask> GoNearMud(const NavGraph& nav, const World& world, s32
                                       { return accept(n, dovesOk); });
 }
 
-// A Slig that is awake walks the Mudokon's floor, on the screen Abe is on with it, and its beat never takes it
-// off that screen
-bool SligNeverLeaves(const Bot& bot, const Entity& mud)
+// Which Sligs count for a Mudokon: AE, saving them, only those on its own screen (Bonewerkz' Secret 22: the Slig of the top floor of the
+// next screen, 937..1162,359, its beat its own, kept the two of 562 and 687,360 from being had); else those on Abe's screen
+SligScreen SligScreenOf(const Bot& bot)
 {
-    const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
-    const s32 y = mud.mLive ? mud.mLiveY : mud.mY2;
-    if (std::abs(bot.Abe().mY - y) > 45 || std::abs(bot.Abe().mX - x) > 450)
-    {
-        return false;
-    }
-    for (const SligAt& slig : bot.GetWorld().mSligs)
-    {
-        if (!slig.mAsleep && !slig.mPossessed && slig.mHalf == mud.mHalf && std::abs(slig.mY - y) <= 45 && std::abs(slig.mX - x) < 450 && bot.BeatStaysOnScreen(slig))
-        {
-            // (AE, saving them: on the Mudokon's own screen. Bonewerkz' Secret 22: the Slig of the top floor of the next
-            // screen, 937..1162,359, its beat its own, kept the two of 562 and 687,360 from being had.)
-            if (bot.IsAe() && bot.SavesMudokons() && bot.Nav().CameraOf(slig.mX, slig.mY - 5) != bot.Nav().CameraOf(x, y - 5))
-            {
-                continue;
-            }
-            return true;
-        }
-    }
-    return false;
+    return bot.IsAe() && bot.SavesMudokons() ? SligScreen::eTheMudokons : SligScreen::eAbes;
 }
 
 // A Slig walks the floor the Mudokon is on, and shoots at anything said in front of it (the Mudokon's answer
@@ -981,7 +963,8 @@ bool HoldForSlig(Bot& bot, const Entity& mud, s32 need, std::unique_ptr<GoToTask
     const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 y = mud.mLive ? mud.mLiveY : mud.mY2;
     // (only once Abe is on its floor and near: the way there is the walk's own business)
-    if (bot.QuietFrames(x, y, mud.mHalf) >= need || held > 3000 || std::abs(bot.Abe().mY - y) > 45 || std::abs(bot.Abe().mX - x) > 450)
+    const SligWatch watch = WorldView(bot).SligsWatching(mud, need, held, SligScreenOf(bot));
+    if (watch == SligWatch::eNothingToWaitFor)
     {
         return false;
     }
@@ -989,7 +972,7 @@ bool HoldForSlig(Bot& bot, const Entity& mud, s32 need, std::unique_ptr<GoToTask
     // behind its back does not do. It turns round at a footstep or a word behind it and, alerted, shoots at
     // once: the wait before it shoots (Slig::RespondToEnemyOrPatrol) is only for what it comes on while it
     // walks. The Mines' path 1, Mudokon #33006 and the Slig that walks 3012..3287 on one screen: twelve deaths.
-    if (SligNeverLeaves(bot, mud))
+    if (watch == SligWatch::eNeverLeavesTheScreen)
     {
         step = TaskStep::Failed("a Slig that never leaves the screen walks the Mudokon's floor", FailWhy::eOther, FailFlag::kNeverLeavesScreen);
         return true;

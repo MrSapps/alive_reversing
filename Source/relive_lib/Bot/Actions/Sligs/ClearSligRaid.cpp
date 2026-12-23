@@ -284,10 +284,7 @@ bool ClearSligTask::RaidFromHere(const NavGraph& nav, const World& world, const 
             continue;
         }
         bool orb = false;
-        for (const Entity& o : world.mEntities)
-        {
-            orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-        }
+        orb = orb || world.OrbOnScreen(nav, cam);
         for (const Entity& mud : orb ? world.mEntities : NoneOf<Entity>())
         {
             const s32 mx = mud.mLive ? mud.mLiveX : mud.CentreX();
@@ -317,10 +314,7 @@ bool ClearSligTask::FindRaid(Bot& bot, std::function<bool(s32)>& spot) const
         const s32 y = e.mY2;
         const s32 cam = nav.CameraOf(x, y - 5);
         bool orb = false;
-        for (const Entity& o : world.mEntities)
-        {
-            orb = orb || (o.mKind == EntityKind::eSecurityOrb && !o.mGone && nav.CameraOf(o.mX1, o.mY1) == cam);
-        }
+        orb = orb || world.OrbOnScreen(nav, cam);
         const s32 line = LineAt(nav, x, y, e.mHalf);
         if (orb || line < 0)
         {

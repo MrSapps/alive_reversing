@@ -5,6 +5,7 @@ New code (every file that Bot/shape_allow.tsv does not list as 'old') has hard l
   - a function of at most 60 lines, a file of at most 300 lines, a class of at most 12 data members;
   - no game check (IsAe, GameType), no profile check (SavesMudokons, mProfile, Ending::), no level id, no text compared;
   - an action file (a .cpp in a folder under Actions/) does not mention Bridge, and includes no other action's file.
+  - in an action (Actions/*.cpp) `AbeCell() ==` or `!=` only with a // comment on the same line saying why it is no question of the walk (Walk::HasArrivedAt is that question);
   Bridge.* is the one file that exists only for the time the old tasks live beside the actions: it may compare text, nothing more.
 Old files (listed there with kind 'old') have counts that may only fall, kept in Bot/shape_allow.tsv: lines of each function over
 1,000 lines, game checks, profile checks, text compares, and the data members of class Bot.
@@ -23,6 +24,7 @@ GAME = re.compile(r'\bIsAe\(\)|\bmIsAe\b|\bGameType\b|\bNavInput::mIsAe\b|\.mIsA
 PROFILE = re.compile(r'\bSavesMudokons\(\)|\bmProfile\b|\bEnding::e\w+')
 LEVEL = re.compile(r'\b(?:EReliveLevelIds|LevelIds)::e\w+')
 TEXT = re.compile(r'(?:==|!=)\s*"|"\s*(?:==|!=)|\.(?:find|rfind|compare)\(\s*"|\bstrcmp\(')
+CELL = re.compile(r'\bAbeCell\(\)\s*(?:==|!=)')
 CONTROL = re.compile(r'^\s*(?:if|for|while|switch|catch|else|do|try)\b')
 SCOPE = re.compile(r'\b(?:class|struct|enum|union|namespace)\b')
 MEMBER = re.compile(r'^\s*(?:[\w:<>,*&\s]+?)\s+m[A-Z]\w*(?:\[[^\]]*\])?\s*(?:=[^;]*|\{[^;]*\})?;', re.M)
@@ -120,6 +122,15 @@ def check_new(rel, text, nostr, failures):
     if is_action_file(rel):
         for m in re.finditer(r'\bBridge\b|#include\s+"[^"]*(?:Use|Items|Mudokons|Sligs|Slogs|Scrabs|Paramites|Fleeches)/[^"]*"', text):
             failures.append('%s:%d: an action file mentions %s' % (rel, text.count('\n', 0, m.start()) + 1, m.group(0)))
+    check_cell_questions(rel, text, failures)
+
+
+def check_cell_questions(rel, text, failures):
+    if not (rel.startswith('Actions/') and rel.endswith('.cpp')):
+        return
+    for number, line in enumerate(text.split('\n'), 1):
+        if CELL.search(line) and '//' not in line:
+            failures.append('%s:%d: AbeCell() compared in an action with no comment saying why it is no question of the walk (Walk::HasArrivedAt)' % (rel, number))
 
 
 def counts_old(rel, text, nostr):

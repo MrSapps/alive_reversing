@@ -167,9 +167,9 @@ void MarkSlogPens(NavInput* in, World& world, bool bones)
         e.mInputs[2] = x1;
         e.mInputs[3] = x2;
         e.mInputs[4] = y;
-        if (!e.mGone && std::find(floors.begin(), floors.end(), floor) == floors.end())
+        if (!e.mGone)
         {
-            floors.push_back(floor);
+            Goap::AddOnce(floors, floor);
         }
         if (in && !e.mGone)
         {

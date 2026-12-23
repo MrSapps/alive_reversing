@@ -64,7 +64,7 @@ std::optional<TaskStep> RescueTask::StopTheDrillsBetweenABlindMudokonAndItsPorta
             // first, it walked on into them while he went for their levers. The Mines' path 4, from the ledge at
             // 737,1400: "pull all three levers to deactivate the drills" comes before leading them.)
             const s32 fy = bot.SavesMudokons() ? portal->mY2 : my;
-            if (drill.mKind != EntityKind::eDrill || drill.mHalf != mud->mHalf || !world.SweepRuns(drill) || (!bot.SavesMudokons() && std::abs(portal->mY2 - my) > 20) || drill.mX2 < std::min(fromX, px) || drill.mX1 > std::max(fromX, px) || drill.mY2 < fy - (mud->mHalf ? 30 : 60) || drill.mY1 > fy)
+            if (!world.DrillRunsAt(drill, mud->mHalf, std::min(fromX, px), std::max(fromX, px), fy) || (!bot.SavesMudokons() && std::abs(portal->mY2 - my) > 20))
             {
                 continue;
             }

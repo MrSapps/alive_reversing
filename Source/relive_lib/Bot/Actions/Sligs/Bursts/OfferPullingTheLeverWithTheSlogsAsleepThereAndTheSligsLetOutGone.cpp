@@ -46,10 +46,9 @@ std::optional<OneLeverVerdict> Domain::Builder::OfferPullingTheLeverWithTheSlogs
     for (const Entity& slog : world.mAoSlogsAsleep)
     {
         const Goap::Fact dead{Key::Switch(World::HazardSwitch(slog.mId)), 1};
-        if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == lever.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == leverCam && !d.mStart.Has(dead) &&
-            std::find(pullPre.begin(), pullPre.end(), dead) == pullPre.end())
+        if (!nav.Input().mIsAe && !slog.mGone && slog.mHalf == lever.mHalf && nav.CameraOf(slog.CentreX(), slog.mY2 - 5) == leverCam && !d.mStart.Has(dead))
         {
-            pullPre.push_back(dead);
+            Goap::AddOnce(pullPre, dead);
         }
     }
     // (AO, saving them: and the Sligs spawners let out after it on the screens of its way, ArmedChaser: it comes onto

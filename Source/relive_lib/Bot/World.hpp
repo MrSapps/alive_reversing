@@ -11,6 +11,8 @@
 
 namespace Bot {
 
+class NavGraph;
+
 // An empty list to loop over instead of the real one, as an lvalue: `for (const T& x : cond ? list : NoneOf<T>())` loops over
 // `list` itself. Written `cond ? list : std::vector<T>{}`, the conditional copies `list` into a temporary that dies with the
 // loop, so any pointer kept to an element dangles (three bugs on 2026-12-06: z4q, sy39, AlarmSpawners).
@@ -1273,6 +1275,28 @@ struct World final
             }
         }
         return false;
+    }
+    // Whether a security orb that is still there watches a screen (as NavGraph::CameraOf numbers them)
+    bool OrbOnScreen(const NavGraph& nav, s32 camera) const;
+    // Where the Paramite of that id is now, as the game has it (null: not seen)
+    const ParamiteAt* ParamiteNow(u32 id) const
+    {
+        const ParamiteAt* found = nullptr;
+        for (const ParamiteAt& live : mParamites)
+        {
+            if (live.mId == id)
+            {
+                found = &live;
+            }
+        }
+        return found;
+    }
+    // A drill that runs as the switches are now, on the floor of a scale, whose box reaches over the stretch from x1 to x2 and
+    // from a body's height above the floor at y down to it
+    bool DrillRunsAt(const Entity& drill, bool half, s32 x1, s32 x2, s32 y) const
+    {
+        return drill.mKind == EntityKind::eDrill && drill.mHalf == half && SweepRuns(drill) && drill.mX2 >= x1 && drill.mX1 <= x2 &&
+               drill.mY2 >= y - (half ? 30 : 60) && drill.mY1 <= y;
     }
     // Whether a drill runs as the switches are now: known from its TLV, so for one that isn't about too
     bool SweepRuns(const Entity& drill) const

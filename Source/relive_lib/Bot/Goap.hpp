@@ -2,6 +2,7 @@
 
 #include "../Types.hpp"
 #include "Action.hpp"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,18 @@ struct Fact final
         return mKey == rhs.mKey && mValue == rhs.mValue;
     }
 };
+
+// A fact (or any value) put in a list unless it is in it already: whether it was put in
+template <class T>
+inline bool AddOnce(std::vector<T>& list, const typename std::vector<T>::value_type& value)
+{
+    if (std::find(list.begin(), list.end(), value) != list.end())
+    {
+        return false;
+    }
+    list.push_back(value);
+    return true;
+}
 
 // Fact values by key, kept in key order so two equal states are equal memory. A key that isn't there is 0.
 class State final

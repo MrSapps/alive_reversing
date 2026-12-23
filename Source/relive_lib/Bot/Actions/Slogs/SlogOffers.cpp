@@ -894,9 +894,9 @@ void Domain::Builder::KennelLure(const Entity& slig)
                 kennelDanger = kennelDanger || (f.mKind == FeatureKind::eDanger && f.mA == 1 && f.mSwitch == sw);
             }
             const Goap::Fact need{Key::Switch(sw), value};
-            if (!kennelDanger && std::find(pre.begin(), pre.end(), need) == pre.end())
+            if (!kennelDanger)
             {
-                pre.push_back(need);
+                Goap::AddOnce(pre, need);
             }
         }
     }
@@ -1115,10 +1115,7 @@ void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
                 if (nav.Condition(we, &sw, &value) && sw != hazard && sw != slog.mInputs[5])
                 {
                     const Goap::Fact want{Key::Switch(sw), value};
-                    if (std::find(pre.begin(), pre.end(), want) == pre.end())
-                    {
-                        pre.push_back(want);
-                    }
+                    Goap::AddOnce(pre, want);
                 }
             }
             // (from a stand: in the zone by 23 frames, and the Slog running 37 after that: 60, against kSlogWake's 11 from a cell
@@ -1158,9 +1155,9 @@ void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
                 }
                 const NavEdge& e = nav.Edges()[static_cast<std::size_t>(st.mEdge)];
                 const Goap::Fact before{Key::Switch(slog.mInputs[5]), 0};
-                if ((floor[static_cast<std::size_t>(e.mTo)] || floor[static_cast<std::size_t>(e.mFrom)]) && std::find(action.mPre.begin(), action.mPre.end(), before) == action.mPre.end())
+                if ((floor[static_cast<std::size_t>(e.mTo)] || floor[static_cast<std::size_t>(e.mFrom)]))
                 {
-                    action.mPre.push_back(before);
+                    Goap::AddOnce(action.mPre, before);
                 }
             }
         }
@@ -1255,10 +1252,7 @@ void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
             if (nav.Condition(e, &sw, &value) && sw != hazard && sw != slog.mInputs[5])
             {
                 const Goap::Fact want{Key::Switch(sw), value};
-                if (std::find(pre.begin(), pre.end(), want) == pre.end())
-                {
-                    pre.push_back(want);
-                }
+                Goap::AddOnce(pre, want);
             }
         }
         // (the lead: the Slog's frames to the take-off, woken, against his there and up to hanging; the pull up is what it has to
@@ -1271,17 +1265,17 @@ void Domain::Builder::ZoneSlogRunIns(const Entity& slog, const NavFeature& z)
         }
         for (const Goap::Fact& f : take.mPre)
         {
-            if (f.mKey != Key::kRegion && std::find(pre.begin(), pre.end(), f) == pre.end())
+            if (f.mKey != Key::kRegion)
             {
-                pre.push_back(f);
+                Goap::AddOnce(pre, f);
             }
         }
         std::vector<Goap::Fact> gives{{Key::kRegion, region + 1}, {Key::Switch(hazard), 1}, {Key::Switch(slog.mInputs[5]), 1}};
         for (const Goap::Fact& f : take.mEffects)
         {
-            if (f.mKey != Key::kRegion && std::find(gives.begin(), gives.end(), f) == gives.end())
+            if (f.mKey != Key::kRegion)
             {
-                gives.push_back(f);
+                Goap::AddOnce(gives, f);
             }
         }
         DomainStep step = zoneStep;

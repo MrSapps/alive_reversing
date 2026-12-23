@@ -453,9 +453,9 @@ void Domain::Builder::SligRollPasts()
         {
             std::vector<Goap::Fact>& pre = action.mPre;
             const Goap::Fact dead{Key::Mud(g.second), 2};
-            if (st.mKind == StepKind::eCross && st.mEdge == g.first && std::find(pre.begin(), pre.end(), dead) == pre.end())
+            if (st.mKind == StepKind::eCross && st.mEdge == g.first)
             {
-                pre.push_back(dead);
+                Goap::AddOnce(pre, dead);
             }
         }
     }
@@ -626,9 +626,9 @@ void Domain::Builder::HangDrillSligs()
             const s32 mx = mud->mLive ? mud->mLiveX : mud->CentreX();
             const s32 my = mud->mLive ? mud->mLiveY : mud->mY2;
             const bool level = (std::abs(my - sy) <= 30 && nav.CameraOf(mx, my - 5) == cam) || (std::abs(mud->mY2 - sy) <= 30 && nav.CameraOf(mud->CentreX(), mud->mY2 - 5) == cam);
-            if (level && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Mud(slig.mId), 2}) == a.mPre.end())
+            if (level)
             {
-                a.mPre.push_back({Key::Mud(slig.mId), 2});
+                Goap::AddOnce(a.mPre, {Key::Mud(slig.mId), 2});
             }
         }
     }
@@ -647,9 +647,9 @@ void Domain::Builder::HangDrillSligs()
         for (const NavFeature& f : nav.Input().mFeatures)
         {
             if (f.mKind == FeatureKind::eLiftStop && f.mSwitch > 1 && world.Switch(f.mSwitch) == 0 && mud->CentreX() >= f.mX1 && mud->CentreX() <= f.mX2 && std::abs(mud->mY2 - f.mY1) <= 10 &&
-                std::abs(mud->mLiveY - f.mY1) > 30 && mud->mLiveX >= f.mX1 && mud->mLiveX <= f.mX2 && std::find(a.mPre.begin(), a.mPre.end(), Goap::Fact{Key::Switch(f.mSwitch), 1}) == a.mPre.end())
+                std::abs(mud->mLiveY - f.mY1) > 30 && mud->mLiveX >= f.mX1 && mud->mLiveX <= f.mX2)
             {
-                a.mPre.push_back({Key::Switch(f.mSwitch), 1});
+                Goap::AddOnce(a.mPre, {Key::Switch(f.mSwitch), 1});
             }
         }
     }
@@ -955,10 +955,9 @@ void Domain::Builder::CarStopSligs()
             const Entity* slig = world.Find(id);
             const Goap::Fact gone{Key::Mud(id), 2};
             if (slig && slig->mState == 1 && slig->mHalf == lever->mHalf && std::abs(slig->mY2 - lever->mY2) <= 30 &&
-                nav.CameraOf(slig->CentreX(), slig->mY2 - 5) == nav.CameraOf(lever->CentreX(), lever->mY2 - 5) && !d.mStart.Has(gone) &&
-                std::find(action.mPre.begin(), action.mPre.end(), gone) == action.mPre.end())
+                nav.CameraOf(slig->CentreX(), slig->mY2 - 5) == nav.CameraOf(lever->CentreX(), lever->mY2 - 5) && !d.mStart.Has(gone))
             {
-                action.mPre.push_back(gone);
+                Goap::AddOnce(action.mPre, gone);
             }
         }
         if (step.mKind != StepKind::eRide || step.mEdge < 0)
