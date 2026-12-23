@@ -45,13 +45,14 @@ private:
     {
         u32 mMud = 0;
         std::string mReason;
-        s32 mEpoch = 0; // the goals reached when it was parked
+        Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
     };
     Turn StepGoals(const View& view);
     bool ChooseGoal(const View& view);
-    bool Eligible(u32 mud) const;
+    bool Eligible(u32 mud, const View& view) const;
+    static Facts WorldOf(const View& view);
     std::vector<u32> OpenMudokons(const View& view) const;
-    void Park(u32 mud, const std::string& reason);
+    void Park(u32 mud, const std::string& reason, const View& view);
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;

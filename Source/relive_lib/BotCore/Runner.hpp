@@ -90,6 +90,10 @@ private:
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
+    Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
+    void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
+    void ChainFailed(const Bot::Answer& then, const View& view);
+    bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const View& view);
@@ -169,6 +173,8 @@ private:
     bool mOverBudget = false; // an ask of this action ended because it ran out of tries, not because every start failed
     s32 mStage = 0; // the width of the starts (Widen)
     std::vector<Bot::LineStep> mLastLine;
+    const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
+    Cell mChainCell = -1;
 
     u32 mTicket = 0;
     bool mVerify = false;

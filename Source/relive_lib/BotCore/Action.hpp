@@ -60,6 +60,11 @@ public:
     {
         return 0;
     }
+    // The cell the line of this variant ends in, when it is one cell the world could be asked from before the line is played (a Go): else -1
+    virtual Cell EndCell(const View& /*view*/, std::size_t /*variant*/) const
+    {
+        return -1;
+    }
     // The place the line ends in, for what moves Abe: where he is when it is done (the search counts the zones it crosses)
     virtual bool Destination(Place& /*place*/) const
     {
