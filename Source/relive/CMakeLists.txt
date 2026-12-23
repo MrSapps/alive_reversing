@@ -94,6 +94,15 @@ add_test(NAME automation_hide_and_restart
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/hide_and_restart.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# A world save of an older build (shorter records: members are added at the end of a record and read as their defaults) loads and restores as it was
+add_test(NAME automation_old_save_ao_world
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_old_world_save.txt
+        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/ao_old_world_rupture_farms_18.json
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_ao_world
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+
 # A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
 add_test(NAME automation_old_save_rock_sack
     COMMAND ${CMAKE_COMMAND}
@@ -304,14 +313,14 @@ add_test(NAME automation_ao_restart_after_start
 
 # Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"): carried across a path of another type and thrown as it was, no pick up of another
 # type, the pick up of his own, the pick up of what lies when he carries none, and a quicksave that keeps the type
-foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_nothing_saved_ae)
+foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_nothing_saved_ae quickload_from_another_level_ae)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
             -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
-foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwable_recollect_own_type_ao throwable_pick_up_when_empty_ao throwable_quickload_ao quickload_nothing_saved_ao)
+foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwable_recollect_own_type_ao throwable_pick_up_when_empty_ao throwable_quickload_ao quickload_nothing_saved_ao quickload_from_another_level_ao)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO

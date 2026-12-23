@@ -2,8 +2,10 @@
 
 #include "Types.hpp"
 #include "FatalError.hpp"
+#include "SaveStateBase.hpp"
 
 #include <vector>
+#include <memory>
 #include <cstring>
 #include <type_traits>
 
@@ -52,9 +54,25 @@ public:
         return tmp;
     }
 
+    // A record a version before this one wrote is shorter than the struct (members are only ever added at its end): it is read into a
+    // struct with the new members at their defaults, and the cursor goes on by the size it was written with (SaveStateBase::mSize)
     template<typename T>
     const T* ReadTmpPtr() const
     {
+        if constexpr (std::is_base_of_v<SaveStateBase, T>)
+        {
+            const u32 written = PeekPtr<SaveStateBase>()->mSize;
+            if (written >= sizeof(SaveStateBase) && written < sizeof(T))
+            {
+                ReadCheck(written);
+                auto padded = std::make_shared<T>();
+                std::memcpy(static_cast<void*>(padded.get()), mBuffer.data() + mBufferReadPos, written);
+                static_cast<SaveStateBase*>(padded.get())->mSize = sizeof(T);
+                mBufferReadPos += written;
+                mPaddedReads.push_back(padded);
+                return padded.get();
+            }
+        }
         const T* tmp = PeekPtr<T>();
         mBufferReadPos += sizeof(T);
         return tmp;
@@ -171,4 +189,6 @@ private:
 
     mutable u32 mBufferReadPos = 0;
     std::vector<u8> mBuffer;
+    // The records ReadTmpPtr padded, kept for the pointers it gave out
+    mutable std::vector<std::shared_ptr<void>> mPaddedReads;
 };
