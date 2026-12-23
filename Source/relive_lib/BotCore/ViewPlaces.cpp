@@ -1,5 +1,6 @@
 #include "ViewPlaces.hpp"
 #include "Line.hpp"
+#include "ThrowFacts.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -8,6 +9,7 @@
 #include "../../AliveLibAO/MudokonListens.hpp"
 #include "../Grid.hpp"
 #include "../ObjectInit/BirdPortalInit.hpp"
+#include "../data_conversion/relive_tlvs.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -207,6 +209,69 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
         }
     }
     return cells;
+}
+
+bool CanBeBlownUp(Bot::EntityKind kind)
+{
+    return kind == Bot::EntityKind::eMine || kind == Bot::EntityKind::eUxb;
+}
+
+// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
+static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && Inside(machine, n))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+// What he has to throw, what gives it and what it can be thrown at
+void View::NoteThrowing(const Bot::World& world)
+{
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
+    {
+        Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
+    }
+    mCarried = ThrowFacts::Carried();
+    mThrowsBurn = !world.mRealRocks;
+    for (std::size_t i = 0; i < world.mEntities.size(); i++)
+    {
+        const Bot::Entity& e = world.mEntities[i];
+        if (CanBeBlownUp(e.mKind))
+        {
+            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+        }
+        const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
+        if (machine)
+        {
+            mGivers.push_back({e.mId, GiverStands(mMap, e)});
+        }
+    }
+    if (mGivers.empty() && mCarried == 0)
+    {
+        return;
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (CanBeBlownUp(e.mKind) && !e.mGone)
+        {
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false});
+        }
+    }
+    for (const Sligger& slig : mSligs)
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
+        {
+            const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
+            mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true});
+        }
+    }
 }
 
 bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const

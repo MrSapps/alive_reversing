@@ -1,0 +1,66 @@
+#include "ThrowFacts.hpp"
+#include "../GameObjects/BaseAliveGameObject.hpp"
+#include "../GameObjects/Mine.hpp"
+#include "../GameObjects/ThrowableArray.hpp"
+#include "../../AliveLibAO/Abe.hpp"
+#include <algorithm>
+
+namespace BotCore {
+
+static bool Throwable(ReliveTypes type)
+{
+    return type == ReliveTypes::eGrenade || type == ReliveTypes::eRock || type == ReliveTypes::eMeat;
+}
+
+template <class Test>
+static bool AnyObject(const Test& test)
+{
+    const s32 objects = gBaseGameObjects ? gBaseGameObjects->Size() : 0; // (a table world has no game)
+    for (s32 i = 0; i < objects; i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && test(*pObj))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// It has come to rest where it can be picked up (the game's own mark: Grenade and Rock set themselves interactive then)
+static bool Lies(const BaseGameObject& obj)
+{
+    return Throwable(obj.Type()) && obj.GetInteractive();
+}
+
+// Something thrown that has not ended yet, a blast, or a mine about to blow
+static bool Busy(const BaseGameObject& obj)
+{
+    const bool mine = obj.Type() == ReliveTypes::eMine && static_cast<const Mine&>(obj).mDetonating;
+    return mine || (Throwable(obj.Type()) && !obj.GetInteractive()) || obj.Type() == ReliveTypes::eAirExplosion || obj.Type() == ReliveTypes::eGroundExplosion;
+}
+
+s32 ThrowFacts::Carried()
+{
+    return AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0;
+}
+
+bool ThrowFacts::Now(Throwing what)
+{
+    switch (what)
+    {
+        case Throwing::eCarries:
+            return Carried() > 0;
+        case Throwing::eGiven:
+            return gThrowableArray && gThrowableArray->mCount > 0;
+        case Throwing::eLies:
+            return AnyObject(Lies);
+        case Throwing::eLetsGo:
+            return AO::gAbe && (AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_143_RockThrowStandingThrow || AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_146_RockThrowCrouchingThrow);
+        case Throwing::eBusy:
+            return AnyObject(Busy);
+    }
+    return false;
+}
+
+} // namespace BotCore
