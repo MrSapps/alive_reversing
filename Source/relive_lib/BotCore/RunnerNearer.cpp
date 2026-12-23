@@ -12,8 +12,10 @@ static const std::size_t kCellsOff = 2;        // search: the cells before the o
 void Runner::NoteAlike(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
-    const bool alike = stops.size() >= kStartsToCompare && std::all_of(stops.begin(), stops.end(), [&stops](const Bot::Answer::Stop& s) {
-        return s.mBy != ReliveTypes::eNone && s.mById == stops[0].mById && s.mFrame - s.mStart == stops[0].mFrame - stops[0].mStart;
+    // (one step between the starts is let pass: the first start may still have a turn or a slide to end before the line begins)
+    const s32 step = stops.size() >= kStartsToCompare ? stops[1].mStart - stops[0].mStart : 0;
+    const bool alike = stops.size() >= kStartsToCompare && std::all_of(stops.begin(), stops.end(), [&stops, step](const Bot::Answer::Stop& s) {
+        return s.mBy != ReliveTypes::eNone && s.mById == stops[0].mById && std::abs((s.mFrame - s.mStart) - (stops[1].mFrame - stops[1].mStart)) <= step;
     });
     mAlike = mAlike && alike;
     if (alike)
