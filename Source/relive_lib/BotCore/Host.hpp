@@ -1,0 +1,82 @@
+#pragma once
+
+#include "../BotDriver.hpp"
+#include "../Bot/Ask/AskDesk.hpp"
+#include "../Bot/Profile.hpp"
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Bot
+{
+class NavGraph;
+struct World;
+struct AbeState;
+} // namespace Bot
+
+// The script's bot when the old bot is not built (RELIVE_BOT_OLD=OFF): it reads the world, keeps the map of each path, gives the Oracle its turns and
+// lets the Owner play the paths the profile lists (core=). No class Bot: nothing here plays a path the profile does not list.
+namespace BotCore {
+
+class Owner;
+class GamePort;
+
+class Host final : public IBotDriver, public Bot::AskDesk
+{
+public:
+    Host();
+    ~Host() override;
+
+    bool ProfileOk(const std::string& text, std::string& error) override;
+    void Start(const std::string& profile) override;
+    void Stop() override;
+    void Turn(BaseMap& map, bool betweenFrames) override;
+    bool OracleTrying() override;
+    State GetState() override;
+    std::string Why() override;
+    std::string Report() override;
+    std::string ReportWithOracle() override;
+    std::string InputsText() override;
+    std::string LogText() override;
+    std::string Trace() override;
+    void StartTrace() override;
+    s32 Restores() override;
+    s32 Deaths() override;
+    bool OnErrandBackTo(s32 level, s32 path) override;
+    AbeNow Abe() override;
+    void GoTo(s32 x, s32 y, bool flag) override;
+    void Do(const std::vector<std::string>& args, u32 bits) override;
+    bool PilotBusy() override;
+    bool PilotDone() override;
+    std::string PilotWhy() override;
+    bool NavDump(BaseMap& map, bool saves, std::string& text) override;
+    bool OracleClean(bool pass, std::string& why) override;
+    AskStatus Ask(BaseMap& map, bool betweenFrames, const std::vector<std::string>& args, const std::string& oracleLine,
+                  const std::function<std::string(const std::string&)>& loadFile, s32& step, std::string& out, std::string& error) override;
+
+    // One line for the log, with the frame and where Abe is
+    void Log(const std::string& text);
+
+private:
+    struct PathMap;
+    const Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
+    bool PlayPath(BaseMap& map);
+    void End(const std::string& why);
+
+    Bot::Profile mProfile;
+    State mState = State::eIdle;
+    std::string mWhy;
+    std::string mEnd; // the core's own report when it is done
+    std::string mLog;
+    std::unique_ptr<Bot::World> mWorld;
+    std::unique_ptr<Bot::AbeState> mAbe;
+    std::vector<PathMap> mMaps;
+    std::unique_ptr<GamePort> mPort;
+    std::unique_ptr<Owner> mOwner;
+    s32 mOwnerLevel = -1;
+    s32 mOwnerPath = -1;
+    s32 mDoneLevel = -1;
+    s32 mDonePath = -1;
+};
+
+} // namespace BotCore

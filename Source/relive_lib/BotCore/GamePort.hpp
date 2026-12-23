@@ -1,0 +1,49 @@
+#pragma once
+
+#include "AskPort.hpp"
+#include <memory>
+
+namespace Bot
+{
+class AskDesk;
+class NavGraph;
+struct World;
+} // namespace Bot
+
+// The core's meeting place with the game, one class for both hosts (the old bot's CoreTurn and BotCore::Host): the look-ahead through an AskDesk, the live game
+// for an Until step, the log through the function it is given.
+namespace BotCore {
+
+class GamePort final : public AskPort
+{
+public:
+    // world: what the port reads into when it looks at the game (copied)
+    GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, s32 enterPath);
+    ~GamePort() override;
+    // Each turn: the game and the map of the path it is in
+    void Turn(BaseMap& map, const Bot::NavGraph& nav);
+
+    u32 Put(const Bot::Ask& ask) override;
+    const Bot::Answer* Get(u32 ticket) override;
+    bool CanAsk() const override;
+    std::function<bool()> Live(const Fact& fact) override;
+    std::function<s32()> AbeCell() override;
+    u64 StopperKey(ReliveTypes type, const Guid& id) override;
+    s32 PredictionDiffs() const override;
+    std::string Costs() const override;
+    s32 RescuedCount() override;
+    std::function<s32()> HeldCell() override;
+    std::string Probe() override;
+    s32 SwitchValue(s32 switchId) override;
+    void Log(const std::string& text) override;
+
+private:
+    Bot::AskDesk& mDesk;
+    std::function<void(const std::string&)> mLog;
+    BaseMap* mMap = nullptr;
+    const Bot::NavGraph* mNav = nullptr;
+    std::unique_ptr<Bot::World> mWorld;
+    s32 mEnterPath;
+};
+
+} // namespace BotCore

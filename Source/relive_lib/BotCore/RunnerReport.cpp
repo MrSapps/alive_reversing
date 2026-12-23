@@ -1,6 +1,6 @@
 #include "Runner.hpp"
 #include "Widen.hpp"
-#include "../Bot/Ask/Oracle.hpp"
+#include "../ObjectTypes.hpp"
 
 // What the Runner says of itself: the nevers in force and the report line.
 namespace BotCore {
@@ -46,7 +46,7 @@ static std::string Stoppers(const Never& never)
     std::string out;
     for (const Never::Stopper& stopper : never.mStoppers)
     {
-        out += std::string(out.empty() ? "" : ", ") + Bot::Oracle::TypeName(stopper.mType) + " tlv " + stopper.mTlv.ToString() + " live " + stopper.mGuid.ToString() + " switch " + std::to_string(stopper.mSwitch) + " x" + std::to_string(stopper.mCount);
+        out += std::string(out.empty() ? "" : ", ") + ReliveTypeName(stopper.mType) + " tlv " + stopper.mTlv.ToString() + " live " + stopper.mGuid.ToString() + " switch " + std::to_string(stopper.mSwitch) + " x" + std::to_string(stopper.mCount);
     }
     return out.empty() ? "nothing named" : out;
 }
@@ -108,7 +108,7 @@ void Runner::LogAnswer(const Bot::Answer& answer)
     {
         if (shown++ < kStopsLogged)
         {
-            stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + Bot::Oracle::TypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : " " + stop.mFact) +
+            stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + ReliveTypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : " " + stop.mFact) +
                      (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepNames.size() ? " broke " + mKeepNames[static_cast<std::size_t>(stop.mKeep)] : std::string()) + "]";
         }
     }

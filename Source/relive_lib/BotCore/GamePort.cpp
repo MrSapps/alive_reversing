@@ -1,0 +1,147 @@
+#include "GamePort.hpp"
+#include "SligBody.hpp"
+#include "View.hpp"
+#include "../Bot/Checkpoint.hpp"
+#include "../Bot/GameView.hpp"
+#include "../Bot/NavGraph.hpp"
+#include "../Bot/World.hpp"
+#include "../Bot/Ask/AskDesk.hpp"
+#include "../BaseMap.hpp"
+#include "../GameObjects/IBirdPortal.hpp"
+#include "../Events.hpp"
+#include "../../AliveLibAO/Slig.hpp"
+#include "../../AliveLibAO/Mudokon.hpp"
+
+namespace BotCore {
+
+GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, s32 enterPath) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)), mEnterPath(enterPath) {}
+
+GamePort::~GamePort() = default;
+
+void GamePort::Turn(BaseMap& map, const Bot::NavGraph& nav)
+{
+    mMap = &map;
+    mNav = &nav;
+}
+
+u32 GamePort::Put(const Bot::Ask& ask)
+{
+    return mDesk.QueueAsk(ask);
+}
+
+const Bot::Answer* GamePort::Get(u32 ticket)
+{
+    return mDesk.AskAnswer(ticket);
+}
+
+bool GamePort::CanAsk() const
+{
+    return mDesk.MayAsk() && !mDesk.AskBusy() && Bot::Checkpoint::CanSave(*mMap);
+}
+
+// What an Until step and a goal read each turn of a try: the game as it is then, read afresh
+std::function<bool()> GamePort::Live(const Fact& fact)
+{
+    return [this, fact]() {
+        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        if (KindOf(fact) == FactKind::eLeft)
+        {
+            return abe.mValid && abe.mPath != mEnterPath;
+        }
+        Bot::GameView::ReadWorld(*mMap, *mWorld);
+        return View::Live(*mWorld, abe, *mNav, fact);
+    };
+}
+
+std::function<s32()> GamePort::AbeCell()
+{
+    return [this]() {
+        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        return abe.mValid && abe.mOnGround ? static_cast<s32>(mNav->NodeAt(abe.mX, abe.mY, abe.mHalfScale)) : -1;
+    };
+}
+
+u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
+{
+    return Bot::AskDesk::StopperKey(type, id);
+}
+
+s32 GamePort::PredictionDiffs() const
+{
+    return mDesk.PredictionDiffs();
+}
+
+s32 GamePort::RescuedCount()
+{
+    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    return mWorld->mRescued;
+}
+
+std::function<s32()> GamePort::HeldCell()
+{
+    return [this]() {
+        Bot::GameView::ReadWorld(*mMap, *mWorld);
+        for (const Bot::SligAt& slig : mWorld->mSligs)
+        {
+            if (slig.mPossessed && SligBody::DoingOf(static_cast<s16>(slig.mMotion)) != SligBody::Doing::eAir)
+            {
+                return static_cast<s32>(mNav->NodeAt(slig.mX, slig.mY, slig.mHalf));
+            }
+        }
+        return -1;
+    };
+}
+
+std::string GamePort::Probe()
+{
+    std::string out;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eBirdPortal)
+        {
+            const IBirdPortal* pPortal = static_cast<const IBirdPortal*>(pObj);
+            out += " portal " + pObj->VTlvId().ToString().substr(0, 8) + " state " + std::to_string(static_cast<s32>(pPortal->mState)) + " doves " + (pPortal->DovesExist() ? "yes" : "no") + (pObj->GetDead() ? " dead" : "") + " x " + std::to_string(FP_GetExponent(pPortal->mXPos)) + " hit " + std::to_string(FP_GetExponent(pPortal->mHitY));
+        }
+    }
+    out = out.empty() ? "no portal object" : out;
+    // (what the game does to the doves: shots, and who stands near the portal)
+    out += EventGet(Event::kEventShooting) ? " SHOOTING" : "";
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eSlig)
+        {
+            const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
+            out += " slig " + std::to_string(FP_GetExponent(pSlig->mXPos)) + "," + std::to_string(FP_GetExponent(pSlig->mYPos)) + " motion " + std::to_string(static_cast<s32>(pSlig->mCurrentMotion)) + " sub " + std::to_string(pSlig->mBrainSubState) + (pSlig->GetDead() ? " dead" : "");
+        }
+    }
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eMudokon && !pObj->GetDead())
+        {
+            const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
+            out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : "");
+        }
+    }
+    return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));
+}
+
+s32 GamePort::SwitchValue(s32 switchId)
+{
+    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    return mWorld->Switch(switchId, true);
+}
+
+std::string GamePort::Costs() const
+{
+    return mDesk.Costs();
+}
+
+void GamePort::Log(const std::string& text)
+{
+    mLog(text);
+}
+
+} // namespace BotCore

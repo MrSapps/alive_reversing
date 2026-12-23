@@ -212,13 +212,6 @@ bool RecruitTask::TalkScaresDoves(const NavInput& in, const World& world, const 
     return scared;
 }
 
-s32 RecruitTask::AoDistance(s32 x1, s32 y1, s32 x2, s32 y2)
-{
-    const s32 dx = std::abs(x1 - x2);
-    const s32 dy = std::abs(y1 - y2);
-    return dx <= dy ? dy + dx / 2 : dx + dy / 2;
-}
-
 // AO, saving them: the cell of the Mudokon's line halfCells half cells off it on a side that no other Mudokon is nearer to, or -1. The cell is
 // one of the graph's: GoNearMud's distances, in 12 px halves, are none that a 25 px cell has.
 s32 RecruitTask::AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells, const std::vector<char>* got)
@@ -306,49 +299,6 @@ s32 RecruitTask::AoHelloCellOff(const NavGraph& nav, const World& world, s32 mud
         }
     }
     return best;
-}
-
-u32 RecruitTask::AoHelloBlocker(const World& world, s32 x, s32 y, u32 mudId, bool* alerted)
-{
-    if (alerted)
-    {
-        *alerted = false;
-    }
-    const Entity* mud = world.Find(mudId);
-    if (!mud || !mud->mLive)
-    {
-        return 0;
-    }
-    const s32 own = AoDistance(x, y, mud->mLiveX, mud->mLiveY);
-    u32 nearer = 0;
-    for (const Entity& e : world.mEntities)
-    {
-        if (e.mKind != EntityKind::eMudokon || !e.mLive || e.mGone || e.mId == mudId)
-        {
-            continue;
-        }
-        if (e.mAlerted)
-        {
-            if (alerted)
-            {
-                *alerted = true;
-            }
-            return e.mId;
-        }
-        // (as near counts: both pass the game's test then, and the first one updated answers)
-        if (nearer == 0 && AoDistance(x, y, e.mLiveX, e.mLiveY) <= own)
-        {
-            nearer = e.mId;
-        }
-    }
-    for (const World::ListenerAt& l : world.mListeners)
-    {
-        if (nearer == 0 && AoDistance(x, y, l.mX, l.mY) <= own)
-        {
-            nearer = kAoListener;
-        }
-    }
-    return nearer;
 }
 
 bool RecruitTask::StandsUpByMud(bool crouched, bool drillBy, bool byIt, bool zDown, bool low, bool ducked)

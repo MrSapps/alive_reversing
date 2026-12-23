@@ -284,22 +284,6 @@ bool Domain::LeavesAtHand(const Goap::State& start, const Goap::Plan& plan, cons
     return false;
 }
 
-bool Domain::NearWay(const NavGraph& nav, const std::vector<s32>& way)
-{
-    if (static_cast<s32>(way.size()) > kNearWayEdges)
-    {
-        return false;
-    }
-    for (s32 idx : way)
-    {
-        if (nav.Edges()[static_cast<std::size_t>(idx)].mKind == EdgeKind::ePortal)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 bool Domain::SwitchIsRead(const NavGraph& nav, const World& world, s32 sw)
 {
     if (world.mLevelWants.count(sw) != 0)

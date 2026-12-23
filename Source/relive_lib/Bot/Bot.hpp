@@ -16,6 +16,7 @@
 #include "LevelGraph.hpp"
 #include "NavGraph.hpp"
 #include "Ask/AskDesk.hpp"
+#include "Ask/Oracle.hpp"
 #include "Pilot.hpp"
 #include "Effect.hpp"
 #include "SligCycle.hpp"

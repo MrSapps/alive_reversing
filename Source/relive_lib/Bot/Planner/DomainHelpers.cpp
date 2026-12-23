@@ -102,37 +102,6 @@ std::vector<u32> BeatSligsOver(const NavGraph& nav, const World& world, const Do
     return out;
 }
 
-// NavInput::mLiftsStay: onto the stop of a lift that isn't there now, and that no mover brings there: not until the lift has
-// been brought there (Key::LiftAt, "Bring the lift"). Joined in a region with the floor, it was planned on and the way
-// refused (EdgeCostFn): Scrabania's path 6, ridden east by the bottom stop at 1757 of the lift that stood at 797.
-bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge& e)
-{
-    const NavNode& from = nav.Nodes()[e.mFrom];
-    const NavNode& to = nav.Nodes()[e.mTo];
-    if (e.mKind == EdgeKind::eLift || to.mLiftStop < 0 || (from.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[from.mLiftStop], nav.Input().mFeatures[to.mLiftStop])))
-    {
-        return false;
-    }
-    const NavFeature& stop = nav.Input().mFeatures[to.mLiftStop];
-    // (AE, saving them: the same for a lift a mover takes to a middle stop, as no one calls an AE lift either. FeeCo's path
-    // 4: the lift of 176, at 680 and taken to 920 by the lever of 175, was planned to be got onto at its bottom stop at
-    // 1140 from the portal's floor, over the Slogs' floor, and the rescues of #12000 and #13000 tried from there)
-    bool aeMover = false;
-    for (const std::array<s32, 2>& m : std::vector<std::array<s32, 2>>{})
-    {
-        aeMover = aeMover || nav.Input().mFeatures[static_cast<std::size_t>(m[1])].mB == stop.mB;
-    }
-    // (AE, saving them, the Brewery's path 9 (Zulag 11): the lift of 1175..1251 stays where it was ridden to, and the way back
-    // up by the door of 1962,1500 comes out at 662,460 above it. Taken with the lift down at 1140, he was shut in up there
-    // for good: "the lift is on its way to 1187,460", "the exit didn't lead out of the path", every run from brewery_9.)
-    if (!nav.Input().mLiftsStay && !aeMover)
-    {
-        return false;
-    }
-    // (its stops have the switch of a mover that never sends it: up there it is only where it was ridden to)
-    return (stop.mSwitch <= 1) && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
-}
-
 // AO: a Slig spawner that a motion detector's alarm sets going (SligSpawner.cpp makes its Slig once): its Slig set going
 // first, from where the beam sees him but the Slig can't get at him, hung from the ledge over the detector's floor, and the
 // detector's floor gone onto only once it is gone. A hanging Abe trips no beam (MotionDetector.cpp: LedgeHang, like standing
@@ -201,19 +170,6 @@ bool GlukkonOn(const NavGraph& nav, const World& world, s32 cam, s32 calling)
     for (const GlukkonSpawn& spawn : world.mGlukkonSpawn)
     {
         if (spawn.mSwitch > 1 && (world.Switch(spawn.mSwitch) != 0 || spawn.mSwitch == calling) && nav.CameraOf(spawn.mX, spawn.mY - 5) == cam)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// (Domain.hpp) The zone that sets a spawner's switch: an invisible switch's that sets it on (mA 0), at the spawner's size or any
-bool ZoneSetsSpawner(const NavInput& in, const Entity& spawner)
-{
-    for (const NavFeature& z : in.mFeatures)
-    {
-        if (z.mKind == FeatureKind::eSwitchZone && z.mA == 0 && z.mSwitch == spawner.mSwitch && (z.mAnyScale || z.mHalf == spawner.mHalf))
         {
             return true;
         }

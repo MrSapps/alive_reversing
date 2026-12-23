@@ -724,636 +724,128 @@ SET(relive_lib_src
     SpawnDump.hpp
     SpawnDump.cpp
     Bot/Bot.hpp
-    Bot/Actions/Fleeches/FleechDrop.cpp
     Bot/Actions/Fleeches/FleechDrop.hpp
-    Bot/Actions/Fleeches/FleechLead.cpp
     Bot/Actions/Fleeches/FleechLead.hpp
-    Bot/Actions/Fleeches/FleechLure.cpp
     Bot/Actions/Fleeches/FleechLure.hpp
-    Bot/Actions/Fleeches/FleechOffers.cpp
-    Bot/Actions/Fleeches/FleechPen.cpp
     Bot/Actions/Fleeches/FleechPen.hpp
-    Bot/Actions/Fleeches/WallFry.cpp
     Bot/Actions/Fleeches/WallFry.hpp
-    Bot/Actions/Items/BlowMine.cpp
     Bot/Actions/Items/BlowMine.hpp
-    Bot/Actions/Items/ClearTheDrop.cpp
     Bot/Actions/Items/ClearTheDrop.hpp
-    Bot/Actions/Items/Disarm.cpp
     Bot/Actions/Items/Disarm.hpp
-    Bot/Actions/Items/Drink.cpp
     Bot/Actions/Items/Drink.hpp
-    Bot/Actions/Items/GetRocks.cpp
     Bot/Actions/Items/GetRocks.hpp
-    Bot/Actions/Items/GrenadeOrb.cpp
-    Bot/Actions/Items/ItemOffers.cpp
-    Bot/Actions/Items/KnockSack.cpp
-    Bot/Actions/Items/PickUp.cpp
     Bot/World/DirectionalStandSpot.hpp
     Bot/World/WorldView.hpp
-    Bot/Facts/SligSenses.cpp
     Bot/Facts/SligSenses.hpp
-    Bot/Facts/NoisesMade.cpp
     Bot/Facts/NoisesMade.hpp
-    Bot/Facts/MudokonListens.cpp
     Bot/Facts/MudokonListens.hpp
-    Bot/World/WorldView.cpp
-    Bot/World/WorldViewOnAndAt.cpp
-    Bot/World/OrbShots.cpp
-    Bot/World/WorldViewFacts.cpp
-    Bot/World/WorldViewUseSpots.cpp
-    Bot/World/Enemies/SligWatchesHim.cpp
     Bot/Actions/Facts.hpp
-    Bot/Actions/Facts.cpp
     Bot/Actions/Action.hpp
-    Bot/Actions/ActionContext.cpp
-    Bot/Actions/SimpleAction.cpp
     Bot/Actions/StepsAction.hpp
-    Bot/Actions/StepsAction.cpp
-    Bot/Actions/ActionStep.cpp
     Bot/Actions/Moves/Table.hpp
-    Bot/Actions/Steps/ThrowSteps.cpp
     Bot/Actions/Steps/ThrowSteps.hpp
-    Bot/Actions/Moves/RunOff.cpp
-    Bot/Actions/Moves/RunThrough.cpp
-    Bot/Actions/Moves/RunJumpUp.cpp
-    Bot/Actions/RepeatUntilItWorks.cpp
     Bot/Actions/ActionTask.hpp
-    Bot/Actions/ActionTask.cpp
     Bot/Actions/Table.hpp
-    Bot/Actions/Table.cpp
     Bot/Actions/Use/Table.hpp
-    Bot/Actions/Use/Table.cpp
     Bot/Actions/Items/Table.hpp
-    Bot/Actions/Items/Table.cpp
     Bot/Actions/Mudokons/Table.hpp
-    Bot/Actions/Mudokons/Table.cpp
     Bot/Actions/Sligs/Table.hpp
-    Bot/Actions/Sligs/Table.cpp
     Bot/Actions/Slogs/Table.hpp
-    Bot/Actions/Slogs/Table.cpp
     Bot/Actions/Scrabs/Table.hpp
-    Bot/Actions/Scrabs/Table.cpp
     Bot/Actions/Paramites/Table.hpp
-    Bot/Actions/Paramites/Table.cpp
     Bot/Actions/Fleeches/Table.hpp
-    Bot/Actions/Fleeches/Table.cpp
     Bot/Actions/Bridge.hpp
     Bot/Moves/Hurry.hpp
-    Bot/Actions/Bridge.cpp
-    Bot/Actions/Use/PullLever.cpp
-    Bot/Actions/Use/ReadStone.cpp
-    Bot/Actions/Use/StepAside.cpp
-    Bot/Actions/Use/SwitchZone.cpp
-    Bot/Actions/Items/PlateAmbush.cpp
     Bot/Actions/Items/PlateAmbush.hpp
-    Bot/Actions/Items/RockBombs.cpp
     Bot/Actions/Items/RockBombs.hpp
-    Bot/Actions/Items/RollBall.cpp
-    Bot/Actions/Items/SackHop.cpp
     Bot/Actions/Items/SackHop.hpp
-    Bot/Actions/Items/TrapGrenade.cpp
     Bot/Actions/Items/TrapGrenade.hpp
-    Bot/Actions/Mudokons/BlindEscort.cpp
     Bot/Actions/Mudokons/BlindEscort.hpp
-    Bot/Actions/Mudokons/BlindLedge.cpp
     Bot/Actions/Mudokons/BlindLedge.hpp
-    Bot/Actions/Mudokons/GreetOff.cpp
     Bot/Actions/Mudokons/GreetOff.hpp
-    Bot/Actions/Mudokons/HealRing.cpp
-    Bot/Actions/Mudokons/Kill.cpp
     Bot/Actions/Mudokons/Kill.hpp
-    Bot/Actions/Mudokons/LeadBees.cpp
-    Bot/Actions/Mudokons/LeadBelow.cpp
     Bot/Actions/Mudokons/LeadBelow.hpp
-    Bot/Actions/Mudokons/MudAside.cpp
     Bot/Actions/Mudokons/MudAside.hpp
-    Bot/Actions/Mudokons/MudLever.cpp
-    Bot/Actions/Mudokons/MudokonCrewOffers.cpp
-    Bot/Actions/Mudokons/MudokonGroupOffers.cpp
-    Bot/Actions/Mudokons/MudokonThing/Across.cpp
-    Bot/Actions/Mudokons/MudokonThing/Blind.cpp
-    Bot/Actions/Mudokons/MudokonThing/Chant.cpp
-    Bot/Actions/Mudokons/MudokonThing/Drills.cpp
-    Bot/Actions/Mudokons/MudokonThing/MudokonThing.cpp
-    Bot/Actions/Mudokons/MudokonThing/Needs.cpp
-    Bot/Actions/Mudokons/MudokonThing/Offers.cpp
-    Bot/Actions/Mudokons/MudokonThing/Portal.cpp
-    Bot/Actions/Mudokons/MudokonThing/Start.cpp
-    Bot/Actions/Mudokons/MudokonThing/Tell.cpp
-    Bot/Actions/Mudokons/MudokonThing/WantWhatEachWayAcrossNeeds.cpp
-    Bot/Actions/Mudokons/Recruit.cpp
-    Bot/Actions/Mudokons/RecruitNext/Ao.cpp
-    Bot/Actions/Mudokons/RecruitNext/Face.cpp
-    Bot/Actions/Mudokons/RecruitNext/Falls.cpp
-    Bot/Actions/Mudokons/RecruitNext/Go.cpp
-    Bot/Actions/Mudokons/RecruitNext/Hold.cpp
-    Bot/Actions/Mudokons/RecruitNext/Line.cpp
-    Bot/Actions/Mudokons/RecruitNext/Next.cpp
-    Bot/Actions/Mudokons/RecruitNext/Plain.cpp
-    Bot/Actions/Mudokons/RecruitNext/Remote.cpp
-    Bot/Actions/Mudokons/RecruitNext/Start.cpp
-    Bot/Actions/Mudokons/RecruitNext/Wait.cpp
-    Bot/Actions/Mudokons/RecruitNext/Where.cpp
     Bot/Actions/Mudokons/Recruit.hpp
-    Bot/Actions/Mudokons/Rescue.cpp
     Bot/Actions/Mudokons/Rescue.hpp
-    Bot/Actions/Mudokons/RescueLeadBlind.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Car.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Drill.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/LeadBlind.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Lift.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Next.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Open.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Phases.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Start.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Stretch.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Told.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/ToldFrom.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Walk.cpp
-    Bot/Actions/Mudokons/Rescue/Blind/Way.cpp
-    Bot/Actions/Mudokons/Rescue/CallingItAndTellingItToStepOff.cpp
-    Bot/Actions/Mudokons/Rescue/ChantForAMudokonOnAFloorHeCannotGetTo.cpp
-    Bot/Actions/Mudokons/Rescue/FartAtAMudokonThatStaysByItsWheelToMakeItStepOff.cpp
-    Bot/Actions/Mudokons/Rescue/Helpers.cpp
     Bot/Actions/Mudokons/Rescue/Helpers.hpp
-    Bot/Actions/Mudokons/Rescue/KnowWhoIsToBeRescued.cpp
-    Bot/Actions/Mudokons/Rescue/LeadingItOn.cpp
-    Bot/Actions/Mudokons/Rescue/MeatForTheParamites.cpp
-    Bot/Actions/Mudokons/Rescue/Rules.cpp
-    Bot/Actions/Mudokons/Rescue/CallItFromBelowOverAnEdgeNotCalledOverYet.cpp
-    Bot/Actions/Mudokons/Rescue/Chant.cpp
-    Bot/Actions/Mudokons/Rescue/Chant.parts.cpp
-    Bot/Actions/Mudokons/Rescue/ChantFromOutOfReachOfItsDoves.cpp
-    Bot/Actions/Mudokons/Rescue/FindTheCellsOffTheScreenToComeBackFrom.cpp
-    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.cpp
-    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.parts.cpp
-    Bot/Actions/Mudokons/Rescue/GoOntoItsScreenFirst.cpp
-    Bot/Actions/Mudokons/Rescue/LeadItByHisXOntoItsFloorWhenNoCellIsClear.cpp
-    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.cpp
-    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.parts.cpp
-    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.cpp
-    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.parts.cpp
-    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.parts.cpp
-    Bot/Actions/Mudokons/Rescue/StartTellingItToFollow.cpp
-    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.cpp
-    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.parts.cpp
-    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.parts.cpp
-    Bot/Actions/Mudokons/Rescue/TellItToStepOff.parts.cpp
-    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEdge.cpp
-    Bot/Actions/Mudokons/Rescue/WaitByThePortalWhereAGroupIsLeftToTheLastOne.cpp
-    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.cpp
-    Bot/Actions/Mudokons/Rescue/SpecialWaysFirst.cpp
-    Bot/Actions/Mudokons/Rescue/StopTheDrillsBetweenABlindMudokonAndItsPortal.cpp
-    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.cpp
-    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen.cpp
-    Bot/Actions/Mudokons/Rescue/ThePhase.cpp
-    Bot/Actions/Mudokons/Rescue/TheStepOfTheWay.cpp
-    Bot/Actions/Mudokons/RescuePack.cpp
-    Bot/Actions/Mudokons/RescueSaw.cpp
-    Bot/Actions/Mudokons/RingMud.cpp
-    Bot/Actions/Mudokons/SecretMuds.cpp
     Bot/Actions/Mudokons/SecretMuds.hpp
-    Bot/Actions/Mudokons/SendToWheel.cpp
     Bot/Actions/Mudokons/SendToWheel.hpp
-    Bot/Actions/Mudokons/Chant.cpp
-    Bot/Actions/Mudokons/SickGather.cpp
     Bot/Actions/Mudokons/SickGather.hpp
-    Bot/Actions/Mudokons/SickGroup.cpp
     Bot/Actions/Mudokons/SickGroup.hpp
-    Bot/Actions/Mudokons/TrapGather.cpp
     Bot/Actions/Mudokons/TrapGather.hpp
-    Bot/Actions/Mudokons/WorkTogether.cpp
     Bot/Actions/Mudokons/WorkTogether.hpp
-    Bot/Actions/Mudokons/WorkTogetherPlan.cpp
-    Bot/Actions/Paramites/MeatCorner.cpp
-    Bot/Actions/Paramites/MeatDash.cpp
-    Bot/Actions/Paramites/MeatFeed.cpp
     Bot/Actions/Paramites/MeatFeed.hpp
-    Bot/Actions/Paramites/MeatLure.cpp
     Bot/Actions/Paramites/MeatLure.hpp
-    Bot/Actions/Paramites/ParamiteAside.cpp
     Bot/Actions/Paramites/ParamiteAside.hpp
-    Bot/Actions/Paramites/ParamiteOffers.cpp
-    Bot/Actions/Paramites/ParamitePull.cpp
     Bot/Actions/Paramites/ParamitePull.hpp
-    Bot/Actions/Paramites/ParamiteTour.cpp
     Bot/Actions/Paramites/ParamiteTour.hpp
-    Bot/Actions/Paramites/SmashParamite.cpp
     Bot/Actions/Paramites/SmashParamite.hpp
-    Bot/Actions/Scrabs/ScrabFight.cpp
     Bot/Actions/Scrabs/ScrabFight.hpp
-    Bot/Actions/Scrabs/ScrabHunt.cpp
     Bot/Actions/Scrabs/ScrabHunt.hpp
-    Bot/Actions/Scrabs/ScrabKill.cpp
     Bot/Actions/Scrabs/ScrabKill.hpp
-    Bot/Actions/Scrabs/ScrabLift.cpp
     Bot/Actions/Scrabs/ScrabLift.hpp
-    Bot/Actions/Scrabs/ScrabLure.cpp
     Bot/Actions/Scrabs/ScrabLure.hpp
-    Bot/Actions/Scrabs/ScrabOffers.cpp
-    Bot/Actions/Scrabs/ScrabPen.cpp
     Bot/Actions/Scrabs/ScrabPen.hpp
-    Bot/Actions/Scrabs/ScrabPortal.cpp
     Bot/Actions/Scrabs/ScrabPortal.hpp
-    Bot/Actions/Scrabs/ScrabRampage.cpp
     Bot/Actions/Scrabs/ScrabRampage.hpp
-    Bot/Actions/Scrabs/ScrabWary.cpp
     Bot/Actions/Scrabs/ScrabWary.hpp
-    Bot/Actions/Scrabs/WaryNext/Follow.cpp
-    Bot/Actions/Scrabs/WaryNext/GoDownPastTheScrabAsItTurnsAtTheEndOfItsBeat.cpp
-    Bot/Actions/Scrabs/WaryNext/Guide.cpp
-    Bot/Actions/Scrabs/WaryNext/Lure.cpp
-    Bot/Actions/Scrabs/WaryNext/Moment.cpp
-    Bot/Actions/Scrabs/WaryNext/Next.cpp
-    Bot/Actions/Scrabs/WaryNext/Plan.cpp
-    Bot/Actions/Scrabs/WaryNext/Race.cpp
-    Bot/Actions/Scrabs/WaryNext/RunUp.cpp
-    Bot/Actions/Scrabs/WaryNext/SetOff.cpp
-    Bot/Actions/Scrabs/WaryNext/SetOut.cpp
-    Bot/Actions/Scrabs/WaryNext/Start.cpp
-    Bot/Actions/Scrabs/WaryNext/Tease.cpp
-    Bot/Actions/Scrabs/WaryNext/Teleporter.cpp
-    Bot/Actions/Scrabs/WaryNext/Wait.cpp
-    Bot/Actions/Scrabs/WaryNext/Walk.cpp
-    Bot/Actions/Scrabs/ScrabWaryPlan.cpp
-    Bot/Actions/Scrabs/ScrabWellLure.cpp
     Bot/Actions/Scrabs/ScrabWellLure.hpp
-    Bot/Actions/Sligs/ClearSlig.cpp
     Bot/Actions/Sligs/ClearSlig.hpp
-    Bot/Actions/Sligs/ClearSligLever.cpp
-    Bot/Actions/Sligs/ClearLever/Ending.cpp
-    Bot/Actions/Sligs/ClearLever/Hazards.cpp
-    Bot/Actions/Sligs/ClearLever/LeverStep.cpp
-    Bot/Actions/Sligs/ClearLever/SetASlog.cpp
-    Bot/Actions/Sligs/ClearLever/Shooting.cpp
-    Bot/Actions/Sligs/ClearLever/TheWay.cpp
-    Bot/Actions/Sligs/ClearLever/WalkTo.cpp
-    Bot/Actions/Sligs/ClearNext/AfterTheSlig.cpp
-    Bot/Actions/Sligs/ClearNext/Ambush.cpp
-    Bot/Actions/Sligs/ClearNext/Chant.cpp
-    Bot/Actions/Sligs/ClearNext/GetOutOfSight.cpp
-    Bot/Actions/Sligs/ClearNext/Goals.cpp
-    Bot/Actions/Sligs/ClearNext/InTheSlig.cpp
-    Bot/Actions/Sligs/ClearNext/Locks.cpp
-    Bot/Actions/Sligs/ClearNext/Next.cpp
-    Bot/Actions/Sligs/ClearNext/Perch.cpp
-    Bot/Actions/Sligs/ClearNext/Slogs.cpp
-    Bot/Actions/Sligs/ClearNext/Start.cpp
-    Bot/Actions/Sligs/ClearNext/Watchers.cpp
-    Bot/Actions/Sligs/ClearSligRaid.cpp
-    Bot/Actions/Sligs/FartBomb.cpp
     Bot/Actions/Sligs/FartBomb.hpp
-    Bot/Actions/Sligs/FlierBomb.cpp
-    Bot/Actions/Sligs/FlierBomb/Abe.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/AmbushTheOtherFlyingSligWhereItCannotHitIt.cpp
-    Bot/Actions/Sligs/FlierBomb/BeginTheLegOfTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/BlowUpTheOrbWithAGrenadeInAE.cpp
-    Bot/Actions/Sligs/FlierBomb/Bomb.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb.cpp
-    Bot/Actions/Sligs/FlierBomb/BombTheParkedBombsInTheBarracksPathFourteen.cpp
-    Bot/Actions/Sligs/FlierBomb/ChantAtAFlyingSligThatIsAboutOrWaitForOne.cpp
-    Bot/Actions/Sligs/FlierBomb/ChooseWhatToFlyTo.cpp
-    Bot/Actions/Sligs/FlierBomb/Cross.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/CrossAScreenWithASligOfTheBackground.cpp
-    Bot/Actions/Sligs/FlierBomb/CrossTheScreenOfASligOfTheBackground.cpp
-    Bot/Actions/Sligs/FlierBomb/Deal.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/DealWithTheOtherFlyingSligInTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/Finish.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/FinishWhatNothingIsLeftFor.cpp
-    Bot/Actions/Sligs/FlierBomb/Fly.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyTheLegOfTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyTheWayToWhereItWaits.cpp
-    Bot/Actions/Sligs/FlierBomb/Flying.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/Foe.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/GoBackToTheWaitAfterTheThrow.cpp
-    Bot/Actions/Sligs/FlierBomb/GoOnToASecurityOrbByABirdPortalInTheBarracks.cpp
-    Bot/Actions/Sligs/FlierBomb/FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt.cpp
-    Bot/Actions/Sligs/FlierBomb/HoldShortOfZulagTwosElectricWall.cpp
-    Bot/Actions/Sligs/FlierBomb/InterceptTheMovingBombInTheBarracksPathFourteen.cpp
-    Bot/Actions/Sligs/FlierBomb/KeepClearOfTheFlyingSligsOnTheWay.cpp
-    Bot/Actions/Sligs/FlierBomb/KeepUnderTheOtherOnItsRoundByTheLever.cpp
-    Bot/Actions/Sligs/FlierBomb/Near.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/NoteWhetherItIsStuck.cpp
-    Bot/Actions/Sligs/FlierBomb/Rise.parts.cpp
-    Bot/Actions/Sligs/FlierBomb/RiseAndThrow.cpp
-    Bot/Actions/Sligs/FlierBomb/Stages.cpp
-    Bot/Actions/Sligs/FlierBomb/StartTheAmbushOfThePrey.cpp
-    Bot/Actions/Sligs/FlierBomb/StayAbeUntilAFlyingSligIsAboutAndTakeItOver.cpp
-    Bot/Actions/Sligs/FlierBomb/TakeTheRoundOfAFlyingSligOnItsRound.cpp
-    Bot/Actions/Sligs/FlierBomb/ThrowTheGrenadeWhenItIsThere.cpp
-    Bot/Actions/Sligs/FlierBomb/TurnBackOnceHeldAtTheSamePlaceAThirdTime.cpp
-    Bot/Actions/Sligs/FlierBomb/WaitForASligsBackBeforeTheNextLeg.cpp
-    Bot/Actions/Sligs/FlierBomb/WorkOutTheWayThroughTheAir.cpp
-    Bot/Actions/Sligs/FlierBomb/Helpers.cpp
-    Bot/Actions/Sligs/FlierBomb/Steering.cpp
-    Bot/Actions/Sligs/FlierBomb/FoeHang.cpp
-    Bot/Actions/Sligs/FlierBomb/ClearTo.cpp
-    Bot/Actions/Sligs/FlierBomb/WayThroughTheAir.cpp
     Bot/Actions/Sligs/FlierBomb.hpp
-    Bot/Actions/Sligs/FlierClock.cpp
     Bot/Actions/Sligs/FlierClock.hpp
-    Bot/Actions/Sligs/FlierOffers.cpp
-    Bot/Actions/Sligs/GlukkonOffers.cpp
-    Bot/Actions/Sligs/GreeterLure.cpp
     Bot/Actions/Sligs/GreeterLure.hpp
-    Bot/Actions/Sligs/GrenadeSlig.cpp
     Bot/Actions/Sligs/GrenadeSlig.hpp
-    Bot/Actions/Sligs/HangDrillSlig.cpp
     Bot/Actions/Sligs/HangDrillSlig.hpp
-    Bot/Actions/Sligs/Hide.cpp
     Bot/Actions/Sligs/Hide.hpp
-    Bot/Actions/Sligs/LureSlig.cpp
     Bot/Actions/Sligs/LureSlig.hpp
-    Bot/Actions/Sligs/PantsSlig.cpp
     Bot/Actions/Sligs/PantsSlig.hpp
-    Bot/Actions/Sligs/SligBurstOffers.cpp
-    Bot/Actions/Sligs/Bursts/Bursts.parts.cpp
-    Bot/Actions/Sligs/Bursts/FindTheSligsOnItsScreenThatWouldShootTheOneTakenOver.cpp
-    Bot/Actions/Sligs/Bursts/LureTheSligOffItsScreenFromALedgeOverItsFloorUnderAClawInAo.cpp
-    Bot/Actions/Sligs/Bursts/LureTheSligOffItsScreenFromItsOwnFloorAtTheEdge.cpp
-    Bot/Actions/Sligs/Bursts/LureTheSligOntoWhatALeverDropsOnTheNextScreenInAo.cpp
-    Bot/Actions/Sligs/Bursts/NeedTheMatesAndSlogsTheChantWakesOrBurstsOnGoneFirst.cpp
-    Bot/Actions/Sligs/Bursts/OfferEachSligTakenOverAndBurst.cpp
-    Bot/Actions/Sligs/Bursts/OfferPullingTheLeverWithTheSlogsAsleepThereAndTheSligsLetOutGone.cpp
-    Bot/Actions/Sligs/Bursts/OfferShootingASligInFrontFromBehindInAe.cpp
-    Bot/Actions/Sligs/Bursts/OfferTheTakeOversFromTheCellsHeCanChantAtItFrom.cpp
-    Bot/Actions/Sligs/Bursts/OfferToPullALeverItCanGetTo.cpp
-    Bot/Actions/Sligs/Bursts/OfferToShootAnotherSligItCanGetToLevelWithIt.cpp
-    Bot/Actions/Sligs/Bursts/OneCell.parts.cpp
-    Bot/Actions/Sligs/Bursts/OneLever.parts.cpp
-    Bot/Actions/Sligs/Bursts/OneSlig.parts.cpp
-    Bot/Actions/Sligs/Bursts/Helpers.cpp
-    Bot/Actions/Sligs/Bursts/SetSlogs.cpp
-    Bot/Actions/Sligs/SligCall.cpp
     Bot/Actions/Sligs/SligCall.hpp
-    Bot/Actions/Sligs/SligDrop.cpp
     Bot/Actions/Sligs/SligDrop.hpp
-    Bot/Actions/Sligs/SligLever.cpp
     Bot/Actions/Sligs/SligLever.hpp
-    Bot/Actions/Sligs/SligLock.cpp
     Bot/Actions/Sligs/SligLock.hpp
-    Bot/Actions/Sligs/SligLock/CallASligWithTheLeverOrGiveUp.cpp
-    Bot/Actions/Sligs/SligLock/GetOffTheFloorTheCalledSligComesOnto.cpp
-    Bot/Actions/Sligs/SligLock/LetTheSligSeeHimFromItsFloor.cpp
-    Bot/Actions/Sligs/SligLock/LookAtWhatTheStepIsAbout.cpp
-    Bot/Actions/Sligs/SligLock/Rules.cpp
-    Bot/Actions/Sligs/SligLock/ShootFromTheBackgroundOverSligsAhead.cpp
-    Bot/Actions/Sligs/SligLock/ShootTheSligsThatWouldShootItOnItsFloor.cpp
-    Bot/Actions/Sligs/SligLock/StandAndShootTheSligsThatComeOntoItsScreen.cpp
-    Bot/Actions/Sligs/SligLock/SwapPlacesWithTheSligComingDown.cpp
-    Bot/Actions/Sligs/SligLock/TheSligIsHis.cpp
-    Bot/Actions/Sligs/SligLock/TheSligIsNotHisYet.cpp
-    Bot/Actions/Sligs/SligOffers.cpp
-    Bot/Actions/Sligs/SligRollPast.cpp
     Bot/Actions/Sligs/SligRollPast.hpp
-    Bot/Actions/Sligs/TrapSlig.cpp
     Bot/Actions/Sligs/TrapSlig.hpp
-    Bot/Actions/Sligs/VoiceLock.cpp
     Bot/Actions/Sligs/VoiceLock.hpp
-    Bot/Actions/Slogs/BaitSlog.cpp
     Bot/Actions/Slogs/BaitSlog.hpp
-    Bot/Actions/Slogs/DrawSlogs.cpp
-    Bot/Actions/Slogs/DrillSlogs.cpp
-    Bot/Actions/Slogs/FeedAway.cpp
     Bot/Actions/Slogs/FeedAway.hpp
-    Bot/Actions/Slogs/FeedSlogs.cpp
     Bot/Actions/Slogs/FeedSlogs.hpp
-    Bot/Actions/Slogs/LureKennel.cpp
     Bot/Actions/Slogs/LureKennel.hpp
-    Bot/Actions/Slogs/SlogFlee.cpp
     Bot/Actions/Slogs/SlogFlee.hpp
-    Bot/Actions/Slogs/SlogGuard.cpp
     Bot/Actions/Slogs/SlogGuard.hpp
-    Bot/Actions/Slogs/SlogMine.cpp
     Bot/Actions/Slogs/SlogMine.hpp
-    Bot/Actions/Slogs/SlogOffers.cpp
-    Bot/Actions/Slogs/SlogPen.cpp
     Bot/Actions/Slogs/SlogPen.hpp
-    Bot/Actions/Slogs/SlogPortalDash.cpp
     Bot/Actions/Slogs/SlogPortalDash.hpp
-    Bot/Actions/Slogs/SlogRing.cpp
     Bot/Actions/Slogs/SlogRing.hpp
-    Bot/Actions/Slogs/SlogTrap.cpp
     Bot/Actions/Slogs/SlogTrap.hpp
-    Bot/Actions/Slogs/ZoneSlog.cpp
     Bot/Actions/TaskBase.hpp
-    Bot/Actions/TaskHelpers.cpp
     Bot/Actions/TaskHelpers.hpp
-    Bot/Actions/Use/AlarmHang.cpp
     Bot/Actions/Use/AlarmHang.hpp
     Bot/Actions/Use/Anyway.hpp
-    Bot/Actions/Use/BackPull.cpp
     Bot/Actions/Use/BackPull.hpp
-    Bot/Actions/Use/Bells.cpp
-    Bot/Actions/Use/CrawlerButton.cpp
     Bot/Actions/Use/CrawlerButton.hpp
-    Bot/Actions/Use/DoorDraw.cpp
     Bot/Actions/Use/DoorDraw.hpp
-    Bot/Actions/Use/DrillOff.cpp
     Bot/Actions/Use/DrillOff.hpp
-    Bot/Actions/Use/DrillShelter.cpp
     Bot/Actions/Use/DrillShelter.hpp
-    Bot/Actions/Use/Exit.cpp
     Bot/Actions/Use/Exit.hpp
-    Bot/Actions/Use/GateShepherd.cpp
     Bot/Actions/Use/GateShepherd.hpp
-    Bot/Actions/Use/InvisAgain.cpp
-    Bot/Actions/Use/LiftCallByWheel.cpp
-    Bot/Actions/Use/LiftCallByLever.cpp
-    Bot/Actions/Use/Password.cpp
-    Bot/Actions/Use/RideCar.cpp
     Bot/Actions/Use/RideCar.hpp
     Bot/Actions/Use/Sequence.hpp
-    Bot/Actions/Use/StepOn.cpp
     Bot/Actions/Use/StepOn.hpp
-    Bot/Actions/Use/SwapFloors.cpp
     Bot/Actions/Use/SwapFloors.hpp
-    Bot/Actions/Use/TimedDoor.cpp
     Bot/Actions/Use/TimedDoor.hpp
-    Bot/Actions/Use/Use.cpp
     Bot/Actions/Use/Use.hpp
-    Bot/Actions/Use/UseOffers.cpp
-    Bot/Actions/Use/UseThing/Guards.cpp
-    Bot/Actions/Use/UseThing/Lever.cpp
-    Bot/Actions/Use/UseThing/Off.cpp
-    Bot/Actions/Use/UseThing/On.cpp
-    Bot/Actions/Use/UseThing/Orb.cpp
-    Bot/Actions/Use/UseThing/Paramites.cpp
-    Bot/Actions/Use/UseThing/Ring.cpp
-    Bot/Actions/Use/UseThing/Start.cpp
-    Bot/Actions/Use/UseThing/UseThing.cpp
-    Bot/Actions/Use/Zap.cpp
     Bot/Actions/Use/Zap.hpp
-    Bot/Moves/ArrivalStep.cpp
-    Bot/Moves/BombStep.cpp
-    Bot/Moves/ClimbStep.cpp
-    Bot/Moves/FallStep.cpp
-    Bot/Moves/GoTo.cpp
     Bot/Moves/GoTo.hpp
-    Bot/Moves/Say.cpp
     Bot/Moves/Say.hpp
-    Bot/Moves/Throw.cpp
     Bot/Moves/Throw.hpp
-    Bot/Moves/Go/ArrivingAtTheGoal.cpp
-    Bot/Moves/Go/BringTheLiftToTheFollowers.cpp
-    Bot/Moves/Go/CallAFollowerDownFromAbove.cpp
-    Bot/Moves/Go/ChantTheBirdPortalOpenBeforeGoingNear.cpp
-    Bot/Moves/Go/CrossBackgroundSligsFromStopToStop.cpp
-    Bot/Moves/Go/DangersOnTheStep.cpp
-    Bot/Moves/Go/DecideWhenToPullUpOrLetGo.cpp
-    Bot/Moves/Go/DrillsThatSweep.cpp
-    Bot/Moves/Go/FindTheWayToTheGoal.cpp
-    Bot/Moves/Go/FindingTheWay.cpp
-    Bot/Moves/Go/GetPastFallingThingsBeforeTheFollowers.cpp
-    Bot/Moves/Go/GiveUpOnWalksThatGoNowhere.cpp
-    Bot/Moves/Go/GoPastTheSweepingDrills.cpp
-    Bot/Moves/Go/Helpers.cpp
     Bot/Moves/Go/Helpers.hpp
-    Bot/Moves/Go/HopOntoAFloorASligWalks.cpp
-    Bot/Moves/Go/JudgeWhatTheLastEdgeDid.cpp
-    Bot/Moves/Go/KeepGoingWithWhatWasBegun.cpp
-    Bot/Moves/Go/LeadOutOfCoverOnlyWhenTheBackgroundSligLooksAway.cpp
-    Bot/Moves/Go/LeadingMudokons.cpp
-    Bot/Moves/Go/LeaveFollowersBehindBeforeBackgroundSligs.cpp
-    Bot/Moves/Go/LeaveTheShadowWhenTheSligWalksAway.cpp
-    Bot/Moves/Go/LeaveTheShadowWhileTheSligsWalkAway.cpp
-    Bot/Moves/Go/LetTheLiftGlideOnToTheNextStop.cpp
-    Bot/Moves/Go/PassTrapDoorsAndFencesAtTheRightTime.cpp
-    Bot/Moves/Go/RideThroughABackgroundSligsScreenInOneRun.cpp
-    Bot/Moves/Go/RollOnlyAfterTheListeningSligHasTurnedItsBack.cpp
-    Bot/Moves/Go/Rules.cpp
-    Bot/Moves/Go/WhenAsk.cpp
-    Bot/Moves/Go/WhenToGo.cpp
-    Bot/Moves/Line.cpp
-    Bot/Moves/Go/SneakFromShadowToShadow.cpp
-    Bot/Moves/Go/TellAFollowerWhoStoppedToFollowAgain.cpp
-    Bot/Moves/Go/TheStepItself.cpp
-    Bot/Moves/Go/WaitBetweenFallingThings.cpp
-    Bot/Moves/Go/WaitForAFlyingSligByTheBirdPortal.cpp
-    Bot/Moves/Go/WaitForTheFollowersToStandOnTheLift.cpp
-    Bot/Moves/Go/WaitForTheScrabUnderTheLedge.cpp
-    Bot/Moves/Go/WaitWhenTheFollowersHaveNoWay.cpp
-    Bot/Moves/Go/WalkOntoAGreetersScreenAndStop.cpp
-    Bot/Moves/Go/WalkTheEdge.cpp
-    Bot/Moves/Go/WhereHeIs.cpp
-    Bot/Moves/JumpStep.cpp
-    Bot/Moves/LiftStep.cpp
-    Bot/Moves/PortalStep.cpp
-    Bot/Moves/RollStep.cpp
-    Bot/Moves/WalkStep.cpp
-    Bot/Moves/Go/Walk/Chased.parts.cpp
-    Bot/Moves/Go/Walk/FindTheLiftsOnTheRunningJumpChain.cpp
-    Bot/Moves/Go/Walk/OneThreat.parts.cpp
-    Bot/Moves/Go/Walk/PickTheGaitOfTheStep.cpp
-    Bot/Moves/Go/Walk/RunJumpLifts.parts.cpp
-    Bot/Moves/Go/Walk/RunJumps.parts.cpp
-    Bot/Moves/Go/Walk/RunStraightThroughRunningJumpsWithNoStop.cpp
-    Bot/Moves/Go/Walk/RunTheWayWhenChased.cpp
-    Bot/Moves/Go/Walk/RunUpTheRollIntoARunningJump.cpp
-    Bot/Moves/Go/Walk/RunUpToAHoistAsARunningJumpInAHurry.cpp
-    Bot/Moves/Go/Walk/RunningJumpOverAPackOfParamitesInAE.cpp
-    Bot/Moves/Go/Walk/SneakPastASleepingFleech.cpp
-    Bot/Moves/Go/Walk/Walking.parts.cpp
-    Bot/Moves/Go/Walk/WatchTheLiftsOfTheRunningJumpsBeforeCrossing.cpp
-    Bot/Moves/Go/Walk/WorkOutHowTheSligsOnTheFloorAreGotPast.cpp
-    Bot/Moves/Go/Walk/Helpers.cpp
-    Bot/Moves/Go/Walk/Steps.cpp
-    Bot/Moves/ZCross.cpp
-    Bot/Planner/Builders/Builder.cpp
-    Bot/Planner/Builders/Crossings.cpp
-    Bot/Planner/Builders/Crossings/Crossing.parts.cpp
-    Bot/Planner/Builders/Crossings/Crossings.parts.cpp
-    Bot/Planner/Builders/Crossings/FindTheCheapestWayOfEachKindBetweenTwoRegions.cpp
-    Bot/Planner/Builders/Crossings/GoUnseenOrBehindAGateOntoAFloorALooseScrabReaches.cpp
-    Bot/Planner/Builders/Crossings/MakeAnActionOfEachWayBetweenTwoRegions.cpp
-    Bot/Planner/Builders/Crossings/MakeTheWayOntoAScrabsFloorAndStraightOffTimedAgainstTheScrab.cpp
-    Bot/Planner/Builders/Crossings/NeedNoSlogLooseOnTheFloorHeComesOnto.cpp
-    Bot/Planner/Builders/Crossings/ShutTheGateOnTheSligsOfAFloorUnderASecurityOrbFirst.cpp
-    Bot/Planner/Builders/Crossings/ThrowABoneUnderAThingThatFallsOntoASlogsFloor.cpp
-    Bot/Planner/Builders/Crossings/WaitForAnElectricWallToGetASligOfItsFloor.cpp
-    Bot/Planner/Builders/Crossings/Helpers.cpp
-    Bot/Planner/Domain.cpp
-    Bot/Planner/DomainHelpers.cpp
     Bot/Planner/DomainHelpers.hpp
-    Bot/Planner/EdgeCost.cpp
-    Bot/Planner/EdgeCost/EdgeSpans.cpp
-    Bot/Planner/EdgeCost/Facts.cpp
-    Bot/Planner/EdgeCost/Layers.cpp
-    Bot/Planner/EdgeCost/MakeAJumpOrDropOntoASligsScreenUnderAnOrbDear.cpp
-    Bot/Planner/EdgeCost/Rules.cpp
-    Bot/Planner/EdgeCost/TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldBeCaught.cpp
     Bot/Planner/EntityNames.cpp
-    Bot/Planner/Errands.cpp
-    Bot/Planner/GlukkonWay.cpp
-    Bot/Planner/Knowledge.cpp
-    Bot/Planner/MakeTask.cpp
-    Bot/Planner/Making/Crossing.cpp
-    Bot/Planner/Making/CrossingTheWay.cpp
-    Bot/Planner/Making/PlatesAndZones.cpp
-    Bot/Planner/Making/TakeOverASlig.cpp
-    Bot/Planner/Making/UseAThing.cpp
-    Bot/Planner/NoWayOut.cpp
-    Bot/Planner/Reach.cpp
-    Bot/Planner/ThrowSpots.cpp
-    Bot/Planner/UseNodes.cpp
-    Bot/Run/Beams.cpp
-    Bot/Run/Bot.cpp
-    Bot/Run/Update/FindWhetherAMudokonGivenUpOnDied.cpp
-    Bot/Run/Update/LearnWhatTheScrabsDo.cpp
-    Bot/Run/Update/NoteRescuesAndKillsOfMudokons.cpp
-    Bot/Run/Update/PressingTheButtons.cpp
-    Bot/Run/Update/TheStartOfAFrame.cpp
-    Bot/Run/Update/ThinkAgainWhenSomethingChanges.cpp
-    Bot/Run/Update/TraceTheWholeScreen.cpp
-    Bot/Run/Update/Tracing.cpp
-    Bot/Run/Update/WatchingSligsAndTheirDangers.cpp
-    Bot/Run/Update/WatchingTheMudokons.cpp
-    Bot/Run/Update/WatchingTheWorld.cpp
-    Bot/Run/Update/WhatTheGameShowsNow.cpp
-    Bot/Run/BotHelpers.cpp
     Bot/Run/BotHelpers.hpp
-    Bot/Run/Checkpoint.cpp
-    Bot/Run/Deaths.cpp
-    Bot/Run/Flee.cpp
-    Bot/Run/Reflex.cpp
-    Bot/Planner/Deciding/AfterWeighing.cpp
-    Bot/Planner/Deciding/DecideTheWayOutOrExplore.cpp
-    Bot/Planner/Deciding/FindAWayOut.cpp
-    Bot/Planner/Deciding/GoStraightOnToWheelsWorkedTogether.cpp
-    Bot/Planner/Deciding/HandForExit.cpp
-    Bot/Planner/Deciding/JoinTheCrossingsWhenACrowdIsAfterHim.cpp
-    Bot/Planner/Deciding/KeepOrDropThePlanInHand.cpp
-    Bot/Planner/Deciding/KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst.cpp
-    Bot/Planner/Deciding/KillTheSligAwakeWhereAFartDropLands.cpp
-    Bot/Planner/Deciding/ListTheGoals.cpp
-    Bot/Planner/Deciding/LookAtHimself.cpp
-    Bot/Planner/Deciding/LookForASideTripWayOut.cpp
-    Bot/Planner/Deciding/NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften.cpp
-    Bot/Planner/Deciding/PrepareToWeighTheGoals.cpp
-    Bot/Planner/Deciding/PutTheLeverThatLetsAFlyingSligOutLast.cpp
-    Bot/Planner/Deciding/RememberTheDecision.cpp
-    Bot/Planner/Deciding/RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach.cpp
-    Bot/Planner/Deciding/Rules.cpp
-    Bot/Planner/Deciding/DecideTheWayOutOrExplore.parts.cpp
-    Bot/Planner/Deciding/GetTheRingFirstWhereTheNextPathHasMinesAndNoGiverOfIt.cpp
-    Bot/Planner/Deciding/HoldBackOneOfTwoGoalsThatUndoEachOther.cpp
-    Bot/Planner/Deciding/NoteTheGoalBegunParts.cpp
-    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.cpp
-    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.parts.cpp
-    Bot/Planner/Deciding/TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIsNone.cpp
-    Bot/Planner/Deciding/WeighEachGoal.parts.cpp
-    Bot/Planner/Deciding/SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain.cpp
-    Bot/Planner/Deciding/StartTheTask.cpp
-    Bot/Planner/Deciding/WeighEachGoal.cpp
-    Bot/Planner/Deciding/WorkOutWhatCanBeDone.cpp
-    Bot/Run/Rewind.cpp
-    Bot/Run/Secrets.cpp
-    Bot/Run/Stuck.cpp
-    Bot/Run/Throws.cpp
     Bot/World/AoLead.cpp
     Bot/World/BuildNavInput.cpp
-    Bot/World/Enemies/Fleech.cpp
     Bot/World/Enemies/FlyingSlig.cpp
     Bot/World/Enemies/Paramite.cpp
     Bot/World/Enemies/Scrab.cpp
@@ -1412,9 +904,7 @@ SET(relive_lib_src
     Bot/World/Read/ThingsThatCanBeThrownOrFall.cpp
     Bot/World/Things.cpp
     Bot/BeatWay.hpp
-    Bot/BeatWay.cpp
     Bot/OpenPiece.hpp
-    Bot/OpenPiece.cpp
     Bot/BotRng.hpp
     Bot/GameView.hpp
     Bot/Goap.hpp
@@ -1431,9 +921,6 @@ SET(relive_lib_src
     Bot/Ask/OracleTry.cpp
     Bot/Ask/OracleJudge.cpp
     Bot/Ask/AskDesk.cpp
-    Bot/Ask/AskDoor.cpp
-    Bot/Run/BotAsk.cpp
-    Bot/Run/CoreTurn.cpp
     BotCore/Action.cpp
     BotCore/Actions/Exit.cpp
     BotCore/Actions/Go.cpp
@@ -1469,7 +956,6 @@ SET(relive_lib_src
     Bot/FartFlight.hpp
     Bot/FartFlight.cpp
     Bot/FollowBelow.hpp
-    Bot/FollowBelow.cpp
     Bot/Pilot.hpp
     Bot/SligCycle.hpp
     Bot/ZWindow.hpp
@@ -1478,9 +964,7 @@ SET(relive_lib_src
     Bot/ZCrossing.cpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
-    Bot/SligCycle.cpp
     Bot/Lookahead.hpp
-    Bot/Lookahead.cpp
     Bot/FlierFlight.hpp
     Bot/FlierFlight.cpp
     Bot/Pilot.cpp
@@ -1488,19 +972,18 @@ SET(relive_lib_src
     Bot/Effect.cpp
     Bot/ThrowArc.hpp
     Bot/ThrowArc.cpp
-    Bot/BotDriver.cpp
     LineScript.cpp
     MudokonCounts.cpp
     Bot/Facts/BotThrowMap.hpp
     Bot/Facts/Throws.hpp
-    Bot/Facts/Throws.cpp
     Bot/Facts/AbeMoves.hpp
-    Bot/Facts/Oddysee/AbeMoves.cpp
-    Bot/Facts/BirdPortalFacts.cpp
     Bot/Facts/SligBeat.hpp
-    Bot/Facts/Shared/SligBeat.cpp
     Bot/Facts/Shared/SligStepper.hpp
-    Bot/Facts/Shared/SligStepper.cpp
+    Bot/World/BeatWayOverlap.cpp
+    Bot/World/LedgeAndHelloBlockers.cpp
+    Bot/World/SligWays.cpp
+    Bot/World/UseNode.cpp
+    BotCore/GamePort.cpp
     WorldStatic.hpp
     WorldStatic.cpp
     SoundDebug.hpp
@@ -1661,6 +1144,532 @@ SET(relive_lib_src
     Font.hpp
     Font.cpp
 )
+
+# The old bot: everything of Bot/ the core does not read the world with. RELIVE_BOT_OLD=OFF leaves it out of the build.
+set(relive_bot_old_src
+    Bot/Actions/Fleeches/FleechDrop.cpp
+    Bot/Actions/Fleeches/FleechLead.cpp
+    Bot/Actions/Fleeches/FleechLure.cpp
+    Bot/Actions/Fleeches/FleechOffers.cpp
+    Bot/Actions/Fleeches/FleechPen.cpp
+    Bot/Actions/Fleeches/WallFry.cpp
+    Bot/Actions/Items/BlowMine.cpp
+    Bot/Actions/Items/ClearTheDrop.cpp
+    Bot/Actions/Items/Disarm.cpp
+    Bot/Actions/Items/Drink.cpp
+    Bot/Actions/Items/GetRocks.cpp
+    Bot/Actions/Items/GrenadeOrb.cpp
+    Bot/Actions/Items/ItemOffers.cpp
+    Bot/Actions/Items/KnockSack.cpp
+    Bot/Actions/Items/PickUp.cpp
+    Bot/Facts/SligSenses.cpp
+    Bot/Facts/NoisesMade.cpp
+    Bot/Facts/MudokonListens.cpp
+    Bot/World/WorldView.cpp
+    Bot/World/WorldViewOnAndAt.cpp
+    Bot/World/OrbShots.cpp
+    Bot/World/WorldViewFacts.cpp
+    Bot/World/WorldViewUseSpots.cpp
+    Bot/World/Enemies/SligWatchesHim.cpp
+    Bot/Actions/Facts.cpp
+    Bot/Actions/ActionContext.cpp
+    Bot/Actions/SimpleAction.cpp
+    Bot/Actions/StepsAction.cpp
+    Bot/Actions/ActionStep.cpp
+    Bot/Actions/Steps/ThrowSteps.cpp
+    Bot/Actions/Moves/RunOff.cpp
+    Bot/Actions/Moves/RunThrough.cpp
+    Bot/Actions/Moves/RunJumpUp.cpp
+    Bot/Actions/RepeatUntilItWorks.cpp
+    Bot/Actions/ActionTask.cpp
+    Bot/Actions/Table.cpp
+    Bot/Actions/Use/Table.cpp
+    Bot/Actions/Items/Table.cpp
+    Bot/Actions/Mudokons/Table.cpp
+    Bot/Actions/Sligs/Table.cpp
+    Bot/Actions/Slogs/Table.cpp
+    Bot/Actions/Scrabs/Table.cpp
+    Bot/Actions/Paramites/Table.cpp
+    Bot/Actions/Fleeches/Table.cpp
+    Bot/Actions/Bridge.cpp
+    Bot/Actions/Use/PullLever.cpp
+    Bot/Actions/Use/ReadStone.cpp
+    Bot/Actions/Use/StepAside.cpp
+    Bot/Actions/Use/SwitchZone.cpp
+    Bot/Actions/Items/PlateAmbush.cpp
+    Bot/Actions/Items/RockBombs.cpp
+    Bot/Actions/Items/RollBall.cpp
+    Bot/Actions/Items/SackHop.cpp
+    Bot/Actions/Items/TrapGrenade.cpp
+    Bot/Actions/Mudokons/BlindEscort.cpp
+    Bot/Actions/Mudokons/BlindLedge.cpp
+    Bot/Actions/Mudokons/GreetOff.cpp
+    Bot/Actions/Mudokons/HealRing.cpp
+    Bot/Actions/Mudokons/Kill.cpp
+    Bot/Actions/Mudokons/LeadBees.cpp
+    Bot/Actions/Mudokons/LeadBelow.cpp
+    Bot/Actions/Mudokons/MudAside.cpp
+    Bot/Actions/Mudokons/MudLever.cpp
+    Bot/Actions/Mudokons/MudokonCrewOffers.cpp
+    Bot/Actions/Mudokons/MudokonGroupOffers.cpp
+    Bot/Actions/Mudokons/MudokonThing/Across.cpp
+    Bot/Actions/Mudokons/MudokonThing/Blind.cpp
+    Bot/Actions/Mudokons/MudokonThing/Chant.cpp
+    Bot/Actions/Mudokons/MudokonThing/Drills.cpp
+    Bot/Actions/Mudokons/MudokonThing/MudokonThing.cpp
+    Bot/Actions/Mudokons/MudokonThing/Needs.cpp
+    Bot/Actions/Mudokons/MudokonThing/Offers.cpp
+    Bot/Actions/Mudokons/MudokonThing/Portal.cpp
+    Bot/Actions/Mudokons/MudokonThing/Start.cpp
+    Bot/Actions/Mudokons/MudokonThing/Tell.cpp
+    Bot/Actions/Mudokons/MudokonThing/WantWhatEachWayAcrossNeeds.cpp
+    Bot/Actions/Mudokons/Recruit.cpp
+    Bot/Actions/Mudokons/RecruitNext/Ao.cpp
+    Bot/Actions/Mudokons/RecruitNext/Face.cpp
+    Bot/Actions/Mudokons/RecruitNext/Falls.cpp
+    Bot/Actions/Mudokons/RecruitNext/Go.cpp
+    Bot/Actions/Mudokons/RecruitNext/Hold.cpp
+    Bot/Actions/Mudokons/RecruitNext/Line.cpp
+    Bot/Actions/Mudokons/RecruitNext/Next.cpp
+    Bot/Actions/Mudokons/RecruitNext/Plain.cpp
+    Bot/Actions/Mudokons/RecruitNext/Remote.cpp
+    Bot/Actions/Mudokons/RecruitNext/Start.cpp
+    Bot/Actions/Mudokons/RecruitNext/Wait.cpp
+    Bot/Actions/Mudokons/RecruitNext/Where.cpp
+    Bot/Actions/Mudokons/Rescue.cpp
+    Bot/Actions/Mudokons/RescueLeadBlind.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Car.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Drill.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/LeadBlind.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Lift.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Next.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Open.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Phases.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Start.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Stretch.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Told.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/ToldFrom.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Walk.cpp
+    Bot/Actions/Mudokons/Rescue/Blind/Way.cpp
+    Bot/Actions/Mudokons/Rescue/CallingItAndTellingItToStepOff.cpp
+    Bot/Actions/Mudokons/Rescue/ChantForAMudokonOnAFloorHeCannotGetTo.cpp
+    Bot/Actions/Mudokons/Rescue/FartAtAMudokonThatStaysByItsWheelToMakeItStepOff.cpp
+    Bot/Actions/Mudokons/Rescue/Helpers.cpp
+    Bot/Actions/Mudokons/Rescue/KnowWhoIsToBeRescued.cpp
+    Bot/Actions/Mudokons/Rescue/LeadingItOn.cpp
+    Bot/Actions/Mudokons/Rescue/MeatForTheParamites.cpp
+    Bot/Actions/Mudokons/Rescue/Rules.cpp
+    Bot/Actions/Mudokons/Rescue/CallItFromBelowOverAnEdgeNotCalledOverYet.cpp
+    Bot/Actions/Mudokons/Rescue/Chant.cpp
+    Bot/Actions/Mudokons/Rescue/Chant.parts.cpp
+    Bot/Actions/Mudokons/Rescue/ChantFromOutOfReachOfItsDoves.cpp
+    Bot/Actions/Mudokons/Rescue/FindTheCellsOffTheScreenToComeBackFrom.cpp
+    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.cpp
+    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.parts.cpp
+    Bot/Actions/Mudokons/Rescue/GoOntoItsScreenFirst.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItByHisXOntoItsFloorWhenNoCellIsClear.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.parts.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.parts.cpp
+    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.parts.cpp
+    Bot/Actions/Mudokons/Rescue/StartTellingItToFollow.cpp
+    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.cpp
+    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOff.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEdge.cpp
+    Bot/Actions/Mudokons/Rescue/WaitByThePortalWhereAGroupIsLeftToTheLastOne.cpp
+    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.cpp
+    Bot/Actions/Mudokons/Rescue/SpecialWaysFirst.cpp
+    Bot/Actions/Mudokons/Rescue/StopTheDrillsBetweenABlindMudokonAndItsPortal.cpp
+    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen.cpp
+    Bot/Actions/Mudokons/Rescue/ThePhase.cpp
+    Bot/Actions/Mudokons/Rescue/TheStepOfTheWay.cpp
+    Bot/Actions/Mudokons/RescuePack.cpp
+    Bot/Actions/Mudokons/RescueSaw.cpp
+    Bot/Actions/Mudokons/RingMud.cpp
+    Bot/Actions/Mudokons/SecretMuds.cpp
+    Bot/Actions/Mudokons/SendToWheel.cpp
+    Bot/Actions/Mudokons/Chant.cpp
+    Bot/Actions/Mudokons/SickGather.cpp
+    Bot/Actions/Mudokons/SickGroup.cpp
+    Bot/Actions/Mudokons/TrapGather.cpp
+    Bot/Actions/Mudokons/WorkTogether.cpp
+    Bot/Actions/Mudokons/WorkTogetherPlan.cpp
+    Bot/Actions/Paramites/MeatCorner.cpp
+    Bot/Actions/Paramites/MeatDash.cpp
+    Bot/Actions/Paramites/MeatFeed.cpp
+    Bot/Actions/Paramites/MeatLure.cpp
+    Bot/Actions/Paramites/ParamiteAside.cpp
+    Bot/Actions/Paramites/ParamiteOffers.cpp
+    Bot/Actions/Paramites/ParamitePull.cpp
+    Bot/Actions/Paramites/ParamiteTour.cpp
+    Bot/Actions/Paramites/SmashParamite.cpp
+    Bot/Actions/Scrabs/ScrabFight.cpp
+    Bot/Actions/Scrabs/ScrabHunt.cpp
+    Bot/Actions/Scrabs/ScrabKill.cpp
+    Bot/Actions/Scrabs/ScrabLift.cpp
+    Bot/Actions/Scrabs/ScrabLure.cpp
+    Bot/Actions/Scrabs/ScrabOffers.cpp
+    Bot/Actions/Scrabs/ScrabPen.cpp
+    Bot/Actions/Scrabs/ScrabPortal.cpp
+    Bot/Actions/Scrabs/ScrabRampage.cpp
+    Bot/Actions/Scrabs/ScrabWary.cpp
+    Bot/Actions/Scrabs/WaryNext/Follow.cpp
+    Bot/Actions/Scrabs/WaryNext/GoDownPastTheScrabAsItTurnsAtTheEndOfItsBeat.cpp
+    Bot/Actions/Scrabs/WaryNext/Guide.cpp
+    Bot/Actions/Scrabs/WaryNext/Lure.cpp
+    Bot/Actions/Scrabs/WaryNext/Moment.cpp
+    Bot/Actions/Scrabs/WaryNext/Next.cpp
+    Bot/Actions/Scrabs/WaryNext/Plan.cpp
+    Bot/Actions/Scrabs/WaryNext/Race.cpp
+    Bot/Actions/Scrabs/WaryNext/RunUp.cpp
+    Bot/Actions/Scrabs/WaryNext/SetOff.cpp
+    Bot/Actions/Scrabs/WaryNext/SetOut.cpp
+    Bot/Actions/Scrabs/WaryNext/Start.cpp
+    Bot/Actions/Scrabs/WaryNext/Tease.cpp
+    Bot/Actions/Scrabs/WaryNext/Teleporter.cpp
+    Bot/Actions/Scrabs/WaryNext/Wait.cpp
+    Bot/Actions/Scrabs/WaryNext/Walk.cpp
+    Bot/Actions/Scrabs/ScrabWaryPlan.cpp
+    Bot/Actions/Scrabs/ScrabWellLure.cpp
+    Bot/Actions/Sligs/ClearSlig.cpp
+    Bot/Actions/Sligs/ClearSligLever.cpp
+    Bot/Actions/Sligs/ClearLever/Ending.cpp
+    Bot/Actions/Sligs/ClearLever/Hazards.cpp
+    Bot/Actions/Sligs/ClearLever/LeverStep.cpp
+    Bot/Actions/Sligs/ClearLever/SetASlog.cpp
+    Bot/Actions/Sligs/ClearLever/Shooting.cpp
+    Bot/Actions/Sligs/ClearLever/TheWay.cpp
+    Bot/Actions/Sligs/ClearLever/WalkTo.cpp
+    Bot/Actions/Sligs/ClearNext/AfterTheSlig.cpp
+    Bot/Actions/Sligs/ClearNext/Ambush.cpp
+    Bot/Actions/Sligs/ClearNext/Chant.cpp
+    Bot/Actions/Sligs/ClearNext/GetOutOfSight.cpp
+    Bot/Actions/Sligs/ClearNext/Goals.cpp
+    Bot/Actions/Sligs/ClearNext/InTheSlig.cpp
+    Bot/Actions/Sligs/ClearNext/Locks.cpp
+    Bot/Actions/Sligs/ClearNext/Next.cpp
+    Bot/Actions/Sligs/ClearNext/Perch.cpp
+    Bot/Actions/Sligs/ClearNext/Slogs.cpp
+    Bot/Actions/Sligs/ClearNext/Start.cpp
+    Bot/Actions/Sligs/ClearNext/Watchers.cpp
+    Bot/Actions/Sligs/ClearSligRaid.cpp
+    Bot/Actions/Sligs/FartBomb.cpp
+    Bot/Actions/Sligs/FlierBomb.cpp
+    Bot/Actions/Sligs/FlierBomb/Abe.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/AmbushTheOtherFlyingSligWhereItCannotHitIt.cpp
+    Bot/Actions/Sligs/FlierBomb/BeginTheLegOfTheWayThroughTheAir.cpp
+    Bot/Actions/Sligs/FlierBomb/BlowUpTheOrbWithAGrenadeInAE.cpp
+    Bot/Actions/Sligs/FlierBomb/Bomb.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/BombTheOtherFlyingSligOnTheWayToTheLockLeverOrOrb.cpp
+    Bot/Actions/Sligs/FlierBomb/BombTheParkedBombsInTheBarracksPathFourteen.cpp
+    Bot/Actions/Sligs/FlierBomb/ChantAtAFlyingSligThatIsAboutOrWaitForOne.cpp
+    Bot/Actions/Sligs/FlierBomb/ChooseWhatToFlyTo.cpp
+    Bot/Actions/Sligs/FlierBomb/Cross.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/CrossAScreenWithASligOfTheBackground.cpp
+    Bot/Actions/Sligs/FlierBomb/CrossTheScreenOfASligOfTheBackground.cpp
+    Bot/Actions/Sligs/FlierBomb/Deal.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/DealWithTheOtherFlyingSligInTheWay.cpp
+    Bot/Actions/Sligs/FlierBomb/Finish.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/FinishWhatNothingIsLeftFor.cpp
+    Bot/Actions/Sligs/FlierBomb/Fly.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/FlyTheLegOfTheWayThroughTheAir.cpp
+    Bot/Actions/Sligs/FlierBomb/FlyTheWayToWhereItWaits.cpp
+    Bot/Actions/Sligs/FlierBomb/Flying.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/Foe.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/GoBackToTheWaitAfterTheThrow.cpp
+    Bot/Actions/Sligs/FlierBomb/GoOnToASecurityOrbByABirdPortalInTheBarracks.cpp
+    Bot/Actions/Sligs/FlierBomb/FlyBehindTheOtherAndThrowWhereTheGrenadeComesDownOnIt.cpp
+    Bot/Actions/Sligs/FlierBomb/HoldShortOfZulagTwosElectricWall.cpp
+    Bot/Actions/Sligs/FlierBomb/InterceptTheMovingBombInTheBarracksPathFourteen.cpp
+    Bot/Actions/Sligs/FlierBomb/KeepClearOfTheFlyingSligsOnTheWay.cpp
+    Bot/Actions/Sligs/FlierBomb/KeepUnderTheOtherOnItsRoundByTheLever.cpp
+    Bot/Actions/Sligs/FlierBomb/Near.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/NoteWhetherItIsStuck.cpp
+    Bot/Actions/Sligs/FlierBomb/Rise.parts.cpp
+    Bot/Actions/Sligs/FlierBomb/RiseAndThrow.cpp
+    Bot/Actions/Sligs/FlierBomb/Stages.cpp
+    Bot/Actions/Sligs/FlierBomb/StartTheAmbushOfThePrey.cpp
+    Bot/Actions/Sligs/FlierBomb/StayAbeUntilAFlyingSligIsAboutAndTakeItOver.cpp
+    Bot/Actions/Sligs/FlierBomb/TakeTheRoundOfAFlyingSligOnItsRound.cpp
+    Bot/Actions/Sligs/FlierBomb/ThrowTheGrenadeWhenItIsThere.cpp
+    Bot/Actions/Sligs/FlierBomb/TurnBackOnceHeldAtTheSamePlaceAThirdTime.cpp
+    Bot/Actions/Sligs/FlierBomb/WaitForASligsBackBeforeTheNextLeg.cpp
+    Bot/Actions/Sligs/FlierBomb/WorkOutTheWayThroughTheAir.cpp
+    Bot/Actions/Sligs/FlierBomb/Helpers.cpp
+    Bot/Actions/Sligs/FlierBomb/Steering.cpp
+    Bot/Actions/Sligs/FlierBomb/FoeHang.cpp
+    Bot/Actions/Sligs/FlierBomb/ClearTo.cpp
+    Bot/Actions/Sligs/FlierBomb/WayThroughTheAir.cpp
+    Bot/Actions/Sligs/FlierClock.cpp
+    Bot/Actions/Sligs/FlierOffers.cpp
+    Bot/Actions/Sligs/GlukkonOffers.cpp
+    Bot/Actions/Sligs/GreeterLure.cpp
+    Bot/Actions/Sligs/GrenadeSlig.cpp
+    Bot/Actions/Sligs/HangDrillSlig.cpp
+    Bot/Actions/Sligs/Hide.cpp
+    Bot/Actions/Sligs/LureSlig.cpp
+    Bot/Actions/Sligs/PantsSlig.cpp
+    Bot/Actions/Sligs/SligBurstOffers.cpp
+    Bot/Actions/Sligs/Bursts/Bursts.parts.cpp
+    Bot/Actions/Sligs/Bursts/FindTheSligsOnItsScreenThatWouldShootTheOneTakenOver.cpp
+    Bot/Actions/Sligs/Bursts/LureTheSligOffItsScreenFromALedgeOverItsFloorUnderAClawInAo.cpp
+    Bot/Actions/Sligs/Bursts/LureTheSligOffItsScreenFromItsOwnFloorAtTheEdge.cpp
+    Bot/Actions/Sligs/Bursts/LureTheSligOntoWhatALeverDropsOnTheNextScreenInAo.cpp
+    Bot/Actions/Sligs/Bursts/NeedTheMatesAndSlogsTheChantWakesOrBurstsOnGoneFirst.cpp
+    Bot/Actions/Sligs/Bursts/OfferEachSligTakenOverAndBurst.cpp
+    Bot/Actions/Sligs/Bursts/OfferPullingTheLeverWithTheSlogsAsleepThereAndTheSligsLetOutGone.cpp
+    Bot/Actions/Sligs/Bursts/OfferShootingASligInFrontFromBehindInAe.cpp
+    Bot/Actions/Sligs/Bursts/OfferTheTakeOversFromTheCellsHeCanChantAtItFrom.cpp
+    Bot/Actions/Sligs/Bursts/OfferToPullALeverItCanGetTo.cpp
+    Bot/Actions/Sligs/Bursts/OfferToShootAnotherSligItCanGetToLevelWithIt.cpp
+    Bot/Actions/Sligs/Bursts/OneCell.parts.cpp
+    Bot/Actions/Sligs/Bursts/OneLever.parts.cpp
+    Bot/Actions/Sligs/Bursts/OneSlig.parts.cpp
+    Bot/Actions/Sligs/Bursts/Helpers.cpp
+    Bot/Actions/Sligs/Bursts/SetSlogs.cpp
+    Bot/Actions/Sligs/SligCall.cpp
+    Bot/Actions/Sligs/SligDrop.cpp
+    Bot/Actions/Sligs/SligLever.cpp
+    Bot/Actions/Sligs/SligLock.cpp
+    Bot/Actions/Sligs/SligLock/CallASligWithTheLeverOrGiveUp.cpp
+    Bot/Actions/Sligs/SligLock/GetOffTheFloorTheCalledSligComesOnto.cpp
+    Bot/Actions/Sligs/SligLock/LetTheSligSeeHimFromItsFloor.cpp
+    Bot/Actions/Sligs/SligLock/LookAtWhatTheStepIsAbout.cpp
+    Bot/Actions/Sligs/SligLock/Rules.cpp
+    Bot/Actions/Sligs/SligLock/ShootFromTheBackgroundOverSligsAhead.cpp
+    Bot/Actions/Sligs/SligLock/ShootTheSligsThatWouldShootItOnItsFloor.cpp
+    Bot/Actions/Sligs/SligLock/StandAndShootTheSligsThatComeOntoItsScreen.cpp
+    Bot/Actions/Sligs/SligLock/SwapPlacesWithTheSligComingDown.cpp
+    Bot/Actions/Sligs/SligLock/TheSligIsHis.cpp
+    Bot/Actions/Sligs/SligLock/TheSligIsNotHisYet.cpp
+    Bot/Actions/Sligs/SligOffers.cpp
+    Bot/Actions/Sligs/SligRollPast.cpp
+    Bot/Actions/Sligs/TrapSlig.cpp
+    Bot/Actions/Sligs/VoiceLock.cpp
+    Bot/Actions/Slogs/BaitSlog.cpp
+    Bot/Actions/Slogs/DrawSlogs.cpp
+    Bot/Actions/Slogs/DrillSlogs.cpp
+    Bot/Actions/Slogs/FeedAway.cpp
+    Bot/Actions/Slogs/FeedSlogs.cpp
+    Bot/Actions/Slogs/LureKennel.cpp
+    Bot/Actions/Slogs/SlogFlee.cpp
+    Bot/Actions/Slogs/SlogGuard.cpp
+    Bot/Actions/Slogs/SlogMine.cpp
+    Bot/Actions/Slogs/SlogOffers.cpp
+    Bot/Actions/Slogs/SlogPen.cpp
+    Bot/Actions/Slogs/SlogPortalDash.cpp
+    Bot/Actions/Slogs/SlogRing.cpp
+    Bot/Actions/Slogs/SlogTrap.cpp
+    Bot/Actions/Slogs/ZoneSlog.cpp
+    Bot/Actions/TaskHelpers.cpp
+    Bot/Actions/Use/AlarmHang.cpp
+    Bot/Actions/Use/BackPull.cpp
+    Bot/Actions/Use/Bells.cpp
+    Bot/Actions/Use/CrawlerButton.cpp
+    Bot/Actions/Use/DoorDraw.cpp
+    Bot/Actions/Use/DrillOff.cpp
+    Bot/Actions/Use/DrillShelter.cpp
+    Bot/Actions/Use/Exit.cpp
+    Bot/Actions/Use/GateShepherd.cpp
+    Bot/Actions/Use/InvisAgain.cpp
+    Bot/Actions/Use/LiftCallByWheel.cpp
+    Bot/Actions/Use/LiftCallByLever.cpp
+    Bot/Actions/Use/Password.cpp
+    Bot/Actions/Use/RideCar.cpp
+    Bot/Actions/Use/StepOn.cpp
+    Bot/Actions/Use/SwapFloors.cpp
+    Bot/Actions/Use/TimedDoor.cpp
+    Bot/Actions/Use/Use.cpp
+    Bot/Actions/Use/UseOffers.cpp
+    Bot/Actions/Use/UseThing/Guards.cpp
+    Bot/Actions/Use/UseThing/Lever.cpp
+    Bot/Actions/Use/UseThing/Off.cpp
+    Bot/Actions/Use/UseThing/On.cpp
+    Bot/Actions/Use/UseThing/Orb.cpp
+    Bot/Actions/Use/UseThing/Paramites.cpp
+    Bot/Actions/Use/UseThing/Ring.cpp
+    Bot/Actions/Use/UseThing/Start.cpp
+    Bot/Actions/Use/UseThing/UseThing.cpp
+    Bot/Actions/Use/Zap.cpp
+    Bot/Moves/ArrivalStep.cpp
+    Bot/Moves/BombStep.cpp
+    Bot/Moves/ClimbStep.cpp
+    Bot/Moves/FallStep.cpp
+    Bot/Moves/GoTo.cpp
+    Bot/Moves/Say.cpp
+    Bot/Moves/Throw.cpp
+    Bot/Moves/Go/ArrivingAtTheGoal.cpp
+    Bot/Moves/Go/BringTheLiftToTheFollowers.cpp
+    Bot/Moves/Go/CallAFollowerDownFromAbove.cpp
+    Bot/Moves/Go/ChantTheBirdPortalOpenBeforeGoingNear.cpp
+    Bot/Moves/Go/CrossBackgroundSligsFromStopToStop.cpp
+    Bot/Moves/Go/DangersOnTheStep.cpp
+    Bot/Moves/Go/DecideWhenToPullUpOrLetGo.cpp
+    Bot/Moves/Go/DrillsThatSweep.cpp
+    Bot/Moves/Go/FindTheWayToTheGoal.cpp
+    Bot/Moves/Go/FindingTheWay.cpp
+    Bot/Moves/Go/GetPastFallingThingsBeforeTheFollowers.cpp
+    Bot/Moves/Go/GiveUpOnWalksThatGoNowhere.cpp
+    Bot/Moves/Go/GoPastTheSweepingDrills.cpp
+    Bot/Moves/Go/Helpers.cpp
+    Bot/Moves/Go/HopOntoAFloorASligWalks.cpp
+    Bot/Moves/Go/JudgeWhatTheLastEdgeDid.cpp
+    Bot/Moves/Go/KeepGoingWithWhatWasBegun.cpp
+    Bot/Moves/Go/LeadOutOfCoverOnlyWhenTheBackgroundSligLooksAway.cpp
+    Bot/Moves/Go/LeadingMudokons.cpp
+    Bot/Moves/Go/LeaveFollowersBehindBeforeBackgroundSligs.cpp
+    Bot/Moves/Go/LeaveTheShadowWhenTheSligWalksAway.cpp
+    Bot/Moves/Go/LeaveTheShadowWhileTheSligsWalkAway.cpp
+    Bot/Moves/Go/LetTheLiftGlideOnToTheNextStop.cpp
+    Bot/Moves/Go/PassTrapDoorsAndFencesAtTheRightTime.cpp
+    Bot/Moves/Go/RideThroughABackgroundSligsScreenInOneRun.cpp
+    Bot/Moves/Go/RollOnlyAfterTheListeningSligHasTurnedItsBack.cpp
+    Bot/Moves/Go/Rules.cpp
+    Bot/Moves/Go/WhenAsk.cpp
+    Bot/Moves/Go/WhenToGo.cpp
+    Bot/Moves/Line.cpp
+    Bot/Moves/Go/SneakFromShadowToShadow.cpp
+    Bot/Moves/Go/TellAFollowerWhoStoppedToFollowAgain.cpp
+    Bot/Moves/Go/TheStepItself.cpp
+    Bot/Moves/Go/WaitBetweenFallingThings.cpp
+    Bot/Moves/Go/WaitForAFlyingSligByTheBirdPortal.cpp
+    Bot/Moves/Go/WaitForTheFollowersToStandOnTheLift.cpp
+    Bot/Moves/Go/WaitForTheScrabUnderTheLedge.cpp
+    Bot/Moves/Go/WaitWhenTheFollowersHaveNoWay.cpp
+    Bot/Moves/Go/WalkOntoAGreetersScreenAndStop.cpp
+    Bot/Moves/Go/WalkTheEdge.cpp
+    Bot/Moves/Go/WhereHeIs.cpp
+    Bot/Moves/JumpStep.cpp
+    Bot/Moves/LiftStep.cpp
+    Bot/Moves/PortalStep.cpp
+    Bot/Moves/RollStep.cpp
+    Bot/Moves/WalkStep.cpp
+    Bot/Moves/Go/Walk/Chased.parts.cpp
+    Bot/Moves/Go/Walk/FindTheLiftsOnTheRunningJumpChain.cpp
+    Bot/Moves/Go/Walk/OneThreat.parts.cpp
+    Bot/Moves/Go/Walk/PickTheGaitOfTheStep.cpp
+    Bot/Moves/Go/Walk/RunJumpLifts.parts.cpp
+    Bot/Moves/Go/Walk/RunJumps.parts.cpp
+    Bot/Moves/Go/Walk/RunStraightThroughRunningJumpsWithNoStop.cpp
+    Bot/Moves/Go/Walk/RunTheWayWhenChased.cpp
+    Bot/Moves/Go/Walk/RunUpTheRollIntoARunningJump.cpp
+    Bot/Moves/Go/Walk/RunUpToAHoistAsARunningJumpInAHurry.cpp
+    Bot/Moves/Go/Walk/RunningJumpOverAPackOfParamitesInAE.cpp
+    Bot/Moves/Go/Walk/SneakPastASleepingFleech.cpp
+    Bot/Moves/Go/Walk/Walking.parts.cpp
+    Bot/Moves/Go/Walk/WatchTheLiftsOfTheRunningJumpsBeforeCrossing.cpp
+    Bot/Moves/Go/Walk/WorkOutHowTheSligsOnTheFloorAreGotPast.cpp
+    Bot/Moves/Go/Walk/Helpers.cpp
+    Bot/Moves/Go/Walk/Steps.cpp
+    Bot/Moves/ZCross.cpp
+    Bot/Planner/Builders/Builder.cpp
+    Bot/Planner/Builders/Crossings.cpp
+    Bot/Planner/Builders/Crossings/Crossing.parts.cpp
+    Bot/Planner/Builders/Crossings/Crossings.parts.cpp
+    Bot/Planner/Builders/Crossings/FindTheCheapestWayOfEachKindBetweenTwoRegions.cpp
+    Bot/Planner/Builders/Crossings/GoUnseenOrBehindAGateOntoAFloorALooseScrabReaches.cpp
+    Bot/Planner/Builders/Crossings/MakeAnActionOfEachWayBetweenTwoRegions.cpp
+    Bot/Planner/Builders/Crossings/MakeTheWayOntoAScrabsFloorAndStraightOffTimedAgainstTheScrab.cpp
+    Bot/Planner/Builders/Crossings/NeedNoSlogLooseOnTheFloorHeComesOnto.cpp
+    Bot/Planner/Builders/Crossings/ShutTheGateOnTheSligsOfAFloorUnderASecurityOrbFirst.cpp
+    Bot/Planner/Builders/Crossings/ThrowABoneUnderAThingThatFallsOntoASlogsFloor.cpp
+    Bot/Planner/Builders/Crossings/WaitForAnElectricWallToGetASligOfItsFloor.cpp
+    Bot/Planner/Builders/Crossings/Helpers.cpp
+    Bot/Planner/Domain.cpp
+    Bot/Planner/DomainHelpers.cpp
+    Bot/Planner/EdgeCost.cpp
+    Bot/Planner/EdgeCost/EdgeSpans.cpp
+    Bot/Planner/EdgeCost/Facts.cpp
+    Bot/Planner/EdgeCost/Layers.cpp
+    Bot/Planner/EdgeCost/MakeAJumpOrDropOntoASligsScreenUnderAnOrbDear.cpp
+    Bot/Planner/EdgeCost/Rules.cpp
+    Bot/Planner/EdgeCost/TakeARunningJumpUpAHoistWhereTheStopAndClimbWouldBeCaught.cpp
+    Bot/Planner/Errands.cpp
+    Bot/Planner/GlukkonWay.cpp
+    Bot/Planner/Knowledge.cpp
+    Bot/Planner/MakeTask.cpp
+    Bot/Planner/Making/Crossing.cpp
+    Bot/Planner/Making/CrossingTheWay.cpp
+    Bot/Planner/Making/PlatesAndZones.cpp
+    Bot/Planner/Making/TakeOverASlig.cpp
+    Bot/Planner/Making/UseAThing.cpp
+    Bot/Planner/NoWayOut.cpp
+    Bot/Planner/Reach.cpp
+    Bot/Planner/ThrowSpots.cpp
+    Bot/Planner/UseNodes.cpp
+    Bot/Run/Beams.cpp
+    Bot/Run/Bot.cpp
+    Bot/Run/Update/FindWhetherAMudokonGivenUpOnDied.cpp
+    Bot/Run/Update/LearnWhatTheScrabsDo.cpp
+    Bot/Run/Update/NoteRescuesAndKillsOfMudokons.cpp
+    Bot/Run/Update/PressingTheButtons.cpp
+    Bot/Run/Update/TheStartOfAFrame.cpp
+    Bot/Run/Update/ThinkAgainWhenSomethingChanges.cpp
+    Bot/Run/Update/TraceTheWholeScreen.cpp
+    Bot/Run/Update/Tracing.cpp
+    Bot/Run/Update/WatchingSligsAndTheirDangers.cpp
+    Bot/Run/Update/WatchingTheMudokons.cpp
+    Bot/Run/Update/WatchingTheWorld.cpp
+    Bot/Run/Update/WhatTheGameShowsNow.cpp
+    Bot/Run/BotHelpers.cpp
+    Bot/Run/Checkpoint.cpp
+    Bot/Run/Deaths.cpp
+    Bot/Run/Flee.cpp
+    Bot/Run/Reflex.cpp
+    Bot/Planner/Deciding/AfterWeighing.cpp
+    Bot/Planner/Deciding/DecideTheWayOutOrExplore.cpp
+    Bot/Planner/Deciding/FindAWayOut.cpp
+    Bot/Planner/Deciding/GoStraightOnToWheelsWorkedTogether.cpp
+    Bot/Planner/Deciding/HandForExit.cpp
+    Bot/Planner/Deciding/JoinTheCrossingsWhenACrowdIsAfterHim.cpp
+    Bot/Planner/Deciding/KeepOrDropThePlanInHand.cpp
+    Bot/Planner/Deciding/KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst.cpp
+    Bot/Planner/Deciding/KillTheSligAwakeWhereAFartDropLands.cpp
+    Bot/Planner/Deciding/ListTheGoals.cpp
+    Bot/Planner/Deciding/LookAtHimself.cpp
+    Bot/Planner/Deciding/LookForASideTripWayOut.cpp
+    Bot/Planner/Deciding/NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften.cpp
+    Bot/Planner/Deciding/PrepareToWeighTheGoals.cpp
+    Bot/Planner/Deciding/PutTheLeverThatLetsAFlyingSligOutLast.cpp
+    Bot/Planner/Deciding/RememberTheDecision.cpp
+    Bot/Planner/Deciding/RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach.cpp
+    Bot/Planner/Deciding/Rules.cpp
+    Bot/Planner/Deciding/DecideTheWayOutOrExplore.parts.cpp
+    Bot/Planner/Deciding/GetTheRingFirstWhereTheNextPathHasMinesAndNoGiverOfIt.cpp
+    Bot/Planner/Deciding/HoldBackOneOfTwoGoalsThatUndoEachOther.cpp
+    Bot/Planner/Deciding/NoteTheGoalBegunParts.cpp
+    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.cpp
+    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.parts.cpp
+    Bot/Planner/Deciding/TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIsNone.cpp
+    Bot/Planner/Deciding/WeighEachGoal.parts.cpp
+    Bot/Planner/Deciding/SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain.cpp
+    Bot/Planner/Deciding/StartTheTask.cpp
+    Bot/Planner/Deciding/WeighEachGoal.cpp
+    Bot/Planner/Deciding/WorkOutWhatCanBeDone.cpp
+    Bot/Run/Rewind.cpp
+    Bot/Run/Secrets.cpp
+    Bot/Run/Stuck.cpp
+    Bot/Run/Throws.cpp
+    Bot/World/Enemies/Fleech.cpp
+    Bot/BeatWay.cpp
+    Bot/OpenPiece.cpp
+    Bot/Ask/AskDoor.cpp
+    Bot/Run/BotAsk.cpp
+    Bot/Run/CoreTurn.cpp
+    Bot/FollowBelow.cpp
+    Bot/SligCycle.cpp
+    Bot/Lookahead.cpp
+    Bot/BotDriver.cpp
+    Bot/Facts/Throws.cpp
+    Bot/Facts/Oddysee/AbeMoves.cpp
+    Bot/Facts/BirdPortalFacts.cpp
+    Bot/Facts/Shared/SligBeat.cpp
+    Bot/Facts/Shared/SligStepper.cpp
+)
 # The emulated PS1 SPU. Its own small library with no dependencies (only Types.hpp), so it can be
 # built and worked on without the rest of the engine: cmake --build build --target psx_spu
 SET(psx_spu_src
@@ -1682,6 +1691,14 @@ else()
     target_compile_options(psx_spu PRIVATE $<$<CONFIG:Debug>:-O2>)
 endif()
 
+# RELIVE_BOT_OLD=OFF builds only the core's bot: the world reading, the map, the look-ahead and BotCore, with BotCore/Host as the script's bot.
+# ON (the default) is the whole old bot with the core's handover (Bot/Run/CoreTurn.cpp). A tree builds OFF by -DRELIVE_BOT_OLD=OFF (or a CMAKE_ARGS file in it).
+option(RELIVE_BOT_OLD "Build the old bot (Bot/)" ON)
+if(RELIVE_BOT_OLD)
+    list(APPEND relive_lib_src ${relive_bot_old_src})
+else()
+    list(APPEND relive_lib_src BotCore/Host.cpp)
+endif()
 add_library(relive_lib ${relive_lib_src})
 
 SET(relive_ipc_src

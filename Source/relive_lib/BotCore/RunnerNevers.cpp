@@ -1,7 +1,7 @@
 #include "Runner.hpp"
 #include "Widen.hpp"
 #include <algorithm>
-#include "../Bot/Ask/Oracle.hpp"
+#include "../ObjectTypes.hpp"
 
 // What the Runner does with a line that failed: the next gait, the next width, the next way, then a never.
 namespace BotCore {

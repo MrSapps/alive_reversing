@@ -47,12 +47,6 @@ bool GoToTask::WayHangs(const NavGraph& nav, const std::vector<s32>& path)
     return false;
 }
 
-bool GoToTask::CatchesLedge(const NavGraph& nav, const NavEdge& e)
-{
-    return (e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump) && e.mFeature >= 0 &&
-           e.mFeature < static_cast<s32>(nav.Input().mFeatures.size()) && nav.Input().mFeatures[e.mFeature].mKind == FeatureKind::eEdge;
-}
-
 bool GoToTask::HangsForPullUpWindow(const NavGraph& nav, const World& world, s32 top, s32 lastEdge, bool chased)
 {
     return !chased && lastEdge >= 0 && (nav.Edges()[lastEdge].mKind == EdgeKind::eHop || nav.Edges()[lastEdge].mKind == EdgeKind::eRunJump) &&

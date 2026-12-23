@@ -1,3 +1,4 @@
+#include "World/BeatWayFrames.hpp"
 #include "BeatWay.hpp"
 #include "Bot.hpp"
 #include "Domain.hpp"
@@ -14,11 +15,6 @@ static const s32 kHorizon = 480;
 static const s32 kSlack = 8;
 // ... while it walks on, before it has stopped at an end of its beat (BeatTrack::mSure)
 static const s32 kSure = 2;
-// A Slig's walk, in hundredths of a pixel a frame (the hub's Sligs: 1364 to 1269 in 35 frames)
-static const s32 kSligStep = 275;
-// At an end of its beat: the stop, then its pause there, then the turn, its face going round half way through it
-static const s32 kStopFrames = 8;
-static const s32 kTurnFrames = 12;
 
 // Where a Slig will be each frame from now on, and which way it will face
 struct BeatTrack final
@@ -803,44 +799,6 @@ std::vector<BeatWayTask::Pose> BeatWayTask::LegPoses(const NavGraph& nav, const 
     std::vector<BeatPose> poses;
     Poses(nav, path, count, false, facingLeft, 12, poses);
     return poses;
-}
-
-// The frames of one cycle of its beat a Slig is on the screen cam (the stretch of its beat on it walked both ways, and a pause at an
-// end of the beat that lies on it), and the cycle's length
-static void OnScreenFrames(const NavGraph& nav, const SligAt& s, s32 cam, s32& on, s32& cycle)
-{
-    on = 0;
-    cycle = 0;
-    if (s.mBeatMax <= s.mBeatMin)
-    {
-        return;
-    }
-    const s32 y = s.mY - 5;
-    s32 inside = 0;
-    for (s32 x = s.mBeatMin; x < s.mBeatMax; x++)
-    {
-        inside += nav.CameraOf(x, y) == cam ? 1 : 0;
-    }
-    const s32 pl = std::max(0, s.mPauseLeft) + kStopFrames + kTurnFrames;
-    const s32 pr = std::max(0, s.mPauseRight) + kStopFrames + kTurnFrames;
-    cycle = 2 * (s.mBeatMax - s.mBeatMin) * 100 / kSligStep + pl + pr;
-    on = 2 * inside * 100 / kSligStep + (nav.CameraOf(s.mBeatMin, y) == cam ? pl : 0) + (nav.CameraOf(s.mBeatMax, y) == cam ? pr : 0);
-}
-
-s32 BeatWayTask::GuaranteedOverlap(const NavGraph& nav, const SligAt& target, const SligAt& level, s32 cam)
-{
-    s32 onT = 0;
-    s32 cycT = 0;
-    s32 onL = 0;
-    s32 cycL = 0;
-    OnScreenFrames(nav, target, cam, onT, cycT);
-    OnScreenFrames(nav, level, cam, onL, cycL);
-    if (cycT <= 0 || cycL <= 0)
-    {
-        return 0;
-    }
-    // (two cycles of those lengths, in any phase: the least the target's time on the screen and the other's time off it overlap by)
-    return std::max(0, onT + (cycL - onL) - std::max(cycT, cycL));
 }
 
 bool BeatWayTask::WindowOpen(const NavGraph& nav, const std::vector<SligAt>& sligs, s32 cam, u32 target, const std::vector<u32>& level, s32 need)

@@ -2,7 +2,7 @@
 #include "Widen.hpp"
 #include "Explain.hpp"
 #include "SligBody.hpp"
-#include "../Bot/Ask/Oracle.hpp"
+#include "../ObjectTypes.hpp"
 #include <algorithm>
 #include <chrono>
 #include <functional>

@@ -1,8 +1,13 @@
 #pragma once
 
-#include "Oracle.hpp"
+#include "AskTypes.hpp"
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace Bot {
+
+class Oracle;
 
 // What a bot has of the Oracle: the question a task has put (QueueAsk), the answer to it (AskAnswer), and the turns the Oracle takes from the bot while
 // it works. A task asks and goes on asking for its answer; it is begun at the top of the next turn, from the world as it is then.
@@ -11,41 +16,47 @@ class AskDesk
 public:
     Oracle& TheOracle()
     {
-        return mOracle;
+        return *mOracle;
     }
     // A task's question to the game: the number to ask for the answer with
     u32 QueueAsk(const Ask& ask);
     // The answer to that question, once the game has given it (nullptr while it has not)
     const Answer* AskAnswer(u32 ticket) const;
     // Whether the tasks may ask the game: a bot that plays (AllowAsking), and the Oracle not given up
-    bool MayAsk() const
-    {
-        return mAllowed && !mOracle.Broken();
-    }
+    bool MayAsk() const;
     void AllowAsking(bool allowed)
     {
         mAllowed = allowed;
     }
     // A question queued or being answered
-    bool AskBusy() const
-    {
-        return mQueued || mOracle.Active();
-    }
+    bool AskBusy() const;
     // A question queued that the Oracle has not begun, and the last answer was not a "can't ask now" (that one waits for a frame to pass)
-    bool AskWaiting() const
-    {
-        return mQueued && !mOracle.Active() && mOracle.Result().mVerdict != Verdict::eCantAsk;
-    }
+    bool AskWaiting() const;
+    // Not empty: a restored world was not the one saved, or a chosen line played again was not what the try saw: no answer is worth anything after it
+    const std::string& RewindFault() const;
+    // How many questions the Oracle has answered in this run
+    s32 Asks() const;
+    // What the core's port and host read of the Oracle, so that they need not include it: frames of the chosen try that came out differently than tried,
+    // where the time of the asks went, whether its tries are being played, its restores, its report line, and the check expect_oracle_clean makes
+    s32 PredictionDiffs() const;
+    std::string Costs() const;
+    bool Trying() const;
+    s32 Restores() const;
+    std::string ReportLine() const;
+    bool Clean(bool pass, std::string& why) const;
+    // The state key of what a never holds under (Oracle::KeyOfStopper)
+    static u64 StopperKey(ReliveTypes type, const Guid& id);
     // One turn: the question under way is worked on, and the frames it plays for real are given to inputs. True while it is working: the bot waits.
     bool StepAsk(BaseMap& map, bool betweenFrames, std::vector<u32>* inputs);
     // True once for each answer that has come in: the bot's step and pilot start over from the world as it is
     bool TakeNewAnswer();
 
 protected:
-    ~AskDesk() = default;
+    AskDesk();
+    ~AskDesk();
 
 private:
-    Oracle mOracle;
+    std::unique_ptr<Oracle> mOracle;
     Ask mQueuedAsk;
     bool mQueued = false;
     bool mAllowed = false;
