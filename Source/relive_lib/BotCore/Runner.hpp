@@ -127,6 +127,7 @@ private:
     u64 KeyOf(const Never::Stopper& stopper) const;
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
+    void NoteTried(const Action& action);
     Never MakeNever(const Action& action, const Bot::Answer& answer) const;
     void AskFor(const View& view, const Action& action);
     std::function<bool()> LiveOf(const View& view, const Fact& fact);
@@ -146,13 +147,13 @@ private:
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
-    std::set<std::pair<std::string, u32>> mLeverTried; // (action, stopper): the stoppers of the action that were planned around once already
+    std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
     bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
-    u64 mStepMicros = 0;
+    u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     Zones mZones;                    // where facts were seen lost, in tries and in played steps: the search counts the zones a step crosses
     Facts mStartNeeds;               // the facts any offered action needs that were true then

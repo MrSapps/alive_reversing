@@ -185,6 +185,8 @@ struct Ask final
 struct Answer final
 {
     Verdict mVerdict = Verdict::eNoWay;
+    // The frames the game played to answer (every try's): what a budget counts
+    u64 mFrames = 0;
     // The chosen start frame (the middle of the longest passing run)
     s32 mStart = -1;
     // The hash (without the animation list's order) of the world before each frame of the chosen try, from the frame of the ask
