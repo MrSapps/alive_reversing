@@ -35,6 +35,9 @@ public:
     // of two objects in the same state is then the same (StateHash looks at it)
     static void* operator new(std::size_t size);
     static void operator delete(void* ptr);
+    // With tracking on (-hash_raw), the size an object was made with (0 for one made before, or not a game object): StateHash looks at its memory
+    static void TrackSizes(bool on);
+    static std::size_t SizeOfObject(const void* pObj);
 
     BaseGameObject(s16 bAddToObjectList, s16 resourceArraySize, ResourceManager& resMan, BaseMap& map);
 

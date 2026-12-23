@@ -41,6 +41,9 @@ struct CommandLineOptions final
     // -renderer_checks: the renderer checks for errors as it goes, which is slower. OpenGL checks
     // every call, SDL3 turns on its GPU, Vulkan and Direct3D 11 backends' validation.
     bool mRendererChecks = false;
+    // -hash_raw: StateHash also hashes the memory of every game object (the members no save state carries show up in a restore sweep).
+    // Objects are then listed with their size; slower. In an AddressSanitizer build the memory is always hashed.
+    bool mHashRaw = false;
     // -sound_debug: always show the "Sound" window to play music, sound effects and SEQs by hand
     bool mSoundDebug = false;
     // -null_audio: make no sound (the sequencer still runs): for bot and test runs, which nobody listens to
