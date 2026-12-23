@@ -51,6 +51,31 @@ public:
         return *this;
     }
 
+    // The map and the things of a world that the helpers above do not make: the test fills them in before the world is built
+    NavInput& Map()
+    {
+        return mIn;
+    }
+    TestWorld& Add(const Entity& thing)
+    {
+        mThings.push_back(thing);
+        return *this;
+    }
+    // He is on top of the ledge (at y) as soon as he presses up beside x
+    TestWorld& HoistUp(s32 x, s32 topY)
+    {
+        mHoists.push_back({x, topY});
+        return *this;
+    }
+
+    // He is dropped `dy` lower once `prims` inputs have been played (off the end of a floor)
+    TestWorld& DropsAfter(s32 prims, s32 dy)
+    {
+        mDropAfter = prims;
+        mDropBy = dy;
+        return *this;
+    }
+
     using FindFn = void (*)(const WorldView&, PossibleActions&);
 
     // Makes the first offer of an action (FindPullLever...) and plays it until it is done (true) or fails
@@ -199,6 +224,10 @@ private:
     void Apply(const AbeInput& prim)
     {
         mPlayed.push_back(prim);
+        if (static_cast<s32>(mPlayed.size()) == mDropAfter)
+        {
+            BotTestAccess::Put(mBot, mBot.Abe().mX, mBot.Abe().mY + mDropBy);
+        }
         const AbeState& abe = mBot.Abe();
         World& world = BotTestAccess::TheWorld(mBot);
         if (prim.mKind == AbeInput::Kind::eFace)
@@ -217,6 +246,13 @@ private:
         else if (prim.mKind == AbeInput::Kind::ePress && prim.mBits == static_cast<u32>(Btn::eUp))
         {
             BotTestAccess::SetMove(mBot, Move::eIdle);
+            for (const auto& hoist : mHoists)
+            {
+                if (std::abs(abe.mX - hoist.first) <= 12 && abe.mY > hoist.second)
+                {
+                    BotTestAccess::Put(mBot, abe.mX, hoist.second);
+                }
+            }
         }
         else if (prim.mKind == AbeInput::Kind::eWait)
         {
@@ -224,6 +260,12 @@ private:
             {
                 ToggleNear(world, EntityKind::eHandStone, abe.mX);
                 mBusy = 5; // reading
+            }
+            // A direction held moves him: 6 px a frame at a run, 3 at a walk
+            const s32 way = (prim.mBits & static_cast<u32>(Btn::eRight)) != 0 ? 1 : (prim.mBits & static_cast<u32>(Btn::eLeft)) != 0 ? -1 : 0;
+            if (way != 0)
+            {
+                BotTestAccess::Put(mBot, abe.mX + way * prim.mFrames * ((prim.mBits & static_cast<u32>(Btn::eRun)) != 0 ? 6 : 3), abe.mY);
             }
             mBusy = mBusy > 0 ? mBusy - 1 : 0;
             BotTestAccess::SetMove(mBot, mBusy > 0 ? Move::eBusy : Move::eIdle);
@@ -265,6 +307,9 @@ private:
     std::vector<Entity> mThings;
     std::vector<RockAt> mRocks;
     std::vector<AbeInput> mPlayed;
+    std::vector<std::pair<s32, s32>> mHoists;
+    s32 mDropAfter = -1;
+    s32 mDropBy = 0;
     s32 mAbeX = 12;
     s32 mBusy = 0;
     bool mBuilt = false;

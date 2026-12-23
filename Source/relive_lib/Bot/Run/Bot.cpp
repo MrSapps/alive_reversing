@@ -53,6 +53,7 @@ void Bot::Run(std::unique_ptr<Task> task)
 void Bot::Start(const Profile& profile)
 {
     mProfile = profile;
+    AllowAsking(!profile.mNoAsk);
     mRng.Seed(profile.mSeed);
     mAuto = true;
     mReflex.reset();

@@ -63,17 +63,10 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         {
             for (const SlogAt& s : world.mSlogs)
             {
-                // (AE, saving them: not one behind a shut slam door, which it cannot come through. Bonewerkz' path 2, Annex 6:
+                // (not one behind a shut slam door, which it cannot come through. Bonewerkz' path 2, Annex 6:
                 // the Slogs are behind slam door #14000 (2801..2826) until the foot switch; thrown from 2662 at the awake one
                 // of 2876, the bone hit the door and lay at 2788, on his side, and he walked in after it to his death)
-                bool walled = false;
-                for (const NavFeature& f : bot.IsAe() && bot.SavesMudokons() ? feedNav.Input().mFeatures : NoneOf<NavFeature>())
-                {
-                    const bool open = f.mStartClosed ? world.Switch(f.mSwitch) != 0 : world.Switch(f.mSwitch) == 0;
-                    walled = walled || (f.mKind == FeatureKind::eBarrier && f.mSolid && !f.mBeam && f.mHalf == abe.mHalfScale && !open && f.mY1 <= abe.mY + 5 && f.mY2 >= abe.mY - 40 &&
-                                        std::min(f.mX1, f.mX2) > std::min(s.mX, abe.mX) && std::max(f.mX1, f.mX2) < std::max(s.mX, abe.mX));
-                }
-                if (!walled && !s.mAsleep && std::abs(s.mY - abe.mY) <= 30 && std::abs(s.mX - abe.mX) < 220)
+                if (Domain::SlogCanGetTo(feedNav, world, s, abe.mX, abe.mHalfScale) && !s.mAsleep && std::abs(s.mY - abe.mY) <= 30 && std::abs(s.mX - abe.mX) < 220)
                 {
                     bot.Log("a Slog awake at " + std::to_string(s.mX) + " on the way to where the bone is thrown from: thrown from here");
                     mGo.reset();
@@ -163,7 +156,7 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         // (AE, saving them: stood up and still first. The wait for the Sligs of the background (mLeap's ZHold) leaves him
         // crouched in the cover; the bone came to hand as he got up and was never thrown. Bonewerkz' path 2, Annex 6, from
         // 2662,440 after a rewind: the throw "did not come" every 86 frames for 13,700 frames.)
-        if (!mInHand && bot.IsAe() && bot.SavesMudokons() && (abe.mMove != Move::eIdle || !abe.Settled()))
+        if (!mInHand && (abe.mMove != Move::eIdle || !abe.Settled()))
         {
             return TaskStep::Do(abe.mMove == Move::eCrouch || abe.mMove == Move::eHang ? Prim::Press(Btn::eUp) : Prim::Wait(1));
         }
@@ -205,7 +198,7 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
         // (the throw did not come: once more)
         // (AE, saving them: three times at most. Bonewerkz' path 2, Annex 6 after a rewind: from 2662,440 with a Slog
         // awake at 2876 the bone never left his hand, and the task began again every 86 frames for 13,700 frames.)
-        if (bot.IsAe() && bot.SavesMudokons() && ++mNoThrows >= 3)
+        if (++mNoThrows >= 3)
         {
             return TaskStep::Failed("the throw does not come");
         }
@@ -224,7 +217,7 @@ TaskStep FeedSlogsTask::Next(Bot& bot, const std::string& lastFailed)
                 // (with them after him, for as long as the bones he has for it last: he is down among them)
                 // (AE, saving them: every bone that lies on their floor is eaten in its turn)
                 s32 lying = 1;
-                if (slog && bot.IsAe() && bot.SavesMudokons())
+                if (slog)
                 {
                     lying = 0;
                     for (const RockAt& bone : world.mBones)

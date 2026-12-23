@@ -564,6 +564,191 @@ private:
     // Per line: its first node and how many (in x order)
     std::vector<s32> mLineFirst;
     std::vector<s32> mLineCount;
+
+    // What the pieces of Build share: the ways made so far, the cell and way being looked at, and what a piece finds for the ones after it
+    struct Making final
+    {
+        // The ways made so far (they are put in mEdges, in the order of their cells, when all are made)
+        std::vector<NavEdge> mEdges;
+        // How many floor lines the map has of its own, before the lift stops and trap doors added theirs
+        std::size_t mRealLines = 0;
+        // For each floor line made for a lift stop or a trap door: the feature it is made for
+        std::vector<s32> mStopOfLine;
+        // How many ways there were before the falls through trap doors were added
+        std::size_t mMade = 0;
+        // The cell the ways are made from, its number and the grid step of its scale
+        const NavNode* mCell = nullptr;
+        s32 mFrom = 0;
+        s32 mStep = 0;
+        // The feature at the cell, as the last look for one found it
+        s32 mFeatureIdx = -1;
+        // The way he goes from the cell: -1 left, 1 right
+        s32 mDir = 0;
+        bool mLeft = false;
+        // The x of the next cell on
+        s32 mNx = 0;
+        // A wall stands in the way of a stand (a roll goes under it)
+        bool mStandingWall = false;
+        // The y of the floor last looked at
+        s32 mFy = 0;
+        // The floor line at the next cell, or -1
+        s32 mNearLine = -1;
+        // How many ways there were before the running jumps of this cell and way were added
+        std::size_t mRunJumpsFrom = 0;
+        // A hop over a gap catches a ledge
+        bool mCaught = false;
+        // The cell is on a lift's platform
+        bool mOffLift = false;
+        // The x two cells on
+        s32 mHx = 0;
+        // The floor line two cells on, or -1
+        s32 mHopLine = -1;
+        // Not by a rolling ball's switch
+        bool mOffTrigger = true;
+        // Rolled off from crouched, under a block that leaves room to roll
+        bool mCrouched = false;
+        // How far the floor below is
+        s32 mHeight = 0;
+        // The floor line below the end of the floor, or -1
+        s32 mBelowLine = -1;
+        // The fall kills him
+        bool mDeadly = false;
+        // Nothing stops a hop over the gap
+        bool mClear = false;
+        // The hop goes over a bit of floor
+        bool mFlewOver = false;
+        // The hop meets a floor on the way down
+        bool mMet = false;
+    };
+
+    // pieces of Build (written by cut_build.py from cut_build_table.py)
+    // AE, a run that saves Mudokons: the switch that works a mover goes to its second stop and its first has none.
+    void GiveAMoversSwitchToItsSecondStop(Making& making);
+    // Clears the cells, ways and exits of the last build.
+    void ForgetWhatWasBuiltBefore(Making& making);
+    // A lift's platform is a floor wherever it stops, and so is a trap door: each is made a floor line of its own.
+    void MakeFloorsOfTheLiftStopsAndTrapDoors(Making& making);
+    // The cells Abe can stand in along every floor, and what each is under: a mine, a drill, a shadow, a cover, a
+    // lift stop, a trap door.
+    void MakeTheCellsOfEveryFloor(Making& making);
+    // AE, a run that saves Mudokons: from under a low ceiling, a roll out that comes up into a run and a running jump
+    // at once, caught by a ledge.
+    void AddARollOutFromUnderALowCeilingIntoARunningJump(Making& making);
+    // Over a screen's edge, where the floor goes on far off: the floor the game puts him on.
+    void LookForTheFloorFurtherOffWhereTheScreenEnds(Making& making);
+    // AE, a run that saves Mudokons: the running jumps over the lever's mines that the generic ones miss.
+    void AddRunningJumpsOverTheMinesOfTheSecondZulag(Making& making);
+    // AE, a run that saves Mudokons: the same running jumps from a cell on into the run-up, where that cell is a
+    // cover from the Sligs.
+    void AddRunningJumpsFromACoverBackIntoTheRunUp(Making& making);
+    // A hop over a gap, two to four cells, to a ledge on its far side: he catches it as he passes or drops.
+    void AddHopsOverAGapToALedgeOnTheFarSide(Making& making);
+    // Whether a wall, or a floor in the way, stops the hop before it drops; a ledge at his own height four cells off
+    // is hopped onto.
+    void CheckTheWayOverTheGapIsClear(Making& making);
+    // The hop's flight frame by frame: where it meets a floor, whether he lives, and the ways it makes (and the
+    // running jump off the same end).
+    void AddHopsThatMeetAFloorOnTheWayDown(Making& making);
+    // AE, a run that saves Mudokons: no floor met on the way, he drifts on to the drop's last reach and into a well
+    // there.
+    void AddAeHopsThatDriftIntoAWell(Making& making);
+    // AE, a run that saves Mudokons: a running jump off the end with a run-up, down past a well the hop off the end
+    // comes down in.
+    void AddAeRunningJumpsPastAWellTheHopFallsIn(Making& making);
+    // A hop off the end of the floor down to a floor that is lower: three cells out level, then down, drifting on.
+    void AddHopsOffTheEndOfTheFloorDown(Making& making);
+    // A hop where walking can't do it: over a hazard or a gap, onto the floor on its far side.
+    void AddAHopOverAHazardOrAGap(Making& making);
+    // A hop that comes down short of a ledge across a gap, hung from its edge and let go of, down onto the floor
+    // under it.
+    void AddHopsThatHangFromAnEdgeAndLetGo(Making& making);
+    // A hop that comes down short of the far floor over a gap and catches its ledge: he hangs from it and pulls up.
+    void AddHopsThatCatchTheLedgeAcrossAGap(Making& making);
+    // Hops over a gap or a hazard onto the floor beyond, and hops that come down short of a ledge across a gap and
+    // hang from it.
+    void AddHopsOverAGapOrAHazard(Making& making);
+    // The next cell on the floor: a walk, or a roll where a wall stops short of the floor or the ceiling is low; and
+    // off a lift's platform down its shaft.
+    void AddAWalkOrARollToTheNextCell(Making& making);
+    // Rolled off, with a ledge or hoist to catch out and below, facing the way he goes: he ends hung from it.
+    void AddRollsOffTheEndThatCatchALedge(Making& making);
+    // Rolled off over a gap he clears it, where a floor two cells further out is under him.
+    void AddRollsOffTheEndAcrossAGap(Making& making);
+    // AE, a run that saves Mudokons: rolled off from crouched onto a floor a little lower, a cell out over a narrow
+    // gap, which a walk off misses.
+    void AddRollsOffTheEndOntoAFloorALittleLower(Making& making);
+    // A well on the floor he comes down on, or in the air on the way, swallows him however far he fell.
+    void AddFallsIntoWells(Making& making);
+    // A death drop under him, or a fall longer than the game lets him live through, with no soft landing: he dies.
+    void MakeTheFallDeadlyWhereItKills(Making& making);
+    // Where the fall lands him (further out when rolled off, or walked off in AO), and the way there.
+    void AddTheFallThatHeLivesThrough(Making& making);
+    // Unless the fall kills him: the fall onto the floor below, where walking or rolling off lands him.
+    void AddTheFallOntoTheFloorBelow(Making& making);
+    // No floor in the next cell: rolled or walked off the end, he falls to the floor below, catches a ledge, or goes
+    // into a well.
+    void AddWaysOffTheEndOfTheFloor(Making& making);
+    // The walks, rolls, falls, running jumps and hops from the cell, to the left and to the right.
+    void MakeTheWaysFromACellInBothDirections(Making& making);
+    // Up: a hoist a little above the floor, pulled up onto the floor over it.
+    void AddAHoistUp(Making& making);
+    // Down: a hoist a little under the floor, let go of onto the floor under it (or into a well).
+    void AddAHoistDown(Making& making);
+    // A lift is worked from the middle of its platform: a ride to each other stop of its shaft.
+    void AddTheRidesOfALift(Making& making);
+    // A door: where it comes out in this path, or a way out of the path.
+    void AddADoor(Making& making);
+    // A well: where it lets him out with its switch off and with it on, and whether that is out of the path.
+    void AddTheWaysThroughAWell(Making& making);
+    // A bird portal of Abe's own: hopped into from a few cells before it, out at its exit; or a way out of the path.
+    void AddHopsIntoABirdPortal(Making& making);
+    // The way out of the path at this cell, or one he drops or walks into off the end of the floor.
+    void AddAPathExitHere(Making& making);
+    // From every cell: the walks, rolls, falls, jumps and hops to other cells, and the hoists, lifts, doors, wells,
+    // portals and exits there.
+    void MakeTheWaysFromEveryCell(Making& making);
+    // Every level loader is a way out of the path, from no cell.
+    void MakeTheLevelLoadersWaysOut(Making& making);
+    // Onto a trap door only while it is shut: when it is open what is on it falls, and so does who steps off the
+    // floor beside it (down a well if there is one).
+    void FallThroughATrapDoor(Making& making, s32 from, const NavNode& over, s32 trap, bool left);
+    // Each walk or roll onto a trap door gets the fall through it as a way of its own.
+    void MakeTheFallThroughATrapDoorAWayOfItsOwn(Making& making);
+    // A fall or a hoist down onto a trap door that would kill him through it waits until the door is shut.
+    void MakeWaysOntoATrapDoorWaitForItToBeShut(Making& making);
+    // Standing on a trap door: the fall through it, from each cell on one.
+    void MakeTheFallThroughEachTrapDoorFromItself(Making& making);
+    // AO: the first cell past the gap between two screens is come into at a walk and not stopped in, so only the walk
+    // on starts from it.
+    void DropTheWaysIntoTheCellPastAGapBetweenScreens(Making& making);
+    // Running jumps along one floor where the first comes down in the run-up of the next: he does not stop between
+    // them, so two or three become one way.
+    void JoinRunningJumpsAlongOneFloorIntoOne(Making& making);
+    // AO: a walk onto a trap door that starts shut, from a cell in the zone that opens it, is no way: it is open by
+    // the time he is there.
+    void DropWalksOntoATrapDoorThatItsZoneOpens(Making& making);
+    // Into a cell with a mine, or out of one, or into a flying Slig's stretch from outside it: the way waits until
+    // the mine or the Slig is gone.
+    void MakeWaysWaitForMinesAndFlyingSligs(Making& making);
+    // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells too.
+    void MakeEveryFallBetweenTwoCellsHangIfOneDoes(Making& making);
+    // Pulled up onto a ledge he reaches into the cell ahead: with an electric wall there, only while it is off.
+    void MakePullUpsWaitForAnElectricWallToBeOff(Making& making);
+    // An electric wall kills what its beam touches: into a cell it reaches only while the wall is off.
+    void MakeWaysPastAnElectricWallWaitForItToBeOff(Making& making);
+    // A step into a passage to another screen of this path ends on that screen.
+    void EndAStepIntoAPassageOnTheScreenItNames(Making& making);
+    // Where bats fly: no way that leaves him hung from a ledge there, and hoists there are dear.
+    void KeepAwayFromWhereBatsFly(Making& making);
+    // A run on the back of a beast: the riding cells and their ways.
+    void AddTheRidingLayer(Making& making);
+    // A passage to another screen of this path is no way out of it.
+    void DropTheExitsThatAreOnlyPassagesOnThisPath(Making& making);
+    // Puts the ways in the order of the cells they start from, and keeps them.
+    void SortTheWaysByTheirCell(Making& making);
+    // Each cell knows where its ways begin and how many it has.
+    void NumberTheWaysOfEachCell(Making& making);
+    // end of the pieces of Build
 };
 
 } // namespace Bot

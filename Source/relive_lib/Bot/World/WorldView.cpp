@@ -53,6 +53,11 @@ s32 WorldView::Switch(s32 id) const
     return mBot.GetWorld().Switch(id);
 }
 
+s32 WorldView::RealSwitch(s32 id) const
+{
+    return mBot.GetWorld().Switch(id, true);
+}
+
 s32 WorldView::Rocks() const
 {
     return mBot.GetWorld().mRocks;
@@ -146,6 +151,90 @@ bool WorldView::SetsSomethingGoing(const Entity& thing) const
         }
     }
     return false;
+}
+
+WorldView::RollingBallFacts WorldView::RollingBallOf(const Entity& ball)
+{
+    RollingBallFacts facts;
+    facts.mRollsToward = ball.mInputs[0];
+    facts.mPlateSwitch = ball.mInputs[1];
+    facts.mPlateLeft = ball.mInputs[2];
+    facts.mPlateRight = ball.mInputs[3];
+    facts.mPlateY = ball.mInputs[4];
+    facts.mIsLetGoByAPlate = ball.mInputs[6] == 1;
+    return facts;
+}
+
+bool WorldView::LiftStandsAtItsStop(const NavFeature& stop, s32 stopY) const
+{
+    return mBot.GetWorld().LiftAtStop(stop.mX1, stop.mX2, stopY, stop.mA != 0);
+}
+
+s32 WorldView::LiftHeightAtItsStop(const NavFeature& stop) const
+{
+    s32 y = -1;
+    for (const LiftAt& lift : mBot.GetWorld().mLifts)
+    {
+        y = lift.mX1 <= stop.mX2 && lift.mX2 >= stop.mX1 ? lift.mY : y;
+    }
+    return y;
+}
+
+bool WorldView::IsLiftStop(s32 stopFeature) const
+{
+    for (const NavNode& node : Map().Nodes())
+    {
+        if (node.mLiftStop == stopFeature)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+s32 WorldView::HeightOfLiftStop(s32 stopFeature) const
+{
+    s32 y = 0;
+    for (const NavNode& node : Map().Nodes())
+    {
+        y = node.mLiftStop == stopFeature ? node.mY : y;
+    }
+    return y;
+}
+
+WorldView::DrillsOfASwitch WorldView::DrillsWorkedBy(s32 switchId) const
+{
+    DrillsOfASwitch drills;
+    const World& world = mBot.GetWorld();
+    for (const Entity& drill : world.mEntities)
+    {
+        if (drill.mKind == EntityKind::eDrill && drill.mInputs[0] == 1 && drill.mSwitch == switchId)
+        {
+            drills.mGoingValue = drill.mInputs[1] ? 0 : 1;
+            drills.mSlogsAsleep += world.SlogsAsleepUnder(drill);
+        }
+    }
+    return drills;
+}
+
+bool WorldView::LeversCallLifts() const
+{
+    return mBot.GetWorld().mCallLifts;
+}
+
+bool WorldView::InvisibilityHeld() const
+{
+    return mBot.GetWorld().mInvisCharge;
+}
+
+bool WorldView::InvisibilityComing() const
+{
+    return mBot.GetWorld().mInvisComing;
+}
+
+bool WorldView::RunEasesBeforeADoor(s32 distanceToDoor)
+{
+    return Domain::EasesRunForDoor(distanceToDoor);
 }
 
 Threats WorldView::ThreatsAt(Cell cell) const

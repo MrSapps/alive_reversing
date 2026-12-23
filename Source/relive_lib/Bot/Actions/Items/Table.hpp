@@ -6,6 +6,7 @@
 namespace Bot {
 
 void FindPickUp(const WorldView& world, PossibleActions& actions);
+void FindRollBall(const WorldView& world, PossibleActions& actions);
 void FindItemActions(const WorldView& world, PossibleActions& actions);
 
 } // namespace Bot

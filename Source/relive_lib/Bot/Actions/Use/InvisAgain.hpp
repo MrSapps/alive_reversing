@@ -1,32 +1,40 @@
 #pragma once
-#include "../TaskBase.hpp"
-#include "../../Moves/GoTo.hpp"
+
+#include "../Action.hpp"
 
 namespace Bot {
 
-// A ghost trap that has given its power gives it again once its screen is left and come back to (SlapLock: made
-// anew from the map, it gives the power to him on its screen while he hasn't it): off the screen of the cell mNode,
-// back to that cell, and there until he has it
-class InvisAgainTask final : public Task
+// A ghost trap that has given its power gives it again once its screen is left and come back to: off the screen of the cell, back to that
+// cell, and there until he has the power. It reacts to where he is and what has been given, so it asks for itself and is not a list of steps.
+class InvisAgain final : public Action
 {
 public:
-    explicit InvisAgainTask(s32 node)
-        : mNode(node)
-    {
-    }
-    ~InvisAgainTask() override;
-    std::string Name() const override
-    {
-        return "Off the ghost trap's screen and back for its power, to cell " + std::to_string(mNode);
-    }
-    TaskStep Next(Bot& bot, const std::string& lastFailed) override;
+    explicit InvisAgain(Cell trapCell);
+    std::string Name() const override;
+    u32 Subject() const;
+    Facts Preconditions(const WorldView& world) const;
+    Facts ExpectedResult(const WorldView& world) const;
+    Step Next(ActionContext& context) override;
 
 private:
-    s32 mNode;
-    std::unique_ptr<GoToTask> mGo;
-    bool mLeft = false;
-    s32 mWaits = 0;
-    s32 mTries = 0;
+    enum class Walking : u8
+    {
+        eOffTheScreen,
+        eBackToTheTrap,
+    };
+    static constexpr s32 kMostWalksOffTheScreen = 3;
+    static constexpr s32 kMostWalks = 6;
+    static constexpr s32 kMostAsksToWait = 400;
+    s32 TrapScreen(const WorldView& world) const;
+    bool IsGoal(const WorldView& world, Cell cell) const;
+
+    Cell mTrapCell;
+    Walking mWalking = Walking::eOffTheScreen;
+    bool mBeginsAWalk = false;
+    bool mHasLeftTheScreen = false;
+    s32 mWalks = 0;
+    s32 mAsksToWait = 0;
+    Walk mWalk;
 };
 
 } // namespace Bot

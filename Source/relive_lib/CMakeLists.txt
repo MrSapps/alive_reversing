@@ -747,6 +747,15 @@ SET(relive_lib_src
     Bot/Actions/Action.hpp
     Bot/Actions/ActionContext.cpp
     Bot/Actions/SimpleAction.cpp
+    Bot/Actions/StepsAction.hpp
+    Bot/Actions/StepsAction.cpp
+    Bot/Actions/ActionStep.cpp
+    Bot/Actions/Moves/RunOff.hpp
+    Bot/Actions/Moves/RunOff.cpp
+    Bot/Actions/Moves/RunThrough.hpp
+    Bot/Actions/Moves/RunThrough.cpp
+    Bot/Actions/Moves/RunJumpUp.hpp
+    Bot/Actions/Moves/RunJumpUp.cpp
     Bot/Actions/ActionTask.hpp
     Bot/Actions/ActionTask.cpp
     Bot/Actions/Table.hpp
@@ -778,7 +787,6 @@ SET(relive_lib_src
     Bot/Actions/Items/RockBombs.cpp
     Bot/Actions/Items/RockBombs.hpp
     Bot/Actions/Items/RollBall.cpp
-    Bot/Actions/Items/RollBall.hpp
     Bot/Actions/Items/SackHop.cpp
     Bot/Actions/Items/SackHop.hpp
     Bot/Actions/Items/TrapGrenade.cpp
@@ -809,7 +817,45 @@ SET(relive_lib_src
     Bot/Actions/Mudokons/Rescue.cpp
     Bot/Actions/Mudokons/Rescue.hpp
     Bot/Actions/Mudokons/RescueLeadBlind.cpp
-    Bot/Actions/Mudokons/RescueNext.cpp
+    Bot/Actions/Mudokons/Rescue/CallingItAndTellingItToStepOff.cpp
+    Bot/Actions/Mudokons/Rescue/ChantForAMudokonOnAFloorHeCannotGetTo.cpp
+    Bot/Actions/Mudokons/Rescue/FartAtAMudokonThatStaysByItsWheelToMakeItStepOff.cpp
+    Bot/Actions/Mudokons/Rescue/Helpers.cpp
+    Bot/Actions/Mudokons/Rescue/Helpers.hpp
+    Bot/Actions/Mudokons/Rescue/KnowWhoIsToBeRescued.cpp
+    Bot/Actions/Mudokons/Rescue/LeadingItOn.cpp
+    Bot/Actions/Mudokons/Rescue/MeatForTheParamites.cpp
+    Bot/Actions/Mudokons/Rescue/Rules.cpp
+    Bot/Actions/Mudokons/Rescue/CallItFromBelowOverAnEdgeNotCalledOverYet.cpp
+    Bot/Actions/Mudokons/Rescue/Chant.cpp
+    Bot/Actions/Mudokons/Rescue/Chant.parts.cpp
+    Bot/Actions/Mudokons/Rescue/ChantFromOutOfReachOfItsDoves.cpp
+    Bot/Actions/Mudokons/Rescue/FartAtAMudokonThatStaysByItsWheelToMakeItStepOff.parts.cpp
+    Bot/Actions/Mudokons/Rescue/FartItOffTheWheel.cpp
+    Bot/Actions/Mudokons/Rescue/FindTheCellsOffTheScreenToComeBackFrom.cpp
+    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.cpp
+    Bot/Actions/Mudokons/Rescue/GoOffTheScreenOutOfReachOfTheDoves.parts.cpp
+    Bot/Actions/Mudokons/Rescue/GoOntoItsScreenFirst.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItByHisXOntoItsFloorWhenNoCellIsClear.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToASideOutOfReachOfItsDovesInAo.parts.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.cpp
+    Bot/Actions/Mudokons/Rescue/LeadItToThePortal.parts.cpp
+    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.parts.cpp
+    Bot/Actions/Mudokons/Rescue/StartTellingItToFollow.cpp
+    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.cpp
+    Bot/Actions/Mudokons/Rescue/StepItOffTheEndOrCallItDown.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOff.parts.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEdge.cpp
+    Bot/Actions/Mudokons/Rescue/WaitByThePortalWhereAGroupIsLeftToTheLastOne.cpp
+    Bot/Actions/Mudokons/Rescue/RunThePhaseOfTheRescue.cpp
+    Bot/Actions/Mudokons/Rescue/SpecialWaysFirst.cpp
+    Bot/Actions/Mudokons/Rescue/StopTheDrillsBetweenABlindMudokonAndItsPortal.cpp
+    Bot/Actions/Mudokons/Rescue/TalkTheMudokonRound.cpp
+    Bot/Actions/Mudokons/Rescue/TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen.cpp
+    Bot/Actions/Mudokons/Rescue/ThePhase.cpp
+    Bot/Actions/Mudokons/Rescue/TheStepOfTheWay.cpp
     Bot/Actions/Mudokons/RescuePack.cpp
     Bot/Actions/Mudokons/RescueSaw.cpp
     Bot/Actions/Mudokons/RingMud.cpp
@@ -915,7 +961,6 @@ SET(relive_lib_src
     Bot/Actions/Slogs/DrawSlogs.cpp
     Bot/Actions/Slogs/DrawSlogs.hpp
     Bot/Actions/Slogs/DrillSlogs.cpp
-    Bot/Actions/Slogs/DrillSlogs.hpp
     Bot/Actions/Slogs/FeedAway.cpp
     Bot/Actions/Slogs/FeedAway.hpp
     Bot/Actions/Slogs/FeedSlogs.cpp
@@ -963,8 +1008,8 @@ SET(relive_lib_src
     Bot/Actions/Use/GateShepherd.hpp
     Bot/Actions/Use/InvisAgain.cpp
     Bot/Actions/Use/InvisAgain.hpp
-    Bot/Actions/Use/LiftCall.cpp
-    Bot/Actions/Use/LiftCall.hpp
+    Bot/Actions/Use/LiftCallByWheel.cpp
+    Bot/Actions/Use/LiftCallByLever.cpp
     Bot/Actions/Use/Password.cpp
     Bot/Actions/Use/Password.hpp
     Bot/Actions/Use/Press.hpp
@@ -1034,8 +1079,6 @@ SET(relive_lib_src
     Bot/Moves/LiftStep.cpp
     Bot/Moves/PortalStep.cpp
     Bot/Moves/RollStep.cpp
-    Bot/Moves/RunJumpUpAndRunOff.cpp
-    Bot/Moves/RunJumpUpAndRunOff.hpp
     Bot/Moves/WalkStep.cpp
     Bot/Moves/ZCross.cpp
     Bot/Planner/Builders/Builder.cpp
@@ -1061,7 +1104,36 @@ SET(relive_lib_src
     Bot/Run/Deaths.cpp
     Bot/Run/Flee.cpp
     Bot/Run/Reflex.cpp
-    Bot/Run/Replan.cpp
+    Bot/Planner/Deciding/AfterWeighing.cpp
+    Bot/Planner/Deciding/DecideTheWayOutOrExplore.cpp
+    Bot/Planner/Deciding/FindAWayOut.cpp
+    Bot/Planner/Deciding/GoStraightOnToWheelsWorkedTogether.cpp
+    Bot/Planner/Deciding/HandForExit.cpp
+    Bot/Planner/Deciding/JoinTheCrossingsWhenACrowdIsAfterHim.cpp
+    Bot/Planner/Deciding/KeepOrDropThePlanInHand.cpp
+    Bot/Planner/Deciding/KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst.cpp
+    Bot/Planner/Deciding/KillTheSligAwakeWhereAFartDropLands.cpp
+    Bot/Planner/Deciding/ListTheGoals.cpp
+    Bot/Planner/Deciding/LookAtHimself.cpp
+    Bot/Planner/Deciding/LookForASideTripWayOut.cpp
+    Bot/Planner/Deciding/NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften.cpp
+    Bot/Planner/Deciding/PrepareToWeighTheGoals.cpp
+    Bot/Planner/Deciding/PutTheLeverThatLetsAFlyingSligOutLast.cpp
+    Bot/Planner/Deciding/RememberTheDecision.cpp
+    Bot/Planner/Deciding/RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach.cpp
+    Bot/Planner/Deciding/Rules.cpp
+    Bot/Planner/Deciding/DecideTheWayOutOrExplore.parts.cpp
+    Bot/Planner/Deciding/GetTheRingFirstWhereTheNextPathHasMinesAndNoGiverOfIt.cpp
+    Bot/Planner/Deciding/HoldBackOneOfTwoGoalsThatUndoEachOther.cpp
+    Bot/Planner/Deciding/NoteTheGoalBegunParts.cpp
+    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.cpp
+    Bot/Planner/Deciding/StockUpGrenadesOrRocksBeforeLeaving.parts.cpp
+    Bot/Planner/Deciding/TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIsNone.cpp
+    Bot/Planner/Deciding/WeighEachGoal.parts.cpp
+    Bot/Planner/Deciding/SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain.cpp
+    Bot/Planner/Deciding/StartTheTask.cpp
+    Bot/Planner/Deciding/WeighEachGoal.cpp
+    Bot/Planner/Deciding/WorkOutWhatCanBeDone.cpp
     Bot/Run/Rewind.cpp
     Bot/Run/Secrets.cpp
     Bot/Run/Stuck.cpp
@@ -1080,7 +1152,26 @@ SET(relive_lib_src
     Bot/World/GameViewHelpers.hpp
     Bot/World/Hazards.cpp
     Bot/World/Map.cpp
-    Bot/World/MapBuild.cpp
+    Bot/World/Build/AddHopsIntoABirdPortal.cpp
+    Bot/World/Build/AddHopsOverAGapToALedgeOnTheFarSide.cpp
+    Bot/World/Build/AddHopsThatMeetAFloorOnTheWayDown.cpp
+    Bot/World/Build/AddTheFallThatHeLivesThrough.cpp
+    Bot/World/Build/Afterwards.cpp
+    Bot/World/Build/Build.cpp
+    Bot/World/Build/CellFeatures.cpp
+    Bot/World/Build/FallThroughATrapDoor.cpp
+    Bot/World/Build/Falls.cpp
+    Bot/World/Build/Finish.cpp
+    Bot/World/Build/Hops.cpp
+    Bot/World/Build/KeepAwayFromWhereBatsFly.cpp
+    Bot/World/Build/MakeTheCellsOfEveryFloor.cpp
+    Bot/World/Build/MakeWaysWaitForMinesAndFlyingSligs.cpp
+    Bot/World/Build/Rolls.cpp
+    Bot/World/Build/RunningJumps.cpp
+    Bot/World/Build/Start.cpp
+    Bot/World/Build/TrapDoors.cpp
+    Bot/World/Build/Walks.cpp
+    Bot/World/Build/Ways.cpp
     Bot/World/MapEdges.cpp
     Bot/World/MapPath.cpp
     Bot/World/MapRide.cpp
@@ -1088,6 +1179,23 @@ SET(relive_lib_src
     Bot/World/Mudokons.cpp
     Bot/World/NavGraphHelpers.hpp
     Bot/World/ReadGame.cpp
+    Bot/World/Read/AbeAndHisPowers.cpp
+    Bot/World/Read/AeCreaturesAndMachines.cpp
+    Bot/World/Read/AoBatsAndBalls.cpp
+    Bot/World/Read/AoCreatures.cpp
+    Bot/World/Read/Lifts.cpp
+    Bot/World/Read/MinesAndLasers.cpp
+    Bot/World/Read/MovingBombsRingsAndBells.cpp
+    Bot/World/Read/PortalsAndFlyingSligs.cpp
+    Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
+    Bot/World/Read/ReadTheRoundEachAoBatFlies.cpp
+    Bot/World/Read/ReadTheSligs.cpp
+    Bot/World/Read/ReadWorld.cpp
+    Bot/World/Read/Sligs.cpp
+    Bot/World/Read/SlogsSentriesAndTheAoBeasts.cpp
+    Bot/World/Read/TheMapAndTheStory.cpp
+    Bot/World/Read/TheMudokons.cpp
+    Bot/World/Read/ThingsThatCanBeThrownOrFall.cpp
     Bot/World/Things.cpp
     Bot/BeatWay.hpp
     Bot/BeatWay.cpp
@@ -1103,6 +1211,16 @@ SET(relive_lib_src
     Bot/World.hpp
     Bot/Checkpoint.hpp
     Bot/Checkpoint.cpp
+    Bot/Ask/LinePlayer.cpp
+    Bot/Ask/StartSearch.cpp
+    Bot/Ask/Oracle.cpp
+    Bot/Ask/OracleTry.cpp
+    Bot/Ask/OracleJudge.cpp
+    LineScript.cpp
+    MudokonCounts.cpp
+    Bot/Ask/AskDesk.cpp
+    Bot/Ask/AskDoor.cpp
+    Bot/Run/BotAsk.cpp
     Bot/Task.hpp
     Bot/LevelGraph.hpp
     Bot/LevelGraph.cpp
@@ -1404,8 +1522,15 @@ add_executable(relive_lib_tests
     tests/BotTests2.cpp
     tests/BotTests3.cpp
     tests/BotTests4.cpp
+    tests/BotOracleTests.cpp
     tests/bot/TestWorld.hpp
     tests/bot/SimpleActionTest.cpp
+    tests/bot/StepsActionTest.cpp
+    tests/bot/RollBallTest.cpp
+    tests/bot/RollBallTwin.cpp
+    tests/bot/MovesTest.cpp
+    tests/bot/MovesTwin.cpp
+    tests/bot/AskDoorTest.cpp
     tests/bot/PullLeverTest.cpp
     tests/bot/ReadStoneTest.cpp
     tests/bot/PickUpTest.cpp

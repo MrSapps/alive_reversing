@@ -56,6 +56,12 @@ public:
     // (-1: not given up on). With a flying Slig about it is the other's to be waited for, when saving Mudokons.
     // The foe-fire rules (a grenade place and an ambush place out of the other flying Slig's fire) are for an errand to pull a
     // lever; one to burst a SecurityOrb or for Sligs keeps the plain pick.
+    // (AE, saving them: the block for a flying Slig on its round is not for an errand to burst an orb: it took the loose flier for its own errand and left the
+    // flown one standing where it found no place to hold, the Barracks' path 14)
+    static bool RoundBlockApplies(bool orb)
+    {
+        return !orb;
+    }
     static bool FireRulesApply(bool lever, bool orb)
     {
         return lever && !orb;

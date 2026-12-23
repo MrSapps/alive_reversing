@@ -1487,6 +1487,8 @@ struct Domain final
     // A slam door (a solid barrier of a switch) shut across the floor at floorY between x1 and x2: what is on one side
     // can't get to the other
     static bool ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half);
+    // Whether a Slog can come to x on its floor (or its way is shut by a slam door): the one fact the bone throws, the stretches and the sacks ask
+    static bool SlogCanGetTo(const NavGraph& nav, const World& world, const SlogAt& slog, s32 x, bool half);
     // Whether a plan leaves him where nothing known takes him back to where he set off from, nor out of the path.
     // By the planner's estimate, which leaves out what is used up and what is undone: no way by that is no way at all.
     // ... nor to anything else still to be tried (others): there, trying goes on, and what it changes may be the way.

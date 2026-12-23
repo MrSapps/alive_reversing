@@ -1,6 +1,5 @@
 #pragma once
 #include "../TaskBase.hpp"
-#include "../../Moves/RunJumpUpAndRunOff.hpp"
 
 namespace Bot {
 
@@ -53,7 +52,7 @@ private:
     s32 mAwake = 0;
     s32 mEnterX = -1;
     s32 mFollowed = 0;
-    std::unique_ptr<RunOffTask> mRun;
+    std::unique_ptr<Task> mRun;
     s32 mHide = -1;
     s32 mWaited = 0;
     // (AO, saving them: where the Slig has been seen to walk, and how long it has stood with its back to the way he runs)

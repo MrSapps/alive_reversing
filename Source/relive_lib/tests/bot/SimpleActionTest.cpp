@@ -84,7 +84,7 @@ TEST(SimpleAction, IsDoneAtOnceWhereItsChangeIsSeenAlready)
     EXPECT_EQ(world.Played(), 0);
 }
 
-TEST(SimpleAction, DoesNotDoItWhereSomethingCanGetAtHim)
+TEST(SimpleAction, GoesAheadWithoutACarriedRuleEvenWhereSomethingCanGetAtHim)
 {
     TestWorld world;
     world.Floor(0, 400).Abe(12);
@@ -93,8 +93,8 @@ TEST(SimpleAction, DoesNotDoItWhereSomethingCanGetAtHim)
     slig.mZShoot = true;
     BotTestAccess::TheWorld(world.Bot()).mSligs.push_back(slig);
 
-    EXPECT_FALSE(world.Play(action));
-    EXPECT_EQ(world.Presses(static_cast<u32>(Btn::eAction)), 0);
+    EXPECT_FALSE(world.Play(action)); // (nothing changes the switch: it gives up after its tries, having played them)
+    EXPECT_GT(world.Presses(static_cast<u32>(Btn::eAction)), 0);
 }
 
 TEST(SimpleAction, StandsUpAndTurnsBeforeItDoes)

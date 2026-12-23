@@ -471,7 +471,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
             // (AE, saving them, the Brewery: not one shut off from him by a slam door. Zulag 7's fourth Slog screen: with
             // ring #8003 pulled, the Slog behind its door at 1387 had his last bone thrown at it, and there were none
             // for the Slogs at the bottom.)
-            if (mIsAe && SavesMudokons() && Domain::ShutBetween(mKnow->mNav, mWorld, slog.mX, mAbe.mX, slog.mY, mAbe.mHalfScale))
+            if (!Domain::SlogCanGetTo(mKnow->mNav, mWorld, slog, mAbe.mX, mAbe.mHalfScale))
             {
                 continue;
             }
@@ -558,7 +558,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
         // (AE, saving them: not where hides have ended three times with it never gone by: the plan is gone on with, and
         // what that comes to is dealt with as deaths are. The Barracks' path 14: in the zone at 1662,1500 with Lever#4002
         // to pull, a hide begun every 4000 frames for 3.2 million frames, never STUCK, nec/smg30.)
-        const bool hideSpent = mIsAe && SavesMudokons() && node >= 0 && mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, node}] >= 3;
+        const bool hideSpent = mIsAe && node >= 0 && HideIsSpent(SavesMudokons(), mHideFails[{mAbe.mLevel * 1000 + mAbe.mPath, node}]);
         if (node >= 0 && nav.Nodes()[node].mHidden && !hideSpent)
         {
             return std::make_unique<HideTask>();
@@ -569,7 +569,7 @@ std::unique_ptr<Task> Bot::MakeReflex()
             return graph->Nodes()[n].mHidden;
         };
         std::vector<s32> way;
-        if (ShadowNear(node, 40, &way, nullptr))
+        if (!hideSpent && ShadowNear(node, 40, &way, nullptr))
         {
             mFlierHides++;
             Log("a flying Slig is about at " + std::to_string(mWorld.mFliers[0].mX) + "," + std::to_string(mWorld.mFliers[0].mY) + " (" + mFlierWhy + "): into the invisible zone " + std::to_string(way.size()) + " cells off until it has gone by");

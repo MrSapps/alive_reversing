@@ -74,7 +74,7 @@ what is left, and wins where they differ.
 | Level graph | `LevelGraph` | Which path leads to which, and how many paths each is from the way out of the level. An exit is only taken if it leads nearer the end, or (when the ending wants Mudokons) once into a path off the way (a secret area) that is worth it: `Domain::WeighSideTrip` builds that path's graph ahead of time and counts the Mudokons Abe could get to from where he would come in, how many of them have a bird portal in reach, and whether there's a way back. `save_all` and `average` go for Mudokons that can be rescued, `kill_all` for any that can be reached, `any` never goes. |
 | Planner | `Goap` | Facts, actions with needs and effects, forward search with the actions that can't help the goal left out. The cheapest plan if 400 states find it (A* on an estimate that is never over: each fact at the price of its cheapest giver on top of the dearest thing that needs). Else any plan, going for the state that looks nearest (the same estimate with needs summed), which finds a hundred steps in a few hundred states; states the goal can't be had from are dropped. What is used up (`Action::mSpend`, rocks) is planned as if any were enough, then the plan is gone through with the count and the way to more put in where it runs out, from as far back as it takes. `Planner::Short` is the estimate alone, to rank goals. Deterministic. Says what nothing gives when there's no plan. `Bot::Replan` keeps following a plan while what is left of it still holds, and plans only the two or three nearest looking goals. |
 | Domain | `Domain` | Builds the planning problem of a path: cross to another region (needs the edge's switch), use a lever/ring/wheel/hand stone, rescue a Mudokon through a portal in its region (sets its rescue switch), kill one (`kill_all` only), switch logic, wheels that must turn together (needs a Mudokon per wheel but one), leave by an exit or a level loader. `Frontier` says what blocks, `Reachable` which switches are worth trying when there's no plan to the exit. |
-| Tasks | `Task`, `Tasks.cpp` | `GoTo` (replans the route after every move, bans edges that go nowhere, sneaks past sleeping Sligs, waits in cover for an awake one to look away, leads Mudokons by ways they can follow), `Use`, `Recruit` (hello, sorry or a slap by mood, follow me), `Rescue`, `WorkTogether`, `Kill`, `Exit`; for Scrabs `ScrabRampage`, `ScrabKill`, `ScrabLure` (off the end of their floor), `ScrabPen` (shut in behind a gate) and `ScrabWary` (a floor one walks crossed in timed stints). |
+| Tasks | `Task`, `Moves/`, `Actions/` | `GoTo` (replans the route after every move, bans edges that go nowhere, sneaks past sleeping Sligs, waits in cover for an awake one to look away, leads Mudokons by ways they can follow), `Use`, `Recruit` (hello, sorry or a slap by mood, follow me), `Rescue`, `WorkTogether`, `Kill`, `Exit`; for Scrabs `ScrabRampage`, `ScrabKill`, `ScrabLure` (off the end of their floor), `ScrabPen` (shut in behind a gate) and `ScrabWary` (a floor one walks crossed in timed stints). |
 | Checkpoints | `Checkpoint` | A quicksave the bot owns, taken every ~90 frames when Abe stands still and nothing threatens (no Slig on the screen, no laughing Mudokon in tow). On a death: back to the newest, try again after a (seeded) delay; six deaths from one and it goes back to the one before. Old ones are thinned out, not dropped. The game's own quicksave is left alone. |
 | Look-ahead | `Lookahead`, `Bot::TryFailed` | With the `look` option: from each save the same moves are tried begun later and later against the game itself until one gets to the next save unhurt; what failed is taken back and is not in the run's inputs. See "Look-ahead" under Architecture. |
 | A flying Slig flown | `FlierFlight`, `FlierBombTask`, `Domain::FlierTargets` | Taken over from where he is safe, flown to throw grenades at the Sligs he can't take over and to pull a lever he can't get to. The Barracks' path 1: three Sligs and the door's lever. |
@@ -840,7 +840,7 @@ They began at 15 and 21 deaths. What it was, and what was done:
   (`Slig::RespondToEnemyOrPatrol`). A footstep that is not a sneak, or a word, on its screen alerts it
   (`kEventSuspiciousNoise`, `kEventSpeaking`), and alerted it turns and shoots at once. So:
   - A Mudokon on the floor of a Slig whose whole beat is on the screen Abe is on with it is left, for good
-    and before he steps out (`Bot::BeatStaysOnScreen`, `SligNeverLeaves` in Tasks.cpp, for the recruiting and
+    and before he steps out (`Bot::BeatStaysOnScreen`, `SligNeverLeaves`, for the recruiting and
     the killing tasks): there is never quiet to talk in. Mudokon #33006 is not rescued and not killed.
   - A Slig that waits before it shoots is still run from, but not run past from its front to behind its back
     in the open (`pastIt` in `GoToTask`): then he waits in the shadow and goes behind it at a sneak, as for
@@ -2391,32 +2391,37 @@ The run also ends on success (`done`: every profile goal met) and writes the sam
 
 ## Code layout
 
-As built (2026-11-24); the plan's layout is below it in git history.
+As built (2026-12-23). The bot is being cut up: every giant function becomes a list of calls to named rules, and the old tasks become
+small actions one after another. Old and new live side by side until that is done; `shape_guard.py` keeps new code small.
 
 ```
 Source/relive_lib/Bot/
-  GameView.cpp/.hpp       the only code that knows the games' classes: Abe, the world, the path's lines and TLVs
-  World.hpp               what the bot sees (entities, Sligs, Slogs, Scrabs, Fleeches, lifts...) and small queries
-  NavGraph.cpp/.hpp       cells and edges of a path, FindPath, Regions; learnt edges (Learnt/PutLearnt); the
-                          path's throw flights, worked out once (Throws)
-  LevelGraph.cpp/.hpp     which path leads to which
-  Domain.cpp/.hpp         the planning problem of a path: Domain::Build -> Domain::Builder, one function per
-                          part (Start, Crossings, Entities -> UseThing/MineThing/MudokonThing..., Exits, Farts,
-                          Grenades, VoiceLocks, SlogPens, Fliers, SligLocks, BrewMachines, Scrabs...)
-  Goap.cpp/.hpp           the planner
-  Bot.cpp/.hpp            the object in Game_Loop: Update -> Think -> Replan (NoteGrenadeTargets, BuildDomain,
-                          UsableActions, KeptPlan, NoWayOut -> NoPlanAtAll) -> MakeTask; reflexes; checkpoints and
-                          the rewinds (RewindTo, OnDeath, RewindLoss, RewindMiss, RewindStuck); look-ahead
-                          (TryFailed, Lookahead.cpp); EdgeCostFn (the costs and refusals of edges: one lambda of
-                          rules, the next thing to split)
-  Task.hpp, Tasks.cpp     one task per action; GoToTask::Next -> RollStep, RunJumpStep, WalkStep (the gait and its
-                          threats: the next thing to split), FallStep, HopStep, ClimbStep, HoistDownStep,
-                          PortalStep, TeleportStep
-  Pilot.cpp/.hpp          prims -> buttons, frame by frame
+  World/                  what the bot sees. ReadGame.cpp and Read/ are the only code that knows the games' classes (Abe, the
+                          creatures, the path's lines and TLVs). Map*.cpp and Build/ make the map of a path: cells and the edges
+                          between them. Enemies/, Mudokons.cpp, Things.cpp, Hazards.cpp: questions about them, one place each.
+                          WorldView is what a small action may ask; DirectionalStandSpot is a cell and the way he faces there.
+  Planner/                what is to be done next. Knowledge.cpp and Builders/ make the planning problem of a path, Deciding/ picks the
+                          plan (one rule after another), EdgeCost.cpp says what a way costs, MakeTask.cpp turns a step into a task.
+  Actions/                how it is done: one folder per creature or kind of thing (Sligs, Slogs, Scrabs, Paramites, Fleeches,
+                          Mudokons, Items, Use, Moves). Files called *Offers.cpp say when an action is possible.
+  Moves/                  how he gets from cell to cell: GoTo.cpp and Go/ (one rule per file section), and one *Step.cpp per kind of move.
+  Run/                    the frame loop: Bot.cpp (Bot::Update), reflexes, fleeing, checkpoints, deaths and rewinds.
+  Ask/                    "ask the game": the game is played on from here, looked at and put back exactly (Oracle). It is to take the
+                          place of the rules that work timings out by hand. No action uses it yet.
+  Goap                    the planner's search
+  Pilot                   prims -> buttons, frame by frame
   ThrowArc, FartFlight, FlierFlight, BombCycle, SligCycle   measured physics and patrol cycles
-  Checkpoint, Profile, BotRng
-Source/Tools/bot_runs/    run scripts; ae_mines_to_brewery.txt is the standing full run
+  Checkpoint, Profile, BotRng, LevelGraph, Lookahead
+  gate_allow.tsv          the old rules that hold only on a named level, path, object or coordinate; gate_guard.py lets none be added
+  shape_allow.tsv         the old functions that are too long, and the game and profile checks per file; shape_guard.py lets none grow
+Source/Tools/bot_runs/    run scripts and the two guards; ae_mines_to_brewery.txt is the standing full run
 ```
+
+### A new action
+
+Write a small action, not a task. `SimpleAction` has three questions: `Preconditions` (what must be true before), `ExpectedResult` (what is
+true when it worked) and `InputToPerform` (the buttons). `StepsAction` is a fixed list of steps. `Actions/Use/PullLever.cpp` is the example. An action asks `WorldView`, never the games' classes, and has no check for a
+level, path or object id. A fact of the game holds for every profile: only a wish (what is to be saved, what may die) asks the profile.
 
 A refactor that is meant to change nothing is checked by running `ae_mines_to_brewery.txt` and AO's Rupture Farms
 before and after: the bot is deterministic, so the logs must be the same line for line (strip the `@<line>` the

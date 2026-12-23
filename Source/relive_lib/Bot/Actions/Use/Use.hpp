@@ -1,7 +1,6 @@
 #pragma once
 #include "../TaskBase.hpp"
 #include "../../Moves/GoTo.hpp"
-#include "../../Moves/RunJumpUpAndRunOff.hpp"
 
 namespace Bot {
 
@@ -113,7 +112,7 @@ private:
     s32 mClimbs = 0;
     bool mClimbing = false;
     s32 mClimbFrames = 0;
-    std::unique_ptr<RunOffTask> mRunning;
+    std::unique_ptr<Task> mRunning;
     u32 mAfter = 0;
     s32 mLandRun = 0;
     u32 mLandBits = 0;

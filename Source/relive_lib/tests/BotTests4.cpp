@@ -19491,3 +19491,75 @@ TEST(BotCheckpoints, AFloorRuleThatLeftNoWayOutIsTakenBackAndTheSavesAreOnlyAsFa
     // (and once only for what was ruled out)
     EXPECT_FALSE(BotTestAccess::UndoFloorRule(bot, StuckWhy::eNoPlan));
 }
+
+// The Barracks' path 14 (comb7: 19 of 48 full, ae2j 36): aeb9's block for a flying Slig on its round took the loose flier A for its own errand while the
+// flown one was sent to burst an orb, found no place to hold and left it standing 1500 frames at A's lap corner. It is not for an orb errand.
+TEST(BotFlier, TheRoundBlockIsNotForAnErrandToBurstAnOrb)
+{
+    EXPECT_TRUE(FlierBombTask::RoundBlockApplies(false));
+    EXPECT_FALSE(FlierBombTask::RoundBlockApplies(true));
+}
+
+// The Barracks' path 14, s4 r80: after three hides at one cell that ended with the flying Slig never gone by, the walk to a shadow was begun again from the shadow
+// itself, ended in the same frame and began again until the process crashed. A spent hide begins neither.
+TEST(BotFlier, ASpentHideBeginsNoWalkToAShadowEither)
+{
+    EXPECT_FALSE(::Bot::Bot::HideIsSpent(true, 2));
+    EXPECT_TRUE(::Bot::Bot::HideIsSpent(true, 3));
+    EXPECT_FALSE(::Bot::Bot::HideIsSpent(false, 3));
+}
+
+// Bonewerkz' path 2, Annex 6 (any: stuck, 6 of 6): the Slogs are behind slam door #14000 until the foot switch. That a Slog cannot get to him with a slam door
+// shut between is a fact of the game, no matter what is being done.
+TEST(BotSlog, BehindAShutSlamDoorCannotGetToHim)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = false;
+    NavFeature door = Feature(FeatureKind::eBarrier, 150, 60, 170, 100);
+    door.mSolid = true;
+    door.mSwitch = 5;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    NavGraph g;
+    g.Build(in);
+    World world;
+    world.mSwitches[5] = 0;
+    SlogAt slog;
+    slog.mX = 250;
+    slog.mY = 100;
+    EXPECT_FALSE(Domain::SlogCanGetTo(g, world, slog, 50, false));
+    EXPECT_TRUE(Domain::SlogCanGetTo(g, world, slog, 200, false));
+    world.mSwitches[5] = 1;
+    EXPECT_TRUE(Domain::SlogCanGetTo(g, world, slog, 50, false));
+}
+
+namespace Bot
+{
+void MarkSlogPens(NavInput* in, World& world, bool bones);
+}
+
+// The stretch of floor a Slog behind a shut slam door would be after him on is not shut by it: the stretch knows its gates with no profile and no flag.
+TEST(BotSlog, AStretchKnowsTheSlamDoorsAcrossItWhateverIsBeingDone)
+{
+    NavInput in;
+    in.mIsAe = true;
+    in.mSaves = false;
+    in.mLines.push_back(Line(0, 100, 749, 100, 0));
+    NavFeature door = Feature(FeatureKind::eBarrier, 450, 60, 470, 100);
+    door.mSolid = true;
+    door.mSwitch = 5;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    World world;
+    world.mOpenGatesPen = false;
+    Entity slog = MakeEntity(EntityKind::eSlog, 7, 290, 76, 314, 100);
+    slog.mInputs[2] = 100;
+    slog.mInputs[3] = 374;
+    slog.mInputs[4] = 100;
+    world.mEntities.push_back(slog);
+    MarkSlogPens(&in, world, true);
+    ASSERT_FALSE(world.mSlogFloors.empty());
+    EXPECT_EQ(world.mSlogFloors[0].mGates.size(), 1u);
+}

@@ -26,19 +26,24 @@ Checkpoint& Checkpoint::operator=(Checkpoint&&) noexcept = default;
 
 bool Checkpoint::CanSave(BaseMap& map)
 {
+    return CantSaveReason(map) == 0;
+}
+
+s32 Checkpoint::CantSaveReason(BaseMap& map)
+{
     // An electrocution is saved with the world and kills a few frames in: a save taken during one is no use
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eElectrocute && !pObj->GetDead())
         {
-            return false;
+            return 1;
         }
         // (nor with the ghost of a slap lock on its way to its door: put back from a save taken then, the door
         // of the Mudomo vault's path 11 never opened, with every lock slapped)
         if (pObj && pObj->Type() == ReliveTypes::eSlapLock_OrbWhirlWind && !pObj->GetDead())
         {
-            return false;
+            return 2;
         }
         // (AO: nor with a grenade of his on its way or going off: the tries from a save taken then had the mine it was
         // for back, and him dead in its blast. Zulag 3's Door #2, path 5, the grenade from 315,692 at the mine of 533,699:
@@ -46,10 +51,30 @@ bool Checkpoint::CanSave(BaseMap& map)
         // it was gone.)
         if (pObj && GetGameType() == GameType::eAo && (pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eAirExplosion) && !pObj->GetDead())
         {
-            return false;
+            return 3;
         }
     }
-    return sControlledCharacter && sControlledCharacter->mHealth > FP_FromInteger(0) && gNumCamSwappers == 0 && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && !map.mPendingSaveRestore && !map.GetActiveModal();
+    if (!sControlledCharacter || !(sControlledCharacter->mHealth > FP_FromInteger(0)))
+    {
+        return 4;
+    }
+    if (gNumCamSwappers != 0)
+    {
+        return 5;
+    }
+    if (map.mCamState != BaseMap::CamChangeStates::eInactive_0)
+    {
+        return 6;
+    }
+    if (map.mPendingSaveRestore)
+    {
+        return 7;
+    }
+    if (map.GetActiveModal())
+    {
+        return 8;
+    }
+    return 0;
 }
 
 void Checkpoint::Save(BaseMap& map)

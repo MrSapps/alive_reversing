@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <functional>
 
 #include <array>
@@ -14,6 +15,7 @@
 #include "GameView.hpp"
 #include "LevelGraph.hpp"
 #include "NavGraph.hpp"
+#include "Ask/AskDesk.hpp"
 #include "Pilot.hpp"
 #include "Effect.hpp"
 #include "SligCycle.hpp"
@@ -387,9 +389,21 @@ struct BotMemory
 
 // Plays the game: see BOT_DESIGN.md. Updated once per main loop iteration, like Automation, and only ever acts
 // between frames by choosing the pad buttons for the next one.
-class Bot final : private BotMemory
+struct Replanning;
+struct Stocking;
+enum class StockingVerdict;
+struct Leaving;
+struct Weighing;
+enum class WeighingVerdict;
+class Bot final : private BotMemory, public AskDesk
 {
 public:
+    // (AE, saving them: a hide that ended three times with the flying Slig never gone by is spent: neither it nor a walk to a shadow is begun there again.
+    // The walk from a cell that is itself the shadow ended at once, same frame, again and again, until the stack ran out: the Barracks' path 14, s4 r80)
+    static bool HideIsSpent(bool savesMudokons, s32 fails)
+    {
+        return savesMudokons && fails >= 3;
+    }
     // The plan sets the switch of a Slig spawner that has not let its Slig out yet
     static bool PlanLetsOutSligs(const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const World& world);
     // (AE, saving them) No checkpoint while he crouches in a corner under a drill for Fleeches: it could only replay the same death
@@ -517,6 +531,8 @@ public:
     {
         return NoWindowMarkHolds(mNoWindow, mKnow->mNav, mWorld, e, mAbe.mX, mAbe.mY);
     }
+    // One turn of the bot: a question to the game (Ask/AskDesk) under way is worked on, else Update (Run/BotAsk.cpp)
+    void Turn(BaseMap& map, bool betweenFrames);
     bool PilotBusy() const
     {
         return mPilotActive || mPilotPending;
@@ -682,7 +698,7 @@ public:
     }
     // On his way into the stretch of a flying Slig to take it over: until that frame the edges that wait for
     // that Slig to be gone (its switch) are open to him
-    // AO: running from a Slog to a ledge (RunJumpUpTask): until that frame, while the running jump's Prim is on, no flight from it
+    // AO: running from a Slog to a ledge (RunJumpUp): until that frame, while the running jump's Prim is on, no flight from it
     void SlogRun(u32 untilFrame)
     {
         mSlogRunUntil = untilFrame;
@@ -1817,6 +1833,308 @@ private:
     bool NoPlanAtAll(const Domain& domain, const Goap::Plan& plan, const std::string& misses);
     // The next task by the profile's goals. False with mState set when there's nothing more to do or no way to.
     bool Replan(BaseMap& map);
+    // rules of Replan (written by cut_replan.py from replan_table.py)
+    // (a rule gives true or false to be the answer of Replan, or nothing, and then the next rule looks)
+    // LookAtHimself: Notes what changed since the last look, and waits when he is not in a state to plan.
+    // AE: in a side trip, remember how many Mudokons were rescued when he came in (gives no plan).
+    std::optional<bool> NoteTheSideTripRescueCount(Replanning& re);
+    // Finds his cell on the map and notes the targets worth a grenade (fills know, abeNode).
+    std::optional<bool> FindWhereHeIsAndNoteGrenadeTargets(Replanning& re);
+    // AE: loaded from a save made in a secret: act as if he had gone in by its bird portal.
+    std::optional<bool> GoIntoTheSecretASaveBelongsTo(Replanning& re);
+    // AE: the plan in hand is for a Mudokon of a secret given up on: drop it.
+    std::optional<bool> ThinkAgainAboutAGivenUpSecret(Replanning& re);
+    // AE: he is in a Paramite that no task has: chant out of it.
+    std::optional<bool> ChantOutOfAParamiteNoTaskHas(Replanning& re);
+    // AE: in a trance and what he is in is out of sight (on its way somewhere): look again shortly.
+    std::optional<bool> WaitWhileTheThingHeIsInIsOnItsWay(Replanning& re);
+    // AO: he is in a Slig that no task has: chant out of it.
+    std::optional<bool> ChantOutOfASligNoTaskHas(Replanning& re);
+    // In the air, on a lift or in a door: wait and look again shortly, or give up (STUCK) when it takes too long.
+    std::optional<bool> WaitToLandOrToComeOutOfADoor(Replanning& re);
+    // A mine has gone since the last look: throws that had only the mine to hit may work now.
+    std::optional<bool> AllowThrowsAgainWhenAMineIsGone(Replanning& re);
+    // A switch tried for the sake of it has changed: do not try it again (unless a checkpoint put it back).
+    std::optional<bool> NoteSwitchesThatChanged(Replanning& re);
+    // WorkOutWhatCanBeDone: Builds the domain and the actions he can use, and lets given up goals have another try.
+    // Builds the domain (what exists and what each action does) and the actions he can use now (fills domain,
+    // actions).
+    std::optional<bool> BuildWhatCanBeDone(Replanning& re);
+    // Waits for the rocks held back for later to be put back (see RockReserve).
+    std::optional<bool> WaitForTheRockReserve(Replanning& re);
+    // AE: a Mudokon given up on is tried again when Mudokons were rescued on its screen.
+    std::optional<bool> TryAGivenUpMudokonAgainWhenOthersWereRescuedNearIt(Replanning& re);
+    // AE, Brewery: the first path's two angry workers are left once their rescue is spent (out by the way a run to
+    // the ending takes); where none is left to go for but some could be with the rules eased, a few more tries (every
+    // 5,000 frames at most) before the way out.
+    std::optional<bool> SettleWhichBreweryMudokonsAreGivenUpOrTriedAgain(Replanning& re);
+    // AO: rescues that failed with ways ruled out: those ways allowed again and the rescues tried once more before
+    // leaving.
+    std::optional<bool> TryTheFailedRescuesAgainBeforeLeaving(Replanning& re);
+    // AE: remember how many Mudokons are left on this path and the switches as they are, for a return later.
+    std::optional<bool> NoteHowManyMudokonsAreLeftHere(Replanning& re);
+    // AE, Barracks: a flying Slig was let out on his screen and the plan has one to take over: no Mudokon first
+    // (fills flierFirst).
+    std::optional<bool> LookForAFlyingSligLetOutOnHisScreen(Replanning& re);
+    // ListTheGoals: What he could want, in the order it looks nearest.
+    // Lists the Mudokons this run saves (or kills), the cheapest first (fills goals).
+    std::optional<bool> ListTheMudokonsToSaveOrKill(Replanning& re);
+    // AE, Barracks: ways banned for Sligs in the background open again once none is left on the screen.
+    std::optional<bool> OpenTheBannedWaysAgainOnceNoBackgroundSligIsLeft(Replanning& re);
+    // A Slig in the background on a screen where a task ran out of steps: burst it first, while that can be done.
+    std::optional<bool> BurstTheBackgroundSligsFirst(Replanning& re);
+    // AE, Barracks: with a flying Slig to take over, the orb over a rescue portal is burst first.
+    std::optional<bool> BurstTheOrbOverARescuePortalFirst(Replanning& re);
+    // Estimates each goal and orders them nearest first (fills order, misses); a goal with no way is noted.
+    std::optional<bool> PutTheGoalsInOrderOfHowNearTheyLook(Replanning& re);
+    // AE, Barracks: of the Mudokons saved at one bird portal, not the higher one first when another lies well below
+    // (lifts are ridden up).
+    std::optional<bool> NotTheHigherMudokonOfAPortalWhenAnotherLiesFarBelow(Replanning& re);
+    // KeepOrDropThePlanInHand: The plan made before is kept while it still holds.
+    // Keeps the plan in hand (fills best, wantedNow); a Mudokon that was left as it was for something else and is
+    // free now is weighed again.
+    std::optional<bool> KeepThePlanInHandUnlessAMudokonIsFreeNow(Replanning& re);
+    // Mudokons that came free are weighed first, while they are still to be got at.
+    std::optional<bool> PutTheFreedMudokonsFirst(Replanning& re);
+    // AE, Brewery: a kept way out that is not the path off the way worth the detour is thought out again.
+    std::optional<bool> DropAWayOutThatIsNotThePathOffTheWay(Replanning& re);
+    // Notes what the plan in hand is for (fills bestGoal, bestGoalId, keptOn); a plan in hand empties the goal list.
+    std::optional<bool> NoteWhatTheKeptPlanIs(Replanning& re);
+    // FindAWayOut: The ways out as things stand: with a bag of bones, riding, ending the game, a side trip.
+    // Out of a path with a bag of bones he has none of, with them where that can be had.
+    std::optional<bool> LookForABagOfBonesWayOut(Replanning& re);
+    // With the beast he rides about in this path: out on it if there is a way.
+    std::optional<bool> LookForAWayOutRiding(Replanning& re);
+    // With no way out on the beast yet: look into what is on foot first (fills lookFirst).
+    std::optional<bool> DecideToLookRoundBeforeLeavingWithTheBeast(Replanning& re);
+    // AO: where the game ends comes before any way out.
+    std::optional<bool> LookForTheEndOfTheGame(Replanning& re);
+    // AE: a path off the way worth the detour before the way on, wherever he is in this path.
+    std::optional<bool> LookForASideTripWayOut(Replanning& re);
+    // Picks the way out: end the game, riding, bones, side trip, or none (fills leave, wayOut).
+    std::optional<bool> ChooseTheWayOut(Replanning& re);
+    // No way out as things stand: look for one with Sligs taken over from a floor of the other size.
+    std::optional<bool> TryTheWayOutWithSligsTakenOverFromOtherScales(Replanning& re);
+    // AE: no way out after Abe was killed into giving something up: look for one with a lift called back by its
+    // lever.
+    std::optional<bool> TryTheWayOutWithLiftsCalledBack(Replanning& re);
+    // PrepareToWeighTheGoals: What the weighing of each goal needs to know.
+    // AO: the goals one plan's Slig kills are weighed against, and the Sligs there are.
+    std::optional<bool> FindTheGoalsOneSligsKillsAreWeighedAgainst(Replanning& re);
+    // AO: a save with no plan only for being further than a screen off: planned again with those Slig facings
+    // trusted.
+    std::optional<bool> PlanAgainWithFarPairsOfSligsTrusted(Replanning& re);
+    // AE, Brewery: what a Mudokon is wanted for is had another way only by actions that have not failed yet.
+    std::optional<bool> LeaveOutActionsThatFailedBefore(Replanning& re);
+    // WeighTheGoals: Finds a plan for each goal in turn and takes the best.
+    // For each goal, nearest first, up to three plans: find the plan and check it does not strand a rescue, waste a
+    // ring or let Sligs out (to be cut again: see the top).
+    std::optional<bool> WeighEachGoal(Replanning& re);
+    // AfterWeighing: What is added to or taken out of the plan found.
+    // AE: the plan rides a lift, or leaves the blind Mudokons that are to be led down behind: a rescue that this plan
+    // would put out of reach goes first, if the plan can still be done after it.
+    std::optional<bool> RescueFirstWhatARideOrAnEscortWouldLeaveOutOfReach(Replanning& re);
+    // AE, Barracks: the plan is a rescue by the secret's flying Slig: a door's errand that can be done goes before it
+    // (fills secretBest).
+    std::optional<bool> NoteWhenThePlanIsASecretsFlyingSligRescue(Replanning& re);
+    // AO: out for a spirit ring for another path: got here, and back with it.
+    std::optional<bool> FetchTheRingForAnotherPath(Replanning& re);
+    // AO: out for grenades for another path: on to a boom machine, stocked up there, and back with them.
+    std::optional<bool> FetchGrenadesForAnotherPath(Replanning& re);
+    // What a door of another path wants and can be set here is what he is in this path for: the switch is planned
+    // for, and taken if cheaper than the plan found.
+    std::optional<bool> SetTheSwitchADoorOfAnotherPathWants(Replanning& re);
+    // AO: a Bell Song to learn here, nearer than the door's errand, goes first: the way out is by its bells.
+    std::optional<bool> LearnTheBellSongFirst(Replanning& re);
+    // AO: the moving bombs a grenade can get at their stoppers are got first, one at a time, the cheapest first,
+    // where the door's errand is still to come.
+    std::optional<bool> BlowUpTheMovingBombsBeforeTheErrand(Replanning& re);
+    // AO: with a grenade in hand, a Slig asleep by a boom machine is killed first with one thrown from a floor above
+    // (it never wakes, the machine is his then).
+    std::optional<bool> KillTheSligAsleepByTheBoomMachineWithAGrenadeFirst(Replanning& re);
+    // While a switch that a door of this path wants is still to be set, the way out is not what he wants: he looks
+    // for a way to the switch (fills errandOpen).
+    std::optional<bool> NoteWhetherADoorsSwitchIsStillToBeSet(Replanning& re);
+    // Electric walls are on across a floor of Sligs they have not got yet: waiting for that comes first, whatever
+    // else there is to do.
+    std::optional<bool> LetTheElectricWallsGetTheSligsFirst(Replanning& re);
+    // No goal has a plan: take the way out (after stocking up grenades, rocks or a ring where it needs them), or
+    // explore a switch (to be cut again: see the top).
+    std::optional<bool> DecideTheWayOutOrExplore(Replanning& re);
+    // RememberTheDecision: Writes down what was decided.
+    // Not trying a switch any more: exploring is over.
+    std::optional<bool> StopExploringWhenTheGoalIsNotASwitch(Replanning& re);
+    // A new goal (not the plan kept from before): remember it, its name, its facts, and since when.
+    std::optional<bool> RememberTheGoalWhenItIsNew(Replanning& re);
+    // The power to go invisible is kept for a step ahead that wants him unseen, and chanted as late as can be (not in
+    // a path with security orbs: there it is used where it is got).
+    std::optional<bool> KeepTheInvisibilityForTheStepThatWantsHimUnseen(Replanning& re);
+    // AE: in a path with orbs, invisibility is got and used at once when the step at hand wants him unseen; and
+    // levers one flying Slig is to pull one after the other: the one that lets another flying Slig out is pulled
+    // last.
+    std::optional<bool> PutTheLeverThatLetsAFlyingSligOutLast(Replanning& re);
+    // A bone for Slogs is eaten in a couple of seconds: thrown just before the step that wants them fed, later by as
+    // many steps as do nothing to where he is.
+    std::optional<bool> ThrowTheBoneJustBeforeTheStepThatWantsTheSlogsFed(Replanning& re);
+    // AE, Brewery: a lever that has a Slig made is pulled after the farts the plan flies, where the plan can still be
+    // done that way.
+    std::optional<bool> PutTheBreweryLeversAfterTheFartsTheSligWalksInto(Replanning& re);
+    // AE, Brewery: at a Brew machine the plan farts from, a Brew left over goes on a Slig awake by where a drop lands
+    // (a drop the walk will not take): added to the plan as a step.
+    std::optional<bool> KillTheSligAwakeWhereAFartDropLands(Replanning& re);
+    // Writes down the plan's steps, its lift stops, and where the next two things to do are (what the walk and the
+    // tasks look at).
+    std::optional<bool> WriteDownThePlan(Replanning& re);
+    // Takes the plan's first action (fills first); notes whether giving the goal up would leave something to do, and
+    // whether the plan lost a flying Slig and cost Mudokons (then rewinds).
+    std::optional<bool> NoteWhetherGivingTheGoalUpWouldLeaveSomething(Replanning& re);
+    // StartTheTask: The first step of the plan becomes the task.
+    // A new action begins: say the goal and the plan in the log and note when it began; hold back one of two goals
+    // that undo each other (AO); give a goal up that was set out on too many times with no Mudokon saved (AE).
+    std::optional<bool> NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften(Replanning& re);
+    // In a Glukkon, and the next thing is Abe's to do: wait until he is himself again (the Glukkon's last errand may
+    // be the end of it), then chant out of it.
+    std::optional<bool> WaitUntilHeIsHimselfAgainWhenHeIsInAGlukkon(Replanning& re);
+    // The old task goes; the secret's Mudokons are called and led first where he is in a secret, else the task for
+    // the plan's first step is made.
+    std::optional<bool> MakeTheTaskForTheFirstStep(Replanning& re);
+    // Crossings on foot that follow one another the same way along a floor are gone in one go, not a stop at each.
+    std::optional<bool> JoinTheWalksThatFollowOneAnother(Replanning& re);
+    // With a crowd after him (three Fleeches, Paramites on the hunt) or a run of crossings that want him unseen:
+    // every crossing that follows is gone in the same go (fills doing).
+    std::optional<bool> JoinTheCrossingsWhenACrowdIsAfterHim(Replanning& re);
+    // Crossings that only take him to where wheels are worked together from: straight on to that, its task leads the
+    // Mudokons there by the same way.
+    std::optional<bool> GoStraightOnToWheelsWorkedTogether(Replanning& re);
+    // AO: walks that lead into a zone that lets out a Slig to take over: straight on to the take-over, so that it is
+    // taken over however soon the zone is set off.
+    std::optional<bool> GoStraightOnToTheZoneThatLetsASligOut(Replanning& re);
+    // Notes the task as begun: its action, since when, whether it is optional.
+    std::optional<bool> NoteTheTaskBegun(Replanning& re);
+    // No task for the step (a switch that follows from others, a door a lock opens): wait for it, at the way out if
+    // that is the next step.
+    std::optional<bool> WaitWhenThereIsNoTask(Replanning& re);
+    // (two lambdas of Replan that two of its rules use)
+    bool WithHand(const Goap::Fact& hand, const Goap::Fact& goal);
+    bool HandForExit(const Domain& domain, const Goap::Fact& goal);
+    // parts of WeighEachGoal (written by cut_inner.py from replan_inner.py)
+    // Three goals have plans: the rest are not looked at.
+    std::optional<WeighingVerdict> StopWhenThreeGoalsHavePlans(Replanning& re, Weighing& weighing);
+    // The goal to weigh next, nearest first.
+    std::optional<WeighingVerdict> TakeTheNextGoal(Replanning& re, Weighing& weighing);
+    // AE, killing them: not while its death would take a sad Mudokon's hand with it.
+    std::optional<WeighingVerdict> SkipAKillWhoseDeathWouldBeHeardByASadMudokon(Replanning& re, Weighing& weighing);
+    // Something else has a use for this Mudokon as it is (its rescue sets a switch, or it is a hand for wheels): it
+    // is left for that.
+    std::optional<WeighingVerdict> SkipAMudokonSomethingElseNeedsAsItIs(Replanning& re, Weighing& weighing);
+    // Looks for the plan that makes the goal true.
+    std::optional<WeighingVerdict> FindThePlanForTheGoal(Replanning& re, Weighing& weighing);
+    // AO, saving them: a goal with no plan and a guessed way: planned by the guess, after any plan of its own.
+    std::optional<WeighingVerdict> PlanByTheGuessWhereTheGoalHasNoWay(Replanning& re, Weighing& weighing);
+    // AO, saving them: the plan is made again so that it does not kill Sligs that other goals need alive.
+    std::optional<WeighingVerdict> SpareTheSligsOtherGoalsWantAlive(Replanning& re, Weighing& weighing);
+    // AE, saving them, where the search gave up after 5,000 states: looked for again in 200,000, not again for a
+    // while if that failed too.
+    std::optional<WeighingVerdict> SearchLongerWhereTheFirstSearchGaveUp(Replanning& re, Weighing& weighing);
+    // AE, saving them: a plan that goes down where there is no coming back from is made again with the way back in
+    // its goal.
+    std::optional<WeighingVerdict> NotDownWhereThereIsNoComingBackUnlessTheWayBackIsPlanned(Replanning& re, Weighing& weighing);
+    // AE, saving them: with a Slog loose, a rescue that leaves no way out is planned again with the Slog seen to
+    // first.
+    std::optional<WeighingVerdict> SeeToTheLooseSlogBeforeARescueThatLeavesNoWayOut(Replanning& re, Weighing& weighing);
+    // A rescue that leaves him with no way out is planned again with the way out in its goal, so that what the way
+    // out needs is done on the way.
+    std::optional<WeighingVerdict> PlanWithTheWayOutWhereARescueLeavesNone(Replanning& re, Weighing& weighing);
+    // Notes what the plan does: the goal came free, gains the Shrykull's power, lets Sligs out, wastes a spirit ring.
+    std::optional<WeighingVerdict> NoteWhatThePlanDoesToTheRest(Replanning& re, Weighing& weighing);
+    // AO, saving them: the other rescues that have a plan, which this plan must not leave with no way to them.
+    std::optional<WeighingVerdict> ListTheOtherRescuesThePlanMustNotStrand(Replanning& re, Weighing& weighing);
+    // AO, saving them: the rescues planned only by a guess.
+    std::optional<WeighingVerdict> ListTheOtherRescuesOnlyAGuessHasAWayTo(Replanning& re, Weighing& weighing);
+    // AO, saving them: a plan after which another rescue has no way to it comes after every plan that strands
+    // nothing.
+    std::optional<WeighingVerdict> PutAPlanAfterTheOthersWhenItLeavesARescueWithNoWay(Replanning& re, Weighing& weighing);
+    // AO, saving them: the same where it is the way a guessed rescue starts by that is gone.
+    std::optional<WeighingVerdict> PutAPlanAfterTheOthersWhenItLeavesAGuessedWayWithNoWay(Replanning& re, Weighing& weighing);
+    // AO, saving them: the same where the plan kills a Slig and another rescue's plan is gone after it.
+    std::optional<WeighingVerdict> PutAPlanThatKillsASligAfterTheOthersWhenItLeavesARescueWithNoPlan(Replanning& re, Weighing& weighing);
+    // AO, saving them: a plan that goes one way only, away from a rescue that is one step from here, comes after the
+    // plans that do not.
+    std::optional<WeighingVerdict> PutAPlanThatGoesAwayFromANearbySaveAfterTheOthers(Replanning& re, Weighing& weighing);
+    // The plan becomes the best so far if it comes before it (by what it does to the rest, then by its cost); with no
+    // plan, the log says why not.
+    std::optional<WeighingVerdict> TakeThePlanIfItIsTheBestSoFarOrSayWhyThereIsNone(Replanning& re, Weighing& weighing);
+    // end of parts of WeighEachGoal
+    // parts of NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften (written by cut_inner.py from replan_inner.py)
+    // The log says the goal and the plan; a new goal notes when and where it began.
+    std::optional<bool> SayWhatIsBeginningAndNoteWhenItBegan(Replanning& re);
+    // AO, saving them: two goals whose plans undo each other, set out on by turns with nothing changed: one is held
+    // back until something changes, then given up.
+    std::optional<bool> HoldBackOneOfTwoGoalsThatUndoEachOther(Replanning& re);
+    // AE, saving them: a Mudokon goal set out on too many times with no Mudokon saved meanwhile is given up in this
+    // path.
+    std::optional<bool> GiveUpAGoalSetOutOnTooOftenWithNoMudokonSaved(Replanning& re);
+    // end of parts of NoteTheGoalBegunAndGiveUpGoalsSetOutOnTooOften
+    // parts of DecideTheWayOutOrExplore (written by cut_inner.py from replan_inner.py)
+    // AO, saving them: a way out planned on this visit whose last step is an exit into another level is noted
+    // (ShutGoesBack).
+    std::optional<bool> NoteThatAWayOutOfTheLevelWasPlanned(Replanning& re, Leaving& leaving);
+    // The way out is the plan: to end the game, to leave riding, or to leave the path.
+    std::optional<bool> TakeTheWayOutAsThePlan(Replanning& re, Leaving& leaving);
+    // AO: with no ring, a giver of it here and the way out into a path that has mines and no giver of its own: the
+    // ring is got first.
+    std::optional<bool> GetTheRingFirstWhereTheNextPathHasMinesAndNoGiverOfIt(Replanning& re, Leaving& leaving);
+    // Notes this path, forgets the stock-up of another, and whether stocking up here has killed him often.
+    std::optional<bool> NoteWhereStockingUpHasKilledHim(Replanning& re, Leaving& leaving);
+    // AO: with no grenades, a boom machine here is stocked up at first; with no rocks, a sack of rocks is hopped
+    // into.
+    std::optional<bool> StockUpGrenadesOrRocksBeforeLeaving(Replanning& re, Leaving& leaving);
+    // AO: with no grenades, a boom machine kept from by a Slig asleep by it: the Slig is got rid of first, and the
+    // stock-up comes after that.
+    std::optional<bool> TakeOverTheSligAsleepByABoomMachineBeforeLeaving(Replanning& re, Leaving& leaving);
+    // AO: with no rocks, where a sack of rocks is: a rock lying about on his screen or the next is picked up first.
+    std::optional<bool> PickUpALooseRockBeforeLeavingWhereASackIs(Replanning& re, Leaving& leaving);
+    // AO: with a rock in hand, a flying mine round the screen of the sack hopped into is blown up first.
+    std::optional<bool> BlowUpTheFlyingMineByTheRockSackFirst(Replanning& re, Leaving& leaving);
+    // end of parts of DecideTheWayOutOrExplore
+    // parts of StockUpGrenadesOrRocksBeforeLeaving (written by cut_inner.py from replan_inner.py)
+    // The action to look at, and what it does.
+    std::optional<StockingVerdict> TakeTheStepOfTheStockUp(Replanning& re, Stocking& stocking);
+    // A sack kept from giving by a rock in the air: thought again once it has come down or is gone.
+    std::optional<StockingVerdict> WaitForARockInTheAirToComeDown(Replanning& re, Stocking& stocking);
+    // A rock at rest, the sack's own or the one thrown down: picked up, up to what the sack gives at a time.
+    std::optional<StockingVerdict> PickUpTheRockThatCameToRest(Replanning& re, Stocking& stocking);
+    // Only the actions that give rocks or grenades are looked at.
+    std::optional<StockingVerdict> SkipAnActionThatStocksUpNothing(Replanning& re, Stocking& stocking);
+    // How many the step gives.
+    std::optional<StockingVerdict> CountWhatTheStepGives(Replanning& re, Stocking& stocking);
+    // Whether the sack is a boom machine or a plain sack of rocks.
+    std::optional<StockingVerdict> FindWhatKindOfSackItIs(Replanning& re, Stocking& stocking);
+    // Whether the step is a hop into a sack.
+    std::optional<StockingVerdict> NoteWhetherTheStepHopsIntoASack(Replanning& re, Stocking& stocking);
+    // He has enough already: grenades in hand and not too few, or the sack's rocks.
+    std::optional<StockingVerdict> SkipWhenHeHasEnoughAlready(Replanning& re, Stocking& stocking);
+    // What the stock-up is to make true; the way out spends first what it needs, and a rock in hand is thrown down
+    // first.
+    std::optional<StockingVerdict> WorkOutWhatToStockUpFor(Replanning& re, Stocking& stocking);
+    // When a rock is thrown down first: the actions that spend a rock are left out, except for that one.
+    std::optional<StockingVerdict> LeaveOutTheActionsThatSpendARockWhenOneIsThrownDown(Replanning& re, Stocking& stocking);
+    // Looks for the plan that stocks up.
+    std::optional<StockingVerdict> FindThePlanToStockUp(Replanning& re, Stocking& stocking);
+    // A rock lying where it cannot be got to: the sack again, not nothing.
+    std::optional<StockingVerdict> HopIntoTheSackAgainWhereTheRockLiesOutOfReach(Replanning& re, Stocking& stocking);
+    // AO: a boom machine or plain sack, which is only a hedge, is not gone for if its way crosses the floor of a Slig
+    // that is awake.
+    std::optional<StockingVerdict> SkipAStockUpWhoseWayCrossesTheFloorOfAnAwakeSlig(Replanning& re, Stocking& stocking);
+    // AO: nor one whose way is a run from a Slog it wakes.
+    std::optional<StockingVerdict> SkipAStockUpWhoseWayRunsFromASlog(Replanning& re, Stocking& stocking);
+    // AO: nor a plain sack of rocks whose way goes on foot over the screen of a Slig in the background that shoots
+    // into the foreground.
+    std::optional<StockingVerdict> SkipARockSackWhoseWayGoesOverTheScreenOfABackgroundSlig(Replanning& re, Stocking& stocking);
+    // The stock-up is the plan: grenades before leaving, or rocks.
+    std::optional<StockingVerdict> TakeTheStockUpAsThePlan(Replanning& re, Stocking& stocking);
+    // end of parts of StockUpGrenadesOrRocksBeforeLeaving
+    // end of rules of Replan
     std::unique_ptr<Task> MakeTask(const Domain& domain, const Goap::Action& action);
     // (the task of the action's step itself: MakeTask puts what goes before it in front)
     std::unique_ptr<Task> MakeStepTask(const Domain& domain, const Goap::Action& action);

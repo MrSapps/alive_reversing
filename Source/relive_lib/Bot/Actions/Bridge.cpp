@@ -1,6 +1,13 @@
 #include "Bridge.hpp"
 #include "../Bot.hpp"
 #include "ActionTask.hpp"
+#include "StepsAction.hpp"
+#include "Moves/RunOff.hpp"
+#include "Use/InvisAgain.hpp"
+#include "Use/Table.hpp"
+#include "Slogs/Table.hpp"
+#include "Moves/RunThrough.hpp"
+#include "Moves/RunJumpUp.hpp"
 #include "Use/Table.hpp"
 #include "Items/Table.hpp"
 
@@ -101,6 +108,90 @@ std::unique_ptr<Task> ForPickUp(Bot& bot, Cell cell)
     const WorldView world(bot);
     const bool plain = cell >= 0 && !world.Map().Nodes()[cell].mLow && !world.ThreatsAt(cell).Any();
     return Wrap(bot, ActionUse::Kind::ePickUp, plain ? Pick(world, FindPickUp, static_cast<u32>(cell), cell, Carries(Item::eThrowable, world.Rocks() + 1)) : nullptr);
+}
+
+// What the planner asked for and the finder does not offer: it fails at once, as the old tasks did with an entity that was not there
+class NothingToDo final : public Action
+{
+public:
+    std::string Name() const override
+    {
+        return "nothing to do";
+    }
+    Step Next(ActionContext&) override
+    {
+        return Step::Failed(FailWhy::eOther, "no such entity");
+    }
+};
+
+std::unique_ptr<Task> ForRollBall(Bot& bot, u32 ball, Cell before)
+{
+    const WorldView world(bot);
+    const Entity* thing = world.Find(ball);
+    std::unique_ptr<Action> action = thing ? Pick(world, FindRollBall, ball, before, SwitchIs(thing->mSwitch, 1)) : nullptr;
+    return std::make_unique<ActionTask>(action ? std::move(action) : std::make_unique<NothingToDo>());
+}
+
+// The action the finder lists for this subject that has this expected result first (none given: any)
+static std::unique_ptr<Action> PickByResult(const WorldView& world, void (*find)(const WorldView&, PossibleActions&), u32 subject, const Fact* result)
+{
+    PossibleActions actions(world);
+    find(world, actions);
+    for (const PossibleAction& possible : actions.All())
+    {
+        const bool same = !result || (!possible.mChanges.empty() && possible.mChanges.front().mKind == result->mKind && possible.mChanges.front().mA == result->mA &&
+                                       possible.mChanges.front().mB == result->mB && possible.mChanges.front().mC == result->mC);
+        if (possible.mSubject == subject && same)
+        {
+            return possible.mMake();
+        }
+    }
+    return nullptr;
+}
+
+static std::unique_ptr<Task> OrNothingToDo(std::unique_ptr<Action> action)
+{
+    return std::make_unique<ActionTask>(action ? std::move(action) : std::make_unique<NothingToDo>());
+}
+
+std::unique_ptr<Task> ForLiftCall(Bot& bot, u32 entity, s32 stop)
+{
+    const WorldView world(bot);
+    const Entity* thing = world.Find(entity);
+    const bool lever = thing && thing->mKind == EntityKind::eLever;
+    if (!thing || stop < 0 || stop >= static_cast<s32>(world.Map().Input().mFeatures.size()))
+    {
+        return OrNothingToDo(nullptr);
+    }
+    const NavFeature& feature = world.Map().Input().mFeatures[static_cast<std::size_t>(stop)];
+    const Fact result = LiftIsAt(feature.mX1, feature.mX2, world.HeightOfLiftStop(stop));
+    return OrNothingToDo(PickByResult(world, lever ? FindLiftCallByLever : FindLiftCallByWheel, entity, &result));
+}
+
+std::unique_ptr<Task> ForDrillSlogs(Bot& bot, u32 lever)
+{
+    const WorldView world(bot);
+    return OrNothingToDo(PickByResult(world, FindDrillSlogs, lever, nullptr));
+}
+
+std::unique_ptr<Task> ForInvisAgain(Cell trapCell)
+{
+    return std::make_unique<ActionTask>(std::make_unique<InvisAgain>(trapCell));
+}
+
+std::unique_ptr<Task> ForRunOff(bool left)
+{
+    return std::make_unique<ActionTask>(std::make_unique<RunOff>(left));
+}
+
+std::unique_ptr<Task> ForRunThrough(bool left, s32 x, s32 y, bool easesIntoADoor)
+{
+    return std::make_unique<ActionTask>(std::make_unique<RunThrough>(left, x, y, easesIntoADoor));
+}
+
+std::unique_ptr<Task> ForRunJumpUp(s32 runningJump)
+{
+    return std::make_unique<ActionTask>(std::make_unique<RunJumpUp>(runningJump));
 }
 
 std::string TaskName(const std::string& action, u32 subject)

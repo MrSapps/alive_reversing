@@ -20,6 +20,9 @@ public:
 
     // Whether the world can be saved right now: between frames, Abe alive, no camera change under way
     static bool CanSave(BaseMap& map);
+    // Why not, 0 when it can: 1 electrocution, 2 slap lock ghost, 3 AO grenade, 4 no live controlled character, 5 camera swapper,
+    // 6 camera change, 7 a restore pending, 8 a modal
+    static s32 CantSaveReason(BaseMap& map);
     void Save(BaseMap& map);
     // Starts putting the world back: it takes a few main loop iterations, until Loading() is false
     void Load(BaseMap& map);

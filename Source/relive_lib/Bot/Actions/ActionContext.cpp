@@ -1,5 +1,6 @@
 #include "../Task.hpp"
 #include "Action.hpp"
+#include "../Bot.hpp"
 
 namespace Bot {
 
@@ -44,6 +45,24 @@ Walk::Walk(const Walk&)
 
 Walk::~Walk() = default;
 
+bool Walk::UnderWay() const
+{
+    return mGo != nullptr;
+}
+
+UseInProgress::UseInProgress() = default;
+
+UseInProgress::UseInProgress(const UseInProgress&)
+{
+}
+
+UseInProgress::~UseInProgress() = default;
+
+void UseInProgress::Forget()
+{
+    mUse.reset();
+}
+
 ActionContext::ActionContext(Bot& bot, const std::string& lastFailed)
     : mBot(bot)
     , mWorld(bot)
@@ -81,13 +100,69 @@ Step ActionContext::WalkTo(Walk& walk, const Facts& needs, s32 standFrames)
     return step.mKind == TaskStep::Kind::eFailed ? Step::Failed(step.mFail, step.mWhy, step.mFlags) : Step::Done();
 }
 
-Window ActionContext::WhenSafe(const AbeInput& /*move*/, const Facts& /*changes*/, WhenRule carried)
+Window ActionContext::WhenSafe(const AbeInput& move, const Facts& /*changes*/, WhenRule carried, AskDoor* door)
 {
     if (carried)
     {
         return carried(mWorld);
     }
-    return mWorld.ThreatsAt(mWorld.AbeCell()).Any() ? Window::eNever : Window::eNow;
+    if (door)
+    {
+        switch (door->Poll(mBot, move))
+        {
+            case AskDoor::Reply::eGo:
+                return Window::eNow;
+            case AskDoor::Reply::eWait:
+                return Window::eAsking;
+            case AskDoor::Reply::eNoWay:
+                return Window::eNever;
+            case AskDoor::Reply::eCannot:
+                break;
+        }
+    }
+    // (no carried rule: go. What could get at him is the planner's question, asked when the action is offered, as the old task decided
+    // it once, at plan time. Only a carried rule or the game's own answer holds an input back.)
+    return Window::eNow;
+}
+
+Step ActionContext::WalkToAnyCell(Walk& walk, const std::function<bool(Cell)>& isGoal)
+{
+    if (!walk.mGo)
+    {
+        walk.mGo = std::make_unique<GoToTask>("GoTo node", isGoal);
+    }
+    const TaskStep step = walk.mGo->Next(mBot, mLastFailed);
+    if (step.mKind == TaskStep::Kind::ePrim)
+    {
+        return Step::Play(step.mPrim);
+    }
+    walk.mGo.reset();
+    return step.mKind == TaskStep::Kind::eFailed ? Step::Failed(step.mFail, step.mWhy, step.mFlags) : Step::Done();
+}
+
+Step ActionContext::Use(UseInProgress& use, u32 thing, s32 want)
+{
+    if (!use.mUse)
+    {
+        use.mUse = std::make_unique<UseTask>(thing, want);
+    }
+    const TaskStep step = use.mUse->Next(mBot, mLastFailed);
+    if (step.mKind == TaskStep::Kind::ePrim)
+    {
+        return Step::Play(step.mPrim);
+    }
+    use.mUse.reset();
+    return step.mKind == TaskStep::Kind::eFailed ? Step::Failed(step.mFail, step.mWhy, step.mFlags) : Step::Done();
+}
+
+void ActionContext::Log(const std::string& text)
+{
+    mBot.Log(text);
+}
+
+void ActionContext::HoldOffSlogFlight(u32 frames)
+{
+    mBot.SlogRun(frames == 0 ? 0 : mBot.Abe().mFrame + frames);
 }
 
 PossibleActions::PossibleActions(const WorldView& world)

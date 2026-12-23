@@ -1,72 +1,99 @@
-#include <cmath>
-#include "../TaskBase.hpp"
-#include "../../Moves/GoTo.hpp"
 #include "InvisAgain.hpp"
-#include "../../BeatWay.hpp"
-#include "../../ZWindow.hpp"
-#include "../../Bot.hpp"
-#include "../../Domain.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../FartFlight.hpp"
-#include "../../OpenPiece.hpp"
-#include <algorithm>
-#include <cstdlib>
-#include "../TaskHelpers.hpp"
+#include "../../NavGraph.hpp"
 
 namespace Bot {
 
-InvisAgainTask::~InvisAgainTask() = default;
-
-TaskStep InvisAgainTask::Next(Bot& bot, const std::string& lastFailed)
+InvisAgain::InvisAgain(Cell trapCell)
+    : mTrapCell(trapCell)
 {
-    const AbeState& abe = bot.Abe();
-    const World& world = bot.GetWorld();
-    const NavGraph& nav = bot.Nav();
-    const s32 trapCam = nav.CameraOf(nav.Nodes()[mNode].mX, nav.Nodes()[mNode].mY - 5);
-    const s32 cam = nav.CameraOf(abe.mX, abe.mY - 5);
-    mLeft = mLeft || cam != trapCam;
-    // (a power held and not yet used is fresh; one that is on is waited out, as the trap gives none to him while it
-    // is: SlapLock)
-    if (world.mInvisCharge || (mLeft && world.mInvisComing))
+}
+
+std::string InvisAgain::Name() const
+{
+    return "Off the ghost trap's screen and back for its power, to cell " + std::to_string(mTrapCell);
+}
+
+u32 InvisAgain::Subject() const
+{
+    return static_cast<u32>(mTrapCell);
+}
+
+Facts InvisAgain::Preconditions(const WorldView&) const
+{
+    return {AbeIsAt(mTrapCell)};
+}
+
+Facts InvisAgain::ExpectedResult(const WorldView&) const
+{
+    return {HasPower(Power::eInvisible)};
+}
+
+// The screen of a place is that of the point a little above it
+static s32 ScreenOf(const NavGraph& map, s32 x, s32 y)
+{
+    return map.CameraOf(x, y - 5);
+}
+
+s32 InvisAgain::TrapScreen(const WorldView& world) const
+{
+    const NavNode& trap = world.Map().Nodes()[mTrapCell];
+    return ScreenOf(world.Map(), trap.mX, trap.mY);
+}
+
+bool InvisAgain::IsGoal(const WorldView& world, Cell cell) const
+{
+    const NavNode& node = world.Map().Nodes()[cell];
+    return mWalking == Walking::eBackToTheTrap ? cell == mTrapCell : ScreenOf(world.Map(), node.mX, node.mY) != TrapScreen(world);
+}
+
+// A power that is held and not yet used is fresh; one that is on is waited out, as the trap gives none while it is. Once the screen has
+// been left, the power coming is enough. Else: a walk off the screen (up to three), a walk back (six walks in all), a wait for the power.
+Step InvisAgain::Next(ActionContext& context)
+{
+    const WorldView& world = context.World();
+    while (true)
     {
-        return TaskStep::Done();
-    }
-    TaskStep step;
-    if (!RunGo(mGo, bot, lastFailed, step))
-    {
-        return step;
-    }
-    if (step.mKind == TaskStep::Kind::eFailed)
-    {
-        return step;
-    }
-    if (!mLeft)
-    {
-        // (the nearest cell of another screen)
-        if (++mTries > 3)
+        const AbeState& abe = world.Abe();
+        mHasLeftTheScreen = mHasLeftTheScreen || ScreenOf(world.Map(), abe.mX, abe.mY) != TrapScreen(world);
+        if (world.InvisibilityHeld() || (mHasLeftTheScreen && world.InvisibilityComing()))
         {
-            return TaskStep::Failed("no way off the ghost trap's screen");
+            return Step::Done();
         }
-        bot.Log("off the ghost trap's screen and back, for its power again");
-        mGo = std::make_unique<GoToTask>("off the ghost trap's screen", [&nav, trapCam](s32 n)
-                                         { return nav.CameraOf(nav.Nodes()[n].mX, nav.Nodes()[n].mY - 5) != trapCam; });
-        return Next(bot, "");
-    }
-    if (bot.AbeNode() != mNode)
-    {
-        if (++mTries > 6)
+        if (mWalk.UnderWay() || mBeginsAWalk)
         {
-            return TaskStep::Failed("can't get back to the ghost trap");
+            mBeginsAWalk = false;
+            const Step walked = context.WalkToAnyCell(mWalk, [this, &world](Cell cell)
+                                                      { return IsGoal(world, cell); });
+            if (walked.IsPlay() || walked.mKind == Step::Kind::eFailed)
+            {
+                return walked;
+            }
         }
-        mGo = GoToNode(mNode);
-        return Next(bot, "");
+        if (!mHasLeftTheScreen)
+        {
+            if (++mWalks > kMostWalksOffTheScreen)
+            {
+                return Step::Failed(FailWhy::eOther, "no way off the ghost trap's screen");
+            }
+            context.Log("off the ghost trap's screen and back, for its power again");
+            mWalking = Walking::eOffTheScreen;
+            mBeginsAWalk = true;
+        }
+        else if (world.AbeCell() != mTrapCell)
+        {
+            if (++mWalks > kMostWalks)
+            {
+                return Step::Failed(FailWhy::eOther, "can't get back to the ghost trap");
+            }
+            mWalking = Walking::eBackToTheTrap;
+            mBeginsAWalk = true;
+        }
+        else
+        {
+            // It gives the power a second or so after its screen is back, as he stands there without it
+            return ++mAsksToWait > kMostAsksToWait ? Step::Failed(FailWhy::eOther, "the ghost trap gave nothing") : Step::Play(AbeInput::Wait(2));
+        }
     }
-    // (it gives the power a second or so after its screen is back, as he stands there without it)
-    if (++mWaits > 400)
-    {
-        return TaskStep::Failed("the ghost trap gave nothing");
-    }
-    return TaskStep::Do(Prim::Wait(2));
 }
 
 } // namespace Bot

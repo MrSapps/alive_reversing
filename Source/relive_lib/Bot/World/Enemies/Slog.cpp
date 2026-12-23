@@ -15,6 +15,27 @@
 
 namespace Bot {
 
+bool Domain::ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half)
+{
+    for (const NavFeature& door : nav.Input().mFeatures)
+    {
+        const s32 dx = (door.mX1 + door.mX2) / 2;
+        if (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - floorY) <= 30 &&
+            (world.Switch(door.mSwitch) != 0) != door.mStartClosed && dx > std::min(x1, x2) && dx < std::max(x1, x2))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A Slog can come to him (or a bone thrown to where he is) if no slam door is shut between them on its floor: a fact of the game, for every profile.
+// Bonewerkz' path 2, Annex 6: the Slogs are behind slam door #14000 until the foot switch; the awake one of 2876 cannot come at him.
+bool Domain::SlogCanGetTo(const NavGraph& nav, const World& world, const SlogAt& slog, s32 x, bool half)
+{
+    return !ShutBetween(nav, world, slog.mX, x, slog.mY, half);
+}
+
 bool Domain::SlogPen::Shut(const World& world, s32 i) const
 {
     // (SlamDoor: shut while the switch is the opposite of how it starts)

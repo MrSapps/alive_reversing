@@ -1622,20 +1622,6 @@ bool Domain::SightBlocked(const NavInput& in, bool half, s32 x1, s32 y1, s32 x2,
     return false;
 }
 
-bool Domain::ShutBetween(const NavGraph& nav, const World& world, s32 x1, s32 x2, s32 floorY, bool half)
-{
-    for (const NavFeature& door : nav.Input().mFeatures)
-    {
-        const s32 dx = (door.mX1 + door.mX2) / 2;
-        if (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - floorY) <= 30 &&
-            (world.Switch(door.mSwitch) != 0) != door.mStartClosed && dx > std::min(x1, x2) && dx < std::max(x1, x2))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool Domain::SpawnerOut(const NavInput& in, const World& world, std::size_t i)
 {
     if (in.mIsAe || i >= world.mEntities.size() || i >= world.mTlvs.size())

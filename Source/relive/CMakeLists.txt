@@ -353,6 +353,14 @@ add_test(NAME automation_ao_world_save_file
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_world_save_file.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: asking the game (Bot/Ask/Oracle): a line tried from 25 start frames, each from a checkpoint; none of the restores is off, the chosen
+# start played for real is the frames the try saw
+add_test(NAME automation_ao_oracle_ask
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_oracle_ask.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # AO: a death after a checkpoint taken riding Elum gives Abe the controls back
 add_test(NAME automation_ao_death_after_riding_checkpoint
     COMMAND ${CMAKE_COMMAND}

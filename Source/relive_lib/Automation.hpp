@@ -3,6 +3,7 @@
 #include "Types.hpp"
 #include "data_conversion/guid.hpp"
 #include "StateHash.hpp"
+#include "Bot/Checkpoint.hpp"
 #include <memory>
 #include <map>
 #include <string>
@@ -119,6 +120,15 @@ class Bot;
 //       Skipped when the controlled character is dead, as a quicksave isn't taken then.
 //   expect_restore_checks
 //       Fail if any restore_check did.
+//   bot_ask <line file | -> <first start> <last start> <step> <out file> [all] [play] [done=line|switch:<id>|rest:<x>] [safe=<n>] [horizon=<n>] [maxtries=<n>]
+//       Asks the game (Bot/Ask/Oracle.hpp): the line (a file of bot_do / hold / wait_frames lines, or "-": the oracle_line steps) is played from the
+//       world as it is, after standing each start frame in the window (every 8th first; all: every one), each time from a checkpoint, and
+//       the out file says for each start tried whether he and the Mudokons came through (PASS) or what stopped it (kind, frame, nearest
+//       object type). play: then plays the buttons of the chosen start for real and compares each frame with what the try saw.
+//   oracle_line <a line of a script>
+//       Adds a step to the line "-" of bot_ask.
+//   expect_oracle_clean [pass]
+//       Fail unless the oracle has been asked, no restore was off and no prediction differed; with pass also unless the last ask found a way.
 //   save_game <file.json> / load_game <file.json>
 //       Write the game as a file the way the pause menu saves (AE: the quicksave; AO: the game's save file, AO::SaveData) and start from one
 //       (what the menu's load does). A save of a mod level carries the level's name.
@@ -285,6 +295,12 @@ private:
 
     // The current command's progress
     s32 mStep = 0;
+    // bot_ask rewind=<n>[:<m>]: a checkpoint kept, the world run n frames on, put back, run m frames more, and then the ask (a rewind in front of it, as the bot's own)
+    Bot::Checkpoint mRewindCk;
+    s32 mRewindBack = 0;
+    s32 mRewindAfter = 0;
+    u32 mRewindFrame = 0;
+    bool mRewindDone = false;
     u32 mWaitUntilFrame = 0;
     // bot_wait_leave: the path it began on
     s32 mLeaveLevel = -1;
@@ -318,6 +334,8 @@ private:
     u32 mSettleUntil = 0;
     bool mSettleRetry = false;
     bool mCheckRetried = false;
+    // The steps oracle_line has added: the line "-" of bot_ask
+    std::string mOracleLine;
     s32 mRestoreChecks = 0;
     s32 mFailedRestoreChecks = 0;
     // hash_mark's worlds

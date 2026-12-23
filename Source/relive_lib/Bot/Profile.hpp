@@ -30,6 +30,8 @@ struct Profile final
     // Looking ahead, only dying fails a try (hurt_ok): being hurt is no failure, so a try that is bitten once on
     // its way through is the one kept (the Scrab vault's Fleeches bite as they are led)
     bool mHurtOk = false;
+    // The tasks that can ask the game (the Oracle) don't: the rules alone decide, as before the Oracle (no_ask, for comparing)
+    bool mNoAsk = false;
     // The levels, or paths of them, he looks ahead in though mLook is off (look=<level> or look=<level>/<path>): the Slig Barracks were built with it, and
     // the levels before them without
     std::vector<std::string> mLookIn;

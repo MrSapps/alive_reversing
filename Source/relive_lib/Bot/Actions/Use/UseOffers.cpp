@@ -1575,7 +1575,7 @@ void Domain::Builder::LiftCalls()
             continue;
         }
         // AE, and only as a last resort (World::mCallLifts): with the lever of its mover, pulled by Abe until the lift comes and
-        // stays (LiftCallTask), whichever way its switch is. (The lever is otherwise only a switch to set: which way a mover
+        // stays (LiftCallByLever), whichever way its switch is. (The lever is otherwise only a switch to set: which way a mover
         // sends the lift for it is not the planner's. Zulag 10, the lift at 1962, sent back up by a rewind with switch 74 on.)
         for (const Entity& lever : nav.Input().mIsAe && world.mCallLifts ? world.mEntities : NoneOf<Entity>())
         {

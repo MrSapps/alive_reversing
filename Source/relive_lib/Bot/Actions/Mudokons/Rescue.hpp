@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "../TaskBase.hpp"
 #include "Kill.hpp"
 #include "Recruit.hpp"
@@ -6,6 +7,22 @@
 #include "../../Moves/GoTo.hpp"
 
 namespace Bot {
+
+// What the rescue of a Mudokon is at.  (1, 2 and 6 were numbers of the old phases that nothing ever set: the last case of the switch, the default,
+// would take them as it takes eChant.)
+enum class RescuePhase
+{
+    eLeadItToThePortal = 0,   // to the portal
+    eLetItCatchUp = 3,   // let it catch up
+    eChant = 4,   // at the portal: chant (the default of the switch)
+    eStartOverFromOffTheScreen = 5,   // back from off its screen: start over
+    eWaitUntilItIsDownFromTheTrapDoors = 7,   // led onto the trap doors: until it is down on the portal's floor
+    eGoBackOntoTheScreen = 8,   // off the portal's screen: back onto it
+    eChantAfterComingBack = 9,   // back: chant
+    eGoOffTheScreenOutOfReachOfTheDoves = 10,   // AE: out of reach of the doves with it
+    eComeBackToACellOutOfReachOfTheDoves = 11,   // AE: off its screen: back to a cell out of reach, then chant
+    eLeadItToTheLeverOfTheSwitchThatShutsTheWay = 12,   // AE, the Brewery: led to the lever of a switch that shuts the way
+};
 
 // Talk a Mudokon into following, lead it to a bird portal and chant it through
 class RescueTask final : public Task
@@ -274,7 +291,7 @@ private:
     // (AE, saving them, the Barracks: its GoTo was off bringing a lift for them (GoToTask::LiftStage): the talks so far not
     // counted once that is over)
     bool mLiftBringing = false;
-    s32 mPhase = 0;
+    RescuePhase mPhase = RescuePhase::eLeadItToThePortal;
     s32 mWaits = 0;
     s32 mPortalLogs = 0;
     // (AE save_all, the Brewery's path 20: times the Mudokon led has been changed for one of the group not following)
@@ -416,6 +433,271 @@ private:
     bool mCallNext = false;
     // (where they are left; 11 telling them to follow first)
     s32 mRidePark = -1;
+
+    // What the rules of Next hand on to each other (Rescue/Rescuing.hpp)
+    struct Rescuing;
+    // One rule of Next: gives a step, or nothing, and then the next rule looks
+    struct Rule final
+    {
+        const char* mName;
+        std::optional<TaskStep> (RescueTask::*mAsk)(Rescuing&);
+    };
+    static const Rule kRules[];
+
+    // rules of Next (written by cut_rescue.py from rescue_table.py)
+    // MeatForTheParamites: AO: the meat that the Paramites are fed first, played out before anything else.
+    // AO, saving them: the rescue the pack was fed for is done: noted, they are at their meat for a while.
+    std::optional<TaskStep> NoteThatThePackHasBeenFed(Rescuing& r);
+    // AO: the meat for the Paramites of the level he chants from, once begun, is played out first.
+    std::optional<TaskStep> FinishFeedingThePackMeat(Rescuing& r);
+    // AO: the same for the meat taken from a sack.
+    std::optional<TaskStep> FinishFeedingThePackFromTheSack(Rescuing& r);
+    // KnowWhoIsToBeRescued: Finds the Mudokon and its portal; ends the task when there is nothing to do.
+    // Looks up the world, the Mudokon, its portal and Abe (fills world, mud, portal, abe).
+    std::optional<TaskStep> FindTheMudokonAndItsPortal(Rescuing& r);
+    // No such Mudokon or portal: the task fails.
+    std::optional<TaskStep> FailWhenTheMudokonOrItsPortalIsGone(Rescuing& r);
+    // The Mudokon is gone (saved or dead): the task is done.
+    std::optional<TaskStep> FinishWhenTheMudokonIsGone(Rescuing& r);
+    // SpecialWaysFirst: Ways of leading it that go before the plain one: by a hoist, a drill, a saw, a chant from where he is.
+    // AO: off the portal's screen and back by a hoist up over the screens' edge, played out first.
+    std::optional<TaskStep> FinishTheTripOverTheScreensEdgeByAHoist(Rescuing& r);
+    // AE, killing them: one whose rescue sets a switch goes through the portal, and the log says so.
+    std::optional<TaskStep> SayWhyAKilledMudokonIsLedToThePortal(Rescuing& r);
+    // AE, killing them: once it follows him on his floor near him, it is slapped dead there.
+    std::optional<TaskStep> SlapTheMudokonDeadWhereItFollowsHim(Rescuing& r);
+    // AE: a ride on a drill, when the way to the portal is by one.
+    std::optional<TaskStep> RideTheDrillWithTheMudokon(Rescuing& r);
+    // On a floor he cannot get to, on the portal's screen: chanted for from the cell given, and it makes for the
+    // portal by itself.
+    std::optional<TaskStep> ChantForAMudokonOnAFloorHeCannotGetTo(Rescuing& r);
+    // Led only out from under a drill: done once it stands clear of it.
+    std::optional<TaskStep> LeadTheMudokonOutFromUnderADrill(Rescuing& r);
+    // A saw between a blind Mudokon and its portal is being stopped: the Mudokon is told to wait.
+    std::optional<TaskStep> WaitWhileASawIsTurned(Rescuing& r);
+    // Plays out the task that turns the saw.
+    std::optional<TaskStep> TurnTheSawThatNeverRests(Rescuing& r);
+    // AO: a saw that never rests over its way: led past the near one onto the cells between the two, told to wait,
+    // then the switch is turned.
+    std::optional<TaskStep> LeadPastASawThatNeverRestsByTheCellsBetween(Rescuing& r);
+    // Plays out the task that stops a drill in the way.
+    std::optional<TaskStep> StopTheDrillBeforeLeadingOn(Rescuing& r);
+    // A blind Mudokon: the drills between it and its portal are stopped first.
+    std::optional<TaskStep> StopTheDrillsBetweenABlindMudokonAndItsPortal(Rescuing& r);
+    // LeadingItOn: While it follows him, or is led: standing up, waiting for it, going on past what falls.
+    // Crouched on his way where there is no room to stand: the way there knows when he can get up; otherwise he
+    // stands up.
+    std::optional<TaskStep> StandUpWhenCrouchedWithNoReasonTo(Rescuing& r);
+    // A blind Mudokon is led to where it is to wait.
+    std::optional<TaskStep> LeadABlindMudokonToItsPlace(Rescuing& r);
+    // AO: notes that it follows him.
+    std::optional<TaskStep> NoteThatTheMudokonFollowsHim(Rescuing& r);
+    // AO: one that was following and is off his screen now comes after him through the gap between the screens:
+    // waited for.
+    std::optional<TaskStep> WaitForAMudokonThatFollowedHimOffTheScreen(Rescuing& r);
+    // AE: not while he is on his way past a thing that falls over and over, or at a fast drill that splits them up.
+    std::optional<TaskStep> LeadOnPastAThingThatFallsOrADrillThatSplitsThem(Rescuing& r);
+    // Notes whether a lift is bringing them (fills bringing); once it is brought, they are talked round afresh.
+    std::optional<TaskStep> NoteWhetherALiftIsBringingThem(Rescuing& r);
+    // Notes whether the Mudokon is brought along its own floor by his x (fills byXThere).
+    std::optional<TaskStep> NoteWhetherTheyAreBroughtAlongTheirOwnFloorByHisX(Rescuing& r);
+    // AO: one already on its portal's floor in the reach it runs to an open portal from is not talked to: the chant,
+    // from a cell of the floor.
+    std::optional<TaskStep> LeaveAMudokonThatRunsToTheOpenPortalByItself(Rescuing& r);
+    // CallingItAndTellingItToStepOff: Talking it round when it does not follow, and the ways that make it step off a floor.
+    // Not with him (yet, or any more): talked round: told from a far cell, led under it, or the talk (recruit) itself
+    // (second table: 4 parts).
+    std::optional<TaskStep> TalkTheMudokonRound(Rescuing& r);
+    // The talk is over: its task goes.
+    std::optional<TaskStep> LetGoOfTheTalkWhenItIsDone(Rescuing& r);
+    // AO: its way down off the end of its floor lands on another screen: it steps off only when told so there, while
+    // it is on his screen (second table).
+    std::optional<TaskStep> TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen(Rescuing& r);
+    // AE: it is on a floor above his and won't walk off a drop: farted at from beside it, so that it steps away from
+    // him (second table).
+    std::optional<TaskStep> FartAtAMudokonThatStaysByItsWheelToMakeItStepOff(Rescuing& r);
+    // TheStepOfTheWay: Takes the step of the way to the portal and sees to what makes it fail.
+    // The step of the way, or of the wary task that goes before it (fills step).
+    std::optional<TaskStep> TakeTheNextStepOfTheWay(Rescuing& r);
+    // AO: a lead held up by a saw that never rests as its switch is: turned the way that rests by its lever first.
+    std::optional<TaskStep> TurnTheSawThatHoldsUpTheLead(Rescuing& r);
+    // AE: off the portal's screen alone and back, a way that went otherwise than planned is tried again.
+    std::optional<TaskStep> TryTheWayBackOutOfReachOfTheDovesAgain(Rescuing& r);
+    // A step that failed is the answer.
+    std::optional<TaskStep> GiveBackAFailedStep(Rescuing& r);
+    // ThePhase: What is done in each phase of the rescue (mPhase): the switch, one rule for each case.
+    // The size of a cell of the floor the Mudokon stands on (fills cell).
+    std::optional<TaskStep> NoteTheSizeOfACell(Rescuing& r);
+    // Looks at the phase and does what it says: one rule for each phase (second table).
+    std::optional<TaskStep> RunThePhaseOfTheRescue(Rescuing& r);
+    // parts of RunThePhaseOfTheRescue (written by cut_inner.py from rescue_inner.py)
+    // To the portal: the Mudokon is led to the portal's floor, by the cell it waits at, the doves' reach, the trap
+    // doors, a lever of a switch.
+    std::optional<TaskStep> LeadItToThePortal(Rescuing& r);
+    // Let it catch up.
+    std::optional<TaskStep> LetItCatchUp(Rescuing& r);
+    // Back from off its screen: start over.
+    std::optional<TaskStep> StartOverFromOffTheScreen(Rescuing& r);
+    // Led onto the trap doors: until it is down on the portal's floor, then chant.
+    std::optional<TaskStep> WaitUntilItIsDownFromTheTrapDoors(Rescuing& r);
+    // Off the portal's screen: back onto it.
+    std::optional<TaskStep> GoBackOntoTheScreen(Rescuing& r);
+    // Back: chant.
+    std::optional<TaskStep> ChantAfterComingBack(Rescuing& r);
+    // AE: out of reach of the doves with it: it is told to wait, and he goes off the screen alone.
+    std::optional<TaskStep> GoOffTheScreenOutOfReachOfTheDoves(Rescuing& r);
+    // AE: off its screen: back to a cell out of reach, then chant.
+    std::optional<TaskStep> ComeBackToACellOutOfReachOfTheDoves(Rescuing& r);
+    // AE, the Brewery: led to the lever of a switch that shuts the way, with them all in by him.
+    std::optional<TaskStep> LeadItToTheLeverOfTheSwitchThatShutsTheWay(Rescuing& r);
+    // Chant: the Mudokon is at the portal, he chants (a shut trap door, the doves, standing up, the wait).
+    std::optional<TaskStep> Chant(Rescuing& r);
+    // end of parts of RunThePhaseOfTheRescue
+    struct Chanting;
+    // parts of Chant (written by cut_inner.py from rescue_inner.py)
+    // AO, saving them, a Shrykull portal's group: one led to its floor only is told to wait there, not chanted for:
+    // the chant for the last one takes it in too.
+    std::optional<TaskStep> WaitByThePortalWhereAGroupIsLeftToTheLastOne(Rescuing& r, Chanting& chanting);
+    // Crouched (come back onto the portal's screen with a roll) he can't chant: up first.
+    std::optional<TaskStep> StandUpToChant(Rescuing& r, Chanting& chanting);
+    // AO, saving them: its brain isn't read as AE's is, so an open portal of its own is taken for it being on its way
+    // (Brain_6_Escape).
+    std::optional<TaskStep> SeeWhetherItsPortalIsOpen(Rescuing& r, Chanting& chanting);
+    // No portal: its birds have been scared off (Abe came too close): off its screen and back, or out of reach of the
+    // doves with it.
+    std::optional<TaskStep> BringItsBirdsHomeWhenNoPortalOpens(Rescuing& r, Chanting& chanting);
+    // Chanting did not send the Mudokon through: gives up.
+    std::optional<TaskStep> GiveUpWhenTheChantSendsItNowhere(Rescuing& r, Chanting& chanting);
+    // Chants.
+    std::optional<TaskStep> ChantForIt(Rescuing& r, Chanting& chanting);
+    // end of parts of Chant
+    struct Leading;
+    // parts of LeadItToThePortal (written by cut_inner.py from rescue_inner.py)
+    // The cell on the portal's floor he is to be at: none, and the rescue fails.
+    std::optional<TaskStep> FindTheCellByThePortal(Rescuing& r, Leading& leading);
+    // From now on it is let to catch up.
+    std::optional<TaskStep> NoteThatItIsLedNow(Rescuing& r, Leading& leading);
+    // AE: one on the portal's floor, in reach of the portal, with a teleporter's plate between: chanted for from
+    // where he is.
+    std::optional<TaskStep> ChantFromWhereHeIsOverATeleportersPlate(Rescuing& r, Leading& leading);
+    // A blind one is chanted for from anywhere on the portal's screen that isn't close enough to scare its birds.
+    std::optional<TaskStep> ChantForABlindOneFromItsScreen(Rescuing& r, Leading& leading);
+    // AE, the Brewery: its way to the portal shut by a switch whose lever is on that way before the shut place: led
+    // to the lever, and it flipped there with them in.
+    std::optional<TaskStep> LeadItToTheLeverOfASwitchThatShutsTheWayToTheirPortal(Rescuing& r, Leading& leading);
+    // AE: one on a floor over the portal's with trap doors along it that a zone opens by turns: led over them and
+    // chanted for from there.
+    std::optional<TaskStep> LeadItOverTheTrapDoorsToAChantFromPastThem(Rescuing& r, Leading& leading);
+    // AE: its doves waiting for the chant fly off with him within 75 of them: led to its floor no nearer than that,
+    // and chanted for from there.
+    std::optional<TaskStep> ChantFromOutOfReachOfItsDoves(Rescuing& r, Leading& leading);
+    // Either side of the portal will do: the one that doesn't mean walking through it.
+    std::optional<TaskStep> FindTheCellsOnEitherSideOfThePortal(Rescuing& r, Leading& leading);
+    // AO: to a side out of reach of its doves (75 from the TLV's left edge, not its middle), or by his x where there
+    // is none.
+    std::optional<TaskStep> LeadItToASideOutOfReachOfItsDovesInAo(Rescuing& r, Leading& leading);
+    // AE: not to a side under a drill's stroke: up to three cells on toward the portal instead, the first where
+    // neither he nor the one behind him is under one.
+    std::optional<TaskStep> LeadItToACellNotUnderADrill(Rescuing& r, Leading& leading);
+    // AE, the Brewery: the five into the Shrykull's portal at one chant, all of them following before any is led off.
+    std::optional<TaskStep> LeadTheFiveOfAShrykullGroupAtOnce(Rescuing& r, Leading& leading);
+    // A saw over its way to the portal that never rests as its switch is: turned the way that rests first.
+    std::optional<TaskStep> TurnASawThatNeverRestsFirst(Rescuing& r, Leading& leading);
+    // AE: not while a flying Slig is about over the stretch it is led along: it shoots the Mudokons.
+    std::optional<TaskStep> WaitWhileAFlyingSligIsAbout(Rescuing& r, Leading& leading);
+    // Leads it to the portal's cell.
+    std::optional<TaskStep> LeadItToTheCell(Rescuing& r, Leading& leading);
+    // end of parts of LeadItToThePortal
+    struct Beside;
+    // parts of LeadItToASideOutOfReachOfItsDovesInAo (written by cut_inner.py from rescue_inner.py)
+    // The cells on either side that are clear of the doves, along four cells, and that he has a way to.
+    std::optional<TaskStep> FindTheCellsClearOfWhatHeCannotStandOn(Rescuing& r, Beside& beside);
+    // Says where the cells are, the first few times.
+    std::optional<TaskStep> LogWhereTheSidesAreTheFirstFewTimes(Rescuing& r, Beside& beside);
+    // Whether neither side is clear.
+    std::optional<TaskStep> NoteWhetherNoCellOfItsFloorIsClear(Rescuing& r, Beside& beside);
+    // With neither side clear along four cells: the nearest cell of the portal's floor on either side that is, with
+    // one behind it for the one that follows.
+    std::optional<TaskStep> LookForTheNearestClearCellOnEitherSide(Rescuing& r, Beside& beside);
+    // S6b2. With no cell of the portal's floor clear of its doves: he goes to a cell of its screen on another floor,
+    // and the Mudokon follows his x onto the floor by itself.
+    std::optional<TaskStep> LeadItByHisXOntoItsFloorWhenNoCellIsClear(Rescuing& r, Beside& beside);
+    // A clear cell on either side: led to it.
+    std::optional<TaskStep> LeadItToTheClearCellOnEitherSide(Rescuing& r, Beside& beside);
+    // end of parts of LeadItToASideOutOfReachOfItsDovesInAo
+    struct OffTheScreen;
+    // parts of GoOffTheScreenOutOfReachOfTheDoves (written by cut_inner.py from rescue_inner.py)
+    // The chant played out first: said in the middle of it, the wait was never said.
+    std::optional<TaskStep> LetHimSettleBeforeItIsToldToWait(Rescuing& r, OffTheScreen& away);
+    // Tells it to wait.
+    std::optional<TaskStep> TellItToWaitHere(Rescuing& r, OffTheScreen& away);
+    // Heard: it stops following; told again if not.
+    std::optional<TaskStep> WaitForItToStopFollowing(Rescuing& r, OffTheScreen& away);
+    // Off the screen to where the way back to a cell out of reach of the doves keeps out of reach: where the portal
+    // is, and where he is.
+    std::optional<TaskStep> NoteWhereThePortalAndItsDovesAre(Rescuing& r, OffTheScreen& away);
+    // AE, saving them: the ways onto the portal's screen from off it that land in a drill's reach are kept off from
+    // the start, there and back.
+    std::optional<TaskStep> KeepOffTheWaysIntoADrillsReach(Rescuing& r, OffTheScreen& away);
+    // The cells off the portal's screen that have a way back to a cell out of reach of its doves; in the Barracks,
+    // with none level with it, back to another floor of its screen.
+    std::optional<TaskStep> FindTheCellsOffTheScreenToComeBackFrom(Rescuing& r, OffTheScreen& away);
+    // He goes off the portal's screen alone.
+    std::optional<TaskStep> GoOffTheScreenAlone(Rescuing& r, OffTheScreen& away);
+    // end of parts of GoOffTheScreenOutOfReachOfTheDoves
+    struct Talking;
+    // parts of TalkTheMudokonRound (written by cut_inner.py from rescue_inner.py)
+    // Not with Abe (yet, or any more): where the Mudokon stands, to talk it round.
+    std::optional<TaskStep> FindWhereItStands(Rescuing& r, Talking& talking);
+    // AO: one on a floor he has only a far way onto, told from a cell of its screen off its floor (AoFarTellCells).
+    std::optional<TaskStep> FindTheCellsToTellItFromInAo(Rescuing& r, Talking& talking);
+    // AE, the Barracks, and AO: one on a ledge or floor he has no way onto, off his screen: onto its screen first,
+    // where it is told from.
+    std::optional<TaskStep> GoOntoItsScreenFirst(Rescuing& r, Talking& talking);
+    // Starts the Follow me that brings it along: said from where he is, or from under its ledge.
+    std::optional<TaskStep> StartTellingItToFollow(Rescuing& r, Talking& talking);
+    // Says it, and what comes of it.
+    std::optional<TaskStep> TellItAndSeeWhatItDoes(Rescuing& r, Talking& talking);
+    // end of parts of TalkTheMudokonRound
+    struct Stepping;
+    // parts of TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen (written by cut_inner.py from rescue_inner.py)
+    // The graph of the floors.
+    std::optional<TaskStep> NoteTheGraphItStepsOffOn(Rescuing& r, Stepping& stepping);
+    // It has stepped off: he goes down after it, by his own way, and again by another when the first one doesn't
+    // bring him there.
+    std::optional<TaskStep> GoDownAfterItAgainWhenItHasStoodThere(Rescuing& r, Stepping& stepping);
+    // Another Mudokon left on the floor it stepped off, that has no near way back up for him from below.
+    std::optional<TaskStep> FindAnotherLeftOnTheFloorItSteppedOff(Rescuing& r, Stepping& stepping);
+    // That one is sent off the same end first, and both are had from below on one visit.
+    std::optional<TaskStep> SendThatOneOffTheSameEndFirst(Rescuing& r, Stepping& stepping);
+    // It went off the end of its floor: he goes down after it; else it is called, from below, to step off.
+    std::optional<TaskStep> StepItOffTheEndOrCallItDown(Rescuing& r, Stepping& stepping);
+    // end of parts of TellItToStepOffTheEndOfItsFloorWhereItLandsOnAnotherScreen
+    struct Calling;
+    // parts of StepItOffTheEndOrCallItDown (written by cut_inner.py from rescue_inner.py)
+    // The edge of its floor it is to step off over: the one found already, or the one it comes to as it follows him.
+    std::optional<TaskStep> FindTheEdgeItIsToStepOffOver(Rescuing& r, Calling& calling);
+    // An edge not called over yet: where he calls it from, a cell he gets to near by, on that screen or the next.
+    std::optional<TaskStep> CallItFromBelowOverAnEdgeNotCalledOverYet(Rescuing& r, Calling& calling);
+    // Called over an edge: waits for it, faces it, and tells it to step off.
+    std::optional<TaskStep> TellItToStepOffTheEdge(Rescuing& r, Calling& calling);
+    // end of parts of StepItOffTheEndOrCallItDown
+    struct Farting;
+    // parts of FartAtAMudokonThatStaysByItsWheelToMakeItStepOff (written by cut_inner.py from rescue_inner.py)
+    // Walks to where he farts from.
+    std::optional<TaskStep> RunTheWalkToWhereHeFarts(Rescuing& r, Farting& farting);
+    // Waits while the Mudokon steps off.
+    std::optional<TaskStep> WaitWhileItStepsAfterTheFart(Rescuing& r, Farting& farting);
+    // Notes where the Mudokon is after it was farted at.
+    std::optional<TaskStep> NoteWhereItStoodAfterTheFart(Rescuing& r, Farting& farting);
+    // Its cell and the portal's.
+    std::optional<TaskStep> FindTheCellsOfItAndItsPortal(Rescuing& r, Farting& farting);
+    // Once begun, while it is on that floor: he is up there with it; when it left it, the push is over.
+    std::optional<TaskStep> GiveUpWhenItLeftItsFloor(Rescuing& r, Farting& farting);
+    // Walks to where it stands by its wheel and farts at it, to make it step off.
+    std::optional<TaskStep> FartItOffTheWheel(Rescuing& r, Farting& farting);
+    // end of parts of FartAtAMudokonThatStaysByItsWheelToMakeItStepOff
+    // end of rules of Next
 };
 
 } // namespace Bot

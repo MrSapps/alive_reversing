@@ -18,7 +18,7 @@
 #include "../Actions/Sligs/GrenadeSlig.hpp"
 #include "../Actions/Sligs/HangDrillSlig.hpp"
 #include "../Actions/Use/RideCar.hpp"
-#include "../Moves/RunJumpUpAndRunOff.hpp"
+#include "../Actions/Bridge.hpp"
 #include "../Actions/Scrabs/ScrabFight.hpp"
 #include "../Actions/Scrabs/ScrabWary.hpp"
 #include "../Actions/Scrabs/ScrabWellLure.hpp"
@@ -574,7 +574,7 @@ std::unique_ptr<Task> Bot::MakeSlogFlee()
     {
         return nullptr;
     }
-    // (nor on his run from one to a ledge, RunJumpUpTask: the run is the way off)
+    // (nor on his run from one to a ledge, RunJumpUp: the run is the way off)
     if (!mIsAe && mAbe.mFrame <= mSlogRunUntil && mPilotActive && mPilot.Current().mKind == Prim::Kind::eRunJump)
     {
         return nullptr;
@@ -1254,7 +1254,7 @@ std::unique_ptr<Task> Bot::MakeFlee()
                     }
                     if (straightOff)
                     {
-                        return std::make_unique<RunOffTask>(mAbe.mFacingLeft);
+                        return Bridge::ForRunOff(mAbe.mFacingLeft);
                     }
                     // (to where that quick way ends: left to find any way off the floor, it took the hoist down
                     // behind him in the Barracks' first path, with the well three cells on past the guard)

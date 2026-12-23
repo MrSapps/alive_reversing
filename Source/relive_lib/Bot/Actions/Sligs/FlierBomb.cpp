@@ -1519,7 +1519,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
         // its track. So: wait where it has no stand-off and never sees him, and throw the frame a grenade is where it will be. The foe
         // is made when its screen has been shown once. Zulag 11: from the tunnel over its right shaft, left off the tunnel's wall and down
         // the shaft as it climbs it: the grenade and the foe gone together, ours alive, f1048675.)
-        if (bot.IsAe() && bot.SavesMudokons() && flown.mLive && !flown.mHalf && nowFrame >= mRoundNoneUntil)
+        if (bot.IsAe() && bot.SavesMudokons() && flown.mLive && !flown.mHalf && RoundBlockApplies(orb != nullptr) && nowFrame >= mRoundNoneUntil)
         {
             const auto camOf = [&nav](s32 x, s32 y)
             {
@@ -3278,7 +3278,7 @@ TaskStep FlierBombTask::Next(Bot& bot, const std::string& lastFailed)
             {
                 nearZ = nearZ || (sl.mZShoot && !sl.mPossessed && std::abs(sl.mX - bx) <= nav.Input().mCamW + 100 && std::abs(sl.mY - by) <= nav.Input().mCamH + 100);
             }
-            if (nearZ && bot.SavesMudokons())
+            if (nearZ) // (how to cross a screen with a Slig of the background does not depend on what is wanted)
             {
                 const s32 goalX = shot.mWaitX;
                 const s32 goalY = shot.mWaitY;

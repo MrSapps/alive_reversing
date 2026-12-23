@@ -1,6 +1,20 @@
 #include "Profile.hpp"
+#include <map>
 
 namespace Bot {
+
+// The profile's options for the game the tasks may ask (Ask/): a table, one word and its flag
+static bool AskFlag(const std::string& word, Profile& profile)
+{
+    static const std::map<std::string, bool Profile::*> flags = {{"no_ask", &Profile::mNoAsk}};
+    const auto it = flags.find(word);
+    if (it == flags.end())
+    {
+        return false;
+    }
+    profile.*(it->second) = true;
+    return true;
+}
 
 bool Profile::Parse(const std::string& text, Profile& profile, std::string& error)
 {
@@ -49,6 +63,9 @@ bool Profile::Parse(const std::string& text, Profile& profile, std::string& erro
         {
             profile.mHurtOk = true;
         }
+        else if (AskFlag(word, profile))
+        {
+        }
         else if (word == "look")
         {
             profile.mLook = true;
@@ -67,7 +84,7 @@ bool Profile::Parse(const std::string& text, Profile& profile, std::string& erro
         }
         else
         {
-            error = "unknown profile option '" + word + "' (seed=<n>, human, look, look=<level>, been=<level>)";
+            error = "unknown profile option '" + word + "' (seed=<n>, human, no_ask, look, look=<level>, been=<level>)";
             return false;
         }
     }
@@ -77,7 +94,7 @@ bool Profile::Parse(const std::string& text, Profile& profile, std::string& erro
 std::string Profile::Text() const
 {
     const char* ending = mEnding == Ending::eSaveAll ? "save_all" : mEnding == Ending::eKillAll ? "kill_all" : mEnding == Ending::eAverage ? "average" : "any";
-    std::string text = std::string(ending) + ",seed=" + std::to_string(mSeed) + (mHuman ? ",human" : "") + (mLook ? ",look" : "") + (mHurtOk ? ",hurt_ok" : "");
+    std::string text = std::string(ending) + ",seed=" + std::to_string(mSeed) + (mHuman ? ",human" : "") + (mLook ? ",look" : "") + (mHurtOk ? ",hurt_ok" : "") + (mNoAsk ? ",no_ask" : "");
     for (const std::string& level : mBeen)
     {
         text += ",been=" + level;

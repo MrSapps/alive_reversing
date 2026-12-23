@@ -441,13 +441,18 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
 {
     StateHash result;
     Hasher total;
+    Hasher totalNoAnimOrder;
     const MappedRanges mapped;
 
-    auto addPart = [&](const std::string& name, u64 hash, const std::string& text = std::string(), bool inTotal = true)
+    auto addPart = [&](const std::string& name, u64 hash, const std::string& text = std::string(), bool inTotal = true, bool inNoAnimOrder = true)
     {
         if (inTotal)
         {
             total.Add(hash);
+            if (inNoAnimOrder)
+            {
+                totalNoAnimOrder.Add(hash);
+            }
         }
         if (perPart)
         {
@@ -656,7 +661,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
                 textAnim += ClassName(*pOwner) + " " + pOwner->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
             }
         }
-        addPart("anim_order", hn.Value(), textAnim);
+        addPart("anim_order", hn.Value(), textAnim, true, false);
 
         Hasher hp;
         std::string textPlat;
@@ -701,6 +706,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
     }
 
     result.mTotal = total.Value();
+    result.mTotalNoAnimOrder = totalNoAnimOrder.Value();
     return result;
 }
 

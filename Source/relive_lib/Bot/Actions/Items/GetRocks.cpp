@@ -103,7 +103,7 @@ bool GetRocksTask::SlogBy(const NavGraph& nav, const World& world, s32 x, s32 y,
     {
         // (nor one shut off from it by a slam door: Zulag 7's bones out of RockSack#9002 at 1562, the Slog of 1500 behind
         // the door at 1387, p6/r1)
-        if (!sl.mAsleep && std::abs(sl.mY - y) <= 30 && std::abs(sl.mX - x) < 400 && !Domain::ShutBetween(nav, world, sl.mX, x, sl.mY, half))
+        if (!sl.mAsleep && std::abs(sl.mY - y) <= 30 && std::abs(sl.mX - x) < 400 && Domain::SlogCanGetTo(nav, world, sl, x, half))
         {
             return true;
         }
@@ -250,7 +250,7 @@ TaskStep GetRocksTask::Next(Bot& bot, const std::string& lastFailed)
             // (AE, saving them, the Brewery: not one shut off from him by a slam door, Zulag 7's sack at 1562 with the Slog
             // behind the door at 1387: run off up the lift each time, the sack gave nothing)
             slog = slog || (!sl.mAsleep && std::abs(sl.mY - abe.mY) <= 30 && std::abs(sl.mX - abe.mX) < 400 &&
-                            !(nav.Input().mIsAe && bot.SavesMudokons() && Domain::ShutBetween(nav, world, sl.mX, abe.mX, sl.mY, abe.mHalfScale)));
+                            Domain::SlogCanGetTo(nav, world, sl, abe.mX, abe.mHalfScale));
         }
         if (slog || mEscape)
         {

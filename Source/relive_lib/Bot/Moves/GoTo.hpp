@@ -3,7 +3,6 @@
 #include "../Actions/TaskBase.hpp"
 #include "../Actions/Items/Disarm.hpp"
 #include "../Actions/Sligs/FlierClock.hpp"
-#include "RunJumpUpAndRunOff.hpp"
 
 namespace Bot {
 
@@ -1228,7 +1227,7 @@ private:
     bool mTeleRunOffAtGoal = false;
     TaskStep TeleRunOffStep(Bot& bot, const std::string& lastFailed);
     // (that run, held off the end of the floor: Next)
-    std::unique_ptr<RunOffTask> mTeleRunOff;
+    std::unique_ptr<Task> mTeleRunOff;
     // Under a ledge a Slig stands on: whether it has been seen with its face to him, has its back to him now and
     // since which frame, the waits for it to turn, and the times he went back to a shadow from there
     bool mLedgeToward = false;

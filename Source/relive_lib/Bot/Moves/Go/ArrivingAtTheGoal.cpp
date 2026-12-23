@@ -4,7 +4,7 @@
 #include "../GoTo.hpp"
 #include "../../Actions/Mudokons/Recruit.hpp"
 #include "../../Actions/Mudokons/Rescue.hpp"
-#include "../RunJumpUpAndRunOff.hpp"
+#include "../../Actions/Bridge.hpp"
 #include "../../Actions/Scrabs/ScrabWary.hpp"
 #include "../../Actions/Sligs/TrapSlig.hpp"
 #include "../../Actions/Use/Use.hpp"

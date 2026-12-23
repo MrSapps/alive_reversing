@@ -220,7 +220,7 @@ void Domain::Builder::UseThing(const Entity& entity, const std::string& name, Do
             d.mActions.back().mSpend = {Key::kMeat, 1};
         }
     }
-    // One that has given it already gives it again when its screen comes back (InvisAgainTask): off it and back.
+    // One that has given it already gives it again when its screen comes back (InvisAgain): off it and back.
     // FeeCo's Executive Offices (path 11): given at 932,376 for the way past the luggage, the power ran out, and the
     // drop to the Sligs' floor at 873,389 had no way: "Slap it, turn invisible and drop to the bottom level".
     // (AE, saving them all: a tomb's lock too, once slapped: it gives it again the same way, SlapLock.cpp's state 4 when

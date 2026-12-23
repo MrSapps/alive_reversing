@@ -618,52 +618,6 @@ private:
     std::unique_ptr<GoToTask> mGo;
 };
 
-// AO: held at a run the one way until he is on the floor of the cell at (x, y) and that far, whatever comes between (a
-// screen's edge, a drop): Domain's RunPasts
-class RunThroughTask final : public Task
-{
-public:
-    // stopAtIt: the run is let go of in time to be walking at x (a door gone into), Domain::EasesRunForDoor
-    RunThroughTask(bool left, s32 x, s32 y, bool stopAtIt = false)
-        : mLeft(left)
-        , mX(x)
-        , mY(y)
-        , mStopAtIt(stopAtIt)
-    {
-    }
-    std::string Name() const override
-    {
-        return std::string("at a run to the ") + (mLeft ? "left" : "right") + " to " + std::to_string(mX) + "," + std::to_string(mY);
-    }
-    TaskStep Next(Bot& bot, const std::string& /*lastFailed*/) override
-    {
-        const AbeState& abe = bot.Abe();
-        if (!mThere && abe.mOnGround && std::abs(abe.mY - mY) <= 20 && (mLeft ? abe.mX <= mX + 12 : abe.mX >= mX - 12))
-        {
-            mThere = true;
-        }
-        if (mThere)
-        {
-            return abe.Settled() ? TaskStep::Done() : TaskStep::Do(Prim::Wait(1));
-        }
-        if ((mFrames += 2) > 400)
-        {
-            return TaskStep::Failed("never got there at a run");
-        }
-        // (a run only slides to a stop on its two frames of a step, so far on: let go of it early enough, the direction held)
-        const bool ease = mStopAtIt && Domain::EasesRunForDoor(mLeft ? abe.mX - mX : mX - abe.mX);
-        return TaskStep::Do(Prim::Wait(2, static_cast<u32>(mLeft ? Btn::eLeft : Btn::eRight) | (ease ? 0u : static_cast<u32>(Btn::eRun))));
-    }
-
-private:
-    bool mLeft;
-    s32 mX;
-    s32 mY;
-    bool mStopAtIt;
-    bool mThere = false;
-    s32 mFrames = 0;
-};
-
 std::map<std::string, s32> FailuresKept(const std::map<std::string, s32>& failedActions, const std::map<std::string, s32>& deaths, const std::map<std::string, s32>& total);
 
 // The shift a timing past a drill takes after each death under drills on that screen

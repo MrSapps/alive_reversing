@@ -27,6 +27,10 @@ struct StateHash final
     };
 
     u64 mTotal = 0;
+    // The same without the order of the animation list: that follows the addresses of the objects, so it differs between two
+    // runs that are the same in every way that matters (measured: 677 of 6450 frames of runs of one script), and a restore is
+    // judged by this. Always filled.
+    u64 mTotalNoAnimOrder = 0;
     // Only filled when asked for, one per thing hashed: "frame", "rng", "camera", "switches", then
     // "obj[<index>] <type>"
     std::vector<Part> mParts;

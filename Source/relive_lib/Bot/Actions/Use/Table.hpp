@@ -7,6 +7,8 @@ namespace Bot {
 
 void FindPullLever(const WorldView& world, PossibleActions& actions);
 void FindReadStone(const WorldView& world, PossibleActions& actions);
+void FindLiftCallByWheel(const WorldView& world, PossibleActions& actions);
+void FindLiftCallByLever(const WorldView& world, PossibleActions& actions);
 void FindUseActions(const WorldView& world, PossibleActions& actions);
 
 } // namespace Bot

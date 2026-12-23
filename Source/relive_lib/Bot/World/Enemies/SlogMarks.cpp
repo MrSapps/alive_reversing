@@ -220,7 +220,7 @@ void MarkSlogPens(NavInput* in, World& world, bool bones)
             stretch.mHalf = half;
             for (const NavFeature& door : lines.mFeatures)
             {
-                if (world.mOpenGatesPen && door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - y) <= 30)
+                if (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - y) <= 30)
                 {
                     stretch.mGates.push_back({(door.mX1 + door.mX2) / 2, door.mSwitch, door.mStartClosed ? 1 : 0});
                 }

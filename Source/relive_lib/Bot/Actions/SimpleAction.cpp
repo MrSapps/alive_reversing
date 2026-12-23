@@ -20,6 +20,11 @@ WhenRule SimpleAction::CarriedRule() const
     return nullptr;
 }
 
+bool SimpleAction::AsksTheGame() const
+{
+    return false;
+}
+
 u32 SimpleAction::Subject() const
 {
     return mSubject;
@@ -107,7 +112,7 @@ Step SimpleAction::Next(ActionContext& context)
         return Step::Failed(FailWhy::eOther, Bridge::NoEffect(changes));
     }
     const AbeInput move = InputToPerform(world);
-    switch (context.WhenSafe(move, changes, CarriedRule()))
+    switch (context.WhenSafe(move, changes, CarriedRule(), AsksTheGame() ? &mDoor : nullptr))
     {
         case Window::eAsking:
             return Step::Play(AbeInput::Wait(1));

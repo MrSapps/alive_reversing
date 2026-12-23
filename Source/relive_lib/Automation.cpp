@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include "AutomationSpawn.hpp"
 #include "Bot/Bot.hpp"
+#include "LineScript.hpp"
 #include "BaseMap.hpp"
 #include "Engine.hpp"
 #include "GameType.hpp"
@@ -809,6 +810,27 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "expect_restore_checks");
     }
 
+    if (name == "bot_ask")
+    {
+        if (argCount < 5 || !expectNumber(command.mArgs[1], 0) || !expectNumber(command.mArgs[2], 0) || !expectNumber(command.mArgs[3], 1))
+        {
+            error = "expected: bot_ask <line file> <first start> <last start> <step> <out file> [all] [play] [done=line|switch:<id>|rest:<x>] [safe=<n>] [horizon=<n>] [maxtries=<n>]";
+            return false;
+        }
+        return true;
+    }
+
+    if (name == "expect_oracle_clean")
+    {
+        return argCount <= 1;
+    }
+
+    // oracle_line <a script line>: adds a step to the line "-" of bot_ask stands for
+    if (name == "oracle_line")
+    {
+        return argCount >= 1;
+    }
+
     if (name == "timeout")
     {
         return expectArgs(1, "timeout <seconds>") && expectNumber(command.mArgs[0], 1);
@@ -896,7 +918,8 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
 {
     // A modal (the pause menu, a movie) runs a frame of its own each loop iteration
     const bool frameTick = betweenFrames || map.GetActiveModal() != nullptr;
-    if (frameTick)
+    // (the frames of the tries the game is asked are not frames of the run: it goes back to where it was after each)
+    if (frameTick && !(mBot && mBot->TheOracle().Trying()))
     {
         mFrames++;
     }
@@ -913,7 +936,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     // The bot acts on what the last frame left, before the commands look at it
     if (mBot)
     {
-        mBot->Update(map, betweenFrames);
+        mBot->Turn(map, betweenFrames);
     }
 
     if (!mSavePathsDir.empty() && betweenFrames && !mRestoring)
@@ -1845,6 +1868,201 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return RestoreCheck(command, map, betweenFrames);
     }
 
+    // The Oracle (Bot/Ask/Oracle.hpp), asked as a test: the line of the file from each start frame in the window, the answer in the out file
+    if (name == "bot_ask")
+    {
+        Bot::Oracle& oracle = TheBot().TheOracle();
+        if (mStep == 0 && !mRewindDone)
+        {
+            for (std::size_t i = 5; i < args.size(); i++)
+            {
+                if (args[i] == "load")
+                {
+                    mStep = 24;
+                }
+                else if (args[i].rfind("rewind=", 0) == 0)
+                {
+                    const std::string spec = args[i].substr(7);
+                    const std::size_t colon = spec.find(':');
+                    mRewindBack = std::stoi(spec.substr(0, colon));
+                    mRewindAfter = colon == std::string::npos ? 0 : std::stoi(spec.substr(colon + 1));
+                    mStep = 20;
+                }
+            }
+            mRewindDone = mStep == 0;
+        }
+        if (mStep == 20)
+        {
+            if (!betweenFrames || !Bot::Checkpoint::CanSave(map))
+            {
+                return false;
+            }
+            mRewindCk.Save(map);
+            mStep = 21;
+            return false;
+        }
+        if (mStep == 21)
+        {
+            if (betweenFrames && sGnFrame >= mRewindCk.mFrame + static_cast<u32>(mRewindBack))
+            {
+                mRewindCk.Load(map);
+                mStep = 22;
+            }
+            return false;
+        }
+        if (mStep == 24)
+        {
+            if (!betweenFrames)
+            {
+                return false;
+            }
+            mRewindCk.Load(map);
+            mRewindAfter = 0;
+            mStep = 22;
+            return false;
+        }
+        if (mStep == 22)
+        {
+            if (mRewindCk.Loading(map, betweenFrames))
+            {
+                return false;
+            }
+            mRewindFrame = sGnFrame;
+            mStep = 23;
+            return false;
+        }
+        if (mStep == 23)
+        {
+            if (sGnFrame < mRewindFrame + static_cast<u32>(mRewindAfter) || !betweenFrames)
+            {
+                return false;
+            }
+            mRewindDone = true;
+            mStep = 0;
+        }
+        if (mStep == 0)
+        {
+            if (!betweenFrames)
+            {
+                return false;
+            }
+            Bot::Ask ask;
+            std::string error;
+            if (!Bot::LineScript::Parse(args[0] == "-" ? mOracleLine : mFs.LoadToString(args[0].c_str()), ask.mLine, error))
+            {
+                Fail(command, "bot_ask " + args[0] + ": " + error);
+                return true;
+            }
+            ask.mStarts.mFirst = std::stoi(args[1]);
+            ask.mStarts.mLast = std::stoi(args[2]);
+            ask.mStarts.mStep = std::stoi(args[3]);
+            ask.mSafeAfter = 0;
+            ask.mMaxTries = 1000000;
+            for (std::size_t i = 5; i < args.size(); i++)
+            {
+                const std::string& a = args[i];
+                if (a == "all")
+                {
+                    ask.mStarts.mAll = true;
+                }
+                else if (a == "play")
+                {
+                    ask.mPlay = true;
+                }
+                else if (a.rfind("rewind=", 0) == 0 || a == "load")
+                {
+                }
+                else if (a == "save")
+                {
+                    mRewindCk.Save(map);
+                }
+                else if (a == "done=line")
+                {
+                    ask.mDone.mKind = Bot::Goal::Kind::eLineEnd;
+                }
+                else if (a.rfind("done=switch:", 0) == 0)
+                {
+                    ask.mDone.mKind = Bot::Goal::Kind::eSwitchSet;
+                    ask.mDone.mSwitch = std::stoi(a.substr(12));
+                }
+                else if (a.rfind("done=rest:", 0) == 0)
+                {
+                    ask.mDone.mKind = Bot::Goal::Kind::eAtRest;
+                    ask.mDone.mX = std::stoi(a.substr(10));
+                }
+                else if (a.rfind("safe=", 0) == 0)
+                {
+                    ask.mSafeAfter = std::stoi(a.substr(5));
+                }
+                else if (a.rfind("horizon=", 0) == 0)
+                {
+                    ask.mHorizon = std::stoi(a.substr(8));
+                }
+                else if (a.rfind("maxtries=", 0) == 0)
+                {
+                    ask.mMaxTries = std::stoi(a.substr(9));
+                }
+                else
+                {
+                    Fail(command, "bot_ask: not an option: " + a);
+                    return true;
+                }
+            }
+            oracle.Begin(map, ask);
+            mStep = 1;
+        }
+        // The bot's Update drives the oracle (nothing else of the bot runs meanwhile)
+        if (oracle.Active())
+        {
+            return false;
+        }
+        const Bot::Answer& answer = oracle.Result();
+        std::string text;
+        char buf[256] = {};
+        for (const auto& t : answer.mTried)
+        {
+            const Bot::Answer::Stop* stop = nullptr;
+            for (const Bot::Answer::Stop& s : answer.mStops)
+            {
+                if (s.mStart == t.first)
+                {
+                    stop = &s;
+                }
+            }
+            snprintf(buf, sizeof(buf), "%d %s %d %d %d\n", t.first, t.second ? "PASS" : "FAIL", stop ? static_cast<s32>(stop->mKind) : 0, stop ? stop->mFrame : 0, stop ? static_cast<s32>(stop->mBy) : 0);
+            text += buf;
+        }
+        snprintf(buf, sizeof(buf), "verdict %d start %d tried %zu wall_us %lld cant_ask_reason %d\n", static_cast<s32>(answer.mVerdict), answer.mStart, answer.mTried.size(), static_cast<long long>(answer.mWallUs), answer.mCantAskReason);
+        text += buf;
+        SaveText(args[4], text);
+        mRewindDone = false;
+        LOG_INFO("[bot_ask] %s", buf);
+        LOG_INFO("[bot_ask] %s", oracle.ReportLine().c_str());
+        return true;
+    }
+
+    if (name == "oracle_line")
+    {
+        for (std::size_t i = 0; i < args.size(); i++)
+        {
+            mOracleLine += (i ? " " : "") + args[i];
+        }
+        mOracleLine += "\n";
+        return true;
+    }
+
+    // expect_oracle_clean [pass]: no restore and no prediction differed; with pass the last ask found a start that gets through
+    if (name == "expect_oracle_clean")
+    {
+        const Bot::Oracle::Counters& c = TheBot().TheOracle().Count();
+        if (c.mAsks == 0 || c.mRestoreDiffs != 0 || c.mPredictionDiffs != 0 || (!args.empty() && TheBot().TheOracle().Result().mVerdict != Bot::Verdict::ePass))
+        {
+            Fail(command, "the oracle: " + TheBot().TheOracle().ReportLine());
+            return false;
+        }
+        return true;
+    }
+
     if (name == "expect_restore_checks")
     {
         if (mFailedRestoreChecks > 0)
@@ -1984,7 +2202,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot_report")
     {
-        return SaveText(command.mArgs[0], TheBot().Report());
+        return SaveText(command.mArgs[0], TheBot().Report() + TheBot().TheOracle().ReportLine() + "\n");
     }
 
     if (name == "bot_inputs")

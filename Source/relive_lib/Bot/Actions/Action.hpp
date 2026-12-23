@@ -5,6 +5,7 @@
 #include "../Pilot.hpp"
 #include "../World/WorldView.hpp"
 #include "Facts.hpp"
+#include "../Ask/AskDoor.hpp"
 #include <functional>
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@ namespace Bot {
 
 class Bot;
 class GoToTask;
+class Task;
 
 // One thing Abe does: press a button, walk to a place, jump (today's Prim)
 using AbeInput = Prim;
@@ -63,10 +65,28 @@ public:
     Walk(const Walk&);
     Walk& operator=(const Walk&) = delete;
     ~Walk();
+    // A walk was begun and has not ended
+    bool UnderWay() const;
 
 private:
     friend class ActionContext;
     std::unique_ptr<GoToTask> mGo;
+};
+
+// Using a thing (today's UseTask) that is under way: the action's own, so that a step can be asked again from anywhere. Copied, it starts anew.
+class UseInProgress final
+{
+public:
+    UseInProgress();
+    UseInProgress(const UseInProgress&);
+    UseInProgress& operator=(const UseInProgress&) = delete;
+    ~UseInProgress();
+    // Leave off a use that is under way
+    void Forget();
+
+private:
+    friend class ActionContext;
+    std::unique_ptr<Task> mUse;
 };
 
 // What an action may use in one step: the world, the walk, and the one door for "is it safe now"
@@ -77,9 +97,17 @@ public:
     const WorldView& World() const;
     // One step of the walk to the cell of `needs`. Done: he is there. standFrames: how long he stands there once (0: not known).
     Step WalkTo(Walk& walk, const Facts& needs, s32 standFrames);
-    // May this move be played now? The action's carried rule says, where it has one; else: yes where nothing can get at him
-    // (WorldView::ThreatsAt). The Oracle comes behind it.
-    Window WhenSafe(const AbeInput& move, const Facts& changes, WhenRule carried);
+    // May this move be played now? The action's carried rule says, where it has one. Else the game itself, where the action asks it
+    // (door: its question, answered by the Oracle). Else yes: what could get at him was the planner's question.
+    Window WhenSafe(const AbeInput& move, const Facts& changes, WhenRule carried, AskDoor* door = nullptr);
+    // One step of a walk to the first cell that `isGoal` takes. Done: he has got to one; a failure carries the walk's own.
+    Step WalkToAnyCell(Walk& walk, const std::function<bool(Cell)>& isGoal);
+    // One step of using the thing until its switch has the value `want` (the value is used the first time it is asked).
+    Step Use(UseInProgress& use, u32 thing, s32 want);
+    // A line in the bot's log
+    void Log(const std::string& text);
+    // For the next `frames` frames the Slog's flight reflex is held off (0: not any longer): a run past a Slog must not turn back
+    void HoldOffSlogFlight(u32 frames);
 
 private:
     Bot& mBot;
@@ -109,6 +137,8 @@ public:
     virtual AbeInput InputToPerform(const WorldView& world) const = 0;
     // The timing rule carried over from the old task, if the action has one (none: the default of ActionContext::WhenSafe)
     virtual WhenRule CarriedRule() const;
+    // True where the action wants the game asked when it has no carried rule (default: no, the default of ActionContext::WhenSafe)
+    virtual bool AsksTheGame() const;
 
     std::string Name() const final;
     Step Next(ActionContext& context) override;
@@ -128,6 +158,7 @@ private:
     u32 mSubject;
     s32 mStandFrames;
     s32 mTries = 0;
+    AskDoor mDoor;
     bool mWalked = false;
     Walk mWalk;
 };

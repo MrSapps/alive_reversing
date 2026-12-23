@@ -2,7 +2,7 @@
 #include "../TaskBase.hpp"
 #include "../../Moves/GoTo.hpp"
 #include "LureSlig.hpp"
-#include "../../Moves/RunJumpUpAndRunOff.hpp"
+#include "../../Actions/Bridge.hpp"
 #include "../Use/Use.hpp"
 #include "../../BeatWay.hpp"
 #include "../../ZWindow.hpp"
@@ -139,7 +139,7 @@ TaskStep LureSligTask::Next(Bot& bot, const std::string& lastFailed)
         {
             bot.Log("the Slig at " + std::to_string(slig->mX) + " has its back to him: off and away");
             mPhase = 1;
-            mRun = std::make_unique<RunOffTask>(mLeft);
+            mRun = Bridge::ForRunOff(mLeft);
         }
         else
         {
