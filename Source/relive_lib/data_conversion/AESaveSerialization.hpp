@@ -2322,6 +2322,11 @@ inline void to_json(nlohmann::json& j, const AliveObjectStateSaveState& p)
         {"collision_line_w", p.mCollisionLineW},
         {"collision_line_h", p.mCollisionLineH},
         {"collision_line_type", p.mCollisionLineType},
+        {"hurt_by_set", p.mHurtBySet},
+        {"hurt_by_type", p.mHurtByType},
+        {"hurt_by_id", p.mHurtById},
+        {"hurt_by_tlv_id", p.mHurtByTlvId},
+        {"hurt_by_frame", p.mHurtByFrame},
     };
 }
 
@@ -2358,6 +2363,14 @@ inline void from_json(const nlohmann::json& j, AliveObjectStateSaveState& p)
         j.at("collision_line_w").get_to(p.mCollisionLineW);
         j.at("collision_line_h").get_to(p.mCollisionLineH);
         j.at("collision_line_type").get_to(p.mCollisionLineType);
+    }
+    if (j.contains("hurt_by_set"))
+    {
+        j.at("hurt_by_set").get_to(p.mHurtBySet);
+        j.at("hurt_by_type").get_to(p.mHurtByType);
+        j.at("hurt_by_id").get_to(p.mHurtById);
+        j.at("hurt_by_tlv_id").get_to(p.mHurtByTlvId);
+        j.at("hurt_by_frame").get_to(p.mHurtByFrame);
     }
 }
 

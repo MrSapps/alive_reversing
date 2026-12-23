@@ -51,6 +51,12 @@ struct AliveObjectStateSaveState final : public SaveStateBase
     s16 mCollisionLineW;
     s16 mCollisionLineH;
     s16 mCollisionLineType;
+    // What last took health from it (only the bot reads it); not in a save from before it was kept
+    bool mHurtBySet = false;
+    ReliveTypes mHurtByType = ReliveTypes::eNone;
+    Guid mHurtById;
+    Guid mHurtByTlvId;
+    u32 mHurtByFrame = 0;
 };
 
 class BaseAliveGameObject : public BaseAnimatedWithPhysicsGameObject
@@ -113,7 +119,7 @@ public:
     FP mHealth = FP_FromInteger(1);
 
     // What last took health from this one, written by its VTakeDamage through HurtGuard and read by nothing in the game (the bot reads it, to
-    // name what killed him). Not in the save states: a restored object has none. The object that did it (a bullet: whoever fired it), or none.
+    // name what killed him). In the base save record. The object that did it (a bullet: whoever fired it), or none.
     struct HurtBy final
     {
         bool mSet = false;

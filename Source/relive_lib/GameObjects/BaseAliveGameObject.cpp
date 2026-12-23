@@ -363,6 +363,11 @@ AliveObjectStateSaveState BaseAliveGameObject::GetAliveObjectState() const
 {
     AliveObjectStateSaveState state = {};
     state.mbGotShot = mbGotShot;
+    state.mHurtBySet = mHurtBy.mSet;
+    state.mHurtByType = mHurtBy.mType;
+    state.mHurtById = mHurtBy.mId;
+    state.mHurtByTlvId = mHurtBy.mTlvId;
+    state.mHurtByFrame = mHurtBy.mFrame;
     state.mCollectionRectX = mCollectionRect.x;
     state.mCollectionRectY = mCollectionRect.y;
     state.mCollectionRectW = mCollectionRect.w;
@@ -397,6 +402,11 @@ AliveObjectStateSaveState BaseAliveGameObject::GetAliveObjectState() const
 void BaseAliveGameObject::SetAliveObjectState(const AliveObjectStateSaveState& state)
 {
     mbGotShot = state.mbGotShot;
+    mHurtBy.mSet = state.mHurtBySet;
+    mHurtBy.mType = state.mHurtByType;
+    mHurtBy.mId = state.mHurtById;
+    mHurtBy.mTlvId = state.mHurtByTlvId;
+    mHurtBy.mFrame = state.mHurtByFrame;
     mCollectionRect.x = state.mCollectionRectX;
     mCollectionRect.y = state.mCollectionRectY;
     mCollectionRect.w = state.mCollectionRectW;
