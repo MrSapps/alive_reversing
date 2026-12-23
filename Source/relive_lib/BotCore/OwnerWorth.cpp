@@ -55,6 +55,12 @@ void Owner::NoteWorth(const View& view)
     }
 }
 
+// The Runner is at a boundary with a Slig held and the list not looked at: it waits one turn (no next action begins) for the owner to look
+bool Owner::PauseForWorth(const View& view) const
+{
+    return mCheckWorth && !mSubGoal && !mExitGoal && HeldId(view) != 0;
+}
+
 // At each turn: a Slig newly held (or a goal of the list done with it still held) is the time to look at the list, where nothing is asked or played
 void Owner::LookAtHeld(const View& view)
 {
@@ -108,6 +114,7 @@ bool Owner::TakeWorth(const View& view)
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->Begin(view, {mSubFact});
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     mRunner->TakeLearnedFrom(*last);
     mSubGoal = true;
     mCurrent = 0;

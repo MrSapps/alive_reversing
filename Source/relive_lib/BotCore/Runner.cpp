@@ -146,6 +146,10 @@ Turn Runner::Step(const View& view)
     {
         return verified;
     }
+    if (mPause && mPause(view))
+    {
+        return Turn::eAsking;
+    }
     if (!mHavePlan || mAt >= mPlan.mSteps.size())
     {
         if (++mReplans > kMaxReplans)

@@ -84,6 +84,7 @@ bool Owner::ChooseGoal(const View& view)
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->Begin(view, {Rescued(mCurrent)});
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)
     {
         mRunner->TakeLearnedFrom(*last);

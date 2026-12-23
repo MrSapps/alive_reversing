@@ -57,6 +57,11 @@ public:
     {
         return mCount;
     }
+    // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
+    void SetPause(std::function<bool(const View&)> pause)
+    {
+        mPause = std::move(pause);
+    }
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const
     {
@@ -152,6 +157,7 @@ private:
     AskPort& mAsk;
     Offers& mOffers;
     Finder mFind;
+    std::function<bool(const View&)> mPause;
     Facts mGoal;
     Bot::Goap::Plan mPlan;
     bool mHavePlan = false;
