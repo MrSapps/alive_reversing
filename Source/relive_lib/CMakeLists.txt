@@ -2413,15 +2413,22 @@ SET(relive_botae_src
     BotAe/MudokonCounts.hpp
     BotAe/MudokonCounts.cpp
 )
-add_library(relive_botae STATIC ${relive_botae_src})
-target_include_directories(relive_botae PRIVATE src ${CMAKE_BINARY_DIR})
-target_compile_definitions(relive_botae PRIVATE "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1")
-target_precompile_headers(relive_botae PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pch_shared.h")
-add_dependencies(relive_botae UpdateConfigHeader)
-target_link_libraries(relive_lib relive_botae)
-target_link_libraries(relive_botae relive_lib)
-
-export(TARGETS relive_lib relive_botae FILE relive_lib.cmake)
+# RELIVE_BOT_EXODUS=OFF leaves Exodus' bot out of the build (about 1,650 CPU seconds of a fresh build): IBotDriver::MakeAe then comes from BotNoExodus.cpp,
+# whose driver says so and stops the script's bot. ON (the default) is the whole project.
+option(RELIVE_BOT_EXODUS "Build Exodus' frozen bot (relive_botae)" ON)
+if(RELIVE_BOT_EXODUS)
+    add_library(relive_botae STATIC ${relive_botae_src})
+    target_include_directories(relive_botae PRIVATE src ${CMAKE_BINARY_DIR})
+    target_compile_definitions(relive_botae PRIVATE "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1")
+    target_precompile_headers(relive_botae PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pch_shared.h")
+    add_dependencies(relive_botae UpdateConfigHeader)
+    target_link_libraries(relive_lib relive_botae)
+    target_link_libraries(relive_botae relive_lib)
+    export(TARGETS relive_lib relive_botae FILE relive_lib.cmake)
+else()
+    target_sources(relive_lib PRIVATE BotNoExodus.cpp)
+    export(TARGETS relive_lib FILE relive_lib.cmake)
+endif()
 
 # Links the real relive_lib target rather than hand-picking source files, so the tests build
 # against the same object code relive_lib's other consumers do. relive_lib still calls out to a
