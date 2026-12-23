@@ -32,7 +32,7 @@ static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map)
     return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
 }
 
-static bool LiveMudokon(const Bot::World& world, const Fact& fact)
+static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact.mKey == NobodyListens().mKey)
     {
@@ -59,7 +59,7 @@ static bool LiveMudokon(const Bot::World& world, const Fact& fact)
         default:
         {
             const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, static_cast<u32>(fact.mValue));
-            return portal && StandsByPortal(*mud, *portal);
+            return portal && StandsByPortal(map, *mud, *portal);
         }
     }
 }
@@ -96,13 +96,18 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, IdOf(fact));
             return portal && BirdsThere(world, abe, *portal);
         }
+        case FactKind::ePortalOpen:
+        {
+            const Bot::Entity* portal = Find(world, Bot::EntityKind::eBirdPortal, IdOf(fact));
+            return portal && std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), portal->mGuid) != world.mOpenPortals.end();
+        }
         case FactKind::eAnswered:
         case FactKind::eWaitsForAWord:
         case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:
         case FactKind::eStandsBy:
-            return LiveMudokon(world, fact);
+            return LiveMudokon(world, map, fact);
         case FactKind::eHolds:
         case FactKind::eDead:
             return LiveSlig(world, map, fact);
@@ -185,7 +190,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal && e.mRescuePortal)
         {
-            mPortals.push_back({e.mId, ChantCells(map, e), OffScreenCells(map, e)});
+            mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
         }
         else if (e.mKind == Bot::EntityKind::eLever)
@@ -194,6 +199,16 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
     }
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
+    for (Mudokon& mud : mMuds)
+    {
+        for (const Portal& portal : mPortals)
+        {
+            if (WorksByPortal(map, *Find(world, Bot::EntityKind::eMudokon, mud.mId), *Find(world, Bot::EntityKind::eBirdPortal, portal.mId)))
+            {
+                mud.mWorksBy.push_back(portal.mId);
+            }
+        }
+    }
     // (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is the first of them here, which it can not say)
     for (const Mudokon& mud : mMuds)
     {
@@ -202,12 +217,25 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         {
             const Bot::Entity* p = Find(world, Bot::EntityKind::eBirdPortal, portal.mId);
             const Bot::Entity* m = Find(world, Bot::EntityKind::eMudokon, mud.mId);
-            by = by != 0 ? by : (p && m && StandsByPortal(*m, *p) ? static_cast<s32>(portal.mId) : 0);
+            by = by != 0 ? by : (p && m && StandsByPortal(map, *m, *p) ? static_cast<s32>(portal.mId) : 0);
         }
         Put(StandsBy(mud.mId, 0).mKey, by);
     }
     NoteSligs(world);
+    NoteWhatIsGone(world);
     NotePlaces();
+}
+
+// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
+void View::NoteWhatIsGone(const Bot::World& world)
+{
+    for (const Bot::NavEdge& edge : mMap.Edges())
+    {
+        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
+        {
+            mGoneFeatures.push_back(edge.mClear);
+        }
+    }
 }
 
 // The places there are now, each with whether Abe is in it
@@ -227,6 +255,10 @@ void View::NotePlaces()
     for (const Portal& portal : mPortals)
     {
         note(PlaceKind::eChant, portal.mId);
+        if (!portal.mFarChantCells.empty())
+        {
+            note(PlaceKind::eChantFar, portal.mId);
+        }
         note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false));
         note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true));
     }
@@ -253,47 +285,6 @@ void View::NotePlaces()
 Cell View::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;
-}
-
-// The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
-static const s32 kNoLine = 100000; // search: a cost no way may reach
-
-// A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
-static Bot::NavGraph::EdgeCost LineCost(const Bot::NavGraph& map)
-{
-    std::set<std::pair<s32, s32>> walks;
-    for (const Bot::NavEdge& edge : map.Edges())
-    {
-        if (edge.mKind == Bot::EdgeKind::eWalk)
-        {
-            walks.insert({edge.mFrom, edge.mTo});
-        }
-    }
-    return [walks](const Bot::NavEdge& edge) {
-        if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
-        {
-            return kNoLine;
-        }
-        return EdgeKindInLines(edge.mKind) ? edge.mCost : kNoLine;
-    };
-}
-
-s32 View::WalkFrames(Cell from, Cell to) const
-{
-    s32 total = 0;
-    std::vector<s32> edges;
-    return mMap.FindPath(from, to, LineCost(mMap), edges, &total) && total < kNoLine ? total : -1;
-}
-
-std::vector<s32> View::WayEdges(Cell from, Cell to) const
-{
-    std::vector<s32> edges;
-    s32 total = 0;
-    if (!mMap.FindPath(from, to, LineCost(mMap), edges, &total) || total >= kNoLine)
-    {
-        edges.clear();
-    }
-    return edges;
 }
 
 } // namespace BotCore

@@ -227,5 +227,5 @@ TEST(BotCoreGo, WithNoCellUnderHimTheLogSaysSo)
     view.Add(BotCore::Giver{2004, {1}});
     view.Refresh();
     const std::string why = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).WhyNoLine(view);
-    EXPECT_NE(why.find("he stands in no cell"), std::string::npos) << why;
+    EXPECT_NE(why.find("he is in no cell of the map"), std::string::npos) << why;
 }

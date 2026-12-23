@@ -48,6 +48,20 @@ static std::vector<Cell> LeverStandCells(const Lever& lever)
     return cells;
 }
 
+// The cells off a portal's screen on the side of it the place id says
+std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left)
+{
+    std::vector<Cell> cells;
+    for (const Cell cell : portal.mOffCells)
+    {
+        if ((map.Nodes()[static_cast<std::size_t>(cell)].mX < portal.mX) == left)
+        {
+            cells.push_back(cell);
+        }
+    }
+    return cells;
+}
+
 std::vector<Cell> View::CellsOf(Place place) const
 {
     std::vector<Cell> cells = CellsOfAll(place);
@@ -144,6 +158,10 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         const auto it = std::find_if(mPortals.begin(), mPortals.end(), [id](const Portal& p) { return p.mId == id; });
         return it == mPortals.end() ? nullptr : &*it;
     };
+    const auto sligOf = [this](u32 id) -> const Sligger* {
+        const auto it = std::find_if(mSligs.begin(), mSligs.end(), [id](const Sligger& s) { return s.mId == id; });
+        return it == mSligs.end() ? nullptr : &*it;
+    };
     switch (place.mKind)
     {
         case PlaceKind::eHello:
@@ -156,7 +174,8 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             }
             break;
         case PlaceKind::eChant:
-            return portalOf(place.mId) ? portalOf(place.mId)->mChantCells : std::vector<Cell>();
+        case PlaceKind::eChantFar:
+            return !portalOf(place.mId) ? std::vector<Cell>() : place.mKind == PlaceKind::eChant ? portalOf(place.mId)->mChantCells : portalOf(place.mId)->mFarChantCells;
         case PlaceKind::eOffScreen:
             return portalOf(PortalOfOffScreen(place.mId)) ? OffCellsOnASide(mMap, *portalOf(PortalOfOffScreen(place.mId)), place.mId % 2 == 0) : std::vector<Cell>(); // packing
         case PlaceKind::eLeverStand:
@@ -169,23 +188,9 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             }
             break;
         case PlaceKind::eSligScreen:
-            for (const Sligger& slig : mSligs)
-            {
-                if (slig.mId == place.mId && slig.mCamera >= 0)
-                {
-                    return SligScreenCells(mMap, slig);
-                }
-            }
-            break;
+            return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
-            for (const Sligger& slig : mSligs)
-            {
-                if (slig.mId == place.mId && slig.mFloorCell >= 0)
-                {
-                    return ShootFromCells(mMap, slig);
-                }
-            }
-            break;
+            return sligOf(place.mId) && sligOf(place.mId)->mFloorCell >= 0 ? ShootFromCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eGiver:
         case PlaceKind::eThrowFrom:
             return CellsToThrow(place);

@@ -1788,6 +1788,8 @@ struct World final
     // AO: the TLV ids of the bird portals whose birds are not scared away: not an idle one without its doves (IdlePortal_1 scared, then dead until its
     // screen is loaded again). An opening or an open one counts as with its birds (it was not scared).
     std::vector<Guid> mPortalsWithBirds;
+    // The TLV ids of the bird portals that are open now (mPortalsOpen says where they are)
+    std::vector<Guid> mOpenPortals;
     // The game is changing its screen (its objects are being taken away and made): what is not there is not gone then
     bool mScreenChanges = false;
     std::vector<LiftAt> mLifts;

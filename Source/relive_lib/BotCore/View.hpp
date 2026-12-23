@@ -32,12 +32,15 @@ struct Mudokon final
     Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
     bool mAlive = true;
     bool mRescuedNow = false;
+    std::vector<u32> mWorksBy; // the portals its place in the path's data is by: it runs into one of them by itself when that opens
 };
 struct Portal final
 {
     u32 mId = 0;
     std::vector<Cell> mChantCells; // cells of its floor its doves do not mind (BirdPortal::ScaresDoves), nearest first
     std::vector<Cell> mOffCells;   // cells on another screen than its own: its object is made anew when its screen is loaded again
+    std::vector<Cell> mFarChantCells; // cells of the other floors of its screen: the chant opens it from there too, and who stands by it runs in
+    s32 mX = 0;                    // where it is
 };
 struct Lever final
 {
@@ -258,6 +261,9 @@ private:
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteTakeOverOrder();
+    void NoteWhatIsGone(const Bot::World& world);
+    Bot::NavGraph::EdgeCost LineCost() const;
+    std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world);
     void NoteThrowPlaces();
     std::vector<Cell> CellsToThrow(Place place) const;
