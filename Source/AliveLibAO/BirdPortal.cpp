@@ -552,6 +552,23 @@ void BirdPortal::VUpdate()
     }
 }
 
+bool BirdPortal::ScaresDoves(ReliveTypes type, const FP& absDx, const FP& absDy, const FP& scale, const FP& portalScale)
+{
+    switch (type)
+    {
+        case ReliveTypes::eElum:
+        case ReliveTypes::eAbe:
+        case ReliveTypes::eRingOrLiftMud:
+        case ReliveTypes::eParamite:
+        case ReliveTypes::eScrab:
+        case ReliveTypes::eSlig:
+            return absDx < FP_NoFractional(portalScale * FP_FromInteger(75)) && absDy < FP_FromInteger(30) && scale == portalScale;
+
+        default:
+            return false;
+    }
+}
+
 s16 BirdPortal::IsScaredAway()
 {
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -562,32 +579,14 @@ s16 BirdPortal::IsScaredAway()
             return false;
         }
 
-        switch (pObj->Type())
+        if (pObj->mCurrentPath != mCurrentPath)
         {
-            case ReliveTypes::eElum:
-            case ReliveTypes::eAbe:
-            case ReliveTypes::eRingOrLiftMud:
-            case ReliveTypes::eParamite:
-            case ReliveTypes::eScrab:
-            case ReliveTypes::eSlig:
-                if (pObj->mCurrentPath != mCurrentPath)
-                {
-                    continue;
-                }
+            continue;
+        }
 
-                if (FP_Abs(pObj->mXPos - mXPos) >= FP_NoFractional((mSpriteScale * FP_FromInteger(75))))
-                {
-                    continue;
-                }
-
-                if (FP_Abs(pObj->mYPos - mHitY) >= FP_FromInteger(30) || pObj->GetSpriteScale() != mSpriteScale)
-                {
-                    continue;
-                }
-                return true;
-
-            default:
-                continue;
+        if (ScaresDoves(pObj->Type(), FP_Abs(pObj->mXPos - mXPos), FP_Abs(pObj->mYPos - mHitY), pObj->GetSpriteScale(), mSpriteScale))
+        {
+            return true;
         }
     }
     return false;

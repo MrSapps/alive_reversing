@@ -660,6 +660,7 @@ void Bot::OnDeath(BaseMap& map)
     }
     saved.mAttempts++;
     mAttempt = saved.mAttempts;
+    DovesOffPutBack();
     // (back in an earlier path, perhaps: that is no leaving of the one he was in)
     mErrandPath = -1;
     Log("died (" + std::string(mTask ? mTask->Name() : "no task") + "), back to f=" + std::to_string(saved.mCheckpoint.mFrame) + " try " + std::to_string(mAttempt));

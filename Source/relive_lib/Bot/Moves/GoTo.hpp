@@ -1242,7 +1242,6 @@ private:
     s32 mNearPortalChants = 0;
     // (AO, saving them: off the screen of a bird portal on the way whose doves are gone, and back, DovesOffStep)
     std::unique_ptr<GoToTask> mDovesOff;
-    s32 mDovesOffs = 0;
     bool DovesOffStep(Bot& bot, const NavFeature& portal, TaskStep& out);
     // (AO: let out by a bird portal onto the level of Paramites that team up there, with meat: a piece thrown down on his screen at
     // once, for them to go after, before he goes on. 0 none, 1 to face and take it in hand, 2 to throw, 3 until they are after it.)

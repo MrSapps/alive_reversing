@@ -353,7 +353,7 @@ s32 GoToTask::DovesOffCell(const NavGraph& nav, const NavGraph::EdgeCost& cost, 
 
 bool GoToTask::DovesOffStep(Bot& bot, const NavFeature& portal, TaskStep& out)
 {
-    if (mDovesOff || mDovesOffs >= 2)
+    if (mDovesOff)
     {
         return false;
     }
@@ -362,13 +362,17 @@ bool GoToTask::DovesOffStep(Bot& bot, const NavFeature& portal, TaskStep& out)
     {
         return false;
     }
-    // (and a few times on a visit at most, whichever task asks: the Stock Yards' path 2, the portal of 3661 asked about by one
-    // GoToTask after another, each failed at once, all in frame 5657, for good)
-    if (bot.NoteDovesOff((portal.mX1 + portal.mX2) / 2) > 3)
+    // (once for each time he is off its screen: the same ask with no trip made between is the loop of frame 5657 of the Stock Yards' path 2,
+    // the portal of 3661 asked about by one GoToTask after another, each failed at once, for good)
+    const std::string why = bot.DovesCause((portal.mX1 + portal.mX2) / 2);
+    if (!bot.AskDovesOff((portal.mX1 + portal.mX2) / 2, why))
     {
+        if (!why.empty())
+        {
+            bot.Log("the bird portal at " + std::to_string((portal.mX1 + portal.mX2) / 2) + ": the doves go again, " + why + ": no more trips off its screen for it");
+        }
         return false;
     }
-    mDovesOffs++;
     const NavNode& n = bot.Nav().Nodes()[static_cast<std::size_t>(to)];
     bot.Log("the bird portal at " + std::to_string((portal.mX1 + portal.mX2) / 2) + " has lost its doves: off its screen to " + std::to_string(n.mX) + "," + std::to_string(n.mY) + " and back to bring them back");
     mDovesOff = std::make_unique<GoToTask>("off the bird portal's screen", [to](s32 k)

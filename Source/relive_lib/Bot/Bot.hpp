@@ -75,8 +75,13 @@ struct PathKnowledge final
     // AE, saving Mudokons: the floors (lines) from which the ways down by a bird portal that scare its doves off are let
     // after all: he was left there with no other way on (FallScaresPortal, Bot::NoWayOut)
     std::set<s32> mDovesLet;
-    // AO, saving them: how often he went off the screen of each bird portal (its x) to bring its doves back (GoToTask::DovesOffStep)
-    std::map<s32, s32> mDovesOffTries;
+    // AO, saving them: the bird portals (their x) he was sent off the screen of to bring their doves back and has not been off it
+    // since, nor had the world put back (Bot::AskDovesOff)
+    std::set<s32> mDovesOffAsked;
+    // and those he was sent off the screen of whose doves have not been seen back since (a trip made, no doves on his return)
+    std::set<s32> mDovesTripped;
+    // what scattered the doves of the portal (its x) when they were seen to go, with him on its screen (BirdPortalFacts::ScattersNow then)
+    std::map<s32, std::string> mDovesCause;
 };
 
 enum class BotState : u8
@@ -907,11 +912,62 @@ public:
     static std::array<bool, 256> ZonesOver(const NavInput& in, s32 x, s32 y);
     // AE: the motion detectors' beams about him are all of Greeters a shut slam door keeps from him (BeamHolds)
     bool PennedGreeterBeams() const;
-    // AO, saving them: one more trip off the screen of the bird portal at x to bring its doves back, and how many there were
-    // on this visit with it
-    s32 NoteDovesOff(s32 x)
+    // AO, saving them: whether he may be sent off the screen of the bird portal at x to bring its doves back. A portal is made anew
+    // each time its screen is loaded (BirdPortal's destructor calls TLV_Reset), so a trip off the screen and back always brings its
+    // doves back, as many times as it is asked. What is not asked is the same again with no trip made: he has not been off its
+    // screen (ForgetDovesOff, on the change of screen) nor had the game put back (DovesOffPutBack).
+    // And not a second trip when the first brought no doves back and what scatters them (why: BirdPortalFacts::ScattersNow) is still there.
+    bool AskDovesOff(s32 x, const std::string& why = "")
     {
-        return mKnow ? ++mKnow->mDovesOffTries[x] : 1000;
+        if (!mKnow || (mKnow->mDovesTripped.count(x) != 0 && !why.empty()))
+        {
+            return false;
+        }
+        if (!mKnow->mDovesOffAsked.insert(x).second)
+        {
+            return false;
+        }
+        mKnow->mDovesTripped.insert(x);
+        return true;
+    }
+    // The doves of the portal at x are seen to go: what scatters them now, noted. (Gone while he was away: none; the screen made them anew.)
+    void NoteDovesGone(s32 x, const std::string& cause)
+    {
+        if (mKnow)
+        {
+            mKnow->mDovesCause[x] = cause;
+        }
+    }
+    // What was noted when they went (see NoteDovesGone), "" for none
+    std::string DovesCause(s32 x) const
+    {
+        const auto it = mKnow ? mKnow->mDovesCause.find(x) : decltype(mKnow->mDovesCause.end()){};
+        return mKnow && it != mKnow->mDovesCause.end() ? it->second : std::string();
+    }
+    // The portal at x is seen with its doves: what scattered them is not there
+    void DovesSeen(s32 x)
+    {
+        if (mKnow)
+        {
+            mKnow->mDovesTripped.erase(x);
+            mKnow->mDovesCause.erase(x);
+        }
+    }
+    void ForgetDovesOff(s32 x)
+    {
+        if (mKnow)
+        {
+            mKnow->mDovesOffAsked.erase(x);
+        }
+    }
+    // The world put back to a save (a death, a rewind): the portals are as they were saved, doves and all
+    void DovesOffPutBack()
+    {
+        if (mKnow)
+        {
+            mKnow->mDovesOffAsked.clear();
+            mKnow->mDovesTripped.clear();
+        }
     }
     // Whether an edge of this path's graph is one he was stopped on and keeps off
     bool Banned(s32 edge) const

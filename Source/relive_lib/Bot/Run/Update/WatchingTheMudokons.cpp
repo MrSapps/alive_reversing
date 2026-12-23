@@ -1,3 +1,4 @@
+#include "../../Facts/BirdPortalFacts.hpp"
 #include "../../Bot.hpp"
 #include "../../OpenPiece.hpp"
 #include "../../BeatWay.hpp"
@@ -67,6 +68,7 @@ void Bot::TellWhenABirdPortalsDovesAreGone()
             if (nav.CameraOf(px, portal.mY2 - 5) != abeCam)
             {
                 mPortalState.erase(static_cast<s32>(i));
+                ForgetDovesOff(px);
                 continue;
             }
             s32 state = GoToTask::DovesGone(mWorld, nav, portal, mAbe) ? 2 : 1;
@@ -87,8 +89,13 @@ void Bot::TellWhenABirdPortalsDovesAreGone()
                         shooting += slig.mMotion == 6 ? 1 : 0;
                     }
                 }
+                NoteDovesGone(px, BirdPortalFacts::ScattersNow(mWorld, nav, portal));
                 Log("the bird portal at " + std::to_string(px) + ": its doves are gone (Sligs on his screen: " + std::to_string(awake) + " awake, " + std::to_string(shooting) +
                     " shooting; he is " + std::to_string(std::abs(mAbe.mX - px)) + " off it)");
+            }
+            if (state != 2)
+            {
+                DovesSeen(px);
             }
             was = state;
         }

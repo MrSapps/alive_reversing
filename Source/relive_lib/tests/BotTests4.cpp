@@ -5,6 +5,7 @@
 #include "../Bot/ZCrossing.hpp"
 #include "../../AliveLibAE/InvisibleEffect.hpp"
 #include "../Bot/Facts/Throws.hpp"
+#include "../Bot/Facts/BirdPortalFacts.hpp"
 #include "../Grid.hpp"
 #include "ThrowsGameData.hpp"
 
@@ -2871,6 +2872,78 @@ TEST(BotScrab, AScrabOnNoFloorCellDoesNotEndThePickOfTheOneToTeaseOver)
     // on the floor under the hang: none, whichever else is about
     world.mScrabs = {scrab(8012, 5785, 798), scrab(8011, 1314, 795), scrab(8013, 1600, 795)};
     EXPECT_EQ(ScrabWaryTask::ScrabToTeaseOver(bot.Nav(), world, land, -1, bot.Abe()), 0u);
+}
+
+// AO, saving them: a portal is made anew each time its screen is loaded (BirdPortal's destructor calls TLV_Reset), so a trip off its screen
+// brings its doves back every time it is asked: no count of trips. What is refused is the ask again with no trip made between (the Stock
+// Yards' path 2, frame 5657: one task after another, each failed at once), and what is let again is one after he was off its screen or
+// after the game put the world back (a death on the way: seed 7 died on three of four trips across a Slig's beat, the fourth was refused).
+TEST(BotAoSaves, ATripOffThePortalsScreenIsAskedAgainAfterATripOrADeathAndNotWithNoneBetween)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 100, 949, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 100, 100);
+    EXPECT_TRUE(bot.AskDovesOff(3661));
+    EXPECT_FALSE(bot.AskDovesOff(3661));
+    EXPECT_TRUE(bot.AskDovesOff(2000));
+    // off its screen and back
+    bot.ForgetDovesOff(3661);
+    EXPECT_TRUE(bot.AskDovesOff(3661));
+    EXPECT_FALSE(bot.AskDovesOff(3661));
+    // killed on the way: the game puts the world back
+    bot.DovesOffPutBack();
+    EXPECT_TRUE(bot.AskDovesOff(3661));
+    EXPECT_TRUE(bot.AskDovesOff(2000));
+}
+
+// AO, saving them: the doves gone again after a trip, with what scatters them (BirdPortal's IdlePortal_1: a Slig that shoots, a thing
+// BirdPortal::ScaresDoves names near it) still there: no further trip, the cause is the reason. Gone with nothing to scatter them: a trip
+// again. Seen back: as at the start.
+TEST(BotAoSaves, TheDovesGoneAgainWithTheirCauseStillThereGetNoSecondTrip)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 100, 949, 100, 0));
+    ::Bot::Bot bot;
+    BotTestAccess::Set(bot, in, true, 100, 100);
+    EXPECT_TRUE(bot.AskDovesOff(3661, "a Slig shoots on its screen"));
+    bot.ForgetDovesOff(3661);
+    EXPECT_FALSE(bot.AskDovesOff(3661, "a Slig shoots on its screen"));
+    EXPECT_TRUE(bot.AskDovesOff(3661, ""));
+    bot.ForgetDovesOff(3661);
+    bot.DovesSeen(3661);
+    EXPECT_TRUE(bot.AskDovesOff(3661, "a Slig stands 40 off it"));
+    // the cause is the one noted when the doves went, while he was on the screen, and is dropped when they are seen back
+    EXPECT_EQ(bot.DovesCause(3661), "");
+    bot.NoteDovesGone(3661, "a Slig shoots on its screen");
+    EXPECT_EQ(bot.DovesCause(3661), "a Slig shoots on its screen");
+    bot.DovesSeen(3661);
+    EXPECT_EQ(bot.DovesCause(3661), "");
+}
+
+// The game's own rule for what scatters an idle portal's doves is the bot's: a Slig within 75 across and 30 of its floor, at its scale.
+TEST(BotAoSaves, ASligNearTheBirdPortalScattersItsDovesAsTheGameHasIt)
+{
+    NavInput in;
+    in.mIsAe = false;
+    in.mLines.push_back(Line(0, 100, 949, 100, 0));
+    NavFeature portal = Feature(FeatureKind::ePortal, 400, 40, 424, 100);
+    in.mFeatures.push_back(portal);
+    NavGraph g;
+    g.Build(in);
+    World world;
+    SligAt slig;
+    slig.mX = 450;
+    slig.mY = 100;
+    world.mSligs.push_back(slig);
+    EXPECT_NE(BirdPortalFacts::ScattersNow(world, g, portal), "");
+    world.mSligs[0].mX = 700;
+    EXPECT_EQ(BirdPortalFacts::ScattersNow(world, g, portal), "");
+    world.mSligs[0].mX = 450;
+    world.mSligs[0].mHalf = true;
+    EXPECT_EQ(BirdPortalFacts::ScattersNow(world, g, portal), "");
 }
 
 // Never with the Scrab on the floor under the hang (it kills on reach as it runs), and the pull up is pressed on the first frame of its run

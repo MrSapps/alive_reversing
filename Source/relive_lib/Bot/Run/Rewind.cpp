@@ -372,6 +372,7 @@ void Bot::RewindStuck(BaseMap& map)
     }
     // (but those kept ruled out for good, the ways into a pocket he was stuck in: Bot::Stuck)
     KeepDeadly();
+    DovesOffPutBack();
     // (and back at the path's first save, the actions given up for good on the way are tried again too: it is a try
     // of the path all over again, as from its start. The brewery's Zulag 4: the Slig lock given up for good after its
     // deaths, every try from the start had no way out.)

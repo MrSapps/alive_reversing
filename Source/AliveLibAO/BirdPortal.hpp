@@ -43,6 +43,10 @@ public:
     // The portal the camera makes (from its TLV) is put back once the camera has made it
     static void RestoreFromSaveState(const BirdPortalSaveState& state);
 
+    // Whether a thing of this type, this far from the portal (|dx| across, |dy| from its hit floor) and at this scale, scatters an idle
+    // portal's doves (IsScaredAway); the portal's own scale is the other one. The bot asks the same (Bot/Facts/BirdPortalFacts).
+    static bool ScaresDoves(ReliveTypes type, const FP& absDx, const FP& absDy, const FP& scale, const FP& portalScale);
+
 private:
     s16 IsScaredAway();
     void KillTerminators();

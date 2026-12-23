@@ -1466,6 +1466,7 @@ SET(relive_lib_src
     Bot/Facts/Throws.cpp
     Bot/Facts/AbeMoves.hpp
     Bot/Facts/Oddysee/AbeMoves.cpp
+    Bot/Facts/BirdPortalFacts.cpp
     Bot/Facts/SligBeat.hpp
     Bot/Facts/Shared/SligBeat.cpp
     Bot/Facts/Shared/SligStepper.hpp
