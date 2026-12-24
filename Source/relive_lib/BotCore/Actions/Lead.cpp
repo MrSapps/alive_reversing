@@ -59,7 +59,7 @@ Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait ga
     {
         line = {Step::Say(Speak::eHello), Step::Until(Answered(mud)), Step::SayTo(Speak::eFollowMe, mud), Step::Until(Following(mud))};
     }
-    const Line way = WayLine(view.Map(), view.WayEdges(view.CellOf(Who::Abe()), to), gait);
+    const Line way = WayLine(view.Map(), view.WayEdges(view.CellOf(Who::Abe()), to, gait == Bot::Gait::eRun), gait);
     for (const Step& step : way)
     {
         // (it stops a cell or two behind him: he rides when it has come up onto the lift too)

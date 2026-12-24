@@ -32,7 +32,17 @@ static bool FallsBeforeAWall(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     return edge.mKind == Bot::EdgeKind::eFall && std::any_of(map.Input().mLines.begin(), map.Input().mLines.end(), stands);
 }
 
-Bot::NavGraph::EdgeCost View::LineCost() const
+static const s32 kFramesOfACell = 6; // search: a runner's price of a running jump, for each cell it covers: that of a walk edge
+static const s32 kStopForAHop = 20;  // search: what a hop costs him more: he stops before it and starts again after it
+
+static s32 CostOf(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun)
+{
+    const s32 cells = std::abs(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX) / Bot::NavGraph::GridStep(map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mHalf);
+    const bool jump = (edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eFall) && edge.mFeature < 0; // (or off the end of the floor: he runs on either way)
+    return !byRun ? edge.mCost : jump ? cells * kFramesOfACell : edge.mKind == Bot::EdgeKind::eHop ? edge.mCost + kStopForAHop : edge.mCost;
+}
+
+Bot::NavGraph::EdgeCost View::LineCost(bool byRun) const
 {
     const Bot::NavGraph& map = mMap;
     std::set<std::pair<s32, s32>> walks;
@@ -43,7 +53,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, this](const Bot::NavEdge& edge) {
+    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, this](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
         {
             return kNoLine;
@@ -60,7 +70,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
-        return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
+        return EdgeKindInLines(edge.mKind) ? CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
     };
 }
 
@@ -76,11 +86,11 @@ s32 View::WalkFrames(Cell from, Cell to) const
     return mMap.FindPath(from, to, LineCost(), edges, &total) && total < kNoLine ? total : -1;
 }
 
-std::vector<s32> View::WayEdges(Cell from, Cell to) const
+std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun) const
 {
     std::vector<s32> edges;
     s32 total = 0;
-    if (!mMap.FindPath(from, to, LineCost(), edges, &total) || total >= kNoLine)
+    if (!mMap.FindPath(from, to, LineCost(byRun), edges, &total) || total >= kNoLine)
     {
         edges.clear();
     }

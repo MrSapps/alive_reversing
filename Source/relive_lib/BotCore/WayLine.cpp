@@ -23,6 +23,22 @@ static bool Dash(Line& line, const Bot::NavGraph& map, const Bot::NavEdge& walk,
     return true;
 }
 
+// A drop off a floor's end or a running jump (not one that ends with his hands on a ledge) with more floor to run on beyond it, the same way
+static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i)
+{
+    const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
+    const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
+    const bool out = edge.mKind == Bot::EdgeKind::eFall || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
+    return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
+}
+
+// What a run goes into without a stop before it: whoever is behind him has him at a stop
+static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left)
+{
+    const Bot::NavEdge* edge = i < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i])] : nullptr;
+    return edge && edge->mLeft == left && (edge->mKind == Bot::EdgeKind::eRunJump || (edge->mKind == Bot::EdgeKind::eFall && RunsOn(map, edges, i)));
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -32,7 +48,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
         if (edge.mKind != Bot::EdgeKind::eWalk && edge.mKind != Bot::EdgeKind::eRoll)
         {
-            line.push_back(Step::Edge(edges[i]));
+            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && RunsOn(map, edges, i)));
             continue;
         }
         const std::size_t first = i;
@@ -52,10 +68,9 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             i++;
             continue;
         }
-        const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        if (by == Bot::Gait::eRun && next && next->mKind == Bot::EdgeKind::eRunJump && next->mLeft == edge.mLeft && i + 1 - first <= kCellsOfARunUp)
+        if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && RunsInto(map, edges, i + 1, edge.mLeft))
         {
-            continue; // (the jump is run up to from where he stands: a stop before it costs a second, and whoever is behind him has him)
+            continue; // (both begin with a run from where he stands)
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;

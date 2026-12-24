@@ -5,6 +5,23 @@
 // is one round them. Only the order: with no other way it is the same way again, and an edge costs what it did once what stopped him there has changed.
 namespace BotCore {
 
+static const std::size_t kNamesShown = 60; // packing: enough of the edges for the log
+
+// He came to his end in the edge itself, not on the run-up to it (a jump's own step begins where he stands, which may be screens away)
+static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot::Answer::Stop& stop)
+{
+    const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    const s32 step = Bot::NavGraph::GridStep(from.mHalf);
+    return edge.mKind != Bot::EdgeKind::eRunJump || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
+}
+
+// The same jump: the map has one for each cell he may begin the run-up from
+static bool SameJump(const Bot::NavEdge& a, const Bot::NavEdge& b)
+{
+    return a.mKind == Bot::EdgeKind::eRunJump && b.mKind == a.mKind && a.mTo == b.mTo && a.mX == b.mX;
+}
+
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
 void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer)
 {
@@ -21,7 +38,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
         for (const Bot::Answer::Stop& stop : answer.mStops)
         {
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
-            if (step.mKind == BotCore::Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known)
+            if (step.mKind == BotCore::Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))
             {
                 DearEdge dear;
                 dear.mEdge = step.mEdge;
@@ -32,6 +49,14 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById);
                 dear.mStopper.mKey = stop.mBy == ReliveTypes::eNone ? 0 : KeyOf(dear.mStopper);
                 mDearEdges.push_back(dear);
+                for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+                {
+                    if (static_cast<s32>(i) != step.mEdge && SameJump(view.Map().Edges()[i], view.Map().Edges()[static_cast<std::size_t>(step.mEdge)]))
+                    {
+                        dear.mEdge = static_cast<s32>(i);
+                        mDearEdges.push_back(dear);
+                    }
+                }
             }
         }
         begins = ends;
@@ -71,7 +96,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(dear.mEdge)];
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
-            names += std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
+            names += names.size() > kNamesShown ? std::string() : std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
             dear.mInForce = true;
         }
     }

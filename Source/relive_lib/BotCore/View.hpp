@@ -140,7 +140,8 @@ public:
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
-    std::vector<s32> WayEdges(Cell from, Cell to) const;
+    // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
+    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
@@ -242,7 +243,7 @@ private:
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
-    Bot::NavGraph::EdgeCost LineCost() const;
+    Bot::NavGraph::EdgeCost LineCost(bool byRun = false) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);

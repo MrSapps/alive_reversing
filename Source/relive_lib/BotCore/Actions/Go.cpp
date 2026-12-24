@@ -183,10 +183,9 @@ Lines Go::Do(const View& view) const
     Lines lines;
     for (const auto& way : ways)
     {
-        const std::vector<s32> edges = view.WayEdges(from, way.second);
         for (std::size_t g = 0; g < GaitsPerWay(); g++)
         {
-            lines.push_back(WayLine(view.Map(), edges, kGaits[g]));
+            lines.push_back(WayLine(view.Map(), view.WayEdges(from, way.second, kGaits[g] == Bot::Gait::eRun), kGaits[g]));
         }
     }
     return lines;

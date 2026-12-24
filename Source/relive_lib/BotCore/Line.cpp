@@ -71,11 +71,12 @@ Step Step::SayTo(Speak what, u32 mudId)
     return step;
 }
 
-Step Step::Edge(s32 edgeIndex)
+Step Step::Edge(s32 edgeIndex, bool runsOn)
 {
     Step step;
     step.mKind = Kind::eEdge;
     step.mEdge = edgeIndex;
+    step.mRunsOn = runsOn;
     return step;
 }
 
@@ -177,6 +178,22 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     return out;
 }
 
+// A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor
+static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out;
+    if (edge.mKind == Bot::EdgeKind::eRunJump)
+    {
+        Bot::LineStep jump;
+        jump.mPrim = Bot::Prim::RunJump(edge.mX, edge.mLeft);
+        jump.mPrim.mRunOut = true;
+        out.push_back(jump);
+    }
+    const Fact lands = OnFloorOf(edge.mTo);
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eRun | (edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight), live(lands), kUntilCap, FactText(lands)));
+    return out;
+}
+
 // The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves (it has no hop, fall or hoist: a line
 // with one is none)
 static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
@@ -260,7 +277,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                const std::vector<Bot::LineStep> steps = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                const std::vector<Bot::LineStep> steps = step.mRunsOn ? RunThrough(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 out.insert(out.end(), steps.begin(), steps.end());
                 continue;
             }

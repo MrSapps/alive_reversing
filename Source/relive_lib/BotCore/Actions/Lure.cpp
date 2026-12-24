@@ -73,7 +73,7 @@ Line Lure::GoIn(const View& view, const std::vector<Cell>& way, Bot::Gait gait) 
     const Cell last = way[way.size() - 2];
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const bool left = nodes[static_cast<std::size_t>(way.back())].mX < nodes[static_cast<std::size_t>(last)].mX;
-    Line line = WayLine(view.Map(), view.WayEdges(way[0], last), gait);
+    Line line = WayLine(view.Map(), view.WayEdges(way[0], last, gait == Bot::Gait::eRun), gait);
     line.push_back(Step::HoldUntil((gait == Bot::Gait::eRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
     return line;
 }
@@ -87,7 +87,7 @@ Lines Lure::Do(const View& view) const
         for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk}) // (from a walk he turns at once, a run slides on)
         {
             Line line = GoIn(view, way, gait);
-            const Line back = WayLine(view.Map(), view.WayEdges(way.back(), rest), Bot::Gait::eRun);
+            const Line back = WayLine(view.Map(), view.WayEdges(way.back(), rest, true), Bot::Gait::eRun);
             line.insert(line.end(), back.begin(), back.end());
             line.push_back(Step::Until(Hunts(mHunter.mId, false)));
             lines.push_back(line);

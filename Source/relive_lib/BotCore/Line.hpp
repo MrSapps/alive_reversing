@@ -46,6 +46,7 @@ struct Step final
     s32 mMaxFrames = kUntilCap;
     s32 mEdge = -1;      // eEdge: the index into the map's edges
     s32 mFrames = 0;     // eHold: the frames the key is held
+    bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
@@ -56,7 +57,7 @@ struct Step final
     static Step Hold(u32 bits, s32 frames);
     static Step Until(const Fact& fact, s32 maxFrames = kUntilCap);
     static Step HoldUntil(u32 bits, const Fact& fact, s32 maxFrames = kUntilCap);
-    static Step Edge(s32 edgeIndex);
+    static Step Edge(s32 edgeIndex, bool runsOn = false);
 };
 
 using Line = std::vector<Step>;
