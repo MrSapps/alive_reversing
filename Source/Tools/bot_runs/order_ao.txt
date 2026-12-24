@@ -15,6 +15,17 @@ rescue 11012
 rescue 11005
 rescue 15005
 
+rupture_farms/16
+rescue 1002
+rescue 4012
+drop 3011       # the Slig under the lever, through the trap door
+dead 6001       # the bomb where he climbs over the electric wall
+drop 7011
+take 7012
+dead 7012
+switch 26 1     # the electric wall, for the one who follows him
+rescue 7006
+
 rupture_farms/18
 take 2005       # with it he shoots the others on the way of those who follow him
 rescue 10022
