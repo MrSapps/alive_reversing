@@ -414,6 +414,39 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     EXPECT_EQ(line[2].mFact, BotCore::Through(1));
 }
 
+// A way through an electric wall that is on comes after every other one; with its switch the other way it is a floor like any
+TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
+{
+    NavInput in = TwoFloors();
+    NavFeature wall = Feature(FeatureKind::eElectricWall, 400, 230, 424, 260);
+    wall.mSwitch = 26;
+    in.mFeatures.push_back(wall);
+    NavGraph map;
+    map.Build(in);
+    const s32 from = map.NodeAt(300, 260, false);
+    const s32 to = map.NodeAt(550, 260, false);
+    std::vector<s32> edges;
+    ASSERT_TRUE(map.FindPath(from, to, nullptr, edges));
+    s32 switchId = 0;
+    s32 off = -1;
+    for (const s32 edge : edges)
+    {
+        s32 value = 0;
+        s32 id = 0;
+        if (map.Condition(map.Edges()[static_cast<std::size_t>(edge)], &id, &value))
+        {
+            switchId = id;
+            off = value;
+        }
+    }
+    ASSERT_EQ(switchId, 26);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::SwitchIs(26, off));
+    const s32 open = view.WalkFrames(from, to);
+    view.SetTrue(BotCore::SwitchIs(26, off == 0 ? 1 : 0));
+    EXPECT_GT(view.WalkFrames(from, to), open + 1000);
+}
+
 // A roll ends crouched: he gets up before what comes next
 TEST(BotCoreLine, AfterARollHeStandsUp)
 {

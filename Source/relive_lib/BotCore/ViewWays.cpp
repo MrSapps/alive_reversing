@@ -41,7 +41,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges](const Bot::NavEdge& edge) {
+    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, this](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
         {
             return kNoLine;
@@ -50,7 +50,11 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         {
             return kNoLine;
         }
-        const bool through = (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
+        // (an electric wall that is on, a trap door that is not the way the edge needs it: the switch says it now)
+        s32 switchId = 0;
+        s32 value = 0;
+        const bool shut = BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+        const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) : kNoLine;
     };
