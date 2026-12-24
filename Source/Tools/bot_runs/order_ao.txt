@@ -20,7 +20,15 @@ rupture_farms/16
 rescue 1002
 rescue 4012
 drop 3011       # the Slig under the lever, through the trap door
-dead 6001       # the bomb where he climbs over the electric wall
+in 3002         # secret area E: through the same trap door before it shuts
+throw 9009
+throw 10009     # from the machine: the Slig that sleeps between two Mudokons, with the mine beside it
+flip 55 1       # the grinder stands still
+throw 10010     # the droid that stops his chant
+rescue 9008     # led down two floors
+rescue 10012
+rescue 10011
+defuse 6001     # the bomb where he climbs over the electric wall (he can bring no grenade up: the droid above knocks it out of his hand)
 drop 7011
 take 7012
 dead 7012

@@ -111,7 +111,7 @@ HintFly::HintFly(relive::Path_HintFly* pTlv, const Guid& tlvId, ResourceManager&
     mMsgLength = longestWordLen;
     mMsgLength += 12;
 
-    mHintFlyParticle = relive_new HintFlyParticle[mMsgLength];
+    mHintFlyParticle = relive_new HintFlyParticle[mMsgLength]();
     if (mHintFlyParticle)
     {
         mState = State::eIdleWaitForChanting_1;

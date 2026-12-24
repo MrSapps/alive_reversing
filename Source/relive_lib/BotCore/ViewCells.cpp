@@ -220,6 +220,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eShootFrom:
             return sligOf(place.mId) && sligOf(place.mId)->mFloorCell >= 0 ? ShootFromCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eGiver:
+        case PlaceKind::eBesideBomb:
         case PlaceKind::eThrowFrom:
             return CellsToThrow(place);
         case PlaceKind::eBeyond:

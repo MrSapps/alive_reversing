@@ -8,7 +8,7 @@
 // of it that has no plan or fails is parked like any other and the next is taken; one that was reached once is done with; what the file does not name comes after it, the cheapest first.
 //   rupture_farms/18     the path; its goals follow, a line each
 //   dead <id>            a Slig, a mine or an orb is gone
-//   throw <id>, drop <id>  the same by a grenade, by a trap door
+//   throw <id>, drop <id>, defuse <id>  the same by a grenade, by a trap door, by hand (a blinking bomb)
 //   take <id>            that Slig is taken over (what it can do before it is let go is the bot's: OwnerWorth.cpp)
 //   in <id>              he is through the trap door that lever opens
 //   switch <id> <value>  the game's switch has that value

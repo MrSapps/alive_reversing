@@ -6,8 +6,8 @@ namespace BotCore {
 // One goal of a line's words; false when they are none
 static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wish& wish)
 {
-    static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}};
-    static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"take", FactKind::eHolds}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
+    static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}, {"defuse", How::eDefuse}};
+    static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"defuse", FactKind::eDead}, {"take", FactKind::eHolds}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
     const auto kind = kinds.find(word);
     u32 id = 0;
     s32 value = 0;
@@ -65,7 +65,7 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, take <id>, in <id>, switch or flip <id> <value>)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, switch or flip <id> <value>)";
             return false;
         }
     }

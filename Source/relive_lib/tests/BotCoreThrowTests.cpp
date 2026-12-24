@@ -196,6 +196,56 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     EXPECT_TRUE(view.Conflict().empty());
 }
 
+// A blinking bomb is turned off by hand from beside it, with nothing to throw; one that is off is offered no more
+TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    relive::Path_UXB uxbTlv;
+    uxbTlv.mTlvType = ReliveTypes::eUXB;
+    Bot::Entity uxb;
+    uxb.mKind = Bot::EntityKind::eUxb;
+    uxb.mId = 6001;
+    uxb.mX1 = 480;
+    uxb.mX2 = 500;
+    uxb.mY1 = 80;
+    uxb.mY2 = 100;
+    Bot::World world;
+    world.mEntities = {uxb};
+    world.mTlvs = {&uxbTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Bombs().size(), 1u);
+    const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eBesideBomb, 6001});
+    EXPECT_FALSE(cells.empty());
+    for (const BotCore::Cell cell : cells)
+    {
+        EXPECT_LE(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - 490), 60);
+    }
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(6001)), "Go to place 12#6001;Defuse bomb#6001;");
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(BotCore::View(world, abe, map).Bombs().empty());
+}
+
+// While he pulls himself up the up key has done its work (ComesUpOn), but he does not stand there yet (OnFloorOf)
+TEST(BotCoreView, PullingHimselfUpIsNotStandingYet)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mX = 490;
+    abe.mY = 100;
+    abe.mOnGround = true;
+    abe.mPullsUp = true;
+    const BotCore::Cell cell = map.NodeAt(490, 100, false);
+    ASSERT_GE(cell, 0);
+    EXPECT_TRUE(BotCore::View::Live(Bot::World(), abe, map, BotCore::ComesUpOn(cell)));
+    EXPECT_FALSE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+    abe.mPullsUp = false;
+    EXPECT_TRUE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+}
+
 // Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up
 TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
 {

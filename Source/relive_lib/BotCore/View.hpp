@@ -129,6 +129,7 @@ public:
         return mDroppers;
     }
     const std::vector<Giver>& Givers() const { return mGivers; }
+    const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
     const std::vector<Target>& Targets() const { return mTargets; }
     s32 Carried() const { return mCarried; }
@@ -210,6 +211,7 @@ public:
         }
     }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
+    void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
     void PretendAt(Who who, Cell cell)
@@ -284,6 +286,7 @@ private:
     std::vector<Sligger> mSligs;
     std::vector<Dropper> mDroppers;
     std::vector<Giver> mGivers;
+    std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;
     s32 mCarried = 0;
     bool mThrowsBurn = true;

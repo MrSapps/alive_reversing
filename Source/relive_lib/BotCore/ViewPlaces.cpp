@@ -228,7 +228,24 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
     return cells;
 }
 
-// What he has to throw, what gives it and what it can be thrown at
+static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
+
+static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb)
+{
+    std::vector<Cell> cells;
+    const s32 reach = bomb.mHalf ? kReachOfHisHand / 2 : kReachOfHisHand;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && !n.mHazard && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+// What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world)
 {
     for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
@@ -243,6 +260,10 @@ void View::NoteThrowing(const Bot::World& world)
         if (CanBeBlownUp(e))
         {
             Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+        }
+        if (e.mKind == Bot::EntityKind::eUxb && !e.mGone)
+        {
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e)});
         }
         const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
         if (machine)

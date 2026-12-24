@@ -32,6 +32,10 @@ void View::NoteThrowPlaces()
     {
         places.push_back({PlaceKind::eGiver, giver.mId});
     }
+    for (const Bomb& bomb : mBombs)
+    {
+        places.push_back({PlaceKind::eBesideBomb, bomb.mId});
+    }
     for (const Target& target : mTargets)
     {
         places.push_back({PlaceKind::eThrowFrom, target.mId});
@@ -52,6 +56,13 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         if (place.mKind == PlaceKind::eGiver && giver.mId == place.mId)
         {
             return giver.mStands;
+        }
+    }
+    for (const Bomb& bomb : mBombs)
+    {
+        if (place.mKind == PlaceKind::eBesideBomb && bomb.mId == place.mId)
+        {
+            return bomb.mStands;
         }
     }
     for (const Target& target : mTargets)

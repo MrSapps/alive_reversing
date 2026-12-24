@@ -266,7 +266,8 @@ TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
     ASSERT_GE(steps.size(), 2u);
     EXPECT_EQ(steps[steps.size() - 2].mPrim.mKind, Prim::Kind::eMoveTo);
     EXPECT_EQ(steps[steps.size() - 2].mPrim.mX, 5360);
-    EXPECT_EQ(steps[steps.size() - 3].mUntilBits, static_cast<u32>(Btn::eUp)); // (it may end with his hands on a ledge: up is held until he stands on that floor)
+    EXPECT_EQ(steps[steps.size() - 3].mUntilBits, 0u); // (he stands on that floor)
+    EXPECT_EQ(steps[steps.size() - 4].mUntilBits, static_cast<u32>(Btn::eUp)); // (it may end with his hands on a ledge: up is held until he pulls himself up)
 }
 
 TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)

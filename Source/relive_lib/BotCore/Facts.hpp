@@ -57,6 +57,7 @@ enum class How : u8
     eThrow,
     eDrop,
     eTake,
+    eDefuse,
 };
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
@@ -77,6 +78,7 @@ enum class PlaceKind : u8
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
+    eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eCount, // (the last: how many there are)
 };
 

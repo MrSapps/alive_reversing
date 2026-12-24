@@ -60,6 +60,7 @@ private:
     static Facts OpenMudokons(const View& view);
     Facts OpenGoals(const View& view) const;
     void CrossOff(const View& view);
+    bool NextExit(const View& view);
     void Park(const Fact& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Fact&)>& done);
     Facts mOrder;
@@ -70,7 +71,7 @@ private:
     std::unique_ptr<Runner> mRunner;
     Offers mOffers;
     bool mOneAtATime = false;
-    s32 mExit = -1;          // the exit's index (-1: none named)
+    std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
     std::optional<Fact> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
     s32 mReached = 0;        // goals reached so far (the world's epoch)

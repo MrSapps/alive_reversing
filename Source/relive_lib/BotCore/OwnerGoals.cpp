@@ -167,21 +167,33 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
-// The goal after the last one: a Mudokon, or the exit when everyone is rescued. False when only parked goals are left
+// The way out, the next of them that has not failed. False when there is none left
+bool Owner::NextExit(const View& view)
+{
+    if (mExits.empty())
+    {
+        return false;
+    }
+    if (!mParked.empty())
+    {
+        mPort.Log("[core] on to the next path: " + std::to_string(mParked.size()) + " goals stay parked, " + std::to_string(OpenMudokons(view).size()) + " Mudokons stay behind");
+    }
+    mExitGoal = true;
+    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner->Begin(view, {Left(mExits.front())});
+    mExits.erase(mExits.begin());
+    return true;
+}
+
+// The goal after the last one: a Mudokon, or the exit when everyone is rescued or only parked goals are left. False when there is no way out either
 bool Owner::NextGoal(const View& view)
 {
     if (OpenMudokons(view).empty())
     {
         Unpark([](const Fact& goal) { return KindOf(goal) != FactKind::eRescued; }); // (what was only to help them)
     }
-    if (!OpenMudokons(view).empty() || !mParked.empty() || mExit < 0)
-    {
-        return ChooseGoal(view);
-    }
-    mExitGoal = true;
-    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
-    mRunner->Begin(view, {Left(mExit)});
-    return true;
+    const bool open = !OpenMudokons(view).empty() || !mParked.empty();
+    return (open && ChooseGoal(view)) || NextExit(view);
 }
 
 Turn Owner::StepGoals(const View& view)
@@ -230,7 +242,17 @@ Turn Owner::StepGoals(const View& view)
             mCurrent.reset();
             continue;
         }
-        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && !mExitGoal)
+        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && mExitGoal)
+        {
+            const std::string why = mRunner->WhyShort();
+            if (!NextExit(view))
+            {
+                return turn;
+            }
+            mPort.Log("[core] that way out failed, the next one is tried: " + why.substr(0, kReasonShown));
+            continue;
+        }
+        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart)
         {
             Park(*mCurrent, mRunner->WhyShort().substr(0, kReasonShown), view);
             mCurrent.reset();

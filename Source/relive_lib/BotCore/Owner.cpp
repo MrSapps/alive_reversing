@@ -36,17 +36,18 @@ bool Owner::Takes(const Bot::Profile& profile, const std::string& levelName, s32
     return false;
 }
 
-// The exit of the map that leads to destPath
-static s32 ExitTo(const Bot::NavGraph& map, s32 destPath)
+// The exits of the map that lead to destPath (the same way out on two floors is two of them)
+static std::vector<s32> ExitsTo(const Bot::NavGraph& map, s32 destPath)
 {
+    std::vector<s32> exits;
     for (std::size_t i = 0; i < map.Exits().size(); i++)
     {
         if (map.Input().mFeatures[static_cast<std::size_t>(map.Exits()[i].mFeature)].mDestPath == destPath)
         {
-            return static_cast<s32>(i);
+            exits.push_back(static_cast<s32>(i));
         }
     }
-    return -1;
+    return exits;
 }
 
 // The cell n along the floor of a Slig's own (to the right if there is one, else the left); -1 if there is none
@@ -125,13 +126,14 @@ void Owner::Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMu
     if (onlyMud == 0 && savesMudokons)
     {
         mOneAtATime = true;
-        mExit = ExitTo(view.Map(), destPath);
+        mExits = ExitsTo(view.Map(), destPath);
         mTotal = static_cast<s32>(OpenMudokons(view).size());
         mOpen = mTotal;
         mKilledAtStart = view.KilledCount();
         return;
     }
-    mRunner->Begin(view, onlyMud != 0 ? Facts{Rescued(onlyMud)} : Plan::GoalsOf(view, ExitTo(view.Map(), destPath), savesMudokons));
+    const std::vector<s32> exits = ExitsTo(view.Map(), destPath);
+    mRunner->Begin(view, onlyMud != 0 ? Facts{Rescued(onlyMud)} : Plan::GoalsOf(view, exits.empty() ? -1 : exits[0], savesMudokons));
 }
 
 Turn Owner::Step(const View& view)

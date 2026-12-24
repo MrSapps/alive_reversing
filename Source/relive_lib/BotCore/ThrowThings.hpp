@@ -12,6 +12,14 @@ struct Giver final
     u32 mId = 0;
     std::vector<Cell> mStands;
 };
+// A blinking bomb (UXB) that is on, and the cells beside it from which he reaches it
+struct Bomb final
+{
+    u32 mId = 0;
+    u32 mStopKey = 0;
+    s32 mX = 0;
+    std::vector<Cell> mStands;
+};
 // What a throw can do away with: a Slig, a mine, a UXB, a security orb
 struct Target final
 {
