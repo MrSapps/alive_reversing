@@ -9,6 +9,8 @@
 
 namespace Bot {
 
+static const s32 kHopOut = 61; // (how far his hop takes him: from 1278 to 1339 out of the portal exit of Stock Yards' path 6 at 1303)
+
 // A bird portal of Abe's own: hopped into from a few cells before it, out at its exit; or a way out of the path.
 void NavGraph::AddHopsIntoABirdPortal(Making& making)
 {
@@ -94,8 +96,10 @@ void NavGraph::AddHopsIntoABirdPortal(Making& making)
             if (&out == exit)
             {
                 s32 fy = 0;
-                // (the game puts him a cell to the other side of the left edge of it, and he hops out from there: Abe's eSetNewAbePosition_4, BirdPortal::VExitPortal)
-                const s32 cx = out.mX1 + (out.mDir == 0 ? 1 : -1) * GridStep(out.mHalf);
+                // (the game puts him a cell to the other side of its left edge (Abe's eSetNewAbePosition_4, BirdPortal::VExitPortal) and he hops out from there: past the
+                // end of a short floor, on to the one below)
+                const s32 past = (out.mHalf ? kHopOut / 2 : kHopOut) - GridStep(out.mHalf);
+                const s32 cx = out.mX1 + (out.mDir == 0 ? -past : past);
                 const s32 line = FloorBelow(cx, out.mY1 - 20, out.mHalf, &fy);
                 if (line >= 0)
                 {

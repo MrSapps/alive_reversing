@@ -75,13 +75,13 @@ static s32 ScreenOf(const View& view, Cell cell)
     return view.Map().CameraOf(node.mX, node.mY);
 }
 
-// The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it is the way to such a stop, which is not cut in two again)
+// The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it ends where he waits:
+// such a stop, which is not cut in two again, or what comes after him is meant to)
 static std::vector<Cell> WayOf(const Action& action, const View& view)
 {
     const Cell from = view.CellOf(Who::Abe());
     const Cell to = action.EndCell(view, 0);
-    Place place;
-    if (from < 0 || to < 0 || action.WhoDoes().mKind != Who::Kind::eAbe || (action.Destination(place) && place.mKind == PlaceKind::eNearer))
+    if (from < 0 || to < 0 || action.WhoDoes().mKind != Who::Kind::eAbe || action.WaitsThere())
     {
         return {};
     }

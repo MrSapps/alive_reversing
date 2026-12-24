@@ -5,6 +5,7 @@
 namespace BotCore {
 
 static const std::size_t kCellsOfARoll = 3; // search: shorter walks are not rolled
+static const std::size_t kCellsOfARunUp = 40; // search: the jump's own run-up gives up after 200 turns
 static const s32 kDash = 6;                  // search: turns a direction and the run key are held for a dash
 
 // He runs from his first step (a MoveTo so short is only walked). True when there is a gap right behind it that the dash carries him over too: then the line goes
@@ -50,6 +51,11 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         {
             i++;
             continue;
+        }
+        const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
+        if (by == Bot::Gait::eRun && next && next->mKind == Bot::EdgeKind::eRunJump && next->mLeft == edge.mLeft && i + 1 - first <= kCellsOfARunUp)
+        {
+            continue; // (the jump is run up to from where he stands: a stop before it costs a second, and whoever is behind him has him)
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;

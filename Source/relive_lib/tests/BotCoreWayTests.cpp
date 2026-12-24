@@ -106,18 +106,17 @@ TEST_F(BotCoreWays, AbesPortalIsChantedOpenFromWhereItsDovesStayThenHoppedIntoFr
             asked.push_back(fact);
             return std::function<bool()>([]() { return true; });
         });
-        ASSERT_EQ(steps.size(), 7u);
+        ASSERT_EQ(steps.size(), 6u);
         EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Btn::eChant));
         EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::eMoveTo);
         EXPECT_GE(steps[1].mPrim.mX, 500 - 50); // a hop from here takes him in (Abe::kCellsAHopIntoAPortal)
         EXPECT_LT(steps[1].mPrim.mX, 500);
         EXPECT_EQ(steps[3].mPrim.mBits, static_cast<u32>(Btn::eHop));
-        EXPECT_NEAR(X(map, edge.mTo), 1375, 13); // (its exit's left edge is 1400, he comes out to the right: the game puts him a cell to the left of that)
-        EXPECT_EQ(steps[5].mPrim.mX, X(map, edge.mTo)); // (the hop out takes him some cells on: he walks there once he stands on that floor)
-        ASSERT_EQ(asked.size(), 3u);
+        EXPECT_NEAR(X(map, edge.mTo), 1400 + 36, 13); // (its exit's left edge is 1400, he comes out to the right: a cell to the left of that, and a hop on)
+        EXPECT_EQ(steps[4].mPrim.mX, X(map, edge.mTo));
+        ASSERT_EQ(asked.size(), 2u);
         EXPECT_TRUE(asked[0] == BotCore::PortalOpen(kPortal));
-        EXPECT_TRUE(asked[1] == BotCore::OnFloorOf(edge.mTo));
-        EXPECT_TRUE(asked[2] == BotCore::At(BotCore::Who::Abe(), edge.mTo));
+        EXPECT_TRUE(asked[1] == BotCore::At(BotCore::Who::Abe(), edge.mTo));
     }
     EXPECT_GT(taken, 0);
 }
@@ -584,4 +583,43 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     const auto waits = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Hunts(8000); });
     EXPECT_EQ(waits, 1);
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
+}
+
+// A run goes on into a running jump without a stop at the cell it takes off from; a walk stops there
+TEST_F(BotCoreWays, ARunGoesOnIntoTheJump)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    in.mLines.push_back(Line(470, 160, 610, 160, 0));
+    NavGraph map;
+    map.Build(in);
+    std::vector<s32> way;
+    for (s32 x = 275; x < 400; x += 25)
+    {
+        const s32 from = map.NodeAt(x, 160, false);
+        for (std::size_t i = 0; i < map.Edges().size(); i++)
+        {
+            const NavEdge& edge = map.Edges()[i];
+            if (edge.mFrom == from && !edge.mLeft && edge.mKind == EdgeKind::eRunJump && !way.empty())
+            {
+                way.push_back(static_cast<s32>(i));
+                const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
+                const BotCore::Line walk = BotCore::WayLine(map, way, Gait::eWalk);
+                ASSERT_FALSE(run.empty());
+                EXPECT_EQ(run[0].mKind, BotCore::Step::Kind::eEdge);
+                EXPECT_EQ(walk[0].mKind, BotCore::Step::Kind::eMoveTo);
+                return;
+            }
+        }
+        for (std::size_t i = 0; i < map.Edges().size(); i++)
+        {
+            const NavEdge& edge = map.Edges()[i];
+            if (edge.mFrom == from && !edge.mLeft && edge.mKind == EdgeKind::eWalk)
+            {
+                way.push_back(static_cast<s32>(i));
+                break;
+            }
+        }
+    }
+    FAIL() << "the map has no running jump over the gap";
 }
