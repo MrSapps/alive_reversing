@@ -1,10 +1,10 @@
 # What the bot does first on a path of Oddysee (BotCore/Order.hpp): goals only, in the order the guide has them. How is the bot's; a goal that fails is
 # put off like any other; what is not named here comes after, the cheapest first. A thing's id: its camera x 1000 + its place in the camera's list
-# (the bot's log names them: "[core] thing"). Every line here is needed: taken out one at a time, the path was not whole without it, or the search
-# grew by more than half.
+# (the bot's log names them: "[core] thing").
 rupture_farms/15
 flip 12 1       # secret area A, under the start: the lever that slows the saws for those who follow him
 take 16007
+rescue 16002
 rescue 15016
 flip 12 0       # for 15005, behind an electric wall and a saw: this lever turns both walls and the speeds of all the saws,
 flip 14 1       # the one on the far left the speeds and the left wall only: now they are out of step
@@ -13,14 +13,22 @@ bring 15005 15009
 flip 12 0       # the second saw is slow and the left wall is off
 rescue 15005
 take 4009       # the sleeping Slig: with it he shoots the one at the lift
+switch 3 1      # and pulls the lever of the electric walls on the way there
+rescue 4002
+rescue 5004
 in 6000         # secret area D: the pull ring, and through the trap door at a run
+throw 13005
 throw 14002     # the mine between the Mudokon and its portal
 rescue 14000
 throw 17010     # secret area C: the droid that forbids taking a Slig over
 throw 17007
-take 17021      # with it he shoots the others down there
+take 17021
+dead 18006      # with it: off the end of its floor and shot from there
+dead 17021
 throw 18007     # the droid that breaks his chant off
 throw 3004      # the mines in the pit over secret area B
+rescue 18001
+rescue 18009
 flip 39 1       # its lever slows the upper saw
 rescue 11012
 rescue 11005
@@ -33,21 +41,31 @@ drop 3011       # the Slig under the lever, through the trap door
 in 3002         # secret area E: through the same trap door before it shuts
 throw 9009
 throw 10009     # from the machine: the Slig that sleeps between two Mudokons, with the mine beside it
+flip 55 1       # the grinder stands still
 throw 10010     # the droid that stops his chant
 rescue 9008     # led down two floors
+rescue 10012
 rescue 10011
 defuse 6001     # the bomb where he climbs over the electric wall (he can bring no grenade up: the droid above knocks it out of his hand)
 drop 7011
 take 7012
+dead 7012
 flip 26 1       # the electric wall, for the one who follows him
+rescue 7006
 
 rupture_farms/18
 take 2005       # with it he shoots the others on the way of those who follow him
 rescue 10022
+rescue 1007
 rescue 11002
 
 rupture_farms/20
-throw 3003      # the sleeping guard, from the top of the lift
+throw 1002
+throw 3003     # the sleeping guard, from the top of the lift
 rescue 6001     # behind the tunnel of saws and trap doors
+rescue 6010
+rescue 6002
 flip 220 1      # the way out: the lift is called down again
 throw 4001      # the bombs over the last drop
+throw 4003
+throw 4004
