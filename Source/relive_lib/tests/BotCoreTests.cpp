@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Widen.hpp"
+#include "BotCore/Actions/Go.hpp"
 #include "BotCore/Order.hpp"
 #include "BotCore/Owner.hpp"
 #include "Bot/World.hpp"
@@ -1761,6 +1762,65 @@ TEST(BotCoreView, HeIsOnTheScreenOfASligOnlyWhereItIsNow)
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, there));
     world.mSligs[0].mX = abe.mX;
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, there));
+}
+
+// Two ways down, by the left end of the floor and by the right one: every start by the nearer dies in the fall, so the other is asked, from the narrowest width
+TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(325, 110, 500, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(450, 110, false);
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    const auto falls = [&]() {
+        for (const s32 edge : view.WayEdges(from, to))
+        {
+            if (map.Edges()[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk)
+            {
+                return map.Edges()[static_cast<std::size_t>(edge)].mLeft ? std::string("left") : std::string("right");
+            }
+        }
+        return std::string("none");
+    };
+    ASSERT_EQ(falls(), "right");
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMeatSaw;
+            stop.mPrim = 2; // (after the walk to the edge: in the fall)
+            stop.mFrame = 40 + i * i;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && falls() == "right"; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(falls(), "left");
+    EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
 // A chant wakes a sleeping Slig and takes it over: it is offered as an awake one is, a dead or held one is not

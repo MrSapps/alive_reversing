@@ -233,6 +233,8 @@ public:
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
+    // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
+    void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
     // The places eNearer, by their number: cells the Runner wants to time something from
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it
@@ -272,6 +274,7 @@ private:
     std::map<u32, s32> mPut;
     mutable std::vector<std::pair<Place, Cell>> mBarred;
     mutable std::vector<std::vector<Cell>> mNearer;
+    mutable std::vector<s32> mDearEdges;
     std::string mConflict;
     u32 mTakeOver = 0;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one

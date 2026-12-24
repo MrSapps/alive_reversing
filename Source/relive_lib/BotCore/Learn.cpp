@@ -23,6 +23,7 @@ void Runner::GiveWhatIsLearned(const View& view) const
     }
     view.SetBars(bars);
     view.SetNearer(mNearer);
+    view.SetDearEdges(DearEdges());
 }
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not
@@ -92,6 +93,7 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
 void Runner::TakeLearnedFrom(const Runner& from)
 {
     mNevers = from.mNevers;
+    mDearEdges = from.mDearEdges;
 }
 
 // Which kind of wish the tries broke: a Slig that did not know of him, or something the next action needs

@@ -101,6 +101,9 @@ public:
 private:
     bool BarThisCell(const Action& action, const View& view);
     void NoteAlike(const Bot::Answer& answer);
+    void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
+    bool AnotherWay(const Action& action, const View& view);
+    std::vector<s32> DearEdges() const;
     bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
@@ -177,6 +180,14 @@ private:
     bool mAlikeLater = false; // the narrowest width was all one start: the next one says whether the hits are alike
     bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
+    // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
+    struct DearEdge final
+    {
+        s32 mEdge = -1;
+        Never::Stopper mStopper;
+        bool mInForce = false;
+    };
+    std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)

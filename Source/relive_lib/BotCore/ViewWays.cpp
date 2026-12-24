@@ -11,7 +11,7 @@ namespace BotCore {
 
 // The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
 static const s32 kNoLine = 100000; // search: a cost no way may reach
-// Over a thing that has to be gone first (NavEdge::mClear: a mine in the cell) while it is there: after every way round it. Only the order: the game refuses
+// Over a thing that has to be gone first (NavEdge::mClear: a mine in the cell) while it is there, or an edge no start got past: after every way round it. Only the order: the game refuses
 static const s32 kThroughAThing = 5000; // search: many times a walk
 // In among the doves of a portal: they are gone, and only a trip off the screen and back brings them again. Only the order, as above
 static const s32 kScaresDoves = 400; // search: about the frames of that trip
@@ -41,7 +41,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind](const Bot::NavEdge& edge) {
+    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
         {
             return kNoLine;
@@ -50,7 +50,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         {
             return kNoLine;
         }
-        const bool through = (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge);
+        const bool through = (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) : kNoLine;
     };
