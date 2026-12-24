@@ -238,10 +238,7 @@ public:
     // The places eNearer, by their number: cells the Runner wants to time something from
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it
-    const std::string& Conflict() const
-    {
-        return mConflict;
-    }
+    const std::string& Conflict() const { return mConflict; }
     const std::vector<u32>& CalmSligs() const
     {
         return mCalmSligs;

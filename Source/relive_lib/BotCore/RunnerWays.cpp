@@ -15,13 +15,13 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
     s32 begins = 0;
-    for (const Step& step : lines[mVariant])
+    for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, view.Map(), none).size());
         for (const Bot::Answer::Stop& stop : answer.mStops)
         {
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
-            if (step.mKind == Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known)
+            if (step.mKind == BotCore::Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known)
             {
                 DearEdge dear;
                 dear.mEdge = step.mEdge;
