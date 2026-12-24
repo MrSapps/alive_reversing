@@ -19,16 +19,18 @@ void Runner::NoteTried(const Action& action)
 }
 
 // The stoppers (by the number of their TLV) that an action other than this one changes (the game says what stopped him; an action says what it changes)
-// and that this action has not been planned around yet: a new one, behind the first, is a new early never
+// and that this action has not been planned around yet: a new one, behind the first, is a new early never. What this action acts on itself (the Slig it
+// takes over) is none: to change it first is to do without this action
 std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
 {
     std::vector<u32> found;
+    const Facts own = action.Changes();
     for (const Never::Stopper& stopper : mStoppers)
     {
         const u32 number = NumberOfGuid(stopper.mTlv);
         // (planned around once and changed since, and it still stops him: not again. One not changed yet is the early never again.)
         const auto tried = mLeverTried.find({action.Text(), number});
-        if ((tried != mLeverTried.end() && KeyOf(stopper) != tried->second) || std::find(found.begin(), found.end(), number) != found.end())
+        if ((tried != mLeverTried.end() && KeyOf(stopper) != tried->second) || std::find(own.begin(), own.end(), Changed(number)) != own.end() || std::find(found.begin(), found.end(), number) != found.end())
         {
             continue;
         }

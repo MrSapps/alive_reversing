@@ -970,6 +970,54 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
     EXPECT_EQ(port.mLineLens.back(), 2u); // the Go is asked, not the Hello again
 }
 
+// The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
+TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
+    const Guid slig = Guid::NewGuid();
+    const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(slig));
+    BotCore::Runner runner(port, offers, [&inPlace, &changed](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7), changed}, 1);
+        o.Add<FakeAction>("Throw at it", BotCore::Facts{}, BotCore::Facts{changed}, 2);
+        o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 2);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10, 11, 12};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), 10));
+    view.Refresh();
+    ASSERT_TRUE(view.AreTrue({inPlace}));
+    // every start of every width is killed by the same Slig at the same frame
+    port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    Bot::Answer::Stop stop;
+    stop.mKind = Bot::StopKind::eAbeHurt;
+    stop.mBy = ReliveTypes::eSlig;
+    stop.mById = Guid::NewGuid();
+    stop.mByTlv = slig;
+    stop.mPrim = 0;
+    stop.mFrame = 30;
+    for (int i = 0; i < 6; i++)
+    {
+        stop.mStart = i * 8;
+        port.mAnswer.mStops.push_back(stop);
+        port.mAnswer.mTried.push_back({i * 8, false});
+    }
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 40 && runner.Barred().empty(); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_EQ(runner.Barred().size(), 1u);
+    EXPECT_EQ(runner.Barred()[0].mCell, 10);
+    EXPECT_EQ(runner.Count().mNevers, 0);
+}
+
 // Every start of a line played to its end, or none got it going (kind), and in both cases the goal was not reached the same turns after each start
 static Bot::Answer EveryStartAlike(Bot::StopKind kind, s32 step)
 {
