@@ -2,6 +2,11 @@
 # put off like any other; what is not named here comes after, the cheapest first. A thing's id: its camera x 1000 + its place in the camera's list
 # (the bot's log names them: "[core] thing").
 rupture_farms/15
+switch 12 1     # secret area A, under the start: the lever that slows the saws for those who follow him
+take 16007
+rescue 16002
+rescue 15016
+rescue 15005
 switch 3 1      # the electric walls on the way to the lift
 take 4009       # the sleeping Slig: with it he shoots the one at the lift
 rescue 4002
