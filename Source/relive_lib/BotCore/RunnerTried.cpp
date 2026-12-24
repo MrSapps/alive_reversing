@@ -143,6 +143,8 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;
+    Place place;
+    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) ? mAtCell : -1;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
     mNevers.push_back(never);

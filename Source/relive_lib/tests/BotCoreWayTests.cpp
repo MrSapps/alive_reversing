@@ -4,6 +4,7 @@
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/PortalWay.hpp"
+#include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
@@ -680,4 +681,30 @@ TEST_F(BotCoreWays, AWalkAfterALandingBeginsWhereHeLanded)
     EXPECT_FALSE(alone[0].mWalksOn);
     const auto live = [](const BotCore::Fact&) { return []() { return true; }; };
     EXPECT_EQ(BotCore::ToAskLine(BotCore::Who::Abe(), {on[0]}, map, live).size() + 1, BotCore::ToAskLine(BotCore::Who::Abe(), {alone[0]}, map, live).size());
+}
+
+// A way that was no way from one screen is asked again from another one, and is still none when he is back on the first
+TEST_F(BotCoreWays, ANoToAWayHoldsForTheScreenItWasTriedFrom)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(1300, 260, 1600, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell here = map.NodeAt(300, 260, false);
+    const BotCore::Cell there = map.NodeAt(1400, 260, false);
+    ASSERT_GE(here, 0);
+    ASSERT_GE(there, 0);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    BotCore::Never never;
+    never.mAction = "Go to place 0#7";
+    never.mWayFrom = here;
+    BotCore::Never word = never;
+    word.mAction = "Rescue Mudokon#7 via portal#1";
+    word.mWayFrom = -1;
+    EXPECT_EQ(BotCore::Runner::HoldingFrom(view, {never, word}).size(), 2u);
+    view.PretendAt(BotCore::Who::Abe(), there);
+    EXPECT_EQ(BotCore::Runner::HoldingFrom(view, {never, word}).size(), 1u);
+    view.PretendAt(BotCore::Who::Abe(), here);
+    EXPECT_EQ(BotCore::Runner::HoldingFrom(view, {never, word}).size(), 2u);
 }

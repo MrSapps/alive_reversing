@@ -42,8 +42,8 @@ void Runner::Replan(const View& view)
     BeginStep();
     if (!mHavePlan)
     {
-        mWhyShort = "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, mNevers);
-        mWhy = mWhyShort + " | " + Explain(view, mOffers, mGoal, mNevers);
+        mWhyShort = "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, HoldingFrom(view, mNevers));
+        mWhy = mWhyShort + " | " + Explain(view, mOffers, mGoal, HoldingFrom(view, mNevers));
         for (const Never& never : mNevers)
         {
             mWhy += "; " + never.mAction + ": never, stopped by " + std::to_string(never.mStoppers.size()) + " stoppers #" + std::to_string(never.mStopperId) + ", nothing changes it";
@@ -74,6 +74,24 @@ bool Runner::LiftEarlyNevers()
     return lifted;
 }
 
+// The nevers that hold from where he stands: a way that was said no to from another screen is another way from here
+std::vector<Never> Runner::HoldingFrom(const View& view, const std::vector<Never>& all)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const Cell here = view.CellOf(Who::Abe());
+    std::vector<Never> nevers;
+    std::copy_if(all.begin(), all.end(), std::back_inserter(nevers), [&](const Never& never) {
+        if (never.mWayFrom < 0 || here < 0)
+        {
+            return true;
+        }
+        const Bot::NavNode& from = nodes[static_cast<std::size_t>(never.mWayFrom)];
+        const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
+        return from.mHalf == at.mHalf && view.Map().CameraOf(from.mX, from.mY) == view.Map().CameraOf(at.mX, at.mY);
+    });
+    return nevers;
+}
+
 void Runner::MakePlan(const View& view)
 {
     const auto t0 = std::chrono::steady_clock::now();
@@ -87,7 +105,7 @@ void Runner::MakePlan(const View& view)
             mOffers.Drop(no.first);
         }
     }
-    mPlan = Plan().Make(view, mGoal, mOffers, mNevers);
+    mPlan = Plan().Make(view, mGoal, mOffers, HoldingFrom(view, mNevers));
     std::string text;
     for (const s32 step : mPlan.mSteps)
     {

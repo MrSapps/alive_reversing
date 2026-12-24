@@ -50,6 +50,8 @@ class WayOn;
 class Runner final
 {
 public:
+    // Which of the nevers hold from where he stands
+    static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
     // find: what the level offers (FindAll); a test gives its own
     using Finder = std::function<void(const View&, Offers&)>;
     Runner(AskPort& ask, Offers& offers, Finder find = FindAll);
