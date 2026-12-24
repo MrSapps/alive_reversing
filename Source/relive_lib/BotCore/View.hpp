@@ -3,7 +3,6 @@
 #include "../Bot/NavGraph.hpp"
 #include "Facts.hpp"
 #include "ThrowThings.hpp"
-#include "Zones.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -228,19 +227,6 @@ public:
     std::vector<Cell> BarredIn(Place place) const;
     // The places eNearer, by their number: cells the Runner wants to time something from
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
-    // What the Runner has seen lost and where (Zones): the facts "he is in zone k of it" are set from where he stands, not part of the game's state
-    void SetZones(const Zones& zones) const;
-    const Zones& TheZones() const
-    {
-        return mZones;
-    }
-    // Whether a fact was seen lost at the cell: the ways to a place try the others first
-    bool IsBarred(Cell cell) const
-    {
-        return mZones.IsLost(cell);
-    }
-    // The cells of a place he reaches without leaving the zone he is in (for each fact seen lost): else those not lost, else all of them
-    std::vector<Cell> InHisZone(const std::vector<Cell>& cells) const;
     // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it
     const std::string& Conflict() const
     {
@@ -273,12 +259,11 @@ private:
     std::map<u32, s32> mPut;
     mutable std::vector<std::pair<Place, Cell>> mBarred;
     mutable std::vector<std::vector<Cell>> mNearer;
-    mutable Zones mZones; // what the Runner has learned (SetZones)
     std::string mConflict;
     u32 mTakeOver = 0;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
     const Bot::NavGraph& mMap;
-    mutable Bot::Goap::State mState; // (SetZones adds the zone facts)
+    mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
     std::vector<Lever> mLevers;

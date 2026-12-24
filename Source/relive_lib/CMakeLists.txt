@@ -951,7 +951,6 @@ SET(relive_lib_src
     BotCore/View.cpp
     BotCore/ViewCells.cpp
     BotCore/ViewWays.cpp
-    BotCore/Zones.cpp
     BotCore/OwnerGoals.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerNearer.cpp

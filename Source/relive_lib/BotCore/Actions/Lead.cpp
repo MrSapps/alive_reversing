@@ -32,7 +32,7 @@ std::vector<Cell> Lead::CellsByWay(const View& view, Place chant)
 {
     const Cell from = view.CellOf(Who::Abe());
     std::vector<std::pair<s32, Cell>> cells;
-    for (const Cell cell : view.InHisZone(view.CellsOf(chant)))
+    for (const Cell cell : view.CellsOf(chant))
     {
         const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
         if (frames >= 0)

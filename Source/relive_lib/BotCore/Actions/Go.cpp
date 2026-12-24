@@ -7,7 +7,7 @@ namespace BotCore {
 
 static const Bot::Gait kGaits[] = {Bot::Gait::eRun, Bot::Gait::eWalk, Bot::Gait::eSneak, Bot::Gait::eRoll};
 
-static const std::size_t kCellsOfAGo = 4; // search: a place's first cells are tried; the next ones come in as these are barred or the zones change
+static const std::size_t kCellsOfAGo = 4; // search: a place's first cells are tried; the next ones come in as these are barred
 
 // A Slig has a walk and a run: the first two of the gaits
 static const std::size_t kSligGaits = 2;
@@ -96,10 +96,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
     std::vector<std::pair<s32, Cell>> ways;
-    // (the few cells to time something from are all looked at: which of them is good has nothing to do with what was lost where)
-    const bool byZone = mWho.mKind == Who::Kind::eAbe && mPlace.mKind != PlaceKind::eNearer;
-    const std::vector<Cell> placeCells = byZone ? view.InHisZone(view.CellsOf(mPlace)) : view.CellsOf(mPlace);
-    for (const Cell cell : placeCells)
+    for (const Cell cell : view.CellsOf(mPlace))
     {
         const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
         if (frames >= 0)

@@ -2,53 +2,20 @@
 #include "Runner.hpp"
 #include "Widen.hpp"
 
-// What the Runner learns from a step that was played: a fact it needed that is gone after it and that the action did not say it changes.
+// What the Runner learns from the answers and from a step that was played.
 namespace BotCore {
 
 static const s32 kBarsBeforeTheNever = 3; // search: cells of a place that failed alike before the action's never is said
 
-// What the offered actions need that is true as a step begins
-void Runner::NoteStepStart(const View& view)
+// The cells barred for this action are free again: it is done
+void Runner::FreeTheBarsOf(const Action& done)
 {
-    mStartNeeds.clear();
-    for (const auto& offer : mOffers.All())
-    {
-        for (const Fact& need : Observable(offer->Needs()))
-        {
-            const bool known = std::any_of(mStartNeeds.begin(), mStartNeeds.end(), [&need](const Fact& f) { return f.mKey == need.mKey; });
-            if (KindOf(need) != FactKind::eIn && !known && view.AreTrue({need}))
-            {
-                mStartNeeds.push_back(need);
-            }
-        }
-    }
-}
-
-// The step is played: a need that was true at its start, is false now and is not among what the action changes is lost by it. Where it was lost the
-// tries have told (LearnFromStops); a loss they did not see (a fact no wish kept) is noted at the cell he stands in now.
-void Runner::LearnLosses(const Action& done, const View& view)
-{
-    // The cells barred for this action are free again: it is done
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [&done](const Bar& bar) { return bar.mAction == done.Text(); }), mBarred.end());
-    const Facts changes = done.Changes();
-    for (const Fact& need : mStartNeeds)
-    {
-        const bool said = std::any_of(changes.begin(), changes.end(), [&need](const Fact& c) { return c.mKey == need.mKey; });
-        const Cell here = view.CellOf(Who::Abe());
-        if (said || view.AreTrue({need}) || mZones.Knows(need.mKey) || here < 0)
-        {
-            continue;
-        }
-        mZones.Note(need.mKey, here);
-        mZones.Build(view.Map());
-        mAsk.Log("[core] learned: " + done.Text() + " lost " + FactText(need) + ", seen at cell " + std::to_string(here));
-    }
 }
 
-// What the Runner has learned goes into the view each turn: the zones of what was lost, the cells that were no use
+// What the Runner has learned goes into the view each turn: the cells that were no use, the places nearer to a thing
 void Runner::GiveWhatIsLearned(const View& view) const
 {
-    view.SetZones(mZones);
     std::vector<std::pair<Place, Cell>> bars;
     for (const Bar& bar : mBarred)
     {
@@ -69,10 +36,9 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         return false;
     }
     mCount.mSteps++;
-    LearnLosses(done, view);
+    FreeTheBarsOf(done);
     mAt++;
     BeginStep();
-    NoteStepStart(view);
     return true;
 }
 
@@ -123,36 +89,21 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
-// A try that broke a kept fact says where: the cell Abe stood in when it was false (not before the line began). The fact is lost there, whoever
-// the action was: the cells grow with each observation, from a try as from a played step.
 void Runner::TakeLearnedFrom(const Runner& from)
 {
     mNevers = from.mNevers;
-    mZones = from.mZones;
 }
 
-void Runner::LearnFromStops(const Bot::Answer& answer, const View& view)
+// Which kind of wish the tries broke: a Slig that did not know of him, or something the next action needs
+void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 {
-    bool learned = false;
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        if (stop.mKind != Bot::StopKind::eKeepBroken || stop.mPrim < 0 || stop.mKeep < 0 || static_cast<std::size_t>(stop.mKeep) >= mKeepFacts.size())
+        if (stop.mKind == Bot::StopKind::eKeepBroken && stop.mPrim >= 0 && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size())
         {
-            continue;
+            const bool calm = KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eCalm;
+            (calm ? mCalmBroke : mNeedBroke) = true;
         }
-        const Fact& broken = mKeepFacts[static_cast<std::size_t>(stop.mKeep)];
-        mCalmBroke = mCalmBroke || KindOf(broken) == FactKind::eCalm;
-        mNeedBroke = mNeedBroke || KindOf(broken) != FactKind::eCalm;
-        const Cell cell = view.Map().NodeAt(stop.mX, stop.mY, stop.mHalf);
-        if (cell >= 0 && mZones.Note(broken.mKey, cell))
-        {
-            learned = true;
-            mAsk.Log("[core] learned: " + FactText(broken) + " is lost at cell " + std::to_string(cell) + " (x " + std::to_string(stop.mX) + " y " + std::to_string(stop.mY) + "), a try broke it there");
-        }
-    }
-    if (learned)
-    {
-        mZones.Build(view.Map());
     }
 }
 

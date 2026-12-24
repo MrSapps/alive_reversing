@@ -29,7 +29,6 @@ void Runner::Begin(const View& view, const Facts& goal)
     mFirstNever.clear();
     mReplans = 0;
     mNotDone.clear();
-    mZones.Clear();
     mBarred.clear();
     mCalmBroke = false;
     mNeedBroke = false;
@@ -65,7 +64,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mStepFrames += answer.mFrames;
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
-    LearnFromStops(answer, view);
+    NoteBrokenWishes(answer);
     if (answer.mVerdict != Bot::Verdict::ePass)
     {
         NoteStoppers(answer, view);

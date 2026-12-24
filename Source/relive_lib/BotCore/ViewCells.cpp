@@ -197,50 +197,11 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
         case PlaceKind::eCount:
-        case PlaceKind::eZone: // (a zone is the search's: no cell is asked for)
             break;
         case PlaceKind::eExit:
             return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCells(mMap, mMap.Exits()[place.mId]) : std::vector<Cell>();
     }
     return {};
-}
-
-} // namespace BotCore
-
-namespace BotCore {
-
-// His part of the map is a fact of the state: the search's Go and Lead cross from part to part, and lose what the parts' zones differ in
-void View::SetZones(const Zones& zones) const
-{
-    for (s32 part = 0; part < mZones.Parts(); part++)
-    {
-        mState.Set(Zones::InPart(part).mKey, 0);
-    }
-    mZones = zones;
-    const s32 part = mZones.Part(CellOf(Who::Abe()));
-    if (part >= 0)
-    {
-        mState.Set(Zones::InPart(part).mKey, 1);
-    }
-}
-
-std::vector<Cell> View::InHisZone(const std::vector<Cell>& cells) const
-{
-    const s32 mine = mZones.Part(CellOf(Who::Abe()));
-    std::vector<Cell> same;
-    std::vector<Cell> notLost;
-    for (const Cell cell : cells)
-    {
-        if (mine >= 0 && mZones.Part(cell) == mine)
-        {
-            same.push_back(cell);
-        }
-        if (!mZones.IsLost(cell))
-        {
-            notLost.push_back(cell);
-        }
-    }
-    return !same.empty() ? same : !notLost.empty() ? notLost : cells;
 }
 
 } // namespace BotCore

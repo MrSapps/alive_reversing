@@ -4,7 +4,7 @@
 
 // Bring a Mudokon to a portal and leave it standing there: hello until it answers, follow me until it follows, to a chant cell until it stands by the
 // portal (StandsBy). It is not chanted out: Rescue does that, from where the Mudokon already stands (so a lead that scared the birds is followed by a
-// Go off the screen and back, which the search finds from the zones it learns). The same line parts are Rescue's: LeadLine.
+// Go off the screen and back). The same line parts are Rescue's: LeadLine.
 // May know: the Mudokon and the portal (View), the words and keys (Line). About 50 lines (Lead.cpp).
 namespace BotCore {
 

@@ -67,7 +67,7 @@ public:
     {
         return view.CellOf(WhoDoes());
     }
-    // The place the line ends in, for what moves Abe: where he is when it is done (the search counts the zones it crosses)
+    // The place the line ends in, for what moves Abe: where he is when it is done
     virtual bool Destination(Place& /*place*/) const
     {
         return false;

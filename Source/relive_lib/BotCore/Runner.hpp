@@ -2,7 +2,6 @@
 
 #include "AskPort.hpp"
 #include "Plan.hpp"
-#include "Zones.hpp"
 #include <set>
 #include <string>
 
@@ -120,7 +119,7 @@ private:
     bool NextVariant(std::size_t from, std::size_t variants);
     void BeginStep();
 public:
-    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed) and the zones
+    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed)
     void TakeLearnedFrom(const Runner& from);
 private:
     void CheckBudget(const View& view);
@@ -129,8 +128,7 @@ private:
     Turn VerifyFailed(const View& view, const Action& done);
     std::string WhatIsNotDone(const View& view, const Facts& changes);
     bool AnswerIsFault(const Bot::Answer& answer) const;
-    void NoteStepStart(const View& view);
-    void LearnLosses(const Action& done, const View& view);
+    void FreeTheBarsOf(const Action& done);
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
@@ -143,7 +141,7 @@ private:
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view);
-    void LearnFromStops(const Bot::Answer& answer, const View& view);
+    void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const;
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
@@ -180,8 +178,6 @@ private:
     bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
-    Zones mZones;                    // where facts were seen lost, in tries and in played steps: the search counts the zones a step crosses
-    Facts mStartNeeds;               // the facts any offered action needs that were true then
     std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them

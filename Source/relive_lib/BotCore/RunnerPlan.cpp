@@ -39,7 +39,6 @@ void Runner::Replan(const View& view)
     mHavePlan = mPlan.mFound;
     mAt = 0;
     BeginStep();
-    NoteStepStart(view);
     if (!mHavePlan)
     {
         mWhyShort = "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, mNevers);
