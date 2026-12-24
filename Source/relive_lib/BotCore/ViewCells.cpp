@@ -135,7 +135,8 @@ void View::NoteDrops()
     }
     for (const Lever& lever : mLevers)
     {
-        Put(Through(lever.mId).mKey, Drops::Joined(mMap, CellOf(Who::Abe()), Drops::UnderDoor(mMap, lever.mSwitch)) ? 1 : 0);
+        const Cell door = Drops::DoorOf(mMap, lever.mSwitch);
+        Put(Through(lever.mId).mKey, door >= 0 && CellOf(Who::Abe()) >= 0 && Drops::IsUnder(mMap, CellOf(Who::Abe()), door) ? 1 : 0);
     }
     mDrops = Drops::OnTheWay(Drops::Find(mMap), from, to);
 }

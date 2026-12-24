@@ -29,6 +29,16 @@ static const Bot::Entity* Find(const Bot::World& world, Bot::EntityKind kind, u3
 
 static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map) { return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1; }
 
+static const s32 kBesideALever = 50; // search: two cells: one that follows him stops a cell or so before him
+
+// The Mudokon is on its feet beside that lever, on its floor
+static bool StandsByLever(const Bot::World& world, const Bot::Entity& mud, u32 leverId)
+{
+    const Bot::Entity* lever = Find(world, Bot::EntityKind::eLever, leverId);
+    const s32 reach = mud.mHalf ? kBesideALever / 2 : kBesideALever;
+    return lever && lever->mHalf == mud.mHalf && std::abs(mud.mLiveX - lever->CentreX()) <= reach && std::abs(mud.mLiveY - lever->mY2) <= reach;
+}
+
 static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact.mKey == NobodyListens().mKey)
@@ -54,6 +64,10 @@ static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const
             return mud->mLive && !mud->mGone && Drops::StretchOf(map, map.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf)) == fact.mValue;
         case FactKind::eWaitsAt:
             return mud->mWaitsForAWord && map.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf) == fact.mValue - 1;
+        case FactKind::eComesBy:
+            return mud->mWaitsForAWord && StandsByLever(world, *mud, static_cast<u32>(fact.mValue));
+        case FactKind::eWaitsBy:
+            return mud->mLive && !Follows(*mud) && !mud->mAlerted && StandsByLever(world, *mud, static_cast<u32>(fact.mValue));
         case FactKind::eFollowing:
             // (while the game changes its screen a Mudokon with no object is being made again: not there is not gone)
             return mud->mLive ? Follows(*mud) : world.mScreenChanges && !mud->mGone;
@@ -113,6 +127,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eRidesWith:
         case FactKind::eStandsOn:
         case FactKind::eWaitsAt:
+        case FactKind::eComesBy:
+        case FactKind::eWaitsBy:
         case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:
@@ -120,8 +136,12 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return LiveMudokon(world, map, fact);
         case FactKind::eIn:
             return OnTheSligsScreen(world, abe, map, fact);
-        case FactKind::eHolds:
         case FactKind::eDead:
+        {
+            const Bot::Entity* orb = Find(world, Bot::EntityKind::eSecurityOrb, IdOf(fact));
+            return orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
+        }
+        case FactKind::eHolds:
             return LiveSlig(world, map, fact);
         default:
             return KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
@@ -159,6 +179,31 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
     Put(Following(e.mId).mKey, Follows(e) ? 1 : 0);
     Put(Rescued(e.mId).mKey, e.mGone ? 1 : 0);
+    for (const Bot::Entity& lever : world.mEntities)
+    {
+        if (lever.mKind == Bot::EntityKind::eLever && LiveMudokon(world, map, WaitsBy(e.mId, lever.mId)))
+        {
+            Put(WaitsBy(e.mId, lever.mId).mKey, static_cast<s32>(lever.mId));
+            break;
+        }
+    }
+}
+
+static const s32 kUnderARing = 10;     // the game's: he jumps up inside the ring's own width (Abe::GetPullRope)
+static const s32 kReachOfHisJump = 220; // search: from floors further below he does not reach it; from which he does the game says
+
+static std::vector<Lever::Stand> RingStands(const Bot::NavGraph& map, const Bot::Entity& ring)
+{
+    std::vector<Lever::Stand> stands;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && n.mHalf == ring.mHalf && std::abs(n.mX - ring.CentreX()) <= kUnderARing && n.mY > ring.mY1 && n.mY - ring.mY1 <= kReachOfHisJump)
+        {
+            stands.push_back({static_cast<Cell>(i), false});
+        }
+    }
+    return stands;
 }
 
 void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
@@ -168,7 +213,8 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     lever.mSwitch = e.mSwitch;
     lever.mX = e.CentreX();
     lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
-    lever.mStands = LeverStands(map, e);
+    lever.mRing = e.mKind == Bot::EntityKind::ePullRing;
+    lever.mStands = lever.mRing ? RingStands(map, e) : LeverStands(map, e);
     lever.mHangs = HangingOn(world, map, e.mSwitch);
     for (const u32 thing : lever.mHangs)
     {
@@ -205,7 +251,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
         }
-        else if (e.mKind == Bot::EntityKind::eLever)
+        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing)
         {
             NoteLever(world, map, e);
         }
@@ -234,6 +280,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         Put(StandsBy(mud.mId, 0).mKey, by);
     }
     NoteSligs(world);
+    NoteThrowing(world, abe);
     NoteWhatIsGone(world);
     KeepOffCellsWithAClearWay(world);
     NoteDrops();

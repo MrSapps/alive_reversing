@@ -7,11 +7,17 @@ namespace BotCore {
 static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wish& wish)
 {
     static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}, {"defuse", How::eDefuse}};
-    static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"defuse", FactKind::eDead}, {"take", FactKind::eHolds}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
+    static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"defuse", FactKind::eDead}, {"take", FactKind::eHolds}, {"bring", FactKind::eWaitsBy}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
     const auto kind = kinds.find(word);
+    std::string more;
+    if (word == "carry")
+    {
+        wish = {Thrown(Throwing::eCarries), How::eAny};
+        return !(words >> more);
+    }
     u32 id = 0;
     s32 value = 0;
-    if (kind == kinds.end() || !(words >> id) || (kind->second == FactKind::eSwitch && !(words >> value)))
+    if (kind == kinds.end() || !(words >> id) || ((kind->second == FactKind::eSwitch || kind->second == FactKind::eWaitsBy) && !(words >> value)))
     {
         return false;
     }
@@ -32,11 +38,13 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
         case FactKind::eThrough:
             goal = Through(id);
             break;
+        case FactKind::eWaitsBy:
+            goal = WaitsBy(id, static_cast<u32>(value));
+            break;
         default:
             goal = SwitchIs(static_cast<s32>(id), value);
             break;
     }
-    std::string more;
     return !(words >> more);
 }
 
@@ -65,7 +73,7 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, switch or flip <id> <value>)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, bring <id> <lever>, switch or flip <id> <value>, carry)";
             return false;
         }
     }

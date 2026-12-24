@@ -213,6 +213,17 @@ bool CanBeBlownUp(const Bot::Entity& thing)
     return claw || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb;
 }
 
+// A security orb that is no claw is made anew whenever its screen is: blown up it is gone only for as long as he stays there
+bool IsOrb(const Bot::Entity& thing)
+{
+    return thing.mKind == Bot::EntityKind::eSecurityOrb && !CanBeBlownUp(thing);
+}
+
+bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb)
+{
+    return orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid);
+}
+
 // Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
 static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
 {
@@ -246,7 +257,7 @@ static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity&
 }
 
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
-void View::NoteThrowing(const Bot::World& world)
+void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
     for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
     {
@@ -257,9 +268,9 @@ void View::NoteThrowing(const Bot::World& world)
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {
         const Bot::Entity& e = world.mEntities[i];
-        if (CanBeBlownUp(e))
+        if (CanBeBlownUp(e) || IsOrb(e))
         {
-            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+            Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
         }
         if (e.mKind == Bot::EntityKind::eUxb && !e.mGone)
         {
@@ -277,9 +288,9 @@ void View::NoteThrowing(const Bot::World& world)
     }
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (CanBeBlownUp(e) && !e.mGone)
+        if (IsOrb(e) ? !OrbGone(world, abe, e) : CanBeBlownUp(e) && !e.mGone)
         {
-            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid)});
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e)});
         }
     }
     for (const Sligger& slig : mSligs)

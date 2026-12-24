@@ -10,11 +10,24 @@ flip 3 1        # the electric walls on the way to the lift
 take 4009       # the sleeping Slig: with it he shoots the one at the lift
 rescue 4002
 rescue 5004
+in 6000         # secret area D: the pull ring, and through the trap door at a run
+throw 13005
+throw 14002     # the mine between the Mudokon and its portal
+rescue 14000
+throw 17010     # secret area C: the droid that forbids taking a Slig over
+throw 17007
+take 17021
+dead 18006      # with it: off the end of its floor and shot from there
+dead 17021
+throw 18007     # the droid that breaks his chant off
+rescue 18001
+rescue 18009
 throw 3004      # the mines in the pit over secret area B
 flip 39 1       # its lever slows the upper saw
 rescue 11012
 rescue 11005
 rescue 15005
+carry           # a grenade for the next path: the first Slig there
 
 rupture_farms/16
 rescue 1002

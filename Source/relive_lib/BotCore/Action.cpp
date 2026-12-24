@@ -9,9 +9,11 @@
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
+#include "Actions/Bring.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Shoot.hpp"
+#include "Actions/ShootBelow.hpp"
 #include "Actions/TakeOver.hpp"
 #include "Actions/TakeThrowable.hpp"
 #include "Actions/Throw.hpp"
@@ -73,11 +75,13 @@ void FindAll(const View& view, Offers& offers)
     DropOn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
+    Bring::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);
     Leave::Find(view, offers);
     Shoot::Find(view, offers);
+    ShootBelow::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
 }

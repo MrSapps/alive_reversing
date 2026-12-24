@@ -129,7 +129,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     if (mKinds.count(Bot::StopKind::eGoalNotReached) != 0)
     {
         // A line was played to its end and did not do it (a throw that misses): the action works, not from here. Another cell of its place, else its never
-        if (!BarThisCell(action, view))
+        if (!(action.TriesHisWholeFloor() ? BarThisFloor(action, view) : BarThisCell(action, view)))
         {
             SayNever(action, answer, false);
         }

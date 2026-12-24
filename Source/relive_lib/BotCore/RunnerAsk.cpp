@@ -60,6 +60,13 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     ask.mSafeAfter = Widen::Tail();
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
+    if (!then && mLater > 0)
+    {
+        ask.mStarts = Widen::StartsOf(0);
+        ask.mStarts.mFirst += mLater;
+        ask.mStarts.mLast += mLater;
+        ask.mMaxTries = Widen::TriesOf(0);
+    }
     SetDrivenBody(ask, view, action);
     ask.mGoNow = true;
     ask.mWatchMudokons = true;
@@ -133,14 +140,34 @@ void Runner::Put(const View& view, const Action& action)
     mCount.mAsks++;
 }
 
+static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
+static const s32 kMomentStep = 24;   // search: turns between those beginnings
+
+// No line gets past from a later moment on: it is asked from the first on again, and what comes after it then is asked from where he stands. False when it was no later one
+bool Runner::NoLaterMoment()
+{
+    const bool later = mLater > 0;
+    mMoments = later ? kMomentsTried : mMoments;
+    mLater = 0;
+    return later;
+}
+
 // The line passed but the next action fails from where it ends: nothing was played. A stopper that another action changes is that action's early never;
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
-void Runner::ChainFailed(const Bot::Answer& then, const View& view)
+void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& next = *mChainAction;
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
     // (no harm came to him there: he goes, and every width is asked from there)
     const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead; });
+    // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
+    if (next.IsAMatterOfWhen() && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
+    {
+        mMoments++;
+        mLater = start + kMomentStep;
+        return;
+    }
+    mLater = 0;
     if (!harmed && next.WhoDoes() == mChainWho)
     {
         mSafeEnds.insert({next.Text(), mChainCell});

@@ -12,7 +12,11 @@ Lines DropOn::Do(const View& view) const
     Lines lines = PullLever(Who::Abe(), mLever).Do(view);
     for (Line& line : lines)
     {
-        line.back() = Step::Until(Dead(mSlig), kFallsWithin);
+        if (!mLever.mRing)
+        {
+            line.pop_back();
+        }
+        line.push_back(Step::Until(Dead(mSlig), kFallsWithin));
     }
     return lines;
 }

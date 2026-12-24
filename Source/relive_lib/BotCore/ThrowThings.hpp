@@ -30,6 +30,7 @@ struct Target final
     bool mHalf = false;
     bool mSlig = false;
     bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
+    bool mHere = false; // it is made anew with its screen (an orb): thrown at from there only, where he stays
 };
 
 } // namespace BotCore

@@ -16,7 +16,8 @@ static std::vector<Cell> ThrowFromCells(const Bot::NavGraph& map, const Target& 
     {
         const Bot::NavNode& n = map.Nodes()[i];
         const s32 up = (target.mY - 1) / height - (n.mY - 1) / height;
-        if (!n.mHazard && n.mHalf == target.mHalf && std::abs(n.mX / width - target.mX / width) <= 1 && (up == 0 || up == 1))
+        const bool there = !target.mHere || map.CameraOf(n.mX, n.mY) == map.CameraOf(target.mX, target.mY);
+        if (there && !n.mHazard && n.mHalf == target.mHalf && std::abs(n.mX / width - target.mX / width) <= 1 && (up == 0 || up == 1))
         {
             cells.push_back(static_cast<Cell>(i));
         }

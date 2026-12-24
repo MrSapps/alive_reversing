@@ -91,6 +91,15 @@ Cell Drops::DoorOf(const Bot::NavGraph& map, s32 switchId)
     return -1;
 }
 
+static const s32 kBesideTheDoor = 200; // search: how far along a run through a door may carry him before he comes down
+
+bool Drops::IsUnder(const Bot::NavGraph& map, Cell cell, Cell door)
+{
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+    const Bot::NavNode& top = map.Nodes()[static_cast<std::size_t>(door)];
+    return at.mHalf == top.mHalf && at.mY > top.mY + kStep && std::abs(at.mX - top.mX) <= kBesideTheDoor;
+}
+
 Cell Drops::UnderDoor(const Bot::NavGraph& map, s32 switchId)
 {
     const Cell door = DoorOf(map, switchId);

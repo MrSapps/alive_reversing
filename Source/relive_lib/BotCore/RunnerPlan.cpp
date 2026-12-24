@@ -117,6 +117,8 @@ void Runner::BeginStep()
 {
     mVariant = 0;
     mStage = 0;
+    mLater = 0;
+    mMoments = 0;
     mTraceShown = false;
     mOverBudget = false;
     mBadVariants.clear();

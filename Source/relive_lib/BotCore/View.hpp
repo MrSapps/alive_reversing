@@ -56,6 +56,7 @@ struct Lever final
         bool mFaceLeft = false; // the side he must face there (Abe::LeverUseAt)
     };
     std::vector<Stand> mStands; // every cell inside its rectangle from which the game lets him pull it
+    bool mRing = false; // a ring on a rope: he jumps up and hangs from it
 };
 struct Sligger final
 {
@@ -266,7 +267,7 @@ private:
     Bot::NavGraph::EdgeCost LineCost() const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
-    void NoteThrowing(const Bot::World& world);
+    void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);
     void NoteThrowPlaces();
     std::vector<Cell> CellsToThrow(Place place) const;
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);

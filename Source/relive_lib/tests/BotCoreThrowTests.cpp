@@ -281,7 +281,7 @@ TEST(BotCoreGo, WithNoCellUnderHimTheLogSaysSo)
 }
 
 // The claw that watches for a chant is a target and gone for good once it is hit; the orb that is made again with its screen is none
-TEST(BotCoreThrow, AClawIsATargetAndAnOrbThatComesBackIsNot)
+TEST(BotCoreThrow, AClawIsGoneForGoodAndAnOrbOnlyWhileHeStaysOnItsScreen)
 {
     Bot::NavGraph map;
     map.Build(Floor());
@@ -298,14 +298,19 @@ TEST(BotCoreThrow, AClawIsATargetAndAnOrbThatComesBackIsNot)
     Bot::Entity orb = claw;
     orb.mId = 17016;
     orb.mInputs[1] = 0;
+    orb.mCamera = 5; // (he is on another screen: it is there, or will be)
     Bot::World world;
     world.mEntities = {machine, claw, orb};
     world.mTlvs = {&machineTlv, &machineTlv, &machineTlv};
     const BotCore::View view(world, abe, map);
-    ASSERT_EQ(view.Targets().size(), 1u);
+    ASSERT_EQ(view.Targets().size(), 2u);
     EXPECT_EQ(view.Targets()[0].mId, 17015u);
+    EXPECT_TRUE(view.Targets()[1].mHere);
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(17015)));
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(17016)));
     world.mEntities[1].mGone = true;
+    world.mEntities[2].mCamera = 0; // (he is on its screen and the game has no object of it: blown up)
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(17015)));
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(17016)));
     EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
 }

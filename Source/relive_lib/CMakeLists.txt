@@ -930,6 +930,8 @@ SET(relive_lib_src
     BotCore/Actions/DropOn.cpp
     BotCore/Actions/RunIn.cpp
     BotCore/Actions/Defuse.cpp
+    BotCore/Actions/Bring.cpp
+    BotCore/Actions/ShootBelow.cpp
     BotCore/Drops.cpp
     BotCore/Actions/Rescue.cpp
     BotCore/Actions/Shoot.cpp

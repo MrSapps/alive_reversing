@@ -275,6 +275,8 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
     return out;
 }
 
+static const std::size_t kCellsOfARoll = 3; // search: shorter walks are not rolled
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -287,15 +289,17 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             line.push_back(Step::Edge(edges[i]));
             continue;
         }
-        // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked. From the top of a hoist he does not roll: to crouch
-        // there is to climb down again
-        const bool onALedge = i > 0 && map.Edges()[static_cast<std::size_t>(edges[i - 1])].mKind == Bot::EdgeKind::eHoistUp;
-        const Bot::Gait by = edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : onALedge && gait == Bot::Gait::eRoll ? Bot::Gait::eRun : gait;
-        s32 last = edges[i];
+        const std::size_t first = i;
         while (i + 1 < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mKind == edge.mKind && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mLeft == edge.mLeft)
         {
-            last = edges[++i];
+            i++;
         }
+        const s32 last = edges[i];
+        // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked, but for a roll of a cell or two, which is none (it
+        // carries him further), and one from a ledge, where to crouch is to climb down: those he runs
+        const bool onALedge = std::any_of(map.Edges().begin(), map.Edges().end(), [&edge](const Bot::NavEdge& e) { return e.mFrom == edge.mFrom && e.mKind == Bot::EdgeKind::eHoistDown; });
+        const bool noRoll = gait == Bot::Gait::eRoll && (onALedge || i + 1 - first < kCellsOfARoll);
+        const Bot::Gait by = edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : noRoll ? Bot::Gait::eRun : gait;
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))

@@ -15,6 +15,10 @@ Facts PullLever::Changes() const
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
 Lines PullLever::Do(const View& view) const
 {
+    if (mLever.mRing)
+    {
+        return {{Step::HoldUntil(Bot::Btn::eUp, SwitchIs(mLever.mSwitch, mLever.mValueAfterPull))}};
+    }
     const Cell here = view.CellOf(mWho);
     bool faceLeft = false;
     for (const Lever::Stand& stand : mLever.mStands)
@@ -29,7 +33,7 @@ Lines PullLever::Do(const View& view) const
 
 std::string PullLever::Text() const
 {
-    return "Pull lever#" + std::to_string(mLever.mId);
+    return (mLever.mRing ? "Pull ring#" : "Pull lever#") + std::to_string(mLever.mId);
 }
 
 void PullLever::Find(const View& view, Offers& offers)
@@ -39,7 +43,7 @@ void PullLever::Find(const View& view, Offers& offers)
         offers.Add<PullLever>(Who::Abe(), lever);
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mDrivable)
+            if (slig.mDrivable && !lever.mRing)
             {
                 offers.Add<PullLever>(Who::Slig(slig.mId), lever);
             }

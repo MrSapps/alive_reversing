@@ -28,6 +28,7 @@ public:
     // A cell of the trap door that hangs on a switch, and the cell of the floor under it (-1: none)
     static Cell DoorOf(const Bot::NavGraph& map, s32 switchId);
     static Cell UnderDoor(const Bot::NavGraph& map, s32 switchId);
+    static bool IsUnder(const Bot::NavGraph& map, Cell cell, Cell door); // a floor he may come down on through that door
     // Both are cells, of one stretch
     static bool Joined(const Bot::NavGraph& map, Cell a, Cell b);
     // Every end of a floor with a floor below it on another stretch

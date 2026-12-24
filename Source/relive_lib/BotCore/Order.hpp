@@ -14,6 +14,8 @@
 //   switch <id> <value>  the game's switch has that value
 //   flip <id> <value>    the same with nobody thrown at, dropped or taken over for it
 //   rescue <id>          that Mudokon is through a portal
+//   bring <id> <lever>   that Mudokon waits by the lever
+//   carry                he has something to throw on him: for the next path
 // '#' begins a comment. May know: Facts.
 namespace BotCore {
 

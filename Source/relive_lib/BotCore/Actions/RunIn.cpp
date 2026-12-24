@@ -17,7 +17,16 @@ Lines RunIn::Do(const View& view) const
     Lines lines;
     for (Line line : PullLever(Who::Abe(), mLever).Do(view))
     {
-        line.back() = Step::HoldUntil(to | Bot::Btn::eRun, Through(mLever.mId));
+        const Step run = Step::HoldUntil(to | Bot::Btn::eRun, Through(mLever.mId));
+        if (mLever.mRing)
+        {
+            line.insert(line.begin(), Step::Face(to == Bot::Btn::eLeft));
+            line.push_back(run); // (held as he comes down from the ring: he lands running)
+        }
+        else
+        {
+            line.back() = run;
+        }
         lines.push_back(line);
     }
     return lines;
@@ -25,7 +34,7 @@ Lines RunIn::Do(const View& view) const
 
 std::string RunIn::Text() const
 {
-    return "Pull lever#" + std::to_string(mLever.mId) + " and run in";
+    return (mLever.mRing ? "Pull ring#" : "Pull lever#") + std::to_string(mLever.mId) + " and run in";
 }
 
 void RunIn::Find(const View& view, Offers& offers)

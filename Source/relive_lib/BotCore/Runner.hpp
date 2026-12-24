@@ -111,7 +111,8 @@ private:
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
-    void ChainFailed(const Bot::Answer& then, const View& view);
+    void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
@@ -201,6 +202,8 @@ private:
     bool mWishes = true; // this step of the plan keeps what the next one needs (a wish): the first round with it, then without
     bool mOverBudget = false; // an ask of this action ended because it ran out of tries, not because every start failed
     s32 mStage = 0; // the width of the starts (Widen)
+    s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
+    s32 mMoments = 0; // how often that was
     std::vector<Bot::LineStep> mLastLine;
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;

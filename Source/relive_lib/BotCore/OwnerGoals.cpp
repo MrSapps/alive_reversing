@@ -55,7 +55,11 @@ void Owner::CrossOff(const View& view)
 {
     for (std::size_t i = 0; i < mOrder.size();)
     {
-        if (view.IsTrue(mOrder[i]))
+        if (view.IsTrue(mOrder[i]) && KindOf(mOrder[i]) == FactKind::eThrown)
+        {
+            i++; // (what he has to throw may be thrown yet: then he fetches another)
+        }
+        else if (view.IsTrue(mOrder[i]))
         {
             mOrder.erase(mOrder.begin() + static_cast<std::ptrdiff_t>(i));
         }
@@ -70,14 +74,18 @@ void Owner::CrossOff(const View& view)
     }
 }
 
-// The goals to choose from: what the path's order names, in its order, then every other Mudokon. Nothing when nobody is left to rescue: the order is for them
+// The goals to choose from: what the path's order names, in its order, then every other Mudokon. When nobody is left to rescue only what he takes along
 Facts Owner::OpenGoals(const View& view) const
 {
     const Facts muds = OpenMudokons(view);
     const auto in = [](const Facts& facts, const Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
     Facts open;
-    for (const Fact& goal : muds.empty() ? Facts{} : mOrder)
+    for (const Fact& goal : mOrder)
     {
+        if (muds.empty() && KindOf(goal) != FactKind::eThrown)
+        {
+            continue;
+        }
         if (KindOf(goal) != FactKind::eRescued ? !view.IsTrue(goal) : in(muds, goal))
         {
             open.push_back(goal);
@@ -192,7 +200,7 @@ bool Owner::NextGoal(const View& view)
     {
         Unpark([](const Fact& goal) { return KindOf(goal) != FactKind::eRescued; }); // (what was only to help them)
     }
-    const bool open = !OpenMudokons(view).empty() || !mParked.empty();
+    const bool open = !OpenGoals(view).empty() || !mParked.empty();
     return (open && ChooseGoal(view)) || NextExit(view);
 }
 

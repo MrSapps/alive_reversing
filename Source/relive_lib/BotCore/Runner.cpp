@@ -71,6 +71,10 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
     NoteBrokenWishes(answer);
+    if (answer.mVerdict != Bot::Verdict::ePass && NoLaterMoment())
+    {
+        return;
+    }
     if (answer.mVerdict != Bot::Verdict::ePass)
     {
         NoteStoppers(answer, view);
@@ -81,7 +85,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
         case Bot::Verdict::ePass:
             if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && mChainAction)
             {
-                ChainFailed(*answer.mThenAnswer, view);
+                ChainFailed(*answer.mThenAnswer, view, answer.mStart);
                 break;
             }
             if (answer.mThenAnswer)
