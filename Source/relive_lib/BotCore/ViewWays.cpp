@@ -13,6 +13,8 @@ namespace BotCore {
 static const s32 kNoLine = 100000; // search: a cost no way may reach
 // Over a thing that has to be gone first (NavEdge::mClear: a mine in the cell) while it is there, or an edge no start got past: after every way round it. Only the order: the game refuses
 static const s32 kThroughAThing = 5000; // search: many times a walk
+// Over a trap door that opens and shuts by itself: what its switch says now is no matter, it is another by the time he is there; a jump over it is better. Only the order
+static const s32 kOpensByItself = 200; // search: more than a jump is dearer than a walk
 // In among the doves of a portal: they are gone, and only a trip off the screen and back brings them again. Only the order, as above
 static const s32 kScaresDoves = 400; // search: about the frames of that trip
 
@@ -53,11 +55,18 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         // (an electric wall that is on, a trap door that is not the way the edge needs it: the switch says it now)
         s32 switchId = 0;
         s32 value = 0;
-        const bool shut = edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+        const s32 door = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mTrapDoor;
+        const bool cycles = edge.mKind == Bot::EdgeKind::eWalk && door >= 0 && map.Input().mFeatures[static_cast<std::size_t>(door)].mCycles;
+        const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
-        return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) : kNoLine;
+        return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
     };
+}
+
+bool View::GoesThroughAThing(s32 frames)
+{
+    return frames >= kThroughAThing;
 }
 
 s32 View::WalkFrames(Cell from, Cell to) const

@@ -9,13 +9,19 @@ namespace BotCore {
 static const std::size_t kStartsToCompare = 3; // search: fewer starts than this say nothing about being alike
 static const std::size_t kCellsOff = 2;        // search: the cells before the one he was hit in that are left out (the ask says whether the others are safe)
 
+// The game says what ended the try: a thing of it, or how he died with none (a fall through a trap door)
+static bool Named(const Bot::Answer::Stop& stop)
+{
+    return stop.mBy != ReliveTypes::eNone || stop.mHow[0] != 0;
+}
+
 void Runner::NoteAlike(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
     // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
     // next width does. Nor does a way that nothing in the game stopped
     const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
-    const auto unnamed = [](const Bot::Answer::Stop& s) { return s.mBy == ReliveTypes::eNone; };
+    const auto unnamed = [](const Bot::Answer::Stop& s) { return !Named(s); };
     const bool oneStart = stops.size() >= kStartsToCompare && stops[0].mStart != stops[1].mStart && std::all_of(stops.begin(), stops.end(), sameFrame);
     if (oneStart || std::all_of(stops.begin(), stops.end(), unnamed))
     {
@@ -27,7 +33,7 @@ void Runner::NoteAlike(const Bot::Answer& answer)
     const bool alike = stops.size() >= kStartsToCompare && std::all_of(stops.begin(), stops.end(), [&stops, step](const Bot::Answer::Stop& s) {
         // (the same thing of the path: its object is made as its screen is loaded, so it is another one, with another id, in every try)
         const bool same = s.mById == stops[0].mById || (s.mByTlv.IsValid() && s.mByTlv == stops[0].mByTlv);
-        return s.mBy != ReliveTypes::eNone && same && std::abs((s.mFrame - s.mStart) - (stops[1].mFrame - stops[1].mStart)) <= step;
+        return Named(s) && same && std::abs((s.mFrame - s.mStart) - (stops[1].mFrame - stops[1].mStart)) <= step;
     });
     mAlike = mAlike && alike;
     if (alike)

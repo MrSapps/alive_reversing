@@ -157,6 +157,7 @@ public:
     std::vector<Cell> CellsOf(Place place) const;
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
+    static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     std::vector<s32> WayEdges(Cell from, Cell to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
