@@ -2157,7 +2157,7 @@ TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
         for (int i = 0; i < 4; i++)
         {
             Bot::Answer::Stop stop;
-            stop.mStart = ask.mStarts.mFirst + 8 * (i + 1);
+            stop.mStart = ask.mStarts.mFirst + 8 * i;
             stop.mKind = Bot::StopKind::eKeepBroken;
             stop.mFrame = 6;
             stop.mKeep = 0;
@@ -2178,4 +2178,21 @@ TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
         runner.Step(view);
     }
     EXPECT_EQ(port.mPuts, 2);
+}
+
+// The same break, but every start was later than it: he might have left before, so it proves nothing
+TEST(BotCoreRunner, AStartLaterThanTheBreakProvesNothing)
+{
+    Bot::Answer answer;
+    for (int i = 0; i < 4; i++)
+    {
+        Bot::Answer::Stop stop;
+        stop.mStart = 41 + 8 * i;
+        stop.mKind = Bot::StopKind::eKeepBroken;
+        stop.mFrame = 33;
+        answer.mStops.push_back(stop);
+    }
+    EXPECT_EQ(BotCore::Widen::EndsByItself(answer), -1);
+    answer.mStops[0].mStart = 0;
+    EXPECT_EQ(BotCore::Widen::EndsByItself(answer), 33);
 }

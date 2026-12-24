@@ -99,7 +99,9 @@ s32 Widen::EndsByItself(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
     const auto same = [&stops](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken && stop.mPrim < 0 && stop.mKeep == stops[0].mKeep && stop.mFrame == stops[0].mFrame; };
-    return stops.size() >= kMinTriesForAFault && std::all_of(stops.begin(), stops.end(), same) ? stops[0].mFrame : -1;
+    // (a start later than that frame says nothing: he was bound to stand there still. One before it has to have ended so too)
+    const bool early = std::any_of(stops.begin(), stops.end(), [](const Bot::Answer::Stop& stop) { return stop.mStart < stop.mFrame; });
+    return stops.size() >= kMinTriesForAFault && early && std::all_of(stops.begin(), stops.end(), same) ? stops[0].mFrame : -1;
 }
 
 } // namespace BotCore
