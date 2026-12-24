@@ -1,0 +1,90 @@
+#include "Owner.hpp"
+#include <algorithm>
+
+// The goals that were given up for now: why, in which world, from how far off, and when each is tried again: in another world, or from much nearer.
+namespace BotCore {
+
+static const s32 kNearerBy = 4; // search: a quarter of the way less is nearer
+static const s32 kParkedAgain = 3; // search: a goal put off that often since the last one that was reached waits for the next that is
+
+// What the world is now, apart from where Abe stands: a Slig's calm, a switch, who listens or follows, who is dead or rescued
+Facts Owner::WorldOf(const View& view)
+{
+    Facts world;
+    for (const Fact& fact : view.Now().Facts())
+    {
+        if (KindOf(fact) != FactKind::eAt && KindOf(fact) != FactKind::eIn && KindOf(fact) != FactKind::eThrough)
+        {
+            world.push_back(fact);
+        }
+    }
+    return world;
+}
+
+// How far off the Mudokon of a goal is by the map's way to where it hears him (-1: no way, or it is no Mudokon's goal)
+static s32 FramesTo(const View& view, const Fact& goal)
+{
+    const Cell here = view.CellOf(Who::Abe());
+    for (const Mudokon& mud : view.Mudokons())
+    {
+        if (KindOf(goal) == FactKind::eRescued && mud.mId == IdOf(goal) && !mud.mTalkCells.empty() && here >= 0)
+        {
+            return view.WalkFrames(here, mud.mTalkCells[0]);
+        }
+    }
+    return -1;
+}
+
+const Owner::Parked* Owner::NearerNow(const View& view) const
+{
+    for (const Parked& parked : mParked)
+    {
+        const auto times = mTimesParked.find(parked.mGoal);
+        const s32 now = FramesTo(view, parked.mGoal.mFact);
+        const bool nearer = now >= 0 && (parked.mFrames < 0 || now * kNearerBy < parked.mFrames * (kNearerBy - 1));
+        if (mExitGoal && nearer && (times == mTimesParked.end() || times->second < kParkedAgain))
+        {
+            return &parked;
+        }
+    }
+    return nullptr;
+}
+
+// The way out waits: the goal is planned again from here
+void Owner::TurnBackFor(const Parked& parked)
+{
+    const Goal goal = parked.mGoal;
+    mPort.Log("[core] nearer to " + FactText(goal.mFact) + " now than when it was given up: tried again from here");
+    Unpark([&goal](const Goal& g) { return g == goal; });
+    mExits.insert(mExits.begin(), mExit);
+    mExitGoal = false;
+    mCurrent.reset();
+}
+
+// A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
+bool Owner::Eligible(const Goal& goal, const View& view) const
+{
+    const auto times = mTimesParked.find(goal);
+    if (times != mTimesParked.end() && times->second >= kParkedAgain)
+    {
+        return false;
+    }
+    const Facts world = WorldOf(view);
+    return std::none_of(mParked.begin(), mParked.end(), [&](const Parked& p) { return p.mGoal == goal && p.mWorld == world; });
+}
+
+void Owner::Unpark(const std::function<bool(const Goal&)>& done)
+{
+    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&done](const Parked& p) { return done(p.mGoal); }), mParked.end());
+}
+
+void Owner::Park(const Goal& goal, const std::string& reason, const View& view)
+{
+    Unpark([&goal](const Goal& g) { return g == goal; });
+    mParked.push_back({goal, reason, WorldOf(view), FramesTo(view, goal.mFact)});
+    mTimesParked[goal]++;
+    mPutOff++;
+    mPort.Log("[core] goal " + FactText(goal.mFact) + " parked: " + reason);
+}
+
+} // namespace BotCore

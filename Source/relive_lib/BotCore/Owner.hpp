@@ -41,6 +41,7 @@ private:
         Goal mGoal;
         std::string mReason;
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
+        s32 mFrames = -1; // how far off the Mudokon was then, by the map's way (-1: no way)
     };
     Turn StepGoals(const View& view);
     bool NextGoal(const View& view);
@@ -85,11 +86,15 @@ public:
 private:
     void LookAtHeld(const View& view);
     bool PauseForWorth(const View& view) const;
+    // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
+    const Parked* NearerNow(const View& view) const;
+    void TurnBackFor(const Parked& parked);
     bool TakeWorth(const View& view);
     Facts mWorth;
     std::vector<Failed> mWorthFailed;
     u32 mHeld = 0;          // the Slig held at the last look
     bool mCheckWorth = false;
+    s32 mExit = -1;         // the way out in hand
     bool mSubGoal = false;  // the goal in hand is one of mWorth
     Fact mSubFact;
 };

@@ -8,7 +8,6 @@
 // is taken; a parked goal is tried again once after another goal was reached. A death or a Mudokon killed ends the run, as before.
 namespace BotCore {
 
-static const s32 kParkedAgain = 3; // search: a goal put off that often since the last one that was reached waits for the next that is
 static const std::size_t kReasonShown = 240; // search: the reason of a parked goal is cut to this in the report
 
 Facts Owner::OpenMudokons(const View& view)
@@ -42,46 +41,6 @@ Runner::Finder Owner::FindFor(const Goal& goal) const
     };
 }
 
-// What the world is now, apart from where Abe stands: a Slig's calm, a switch, who listens or follows, who is dead or rescued
-Facts Owner::WorldOf(const View& view)
-{
-    Facts world;
-    for (const Fact& fact : view.Now().Facts())
-    {
-        if (KindOf(fact) != FactKind::eAt && KindOf(fact) != FactKind::eIn && KindOf(fact) != FactKind::eThrough)
-        {
-            world.push_back(fact);
-        }
-    }
-    return world;
-}
-
-// A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
-bool Owner::Eligible(const Goal& goal, const View& view) const
-{
-    const auto times = mTimesParked.find(goal);
-    if (times != mTimesParked.end() && times->second >= kParkedAgain)
-    {
-        return false;
-    }
-    const Facts world = WorldOf(view);
-    return std::none_of(mParked.begin(), mParked.end(), [&](const Parked& p) { return p.mGoal == goal && p.mWorld == world; });
-}
-
-void Owner::Unpark(const std::function<bool(const Goal&)>& done)
-{
-    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&done](const Parked& p) { return done(p.mGoal); }), mParked.end());
-}
-
-void Owner::Park(const Goal& goal, const std::string& reason, const View& view)
-{
-    Unpark([&goal](const Goal& g) { return g == goal; });
-    mParked.push_back({goal, reason, WorldOf(view)});
-    mTimesParked[goal]++;
-    mPutOff++;
-    mPort.Log("[core] goal " + FactText(goal.mFact) + " parked: " + reason);
-}
-
 // A Runner for the next goal; what the last one spent is kept, and what it learned if this is the same world
 void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find, bool learned)
 {
@@ -89,7 +48,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner = std::make_unique<Runner>(mPort, mOffers, find);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v); });
     mRunner->SetAfterwards([this](const View& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, OpenMudokons(there)))
@@ -161,7 +120,8 @@ bool Owner::NextExit(const View& view)
         mPort.Log("[core] on to the next path: " + std::to_string(mParked.size()) + " goals stay parked, " + std::to_string(OpenMudokons(view).size()) + " Mudokons stay behind");
     }
     mExitGoal = true;
-    Begin(view, Left(mExits.front()), mFind, false);
+    mExit = mExits.front();
+    Begin(view, Left(mExit), mFind, false);
     mExits.erase(mExits.begin());
     return true;
 }
@@ -212,6 +172,10 @@ Turn Owner::StepGoals(const View& view)
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         Unpark([&view](const Goal& goal) { return view.IsTrue(goal.mFact); });
         mScript.CrossOff(view, mCurrent ? &*mCurrent : nullptr, [this, &view](const Goal& goal) { return Eligible(goal, view); });
+        if (mExitGoal && mRunner && mRunner->AtBoundary() && NearerNow(view))
+        {
+            TurnBackFor(*NearerNow(view));
+        }
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
             return Turn::eDone; // only parked goals are left (the report lists them)
