@@ -4,30 +4,17 @@
 namespace BotCore {
 
 // One goal of a line's words; false when they are none
-static bool GoalOf(std::istringstream& words, const std::string& kind, Fact& goal)
+static bool GoalOf(std::istringstream& words, const std::string& word, Fact& goal)
 {
+    static const std::map<std::string, FactKind> kinds = {{"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"switch", FactKind::eSwitch}};
+    const auto kind = kinds.find(word);
     u32 id = 0;
     s32 value = 0;
-    if (!(words >> id))
+    if (kind == kinds.end() || !(words >> id) || (kind->second == FactKind::eSwitch && !(words >> value)))
     {
         return false;
     }
-    if (kind == "rescue")
-    {
-        goal = Rescued(id);
-    }
-    else if (kind == "dead")
-    {
-        goal = Dead(id);
-    }
-    else if (kind == "switch" && words >> value)
-    {
-        goal = SwitchIs(static_cast<s32>(id), value);
-    }
-    else
-    {
-        return false;
-    }
+    goal = kind->second == FactKind::eRescued ? Rescued(id) : kind->second == FactKind::eDead ? Dead(id) : SwitchIs(static_cast<s32>(id), value);
     std::string more;
     return !(words >> more);
 }

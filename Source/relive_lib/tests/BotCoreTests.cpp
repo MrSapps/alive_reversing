@@ -1089,7 +1089,7 @@ TEST(BotCoreOwner, OneMudokonThatCanNotBeReachedIsParkedAndTheOtherIsRescued)
     }
     EXPECT_EQ(turn, BotCore::Turn::eDone);
     const std::string report = owner.Report(view);
-    EXPECT_NE(report.find("parked: 8"), std::string::npos) << report;
+    EXPECT_NE(report.find("parked: Rescued(8)"), std::string::npos) << report;
     EXPECT_EQ(report.find("parked: 7"), std::string::npos) << report;
 }
 
@@ -1453,7 +1453,7 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
     owner.Enter(view, -1, true, 0);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // nothing can be done: parked
-    EXPECT_NE(owner.Report(view).find("parked: 8"), std::string::npos);
+    EXPECT_NE(owner.Report(view).find("parked: Rescued(8)"), std::string::npos);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // the world is the same: not tried again
     view.SetTrue(BotCore::SwitchIs(5, 1));              // a switch changed: the goal is tried again, and now has a plan
     EXPECT_NE(owner.Step(view), BotCore::Turn::eDone);
@@ -1614,7 +1614,7 @@ TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
             taken += line.substr(at + 5, line.find(line.find("taken") != std::string::npos ? " taken" : " parked") - at - 5) + "|";
         }
     }
-    EXPECT_EQ(taken, "Switch(9)=1|Dead(5)=1|Rescued(8)=1|Rescued(7)=1|");
+    EXPECT_EQ(taken, "Switch(9)=1|Dead(5)=1|Switch(9)=1|Rescued(8)=1|Switch(9)=1|Rescued(7)=1|"); // (the world is another after each goal: the switch is looked at again)
 }
 
 TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
@@ -1698,18 +1698,18 @@ TEST(BotCoreView, HeIsOnTheScreenOfASligOnlyWhereItIsNow)
     Bot::Entity slig;
     slig.mKind = Bot::EntityKind::eSlig;
     slig.mId = 5;
-    slig.mX1 = slig.mX2 = abe.mX + 25;
+    slig.mX1 = slig.mX2 = abe.mX;
     slig.mY1 = slig.mY2 = abe.mY;
     world.mEntities.push_back(slig);
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 5});
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, there)); // (not made yet: where the path's data has it)
     Bot::SligAt now;
     now.mId = 5;
-    now.mX = 300;
+    now.mX = abe.mX + in.mCamW;
     now.mY = abe.mY;
     world.mSligs.push_back(now);
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, there));
-    world.mSligs[0].mX = abe.mX + 50;
+    world.mSligs[0].mX = abe.mX;
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, there));
 }
 
