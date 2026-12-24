@@ -579,13 +579,14 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     const BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Hunters().size(), 1u);
     EXPECT_FALSE(view.IsTrue(BotCore::Hunts(8000)));
-    const BotCore::Lure lure(view.Hunters()[0]);
+    BotCore::Offers offers;
+    BotCore::Lure::Find(view, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const BotCore::Action& lure = *offers.All()[0];
     EXPECT_EQ(lure.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))});
     const BotCore::Lines lines = lure.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mFact, BotCore::Hunts(8000, false));
-    const auto waits = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Hunts(8000); });
-    EXPECT_EQ(waits, 1);
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
 }
 

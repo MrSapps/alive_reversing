@@ -207,6 +207,7 @@ void Runner::SkipStep(const Action& action)
 // missing the search is made again from here
 void Runner::AskOrPlanAgain(const View& view, const Action& action)
 {
+    GiveWhatIsLearned(view); // (what the step before taught of its ways may be over with it)
     if (!view.AreTrue(Observable(action.Needs())))
     {
         mAsk.Log("[core] " + action.Text() + " needs something the steps before it did not leave: planned again from here");

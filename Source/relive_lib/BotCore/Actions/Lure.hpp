@@ -11,29 +11,26 @@ namespace BotCore {
 class Lure final : public Action
 {
 public:
-    explicit Lure(const Hunter& hunter) : mHunter(hunter) {}
+    // rest: the cell he runs back to and waits in; place: how near that floor is among the others (0: the nearest)
+    Lure(const Hunter& hunter, Cell rest, s32 place) : mHunter(hunter), mRest(rest), mPlace(place) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
     Lines Do(const View& view) const override;
-    Cell EndCell(const View& view, std::size_t variant) const override;
+    Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool WaitsThere() const override { return true; }
     s32 Cost(const Bot::NavGraph&) const override;
-    std::string Text() const override { return "Lure hunter#" + std::to_string(mHunter.mId); }
-    static void Find(const View& view, Offers& offers); // each hunter there is
+    std::string Text() const override { return "Lure hunter#" + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest); }
+    static void Find(const View& view, Offers& offers); // each hunter there is, with each of the nearest floors to rest on
 
 private:
-    struct Way final
-    {
-        std::vector<Cell> mIn;
-        Cell mRest;
-        Bot::Gait mGait;
-    };
-    std::vector<Way> Ways(const View& view) const;
-    std::vector<Cell> WayIn(const View& view, Bot::Gait gait) const;
-    Line GoIn(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
-    std::vector<Cell> Rests(const View& view, Cell in) const;
+    static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
+    Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
+    Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;
+    static std::vector<Cell> Rests(const View& view, const Hunter& hunter, Cell in);
     Hunter mHunter;
+    Cell mRest;
+    s32 mPlace;
 };
 
 } // namespace BotCore
