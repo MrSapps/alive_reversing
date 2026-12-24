@@ -191,6 +191,11 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
     {
         return true;
     }
+    // (nor is what depends on the moment, before every moment was tried)
+    if (action.IsAMatterOfWhen() && mStage < Widen::Stages() && !NoTimeToWait())
+    {
+        return false;
+    }
     if (action.WhatItTries() == Action::Tried::eFloor)
     {
         return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);

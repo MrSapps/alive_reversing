@@ -25,6 +25,8 @@ public:
     Facts Ends(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override;
+    // (a chant with a Slig on the screen scatters the birds, BirdPortal::VUpdate: it is for when the Slig has walked off it)
+    bool IsAMatterOfWhen() const override { return true; }
 
     static void Find(const View& view, Offers& offers);
 
