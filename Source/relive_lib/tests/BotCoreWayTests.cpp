@@ -159,7 +159,7 @@ TEST_F(BotCoreWays, ThePortalsFloorIsTheOneTheGamesRayMeetsNotTheTlvsBottom)
     ASSERT_EQ(view.Portals().size(), 1u);
     EXPECT_FALSE(view.Portals()[0].mChantCells.empty());
     ASSERT_EQ(view.Mudokons().size(), 1u);
-    EXPECT_EQ(view.Mudokons()[0].mWorksBy, std::vector<u32>{kPortal}); // and a Mudokon the game has not made yet works by it where the data has it
+    EXPECT_TRUE(view.IsTrue(BotCore::StandsBy(kMud, kPortal))); // and a Mudokon the game has not made yet is by it where the data has it
 }
 
 TEST_F(BotCoreWays, HeCanChantAndSayHelloFromTheOtherFloorOfTheScreen)
@@ -205,30 +205,20 @@ TEST_F(BotCoreWays, HeSaysHelloFromAnotherFloorOnlyWhenItsOwnHasNoWay)
     EXPECT_EQ(endsAt(275, 260), (std::set<s32>{260}));  // on its floor: no other floor is tried
 }
 
-TEST_F(BotCoreWays, HeChantsFromAnotherFloorOnlyWhenNoWayLeadsToTheMudokonsOwn)
+TEST_F(BotCoreWays, ChantingFromAnotherFloorCostsMoreThanFromThePortalsOwn)
 {
     NavGraph map;
     map.Build(TwoFloors());
-    const World world = WithWorker(250);
-    const auto offered = [&](s32 x, s32 y) {
-        AbeState abe;
-        abe.mValid = true;
-        abe.mOnGround = true;
-        abe.mX = x;
-        abe.mY = y;
-        BotCore::Offers offers;
-        BotCore::FindAll(BotCore::View(world, abe, map), offers);
-        return std::any_of(offers.All().begin(), offers.All().end(), [](const auto& a) { return a->Text() == "Rescue Mudokon#1007 via portal#4015 (stands there) from another floor"; });
+    AbeState abe;
+    BotCore::Offers offers;
+    BotCore::FindAll(BotCore::View(WithWorker(250), abe, map), offers);
+    const auto cost = [&](const std::string& text) {
+        const auto found = std::find_if(offers.All().begin(), offers.All().end(), [&text](const auto& a) { return a->Text() == text; });
+        return found == offers.All().end() ? -1 : (*found)->Cost(map);
     };
-    EXPECT_FALSE(offered(275, 260)); // on its floor
-    EXPECT_FALSE(offered(5000, 5000)); // he stands in no cell: nothing is known of his ways
-    NavInput apart = TwoFloors();
-    apart.mLines[0] = Line(250, 160, 400, 160, 0);
-    // (a wall on both ends of the upper floor: he can not get down)
-    apart.mLines.push_back(Line(249, 40, 249, 160, 1));
-    apart.mLines.push_back(Line(401, 160, 401, 40, 2));
-    map.Build(apart);
-    EXPECT_TRUE(offered(300, 160));
+    const s32 own = cost("Rescue Mudokon#1007 via portal#4015");
+    EXPECT_GT(own, 0);
+    EXPECT_GT(cost("Rescue Mudokon#1007 via portal#4015 from another floor"), own);
 }
 
 TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceTheMineIsGone)

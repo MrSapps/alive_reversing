@@ -33,7 +33,6 @@ struct Mudokon final
     Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
     bool mAlive = true;
     bool mRescuedNow = false;
-    std::vector<u32> mWorksBy; // the portals its place in the path's data is by: it runs into one of them by itself when that opens
 };
 struct Portal final
 {

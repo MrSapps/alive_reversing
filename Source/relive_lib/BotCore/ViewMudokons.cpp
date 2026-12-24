@@ -153,30 +153,15 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     mLevers.push_back(lever);
 }
 
-// Who works by a portal, and who stands by one now
+// (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is by the first of them here, which it can not say)
 void View::NoteWhoIsByAPortal(const Bot::World& world)
 {
-    for (Mudokon& mud : mMuds)
-    {
-        for (const Portal& portal : mPortals)
-        {
-            if (WorksByPortal(mMap, *EntityOf(world, Bot::EntityKind::eMudokon, mud.mId), *EntityOf(world, Bot::EntityKind::eBirdPortal, portal.mId)))
-            {
-                mud.mWorksBy.push_back(portal.mId);
-            }
-        }
-    }
-    // (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is the first of them here, which it can not say)
     for (const Mudokon& mud : mMuds)
     {
-        s32 by = 0;
-        for (const Portal& portal : mPortals)
-        {
-            const Bot::Entity* p = EntityOf(world, Bot::EntityKind::eBirdPortal, portal.mId);
-            const Bot::Entity* m = EntityOf(world, Bot::EntityKind::eMudokon, mud.mId);
-            by = by != 0 ? by : (p && m && StandsByPortal(mMap, *m, *p) ? static_cast<s32>(portal.mId) : 0);
-        }
-        Put(StandsBy(mud.mId, 0).mKey, by);
+        const auto by = std::find_if(mPortals.begin(), mPortals.end(), [&](const Portal& portal) {
+            return StandsByPortal(mMap, *EntityOf(world, Bot::EntityKind::eMudokon, mud.mId), *EntityOf(world, Bot::EntityKind::eBirdPortal, portal.mId));
+        });
+        Put(StandsBy(mud.mId, 0).mKey, by == mPortals.end() ? 0 : static_cast<s32>(by->mId));
     }
 }
 

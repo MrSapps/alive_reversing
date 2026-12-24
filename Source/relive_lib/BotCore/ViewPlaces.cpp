@@ -196,19 +196,15 @@ bool Follows(const Bot::Entity& mud)
     return mud.mComesWithHim;
 }
 
-// A Mudokon runs into an opened portal: the game's own test (BirdPortal::MudokonRunsIn)
+// A Mudokon runs into an opened portal: the game's own test (BirdPortal::MudokonRunsIn), from where it is, or, not made yet, from the floor under its place in
+// the path's data
 bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal)
 {
     const PortalSpot spot = SpotOfPortal(map, portal);
-    return mud.mLive && !mud.mGone && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.mLiveX - spot.mX)), FP_FromInteger(std::abs(mud.mLiveY - spot.mY)));
-}
-
-// The path's data has it at its work by the portal, on the floor under its TLV: there it runs in by itself, whether the game has made it yet or not
-bool WorksByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal)
-{
-    const PortalSpot spot = SpotOfPortal(map, portal);
     const Cell cell = map.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf);
-    return cell >= 0 && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(mud.CentreX() - spot.mX)), FP_FromInteger(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mY - spot.mY)));
+    const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
+    const s32 y = mud.mLive || cell < 0 ? mud.mLiveY : map.Nodes()[static_cast<std::size_t>(cell)].mY;
+    return !mud.mGone && (mud.mLive || cell >= 0) && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(x - spot.mX)), FP_FromInteger(std::abs(y - spot.mY)));
 }
 
 // The portal's birds are there. Three cases, all read from the game: its object lives and has its doves (World::mPortalsWithBirds, read from
