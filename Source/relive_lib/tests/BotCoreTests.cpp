@@ -1563,6 +1563,8 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // nothing can be done: parked
     EXPECT_NE(owner.Report(view).find("parked: Rescued(8)"), std::string::npos);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // the world is the same: not tried again
+    view.SetTrue(BotCore::Through(3)); // (he stands somewhere else, under a trap door: that is no other world)
+    EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone);
     view.SetTrue(BotCore::SwitchIs(5, 1));              // a switch changed: the goal is tried again, and now has a plan
     EXPECT_NE(owner.Step(view), BotCore::Turn::eDone);
 }

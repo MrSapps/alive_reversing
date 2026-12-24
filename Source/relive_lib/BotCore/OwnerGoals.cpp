@@ -92,7 +92,7 @@ Facts Owner::WorldOf(const View& view)
     Facts world;
     for (const Fact& fact : view.Now().Facts())
     {
-        if (KindOf(fact) != FactKind::eAt && KindOf(fact) != FactKind::eIn)
+        if (KindOf(fact) != FactKind::eAt && KindOf(fact) != FactKind::eIn && KindOf(fact) != FactKind::eThrough)
         {
             world.push_back(fact);
         }
