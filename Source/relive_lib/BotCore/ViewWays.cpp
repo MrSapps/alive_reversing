@@ -53,7 +53,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
         // (an electric wall that is on, a trap door that is not the way the edge needs it: the switch says it now)
         s32 switchId = 0;
         s32 value = 0;
-        const bool shut = BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+        const bool shut = edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) : kNoLine;
