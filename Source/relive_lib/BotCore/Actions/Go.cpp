@@ -181,7 +181,8 @@ Lines Go::Do(const View& view) const
 
 std::string Go::Text() const
 {
-    return "Go to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId);
+    // (his own way and that of the Slig he holds are two actions: what one can not do the other may)
+    return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId);
 }
 
 void Go::Find(const View& view, Offers& offers)

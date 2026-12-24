@@ -7,10 +7,16 @@ static const std::size_t kCellsLookedAt = 7; // search: the cells of the floor n
 
 Lines TakeThrowable::Do(const View& view) const
 {
+    const Cell here = view.CellOf(Who::Abe());
     Lines lines;
     for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsLookedAt))
     {
-        lines.push_back({Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+        Line line = {Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};
+        if (cell != here)
+        {
+            line.push_back(Step::MoveTo(here, Bot::Gait::eRun)); // (it may have rolled to where he can not stay: he takes it and is back)
+        }
+        lines.push_back(line);
     }
     return lines;
 }
