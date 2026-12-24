@@ -14,28 +14,22 @@ static s32 ScreenOf(const View& view, Cell cell)
     return view.Map().CameraOf(node.mX, node.mY);
 }
 
-// The cells of his way to it, as far as the first on its screen (none: he has no way there)
-std::vector<Cell> Lure::WayIn(const View& view) const
+// The cells of his way to it, as far as the first of its floor on its screen: from another floor it may never see him (none: he has no way there)
+std::vector<Cell> Lure::WayIn(const View& view, Bot::Gait gait) const
 {
     const Cell here = view.CellOf(Who::Abe());
     if (here < 0 || mHunter.mCell < 0)
     {
         return {};
     }
+    const auto meets = [&](Cell cell) { return ScreenOf(view, cell) == ScreenOf(view, mHunter.mCell) && view.StretchOf(cell) == view.StretchOf(mHunter.mCell); };
     std::vector<Cell> way = {here};
-    if (ScreenOf(view, here) == ScreenOf(view, mHunter.mCell))
+    const std::vector<s32> edges = meets(here) ? std::vector<s32>() : view.WayEdges(here, mHunter.mCell, gait == Bot::Gait::eRun);
+    for (std::size_t i = 0; i < edges.size() && !meets(way.back()); i++)
     {
-        return way;
+        way.push_back(view.Map().Edges()[static_cast<std::size_t>(edges[i])].mTo);
     }
-    for (const s32 edge : view.WayEdges(here, mHunter.mCell))
-    {
-        way.push_back(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo);
-        if (ScreenOf(view, way.back()) == ScreenOf(view, mHunter.mCell))
-        {
-            return way;
-        }
-    }
-    return {};
+    return meets(way.back()) ? way : std::vector<Cell>();
 }
 
 // The nearest cell of each other floor than its own, the nearest floor first
@@ -63,44 +57,54 @@ std::vector<Cell> Lure::Rests(const View& view, Cell in) const
     return cells;
 }
 
-// As far as the last cell before its screen, then on by the key until it is after him: how far that is it decides
+// As far as the last cell before its screen, then on by the key until it is after him: how far that is it decides. Down from another floor he only waits there
 Line Lure::GoIn(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
 {
-    if (way.size() < 2)
-    {
-        return {Step::Until(Hunts(mHunter.mId))};
-    }
-    const Cell last = way[way.size() - 2];
+    const Cell last = way.size() > 1 ? way[way.size() - 2] : way[0];
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const bool walksIn = view.StretchOf(last) == view.StretchOf(way.back()) && last != way.back();
     const bool left = nodes[static_cast<std::size_t>(way.back())].mX < nodes[static_cast<std::size_t>(last)].mX;
-    Line line = WayLine(view.Map(), view.WayEdges(way[0], last, gait == Bot::Gait::eRun), gait);
-    line.push_back(Step::HoldUntil((gait == Bot::Gait::eRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
+    const bool byRun = gait == Bot::Gait::eRun;
+    Line line = WayLine(view.Map(), view.WayEdges(way[0], walksIn ? last : way.back(), byRun), gait);
+    line.push_back(walksIn ? Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)) : Step::Until(Hunts(mHunter.mId)));
     return line;
+}
+
+static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eWalk}; // (from a walk he turns at once, a run slides on)
+
+// Each floor to rest on with each way in
+std::vector<Lure::Way> Lure::Ways(const View& view) const
+{
+    std::vector<Way> ways;
+    for (const Bot::Gait gait : kGaitsIn)
+    {
+        const std::vector<Cell> in = WayIn(view, gait);
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, in.back()))
+        {
+            ways.push_back({in, rest, gait});
+        }
+    }
+    return ways;
 }
 
 Lines Lure::Do(const View& view) const
 {
-    const std::vector<Cell> way = WayIn(view);
     Lines lines;
-    for (const Cell rest : way.empty() ? std::vector<Cell>() : Rests(view, way.back()))
+    for (const Way& way : Ways(view))
     {
-        for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk}) // (from a walk he turns at once, a run slides on)
-        {
-            Line line = GoIn(view, way, gait);
-            const Line back = WayLine(view.Map(), view.WayEdges(way.back(), rest, true), Bot::Gait::eRun);
-            line.insert(line.end(), back.begin(), back.end());
-            line.push_back(Step::Until(Hunts(mHunter.mId, false)));
-            lines.push_back(line);
-        }
+        Line line = GoIn(view, way.mIn, way.mGait);
+        const Line back = WayLine(view.Map(), view.WayEdges(way.mIn.back(), way.mRest, true), Bot::Gait::eRun);
+        line.insert(line.end(), back.begin(), back.end());
+        line.push_back(Step::Until(Hunts(mHunter.mId, false)));
+        lines.push_back(line);
     }
     return lines;
 }
 
 Cell Lure::EndCell(const View& view, std::size_t variant) const
 {
-    const std::vector<Cell> way = WayIn(view);
-    const std::vector<Cell> rests = way.empty() ? std::vector<Cell>() : Rests(view, way.back());
-    return variant / GaitsPerWay() < rests.size() ? rests[variant / GaitsPerWay()] : -1;
+    const std::vector<Way> ways = Ways(view);
+    return variant < ways.size() ? ways[variant].mRest : -1;
 }
 
 s32 Lure::Cost(const Bot::NavGraph&) const

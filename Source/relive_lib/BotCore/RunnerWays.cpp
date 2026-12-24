@@ -92,7 +92,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
     std::string names;
     for (DearEdge& dear : mDearEdges)
     {
-        if (!dear.mInForce)
+        if (!dear.mInForce && !dear.mGoneRound)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(dear.mEdge)];
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
@@ -106,7 +106,17 @@ bool Runner::AnotherWay(const Action& action, const View& view)
     }
     view.SetDearEdges(DearEdges());
     const bool another = !SameLines(before, action.Do(view));
-    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : ": there is no other way"));
+    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : ": there is no other way: the first one again, with later starts"));
+    if (!another)
+    {
+        // (all of them have failed at the first widths: which way it is does not decide it, so when does, and the first is the quickest)
+        for (DearEdge& dear : mDearEdges)
+        {
+            dear.mInForce = false;
+            dear.mGoneRound = true;
+        }
+        view.SetDearEdges(DearEdges());
+    }
     if (another)
     {
         mStage = 0;

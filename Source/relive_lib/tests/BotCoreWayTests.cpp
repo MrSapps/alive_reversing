@@ -562,7 +562,11 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
 {
     NavGraph map;
-    map.Build(TwoFloors());
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260); // (the way back up)
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
     World world;
     Entity scrab = MakeEntity(EntityKind::eScrab, 8000, 560, 240, 584, 260);
     scrab.mGuid = Guid::NewGuid();

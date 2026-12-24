@@ -17,14 +17,20 @@ public:
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
     Lines Do(const View& view) const override;
     Cell EndCell(const View& view, std::size_t variant) const override;
-    std::size_t GaitsPerWay() const override { return 2; }
     bool WaitsThere() const override { return true; }
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override { return "Lure hunter#" + std::to_string(mHunter.mId); }
     static void Find(const View& view, Offers& offers); // each hunter there is
 
 private:
-    std::vector<Cell> WayIn(const View& view) const;
+    struct Way final
+    {
+        std::vector<Cell> mIn;
+        Cell mRest;
+        Bot::Gait mGait;
+    };
+    std::vector<Way> Ways(const View& view) const;
+    std::vector<Cell> WayIn(const View& view, Bot::Gait gait) const;
     Line GoIn(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     std::vector<Cell> Rests(const View& view, Cell in) const;
     Hunter mHunter;

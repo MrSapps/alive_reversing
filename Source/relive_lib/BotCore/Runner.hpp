@@ -150,6 +150,7 @@ private:
     std::string WhatIsNotDone(const View& view, const Facts& changes);
     bool AnswerIsFault(const Bot::Answer& answer) const;
     void FreeTheBarsOf(const Action& done);
+    void NoteOfNoUse(const Action& done, const View& view);
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
@@ -207,6 +208,7 @@ private:
         s32 mEdge = -1;
         Never::Stopper mStopper;
         bool mInForce = false;
+        bool mGoneRound = false; // every way round it has failed too: it is let go
     };
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
