@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Actions/CallOff.hpp"
@@ -627,4 +628,56 @@ TEST_F(BotCoreWays, ARunGoesOnIntoTheJump)
         }
     }
     FAIL() << "the map has no running jump over the gap";
+}
+
+// A stop he comes to with his hands on a ledge is one he hangs in; what he does from there begins with pulling himself up
+TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    in.mLines.push_back(Line(476, 160, 610, 160, 0));
+    NavFeature ledge = Feature(FeatureKind::eEdge, 477, 160, 501, 184);
+    ledge.mDir = 1;
+    ledge.mA = 1;
+    in.mFeatures.push_back(ledge);
+    NavGraph map;
+    map.Build(in);
+    const auto jump = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHop && !e.mLeft && e.mFeature >= 0; });
+    ASSERT_NE(jump, map.Edges().end());
+    ASSERT_TRUE(BotCore::Hang::EndsOnALedge(map, static_cast<s32>(jump - map.Edges().begin())));
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), jump->mFrom));
+    view.SetNearer({{jump->mTo}});
+    const BotCore::Go stop(BotCore::Who::Abe(), {BotCore::PlaceKind::eNearer, 0});
+    const BotCore::Lines lines = stop.Do(view);
+    ASSERT_FALSE(lines.empty());
+    ASSERT_FALSE(lines[0].empty());
+    EXPECT_TRUE(lines[0].back().mHangs);
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
+    view.PretendAt(BotCore::Who::Abe(), jump->mTo);
+    view.SetHangs();
+    const BotCore::Line up = BotCore::Hang::PullUp(view, BotCore::Who::Abe());
+    ASSERT_EQ(up.size(), 2u);
+    EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+}
+
+// Down on a floor he goes on from where he landed: only when no walk comes next does he go to the edge's own cell first
+TEST_F(BotCoreWays, AWalkAfterALandingBeginsWhereHeLanded)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall && !e.mLeft; });
+    ASSERT_NE(fall, map.Edges().end());
+    const auto walk = std::find_if(map.Edges().begin(), map.Edges().end(), [&fall](const NavEdge& e) { return e.mKind == EdgeKind::eWalk && !e.mLeft && e.mFrom == fall->mTo; });
+    ASSERT_NE(walk, map.Edges().end());
+    const s32 first = static_cast<s32>(fall - map.Edges().begin());
+    const BotCore::Line on = BotCore::WayLine(map, {first, static_cast<s32>(walk - map.Edges().begin())}, Gait::eWalk);
+    const BotCore::Line alone = BotCore::WayLine(map, {first}, Gait::eWalk);
+    ASSERT_EQ(on.size(), 2u);
+    ASSERT_EQ(alone.size(), 1u);
+    EXPECT_TRUE(on[0].mWalksOn);
+    EXPECT_FALSE(alone[0].mWalksOn);
+    const auto live = [](const BotCore::Fact&) { return []() { return true; }; };
+    EXPECT_EQ(BotCore::ToAskLine(BotCore::Who::Abe(), {on[0]}, map, live).size() + 1, BotCore::ToAskLine(BotCore::Who::Abe(), {alone[0]}, map, live).size());
 }

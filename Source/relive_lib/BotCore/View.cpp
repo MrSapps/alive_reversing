@@ -34,6 +34,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         }
         case FactKind::eOnFloorOf:
         case FactKind::eComesUpOn:
+        case FactKind::eHangsBy:
         case FactKind::eThrough:
             return LiveFloor(world, abe, map, fact);
         case FactKind::eSwitch:
@@ -98,7 +99,8 @@ View::View(const Bot::NavGraph& map) : mMap(map)
 
 View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
 {
-    Put(At(Who::Abe(), 0).mKey, abe.mValid && abe.OnHisFeet() ? AbeCell(abe, map) + 1 : 0);
+    Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? AbeCell(abe, map) + 1 : 0);
+    mHangs = abe.mValid && abe.Hangs();
     for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
     {
         Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));

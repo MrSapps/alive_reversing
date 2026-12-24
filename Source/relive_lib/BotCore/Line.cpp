@@ -1,4 +1,5 @@
 #include "Line.hpp"
+#include "Hang.hpp"
 #include "PortalWay.hpp"
 #include "SligPilot.hpp"
 
@@ -237,6 +238,8 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
     return true;
 }
 
+static const std::size_t kStepsToItsCell = 2; // packing: a jump, a drop and a portal end with a walk to their cell and the wait until he is there
+
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
@@ -277,7 +280,12 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                const std::vector<Bot::LineStep> steps = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                std::vector<Bot::LineStep> steps = step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                if (step.mWalksOn && steps.size() > kStepsToItsCell)
+                {
+                    steps.resize(steps.size() - kStepsToItsCell);
+                    steps.push_back(Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo))));
+                }
                 out.insert(out.end(), steps.begin(), steps.end());
                 continue;
             }

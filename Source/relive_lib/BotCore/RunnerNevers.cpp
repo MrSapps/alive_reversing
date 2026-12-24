@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Hang.hpp"
 #include "Widen.hpp"
 #include <algorithm>
 #include "../ObjectTypes.hpp"
@@ -11,12 +12,20 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 static const s32 kWidthsBeforeTheLever = 2; // search: the first two widths are asked before an action that changes a stopper is planned first
 
 static const s32 kWidthsForAStop = 4; // search: a stop on a way that is no nearer after these is let go
+static s32 WidthsOf(const Action& action)
+{
+    Place stop;
+    return action.WaitsThere() && action.Destination(stop) ? kWidthsForAStop : Widen::Stages();
+}
+
 static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
 
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
-    const Lines lines = action.Do(view);
-    return ToAskLine(action.WhoDoes(), lines[variant], view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
+    Line line = action.Do(view)[variant];
+    const Line up = Hang::PullUp(view, action.WhoDoes());
+    line.insert(line.begin(), up.begin(), line.empty() ? up.begin() : up.end());
+    return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
 
 // What the ask keeps true in every turn: the action's own, and what the NEXT action of the plan needs that is true now and this one does not change
@@ -146,16 +155,6 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     return true;
 }
 
-// The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
-bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
-{
-    if (action.WhatItTries() == Action::Tried::eFloor)
-    {
-        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
-    }
-    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
-}
-
 // The answer for the action in hand: a no way tries the next way and gait, then the next width, of the action, then is a never that becomes a need of the action
 void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 {
@@ -176,12 +175,23 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
         return;
     }
     // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
-    if (NextVariant(mVariant + 1, variants))
+    if (!NextVariant(mVariant + 1, variants))
+    {
+        NextVariant(0, variants);
+        GiveUpWidth(action, view, answer);
+    }
+}
+
+// Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
+void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    ++mStage;
+    // (he has to be gone from here before what comes: noticed or not)
+    if (NoTimeToWait() && GiveUpTheWishes(action, view, true))
     {
         return;
     }
-    NextVariant(0, variants);
-    ++mStage;
+    mStage = NoTimeToWait() ? std::max(mStage, kWidthsBeforeTheLever) : mStage;
     if ((mStage == 1 || (mStage == 2 && mAlikeLater)) && NewChangeableStoppers(action).empty() && ComeNearer(action, view, answer))
     {
         return;
@@ -204,8 +214,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    Place stop;
-    if (mStage < (action.WaitsThere() && action.Destination(stop) ? kWidthsForAStop : Widen::Stages()) && !early)
+    if (mStage < WidthsOf(action) && !early && !NoTimeToWait())
     {
         return;
     }

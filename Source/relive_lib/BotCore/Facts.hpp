@@ -41,6 +41,7 @@ enum class FactKind : u32
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
     eWaitsBy, // the Mudokon stands by a lever (its id) and follows nobody
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so
+    eHangsBy, // Abe hangs from the ledge of the floor of a cell
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -126,6 +127,7 @@ Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of fl
 Fact SligFalls(u32 sligId);               // the Slig is in the air
 Fact SligOnFloorOf(u32 sligId, Cell cell); // the Slig stands on the stretch of floor of that cell
 Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
+Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word

@@ -101,6 +101,9 @@ public:
     // The number the Slig of the path's data has in the Calm fact (0: none)
     u32 SligNumberOf(u32 sligId) const;
     Cell CellOf(Who who) const;
+    // He hangs from a ledge: his cell is the one he would pull himself up to
+    bool Hangs() const { return mHangs; }
+    void SetHangs() { mHangs = true; }
     const Bot::NavGraph& Map() const
     {
         return mMap;
@@ -195,6 +198,7 @@ public:
     void PretendAt(Who who, Cell cell)
     {
         mState.Set(At(who, 0).mKey, cell + 1);
+        mHangs = mHangs && who.mKind != Who::Kind::eAbe;
         Refresh();
     }
     // After the Adds: the places and where Abe is in them
@@ -233,6 +237,7 @@ public:
     }
 
 private:
+    bool mHangs = false;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);

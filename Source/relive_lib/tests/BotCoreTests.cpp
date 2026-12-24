@@ -2302,3 +2302,52 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
     EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
     EXPECT_TRUE(Logged(port, "a closer look around start"));
 }
+
+// Something kills him in frame 42 where he stands. No later start is worth a try: he leaves before that, and being noticed is no reason to stay
+TEST(BotCoreRunner, WithNoTimeToWaitHeLeavesNoticedOrNot)
+{
+    Bot::World world;
+    Bot::SligAt slig;
+    slig.mId = 2005;
+    slig.mGuid = Guid::NewGuid();
+    world.mSligs = {slig};
+    Bot::NavGraph map;
+    BotCore::View view(world, Bot::AbeState(), map);
+    ASSERT_EQ(view.CalmSligs().size(), 1u);
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mNever.mKey = 5;
+        if (ask.mStarts.mFirst < 42 && ask.mKeeps.empty())
+        {
+            answer.mVerdict = Bot::Verdict::ePass;
+            return;
+        }
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = start;
+            const bool waits = start >= 42;
+            stop.mKind = waits ? Bot::StopKind::eAbeDead : Bot::StopKind::eKeepBroken;
+            stop.mBy = waits ? ReliveTypes::eSlig : ReliveTypes::eNone;
+            stop.mPrim = waits ? -1 : 2;
+            stop.mKeep = waits ? -1 : 0;
+            stop.mFrame = waits ? 42 : start + 20 + start % 7;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
+    for (const Bot::Starts& starts : port.mAsked)
+    {
+        EXPECT_LE(starts.mFirst, 80);
+    }
+}

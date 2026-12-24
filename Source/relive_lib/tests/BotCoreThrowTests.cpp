@@ -246,7 +246,8 @@ TEST(BotCoreView, PullingHimselfUpIsNotStandingYet)
     EXPECT_TRUE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
 }
 
-// Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up
+// Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up.
+// The plan counts him as being there, hanging: what he does next begins by pulling himself up
 TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
 {
     Bot::NavGraph map;
@@ -262,10 +263,14 @@ TEST(BotCoreView, HangingFromALedgeIsNotStandingInItsCell)
     abe.mMove = Bot::Move::eHang;
     const BotCore::Fact stands = BotCore::At(BotCore::Who::Abe(), cell);
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, stands));
-    EXPECT_FALSE(BotCore::View(world, abe, map).IsTrue(stands));
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::HangsBy(cell)));
+    EXPECT_TRUE(BotCore::View(world, abe, map).IsTrue(stands));
+    EXPECT_TRUE(BotCore::View(world, abe, map).Hangs());
     abe.mMove = Bot::Move::eIdle;
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, stands));
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::HangsBy(cell)));
     EXPECT_TRUE(BotCore::View(world, abe, map).IsTrue(stands));
+    EXPECT_FALSE(BotCore::View(world, abe, map).Hangs());
 }
 
 // In the air he is in no cell: what the log says of it is the same in every play (it read the map's cell -1, whatever lay in memory there)

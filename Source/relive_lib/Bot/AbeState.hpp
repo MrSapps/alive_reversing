@@ -125,6 +125,11 @@ struct AbeState final
         return mOnGround && mMove != Move::eHang && !mPullsUp;
     }
 
+    bool Hangs() const
+    {
+        return mMove == Move::eHang;
+    }
+
     bool Settled() const
     {
         return mMove == Move::eIdle || mMove == Move::eCrouch || mMove == Move::eHang || mMove == Move::eLiftIdle;

@@ -132,6 +132,7 @@ void Runner::BeginStep()
     mStepTries = 0;
     mStepFrames = 0;
     mCalmBroke = false;
+    mWaitEnds = -1;
     mStoppers.clear();
     mAlike = true;
     mAlikeLater = false;

@@ -51,6 +51,11 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
         there.SetTrue(change);
     }
     there.PretendAt(action.WhoDoes(), end);
+    const Lines lines = action.Do(view);
+    if (mVariant < lines.size() && !lines[mVariant].empty() && lines[mVariant].back().mHangs)
+    {
+        there.SetHangs();
+    }
     if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
     {
         return nullptr;

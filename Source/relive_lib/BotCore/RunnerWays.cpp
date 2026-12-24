@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Hang.hpp"
 #include <algorithm>
 
 // A way whose starts all failed gives way to another one: the jumps and drops of it a try died in cost more from now on, so that the map's cheapest way
@@ -31,7 +32,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
         return;
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
-    s32 begins = 0;
+    s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), none).size());
     for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, view.Map(), none).size());

@@ -1,0 +1,84 @@
+#include "Hang.hpp"
+#include <algorithm>
+
+namespace BotCore {
+
+bool Hang::EndsOnALedge(const Bot::NavGraph& map, s32 edge)
+{
+    const Bot::NavEdge& jump = map.Edges()[static_cast<std::size_t>(edge)];
+    const bool jumps = jump.mKind == Bot::EdgeKind::eHop || jump.mKind == Bot::EdgeKind::eRunJump;
+    return jumps && jump.mFeature >= 0 && map.Input().mFeatures[static_cast<std::size_t>(jump.mFeature)].mKind == Bot::FeatureKind::eEdge;
+}
+
+std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out(2);
+    out[0].mPrim = Bot::Prim::Face(edge.mLeft);
+    out[1].mPrim = Bot::Prim::Press(Bot::Btn::eHop);
+    if (edge.mKind == Bot::EdgeKind::eRunJump)
+    {
+        out.erase(out.begin());
+        out[0].mPrim = Bot::Prim::RunJump(edge.mX, edge.mLeft);
+    }
+    const Fact hangs = HangsBy(edge.mTo);
+    out.push_back(Bot::LineStep::Until(live(hangs), kUntilCap, FactText(hangs)));
+    return out;
+}
+
+Line Hang::PullUp(const View& view, Who who)
+{
+    if (!view.Hangs() || who.mKind != Who::Kind::eAbe)
+    {
+        return {};
+    }
+    const Cell cell = view.CellOf(who);
+    return {Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(cell)), Step::Until(OnFloorOf(cell))};
+}
+
+std::vector<s32> Hang::WayTo(const View& view, Cell from, Cell to, bool byRun)
+{
+    s32 best = -1;
+    s32 frames = 0;
+    for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+    {
+        const Bot::NavEdge& edge = view.Map().Edges()[i];
+        if (edge.mTo != to || !EndsOnALedge(view.Map(), static_cast<s32>(i)))
+        {
+            continue;
+        }
+        const s32 walk = edge.mFrom == from ? 0 : view.WalkFrames(from, edge.mFrom);
+        if (walk >= 0 && (best < 0 || walk + edge.mCost < frames))
+        {
+            best = static_cast<s32>(i);
+            frames = walk + edge.mCost;
+        }
+    }
+    if (best < 0)
+    {
+        return {};
+    }
+    const Cell before = view.Map().Edges()[static_cast<std::size_t>(best)].mFrom;
+    std::vector<s32> way = before == from ? std::vector<s32>() : view.WayEdges(from, before, byRun);
+    way.push_back(best);
+    return way;
+}
+
+std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way, std::size_t upTo)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = std::min(way.size(), upTo + 1); i-- > 1;)
+    {
+        const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
+        for (std::size_t e = 0; e < edges.size(); e++)
+        {
+            if (edges[e].mTo == way[i] && EndsOnALedge(view.Map(), static_cast<s32>(e)))
+            {
+                cells.push_back(way[i]);
+                break;
+            }
+        }
+    }
+    return cells;
+}
+
+} // namespace BotCore

@@ -171,7 +171,31 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
             const bool calm = KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eCalm;
             (calm ? mCalmBroke : mNeedBroke) = true;
         }
+        if (stop.mKind == Bot::StopKind::eAbeDead && stop.mPrim < 0)
+        {
+            mWaitEnds = mWaitEnds < 0 ? stop.mFrame : std::min(mWaitEnds, stop.mFrame);
+        }
     }
+}
+
+bool Runner::NoTimeToWait() const
+{
+    return mWaitEnds >= 0 && Widen::StartsOf(mStage).mFirst > mWaitEnds;
+}
+
+// The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
+bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    // (what only a Slig that noticed him stopped is no fault of the cell: it is asked again without that wish)
+    if (mCalmBroke && OnlyKeepsStopped() && GiveUpTheWishes(action, view, true))
+    {
+        return true;
+    }
+    if (action.WhatItTries() == Action::Tried::eFloor)
+    {
+        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
+    }
+    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
 }
 
 // Every stop of this step of the plan so far was a kept fact that broke

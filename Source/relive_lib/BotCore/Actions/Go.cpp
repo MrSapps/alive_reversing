@@ -1,5 +1,6 @@
 #include "Go.hpp"
 #include "OpenPortal.hpp"
+#include "../Hang.hpp"
 #include "../Line.hpp"
 #include "../PortalWay.hpp"
 #include <algorithm>
@@ -186,7 +187,14 @@ Lines Go::Do(const View& view) const
     {
         for (std::size_t g = 0; g < GaitsPerWay(); g++)
         {
-            lines.push_back(WayLine(view.Map(), view.WayEdges(from, way.second, kGaits[g] == Bot::Gait::eRun), kGaits[g]));
+            const bool run = kGaits[g] == Bot::Gait::eRun;
+            // (a stop that has a ledge to hang from: he waits hanging from it)
+            const std::vector<s32> toLedge = mPlace.mKind == PlaceKind::eNearer && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
+            lines.push_back(WayLine(view.Map(), toLedge.empty() ? view.WayEdges(from, way.second, run) : toLedge, kGaits[g]));
+            if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
+            {
+                lines.back().back().mHangs = true;
+            }
         }
     }
     return lines;

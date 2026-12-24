@@ -132,6 +132,7 @@ private:
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
+    void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const View& view);
     bool VerifyPassedLine(const View& view, Turn& turn);
     void GiveWhatIsLearned(const View& view) const;
@@ -164,6 +165,7 @@ private:
     Facts KeepsOf(const View& view, const Action& action) const;
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
+    bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
     void MakePlan(const View& view);
     bool TakeAnswer(const View& view, Turn& turn);
     void SkipStep(const Action& action);
@@ -224,6 +226,7 @@ private:
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
+    s32 mWaitEnds = -1; // the frame something kills him in where he stands and waits to begin (-1: he can wait): no start after it is worth a try
     bool mCalmBroke = false; // a Slig that did not know of him noticed him in a try of this step of the plan
     std::vector<std::string> mNotDone; // the steps whose line passed and left a Changes fact false in the game: the same one twice is stuck
     std::vector<std::string> mPlans; // the last plans made, for the sentence when the search goes round in a circle

@@ -73,9 +73,9 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         }
         return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
     }
-    const bool there = abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
+    const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
     const Cell here = abe.mValid && there ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
-    if (KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn)
+    if (KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn || KindOf(fact) == FactKind::eHangsBy)
     {
         return Drops::Joined(map, here, fact.mValue - 1);
     }

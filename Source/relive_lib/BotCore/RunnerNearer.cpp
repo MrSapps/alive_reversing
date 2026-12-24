@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Hang.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -165,6 +166,7 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
 static const s32 kStopsOnAWay = 8;         // search: an action's way is cut this often at most
 static const std::size_t kBetweenStops = 2; // search: every other cell is one to stop in
 static const std::size_t kPastTheHit = 12;   // search: a shadow this many cells past the farthest try is still looked at
+static const std::size_t kLedgesFirst = 2;  // search: the ledges to hang from tried before the plain cells
 static const std::size_t kShadowsFirst = 2; // search: the shadows tried before the plain cells
 
 // The shadows on the way as far as a little past the farthest try, the farthest first: of each the cell in its middle. Whether he is seen there the game says
@@ -194,7 +196,7 @@ static std::vector<Cell> ShadowsOnTheWay(const View& view, const std::vector<Cel
     return cells;
 }
 
-// No start gets past: the shadows on the way first, then the cells short of where the farthest try ended, the farthest first
+// No start gets past: the shadows on the way first, then the ledges to hang from, then the cells short of where the farthest try ended, the farthest first
 bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
@@ -204,6 +206,8 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     }
     const std::size_t hit = FarthestHit(view, way, mHits);
     std::vector<Cell> cells = ShadowsOnTheWay(view, way, hit);
+    const std::vector<Cell> ledges = Hang::LedgesOf(view, way, hit + kPastTheHit);
+    cells.insert(cells.end(), ledges.begin(), ledges.begin() + static_cast<std::ptrdiff_t>(std::min(ledges.size(), kLedgesFirst)));
     for (std::size_t i = hit; i > kCellsOff; i -= std::min(i, kBetweenStops))
     {
         cells.push_back(way[i - kCellsOff]);

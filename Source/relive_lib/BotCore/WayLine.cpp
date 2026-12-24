@@ -39,6 +39,17 @@ static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, st
     return edge && edge->mLeft == left && (edge->mKind == Bot::EdgeKind::eRunJump || (edge->mKind == Bot::EdgeKind::eFall && RunsOn(map, edges, i)));
 }
 
+// A jump, a drop or a portal puts him down on a floor, a cell or two from where the map says
+static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
+{
+    if (step.mKind != Step::Kind::eEdge)
+    {
+        return false;
+    }
+    const Bot::EdgeKind kind = map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind;
+    return kind == Bot::EdgeKind::ePortal || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -71,6 +82,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && RunsInto(map, edges, i + 1, edge.mLeft))
         {
             continue; // (both begin with a run from where he stands)
+        }
+        if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)
+        {
+            line.back().mWalksOn = true;
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
