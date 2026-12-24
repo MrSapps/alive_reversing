@@ -6,8 +6,4 @@ rescue 4002
 rescue 5004
 
 rupture_farms/18
-dead 3005       # the Sligs on the way of those who follow him
-dead 7000
-rescue 1007
-rescue 10022
-rescue 11002
+take 2005       # with it he shoots the others on the way of those who follow him

@@ -6,7 +6,7 @@ namespace BotCore {
 // One goal of a line's words; false when they are none
 static bool GoalOf(std::istringstream& words, const std::string& word, Fact& goal)
 {
-    static const std::map<std::string, FactKind> kinds = {{"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"switch", FactKind::eSwitch}};
+    static const std::map<std::string, FactKind> kinds = {{"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"take", FactKind::eHolds}, {"switch", FactKind::eSwitch}};
     const auto kind = kinds.find(word);
     u32 id = 0;
     s32 value = 0;
@@ -14,7 +14,21 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Fact& goa
     {
         return false;
     }
-    goal = kind->second == FactKind::eRescued ? Rescued(id) : kind->second == FactKind::eDead ? Dead(id) : SwitchIs(static_cast<s32>(id), value);
+    switch (kind->second)
+    {
+        case FactKind::eRescued:
+            goal = Rescued(id);
+            break;
+        case FactKind::eDead:
+            goal = Dead(id);
+            break;
+        case FactKind::eHolds:
+            goal = Holds(id);
+            break;
+        default:
+            goal = SwitchIs(static_cast<s32>(id), value);
+            break;
+    }
     std::string more;
     return !(words >> more);
 }
@@ -44,7 +58,7 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, switch <id> <value>)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, take <id>, switch <id> <value>)";
             return false;
         }
     }

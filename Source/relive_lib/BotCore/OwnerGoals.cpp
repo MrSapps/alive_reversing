@@ -31,7 +31,7 @@ Facts Owner::OpenGoals(const View& view) const
     Facts open;
     for (const Fact& goal : muds.empty() ? Facts{} : mOrder)
     {
-        if (KindOf(goal) == FactKind::eRescued ? in(muds, goal) : !view.IsTrue(goal))
+        if (KindOf(goal) != FactKind::eRescued || in(muds, goal))
         {
             open.push_back(goal);
         }
@@ -144,6 +144,7 @@ Turn Owner::StepGoals(const View& view)
         LookAtHeld(view);
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         Unpark([&view](const Fact& goal) { return view.IsTrue(goal); });
+        mOrder.erase(std::remove_if(mOrder.begin(), mOrder.end(), [&view](const Fact& goal) { return view.IsTrue(goal); }), mOrder.end());
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
             return Turn::eDone; // only parked goals are left (the report lists them)

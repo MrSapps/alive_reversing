@@ -1626,6 +1626,8 @@ TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nrescue 8 at once\n", order, error));
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nwalk 8\n", order, error));
     EXPECT_TRUE(order.For("a/2").empty());
+    EXPECT_TRUE(BotCore::Order::Parse("a/1\ntake 5\n", order, error));
+    EXPECT_EQ(order.For("a/1"), BotCore::Facts{BotCore::Holds(5)});
 }
 
 // A jump, and a fall that is caught, may end with his hands on a ledge: up is held until he stands there (the fact is looked at first: nothing is pressed when
