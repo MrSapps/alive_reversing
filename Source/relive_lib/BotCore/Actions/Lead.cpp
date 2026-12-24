@@ -115,7 +115,9 @@ static bool CanFollow(Bot::EdgeKind kind)
     return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eRoll || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eLift;
 }
 
-// The portals it can follow him to come before the others (order only, none is left out: the game says)
+static const s32 kNoWayYet = 5000; // search: a portal with no way to it yet comes after those with one
+
+// The frames of the map's way from the Mudokon to the portal, and more for each edge it can not follow him over (order only, none is left out: the game says)
 static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
 {
     s32 cost = kRoughCost;
@@ -123,6 +125,8 @@ static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
     {
         return cost;
     }
+    const s32 frames = view.WalkFrames(mud.mCell, portal.mChantCells.front());
+    cost += frames < 0 ? kNoWayYet : frames;
     for (const s32 edge : view.WayEdges(mud.mCell, portal.mChantCells.front()))
     {
         cost += CanFollow(view.Map().Edges()[static_cast<std::size_t>(edge)].mKind) ? 0 : kRoughCost;

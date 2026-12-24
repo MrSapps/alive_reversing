@@ -620,7 +620,7 @@ void BirdPortal::VGiveShrykull(s16 bPlaySound)
     }
     else if (!sObjectIds.Find_Impl(mTerminatorId1) || !sObjectIds.Find_Impl(mTerminatorId2))
     {
-        // It has closed already (a Mudokon was still on its way in): there is nothing left to close, and closing uses both terminators
+        // It is not open yet, or has closed already (a Mudokon on its way in was stopped or killed): there is nothing to close, and closing uses both terminators
         LOG_WARNING("Bird portal told to close in state %d, its terminators are gone", static_cast<s32>(mState));
         return;
     }
