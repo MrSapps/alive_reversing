@@ -25,6 +25,8 @@ public:
     static std::vector<s32> Stretches(const Bot::NavGraph& map);
     // The stretch of a cell (0: he or it is in none)
     static s32 StretchOf(const Bot::NavGraph& map, Cell cell);
+    // Both are cells, of one stretch
+    static bool Joined(const Bot::NavGraph& map, Cell a, Cell b);
     // Every end of a floor with a floor below it on another stretch
     static std::vector<Drop> Find(const Bot::NavGraph& map);
     // The cells he calls from: beyond the edge, on the screen of the edge

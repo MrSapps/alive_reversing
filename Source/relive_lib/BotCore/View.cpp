@@ -85,6 +85,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             }
             return AbeCell(abe, map) == cell && abe.OnHisFeet();
         }
+        case FactKind::eOnFloorOf:
+            return Drops::Joined(map, abe.OnHisFeet() ? AbeCell(abe, map) : -1, fact.mValue - 1);
         case FactKind::eSwitch:
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
         case FactKind::eCalm:

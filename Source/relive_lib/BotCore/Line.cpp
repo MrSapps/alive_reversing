@@ -121,9 +121,11 @@ static u32 SpeakBits(Speak what)
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
+    // A jump or a fall may end with his hands on the far ledge (up is held; on his feet nothing is pressed: the fact is looked at first), and a cell or two from
+    // where the map puts it, by his pace: once he stands on that floor he walks the rest
+    const Bot::LineStep standsThere = Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
     const std::function<bool()> arrived = live(At(Who::Abe(), edge.mTo));
     const std::string name = FactText(At(Who::Abe(), edge.mTo));
-    // (a jump too may end with his hands on the far ledge; one that ends on his feet has arrived: the fact is looked at before the key is pressed)
     const Bot::LineStep upTo = Bot::LineStep::HoldUntil(Bot::Btn::eUp, arrived, kUntilCap, name);
     auto add = [&out](const Bot::Prim& prim) {
         Bot::LineStep step;
@@ -138,19 +140,15 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eFall:
             add(Bot::Prim::Face(edge.mLeft));
             add(Bot::Prim::WalkOff(edge.mLeft));
-            if (edge.mHung)
-            {
-                out.push_back(upTo);
-                return out;
-            }
-            // (he lands a cell or two from where the map puts it, by his pace: walked to from there)
+            out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
         case Bot::EdgeKind::eHop:
             add(Bot::Prim::Face(edge.mLeft));
             add(Bot::Prim::Press(Bot::Btn::eHop));
-            out.push_back(upTo);
-            return out;
+            out.push_back(standsThere);
+            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
+            break;
         case Bot::EdgeKind::eHoistUp:
         case Bot::EdgeKind::eDoor:
         case Bot::EdgeKind::eWell:
@@ -167,8 +165,9 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             break;
         case Bot::EdgeKind::eRunJump:
             add(Bot::Prim::RunJump(edge.mX, edge.mLeft));
-            out.push_back(upTo);
-            return out;
+            out.push_back(standsThere);
+            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
+            break;
         default:
             return out;
     }

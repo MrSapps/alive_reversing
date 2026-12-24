@@ -1799,7 +1799,9 @@ TEST(BotCoreLine, AfterAJumpUpIsHeldUntilHeStandsAndNotWhenHeStandsAlready)
         {
             there = stands;
             Bot::LinePlayer player;
-            player.Begin({steps.back()});
+            // (the step that waits for him to be there: a jump's has the key, and the walk to the very cell comes after it)
+            const auto held = std::find_if(steps.begin(), steps.end(), [](const Bot::LineStep& step) { return step.mUntilBits != 0; });
+            player.Begin({held != steps.end() ? *held : steps.back()});
             Bot::AbeState abe;
             abe.mValid = true;
             abe.mMove = stands ? Bot::Move::eIdle : Bot::Move::eHang;
@@ -1920,6 +1922,28 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     }
     EXPECT_EQ(falls(), "left");
     EXPECT_EQ(runner.Count().mNevers, 0);
+}
+
+// He lands a cell short of where the map puts the jump: he stands on that floor, which is enough to walk the rest; on another floor it is not
+TEST(BotCoreView, OnTheFloorOfACellIsAnywhereOnItsStretch)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 400, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const Bot::World world;
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    const BotCore::Cell shortOfIt = map.NodeAt(450, 210, false);
+    abe.mX = map.Nodes()[static_cast<std::size_t>(shortOfIt)].mX;
+    abe.mY = map.Nodes()[static_cast<std::size_t>(shortOfIt)].mY;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(300, 110, false))));
+    abe.mMove = Bot::Move::eHang;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
 }
 
 // A chant wakes a sleeping Slig and takes it over: it is offered as an awake one is, a dead or held one is not

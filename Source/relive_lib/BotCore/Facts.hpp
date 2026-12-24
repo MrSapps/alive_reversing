@@ -34,6 +34,7 @@ enum class FactKind : u32
     eThrown, // what the game says of the things he throws; the id says which question (Throwing)
     eRidesWith, // the Mudokon stands on the lift he stands on
     eStandsOn, // the stretch of floor the Mudokon is on (Drops::Stretches): as far as it gets after him by itself
+    eOnFloorOf, // Abe is on his feet on the stretch of floor of a cell, wherever on it
     eWaitsAt, // the Mudokon stands in that cell and waits for a word
     eCount, // (the last: how many there are)
 };
@@ -104,6 +105,7 @@ Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone
 Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of floor
+Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
 // What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false

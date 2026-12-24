@@ -157,6 +157,11 @@ Fact StandsOn(u32 mudId, s32 stretch)
     return {Key(FactKind::eStandsOn, mudId), stretch};
 }
 
+Fact OnFloorOf(Cell cell)
+{
+    return {Key(FactKind::eOnFloorOf, 0), cell + 1};
+}
+
 Fact WaitsAt(u32 mudId, Cell cell)
 {
     return {Key(FactKind::eWaitsAt, mudId), cell + 1};
@@ -195,7 +200,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "WaitsAt"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "WaitsAt"};
     static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
@@ -209,7 +214,7 @@ std::string FactText(const Fact& fact)
         static_assert(sizeof(places) / sizeof(places[0]) == static_cast<std::size_t>(PlaceKind::eCount), "a place has no name");
         return std::string("In(") + (slig ? "Slig " : "") + places[static_cast<u32>(place.mKind)] + "#" + std::to_string(place.mId) + ")=" + std::to_string(fact.mValue);
     }
-    return name + (slig ? "(Slig " : "(") + std::to_string(IdOf(fact)) + ")=" + std::to_string(KindOf(fact) == FactKind::eAt || KindOf(fact) == FactKind::eWaitsAt ? fact.mValue - 1 : fact.mValue);
+    return name + (slig ? "(Slig " : "(") + std::to_string(IdOf(fact)) + ")=" + std::to_string(KindOf(fact) == FactKind::eAt || KindOf(fact) == FactKind::eWaitsAt || KindOf(fact) == FactKind::eOnFloorOf ? fact.mValue - 1 : fact.mValue);
 }
 
 } // namespace BotCore

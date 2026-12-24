@@ -48,6 +48,11 @@ s32 Drops::StretchOf(const Bot::NavGraph& map, Cell cell)
     return cell < 0 ? 0 : Stretches(map)[static_cast<std::size_t>(cell)];
 }
 
+bool Drops::Joined(const Bot::NavGraph& map, Cell a, Cell b)
+{
+    return a >= 0 && b >= 0 && StretchOf(map, a) == StretchOf(map, b);
+}
+
 // A wall between the end of the floor and the step off it: there it stops for the wall
 static bool WallBeside(const Bot::NavGraph& map, const Bot::NavNode& at, s32 x)
 {
