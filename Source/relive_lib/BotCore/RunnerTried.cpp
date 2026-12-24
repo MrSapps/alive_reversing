@@ -28,6 +28,10 @@ void Runner::NoteTried(const Action& action)
 std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
 {
     std::vector<u32> found;
+    if (mNothingToChange.count(action.Text()) != 0)
+    {
+        return found; // (it was looked for from here and there was no plan with it)
+    }
     const Facts own = action.Changes();
     for (const Never::Stopper& stopper : mStoppers)
     {

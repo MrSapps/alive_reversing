@@ -143,7 +143,7 @@ public:
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed)
     void TakeLearnedFrom(const Runner& from);
 private:
-    void CheckBudget(const View& view);
+    void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
     bool ViewIsWhole(const View& view);
     Turn VerifyFailed(const View& view, const Action& done);
@@ -194,6 +194,7 @@ private:
     std::size_t mVariant = 0;
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
+    std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start

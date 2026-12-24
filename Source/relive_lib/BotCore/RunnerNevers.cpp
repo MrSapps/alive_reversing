@@ -10,7 +10,7 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 
 static const s32 kWidthsBeforeTheLever = 2; // search: the first two widths are asked before an action that changes a stopper is planned first
 
-static const s32 kWidthsForAStop = 3; // search: a stop on a way that is no nearer after these is let go
+static const s32 kWidthsForAStop = 4; // search: a stop on a way that is no nearer after these is let go
 static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
 
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
