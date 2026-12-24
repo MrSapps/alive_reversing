@@ -142,6 +142,11 @@ Fact Rescued(u32 mudId)
     return {Key(FactKind::eRescued, mudId), 1};
 }
 
+Fact Armed(u32 bombId)
+{
+    return {Dead(bombId).mKey, 0};
+}
+
 Fact Dead(u32 id)
 {
     return {Key(FactKind::eDead, id), 1};

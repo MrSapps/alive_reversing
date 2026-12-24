@@ -8,6 +8,8 @@
 #include "Actions/CallOff.hpp"
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
+#include "Actions/Ambush.hpp"
+#include "Actions/Arm.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/Bring.hpp"
 #include "Actions/Rescue.hpp"
@@ -79,6 +81,8 @@ void FindAll(const View& view, Offers& offers)
     DropOn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
+    Arm::Find(view, offers);
+    Ambush::Find(view, offers);
     Bring::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);

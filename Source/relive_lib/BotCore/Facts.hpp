@@ -122,6 +122,7 @@ Fact Thrown(Throwing what, bool yes = true); // what the game says of the things
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
+Fact Armed(u32 bombId);                  // a bomb (UXB) is on: the other value of Dead
 Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone
 Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of floor
 Fact SligFalls(u32 sligId);               // the Slig is in the air

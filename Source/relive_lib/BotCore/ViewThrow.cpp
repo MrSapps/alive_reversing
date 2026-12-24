@@ -112,6 +112,13 @@ static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity&
     return cells;
 }
 
+// A bomb the world calls gone (it can hurt nobody) that has not blown up: it is off (the TLV of one that has is destroyed and no object of it is about)
+static bool IsOnlyOff(const Bot::World& world, std::size_t i)
+{
+    const relive::Path_TLV* tlv = i < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[i]) : nullptr;
+    return tlv && (!tlv->mTlvFlags.Get(relive::eBit2_Destroyed) || tlv->mTlvFlags.Get(relive::eBit1_Created));
+}
+
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
@@ -128,9 +135,9 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
         }
-        if (e.mKind == Bot::EntityKind::eUxb && !e.mGone)
+        if (e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {
-            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e)});
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e), !e.mGone});
         }
         const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
         if (machine)

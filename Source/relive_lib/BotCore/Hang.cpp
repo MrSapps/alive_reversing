@@ -20,8 +20,10 @@ std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact&
         out.erase(out.begin());
         out[0].mPrim = Bot::Prim::RunJump(edge.mX, edge.mLeft);
     }
-    const Fact hangs = HangsBy(edge.mTo);
-    out.push_back(Bot::LineStep::Until(live(hangs), kUntilCap, FactText(hangs)));
+    // (a jump may carry him right on to the far floor: there is nothing to hang for then)
+    const std::function<bool()> hangs = live(HangsBy(edge.mTo));
+    const std::function<bool()> stands = live(OnFloorOf(edge.mTo));
+    out.push_back(Bot::LineStep::Until([hangs, stands]() { return hangs() || stands(); }, kUntilCap, FactText(HangsBy(edge.mTo))));
     return out;
 }
 

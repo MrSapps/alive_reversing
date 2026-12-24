@@ -207,7 +207,8 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
         return;
     }
     // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
-    const bool early = mStage == kWidthsBeforeTheLever && !NewChangeableStoppers(action).empty();
+    // (not for what is a matter of the moment: every moment is tried before another plan is)
+    const bool early = mStage == kWidthsBeforeTheLever && !action.IsAMatterOfWhen() && !NewChangeableStoppers(action).empty();
     // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
     // stopped the tries is of this cell (nothing named, or he died standing there) and no action changes it
     if (!early && mStage >= kWidthsBeforeTheLever && BarWhereHeStood(action, view, answer))

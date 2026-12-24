@@ -154,8 +154,11 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
         });
     }
     // The first cells of the place's order, and the nearest cell of each other floor too (a cell of another floor is another chance, not one more of the same)
-    std::vector<std::pair<s32, Cell>> chosen(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(std::min(ways.size(), kCellsOfAGo)));
-    for (std::size_t i = kCellsOfAGo; i < ways.size(); i++)
+    // (a stop's ledges are tried besides those, not in their stead)
+    const auto hasLedge = [&](const std::pair<s32, Cell>& way) { return way.second != from && !Hang::WayTo(view, from, way.second, true).empty(); };
+    const std::size_t first = std::min(ways.size(), kCellsOfAGo + (mPlace.mKind == PlaceKind::eNearer ? static_cast<std::size_t>(std::count_if(ways.begin(), ways.end(), hasLedge)) : 0));
+    std::vector<std::pair<s32, Cell>> chosen(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(first));
+    for (std::size_t i = first; i < ways.size(); i++)
     {
         const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(ways[i].second)];
         const bool seen = std::any_of(chosen.begin(), chosen.end(), [&](const std::pair<s32, Cell>& way) {

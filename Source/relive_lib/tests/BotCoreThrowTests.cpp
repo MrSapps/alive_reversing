@@ -223,8 +223,38 @@ TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
         EXPECT_LE(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - 490), 60);
     }
     EXPECT_EQ(PlanFor(view, BotCore::Dead(6001)), "Go to place 12#6001;Defuse bomb#6001;");
+    // Off it can hurt nobody: he can turn it on. Blown up it is no bomb any more
     world.mEntities[0].mGone = true;
+    const BotCore::View off(world, abe, map);
+    ASSERT_EQ(off.Bombs().size(), 1u);
+    EXPECT_FALSE(off.Bombs()[0].mOn);
+    EXPECT_EQ(PlanFor(off, BotCore::Armed(6001)), "Go to place 12#6001;Arm bomb#6001;");
+    uxbTlv.mTlvFlags.Set(relive::eBit2_Destroyed);
     EXPECT_TRUE(BotCore::View(world, abe, map).Bombs().empty());
+}
+
+// A Slig on the floor of a bomb that is off: he turns it on and hides until the Slig has walked into it
+TEST(BotCoreAmbush, ASligOnTheBombsFloorIsLeftToTheBomb)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    BotCore::Sligger slig;
+    slig.mId = 8006;
+    slig.mFloorCell = map.NodeAt(300, 100, false);
+    ASSERT_GE(slig.mFloorCell, 0);
+    BotCore::Bomb bomb;
+    bomb.mId = 6001;
+    bomb.mX = 440;
+    bomb.mOn = false;
+    bomb.mStands = {map.NodeAt(440, 100, false)};
+    ASSERT_GE(bomb.mStands[0], 0);
+    view.Add(slig);
+    view.Add(bomb);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(400, 100, false)));
+    view.SetTrue(BotCore::Dead(6001));
+    view.Refresh();
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(8006)), "Go to place 12#6001;Arm bomb#6001;Hide until Slig#8006 walks into bomb#6001;");
 }
 
 // While he pulls himself up the up key has done its work (ComesUpOn), but he does not stand there yet (OnFloorOf)

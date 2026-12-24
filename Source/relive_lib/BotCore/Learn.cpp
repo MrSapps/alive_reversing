@@ -166,10 +166,12 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 {
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        if (stop.mKind == Bot::StopKind::eKeepBroken && stop.mPrim >= 0 && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size())
+        if (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size())
         {
+            // (a Slig that comes by and notices him while he waits to begin ends that wish too: every later start would be noticed)
             const bool calm = KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eCalm;
-            (calm ? mCalmBroke : mNeedBroke) = true;
+            mCalmBroke = mCalmBroke || calm;
+            mNeedBroke = mNeedBroke || (!calm && stop.mPrim >= 0);
         }
         if (stop.mKind == Bot::StopKind::eAbeDead && stop.mPrim < 0)
         {

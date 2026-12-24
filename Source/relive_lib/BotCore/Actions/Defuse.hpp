@@ -19,7 +19,9 @@ public:
     std::string Text() const override { return "Defuse bomb#" + std::to_string(mBomb.mId); }
     How DoneBy() const override { return How::eDefuse; }
     bool IsAMatterOfWhen() const override { return true; }
-    static void Find(const View& view, Offers& offers); // every one that is still on
+    static void Find(const View& view, Offers& offers); // every one that is on
+    // Crouched beside it he presses the action key until the fact is true, and stands up
+    static Lines Press(const View& view, const Bomb& bomb, const Fact& until);
 
 private:
     Bomb mBomb;
