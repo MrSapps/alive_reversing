@@ -24,12 +24,9 @@ Facts Lead::Changes() const
 Facts Lead::Leaves(const View& view) const
 {
     Facts left;
-    for (const Place& place : view.Places())
+    for (const Place& place : view.PlacesApartFrom({PlaceKind::eChant, mPortal}))
     {
-        if (place.mKind != PlaceKind::eChant || place.mId != mPortal)
-        {
-            left.push_back(In(Who::Abe(), place));
-        }
+        left.push_back(In(Who::Abe(), place));
     }
     return left;
 }

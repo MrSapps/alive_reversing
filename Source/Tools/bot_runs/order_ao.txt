@@ -26,9 +26,9 @@ take 17021
 dead 18006      # with it: off the end of its floor and shot from there
 dead 17021
 throw 18007     # the droid that breaks his chant off
+throw 3004      # the mines in the pit over secret area B
 rescue 18001
 rescue 18009
-throw 3004      # the mines in the pit over secret area B
 flip 39 1       # its lever slows the upper saw
 rescue 11012
 rescue 11005

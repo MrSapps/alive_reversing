@@ -63,17 +63,33 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
 // The cells where a hello may be answered by this Mudokon: every cell of its camera (the game's test is the camera, not the floor: MudokonListens::HearsSpeech),
 // those of its own floor first, nearest it first. What does not change by itself: that it is the one that answers (the nearest to Abe, AnswersAHello) is
 // what the ask finds out (Until Answered), and that nobody is alerted is a fact (NobodyListens)
-std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World&, const Bot::Entity& mud)
+static std::pair<s32, s32> SpotOfMudokon(const Bot::Entity& mud)
 {
-    const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
-    const s32 y = mud.mLive ? mud.mLiveY : mud.mY2;
+    return mud.mLive ? std::make_pair(mud.mLiveX, mud.mLiveY) : std::make_pair(mud.CentreX(), mud.mY2);
+}
+
+// Of the Mudokons only the nearest to him answers (Mudokon::IAmNearestToAbe, by the game's own distance)
+static bool IsNearestTo(const Bot::World& world, const Bot::NavNode& at, const Bot::Entity& mud)
+{
+    const auto far = [&at](const Bot::Entity& e) {
+        const auto spot = SpotOfMudokon(e);
+        return Math_Distance(at.mX, at.mY, spot.first, spot.second);
+    };
+    return std::none_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
+        return e.mKind == Bot::EntityKind::eMudokon && !e.mGone && e.mId != mud.mId && far(e) < far(mud);
+    });
+}
+
+std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud)
+{
+    const auto [x, y] = SpotOfMudokon(mud);
     const s32 camera = CameraAt(map, x, y);
     const Cell under = map.NodeAt(x, y, mud.mHalf);
     std::vector<std::pair<std::pair<bool, s32>, Cell>> found;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && AO::MudokonListens::HearsSpeech(CameraAt(map, n.mX, n.mY) == camera, false))
+        if (!n.mRide && AO::MudokonListens::HearsSpeech(CameraAt(map, n.mX, n.mY) == camera, false) && IsNearestTo(world, n, mud))
         {
             const bool otherFloor = under >= 0 && (n.mLine != map.Nodes()[static_cast<std::size_t>(under)].mLine || n.mHalf != mud.mHalf);
             found.push_back({{otherFloor, std::abs(n.mX - x)}, static_cast<Cell>(i)});

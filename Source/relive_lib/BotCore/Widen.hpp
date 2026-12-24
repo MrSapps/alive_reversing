@@ -25,6 +25,7 @@ struct Widen final
     // turns after its start whatever the start (then it is no matter of timing): a wider span of starts can not
     // help, the action itself is wrong
     static bool TheGameStoppedIt(Bot::StopKind kind);
+    static bool TheGameSaidNo(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
 };
 

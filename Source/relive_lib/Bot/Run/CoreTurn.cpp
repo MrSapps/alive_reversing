@@ -33,7 +33,7 @@ bool Bot::CoreTurn(BaseMap& map)
     const BotCore::View view(mWorld, mAbe, mKnow->mNav);
     if (!mCore)
     {
-        auto port = std::make_shared<BotCore::GamePort>(*this, [this](const std::string& text) { Log(text); }, mWorld, mAbe.mPath);
+        auto port = std::make_shared<BotCore::GamePort>(*this, [this](const std::string& text) { Log(text); }, mWorld);
         mCorePort = port;
         mCore = std::make_shared<BotCore::Owner>(*mCorePort);
         mCoreLevel = mAbe.mLevel;

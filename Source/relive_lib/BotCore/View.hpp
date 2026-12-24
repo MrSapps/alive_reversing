@@ -219,6 +219,8 @@ public:
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
     void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    // Every place that shares no cell with this one: who comes into it is in none of them
+    std::vector<Place> PlacesApartFrom(const Place& place) const;
     // The places eNearer, by their number: cells the Runner wants to time something from
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it

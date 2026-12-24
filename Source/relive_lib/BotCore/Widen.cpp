@@ -90,6 +90,12 @@ bool Widen::TheGameStoppedIt(Bot::StopKind kind)
     return kind == Bot::StopKind::eAbeHurt || kind == Bot::StopKind::eAbeDead || kind == Bot::StopKind::eMudokonKilled || kind == Bot::StopKind::eMudokonGone;
 }
 
+// The line was played and the game did not do it, or killed the body he drives: that way does not work from here. Not a fault of the action either
+bool Widen::TheGameSaidNo(Bot::StopKind kind)
+{
+    return kind == Bot::StopKind::eGoalNotReached || kind == Bot::StopKind::eFactNotTrue || kind == Bot::StopKind::eDrivenDead;
+}
+
 bool Widen::IsFault(const Bot::Answer& answer)
 {
     if (answer.mStops.empty() || answer.mStops.size() != answer.mTried.size())

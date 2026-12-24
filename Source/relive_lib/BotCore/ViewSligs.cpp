@@ -160,7 +160,11 @@ Guid View::SligObject(u32 id) const
     return Guid{};
 }
 
-// The Sligs of the map, who is held, and the one the game would take over if he chanted now
+static const Guid& TlvOf(const AO::Slig& slig)
+{
+    return slig.field_174_tlv ? slig.field_174_tlv->mId : slig.field_134_tlvInfo;
+}
+
 // Which Sligs come first on their screens in the game's list, and which the game's chant would take
 void View::NoteTakeOverOrder()
 {
@@ -174,7 +178,7 @@ void View::NoteTakeOverOrder()
         if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->GetCanBePossessed() && pObj->mHealth > FP_FromInteger(0))
         {
             const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
-            const Guid& tlv = pSlig->field_174_tlv ? pSlig->field_174_tlv->mId : pSlig->field_134_tlvInfo;
+            const Guid& tlv = TlvOf(*pSlig);
             for (const Sligger& sl : mSligs)
             {
                 if (sl.mGuid == tlv && sl.mAlive)
@@ -212,7 +216,7 @@ void View::NoteTakeOverOrder()
     if (pTake && pTake->Type() == ReliveTypes::eSlig)
     {
         const AO::Slig* pSlig = static_cast<const AO::Slig*>(pTake);
-        const Guid& tlv = pSlig->field_174_tlv ? pSlig->field_174_tlv->mId : pSlig->field_134_tlvInfo;
+        const Guid& tlv = TlvOf(*pSlig);
         for (const Sligger& s : mSligs)
         {
             if (s.mGuid == tlv)
@@ -273,31 +277,6 @@ void View::NoteWhatIsGone(const Bot::World& world)
             mGoneFeatures.push_back(edge.mClear);
         }
     }
-}
-
-// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
-std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
-{
-    std::vector<u32> hangs;
-    if (switchId < 2)
-    {
-        return hangs;
-    }
-    for (const Bot::NavFeature& f : map.Input().mFeatures)
-    {
-        if (f.mSwitch == switchId)
-        {
-            hangs.push_back(NumberOfGuid(f.mGuid));
-        }
-    }
-    for (const Bot::Entity& e : world.mEntities)
-    {
-        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
-        {
-            hangs.push_back(NumberOfGuid(e.mGuid));
-        }
-    }
-    return hangs;
 }
 
 } // namespace BotCore

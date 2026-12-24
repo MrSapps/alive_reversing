@@ -149,7 +149,7 @@ bool Host::PlayPath(BaseMap& map)
     const View view(*mWorld, abe, nav);
     if (!mOwner)
     {
-        mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, abe.mPath);
+        mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld);
         mOwner = std::make_unique<Owner>(*mPort);
         mOwnerLevel = abe.mLevel;
         mOwnerPath = abe.mPath;

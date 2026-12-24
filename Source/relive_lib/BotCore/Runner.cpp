@@ -27,6 +27,7 @@ void Runner::Begin(const View& view, const Facts& goal)
     mCount = {};
     mWhy.clear();
     mReplans = 0;
+    mSkipped.clear();
     mNotDone.clear();
     mBarred.clear();
     mCalmBroke = false;
@@ -177,13 +178,27 @@ Turn Runner::Step(const View& view)
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     if (view.AreTrue(Observable(action.Changes())))
     {
-        mAt++;
+        SkipStep(action);
         return Turn::eAsking;
     }
     // What an earlier step of the plan did to the game that the plan did not reckon (a Go that scared the birds off a portal): its needs are read now, and
     // when one is missing the search is made again from here
     AskOrPlanAgain(view, action);
     return Turn::eAsking;
+}
+
+// Done before its turn: the plan was made for another world, so it is made again from this one. (A new plan that begins with the same action wants something of
+// it that can not be seen: then its next step)
+void Runner::SkipStep(const Action& action)
+{
+    if (mSkipped == action.Text())
+    {
+        mAt++;
+        BeginStep();
+        return;
+    }
+    mSkipped = action.Text();
+    mHavePlan = false;
 }
 
 void Runner::AskOrPlanAgain(const View& view, const Action& action)

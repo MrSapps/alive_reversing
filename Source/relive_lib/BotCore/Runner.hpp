@@ -142,6 +142,7 @@ private:
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
     void MakePlan(const View& view);
+    void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view);
@@ -215,6 +216,7 @@ private:
     Counts mCount;
     std::string mWhy;
     std::string mWhyShort;
+    std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
     Cell mAtCell = -1;
     std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line

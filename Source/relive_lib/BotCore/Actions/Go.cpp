@@ -18,16 +18,13 @@ std::size_t Go::GaitsPerWay() const
     return mWho.mKind == Who::Kind::eSlig ? kSligGaits : sizeof(kGaits) / sizeof(kGaits[0]);
 }
 
-// Where he is no more once he is in this place: every other place
+// Where he is no more once he is in this place
 Facts Go::Leaves(const View& view) const
 {
     Facts left;
-    for (const Place& place : view.Places())
+    for (const Place& place : view.PlacesApartFrom(mPlace))
     {
-        if (place.mKind != mPlace.mKind || place.mId != mPlace.mId)
-        {
-            left.push_back(In(mWho, place));
-        }
+        left.push_back(In(mWho, place));
     }
     return left;
 }

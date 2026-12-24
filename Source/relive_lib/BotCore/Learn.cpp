@@ -7,9 +7,10 @@ namespace BotCore {
 
 static const s32 kBarsBeforeTheNever = 3; // search: cells of a place that failed alike before the action's never is said
 
-// The cells barred for this action are free again: it is done
+// It is done: the cells barred for this action are free again, and he is past what he was to come nearer to first
 void Runner::FreeTheBarsOf(const Action& done)
 {
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&done](const Never& never) { return never.mNearer >= 0 && never.mAction == done.Text(); }), mNevers.end());
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [&done](const Bar& bar) { return bar.mAction == done.Text(); }), mBarred.end());
 }
 
@@ -130,6 +131,7 @@ bool Runner::BarThisFloor(const Action& action, const View& view)
 void Runner::TakeLearnedFrom(const Runner& from)
 {
     mNevers = from.mNevers;
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
     mDearEdges = from.mDearEdges;
 }
 
@@ -158,8 +160,6 @@ bool Runner::OnlyKeepsStopped() const
     return keeps != mKinds.end() && keeps->second == all;
 }
 
-// The answer's starts all failed alike and nothing in the game did it: the action's own fault. A kept fact broken by the game (the birds scared, the
-// Mudokon lost, a Slig that noticed him) is the game's doing, whatever the starts.
 // The answer's starts all failed alike and nothing in the game did it: the action's own fault. A kept fact broken (the birds scared, the Mudokon
 // lost, a Slig that noticed him) is the game's doing, whatever the starts.
 bool Runner::AnswerIsFault(const Bot::Answer& answer) const

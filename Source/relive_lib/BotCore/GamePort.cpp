@@ -16,7 +16,7 @@
 
 namespace BotCore {
 
-GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, s32 enterPath) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)), mEnterPath(enterPath) {}
+GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)) {}
 
 GamePort::~GamePort() = default;
 
@@ -56,7 +56,9 @@ std::function<bool()> GamePort::Live(const Fact& fact)
         const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
         if (KindOf(fact) == FactKind::eLeft)
         {
-            return abe.mValid && abe.mPath != mEnterPath;
+            const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
+            const Bot::NavFeature& way = mNav->Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
+            return abe.mValid && abe.mPath == way.mDestPath && (way.mDestLevel < 0 || static_cast<s32>(abe.mLevel) == way.mDestLevel);
         }
         Bot::GameView::ReadWorld(*mMap, *mWorld);
         return View::Live(*mWorld, abe, *mNav, fact);

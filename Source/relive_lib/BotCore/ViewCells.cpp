@@ -200,6 +200,26 @@ static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit&
     return cells.empty() ? std::vector<Cell>{exit.mNode} : cells;
 }
 
+std::vector<Place> View::PlacesApartFrom(const Place& place) const
+{
+    std::vector<bool> in(mMap.Nodes().size(), false);
+    for (const Cell cell : CellsOf(place))
+    {
+        in[static_cast<std::size_t>(cell)] = true;
+    }
+    std::vector<Place> apart;
+    for (const Place& other : Places())
+    {
+        const std::vector<Cell> cells = CellsOf(other);
+        const bool same = other.mKind == place.mKind && other.mId == place.mId;
+        if (!same && std::none_of(cells.begin(), cells.end(), [&in](Cell cell) { return in[static_cast<std::size_t>(cell)]; }))
+        {
+            apart.push_back(other);
+        }
+    }
+    return apart;
+}
+
 std::vector<Cell> View::CellsOfAll(Place place) const
 {
     const auto portalOf = [this](u32 id) -> const Portal* {

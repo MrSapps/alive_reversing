@@ -111,7 +111,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     if (!action.IsAMatterOfWhen() && AnswerIsFault(answer))
     {
         mBadVariants.insert(mVariant);
-        mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start failed alike and nothing in the game stopped it (a roll where the way has no roll)");
+        mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start ended alike (" + KindsText() + ")");
     }
     const std::size_t variants = action.Do(view).size();
     if (variants == 0)
@@ -129,9 +129,9 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
-    if (mKinds.count(Bot::StopKind::eGoalNotReached) != 0)
+    if (std::any_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return Widen::TheGameSaidNo(kind.first); }))
     {
-        // A line was played to its end and did not do it (a throw that misses): the action works, not from here. Another cell of its place, else its never
+        // (a throw that misses, a hello nobody answers, a floor that does not lead out): the action works, not from here. Another cell of its place, else its never
         if (!(action.WhatItTries() == Action::Tried::eFloor ? BarThisFloor(action, view) : BarThisCell(action, view)))
         {
             SayNever(action, answer, false);
