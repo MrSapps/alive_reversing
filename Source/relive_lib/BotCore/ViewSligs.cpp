@@ -101,10 +101,10 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             {
                 if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || CanBeBlownUp(e)))
                 {
-                    return e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone;
+                    return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }
             }
-            return false;
+            return fact.mValue == 0;
         case FactKind::eAt:
         {
             const Bot::SligAt* slig = SligNow(world, IdOf(fact));

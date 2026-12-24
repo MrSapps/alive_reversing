@@ -307,6 +307,14 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         {
             line.push_back(Step::Face(edge.mLeft));
             line.push_back(Step::Hold(Bot::Btn::eRun | (edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight), kDash));
+            // (a gap right behind it: the dash carries him over that too)
+            const Bot::NavEdge* gap = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
+            if (gap && gap->mLeft == edge.mLeft && (gap->mKind == Bot::EdgeKind::eHop || gap->mKind == Bot::EdgeKind::eRunJump))
+            {
+                i++;
+                line.insert(line.end(), {Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(gap->mTo)), Step::Until(OnFloorOf(gap->mTo)), Step::MoveTo(gap->mTo, Bot::Gait::eRun)});
+                continue;
+            }
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;

@@ -57,6 +57,8 @@ public:
         return mCount;
     }
     // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
+    // The Sligs that must live through whatever is done (Dead(id) = 0): the order takes them over yet
+    void SetSpared(const Facts& alive) { mSpared = alive; }
     void SetPause(std::function<bool(const View&)> pause)
     {
         mPause = std::move(pause);
@@ -202,6 +204,7 @@ private:
     bool mWishes = true; // this step of the plan keeps what the next one needs (a wish): the first round with it, then without
     bool mOverBudget = false; // an ask of this action ended because it ran out of tries, not because every start failed
     s32 mStage = 0; // the width of the starts (Widen)
+    Facts mSpared;
     s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
     s32 mMoments = 0; // how often that was
     std::vector<Bot::LineStep> mLastLine;

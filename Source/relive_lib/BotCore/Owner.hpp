@@ -61,6 +61,7 @@ private:
     Facts OpenGoals(const View& view) const;
     void CrossOff(const View& view);
     bool NextExit(const View& view);
+    Facts StillToTake(const View& view) const;
     void Park(const Fact& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Fact&)>& done);
     Facts mOrder;

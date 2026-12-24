@@ -134,6 +134,20 @@ void Owner::Park(const Fact& goal, const std::string& reason, const View& view)
     mPort.Log("[core] goal " + FactText(goal) + " parked: " + reason);
 }
 
+// The Sligs the order still wants taken over: alive until then
+Facts Owner::StillToTake(const View& view) const
+{
+    Facts alive;
+    for (const Fact& goal : mOrder)
+    {
+        if (KindOf(goal) == FactKind::eHolds && !view.IsTrue(Dead(IdOf(goal))))
+        {
+            alive.push_back({Dead(IdOf(goal)).mKey, 0});
+        }
+    }
+    return alive;
+}
+
 // The first goal of the path's order that has a plan from here, else the cheapest of the others: false when none has (each is parked with the search's own words)
 bool Owner::ChooseGoal(const View& view)
 {
@@ -166,6 +180,7 @@ bool Owner::ChooseGoal(const View& view)
     mPort.Log("[core] goal " + FactText(*mCurrent) + " taken, cost " + std::to_string(best.second));
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, FindFor(*mCurrent));
+    mRunner->SetSpared(StillToTake(view));
     mRunner->Begin(view, {*mCurrent});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)

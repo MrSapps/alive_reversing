@@ -30,6 +30,9 @@ Facts Runner::KeepsOf(const View& view, const Action& action) const
             keeps.push_back(wish);
         }
     }
+    // (who is wanted alive later: no grenade of his for another takes it along, whatever else gives way)
+    const Facts changes = action.Changes();
+    std::copy_if(mSpared.begin(), mSpared.end(), std::back_inserter(keeps), [&changes](const Fact& alive) { return std::none_of(changes.begin(), changes.end(), [&alive](const Fact& c) { return c.mKey == alive.mKey; }); });
     return keeps;
 }
 
