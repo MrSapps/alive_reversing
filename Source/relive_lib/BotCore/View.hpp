@@ -91,6 +91,7 @@ public:
     static bool Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
@@ -109,26 +110,11 @@ public:
     {
         return mMap;
     }
-    const std::vector<Mudokon>& Mudokons() const
-    {
-        return mMuds;
-    }
-    const std::vector<Portal>& Portals() const
-    {
-        return mPortals;
-    }
-    const std::vector<Lever>& Levers() const
-    {
-        return mLevers;
-    }
-    const std::vector<Sligger>& Sligs() const
-    {
-        return mSligs;
-    }
-    const std::vector<Dropper>& Droppers() const
-    {
-        return mDroppers;
-    }
+    const std::vector<Mudokon>& Mudokons() const { return mMuds; }
+    const std::vector<Portal>& Portals() const { return mPortals; }
+    const std::vector<Lever>& Levers() const { return mLevers; }
+    const std::vector<Sligger>& Sligs() const { return mSligs; }
+    const std::vector<Dropper>& Droppers() const { return mDroppers; }
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
@@ -272,6 +258,7 @@ private:
     std::vector<Cell> CellsToThrow(Place place) const;
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    void NoteWhoIsByAPortal(const Bot::World& world);
     std::map<u32, s32> mHangSwitch;
     std::map<u32, s32> mPut;
     mutable std::vector<std::pair<Place, Cell>> mBarred;

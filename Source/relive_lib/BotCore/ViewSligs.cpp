@@ -96,6 +96,16 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             const Bot::SligAt* slig = SligNow(world, IdOf(fact));
             return (slig && slig->mPossessed) == (fact.mValue != 0);
         }
+        case FactKind::eCalm:
+            // (a Slig the game has no object of is no Slig that knows of him: dead, or its screen is not loaded)
+            for (std::size_t i = 0; i < world.mSligs.size(); i++)
+            {
+                if (View::SligNumber(world.mSligs[i], i) == IdOf(fact))
+                {
+                    return !world.mSligs[i].mKnowsOfAbe;
+                }
+            }
+            return true;
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {

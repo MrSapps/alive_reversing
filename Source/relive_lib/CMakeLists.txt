@@ -940,6 +940,8 @@ SET(relive_lib_src
     BotCore/Actions/Throw.cpp
     BotCore/ThrowFacts.cpp
     BotCore/ViewThrow.cpp
+    BotCore/ViewMudokons.cpp
+    BotCore/WayLine.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp
     BotCore/SligPilot.cpp

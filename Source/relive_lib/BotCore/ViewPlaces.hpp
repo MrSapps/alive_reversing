@@ -10,6 +10,7 @@ namespace Bot {
 struct Entity;
 struct World;
 struct AbeState;
+enum class EntityKind : u8;
 } // namespace Bot
 
 namespace BotCore {
@@ -23,6 +24,8 @@ struct PortalSpot final
 PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool half);
 PortalSpot SpotOfPortal(const Bot::NavGraph& map, const Bot::Entity& portal);
 FP ScaleOf(bool half);
+bool Inside(const Bot::Entity& thing, const Bot::NavNode& node); // he stands in its rectangle there
+const Bot::Entity* EntityOf(const Bot::World& world, Bot::EntityKind kind, u32 id);
 bool Follows(const Bot::Entity& mud);
 bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal);
 bool WorksByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal);

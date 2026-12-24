@@ -1,5 +1,9 @@
 #include "View.hpp"
+#include "ViewPlaces.hpp"
+#include "ThrowFacts.hpp"
 #include "../Bot/NavGraph.hpp"
+#include "../Bot/World.hpp"
+#include "../data_conversion/relive_tlvs.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -74,6 +78,85 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         }
     }
     return {};
+}
+
+// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
+static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && Inside(machine, n))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
+
+static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb)
+{
+    std::vector<Cell> cells;
+    const s32 reach = bomb.mHalf ? kReachOfHisHand / 2 : kReachOfHisHand;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && !n.mHazard && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+// What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
+void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
+{
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
+    {
+        Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
+    }
+    mCarried = ThrowFacts::Carried();
+    mThrowsBurn = !world.mRealRocks;
+    for (std::size_t i = 0; i < world.mEntities.size(); i++)
+    {
+        const Bot::Entity& e = world.mEntities[i];
+        if (CanBeBlownUp(e) || IsOrb(e))
+        {
+            Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
+        }
+        if (e.mKind == Bot::EntityKind::eUxb && !e.mGone)
+        {
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e)});
+        }
+        const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
+        if (machine)
+        {
+            mGivers.push_back({e.mId, GiverStands(mMap, e)});
+        }
+    }
+    if (mGivers.empty() && mCarried == 0)
+    {
+        return;
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (IsOrb(e) ? !OrbGone(world, abe, e) : CanBeBlownUp(e) && !e.mGone)
+        {
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e)});
+        }
+    }
+    for (const Sligger& slig : mSligs)
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
+        {
+            const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
+            mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
+        }
+    }
 }
 
 } // namespace BotCore

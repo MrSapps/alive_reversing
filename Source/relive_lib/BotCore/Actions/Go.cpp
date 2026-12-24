@@ -2,6 +2,7 @@
 #include "../Line.hpp"
 #include "../PortalWay.hpp"
 #include <algorithm>
+#include <tuple>
 
 namespace BotCore {
 
@@ -92,6 +93,25 @@ static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s3
     }
 }
 
+// To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
+// a mine after every one that is free
+static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
+{
+    const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
+    if (target == view.Targets().end())
+    {
+        return;
+    }
+    const Bot::NavGraph& map = view.Map();
+    const Cell its = map.NodeAt(target->mX, target->mY, target->mHalf);
+    const auto key = [&map, target, its](const std::pair<s32, Cell>& way) {
+        const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
+        const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
+        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
+    };
+    std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
+}
+
 std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
@@ -109,19 +129,9 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     {
         std::stable_sort(ways.begin(), ways.end());
     }
-    // (to throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it)
-    const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [this](const Target& t) { return mPlace.mKind == PlaceKind::eThrowFrom && t.mId == mPlace.mId; });
-    if (target != view.Targets().end())
+    if (mPlace.mKind == PlaceKind::eThrowFrom)
     {
-        const Bot::NavGraph& map = view.Map();
-        const Cell its = map.NodeAt(target->mX, target->mY, target->mHalf);
-        const auto rank = [&map, target, its](const std::pair<s32, Cell>& way) {
-            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
-            const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
-            const s32 past = View::GoesThroughAThing(way.first) ? 4 : 0; // (a floor behind a mine: after every one that is free)
-            return past + (map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY) ? 1 : 0) + (itsFloor ? 2 : 0);
-        };
-        std::stable_sort(ways.begin(), ways.end(), [&rank](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return rank(a) < rank(b); });
+        OrderToThrow(view, mPlace.mId, ways);
     }
     if (mPlace.mKind == PlaceKind::eHello)
     {

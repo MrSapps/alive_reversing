@@ -222,6 +222,24 @@ bool Owner::NextGoal(const View& view)
     return (open && ChooseGoal(view)) || NextExit(view);
 }
 
+// The goal in hand can not be reached: it is parked, or it was a way out and the next one is tried. False when there is none
+bool Owner::GoOnFromStuck(const View& view)
+{
+    const std::string why = mRunner->WhyShort().substr(0, kReasonShown);
+    if (!mExitGoal)
+    {
+        Park(*mCurrent, why, view);
+        mCurrent.reset();
+        return true;
+    }
+    if (!NextExit(view))
+    {
+        return false;
+    }
+    mPort.Log("[core] that way out failed, the next one is tried: " + why);
+    return true;
+}
+
 Turn Owner::StepGoals(const View& view)
 {
     // (while he walks in, falls or climbs he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
@@ -268,20 +286,8 @@ Turn Owner::StepGoals(const View& view)
             mCurrent.reset();
             continue;
         }
-        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && mExitGoal)
+        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && GoOnFromStuck(view))
         {
-            const std::string why = mRunner->WhyShort();
-            if (!NextExit(view))
-            {
-                return turn;
-            }
-            mPort.Log("[core] that way out failed, the next one is tried: " + why.substr(0, kReasonShown));
-            continue;
-        }
-        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart)
-        {
-            Park(*mCurrent, mRunner->WhyShort().substr(0, kReasonShown), view);
-            mCurrent.reset();
             continue;
         }
         return turn;

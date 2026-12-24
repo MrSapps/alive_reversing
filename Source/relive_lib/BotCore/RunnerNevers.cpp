@@ -144,6 +144,16 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     return true;
 }
 
+// The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
+bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    if (action.WhatItTries() == Action::Tried::eFloor)
+    {
+        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
+    }
+    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
+}
+
 // The answer for the action in hand: a no way tries the next way and gait, then the next width, of the action, then is a never that becomes a need of the action
 void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 {
@@ -186,11 +196,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     const bool early = mStage == kWidthsBeforeTheLever && !NewChangeableStoppers(action).empty();
     // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
     // stopped the tries is of this cell (nothing named, or he died standing there) and no action changes it
-    if (!early && mStage >= kWidthsBeforeTheLever && StopsAreOfThisCell(answer) && BarThisCell(action, view))
-    {
-        return;
-    }
-    if (!early && mStage >= kWidthsBeforeTheLever && ((action.WhatItTries() == Action::Tried::eFloor && BarThisFloor(action, view)) || (action.WhatItTries() == Action::Tried::eCell && BarThisCell(action, view))))
+    if (!early && mStage >= kWidthsBeforeTheLever && BarWhereHeStood(action, view, answer))
     {
         return;
     }
@@ -280,10 +286,7 @@ Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
         never.mStoppers.push_back(stopper);
     }
     std::vector<Guid> guids;
-    for (const Never::Stopper& stopper : never.mStoppers)
-    {
-        guids.push_back(stopper.mTlv);
-    }
+    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
     never.mStopperId = NumberOfGuids(guids);
     never.mFirstTried = answer.mNever.mFirstTried;
     never.mLastTried = answer.mNever.mLastTried;

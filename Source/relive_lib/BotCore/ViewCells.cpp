@@ -227,20 +227,12 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eOffScreen:
             return portalOf(PortalOfOffScreen(place.mId)) ? OffCellsOnASide(mMap, *portalOf(PortalOfOffScreen(place.mId)), place.mId % 2 == 0) : std::vector<Cell>(); // packing
         case PlaceKind::eLeverStand:
-            for (const Lever& lever : mLevers)
-            {
-                if (lever.mId == place.mId)
-                {
-                    return LeverStandCells(lever);
-                }
-            }
-            break;
         case PlaceKind::eBesideLever:
             for (const Lever& lever : mLevers)
             {
                 if (lever.mId == place.mId)
                 {
-                    return CellsBesideLever(mMap, lever);
+                    return place.mKind == PlaceKind::eLeverStand ? LeverStandCells(lever) : CellsBesideLever(mMap, lever);
                 }
             }
             break;
