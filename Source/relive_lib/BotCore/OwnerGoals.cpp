@@ -1,6 +1,7 @@
 #include "Owner.hpp"
 #include "Explain.hpp"
 #include <algorithm>
+#include <iterator>
 
 // The Owner's goals one at a time: each open Mudokon has its own plan (a search of a few states, so nine of them cost nothing); the cheapest that has
 // a plan is kept until it is done or proven impossible from here. A goal that ends stuck (a fault, the budget, no plan) is parked with its reason, the next
@@ -9,20 +10,36 @@ namespace BotCore {
 
 static const std::size_t kReasonShown = 240; // search: the reason of a parked goal is cut to this in the report
 
-std::vector<u32> Owner::OpenMudokons(const View& view) const
+Facts Owner::OpenMudokons(const View& view)
 {
-    std::vector<u32> open;
+    Facts open;
     for (const Mudokon& mud : view.Mudokons())
     {
         if (mud.mAlive && !mud.mRescuedNow && !view.IsTrue(Rescued(mud.mId)))
         {
-            open.push_back(mud.mId);
+            open.push_back(Rescued(mud.mId));
         }
     }
     return open;
 }
 
-// A goal never parked, or parked before another goal was reached since
+// The goals to choose from: what the path's order names, in its order, then every other Mudokon. Nothing when nobody is left to rescue: the order is for them
+Facts Owner::OpenGoals(const View& view) const
+{
+    const Facts muds = OpenMudokons(view);
+    const auto in = [](const Facts& facts, const Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    Facts open;
+    for (const Fact& goal : muds.empty() ? Facts{} : mOrder)
+    {
+        if (KindOf(goal) == FactKind::eRescued ? in(muds, goal) : !view.IsTrue(goal))
+        {
+            open.push_back(goal);
+        }
+    }
+    std::copy_if(muds.begin(), muds.end(), std::back_inserter(open), [&](const Fact& mud) { return !in(mOrder, mud); });
+    return open;
+}
+
 // What the world is now, apart from where Abe stands: a Slig's calm, a switch, who listens or follows, who is dead or rescued
 Facts Owner::WorldOf(const View& view)
 {
@@ -38,52 +55,57 @@ Facts Owner::WorldOf(const View& view)
 }
 
 // A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
-bool Owner::Eligible(u32 mud, const View& view) const
+bool Owner::Eligible(const Fact& goal, const View& view) const
 {
     const Facts world = WorldOf(view);
-    return std::none_of(mParked.begin(), mParked.end(), [&world, mud](const Parked& p) { return p.mMud == mud && p.mWorld == world; });
+    return std::none_of(mParked.begin(), mParked.end(), [&](const Parked& p) { return p.mGoal == goal && p.mWorld == world; });
 }
 
-void Owner::Park(u32 mud, const std::string& reason, const View& view)
+void Owner::Unpark(const std::function<bool(const Fact&)>& done)
 {
-    const std::string& shown = reason;
-    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [mud](const Parked& p) { return p.mMud == mud; }), mParked.end());
-    mParked.push_back({mud, shown, WorldOf(view)});
-    mPort.Log("[core] goal Rescued(" + std::to_string(mud) + ") parked: " + shown);
+    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&done](const Parked& p) { return done(p.mGoal); }), mParked.end());
 }
 
-// The cheapest goal that has a plan from here: false when none has (each is parked with the search's own words)
+void Owner::Park(const Fact& goal, const std::string& reason, const View& view)
+{
+    Unpark([&goal](const Fact& f) { return f == goal; });
+    mParked.push_back({goal, reason, WorldOf(view)});
+    mPort.Log("[core] goal " + FactText(goal) + " parked: " + reason);
+}
+
+// The first goal of the path's order that has a plan from here, else the cheapest of the others: false when none has (each is parked with the search's own words)
 bool Owner::ChooseGoal(const View& view)
 {
     Offers probe;
     mFind(view, probe);
-    mCurrent = 0;
-    s32 best = -1;
-    for (const u32 mud : OpenMudokons(view))
+    mCurrent.reset();
+    std::pair<std::ptrdiff_t, s32> best; // its place in the order (past its end: not named), the plan's cost
+    for (const Fact& goal : OpenGoals(view))
     {
-        if (!Eligible(mud, view))
+        const std::ptrdiff_t place = std::find(mOrder.begin(), mOrder.end(), goal) - mOrder.begin();
+        if (!Eligible(goal, view) || (mCurrent && place > best.first))
         {
             continue;
         }
-        const Bot::Goap::Plan plan = Plan().Make(view, {Rescued(mud)}, probe, {});
+        const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
         if (!plan.mFound)
         {
-            Park(mud, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {Rescued(mud)}, {}), view);
+            Park(goal, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {}), view);
         }
-        else if (best < 0 || plan.mCost < best)
+        else if (!mCurrent || std::make_pair(place, plan.mCost) < best)
         {
-            best = plan.mCost;
-            mCurrent = mud;
+            best = {place, plan.mCost};
+            mCurrent = goal;
         }
     }
-    if (mCurrent == 0)
+    if (!mCurrent)
     {
         return false;
     }
-    mPort.Log("[core] goal Rescued(" + std::to_string(mCurrent) + ") taken, cost " + std::to_string(best));
+    mPort.Log("[core] goal " + FactText(*mCurrent) + " taken, cost " + std::to_string(best.second));
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
-    mRunner->Begin(view, {Rescued(mCurrent)});
+    mRunner->Begin(view, {*mCurrent});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)
     {
@@ -95,6 +117,10 @@ bool Owner::ChooseGoal(const View& view)
 // The goal after the last one: a Mudokon, or the exit when everyone is rescued. False when only parked goals are left
 bool Owner::NextGoal(const View& view)
 {
+    if (OpenMudokons(view).empty())
+    {
+        Unpark([](const Fact& goal) { return KindOf(goal) != FactKind::eRescued; }); // (what was only to help them)
+    }
     if (!OpenMudokons(view).empty() || !mParked.empty() || mExit < 0)
     {
         return ChooseGoal(view);
@@ -117,8 +143,8 @@ Turn Owner::StepGoals(const View& view)
     {
         LookAtHeld(view);
         // (one that was given up may have gone through a portal opened for another: it is off the list)
-        mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&view](const Parked& p) { return view.IsTrue(Rescued(p.mMud)); }), mParked.end());
-        if (mCurrent == 0 && !mExitGoal && !mSubGoal && !NextGoal(view))
+        Unpark([&view](const Fact& goal) { return view.IsTrue(goal); });
+        if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
             return Turn::eDone; // only parked goals are left (the report lists them)
         }
@@ -145,14 +171,14 @@ Turn Owner::StepGoals(const View& view)
         if (turn == Turn::eDone)
         {
             mReached++;
-            mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [this](const Parked& p) { return p.mMud == mCurrent; }), mParked.end());
-            mCurrent = 0;
+            Unpark([this](const Fact& goal) { return goal == *mCurrent; });
+            mCurrent.reset();
             continue;
         }
         if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && !mExitGoal)
         {
-            Park(mCurrent, mRunner->WhyShort().substr(0, kReasonShown), view);
-            mCurrent = 0;
+            Park(*mCurrent, mRunner->WhyShort().substr(0, kReasonShown), view);
+            mCurrent.reset();
             continue;
         }
         return turn;

@@ -3,6 +3,7 @@
 #include "../BotDriver.hpp"
 #include "../Bot/Ask/AskDesk.hpp"
 #include "../Bot/Profile.hpp"
+#include "Order.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,10 @@ public:
     bool ProfileOk(const std::string& text, std::string& error) override;
     void Start(const std::string& profile) override;
     void Stop() override;
+    bool TakeOrder(const std::string& text, std::string& error) override
+    {
+        return Order::Parse(text, mOrder, error);
+    }
     void Turn(BaseMap& map, bool betweenFrames) override;
     bool OracleTrying() override;
     State GetState() override;
@@ -66,6 +71,7 @@ private:
     void End(const std::string& why);
 
     Bot::Profile mProfile;
+    Order mOrder;
     State mState = State::eIdle;
     std::string mWhy;
     std::string mEnd; // the core's own report when it is done

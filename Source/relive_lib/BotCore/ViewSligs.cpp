@@ -39,6 +39,28 @@ static bool Standing(const Bot::SligAt& slig)
     return SligBody::DoingOf(static_cast<s16>(slig.mMotion)) == SligBody::Doing::eStanding;
 }
 
+// The screen a Slig is on now; of one that is not made yet, the screen its data has it on
+static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::SligAt* now)
+{
+    return now ? map.CameraOf(now->mX, now->mY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+}
+
+// In(Abe, the screen of a Slig) as it is this turn: he stands in a cell of the screen it is on now
+bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+{
+    Who who;
+    Place place;
+    const Cell cell = abe.mValid && abe.OnHisFeet() ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    if (cell < 0 || !AsIn(fact, who, place) || place.mKind != PlaceKind::eSligScreen || who.mKind != Who::Kind::eAbe)
+    {
+        return false;
+    }
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+    return std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
+        return e.mKind == Bot::EntityKind::eSlig && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
+    });
+}
+
 // The facts of a Slig, read from the world as it is (an Until step calls this each turn): the pad is its (Holds), it is gone (Dead), it stands in a cell
 bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
@@ -183,7 +205,7 @@ void View::NoteSligs(const Bot::World& world)
         const Bot::SligAt* now = SligNow(world, e.mId);
         slig.mAwake = !now || !now->mAsleep;
         slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : mMap.NodeAt((e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
-        slig.mCamera = now ? mMap.CameraOf(now->mX, now->mY) : mMap.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+        slig.mCamera = ScreenOf(mMap, e, now);
         mSligs.push_back(slig);
         Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);
         Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);

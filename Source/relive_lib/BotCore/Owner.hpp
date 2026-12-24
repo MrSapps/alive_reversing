@@ -3,6 +3,7 @@
 #include "../Bot/Profile.hpp"
 #include "Runner.hpp"
 #include <memory>
+#include <optional>
 
 // The handover with the old bot. One owner per path, chosen at the path change from the profile's list (core=<level>/<path>[>dest]); the two
 // share only the game and the checkpoint (each reads the world afresh on entry). The old bot names the exit until a level is moved: the core
@@ -20,6 +21,11 @@ public:
     static bool Takes(const Bot::Profile& profile, const std::string& levelName, s32 path, s32& destPath, u32& onlyMud, u32& sligId, s32& sligCells);
     // At the path change: the goals are everyone of the path, then the exit to destPath
     void Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMud, u32 sligId = 0, s32 sligCells = 0);
+    // The goals favoured on this path, the first first (Order.hpp); before Enter
+    void SetOrder(const Facts& order)
+    {
+        mOrder = order;
+    }
     // One turn while the core owns the path
     Turn Step(const View& view);
     const Runner& TheRunner() const
@@ -40,10 +46,10 @@ public:
 private:
     // One goal at a time (OwnerGoals.cpp): each open Mudokon has its own plan; the cheapest that has one is kept until it is done or proven impossible from
     // here. A goal that is stuck is parked with its reason and tried again once after another goal was reached (the world changed). The run ends
-    // when only parked goals are left; the exit is a goal of its own, taken only when everyone is rescued.
+    // when only parked goals are left; the exit is a goal of its own, taken only when everyone is rescued. What the path's order names is taken first.
     struct Parked final
     {
-        u32 mMud = 0;
+        Fact mGoal;
         std::string mReason;
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
     };
@@ -51,17 +57,20 @@ private:
     bool NextGoal(const View& view);
     bool ChooseGoal(const View& view);
     s32 mOpen = 0;          // Mudokons not rescued yet, as last seen on this path
-    bool Eligible(u32 mud, const View& view) const;
+    bool Eligible(const Fact& goal, const View& view) const;
     static Facts WorldOf(const View& view);
-    std::vector<u32> OpenMudokons(const View& view) const;
-    void Park(u32 mud, const std::string& reason, const View& view);
+    static Facts OpenMudokons(const View& view);
+    Facts OpenGoals(const View& view) const;
+    void Park(const Fact& goal, const std::string& reason, const View& view);
+    void Unpark(const std::function<bool(const Fact&)>& done);
+    Facts mOrder;
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;
     Offers mOffers;
     bool mOneAtATime = false;
     s32 mExit = -1;          // the exit's index (-1: none named)
-    u32 mCurrent = 0;        // the Mudokon of the goal in hand (0: none, or the exit)
+    std::optional<Fact> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
     s32 mReached = 0;        // goals reached so far (the world's epoch)
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal

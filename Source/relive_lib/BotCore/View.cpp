@@ -111,6 +111,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eRescued:
         case FactKind::eStandsBy:
             return LiveMudokon(world, map, fact);
+        case FactKind::eIn:
+            return OnTheSligsScreen(world, abe, map, fact);
         case FactKind::eHolds:
         case FactKind::eDead:
             return LiveSlig(world, map, fact);

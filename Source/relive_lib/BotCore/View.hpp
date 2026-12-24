@@ -89,6 +89,7 @@ public:
     static bool Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
     Guid SligObject(u32 id) const;
     static u32 SligNumber(const Bot::SligAt& slig, std::size_t index);

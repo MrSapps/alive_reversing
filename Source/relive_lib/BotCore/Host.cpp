@@ -153,6 +153,7 @@ bool Host::PlayPath(BaseMap& map)
         mOwner = std::make_unique<Owner>(*mPort);
         mOwnerLevel = abe.mLevel;
         mOwnerPath = abe.mPath;
+        mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(abe.mLevel) + "/" + std::to_string(abe.mPath)));
         mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only, sligId, sligCells);
         Log("[core] in " + Bot::GameView::LevelName(abe.mLevel) + " " + std::to_string(abe.mPath));
     }

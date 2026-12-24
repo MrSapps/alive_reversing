@@ -704,6 +704,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "bot_log <file>");
     }
 
+    if (name == "bot_order")
+    {
+        return expectArgs(1, "bot_order <file>");
+    }
+
     if (name == "bot")
     {
         return expectArgs(1, "bot <profile>") && IBotDriver::MakeAo()->ProfileOk(command.mArgs[0], error);
@@ -2048,6 +2053,17 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             Fail(command, std::to_string(mFailedRestoreChecks) + " of " + std::to_string(mRestoreChecks) + " restore checks failed");
             return false;
+        }
+        return true;
+    }
+
+    if (name == "bot_order")
+    {
+        std::string error;
+        const std::string text = mFs.LoadToString(command.mArgs[0].c_str());
+        if (text.empty() || !TheBot().TakeOrder(text, error))
+        {
+            Fail(command, text.empty() ? "no order in " + command.mArgs[0] : error);
         }
         return true;
     }

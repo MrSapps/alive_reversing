@@ -1,0 +1,13 @@
+# What the bot does first on a path of Oddysee (BotCore/Order.hpp): goals only, in the order the guide has them. How is the bot's; a goal that fails is
+# put off like any other; what is not named here comes after, the cheapest first. A thing's id: its camera x 1000 + its place in the camera's list.
+rupture_farms/15
+switch 3 1      # the electric walls on the way to the lift
+rescue 4002
+rescue 5004
+
+rupture_farms/18
+dead 3005       # the Sligs on the way of those who follow him
+dead 7000
+rescue 1007
+rescue 10022
+rescue 11002

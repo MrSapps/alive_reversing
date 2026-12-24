@@ -40,6 +40,12 @@ public:
     virtual bool ProfileOk(const std::string& text, std::string& error) = 0;
     virtual void Start(const std::string& profile) = 0;
     virtual void Stop() = 0;
+    // "bot_order <file>", before "bot": the text of a file that names what to do first on a path (BotCore/Order.hpp); false when it can not be taken
+    virtual bool TakeOrder(const std::string& /*text*/, std::string& error)
+    {
+        error = "this bot takes no order";
+        return false;
+    }
     // The bot acts on what the last frame left
     virtual void Turn(BaseMap& map, bool betweenFrames) = 0;
     // The frames of the tries the game is asked are not frames of the run

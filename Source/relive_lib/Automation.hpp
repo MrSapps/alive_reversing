@@ -167,6 +167,8 @@ class ResourceManager;
 //   bot <profile>
 //       The bot plays from here on by a profile: save_all, kill_all, average or any, then options after commas
 //       (seed=<n>, human), e.g. bot save_all,seed=7. See Bot/BOT_DESIGN.md.
+//   bot_order <file>
+//       Before bot: what to do first on a path, goals only (BotCore/Order.hpp; Source/Tools/bot_runs/order_ao.txt).
 //   bot_wait <max frames>
 //       Until the bot is done or stuck, or that many frames have run. Logs its report.
 //   expect_bot done|stuck|running

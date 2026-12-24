@@ -144,7 +144,7 @@ std::string Owner::Report(const View& view) const
     std::string parked;
     for (const Parked& p : mParked)
     {
-        parked += (parked.empty() ? "" : "; ") + std::to_string(p.mMud) + ": " + p.mReason;
+        parked += (parked.empty() ? "" : "; ") + FactText(p.mGoal) + ": " + p.mReason;
     }
     const std::string goals = mOneAtATime ? " goals " + std::to_string(mTotal - mOpen) + " of " + std::to_string(mTotal) + (parked.empty() ? "" : ", parked: " + parked) : std::string();
     return "rescued " + std::to_string(view.RescuedCount()) + " killed " + std::to_string(view.KilledCount()) + goals + " " + mRunner->Report();

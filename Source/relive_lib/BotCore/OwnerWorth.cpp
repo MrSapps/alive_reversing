@@ -127,7 +127,7 @@ bool Owner::TakeWorth(const View& view)
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     mRunner->TakeLearnedFrom(*last);
     mSubGoal = true;
-    mCurrent = 0;
+    mCurrent.reset();
     return true;
 }
 

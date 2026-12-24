@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Widen.hpp"
+#include "BotCore/Order.hpp"
 #include "BotCore/Owner.hpp"
 #include "Bot/World.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -1571,6 +1572,62 @@ TEST(BotCoreOwner, NothingIsGivenUpWhileHeStandsInNoCell)
     EXPECT_EQ(port.mPuts, 1);
 }
 
+// What a path's order names is taken first, in its order, however dear; what fails there is put off and the rest goes on, the cheapest first
+TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
+{
+    BotCore::Order order;
+    std::string error;
+    ASSERT_TRUE(BotCore::Order::Parse("# why\nsome_level/3\nswitch 9 1 # no lever here\ndead 5\nrescue 8\n\nsome_level/4\nrescue 6\n", order, error)) << error;
+    Bot::NavGraph map;
+    TablePort port;
+    const BotCore::Facts goals = {BotCore::Dead(5), BotCore::Rescued(8), BotCore::Rescued(7)}; // (as they must come: 7 is the cheapest and is not named)
+    BotCore::Owner owner(port, [&goals](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Shoot 5", BotCore::Facts{}, BotCore::Facts{goals[0]}, 90);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{goals[1]}, 50);
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{goals[2]}, 1);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    view.Add(mud);
+    mud.mId = 8;
+    view.Add(mud);
+    port.mAnswer.mVerdict = Bot::Verdict::ePass;
+    owner.SetOrder(order.For("some_level/3"));
+    owner.Enter(view, -1, true, 0);
+    int puts = 0;
+    for (int i = 0; i < 80; i++)
+    {
+        owner.Step(view);
+        if (port.mPuts > puts && puts < static_cast<int>(goals.size()))
+        {
+            view.SetTrue(goals[static_cast<std::size_t>(puts)]); // the line just asked is played: its effect is in the game
+            puts = port.mPuts;
+        }
+    }
+    std::string taken;
+    for (const std::string& line : port.mLogs)
+    {
+        const std::size_t at = line.find("goal ");
+        if (at != std::string::npos)
+        {
+            taken += line.substr(at + 5, line.find(line.find("taken") != std::string::npos ? " taken" : " parked") - at - 5) + "|";
+        }
+    }
+    EXPECT_EQ(taken, "Switch(9)=1|Dead(5)=1|Rescued(8)=1|Rescued(7)=1|");
+}
+
+TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
+{
+    BotCore::Order order;
+    std::string error;
+    EXPECT_FALSE(BotCore::Order::Parse("rescue 8\n", order, error)); // (no path yet)
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\nrescue\n", order, error));
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\nrescue 8 at once\n", order, error));
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\nwalk 8\n", order, error));
+    EXPECT_TRUE(order.For("a/2").empty());
+}
+
 // A jump, and a fall that is caught, may end with his hands on a ledge: up is held until he stands there (the fact is looked at first: nothing is pressed when
 // he has landed on his feet). A walk holds nothing
 TEST(BotCoreLine, AfterAJumpUpIsHeldUntilHeStandsAndNotWhenHeStandsAlready)
@@ -1620,6 +1677,40 @@ TEST(BotCoreView, HangingByALedgeIsNotStandingOnIt)
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
     abe.mMove = Bot::Move::eHang;
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
+}
+
+// A Slig walks to the next screen while he is on his way to it: he is on its screen when he is on the one it is on then, not on the one it was on
+TEST(BotCoreView, HeIsOnTheScreenOfASligOnlyWhereItIsNow)
+{
+    Bot::NavInput in;
+    in.mCamW = 200;
+    in.mCamH = 200;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = map.Nodes()[2].mX;
+    abe.mY = map.Nodes()[2].mY;
+    abe.mMove = Bot::Move::eIdle;
+    Bot::World world;
+    Bot::Entity slig;
+    slig.mKind = Bot::EntityKind::eSlig;
+    slig.mId = 5;
+    slig.mX1 = slig.mX2 = abe.mX + 25;
+    slig.mY1 = slig.mY2 = abe.mY;
+    world.mEntities.push_back(slig);
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 5});
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, there)); // (not made yet: where the path's data has it)
+    Bot::SligAt now;
+    now.mId = 5;
+    now.mX = 300;
+    now.mY = abe.mY;
+    world.mSligs.push_back(now);
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, there));
+    world.mSligs[0].mX = abe.mX + 50;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, there));
 }
 
 // A chant wakes a sleeping Slig and takes it over: it is offered as an awake one is, a dead or held one is not

@@ -39,7 +39,8 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
 {
     Who who;
     Place place;
-    if (AsIn(fact, who, place))
+    // (a Slig walks from screen to screen: whether he is on the one it is on is read from the game as it is then)
+    if (AsIn(fact, who, place) && place.mKind != PlaceKind::eSligScreen)
     {
         const std::vector<Cell> cells = view.CellsOf(place);
         const std::function<s32()> cell = who.mKind == Who::Kind::eSlig ? mAsk.HeldCell() : mAsk.AbeCell();
