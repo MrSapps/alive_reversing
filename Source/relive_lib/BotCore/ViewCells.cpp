@@ -2,6 +2,7 @@
 #include "ViewPlaces.hpp"
 #include "../Bot/NavGraph.hpp"
 #include <algorithm>
+#include <cstdlib>
 
 namespace BotCore {
 
@@ -28,6 +29,24 @@ static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, const Sligger&
     {
         const Bot::NavNode& node = map.Nodes()[i];
         if (node.mLine == at.mLine && node.mHalf == at.mHalf && static_cast<Cell>(i) != slig.mFloorCell && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+static const s32 kBesideALever = 50; // search: two cells to each side
+
+// The cells by a lever on the floor it is pulled from
+static std::vector<Cell> CellsBesideLever(const Bot::NavGraph& map, const Lever& lever)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size() && !lever.mStands.empty(); i++)
+    {
+        const Bot::NavNode& stand = map.Nodes()[static_cast<std::size_t>(lever.mStands[0].mCell)];
+        const Bot::NavNode& node = map.Nodes()[i];
+        if (node.mLine == stand.mLine && node.mHalf == stand.mHalf && !node.mLow && std::abs(node.mX - lever.mX) <= kBesideALever)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -213,6 +232,15 @@ std::vector<Cell> View::CellsOfAll(Place place) const
                 if (lever.mId == place.mId)
                 {
                     return LeverStandCells(lever);
+                }
+            }
+            break;
+        case PlaceKind::eBesideLever:
+            for (const Lever& lever : mLevers)
+            {
+                if (lever.mId == place.mId)
+                {
+                    return CellsBesideLever(mMap, lever);
                 }
             }
             break;

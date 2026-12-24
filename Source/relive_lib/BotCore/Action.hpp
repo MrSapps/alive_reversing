@@ -66,10 +66,16 @@ public:
     {
         return false;
     }
-    // Its variants try the floor he is on from end to end: a no is one of this floor, from another it may do
-    virtual bool TriesHisWholeFloor() const
+    // How far a no of all its variants goes: from elsewhere it may do
+    enum class Tried : u8
     {
-        return false;
+        eAll,   // where he stood does not matter, or what stopped it says so (Runner::StopsAreOfThisCell)
+        eCell,  // it is the cell he stood in
+        eFloor, // its variants tried the floor he is on from end to end
+    };
+    virtual Tried WhatItTries() const
+    {
+        return Tried::eAll;
     }
     // The Slig (its id) this action takes over: taking it ends its own calm (the game's Brain_Possessed), so it is not in the wish that the calm Sligs stay so
     virtual u32 TakesSlig() const

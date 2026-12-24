@@ -235,7 +235,7 @@ std::string FactText(const Fact& fact)
         Who who;
         Place place;
         AsIn(fact, who, place);
-        static const char* const places[] = {"Hello", "Chant", "LeverStand", "Exit", "OffScreen", "SligScreen", "ShootFrom", "Nearer", "Giver", "ThrowFrom", "Beyond", "ChantFar", "BesideBomb"};
+        static const char* const places[] = {"Hello", "Chant", "LeverStand", "Exit", "OffScreen", "SligScreen", "ShootFrom", "Nearer", "Giver", "ThrowFrom", "Beyond", "ChantFar", "BesideBomb", "BesideLever"};
         static_assert(sizeof(places) / sizeof(places[0]) == static_cast<std::size_t>(PlaceKind::eCount), "a place has no name");
         return std::string("In(") + (slig ? "Slig " : "") + places[static_cast<u32>(place.mKind)] + "#" + std::to_string(place.mId) + ")=" + std::to_string(fact.mValue);
     }

@@ -9,6 +9,7 @@
 #include "../BaseMap.hpp"
 #include "../GameObjects/IBirdPortal.hpp"
 #include "../Events.hpp"
+#include "../../AliveLibAO/MeatSaw.hpp"
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include <algorithm>
@@ -142,6 +143,15 @@ std::string GamePort::Probe()
         {
             const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
             out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : ""); // packing: the first characters of an id, for the trace
+        }
+    }
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eMeatSaw)
+        {
+            const AO::MeatSaw::BotView saw = static_cast<AO::MeatSaw*>(pObj)->ForBot();
+            out += " saw " + std::to_string((saw.mRect.x + saw.mRect.w) / 2) + " down " + std::to_string(saw.mDown) + " by " + std::to_string(saw.mSpeed);
         }
     }
     return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));

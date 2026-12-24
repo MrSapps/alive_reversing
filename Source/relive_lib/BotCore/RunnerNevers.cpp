@@ -129,7 +129,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     if (mKinds.count(Bot::StopKind::eGoalNotReached) != 0)
     {
         // A line was played to its end and did not do it (a throw that misses): the action works, not from here. Another cell of its place, else its never
-        if (!(action.TriesHisWholeFloor() ? BarThisFloor(action, view) : BarThisCell(action, view)))
+        if (!(action.WhatItTries() == Action::Tried::eFloor ? BarThisFloor(action, view) : BarThisCell(action, view)))
         {
             SayNever(action, answer, false);
         }
@@ -187,7 +187,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    if (!early && mStage >= kWidthsBeforeTheLever && action.TriesHisWholeFloor() && BarThisFloor(action, view))
+    if (!early && mStage >= kWidthsBeforeTheLever && ((action.WhatItTries() == Action::Tried::eFloor && BarThisFloor(action, view)) || (action.WhatItTries() == Action::Tried::eCell && BarThisCell(action, view))))
     {
         return;
     }

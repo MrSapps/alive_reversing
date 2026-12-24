@@ -6,7 +6,7 @@ namespace BotCore {
 // One goal of a line's words; false when they are none
 static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wish& wish)
 {
-    static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}, {"defuse", How::eDefuse}};
+    static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}, {"bring", How::eAlone}, {"defuse", How::eDefuse}};
     static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"defuse", FactKind::eDead}, {"take", FactKind::eHolds}, {"bring", FactKind::eWaitsBy}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
     const auto kind = kinds.find(word);
     std::string more;

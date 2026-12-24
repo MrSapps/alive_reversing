@@ -314,6 +314,10 @@ void View::NotePlaces()
     for (const Lever& lever : mLevers)
     {
         note(PlaceKind::eLeverStand, lever.mId);
+        if (!lever.mRing)
+        {
+            note(PlaceKind::eBesideLever, lever.mId);
+        }
     }
     for (std::size_t i = 0; i < mMap.Exits().size(); i++)
     {
