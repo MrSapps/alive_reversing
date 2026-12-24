@@ -220,7 +220,7 @@ struct Answer final
         bool mHalf = false;
         // The line was done and its goal true before it (a stop in the tail)
         bool mInTail = false;
-        // eFactNotTrue: the name given to the fact
+        // eFactNotTrue: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to
         std::string mFact;
     };
     std::vector<Stop> mStops;
