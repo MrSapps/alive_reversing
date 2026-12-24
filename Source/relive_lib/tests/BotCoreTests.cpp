@@ -1725,6 +1725,46 @@ TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
     EXPECT_EQ(taken, "Switch(9)=1|Dead(5)=1|Switch(9)=1|Rescued(8)=1|Switch(9)=1|Rescued(7)=1|"); // (the world is another after each goal: the switch is looked at again)
 }
 
+// A switch the order wants off after a rescue is off already when the path begins: that does not count, its turn comes after the rescue, which turned it on
+TEST(BotCoreOwner, AGoalOfTheOrderIsDoneOnlyWhenItsTurnHasCome)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    const BotCore::Fact off = BotCore::SwitchIs(5, 0);
+    BotCore::Owner owner(port, [&off](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 5);
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{off}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        o.Add<FakeAction>("Lever", BotCore::Facts{}, BotCore::Facts{off}, 1);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    view.Add(mud);
+    mud.mId = 8;
+    view.Add(mud);
+    port.mAnswer.mVerdict = Bot::Verdict::ePass;
+    owner.SetOrder({BotCore::Rescued(8), off, BotCore::Rescued(7)});
+    owner.Enter(view, -1, true, 0);
+    for (int i = 0; i < 20 && port.mPuts == 0; i++)
+    {
+        owner.Step(view);
+    }
+    view.SetTrue(BotCore::Rescued(8)); // the line is played, and it turned the switch on
+    view.SetTrue(BotCore::SwitchIs(5, 1));
+    for (int i = 0; i < 20 && port.mPuts == 1; i++)
+    {
+        owner.Step(view);
+    }
+    std::string taken;
+    for (const std::string& line : port.mLogs)
+    {
+        const std::size_t at = line.find("goal ");
+        const std::size_t end = line.find(" taken");
+        taken += at != std::string::npos && end != std::string::npos ? line.substr(at + 5, end - at - 5) + "|" : "";
+    }
+    EXPECT_EQ(taken, "Rescued(8)=1|Switch(5)=0|");
+}
+
 TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
 {
     BotCore::Order order;

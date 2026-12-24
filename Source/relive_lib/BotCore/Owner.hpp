@@ -61,6 +61,7 @@ private:
     static Facts WorldOf(const View& view);
     static Facts OpenMudokons(const View& view);
     Facts OpenGoals(const View& view) const;
+    void CrossOff(const View& view);
     void Park(const Fact& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Fact&)>& done);
     Facts mOrder;

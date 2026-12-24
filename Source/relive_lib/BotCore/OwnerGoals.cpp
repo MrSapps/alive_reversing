@@ -23,6 +23,27 @@ Facts Owner::OpenMudokons(const View& view)
     return open;
 }
 
+// A goal of the order that is true when its turn comes is done with: those before it are done or put off (a switch may well have the value now that is only
+// wanted later, after something else)
+void Owner::CrossOff(const View& view)
+{
+    for (std::size_t i = 0; i < mOrder.size();)
+    {
+        if (view.IsTrue(mOrder[i]))
+        {
+            mOrder.erase(mOrder.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        else if (Eligible(mOrder[i], view))
+        {
+            return;
+        }
+        else
+        {
+            i++;
+        }
+    }
+}
+
 // The goals to choose from: what the path's order names, in its order, then every other Mudokon. Nothing when nobody is left to rescue: the order is for them
 Facts Owner::OpenGoals(const View& view) const
 {
@@ -31,7 +52,7 @@ Facts Owner::OpenGoals(const View& view) const
     Facts open;
     for (const Fact& goal : muds.empty() ? Facts{} : mOrder)
     {
-        if (KindOf(goal) != FactKind::eRescued || in(muds, goal))
+        if (KindOf(goal) != FactKind::eRescued ? !view.IsTrue(goal) : in(muds, goal))
         {
             open.push_back(goal);
         }
@@ -144,7 +165,7 @@ Turn Owner::StepGoals(const View& view)
         LookAtHeld(view);
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         Unpark([&view](const Fact& goal) { return view.IsTrue(goal); });
-        mOrder.erase(std::remove_if(mOrder.begin(), mOrder.end(), [&view](const Fact& goal) { return view.IsTrue(goal); }), mOrder.end());
+        CrossOff(view);
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
             return Turn::eDone; // only parked goals are left (the report lists them)
