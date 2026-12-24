@@ -205,9 +205,10 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
     return !portal.mGone && (portal.mCamera != abe.mCamera || world.mScreenChanges);
 }
 
-bool CanBeBlownUp(Bot::EntityKind kind)
+bool CanBeBlownUp(const Bot::Entity& thing)
 {
-    return kind == Bot::EntityKind::eMine || kind == Bot::EntityKind::eUxb;
+    const bool claw = thing.mKind == Bot::EntityKind::eSecurityOrb && thing.mInputs[1] == 1; // (the world marks the claw so)
+    return claw || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb;
 }
 
 // Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
@@ -237,7 +238,7 @@ void View::NoteThrowing(const Bot::World& world)
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {
         const Bot::Entity& e = world.mEntities[i];
-        if (CanBeBlownUp(e.mKind))
+        if (CanBeBlownUp(e))
         {
             Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
         }
@@ -253,7 +254,7 @@ void View::NoteThrowing(const Bot::World& world)
     }
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (CanBeBlownUp(e.mKind) && !e.mGone)
+        if (CanBeBlownUp(e) && !e.mGone)
         {
             mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid)});
         }

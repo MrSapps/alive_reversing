@@ -66,7 +66,7 @@ std::function<s32()> GamePort::AbeCell()
 {
     return [this]() {
         const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
-        return abe.mValid && abe.mOnGround ? static_cast<s32>(mNav->NodeAt(abe.mX, abe.mY, abe.mHalfScale)) : -1;
+        return abe.mValid && abe.OnHisFeet() ? static_cast<s32>(mNav->NodeAt(abe.mX, abe.mY, abe.mHalfScale)) : -1;
     };
 }
 

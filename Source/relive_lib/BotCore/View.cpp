@@ -77,8 +77,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             {
                 return LiveSlig(world, map, fact);
             }
-            // (a hanging Abe has the floor line of the ledge already, AO Abe::Motion_66_LedgeHang: he is there when he stands on it)
-            return AbeCell(abe, map) == cell && abe.mOnGround && abe.mMove != Bot::Move::eHang;
+            return AbeCell(abe, map) == cell && abe.OnHisFeet();
         }
         case FactKind::eSwitch:
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
@@ -168,7 +167,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
 
 View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
 {
-    Put(At(Who::Abe(), 0).mKey, abe.mValid && abe.mOnGround ? AbeCell(abe, map) + 1 : 0);
+    Put(At(Who::Abe(), 0).mKey, abe.mValid && abe.OnHisFeet() ? AbeCell(abe, map) + 1 : 0);
     for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
     {
         Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));
