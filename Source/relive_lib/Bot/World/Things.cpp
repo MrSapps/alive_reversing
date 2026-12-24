@@ -67,18 +67,6 @@ extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
 
-bool World::OrbOnScreen(const NavGraph& nav, s32 camera) const
-{
-    for (const Entity& e : mEntities)
-    {
-        if (e.mKind == EntityKind::eSecurityOrb && !e.mGone && nav.CameraOf(e.mX1, e.mY1) == camera)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 // The switches of trap doors that take turns for good: every one on it shuts itself, some start open and some shut
 // (TrapCycle::Cycles). The Rupture Farms' path 20, switch 15 of the doors at 1353, 1453 and 1503 in the tunnel.
 std::set<s32> CyclingTrapSwitches(BinaryPath& path)

@@ -1718,8 +1718,9 @@ else()
 endif()
 
 # RELIVE_BOT_OLD=OFF builds only the core's bot: the world reading, the map, the look-ahead and BotCore, with BotCore/Host as the script's bot.
-# ON (the default) is the whole old bot with the core's handover (Bot/Run/CoreTurn.cpp). A tree builds OFF by -DRELIVE_BOT_OLD=OFF (or a CMAKE_ARGS file in it).
-option(RELIVE_BOT_OLD "Build the old bot (Bot/)" ON)
+# ON was the whole old bot with the core's handover (Bot/Run/CoreTurn.cpp): it does not link here any more, what only it used of the shared files is gone
+# (2026-12-24). The old bot is whole on bot-gstar-planner.
+option(RELIVE_BOT_OLD "Build the old bot (Bot/)" OFF)
 if(RELIVE_BOT_OLD)
     list(APPEND relive_lib_src ${relive_bot_old_src})
 else()

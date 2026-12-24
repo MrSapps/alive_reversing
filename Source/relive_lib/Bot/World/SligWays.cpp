@@ -15,11 +15,6 @@
 
 namespace Bot {
 
-bool Domain::WalkedPast(const NavGraph& nav, const World& world, const Entity& slig, s32 x, s32 y)
-{
-    return slig.mInputs[kSligShootsPossessed] == 0 && AlarmCams(nav, world).count(nav.CameraOf(x, y - 5)) != 0;
-}
-
 bool Domain::LiftStopWakes(const NavInput& in, const Entity& slig)
 {
     const s32 reach = slig.mInputs[2] * NavGraph::GridStep(slig.mHalf);
@@ -78,37 +73,6 @@ s32 Domain::WayOntoScreen(const NavGraph& nav, s32 cur, s32 sligCam, bool half, 
     return best;
 }
 
-// NavInput::mLiftsStay: onto the stop of a lift that isn't there now, and that no mover brings there: not until the lift has
-// been brought there (Key::LiftAt, "Bring the lift"). Joined in a region with the floor, it was planned on and the way
-// refused (EdgeCostFn): Scrabania's path 6, ridden east by the bottom stop at 1757 of the lift that stood at 797.
-bool OntoLiftAway(const NavGraph& nav, const World& world, const NavEdge& e)
-{
-    const NavNode& from = nav.Nodes()[e.mFrom];
-    const NavNode& to = nav.Nodes()[e.mTo];
-    if (e.mKind == EdgeKind::eLift || to.mLiftStop < 0 || (from.mLiftStop >= 0 && NavGraph::SameShaft(nav.Input().mFeatures[from.mLiftStop], nav.Input().mFeatures[to.mLiftStop])))
-    {
-        return false;
-    }
-    const NavFeature& stop = nav.Input().mFeatures[to.mLiftStop];
-    // (AE, saving them: the same for a lift a mover takes to a middle stop, as no one calls an AE lift either. FeeCo's path
-    // 4: the lift of 176, at 680 and taken to 920 by the lever of 175, was planned to be got onto at its bottom stop at
-    // 1140 from the portal's floor, over the Slogs' floor, and the rescues of #12000 and #13000 tried from there)
-    bool aeMover = false;
-    for (const std::array<s32, 2>& m : std::vector<std::array<s32, 2>>{})
-    {
-        aeMover = aeMover || nav.Input().mFeatures[static_cast<std::size_t>(m[1])].mB == stop.mB;
-    }
-    // (AE, saving them, the Brewery's path 9 (Zulag 11): the lift of 1175..1251 stays where it was ridden to, and the way back
-    // up by the door of 1962,1500 comes out at 662,460 above it. Taken with the lift down at 1140, he was shut in up there
-    // for good: "the lift is on its way to 1187,460", "the exit didn't lead out of the path", every run from brewery_9.)
-    if (!nav.Input().mLiftsStay && !aeMover)
-    {
-        return false;
-    }
-    // (its stops have the switch of a mover that never sends it: up there it is only where it was ridden to)
-    return (stop.mSwitch <= 1) && !world.LiftAtStop(stop.mX1, stop.mX2, to.mY, stop.mA != 0);
-}
-
 // (Domain.hpp) The zone that sets a spawner's switch: an invisible switch's that sets it on (mA 0), at the spawner's size or any
 bool ZoneSetsSpawner(const NavInput& in, const Entity& spawner)
 {
@@ -120,22 +84,6 @@ bool ZoneSetsSpawner(const NavInput& in, const Entity& spawner)
         }
     }
     return false;
-}
-
-bool Domain::NearWay(const NavGraph& nav, const std::vector<s32>& way)
-{
-    if (static_cast<s32>(way.size()) > kNearWayEdges)
-    {
-        return false;
-    }
-    for (s32 idx : way)
-    {
-        if (nav.Edges()[static_cast<std::size_t>(idx)].mKind == EdgeKind::ePortal)
-        {
-            return false;
-        }
-    }
-    return true;
 }
 
 } // namespace Bot

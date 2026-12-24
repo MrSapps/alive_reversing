@@ -512,11 +512,6 @@ void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) co
     return;
 }
 
-s32 NavGraph::Zulag2NextTakeoff(s32 takeoff)
-{
-    return takeoff == kZulag2Jumps[0][1] ? kZulag2Jumps[1][1] : 0;
-}
-
 void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) const
 {
     // Measured in the Mudanchee trial's last room: from a stand at 37,100 on a ledge that ends at 62, turned, one

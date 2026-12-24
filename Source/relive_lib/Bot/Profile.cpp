@@ -110,22 +110,4 @@ std::string Profile::Text() const
     return text;
 }
 
-bool Profile::Rescues(u32 index) const
-{
-    switch (mEnding)
-    {
-        case Ending::eSaveAll:
-            return true;
-        case Ending::eAverage:
-            return index % 2 == 0;
-        default:
-            return false;
-    }
-}
-
-bool Profile::Kills(u32) const
-{
-    return mEnding == Ending::eKillAll;
-}
-
 } // namespace Bot

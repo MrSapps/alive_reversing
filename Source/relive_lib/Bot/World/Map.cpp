@@ -330,23 +330,6 @@ s32 NavGraph::BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const
     return found.empty() ? -1 : found.front();
 }
 
-s32 NavGraph::BeamOf(const NavEdge& edge) const
-{
-    s32 sw = 0;
-    if (!Condition(edge, &sw, nullptr))
-    {
-        return -1;
-    }
-    for (const s32 f : {edge.mFence, edge.mFeature, edge.mClear})
-    {
-        if (f >= 0 && mInput.mFeatures[f].mKind == FeatureKind::eBarrier && mInput.mFeatures[f].mBeam && mInput.mFeatures[f].mSwitch == sw)
-        {
-            return f;
-        }
-    }
-    return -1;
-}
-
 bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) const
 {
     if (edge.mWhen >= 0 && edge.mWell >= 0)
@@ -484,65 +467,6 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) con
     return true;
 }
 
-std::vector<s32> NavGraph::Regions(s32* count, const std::function<bool(s32 edge)>& cut, const std::function<bool(s32 sw)>& forGood) const
-{
-    // Union the ends of every edge that has no barrier and has a way back
-    std::vector<s32> parent(mNodes.size());
-    for (std::size_t i = 0; i < parent.size(); i++)
-    {
-        parent[i] = static_cast<s32>(i);
-    }
-    const auto find = [&](s32 a)
-    {
-        while (parent[a] != a)
-        {
-            parent[a] = parent[parent[a]];
-            a = parent[a];
-        }
-        return a;
-    };
-    const auto isBarrier = [&](const NavEdge& e)
-    {
-        s32 sw = 0;
-        s32 value = 0;
-        const bool shut = Condition(e, &sw, &value) && !(forGood && value == 1 && forGood(sw));
-        return shut || (cut && cut(static_cast<s32>(&e - mEdges.data())));
-    };
-    for (const NavEdge& e : mEdges)
-    {
-        if (isBarrier(e))
-        {
-            continue;
-        }
-        const NavNode& to = mNodes[e.mTo];
-        for (s32 b = to.mFirstEdge; b < to.mFirstEdge + to.mEdgeCount; b++)
-        {
-            if (mEdges[b].mTo == e.mFrom && !isBarrier(mEdges[b]))
-            {
-                parent[find(e.mFrom)] = find(e.mTo);
-                break;
-            }
-        }
-    }
-    std::vector<s32> region(mNodes.size(), -1);
-    std::vector<s32> number(mNodes.size(), -1);
-    s32 next = 0;
-    for (std::size_t i = 0; i < mNodes.size(); i++)
-    {
-        const s32 root = find(static_cast<s32>(i));
-        if (number[root] < 0)
-        {
-            number[root] = next++;
-        }
-        region[i] = number[root];
-    }
-    if (count)
-    {
-        *count = next;
-    }
-    return region;
-}
-
 // AO, let go from a hang (Abe::Motion_66_LedgeHang, eDown): he is put 80 + 3 under the ledge, his last floor's y set there,
 // and on landing (Motion_3_Fall) a fall of more than 240 has 240 of it forgiven, once; 180 or more after that kills him.
 // (So a drop of 180..240 from where he lets go kills him, and one of 240..420 does not.)
@@ -608,29 +532,6 @@ bool NavGraph::BatHung(s32 node) const
     return false;
 }
 
-s32 NavGraph::AlongX(s32 x, bool half) const
-{
-    const s32 first = half ? kAoFirstCellXHalf : kAoFirstCellX;
-    const s32 span = (half ? kAoLastCellXHalf : kAoLastCellX) + GridStep(half) - first;
-    // (off the cells, in the gap a screen shows past them, as at its first or last: a Slig walked over is put at 1242 by
-    // the first cell of 1264)
-    return FloorDiv(x, kAoCamW) * span + std::clamp(Mod(x, kAoCamW) - first, 0, span);
-}
-
-bool NavGraph::AtScreenEdge(s32 node) const
-{
-    const NavNode& n = mNodes[node];
-    for (s32 k = n.mFirstEdge; k < n.mFirstEdge + n.mEdgeCount; k++)
-    {
-        const NavEdge& w = mEdges[k];
-        if (w.mKind == EdgeKind::eWalk && std::abs(mNodes[w.mTo].mX - n.mX) > 3 * GridStep(n.mHalf))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::string NavGraph::EdgeName(const NavEdge& edge) const
 {
     const bool ride = mNodes[edge.mFrom].mRide && edge.mKind != EdgeKind::eDismount;
@@ -688,35 +589,6 @@ s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
     return best;
 }
 
-s32 NavGraph::FloorEndsBy(const NavGraph& nav, s32 node)
-{
-    if (node < 0 || static_cast<std::size_t>(node) >= nav.mNodes.size())
-    {
-        return 0;
-    }
-    const NavNode& n = nav.mNodes[static_cast<std::size_t>(node)];
-    for (const s32 dir : {-1, 1})
-    {
-        const s32 next = nav.NodeAt(n.mX + dir * GridStep(n.mHalf), n.mY, n.mHalf, 5);
-        if (next < 0 || nav.mNodes[static_cast<std::size_t>(next)].mLine != n.mLine)
-        {
-            return dir;
-        }
-    }
-    return 0;
-}
-
-bool NavGraph::GateOnFloorOf(const NavNode& at) const
-{
-    bool gated = false;
-    for (const NavFeature& f : Input().mFeatures)
-    {
-        const s32 by = f.mKind == FeatureKind::eBarrier && f.mSolid && f.mSwitch > 1 && f.mHalf == at.mHalf ? NodeAt((f.mX1 + f.mX2) / 2, f.mY2, f.mHalf, 30) : -1;
-        gated = gated || (by >= 0 && Nodes()[by].mLine == at.mLine);
-    }
-    return gated;
-}
-
 s32 NavGraph::CameraOf(s32 x, s32 y) const
 {
     return (x / mInput.mCamW) + (y / mInput.mCamH) * 256;
@@ -731,18 +603,6 @@ bool NavGraph::ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const
         // (the game looks for the cover among what belongs to the screen the top of him is on: one of the next
         // screen that reaches over is none)
         if (f.mKind == FeatureKind::eZCover && x + lo >= f.mX1 && x + hi <= f.mX2 && y - tall >= f.mY1 && y - 1 <= f.mY2 && (f.mCell < 0 || f.mCell == CameraOf(x, y - tall)))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool NavGraph::InBats(s32 x, s32 y) const
-{
-    for (const std::array<s32, 4>& box : mBatBoxes)
-    {
-        if (x >= box[0] - 30 && x <= box[2] + 30 && y + 60 >= box[1] && y <= box[3])
         {
             return true;
         }

@@ -115,16 +115,6 @@ void Planner::Do(State& state, const Action& action)
     }
 }
 
-State Planner::Apply(const State& start, const Plan& plan, const std::vector<Action>& actions)
-{
-    State state = start;
-    for (s32 step : plan.mSteps)
-    {
-        Do(state, actions[step]);
-    }
-    return state;
-}
-
 // How many states the search for the cheapest plan gets before any plan will do
 static const s32 kCheapestStates = 400;
 // And the search for a cheaper way to what one dear step gives
@@ -693,11 +683,6 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
         Improve(start, goal, actions, whole);
     }
     plan = whole;
-}
-
-s32 Planner::Short(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions)
-{
-    return Estimate(goal, actions, Relevant(goal, actions), true).Of(start);
 }
 
 // Of two steps with an order key next to each other that can be done either way round, the lower key first

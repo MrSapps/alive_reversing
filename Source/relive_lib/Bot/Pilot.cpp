@@ -63,15 +63,6 @@ Prim Prim::RunJump(s32 takeoffX, bool left)
     return p;
 }
 
-Prim Prim::RunWell(s32 nearSideX, bool left)
-{
-    Prim p;
-    p.mKind = Kind::eRunWell;
-    p.mX = nearSideX;
-    p.mFaceLeft = left;
-    return p;
-}
-
 Prim Prim::Lift(s32 y)
 {
     Prim p;
