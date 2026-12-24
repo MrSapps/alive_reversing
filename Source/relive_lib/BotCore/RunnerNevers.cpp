@@ -190,7 +190,9 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    if (mStage == kWidthsBeforeTheLever && (AnotherWay(action, view) || (NewChangeableStoppers(action).empty() && StopOnTheWay(action, view, answer))))
+    // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on)
+    const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
+    if ((mStage == kWidthsBeforeTheLever && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
     {
         return;
     }

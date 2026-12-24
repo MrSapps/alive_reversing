@@ -20,7 +20,11 @@ static bool Named(const Bot::Answer::Stop& stop)
 void Runner::NoteAlike(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
-    std::copy_if(stops.begin(), stops.end(), std::back_inserter(mHits), [](const Bot::Answer::Stop& s) { return Named(s) && s.mPrim >= 0; });
+    // (a Slig that noticed him ended the try too, where he was then)
+    const auto noticed = [this](const Bot::Answer::Stop& s) {
+        return s.mKind == Bot::StopKind::eKeepBroken && s.mKeep >= 0 && static_cast<std::size_t>(s.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(s.mKeep)]) == FactKind::eCalm;
+    };
+    std::copy_if(stops.begin(), stops.end(), std::back_inserter(mHits), [&noticed](const Bot::Answer::Stop& s) { return (Named(s) || noticed(s)) && s.mPrim >= 0; });
     // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
     // next width does. Nor does a way that nothing in the game stopped
     const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
