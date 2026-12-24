@@ -126,6 +126,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         mAlikeLater = false;
         mAlikeHits.clear();
         mHits.clear();
+        mNearest.clear();
     }
     return another;
 }

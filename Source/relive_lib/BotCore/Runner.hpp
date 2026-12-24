@@ -150,6 +150,10 @@ private:
     std::string WhatIsNotDone(const View& view, const Facts& changes);
     bool AnswerIsFault(const Bot::Answer& answer) const;
     void FreeTheBarsOf(const Action& done);
+    void NoteNearest(const Bot::Answer& answer);
+    bool LooksCloser();
+    bool AfterACloserLook(const Action& action, const Bot::Answer& answer);
+    Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);
     std::string PlansText() const;
@@ -244,6 +248,16 @@ private:
     std::string mWhyShort;
     std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
+    // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
+    struct Near final
+    {
+        std::size_t mVariant = 0;
+        s32 mStart = 0;
+        s32 mStepsLeft = 0;
+        s32 mLived = 0;
+    };
+    std::vector<Near> mNearest; // of this step of the plan
+    s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line

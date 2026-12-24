@@ -162,7 +162,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
     NoteDyingEdges(action, view, answer);
-    if (StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
+    if (AfterACloserLook(action, answer) || StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
     {
         return;
     }
@@ -211,25 +211,11 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         NoteTried(action);
     }
-    if (!early && GiveUpTheWishes(action, view, true))
+    if (!early && (GiveUpTheWishes(action, view, true) || LooksCloser()))
     {
         return;
     }
     SayNever(action, answer, early);
-}
-
-// The action has no line at any width: the never of it, kept under its stoppers
-void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
-{
-    if (DropStop(action, kWidthsBeforeTheLever + 1)) { return; }
-    Never never = MakeNever(action, answer);
-    never.mEarly = early;
-    never.mAtStage = mStage;
-    mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
-             (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
-    mNevers.push_back(never);
-    mCount.mNevers++;
-    mHavePlan = false;
 }
 
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan

@@ -67,8 +67,13 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         ask.mStarts.mLast += mLater;
         ask.mMaxTries = Widen::TriesOf(0);
     }
+    if (!then && mCloseUp >= 0)
+    {
+        ask.mStarts = CloseStarts();
+        ask.mMaxTries = ask.mStarts.mLast - ask.mStarts.mFirst + 1;
+    }
     SetDrivenBody(ask, view, action);
-    ask.mGoNow = true;
+    ask.mGoNow = then || mCloseUp < 0; // (a closer look goes by its starts only)
     ask.mWatchMudokons = true;
     if (!then)
     {

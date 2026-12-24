@@ -2196,3 +2196,42 @@ TEST(BotCoreRunner, AStartLaterThanTheBreakProvesNothing)
     answer.mStops[0].mStart = 0;
     EXPECT_EQ(BotCore::Widen::EndsByItself(answer), 33);
 }
+
+// The gap is open at one start only, between two that the wide widths try: it is found by the closer look around the try that got furthest
+TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
+    const s32 gap = 235;
+    port.mRespond = [gap](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        answer.mNever.mKey = 5;
+        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            if (start == gap)
+            {
+                answer.mVerdict = Bot::Verdict::ePass;
+                return;
+            }
+            Bot::Answer::Stop stop;
+            stop.mStart = start;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eScrab;
+            stop.mPrim = std::abs(start - gap) <= 8 ? 2 : 1;
+            stop.mFrame = start + 20 + start % 7;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    BotCore::View view(map);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 40 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
+    EXPECT_TRUE(Logged(port, "a closer look around start"));
+}

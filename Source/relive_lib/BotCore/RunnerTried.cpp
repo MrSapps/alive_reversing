@@ -1,8 +1,11 @@
 #include "Runner.hpp"
 #include "Widen.hpp"
 #include <algorithm>
+#include <cstdlib>
 
 namespace BotCore {
+
+static const s32 kWidthAfterAStop = 3; // search: the width an action goes on at that does without its stop
 
 // The stoppers an early never plans around are noted with their state now: tried for good only once changed since
 void Runner::NoteTried(const Action& action)
@@ -67,6 +70,80 @@ bool Runner::StandsTillItEnds(const Action& action, const Bot::Answer& answer)
     mHavePlan = false;
     mAsk.Log("[core] " + action.Text() + ": what it needs ends by itself in " + std::to_string(frame) + " frames, whatever he does: planned again after that");
     return true;
+}
+
+static const std::size_t kNearestKept = 4; // search: the tries that came nearest to the end of their line
+static const s32 kCloseUp = 7;             // search: the starts to each side of one that are looked at frame by frame: the wide widths try every 8th
+
+// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time
+void Runner::NoteNearest(const Bot::Answer& answer)
+{
+    for (const Bot::Answer::Stop& stop : answer.mStops)
+    {
+        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
+        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
+        {
+            mNearest.push_back(near);
+        }
+    }
+    std::sort(mNearest.begin(), mNearest.end(), [](const Near& a, const Near& b) { return a.mStepsLeft != b.mStepsLeft ? a.mStepsLeft < b.mStepsLeft : a.mLived > b.mLived; });
+    mNearest.resize(std::min(mNearest.size(), kNearestKept));
+}
+
+// Before a never is said: every start around the ones that got furthest. A gap may be open for less than the 8 frames between the starts of the wide widths
+bool Runner::LooksCloser()
+{
+    if (mCloseUp + 1 >= static_cast<s32>(mNearest.size()))
+    {
+        return false;
+    }
+    mCloseUp++;
+    const Near& near = mNearest[static_cast<std::size_t>(mCloseUp)];
+    mVariant = near.mVariant;
+    mAsk.Log("[core] a closer look around start " + std::to_string(near.mStart) + " of way " + std::to_string(near.mVariant) + ": " + std::to_string(near.mStepsLeft) + " steps were left");
+    return true;
+}
+
+// A closer look has failed: the next one, else the never. False: there was none
+bool Runner::AfterACloserLook(const Action& action, const Bot::Answer& answer)
+{
+    if (mCloseUp < 0)
+    {
+        return false;
+    }
+    if (!LooksCloser())
+    {
+        SayNever(action, answer, false);
+    }
+    return true;
+}
+
+Bot::Starts Runner::CloseStarts() const
+{
+    Bot::Starts starts;
+    const s32 start = mNearest[static_cast<std::size_t>(mCloseUp)].mStart;
+    starts.mFirst = std::max(0, start - kCloseUp);
+    starts.mLast = start + kCloseUp;
+    starts.mCoarse = 1;
+    return starts;
+}
+
+// The action has no line at any width: the never of it, kept under its stoppers
+void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
+{
+    if (DropStop(action, kWidthAfterAStop))
+    {
+        return;
+    }
+    Never never = MakeNever(action, answer);
+    never.mEarly = early;
+    never.mAtStage = mStage;
+    mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
+             (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
+    mNevers.push_back(never);
+    mCount.mNevers++;
+    mHavePlan = false;
 }
 
 } // namespace BotCore

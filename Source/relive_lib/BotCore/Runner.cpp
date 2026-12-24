@@ -84,6 +84,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     {
         NoteStoppers(answer, view);
         NoteAlike(answer);
+        NoteNearest(answer);
     }
     switch (answer.mVerdict)
     {

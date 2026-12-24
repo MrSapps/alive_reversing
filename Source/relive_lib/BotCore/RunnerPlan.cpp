@@ -137,6 +137,8 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
+    mNearest.clear();
+    mCloseUp = -1;
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {
