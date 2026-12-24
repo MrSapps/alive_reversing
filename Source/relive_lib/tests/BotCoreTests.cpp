@@ -2144,6 +2144,73 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     EXPECT_GT(x(stops[0]), x(stops[1]));
 }
 
+// The same with a shadow a little further on: that is where he tries to get to first
+TEST(BotCoreRunner, AShadowOnTheWayIsTheFirstPlaceToStopIn)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavFeature shadow = Feature(Bot::FeatureKind::eInvisibleZone, 510, 80, 570, 120); // (just past where he is stopped)
+    in.mFeatures.push_back(shadow);
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(275, 110, false);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    s32 shortStay = 0;
+    s32 longStay = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        shortStay = shortStay == 0 ? ask.mSafeAfter : shortStay;
+        longStay = std::max(longStay, ask.mSafeAfter);
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mPrim = 0;
+            stop.mX = 500;
+            stop.mY = 110;
+            stop.mFrame = 40 + i * i * 20; // (another time after each start: a Slig on its beat, no clock that begins as he comes)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && longStay == shortStay; i++)
+    {
+        runner.Step(view);
+    }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 200) + "\n";
+    }
+    SCOPED_TRACE(all);
+    ASSERT_TRUE(Logged(port, "no start gets past"));
+    EXPECT_GT(longStay, shortStay);
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    ASSERT_GE(stops.size(), 2u);
+    const auto x = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    EXPECT_GE(x(stops[0]), 510);
+    EXPECT_LE(x(stops[0]), 570);
+    EXPECT_LT(x(stops[1]), 500);
+}
+
 // A kept fact that breaks in the same frame whatever the start, while he still stands, ends by itself: one ask, he stands that long, then he plans again
 TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
 {

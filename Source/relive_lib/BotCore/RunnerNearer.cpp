@@ -164,8 +164,37 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
 
 static const s32 kStopsOnAWay = 8;         // search: an action's way is cut this often at most
 static const std::size_t kBetweenStops = 2; // search: every other cell is one to stop in
+static const std::size_t kPastTheHit = 12;   // search: a shadow this many cells past the farthest try is still looked at
+static const std::size_t kShadowsFirst = 2; // search: the shadows tried before the plain cells
 
-// No start gets past: the cells of the way short of where the farthest try ended, the farthest first
+// The shadows on the way as far as a little past the farthest try, the farthest first: of each the cell in its middle. Whether he is seen there the game says
+static std::vector<Cell> ShadowsOnTheWay(const View& view, const std::vector<Cell>& way, std::size_t hit)
+{
+    std::vector<std::pair<std::size_t, Cell>> found; // how far along the way, the cell
+    for (const Bot::NavFeature& zone : view.Map().Input().mFeatures)
+    {
+        std::vector<std::size_t> in;
+        for (std::size_t i = 1; zone.mKind == Bot::FeatureKind::eInvisibleZone && i < std::min(way.size(), hit + kPastTheHit); i++)
+        {
+            const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(way[i])];
+            if (node.mX >= zone.mX1 && node.mX <= zone.mX2 && node.mY >= zone.mY1 && node.mY <= zone.mY2)
+            {
+                in.push_back(i);
+            }
+        }
+        if (!in.empty())
+        {
+            found.push_back({in[in.size() / 2], way[in[in.size() / 2]]});
+        }
+    }
+    std::sort(found.rbegin(), found.rend());
+    std::vector<Cell> cells;
+    std::transform(found.begin(), found.end(), std::back_inserter(cells), [](const auto& at) { return at.second; });
+    cells.resize(std::min(cells.size(), kShadowsFirst));
+    return cells;
+}
+
+// No start gets past: the shadows on the way first, then the cells short of where the farthest try ended, the farthest first
 bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
@@ -173,8 +202,9 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     {
         return false;
     }
-    std::vector<Cell> cells;
-    for (std::size_t i = FarthestHit(view, way, mHits); i > kCellsOff; i -= std::min(i, kBetweenStops))
+    const std::size_t hit = FarthestHit(view, way, mHits);
+    std::vector<Cell> cells = ShadowsOnTheWay(view, way, hit);
+    for (std::size_t i = hit; i > kCellsOff; i -= std::min(i, kBetweenStops))
     {
         cells.push_back(way[i - kCellsOff]);
     }
