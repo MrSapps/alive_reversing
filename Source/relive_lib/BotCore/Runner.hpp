@@ -34,12 +34,15 @@ struct Counts final
     s32 mNoLines = 0;        // actions that had no line from where he stood
     s32 mCantAsk = 0;        // turns he stood because the game could not be asked
     s32 mPredictionDiffs = 0; // frames of a chosen try played for real that came out differently than tried (the Oracle's count): must stay 0
-    s32 mUntriedFrames = 0;  // turns in which the core gave buttons outside a passed line: 0 by construction (Step gives none, the Ask plays the line), counted if that changes
-    s32 mDeaths = 0;         // must stay 0: each is a hole in the tail
+    s32 mBudgets = 0;        // steps of a plan that cost more than their budget
+    s32 mFaults = 0;         // actions that failed alike at every start with nothing in the game to stop them
+    u64 mFrames = 0;         // the frames the game played for the tries
     s32 mPlans = 0;
     s32 mOffers = 0;         // actions offered to the last search (Go and Rescue multiply: watch it)
     s64 mAskMicros = 0;
     s64 mPlanMicros = 0;     // the search's time over all plans
+    void Add(const Counts& other); // a path has a Runner for each goal
+    std::string Text() const;
 };
 
 class Runner final
@@ -81,11 +84,6 @@ public:
     {
         return mWhyShort.empty() ? mWhy : mWhyShort;
     }
-    // The first never said, for the report
-    const std::string& FirstNever() const
-    {
-        return mFirstNever;
-    }
     // A cell of a place where an action was asked and the game said no from there: out of the place for the search until that action is done
     struct Bar final
     {
@@ -97,8 +95,6 @@ public:
     {
         return mBarred;
     }
-    // "tries a step" and seconds asking, for the end of a path
-    std::string Report() const;
 
 private:
     bool BarThisCell(const Action& action, const View& view);
@@ -159,7 +155,6 @@ private:
     std::function<bool()> LiveOf(const View& view, const Fact& fact);
     static std::string NeverText(const Never& never);
     static Facts Observable(const Facts& facts);
-    std::string NeversInForce() const;
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
     bool NeverIsOver(const Never& never) const;
     AskPort& mAsk;
@@ -220,7 +215,6 @@ private:
     Counts mCount;
     std::string mWhy;
     std::string mWhyShort;
-    std::string mFirstNever;
     s32 mReplans = 0;
     Cell mAtCell = -1;
     std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line

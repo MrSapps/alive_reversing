@@ -478,8 +478,9 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
         EXPECT_EQ(action->Text(), "Drop with Slig#5 and shoot Slig#6");
         const BotCore::Lines lines = action->Do(view);
         ASSERT_EQ(lines.size(), 2u); // (it does not know to which side the other will be)
-        EXPECT_NE(lines[0][2].mLeft, lines[1][2].mLeft);
-        EXPECT_EQ(lines[0][1].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
+        EXPECT_NE(lines[0][3].mLeft, lines[1][3].mLeft);
+        EXPECT_EQ(lines[0][1].mFact, BotCore::SligFalls(5));
+        EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
         EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
     }
 }

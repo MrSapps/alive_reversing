@@ -121,11 +121,7 @@ bool Owner::TakeWorth(const View& view)
     }
     mSubFact = *chosen;
     mPort.Log("[core] with the held Slig: " + FactText(mSubFact) + " first, cost " + std::to_string(best));
-    std::unique_ptr<Runner> last = std::move(mRunner);
-    mRunner = std::make_unique<Runner>(mPort, mOffers, keepsIt);
-    mRunner->Begin(view, {mSubFact});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
-    mRunner->TakeLearnedFrom(*last);
+    Begin(view, mSubFact, keepsIt, true);
     mSubGoal = true;
     mCurrent.reset();
     return true;

@@ -72,13 +72,6 @@ struct Sligger final
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
-struct Dropper final
-{
-    u32 mId = 0;
-    s32 mSwitch = 0;
-    // (nothing of what it kills: DropOn proves it by Until(Dead(id)))
-};
-
 class View final
 {
 public:
@@ -114,7 +107,6 @@ public:
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
     const std::vector<Sligger>& Sligs() const { return mSligs; }
-    const std::vector<Dropper>& Droppers() const { return mDroppers; }
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
@@ -273,7 +265,6 @@ private:
     std::vector<Portal> mPortals;
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
-    std::vector<Dropper> mDroppers;
     std::vector<Giver> mGivers;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;

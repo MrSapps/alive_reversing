@@ -162,6 +162,11 @@ Fact OnFloorOf(Cell cell)
     return {Key(FactKind::eOnFloorOf, 0), cell + 1};
 }
 
+Fact SligFalls(u32 sligId)
+{
+    return {Key(FactKind::eOnFloorOf, sligId, true), 0}; // (on the floor of no cell)
+}
+
 Fact SligOnFloorOf(u32 sligId, Cell cell)
 {
     return {Key(FactKind::eOnFloorOf, sligId, true), cell + 1};

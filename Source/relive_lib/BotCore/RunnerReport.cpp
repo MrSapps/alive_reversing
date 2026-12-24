@@ -57,23 +57,29 @@ std::string Runner::NeverText(const Never& never)
            std::to_string(never.mTries) + " tried";
 }
 
-std::string Runner::NeversInForce() const
+void Counts::Add(const Counts& other)
 {
-    std::string out = "nevers in force " + std::to_string(mNevers.size());
-    for (const Never& never : mNevers)
-    {
-        out += "; " + NeverText(never);
-    }
-    return out;
+    mSteps += other.mSteps;
+    mTries += other.mTries;
+    mAsks += other.mAsks;
+    mNevers += other.mNevers;
+    mNoLines += other.mNoLines;
+    mCantAsk += other.mCantAsk;
+    mPredictionDiffs = other.mPredictionDiffs; // (the Oracle counts them over the whole game)
+    mBudgets += other.mBudgets;
+    mFaults += other.mFaults;
+    mFrames += other.mFrames;
+    mPlans += other.mPlans;
+    mOffers = other.mOffers;
+    mAskMicros += other.mAskMicros;
+    mPlanMicros += other.mPlanMicros;
 }
 
-std::string Runner::Report() const
+std::string Counts::Text() const
 {
-    const Counts& c = mCount;
-    const double steps = c.mSteps > 0 ? c.mSteps : 1;
-    return NeversInForce() + " | " + mAsk.Costs() + " | steps " + std::to_string(c.mSteps) + " asks " + std::to_string(c.mAsks) + " tries " + std::to_string(c.mTries) + " (" + std::to_string(c.mTries / steps) + " a step) nevers " +
-           std::to_string(c.mNevers) + " no_lines " + std::to_string(c.mNoLines) + " cant_ask " + std::to_string(c.mCantAsk) + " prediction_diffs " + std::to_string(c.mPredictionDiffs) + " untried_frames " + std::to_string(c.mUntriedFrames) + " deaths " + std::to_string(c.mDeaths) + " ask_s " +
-           std::to_string(static_cast<double>(c.mAskMicros) / kMicrosPerSecond) + " offers " + std::to_string(c.mOffers) + " plans " + std::to_string(c.mPlans) + " plan_ms " + std::to_string(c.mPlanMicros / kMicrosPerMilli);
+    return "budgets " + std::to_string(mBudgets) + " faults " + std::to_string(mFaults) + " steps " + std::to_string(mSteps) + " asks " + std::to_string(mAsks) + " tries " + std::to_string(mTries) + " frames " + std::to_string(mFrames) +
+           " nevers " + std::to_string(mNevers) + " no_lines " + std::to_string(mNoLines) + " cant_ask " + std::to_string(mCantAsk) + " prediction_diffs " + std::to_string(mPredictionDiffs) + " plans " + std::to_string(mPlans) +
+           " ask_s " + std::to_string(static_cast<double>(mAskMicros) / kMicrosPerSecond) + " plan_ms " + std::to_string(mPlanMicros / kMicrosPerMilli);
 }
 
 // One line of the log for each ask: where in the schedule, the way it takes, the starts asked

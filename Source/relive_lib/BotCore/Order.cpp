@@ -42,6 +42,7 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
             goal = SwitchIs(static_cast<s32>(id), value);
             break;
     }
+    wish.mText = word + (id != 0 ? " " + std::to_string(id) : "") + (kind->second == FactKind::eSwitch || kind->second == FactKind::eWaitsBy ? " " + std::to_string(value) : "");
     std::string more;
     return !(words >> more);
 }

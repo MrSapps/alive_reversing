@@ -114,39 +114,39 @@ void Host::End(const std::string& why)
     mOwner.reset();
 }
 
-// The next path of the list is another game to the owner: what was planned and learned in the last one ends at the door
-void Host::LeavePath(const View& view)
+// The next path is another game to the owner, in the list or not: what was planned and learned in the last one ends at the door
+void Host::LeavePath(BaseMap& map)
 {
-    if (mOwner && (mOwnerLevel != mAbe->mLevel || mOwnerPath != mAbe->mPath))
+    if (mOwner && mAbe->mValid && (mOwnerLevel != mAbe->mLevel || mOwnerPath != mAbe->mPath))
     {
-        Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + mOwner->Report(view));
+        Bot::GameView::ReadWorld(map, *mWorld);
+        Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + Report(*mOwner));
         mOwner.reset();
         mPort.reset();
     }
+}
+
+std::string Host::Report(const Owner& owner) const
+{
+    return owner.Report(mWorld->mRescued, mWorld->mKilled);
 }
 
 // While the profile lists the path, the core plays it
 bool Host::PlayPath(BaseMap& map)
 {
     *mAbe = Bot::GameView::ReadAbe(map);
+    LeavePath(map);
     s32 dest = -1;
     u32 only = 0;
-    u32 sligId = 0;
-    s32 sligCells = 0;
     const Bot::AbeState& abe = *mAbe;
-    if (mProfile.mCoreIn.empty() || !abe.mValid || abe.mTransition || !Owner::Takes(mProfile, Bot::GameView::LevelName(abe.mLevel), abe.mPath, dest, only, sligId, sligCells) ||
+    if (mProfile.mCoreIn.empty() || !abe.mValid || abe.mTransition || !Owner::Takes(mProfile, Bot::GameView::LevelName(abe.mLevel), abe.mPath, dest, only) ||
         (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
     {
-        if (mOwner && abe.mValid && (abe.mLevel != mOwnerLevel || abe.mPath != mOwnerPath))
-        {
-            mOwner.reset();
-        }
         return mOwner != nullptr;
     }
     const Bot::NavGraph& nav = MapOf(map, abe.mLevel, abe.mPath);
     Bot::GameView::ReadWorld(map, *mWorld);
     const View view(*mWorld, abe, nav);
-    LeavePath(view);
     if (!mOwner)
     {
         mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, abe.mPath);
@@ -154,7 +154,7 @@ bool Host::PlayPath(BaseMap& map)
         mOwnerLevel = abe.mLevel;
         mOwnerPath = abe.mPath;
         mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(abe.mLevel) + "/" + std::to_string(abe.mPath)));
-        mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only, sligId, sligCells);
+        mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only);
         Log("[core] in " + Bot::GameView::LevelName(abe.mLevel) + " " + std::to_string(abe.mPath));
         for (const Bot::Entity& e : mWorld->mEntities)
         {
@@ -170,15 +170,15 @@ bool Host::PlayPath(BaseMap& map)
     switch (mOwner->Step(view))
     {
         case BotCore::Turn::eDone:
-            Log("[core] done: " + mOwner->Report(view));
-            mEnd = "core f=" + std::to_string(abe.mFrame) + " " + mOwner->Report(view);
+            Log("[core] done: " + Report(*mOwner));
+            mEnd = "core f=" + std::to_string(abe.mFrame) + " " + Report(*mOwner);
             mDoneLevel = mOwnerLevel;
             mDonePath = mOwnerPath;
             mOwner.reset();
             mState = State::eDone;
             return false;
         case BotCore::Turn::eStuck:
-            Log("[core] stuck: " + mOwner->TheRunner().Why() + " | " + mOwner->Report(view));
+            Log("[core] stuck: " + mOwner->TheRunner().Why() + " | " + Report(*mOwner));
             mWhy = "core: " + mOwner->TheRunner().Why();
             mState = State::eStuck;
             mOwner.reset();

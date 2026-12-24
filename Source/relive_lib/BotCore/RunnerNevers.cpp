@@ -140,6 +140,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     }
     mWhy = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault)";
     mAsk.Log("[core] " + mWhy);
+    mCount.mFaults++;
     mFault = true;
     return true;
 }
@@ -223,10 +224,6 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     never.mAtStage = mStage;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
-    if (mFirstNever.empty())
-    {
-        mFirstNever = NeverText(never);
-    }
     mNevers.push_back(never);
     mCount.mNevers++;
     mHavePlan = false;

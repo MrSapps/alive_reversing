@@ -8,7 +8,9 @@ Lines ShootBelow::Do(const View&) const
     Lines lines;
     for (const bool left : {!mDrop.mLeft, mDrop.mLeft})
     {
-        lines.push_back({Step::MoveTo(mDrop.mEdge, Bot::Gait::eRun), Step::HoldUntil(off, SligOnFloorOf(mSligId, mTargetCell)), Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
+        // (it lets go of the way it walks as soon as it falls, and holds the way it is to face: held on, the first thing it does down there is a step more)
+        const u32 turn = left ? Bot::Btn::eLeft : Bot::Btn::eRight;
+        lines.push_back({Step::MoveTo(mDrop.mEdge, Bot::Gait::eRun), Step::HoldUntil(off, SligFalls(mSligId)), Step::HoldUntil(turn, SligOnFloorOf(mSligId, mTargetCell)), Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
     }
     return lines;
 }

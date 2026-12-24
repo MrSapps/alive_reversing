@@ -26,8 +26,6 @@ struct Widen final
     // help, the action itself is wrong
     static bool TheGameStoppedIt(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
-    // Whether the line begins with these steps
-    static bool Begins(const std::vector<Bot::LineStep>& line, const std::vector<std::string>& prefix);
 };
 
 } // namespace BotCore

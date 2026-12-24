@@ -29,6 +29,7 @@ public:
     {
         Fact mGoal;
         How mHow = How::eAny;
+        std::string mText; // the line as it stands there
     };
     // The goals of <level>/<path>: none when the file does not name it
     std::vector<Wish> For(const std::string& path) const;

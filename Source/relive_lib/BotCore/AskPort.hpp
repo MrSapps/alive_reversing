@@ -17,7 +17,7 @@ public:
     // The answer, null while the game works on it
     virtual const Bot::Answer* Get(u32 ticket) = 0;
     // Whether the game can be asked now (Checkpoint::CanSave). When not: he stands and the Runner asks again next turn. Nothing is
-    // ever played that was not tried (Counts::mUntriedFrames stays 0, as mDeaths does)
+    // ever played that was not tried
     virtual bool CanAsk() const = 0;
     // The live game as an Until step reads it: one fact, checked each turn of a try
     virtual std::function<bool()> Live(const Fact& fact) = 0;

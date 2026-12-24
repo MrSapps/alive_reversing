@@ -67,7 +67,8 @@ private:
     struct PathMap;
     const Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
     bool PlayPath(BaseMap& map);
-    void LeavePath(const View& view);
+    void LeavePath(BaseMap& map);
+    std::string Report(const Owner& owner) const;
     void End(const std::string& why);
 
     Bot::Profile mProfile;

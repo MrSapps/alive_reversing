@@ -31,6 +31,7 @@ public:
         return kRoughCost;
     }
     std::string Text() const override;
+    How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
     static void Find(const View& view, Offers& offers); // every lever
 
 private:

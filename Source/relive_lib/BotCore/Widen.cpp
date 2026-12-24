@@ -117,21 +117,4 @@ bool Widen::IsFault(const Bot::Answer& answer)
     return early || sameDelay;
 }
 
-bool Widen::Begins(const std::vector<Bot::LineStep>& line, const std::vector<std::string>& prefix)
-{
-    if (prefix.empty() || line.size() < prefix.size())
-    {
-        return false;
-    }
-    for (std::size_t i = 0; i < prefix.size(); i++)
-    {
-        std::string text;
-        if (!StepText(line[i], text) || text != prefix[i])
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 } // namespace BotCore

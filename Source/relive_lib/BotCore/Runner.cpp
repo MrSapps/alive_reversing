@@ -26,7 +26,6 @@ void Runner::Begin(const View& view, const Facts& goal)
     mVerify = false;
     mCount = {};
     mWhy.clear();
-    mFirstNever.clear();
     mReplans = 0;
     mNotDone.clear();
     mBarred.clear();
@@ -68,6 +67,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mCount.mAskMicros += answer.mWallUs;
     mStepTries += static_cast<s32>(answer.mTried.size());
     mStepFrames += answer.mFrames;
+    mCount.mFrames += answer.mFrames;
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
     NoteBrokenWishes(answer);
@@ -119,6 +119,7 @@ void Runner::CheckBudget(const View& view)
     mWhy = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
            std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
     mAsk.Log("[core] " + mWhy);
+    mCount.mBudgets++;
     mFault = true;
 }
 

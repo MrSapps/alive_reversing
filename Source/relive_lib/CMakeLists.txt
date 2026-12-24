@@ -942,6 +942,7 @@ SET(relive_lib_src
     BotCore/ViewThrow.cpp
     BotCore/ViewMudokons.cpp
     BotCore/WayLine.cpp
+    BotCore/Script.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp
     BotCore/SligPilot.cpp

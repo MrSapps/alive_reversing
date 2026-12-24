@@ -12,8 +12,8 @@ flip 12 1       # its wall is off and its saw is slow
 bring 15005 15009
 flip 12 0       # the second saw is slow and the left wall is off
 rescue 15005
-flip 3 1        # the electric walls on the way to the lift
 take 4009       # the sleeping Slig: with it he shoots the one at the lift
+switch 3 1      # and pulls the lever of the electric walls on the way there
 rescue 4002
 rescue 5004
 in 6000         # secret area D: the pull ring, and through the trap door at a run

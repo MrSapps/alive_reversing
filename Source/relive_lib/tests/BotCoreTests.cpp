@@ -1138,9 +1138,9 @@ TEST(BotCoreOwner, OneMudokonThatCanNotBeReachedIsParkedAndTheOtherIsRescued)
         }
     }
     EXPECT_EQ(turn, BotCore::Turn::eDone);
-    const std::string report = owner.Report(view);
-    EXPECT_NE(report.find("parked: Rescued(8)"), std::string::npos) << report;
-    EXPECT_EQ(report.find("parked: 7"), std::string::npos) << report;
+    const std::string report = owner.Report(1, 0);
+    EXPECT_NE(report.find("given up: Rescued(8)"), std::string::npos) << report;
+    EXPECT_EQ(report.find("Rescued(7)=1:"), std::string::npos) << report;
 }
 
 // Two obstacles one behind the other, each removed by a lever of its own: the first early never plans around the first saw, and once its lever is
@@ -1562,7 +1562,7 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
     owner.Enter(view, -1, true, 0);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // nothing can be done: parked
-    EXPECT_NE(owner.Report(view).find("parked: Rescued(8)"), std::string::npos);
+    EXPECT_NE(owner.Report(1, 0).find("given up: Rescued(8)"), std::string::npos);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // the world is the same: not tried again
     view.SetTrue(BotCore::Through(3)); // (he stands somewhere else, under a trap door: that is no other world)
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone);
@@ -1677,7 +1677,7 @@ TEST(BotCoreOwner, NothingIsGivenUpWhileHeStandsInNoCell)
         EXPECT_EQ(owner.Step(view), BotCore::Turn::eAsking);
     }
     EXPECT_EQ(port.mPuts, 0);
-    EXPECT_EQ(owner.Report(view).find("parked"), std::string::npos);
+    EXPECT_EQ(owner.Report(1, 0).find("parked"), std::string::npos);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), 3));
     owner.Step(view);
     EXPECT_EQ(port.mPuts, 1);
