@@ -112,6 +112,7 @@ public:
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
     const std::vector<Sligger>& Sligs() const { return mSligs; }
+    bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }

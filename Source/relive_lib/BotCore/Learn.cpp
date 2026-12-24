@@ -40,6 +40,11 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     mCount.mSteps++;
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
     NoteOfNoUse(done, view);
+    // (a guess about a way, made from the first widths on another screen, was about that moment: back there it is asked anew)
+    const std::vector<Never> holding = HoldingFrom(view, mNevers);
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&](const Never& never) {
+                      return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
+                  }), mNevers.end());
     mNothingToChange.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);

@@ -126,7 +126,8 @@ private:
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::unique_ptr<WayOn> WayOnFromHere();
-    void WayOnFailed();
+    void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
+    bool SomebodyIsAfterHim() const;
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);

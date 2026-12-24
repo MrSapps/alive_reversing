@@ -20,6 +20,16 @@ bool Runner::TurnsASwitch(const Action& action)
     return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
 }
 
+// The look-ahead has come to the end of a line, and a Slig on his screen knows of him there: he may be as good as dead
+bool Runner::SomebodyIsAfterHim() const
+{
+    const std::unique_ptr<View> now = mAsk.Look();
+    return now && std::any_of(now->Sligs().begin(), now->Sligs().end(), [&now](const Sligger& slig) {
+               const std::vector<u32>& calm = now->CalmSligs();
+               return slig.mAlive && slig.mAwake && !slig.mHeld && now->OnScreenOf(slig) && std::find(calm.begin(), calm.end(), now->SligNumberOf(slig.mId)) == calm.end();
+           });
+}
+
 // What is wanted from here: the rest of the goal in hand, then what comes after it
 std::unique_ptr<WayOn> Runner::WayOnFromHere()
 {
@@ -83,10 +93,11 @@ void Runner::Put(const View& view, const Action& action)
     mChainWho = action.WhoDoes();
     ask.mThen = NextOfThePlan(view, action);
     mWayOn.reset();
-    if (!ask.mThen && TurnsASwitch(action) && !mNoWayOnAsked)
+    const bool forGood = TurnsASwitch(action);
+    if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere())))
     {
-        ask.mMakeThen = [this](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere();
+        ask.mMakeThen = [this, forGood](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : forGood || SomebodyIsAfterHim() ? WayOnFromHere() : nullptr;
             return mWayOn ? mWayOn->Next(answer) : nullptr;
         };
     }
@@ -107,13 +118,31 @@ bool Runner::NoLaterMoment()
 }
 
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
-void Runner::WayOnFailed()
+void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (!mWayOn->Harmed())
+    if (mWayOn->Harmed() && !TurnsASwitch(action) && mMoments < kMomentsTried)
+    {
+        // (a Slig has him there: another time it may be elsewhere)
+        mMoments++;
+        mLater = start + kMomentStep;
+        mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
+        return;
+    }
+    if (mWayOn->Harmed() && !TurnsASwitch(action))
+    {
+        // (at no moment: not before the Slig is another, when an action can do something about it)
+        NoteStoppers(then, view);
+        if (!NewChangeableStoppers(action).empty())
+        {
+            SayNever(action, then, false);
+            return;
+        }
+    }
+    if (!mWayOn->Harmed() || !TurnsASwitch(action))
     {
         mNoWayOnAsked = true;
-        mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet, and nothing harms him: it is done");
+        mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet" + (mWayOn->Harmed() ? ", at no moment" : ", and nothing harms him") + ": it is done");
         return;
     }
     mWhy = "STRANDED: after " + action.Text() + " there is no way on: every one is the end of him";
@@ -127,7 +156,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     if (mWayOn)
     {
-        WayOnFailed();
+        WayOnFailed(then, view, start);
         return;
     }
     const Action& next = *mChainAction;

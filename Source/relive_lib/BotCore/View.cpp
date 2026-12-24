@@ -207,4 +207,10 @@ Cell View::CellOf(Who who) const
     return mState.Get(At(who, 0).mKey) - 1;
 }
 
+bool View::OnScreenOf(const Sligger& slig) const
+{
+    const Cell here = CellOf(Who::Abe());
+    return here >= 0 && slig.mCamera == mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(here)].mX, mMap.Nodes()[static_cast<std::size_t>(here)].mY);
+}
+
 } // namespace BotCore
