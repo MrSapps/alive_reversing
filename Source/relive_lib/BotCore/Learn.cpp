@@ -40,8 +40,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     mCount.mSteps++;
     NoteOfNoUse(done, view);
     FreeTheBarsOf(done);
-    mAt++;
-    BeginStep();
+    // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here)
+    mHavePlan = false;
     return true;
 }
 

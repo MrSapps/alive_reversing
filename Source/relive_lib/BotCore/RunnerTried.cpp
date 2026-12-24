@@ -29,6 +29,11 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
     for (const Never::Stopper& stopper : mStoppers)
     {
         const u32 number = NumberOfGuid(stopper.mTlv);
+        // (a Scrab or a Slog is drawn away only when every start is used up: he runs off for it and the birds are scared, while to wait for it costs nothing)
+        if (stopper.mType == ReliveTypes::eScrab || stopper.mType == ReliveTypes::eSlog)
+        {
+            continue;
+        }
         // (planned around once and changed since, and it still stops him: not again. One not changed yet is the early never again.)
         const auto tried = mLeverTried.find({action.Text(), number});
         if ((tried != mLeverTried.end() && KeyOf(stopper) != tried->second) || std::find(own.begin(), own.end(), Changed(number)) != own.end() || std::find(found.begin(), found.end(), number) != found.end())
