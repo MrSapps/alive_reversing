@@ -314,6 +314,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     const auto& t = static_cast<const relive::Path_BirdPortalExit&>(tlv);
                     NavFeature f = MakeFeature(FeatureKind::ePortalExit, tlv, camera, id);
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
+                    f.mDir = t.mExitSide == relive::Path_BirdPortal::PortalSide::eLeft ? 0 : 1;
                     in.mFeatures.push_back(f);
                     break;
                 }

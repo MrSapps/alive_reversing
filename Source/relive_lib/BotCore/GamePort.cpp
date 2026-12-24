@@ -11,6 +11,8 @@
 #include "../Events.hpp"
 #include "../../AliveLibAO/MeatSaw.hpp"
 #include "../../AliveLibAO/Slig.hpp"
+#include "../../AliveLibAO/Slog.hpp"
+#include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include <algorithm>
 
@@ -73,9 +75,31 @@ std::function<s32()> GamePort::AbeCell()
     };
 }
 
+// A Scrab or a Slog that is after him, by its own brain
+static bool Hunting(BaseAliveGameObject& creature)
+{
+    return creature.Type() == ReliveTypes::eScrab ? static_cast<AO::Scrab&>(creature).Chasing() : creature.Type() == ReliveTypes::eSlog && static_cast<AO::Slog&>(creature).ChasingAbe();
+}
+
+// Of a Scrab or a Slog the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
+u64 GamePort::HunterKey(const Guid& id) const
+{
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && pObj->mBaseGameObjectId == id && (pObj->Type() == ReliveTypes::eScrab || pObj->Type() == ReliveTypes::eSlog))
+        {
+            return 2 * static_cast<u64>(mNav->CameraOf(FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)) + 1) + (Hunting(*pObj) ? 1 : 0);
+        }
+    }
+    return 0;
+}
+
 u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
 {
-    const u64 key = Bot::AskDesk::StopperKey(type, id);
+    static const u64 kHunterFactor = 1009; // packing: more than twice the screens of any path
+    const u64 object = Bot::AskDesk::StopperKey(type, id);
+    const u64 key = object != 0 && (type == ReliveTypes::eScrab || type == ReliveTypes::eSlog) ? object * kHunterFactor + HunterKey(id) : object;
     const auto tlv = mTlvOf.find(id);
     if (key != 0 || tlv == mTlvOf.end() || !mMap)
     {
@@ -114,6 +138,12 @@ std::function<s32()> GamePort::HeldCell()
     };
 }
 
+std::unique_ptr<View> GamePort::Look()
+{
+    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    return std::make_unique<View>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
+}
+
 std::string GamePort::Probe()
 {
     std::string out;
@@ -131,11 +161,15 @@ std::string GamePort::Probe()
     out += EventGet(Event::kEventShooting) ? " SHOOTING" : "";
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
-        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eSlig)
         {
             const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
             out += " slig " + std::to_string(FP_GetExponent(pSlig->mXPos)) + "," + std::to_string(FP_GetExponent(pSlig->mYPos)) + " motion " + std::to_string(static_cast<s32>(pSlig->mCurrentMotion)) + " sub " + std::to_string(pSlig->mBrainSubState) + (pSlig->GetDead() ? " dead" : "");
+        }
+        if (pObj && (pObj->Type() == ReliveTypes::eScrab || pObj->Type() == ReliveTypes::eSlog))
+        {
+            out += std::string(pObj->Type() == ReliveTypes::eScrab ? " scrab " : " slog ") + std::to_string(FP_GetExponent(pObj->mXPos)) + "," + std::to_string(FP_GetExponent(pObj->mYPos)) + (Hunting(*pObj) ? " hunts" : "") + (pObj->GetAnimation().GetFlipX() ? " left" : " right");
         }
     }
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)

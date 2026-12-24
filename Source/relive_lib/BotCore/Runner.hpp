@@ -45,12 +45,15 @@ struct Counts final
     std::string Text() const;
 };
 
+class WayOn;
+
 class Runner final
 {
 public:
     // find: what the level offers (FindAll); a test gives its own
     using Finder = std::function<void(const View&, Offers&)>;
     Runner(AskPort& ask, Offers& offers, Finder find = FindAll);
+    ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const View& view, const Facts& goal);
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
@@ -120,9 +123,10 @@ private:
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
-    const Action* NextAction(const View& there, const Action& action);
+    std::unique_ptr<WayOn> WayOnFromHere();
+    void WayOnFailed();
+    std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
-    std::shared_ptr<Bot::Ask> WaysOn(const View& there, const Action& next, s32 widths);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
@@ -176,7 +180,6 @@ private:
     Finder mFind;
     std::function<bool(const View&)> mPause;
     std::function<std::vector<Wanted>(const View&)> mAfterwards;
-    Offers mOffersAfterwards; // what mAfterwards offered last (mChainAction may be one of them)
     Facts mGoal;
     Bot::Goap::Plan mPlan;
     bool mHavePlan = false;
@@ -224,6 +227,8 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
+    std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
+    bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
 

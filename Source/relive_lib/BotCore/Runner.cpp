@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "WayOn.hpp"
 #include "Widen.hpp"
 #include "Explain.hpp"
 #include "SligBody.hpp"
@@ -15,6 +16,8 @@ static const s32 kMaxReplans = 40; // search: replans before eStuck
 Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
 {
 }
+
+Runner::~Runner() = default;
 
 void Runner::Begin(const View& view, const Facts& goal)
 {
@@ -84,7 +87,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
-            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && mChainAction)
+            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn))
             {
                 ChainFailed(*answer.mThenAnswer, view, answer.mStart);
                 break;
@@ -176,13 +179,12 @@ Turn Runner::Step(const View& view)
         }
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (view.AreTrue(Observable(action.Changes())))
+    const Facts changes = Observable(action.Changes()); // (none: it changes a creature, which nothing here can show)
+    if (!changes.empty() && view.AreTrue(changes))
     {
         SkipStep(action);
         return Turn::eAsking;
     }
-    // What an earlier step of the plan did to the game that the plan did not reckon (a Go that scared the birds off a portal): its needs are read now, and
-    // when one is missing the search is made again from here
     AskOrPlanAgain(view, action);
     return Turn::eAsking;
 }
@@ -201,6 +203,8 @@ void Runner::SkipStep(const Action& action)
     mHavePlan = false;
 }
 
+// What an earlier step of the plan did to the game that the plan did not reckon (a Go that scared the birds off a portal): its needs are read now, and when one is
+// missing the search is made again from here
 void Runner::AskOrPlanAgain(const View& view, const Action& action)
 {
     if (!view.AreTrue(Observable(action.Needs())))

@@ -133,6 +133,7 @@ void Runner::BeginStep()
     mAlikeLater = false;
     mAlikeHits.clear();
     mHits.clear();
+    mNoWayOnAsked = false;
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {

@@ -71,6 +71,14 @@ struct Sligger final
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
+// A creature that runs after him on its floor and can not be driven: a Scrab, a Slog
+struct Hunter final
+{
+    u32 mId = 0;
+    Guid mGuid;      // its TLV's own id, by which a never names it
+    Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
+};
+
 class View final
 {
 public:
@@ -84,6 +92,7 @@ public:
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    static bool LiveHunter(const Bot::World& world, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
@@ -100,6 +109,7 @@ public:
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
     const std::vector<Sligger>& Sligs() const { return mSligs; }
+    const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
@@ -226,6 +236,7 @@ private:
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
+    void NoteHunters(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void KeepOffCellsWithAClearWay(const Bot::World& world);
@@ -253,6 +264,7 @@ private:
     std::vector<Portal> mPortals;
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
+    std::vector<Hunter> mHunters;
     std::vector<Giver> mGivers;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;

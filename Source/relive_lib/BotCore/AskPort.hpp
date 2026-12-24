@@ -8,6 +8,7 @@
 // implements it with a table. One place the core meets the old bot's machinery. About 30 lines.
 namespace BotCore {
 
+class View;
 class AskPort
 {
 public:
@@ -36,6 +37,8 @@ public:
     {
         return AbeCell();
     }
+    // The picture of the game as it is now, in the middle of a try too (null: a port with no game)
+    virtual std::unique_ptr<View> Look();
     // The game's own state of what an ask is about, for the log (bird portals: their state and whether their doves exist)
     virtual std::string Probe() = 0;
     // A switch of the path as it is now (the value its levers set), read from the game

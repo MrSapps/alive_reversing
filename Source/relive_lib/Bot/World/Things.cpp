@@ -718,12 +718,15 @@ void BuildEntities(BinaryPath& path, World& world)
                     world.mSlogSpawnerTlvs.push_back(&tlv);
                     world.mSlogSpawnAt.push_back(GameView::KennelSpawn(static_cast<const relive::Path_SlogSpawner&>(tlv)));
                     world.mSlogSpawnersSpent.push_back(false);
+                    keep = false; // (listed there, no thing of its own)
                     break;
                 case ReliveTypes::eScrabBoundLeft:
                     world.mScrabBoundsLeft.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY});
+                    keep = false;
                     break;
                 case ReliveTypes::eScrabBoundRight:
                     world.mScrabBoundsRight.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY});
+                    keep = false;
                     break;
                 case ReliveTypes::eEnemyStopper:
                 {

@@ -238,6 +238,11 @@ public:
     void SetTarget(BaseAliveGameObject* pTarget);
 
 public:
+    // The id of the TLV it was made from (what the map knows it by; the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return field_134_tlvInfo;
+    }
     // (read by the bot: it is fighting another Scrab, and after no one else till that is done)
     bool Fighting() const
     {

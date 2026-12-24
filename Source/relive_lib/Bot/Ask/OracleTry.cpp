@@ -105,14 +105,27 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), len + 1));
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
-    if (mAsk.mThen && mEndSaved)
+    if (mAsk.mMakeThen && Checkpoint::CanSave(map))
     {
-        // The next ask is made from the world where this line's goal was first true: it is put back there (mChain), then that ask begins
+        KeepTheEnd(map);
+    }
+    if ((mAsk.mThen || mAsk.mMakeThen) && mEndSaved)
+    {
+        // The next ask is made from the world where this line's goal was first true (or its tail over): it is put back there (mChain), then that ask begins
         StartRestore(map, false, false);
         mState.mBeginThen = true;
         return;
     }
     StartRestore(map, true, true);
+}
+
+// The world as it is now is where the next ask begins
+void Oracle::KeepTheEnd(BaseMap& map)
+{
+    mChain.mCheckpoint.Save(map);
+    mChain.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+    mChain.mStart = -2;
+    mEndSaved = true;
 }
 
 void Oracle::EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep)
@@ -219,10 +232,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         // The world here is where the next ask begins (the recorded run of the chosen start only; the tries chain from their starts)
         if (mRec.mOn && mAsk.mThen && !mThenOn && Checkpoint::CanSave(map))
         {
-            mChain.mCheckpoint.Save(map);
-            mChain.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
-            mChain.mStart = -2;
-            mEndSaved = true;
+            KeepTheEnd(map);
         }
     }
     if (stop == StopKind::eNone && line.mOver && !line.mGoalDone && line.mTurns - line.mEndTurn >= mAsk.mSettle)

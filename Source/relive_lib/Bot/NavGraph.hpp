@@ -56,7 +56,7 @@ enum class FeatureKind : u8
     ePortal,      // a bird portal Abe goes through himself: there once switch mSwitch is on (always if that is 0 or
                   // 1), opened by chanting, hopped into from the side mDir (0 from its left, 1 from its right).
                   // It lets him out at the ePortalExit in camera mDestCamera
-    ePortalExit,
+    ePortalExit,  // mDir: the side he comes out to (0 left, 1 right)
     eDanger,      // the stretch a flying Slig that can be got rid of goes along: nothing is crossed into it until
                   // the Slig is gone, which the world gives as switch mSwitch
                   // (mA 1: to be got rid of first; 2: along the floor only; 3: down onto it from another floor only)

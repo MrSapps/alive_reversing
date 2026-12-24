@@ -94,7 +94,8 @@ void NavGraph::AddHopsIntoABirdPortal(Making& making)
             if (&out == exit)
             {
                 s32 fy = 0;
-                const s32 cx = (out.mX1 + out.mX2) / 2;
+                // (the game puts him a cell to the other side of the left edge of it, and he hops out from there: Abe's eSetNewAbePosition_4, BirdPortal::VExitPortal)
+                const s32 cx = out.mX1 + (out.mDir == 0 ? 1 : -1) * GridStep(out.mHalf);
                 const s32 line = FloorBelow(cx, out.mY1 - 20, out.mHalf, &fy);
                 if (line >= 0)
                 {

@@ -1,0 +1,35 @@
+#pragma once
+
+#include "Runner.hpp"
+
+// Is there a way on from a world the look-ahead has come to (a switch was turned, which is for good)? A Runner of its own looks for the first step to what is wanted
+// next, in that world, as he will do it when he is there: other ways, other gaits, stops, later starts. One line that passes is enough and nothing is played; when
+// the Runner gives up on every goal there is none.
+// May know: what the Runner knows. About 100 lines (WayOn.cpp).
+namespace BotCore {
+
+class WayOn final
+{
+public:
+    WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned);
+    ~WayOn();
+    // The next question, from the answer to the last one (null: the first). Null: there is nothing more to ask
+    std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
+    // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
+    bool Harmed() const { return mHarmed; }
+    // What it was asked for last, for the log
+    std::string Goal() const;
+
+private:
+    class Port; // the asks of its Runner, kept for the look-ahead that is under way
+    bool Begin(const View& now);
+    std::unique_ptr<Port> mPort;
+    std::vector<Runner::Wanted> mWanted;
+    std::size_t mAt = 0;
+    const Runner& mLearned;
+    Offers mOffers;
+    std::unique_ptr<Runner> mRunner;
+    bool mHarmed = false;
+};
+
+} // namespace BotCore

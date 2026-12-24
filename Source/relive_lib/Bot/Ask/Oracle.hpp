@@ -212,7 +212,7 @@ private:
         bool mToBase = false;
         // A line with a next ask (Ask::mThen) passed: the world is put back at its goal, where that ask begins. The next ask failed: the line is not played.
         bool mBeginThen = false;
-        bool mBeginOr = false; // the next ask had no way: the other one (Ask::mOr) begins from the same world
+        bool mBeginNextThen = false; // the next ask had no way: the one after it (Ask::mMakeThen) begins from the same world
         bool mSkipPlay = false;
     };
     // Main loop turns in this phase: a try that goes on for ever is let go
@@ -247,8 +247,9 @@ private:
     // The ask is made from the world as it is: its base is saved and the first start is tried (Begin, and the ask of Ask::mThen)
     void BeginSearch(BaseMap& map);
     // The world at the end of the line that passed is where the next ask (Ask::mThen) begins; its end puts the first base back and answers
+    void KeepTheEnd(BaseMap& map);
     void BeginThen(BaseMap& map);
-    void BeginOr(BaseMap& map);
+    void BeginNextThen(BaseMap& map);
     void FinishThen(BaseMap& map);
 
     Phase mPhase = Phase::eIdle;

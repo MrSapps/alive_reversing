@@ -183,8 +183,10 @@ struct Ask final
     // The ask to put from the world where this line's goal is first true (the Oracle keeps that world as a second base): the next action of the plan,
     // asked before this line is played. Its answer is Answer::mThenAnswer; it is played (mPlay) only when that passes.
     std::shared_ptr<Ask> mThen;
-    // Of a next ask only: the one to put from the same world when this one has no way (one of several ways on is enough). Its answer has the stops of all
-    std::shared_ptr<Ask> mOr;
+    // Or the next ask is made when its time has come, by reading the world as it is some frames after the goal (its tail played: what the line set going has had
+    // time to happen). First with no answer; then, as long as they have no way, with the answer to the last one, from the same world again. Null at first: there is
+    // nothing to ask, the line is played; null later: there is no more to ask, it is not
+    std::function<std::shared_ptr<Ask>(const struct Answer*)> mMakeThen;
 };
 
 struct Answer final

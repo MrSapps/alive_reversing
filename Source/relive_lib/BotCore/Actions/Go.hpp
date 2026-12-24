@@ -37,6 +37,7 @@ public:
     Cell EndCell(const View& view, std::size_t variant) const override;
     std::string WhyNoLine(const View& view) const override;
     Facts Leaves(const View& view) const override;
+    bool WaitsThere() const override { return mPlace.mKind == PlaceKind::eNearer; } // (a stop on a way)
     s32 Cost(const Bot::NavGraph&) const override
     {
         return kRoughCost;

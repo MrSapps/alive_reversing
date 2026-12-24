@@ -12,6 +12,7 @@
 #include "Actions/Bring.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
+#include "Actions/Lure.hpp"
 #include "Actions/Shoot.hpp"
 #include "Actions/ShootBelow.hpp"
 #include "Actions/TakeOver.hpp"
@@ -70,6 +71,7 @@ void FindAll(const View& view, Offers& offers)
     Lead::Find(view, offers);
     CallOff::Find(view, offers);
     WaitItOut::Find(view, offers);
+    Lure::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
     DropOn::Find(view, offers);

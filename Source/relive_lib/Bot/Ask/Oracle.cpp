@@ -90,6 +90,15 @@ void Oracle::BeginSearch(BaseMap& map)
 // The recorded line of the first ask passed and the world is back at its goal (mChain): the next ask is made from there
 void Oracle::BeginThen(BaseMap& map)
 {
+    if (mAsk.mMakeThen)
+    {
+        mAsk.mThen = mAsk.mMakeThen(nullptr);
+    }
+    if (!mAsk.mThen)
+    {
+        StartRestore(map, true, true);
+        return;
+    }
     mHold = mAnswer;
     mAskFirst = mAsk;
     std::swap(mOuter, mBase);
@@ -106,14 +115,18 @@ void Oracle::BeginThen(BaseMap& map)
     BeginSearch(map);
 }
 
-// The next ask had no way: the other one is asked from the same world. The answer to both says what stopped either
-void Oracle::BeginOr(BaseMap& map)
+// The next ask had no way and the world is back where it began: the one after it is asked from there, or there is none
+void Oracle::BeginNextThen(BaseMap& map)
 {
-    const std::vector<Answer::Stop> stops = mAnswer.mStops;
-    const std::shared_ptr<Ask> other = mAsk.mOr;
-    mAsk = *other;
+    mAnswer.mFrames = mCount.mFrames - mBase.mFramesAtBegin;
+    const std::shared_ptr<Ask> next = mAskFirst.mMakeThen(&mAnswer);
+    if (!next)
+    {
+        FinishThen(map);
+        return;
+    }
+    mAsk = *next;
     mAnswer = Answer();
-    mAnswer.mStops = stops;
     mCount.mAsks++;
     BeginSearch(map);
 }
@@ -121,12 +134,6 @@ void Oracle::BeginOr(BaseMap& map)
 // The next ask has its answer: the first base is put back, the first ask answers with it, and its line is played only when the next ask passed
 void Oracle::FinishThen(BaseMap& map)
 {
-    if (mAnswer.mVerdict != Verdict::ePass && mAsk.mOr)
-    {
-        StartRestore(map, true, false);
-        mState.mBeginOr = true;
-        return;
-    }
     auto then = std::make_shared<Answer>(mAnswer);
     const bool passed = mAnswer.mVerdict == Verdict::ePass;
     mAnswer = mHold;
@@ -201,6 +208,12 @@ void Oracle::Finish(BaseMap& map)
         mAnswer.mVerdict = chosen < 0 ? NoStartVerdict(mState.mOverBudget, !mAnswer.mReached.empty()) : Verdict::ePass;
         mAnswer.mStart = chosen;
         mCount.mOverBudget += chosen < 0 && mState.mOverBudget ? 1 : 0;
+        if (chosen < 0 && mAskFirst.mMakeThen)
+        {
+            StartRestore(map, true, false);
+            mState.mBeginNextThen = true;
+            return;
+        }
         FinishThen(map);
         return;
     }
@@ -365,9 +378,10 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
         BeginThen(map);
         return;
     }
-    if (mState.mBeginOr)
+    if (mState.mBeginNextThen)
     {
-        BeginOr(map);
+        mState.mBeginNextThen = false;
+        BeginNextThen(map);
         return;
     }
     if (!mState.mFinalRestore)

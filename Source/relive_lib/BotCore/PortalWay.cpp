@@ -84,15 +84,19 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
         return {};
     }
     const Fact open = PortalOpen(PortalOf(map, edge).mId);
+    const Fact lands = OnFloorOf(edge.mTo); // (wherever on it: the hop out of the portal takes him some cells on)
     const Fact out = At(Who::Abe(), edge.mTo);
     std::vector<Bot::LineStep> steps = {Bot::LineStep::HoldUntil(Bot::Btn::eChant, live(open), kUntilCap, FactText(open))};
-    for (const Bot::Prim& prim : {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop),
-                                  Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, Bot::Gait::eWalk)}) // (out of the portal he lands near the cell, not always in it)
+    for (const Bot::Prim& prim : {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop)})
     {
         Bot::LineStep step;
         step.mPrim = prim;
         steps.push_back(step);
     }
+    steps.push_back(Bot::LineStep::Until(live(lands), kUntilCap, FactText(lands)));
+    Bot::LineStep step;
+    step.mPrim = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, Bot::Gait::eWalk);
+    steps.push_back(step);
     steps.push_back(Bot::LineStep::Until(live(out), kUntilCap, FactText(out)));
     return steps;
 }

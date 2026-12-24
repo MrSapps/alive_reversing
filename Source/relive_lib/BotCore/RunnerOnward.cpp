@@ -1,0 +1,164 @@
+#include "Runner.hpp"
+#include "WayOn.hpp"
+#include "Widen.hpp"
+#include <algorithm>
+
+// What comes after a line is asked before the line is played: the next action of the plan from where the line ends (standing there may be the end of him, or of the
+// Slig he holds), and after a switch is turned, which is for good, whether there is any way on at all.
+namespace BotCore {
+
+static const s32 kWidthsOfTheNextAsk = 2;  // search: the next action is asked at the first two widths
+
+std::unique_ptr<View> AskPort::Look()
+{
+    return nullptr;
+}
+
+bool Runner::TurnsASwitch(const Action& action)
+{
+    const Facts changes = action.Changes();
+    return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
+}
+
+// What is wanted from here: the rest of the goal in hand, then what comes after it
+std::unique_ptr<WayOn> Runner::WayOnFromHere()
+{
+    const std::unique_ptr<View> now = mAsk.Look();
+    if (!now)
+    {
+        return nullptr;
+    }
+    std::vector<Wanted> wanted = mAfterwards ? mAfterwards(*now) : std::vector<Wanted>();
+    if (mAt + 1 < mPlan.mSteps.size() && !mGoal.empty())
+    {
+        wanted.insert(wanted.begin(), {mGoal[0], mFind});
+    }
+    return std::make_unique<WayOn>(mAsk, wanted, *this);
+}
+
+// The next action of the plan, when it has one way: asked from the cell the line ends in
+std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
+{
+    const Cell end = action.EndCell(view, mVariant);
+    if (end < 0 || mAt + 1 >= mPlan.mSteps.size())
+    {
+        return nullptr;
+    }
+    const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
+    View there = view;
+    for (const Fact& change : action.Changes())
+    {
+        there.SetTrue(change);
+    }
+    there.PretendAt(action.WhoDoes(), end);
+    if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
+    {
+        return nullptr;
+    }
+    if (AskLineOf(there, next, 0).empty())
+    {
+        return nullptr;
+    }
+    mChainAction = &next;
+    mChainCell = end;
+    Bot::Ask then = MakeAsk(there, next, 0, 0, true);
+    then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
+    then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
+    then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
+    then.mPlay = false;
+    return std::make_shared<Bot::Ask>(std::move(then));
+}
+
+void Runner::Put(const View& view, const Action& action)
+{
+    Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
+    // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
+    mChainAction = nullptr;
+    mChainCell = -1;
+    mChainWho = action.WhoDoes();
+    ask.mThen = NextOfThePlan(view, action);
+    mWayOn.reset();
+    if (!ask.mThen && TurnsASwitch(action) && !mNoWayOnAsked)
+    {
+        ask.mMakeThen = [this](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere();
+            return mWayOn ? mWayOn->Next(answer) : nullptr;
+        };
+    }
+    mTicket = mAsk.Put(ask);
+    mCount.mAsks++;
+}
+
+static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
+static const s32 kMomentStep = 24;   // search: turns between those beginnings
+
+// No line gets past from a later moment on: it is asked from the first on again, and what comes after it then is asked from where he stands. False when it was no later one
+bool Runner::NoLaterMoment()
+{
+    const bool later = mLater > 0;
+    mMoments = later ? kMomentsTried : mMoments;
+    mLater = 0;
+    return later;
+}
+
+// The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
+void Runner::WayOnFailed()
+{
+    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    if (!mWayOn->Harmed())
+    {
+        mNoWayOnAsked = true;
+        mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet, and nothing harms him: it is done");
+        return;
+    }
+    mWhy = "STRANDED: after " + action.Text() + " there is no way on: every one is the end of him";
+    mAsk.Log("[core] " + mWhy);
+    mFault = true;
+}
+
+// The line passed but the next action fails from where it ends: nothing was played. A stopper that another action changes is that action's early never;
+// else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
+void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
+{
+    if (mWayOn)
+    {
+        WayOnFailed();
+        return;
+    }
+    const Action& next = *mChainAction;
+    mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    // (no harm came to him there: he goes, and every width is asked from there)
+    const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead; });
+    // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
+    if (next.IsAMatterOfWhen() && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
+    {
+        mMoments++;
+        mLater = start + kMomentStep;
+        return;
+    }
+    mLater = 0;
+    if (!harmed && next.WhoDoes() == mChainWho)
+    {
+        mSafeEnds.insert({next.Text(), mChainCell});
+        return;
+    }
+    NoteStoppers(then, view);
+    const Facts changes = next.Changes();
+    bool changesItself = false;
+    for (const Never::Stopper& stopper : mStoppers)
+    {
+        changesItself = changesItself || std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& c) { return c.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
+    }
+    if (!changesItself && !NewChangeableStoppers(next).empty())
+    {
+        NoteTried(next);
+        SayNever(next, then, true);
+        return;
+    }
+    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mChainCell)))
+    {
+        SayNever(next, then, false);
+    }
+}
+
+} // namespace BotCore

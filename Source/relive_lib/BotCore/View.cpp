@@ -71,6 +71,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         }
         case FactKind::eHolds:
             return LiveSlig(world, map, fact);
+        case FactKind::eHunts:
+            return LiveHunter(world, fact);
         default:
             return KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
     }
@@ -130,6 +132,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
     NoteWhoIsByAPortal(world);
     NoteSligs(world);
+    NoteHunters(world);
     NoteThrowing(world, abe);
     NoteWhatIsGone(world);
     KeepOffCellsWithAClearWay(world);

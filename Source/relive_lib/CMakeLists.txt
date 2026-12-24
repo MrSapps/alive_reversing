@@ -943,6 +943,10 @@ SET(relive_lib_src
     BotCore/ViewMudokons.cpp
     BotCore/WayLine.cpp
     BotCore/Script.cpp
+    BotCore/ViewHunters.cpp
+    BotCore/RunnerOnward.cpp
+    BotCore/WayOn.cpp
+    BotCore/Actions/Lure.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp
     BotCore/SligPilot.cpp

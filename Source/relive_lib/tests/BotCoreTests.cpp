@@ -46,7 +46,7 @@ public:
     }
 };
 
-class TablePort final : public BotCore::AskPort
+class TablePort : public BotCore::AskPort
 {
 public:
     u32 Put(const Bot::Ask& ask) override
@@ -2018,6 +2018,22 @@ static bool Logged(const TablePort& port, const std::string& text)
     return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
 }
 
+// A port that can look at a game: he stands in cell 5 of it
+class LookingPort final : public TablePort
+{
+public:
+    explicit LookingPort(const Bot::NavGraph& map) : mMap(map) {}
+    std::unique_ptr<BotCore::View> Look() override
+    {
+        auto view = std::make_unique<BotCore::View>(mMap);
+        view->PretendAt(BotCore::Who::Abe(), 5);
+        return view;
+    }
+
+private:
+    const Bot::NavGraph& mMap;
+};
+
 // The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled
 TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
 {
@@ -2025,21 +2041,31 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     for (const bool wayOn : {false, true})
     {
-        TablePort port;
+        LookingPort port(map);
         BotCore::Offers offers;
         BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
         runner.SetAfterwards([](const BotCore::View&) {
             return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
         });
-        port.mRespond = [wayOn](const Bot::Ask& ask, Bot::Answer& answer) {
+        port.mRespond = [wayOn, &port](const Bot::Ask& ask, Bot::Answer& answer) {
             answer = Bot::Answer();
             answer.mVerdict = Bot::Verdict::ePass;
-            ASSERT_TRUE(ask.mThen);
+            // (as the Oracle does it, in the world the lever has made: asked until one passes or there is no more to ask)
+            ASSERT_TRUE(ask.mMakeThen);
+            std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+            ASSERT_TRUE(then);
             answer.mThenAnswer = std::make_shared<Bot::Answer>();
             answer.mThenAnswer->mVerdict = wayOn ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
             Bot::Answer::Stop stop;
             stop.mKind = Bot::StopKind::eAbeDead;
             answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+            answer.mThenAnswer->mNever.mKey = port.mKey; // (nothing changes what stopped him)
+            for (int asks = 0; !wayOn && then; asks++)
+            {
+                ASSERT_LT(asks, 100);
+                then = ask.mMakeThen(answer.mThenAnswer.get());
+            }
         };
         BotCore::View view(map);
         view.PretendAt(BotCore::Who::Abe(), 5);

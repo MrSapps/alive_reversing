@@ -30,10 +30,12 @@ public:
     std::function<bool()> Live(const Fact& fact) override;
     std::function<s32()> AbeCell() override;
     u64 StopperKey(ReliveTypes type, const Guid& id) override;
+    u64 HunterKey(const Guid& id) const;
     s32 PredictionDiffs() const override;
     std::string Costs() const override;
     s32 RescuedCount() override;
     std::function<s32()> HeldCell() override;
+    std::unique_ptr<View> Look() override;
     std::string Probe() override;
     s32 SwitchValue(s32 switchId) override;
     void Log(const std::string& text) override;

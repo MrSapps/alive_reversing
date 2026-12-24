@@ -88,6 +88,11 @@ public:
     {
         return view.CellOf(WhoDoes());
     }
+    // It ends where he waits for what comes: he has to be able to stay there (Widen::Stay)
+    virtual bool WaitsThere() const
+    {
+        return false;
+    }
     // The place the line ends in, for what moves Abe: where he is when it is done
     virtual bool Destination(Place& /*place*/) const
     {

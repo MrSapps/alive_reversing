@@ -6,6 +6,7 @@
 #include "BotCore/Actions/CallOff.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -105,16 +106,18 @@ TEST_F(BotCoreWays, AbesPortalIsChantedOpenFromWhereItsDovesStayThenHoppedIntoFr
             asked.push_back(fact);
             return std::function<bool()>([]() { return true; });
         });
-        ASSERT_EQ(steps.size(), 6u);
+        ASSERT_EQ(steps.size(), 7u);
         EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Btn::eChant));
         EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::eMoveTo);
         EXPECT_GE(steps[1].mPrim.mX, 500 - 50); // a hop from here takes him in (Abe::kCellsAHopIntoAPortal)
         EXPECT_LT(steps[1].mPrim.mX, 500);
         EXPECT_EQ(steps[3].mPrim.mBits, static_cast<u32>(Btn::eHop));
-        EXPECT_EQ(steps[4].mPrim.mX, X(map, edge.mTo));
-        ASSERT_EQ(asked.size(), 2u);
+        EXPECT_NEAR(X(map, edge.mTo), 1375, 13); // (its exit's left edge is 1400, he comes out to the right: the game puts him a cell to the left of that)
+        EXPECT_EQ(steps[5].mPrim.mX, X(map, edge.mTo)); // (the hop out takes him some cells on: he walks there once he stands on that floor)
+        ASSERT_EQ(asked.size(), 3u);
         EXPECT_TRUE(asked[0] == BotCore::PortalOpen(kPortal));
-        EXPECT_TRUE(asked[1] == BotCore::At(BotCore::Who::Abe(), edge.mTo));
+        EXPECT_TRUE(asked[1] == BotCore::OnFloorOf(edge.mTo));
+        EXPECT_TRUE(asked[2] == BotCore::At(BotCore::Who::Abe(), edge.mTo));
     }
     EXPECT_GT(taken, 0);
 }
@@ -555,3 +558,30 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
     EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
 }
 
+// A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
+// name is another thing then
+TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 8000, 560, 240, 584, 260);
+    scrab.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(scrab);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Hunters().size(), 1u);
+    EXPECT_FALSE(view.IsTrue(BotCore::Hunts(8000)));
+    const BotCore::Lure lure(view.Hunters()[0]);
+    EXPECT_EQ(lure.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))});
+    const BotCore::Lines lines = lure.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0].back().mFact, BotCore::Hunts(8000, false));
+    const auto waits = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Hunts(8000); });
+    EXPECT_EQ(waits, 1);
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
+}
