@@ -5,6 +5,7 @@ namespace BotCore {
 
 static const s32 kFirstWidth = 40;  // search: the tail W; the starts begin as wide as the tail he must stay unhurt after the goal
 static const s32 kWidths = 5;       // search: 40, 80, 160, 320, 640 starts: a Slig's beat is some hundreds of frames
+static const s32 kStay = 3;         // search: the width whose starts he can wait out where he stops: 160
 static const s32 kRedo = 2;         // search: the last two widths once more at every 8th start before a never is kept
 static const s32 kStages = kWidths + kRedo;
 static const s32 kCoarseFirst = 8;  // search: every 8th start is tried first, as in the Ask's default
@@ -20,6 +21,11 @@ s32 Widen::Stages()
 s32 Widen::Tail()
 {
     return kFirstWidth;
+}
+
+s32 Widen::Stay()
+{
+    return kFirstWidth << (kStay - 1);
 }
 
 static s32 EndOf(s32 stage)

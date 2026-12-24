@@ -15,6 +15,8 @@ struct Widen final
     static Bot::Starts StartsOf(s32 stage);
     // The frames he must stay unhurt after the goal: the same in every stage
     static s32 Tail();
+    // The frames he must stay unhurt where he stops on a way to wait: what he waits for may take as long
+    static s32 Stay();
     // Tries one ask of a stage may make
     static s32 TriesOf(s32 stage);
     // The steps of a line that decided a failed ask: every start tried stopped in them (the first mPrim + 1 steps of the line, the longest over the

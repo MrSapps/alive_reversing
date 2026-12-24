@@ -189,7 +189,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    if (mStage == kWidthsBeforeTheLever && AnotherWay(action, view))
+    if (mStage == kWidthsBeforeTheLever && (AnotherWay(action, view) || (NewChangeableStoppers(action).empty() && StopOnTheWay(action, view, answer))))
     {
         return;
     }
@@ -219,6 +219,10 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 // The action has no line at any width: the never of it, kept under its stoppers
 void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
 {
+    if (DropStop(action, kWidthsBeforeTheLever + 1))
+    {
+        return;
+    }
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;

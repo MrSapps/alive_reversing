@@ -121,8 +121,9 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
             ways.push_back({frames, cell});
         }
     }
-    // (a hello place's cells come nearest the Mudokon first: it is the one nearest Abe that answers, so that order stays; the others the nearest by the way first)
-    if (mPlace.mKind != PlaceKind::eHello)
+    // (a hello place's cells come nearest the Mudokon first: it is the one nearest Abe that answers, so that order stays; a stop's cells
+    // have theirs too (Runner::StopOnTheWay); the others the nearest by the way first)
+    if (mPlace.mKind != PlaceKind::eHello && mPlace.mKind != PlaceKind::eNearer)
     {
         std::stable_sort(ways.begin(), ways.end());
     }

@@ -1,9 +1,11 @@
 #include "Runner.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 
-// A thing whose clock begins as he comes (a saw the game makes when its screen is loaded): it hits him the same time after EVERY start, however long he waited
-// where he was. No wider start helps then: he goes to its screen first, and the starts are tried from there.
+// A way with a stop on it. Two reasons to stop: a thing whose clock begins as he comes (a saw the game makes when its screen is loaded) hits him the same
+// time after EVERY start, so he goes to its screen first; or no start gets past something at the first widths, so the way is cut short of it, at a cell he can
+// stay in, and the starts are tried from there. Such a cell is the place eNearer, which the action needs from then on; a rest that fails is cut again.
 namespace BotCore {
 
 static const std::size_t kStartsToCompare = 3; // search: fewer starts than this say nothing about being alike
@@ -18,6 +20,7 @@ static bool Named(const Bot::Answer::Stop& stop)
 void Runner::NoteAlike(const Bot::Answer& answer)
 {
     const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
+    std::copy_if(stops.begin(), stops.end(), std::back_inserter(mHits), [](const Bot::Answer::Stop& s) { return Named(s) && s.mPrim >= 0; });
     // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
     // next width does. Nor does a way that nothing in the game stopped
     const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
@@ -66,25 +69,35 @@ static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const
     return cells;
 }
 
-// The cells of the way there that are on the screen he was hit on, short of that spot: the action needs him to stand in one of them first
-bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answer& answer)
+static s32 ScreenOf(const View& view, Cell cell)
+{
+    const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
+    return view.Map().CameraOf(node.mX, node.mY);
+}
+
+// The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it is the way to such a stop, which is not cut in two again)
+static std::vector<Cell> WayOf(const Action& action, const View& view)
 {
     const Cell from = view.CellOf(Who::Abe());
     const Cell to = action.EndCell(view, 0);
     Place place;
-    const bool nearerAlready = action.Destination(place) && place.mKind == PlaceKind::eNearer; // (the way to there is not cut in two again)
-    if (nearerAlready || !mAlike || mAlikeHits.empty() || action.WhoDoes().mKind != Who::Kind::eAbe || from < 0 || to < 0)
+    if (from < 0 || to < 0 || action.WhoDoes().mKind != Who::Kind::eAbe || (action.Destination(place) && place.mKind == PlaceKind::eNearer))
     {
-        return false;
+        return {};
     }
     std::vector<Cell> way = {from};
     for (const s32 edge : view.WayEdges(from, to))
     {
         way.push_back(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo);
     }
-    // (the spot the farthest try came to: a gait that is heard may end before the thing that matters)
+    return way.size() > 1 ? way : std::vector<Cell>(); // (he is there: there is nothing to cut)
+}
+
+// How far along the way the farthest try came (a gait that is heard may end before the thing that matters)
+static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits)
+{
     std::size_t hit = 0;
-    for (const Bot::Answer::Stop& stop : mAlikeHits)
+    for (const Bot::Answer::Stop& stop : hits)
     {
         std::size_t nearest = 0;
         s32 best = -1;
@@ -100,31 +113,93 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
         }
         hit = std::max(hit, nearest);
     }
-    const auto screenOf = [&view](Cell cell) {
-        const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
-        return view.Map().CameraOf(node.mX, node.mY);
-    };
+    return hit;
+}
+
+// From now on the action needs him to stand in one of the cells first (in the place of an older stop of it, which he has passed)
+void Runner::NeedStop(const Action& action, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
+{
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&action](const Never& never) { return never.mNearer >= 0 && never.mAction == action.Text(); }), mNevers.end());
+    Never need = MakeNever(action, answer);
+    need.mNearer = static_cast<s32>(mNearer.size());
+    mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
+    mNearer.push_back(cells);
+    mNevers.push_back(need);
+    mHavePlan = false;
+}
+
+// The clock begins as he comes: the cells of the way that are on the screen he was hit on, short of that spot
+bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    const std::vector<Cell> way = WayOf(action, view);
+    if (way.empty() || !mAlike || mAlikeHits.empty())
+    {
+        return false;
+    }
+    const std::size_t hit = FarthestHit(view, way, mAlikeHits);
+    const auto onItsScreen = [&](Cell cell) { return ScreenOf(view, cell) == ScreenOf(view, way[hit]); };
     std::vector<Cell> cells;
     for (std::size_t i = 0; i + kCellsOff < hit; i++)
     {
-        if (screenOf(way[i]) == screenOf(way[hit]))
+        if (onItsScreen(way[i]))
         {
             cells.push_back(way[i]);
         }
     }
     if (cells.empty())
     {
-        cells = CellsWhereHeComesIn(view, *std::find_if(way.begin(), way.end(), [&](Cell cell) { return screenOf(cell) == screenOf(way[hit]); }), mAlikeHits);
+        cells = CellsWhereHeComesIn(view, *std::find_if(way.begin(), way.end(), onItsScreen), mAlikeHits);
     }
-    if (cells.empty() || std::find(cells.begin(), cells.end(), from) != cells.end())
+    if (cells.empty() || std::find(cells.begin(), cells.end(), way[0]) != cells.end())
     {
         return false;
     }
-    Never need = MakeNever(action, answer);
-    need.mNearer = static_cast<s32>(mNearer.size());
-    mAsk.Log("[core] " + action.Text() + ": hit the same time after every start (" + NeverText(need) + "): its clock begins as he comes: first to its screen, " + std::to_string(cells.size()) + " cells");
-    mNearer.push_back(cells);
-    mNevers.push_back(need);
+    NeedStop(action, answer, cells, "hit the same time after every start, its clock begins as he comes");
+    return true;
+}
+
+static const s32 kStopsOnAWay = 8;         // search: an action's way is cut this often at most
+static const std::size_t kBetweenStops = 2; // search: every other cell is one to stop in
+
+// No start gets past: the cells of the way short of where the farthest try ended, the farthest first
+bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    const std::vector<Cell> way = WayOf(action, view);
+    if (way.empty() || mHits.empty() || mStopsMade[action.Text()] >= kStopsOnAWay)
+    {
+        return false;
+    }
+    std::vector<Cell> cells;
+    for (std::size_t i = FarthestHit(view, way, mHits); i > kCellsOff; i -= std::min(i, kBetweenStops))
+    {
+        cells.push_back(way[i - kCellsOff]);
+    }
+    if (cells.empty())
+    {
+        return false;
+    }
+    mStopsMade[action.Text()]++;
+    NeedStop(action, answer, cells, "no start gets past");
+    return true;
+}
+
+// There is no way to a stop: the action it was for does without, and goes on at the width it had come to
+bool Runner::DropStop(const Action& action, s32 stage)
+{
+    Place place;
+    if (!action.Destination(place) || place.mKind != PlaceKind::eNearer)
+    {
+        return false;
+    }
+    const auto need = std::find_if(mNevers.begin(), mNevers.end(), [&place](const Never& never) { return never.mNearer == static_cast<s32>(place.mId); });
+    if (need == mNevers.end())
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": no way to stop there: " + need->mAction + " does without");
+    mStopsMade[need->mAction] = kStopsOnAWay;
+    mResumeStage[need->mAction] = stage;
+    mNevers.erase(need);
     mHavePlan = false;
     return true;
 }

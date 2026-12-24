@@ -105,6 +105,9 @@ private:
     bool AnotherWay(const Action& action, const View& view);
     std::vector<s32> DearEdges() const;
     bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
+    bool StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer);
+    void NeedStop(const Action& action, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
+    bool DropStop(const Action& action, s32 stage);
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
@@ -177,10 +180,12 @@ private:
     bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
-    std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (ComeNearer)
+    std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (NeedStop)
     bool mAlikeLater = false; // the narrowest width was all one start: the next one says whether the hits are alike
     bool mAlike = true;                     // every ask of this step so far was hit the same time after each of its starts
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
+    std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
+    std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
     // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
     struct DearEdge final
     {

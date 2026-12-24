@@ -57,7 +57,8 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
-    ask.mSafeAfter = Widen::Tail();
+    Place place;
+    ask.mSafeAfter = action.Destination(place) && place.mKind == PlaceKind::eNearer ? Widen::Stay() : Widen::Tail(); // (a stop is a place to wait in)
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && mLater > 0)
