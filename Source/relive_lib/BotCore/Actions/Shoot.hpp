@@ -18,6 +18,7 @@ public:
     Lines Do(const View& view) const override; // {Face(target), Press(throw key), Until(Dead(id))}
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
+    How DoneBy() const override { return How::eTake; }
     static void Find(const View& view, Offers& offers);
 
 private:

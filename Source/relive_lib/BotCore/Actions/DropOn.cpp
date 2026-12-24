@@ -4,13 +4,15 @@
 
 namespace BotCore {
 
+static const s32 kFallsWithin = 150; // search: turns from the pull to the end of the fall; it was not on the door when they are over
+
 // The lever as it is pulled, and then until the Slig is dead (the switch's value is no part of it: the door may shut by itself and put it back)
 Lines DropOn::Do(const View& view) const
 {
     Lines lines = PullLever(Who::Abe(), mLever).Do(view);
     for (Line& line : lines)
     {
-        line.back() = Step::Until(Dead(mSlig));
+        line.back() = Step::Until(Dead(mSlig), kFallsWithin);
     }
     return lines;
 }

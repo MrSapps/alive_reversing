@@ -23,6 +23,31 @@ Facts Owner::OpenMudokons(const View& view)
     return open;
 }
 
+void Owner::SetOrder(const std::vector<Order::Wish>& order)
+{
+    mOrder.clear();
+    mHow.clear();
+    for (const Order::Wish& wish : order)
+    {
+        mOrder.push_back(wish.mGoal);
+        mHow[wish.mGoal.mKey] = wish.mHow;
+    }
+}
+
+// What is offered for a goal: with a way the order asks for, nothing of the other ways
+Runner::Finder Owner::FindFor(const Fact& goal) const
+{
+    const auto how = mHow.find(goal.mKey);
+    if (how == mHow.end() || how->second == How::eAny)
+    {
+        return mFind;
+    }
+    return [find = mFind, way = how->second](const View& view, Offers& offers) {
+        find(view, offers);
+        offers.KeepOnly(way);
+    };
+}
+
 // A goal of the order that is true when its turn comes is done with: those before it are done or put off (a switch may well have the value now that is only
 // wanted later, after something else)
 void Owner::CrossOff(const View& view)
@@ -97,8 +122,6 @@ void Owner::Park(const Fact& goal, const std::string& reason, const View& view)
 // The first goal of the path's order that has a plan from here, else the cheapest of the others: false when none has (each is parked with the search's own words)
 bool Owner::ChooseGoal(const View& view)
 {
-    Offers probe;
-    mFind(view, probe);
     mCurrent.reset();
     std::pair<std::ptrdiff_t, s32> best; // its place in the order (past its end: not named), the plan's cost
     for (const Fact& goal : OpenGoals(view))
@@ -108,6 +131,8 @@ bool Owner::ChooseGoal(const View& view)
         {
             continue;
         }
+        Offers probe;
+        FindFor(goal)(view, probe);
         const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
         if (!plan.mFound)
         {
@@ -125,7 +150,7 @@ bool Owner::ChooseGoal(const View& view)
     }
     mPort.Log("[core] goal " + FactText(*mCurrent) + " taken, cost " + std::to_string(best.second));
     std::unique_ptr<Runner> last = std::move(mRunner);
-    mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner = std::make_unique<Runner>(mPort, mOffers, FindFor(*mCurrent));
     mRunner->Begin(view, {*mCurrent});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)

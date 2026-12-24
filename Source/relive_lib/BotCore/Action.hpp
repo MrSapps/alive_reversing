@@ -56,6 +56,16 @@ public:
     {
         return false;
     }
+    // The way of doing it an order may ask for (How::eAny: none of them, it goes with each)
+    virtual How DoneBy() const
+    {
+        return How::eAny;
+    }
+    // Whether it works is a matter of the moment it begins (a lever pulled while a Slig is on the door): that every start misses alike is no fault of it
+    virtual bool IsAMatterOfWhen() const
+    {
+        return false;
+    }
     // The Slig (its id) this action takes over: taking it ends its own calm (the game's Brain_Possessed), so it is not in the wish that the calm Sligs stay so
     virtual u32 TakesSlig() const
     {
@@ -97,6 +107,11 @@ public:
                 mActions.erase(mActions.begin() + static_cast<std::ptrdiff_t>(i));
             }
         }
+    }
+    // Only the actions of that way, and those that go with each
+    void KeepOnly(How how)
+    {
+        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [how](const std::unique_ptr<Action>& a) { return a->DoneBy() != How::eAny && a->DoneBy() != how; }), mActions.end());
     }
     // Without the actions that let the held Slig go: what is planned to be done with it
     void DropEndsOfPossession()

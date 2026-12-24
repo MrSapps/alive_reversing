@@ -48,6 +48,14 @@ enum class Throwing : u8
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
 };
+// The way something is done, where the order of a path says it (Order.hpp): by a throw, through a trap door, by taking a Slig over
+enum class How : u8
+{
+    eAny,
+    eThrow,
+    eDrop,
+    eTake,
+};
 using Fact = Bot::Goap::Fact;
 using Facts = std::vector<Fact>;
 

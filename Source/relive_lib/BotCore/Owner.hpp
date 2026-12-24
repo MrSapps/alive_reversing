@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Bot/Profile.hpp"
+#include "Order.hpp"
 #include "Runner.hpp"
 #include <memory>
 #include <optional>
@@ -22,10 +23,7 @@ public:
     // At the path change: the goals are everyone of the path, then the exit to destPath
     void Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMud, u32 sligId = 0, s32 sligCells = 0);
     // The goals favoured on this path, the first first (Order.hpp); before Enter
-    void SetOrder(const Facts& order)
-    {
-        mOrder = order;
-    }
+    void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path
     Turn Step(const View& view);
     const Runner& TheRunner() const
@@ -65,6 +63,8 @@ private:
     void Park(const Fact& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Fact&)>& done);
     Facts mOrder;
+    std::map<u32, How> mHow; // by the key of a goal of the order: the way it is to be reached
+    Runner::Finder FindFor(const Fact& goal) const;
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;

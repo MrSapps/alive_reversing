@@ -105,7 +105,7 @@ bool Runner::NextVariant(std::size_t from, std::size_t variants)
 // No variant is left to ask, or none ever was: the wishes go, else a fault of the action (true: the answer is dealt with)
 bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    if (AnswerIsFault(answer))
+    if (!action.IsAMatterOfWhen() && AnswerIsFault(answer))
     {
         mBadVariants.insert(mVariant);
         mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start failed alike and nothing in the game stopped it (a roll where the way has no roll)");

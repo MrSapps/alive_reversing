@@ -1743,7 +1743,7 @@ TEST(BotCoreOwner, AGoalOfTheOrderIsDoneOnlyWhenItsTurnHasCome)
     mud.mId = 8;
     view.Add(mud);
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
-    owner.SetOrder({BotCore::Rescued(8), off, BotCore::Rescued(7)});
+    owner.SetOrder({{BotCore::Rescued(8)}, {off}, {BotCore::Rescued(7)}});
     owner.Enter(view, -1, true, 0);
     for (int i = 0; i < 20 && port.mPuts == 0; i++)
     {
@@ -1775,7 +1775,11 @@ TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nwalk 8\n", order, error));
     EXPECT_TRUE(order.For("a/2").empty());
     EXPECT_TRUE(BotCore::Order::Parse("a/1\ntake 5\n", order, error));
-    EXPECT_EQ(order.For("a/1"), BotCore::Facts{BotCore::Holds(5)});
+    ASSERT_EQ(order.For("a/1").size(), 1u);
+    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Holds(5));
+    EXPECT_TRUE(BotCore::Order::Parse("a/1\nthrow 5\n", order, error));
+    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Dead(5));
+    EXPECT_EQ(order.For("a/1")[0].mHow, BotCore::How::eThrow);
 }
 
 // A jump, and a fall that is caught, may end with his hands on a ledge: up is held until he stands there (the fact is looked at first: nothing is pressed when

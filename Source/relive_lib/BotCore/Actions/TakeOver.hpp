@@ -32,6 +32,7 @@ public:
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
     u32 TakesSlig() const override { return mId; }
+    How DoneBy() const override { return How::eTake; }
     static void Find(const View& view, Offers& offers);
 
 private:

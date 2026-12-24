@@ -418,7 +418,7 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
 TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
 {
     NavInput in = TwoFloors();
-    NavFeature wall = Feature(FeatureKind::eElectricWall, 400, 230, 424, 260);
+    NavFeature wall = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
     wall.mSwitch = 26;
     in.mFeatures.push_back(wall);
     NavGraph map;

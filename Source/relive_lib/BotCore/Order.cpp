@@ -4,9 +4,10 @@
 namespace BotCore {
 
 // One goal of a line's words; false when they are none
-static bool GoalOf(std::istringstream& words, const std::string& word, Fact& goal)
+static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wish& wish)
 {
-    static const std::map<std::string, FactKind> kinds = {{"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"take", FactKind::eHolds}, {"in", FactKind::eThrough}, {"switch", FactKind::eSwitch}};
+    static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}};
+    static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"take", FactKind::eHolds}, {"in", FactKind::eThrough}, {"switch", FactKind::eSwitch}};
     const auto kind = kinds.find(word);
     u32 id = 0;
     s32 value = 0;
@@ -14,6 +15,9 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Fact& goa
     {
         return false;
     }
+    const auto way = ways.find(word);
+    wish.mHow = way == ways.end() ? How::eAny : way->second;
+    Fact& goal = wish.mGoal;
     switch (kind->second)
     {
         case FactKind::eRescued:
@@ -41,12 +45,12 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
     order = {};
     std::istringstream lines(text);
     std::string line;
-    Facts* goals = nullptr;
+    std::vector<Wish>* goals = nullptr;
     while (std::getline(lines, line))
     {
         std::istringstream words(line.substr(0, line.find('#')));
         std::string first;
-        Fact goal;
+        Wish goal;
         if (!(words >> first))
         {
             continue;
@@ -61,17 +65,17 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, take <id>, in <id>, switch <id> <value>)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, take <id>, in <id>, switch <id> <value>)";
             return false;
         }
     }
     return true;
 }
 
-Facts Order::For(const std::string& path) const
+std::vector<Order::Wish> Order::For(const std::string& path) const
 {
     const auto found = mPaths.find(path);
-    return found == mPaths.end() ? Facts{} : found->second;
+    return found == mPaths.end() ? std::vector<Wish>{} : found->second;
 }
 
 } // namespace BotCore

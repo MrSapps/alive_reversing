@@ -39,6 +39,11 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
 {
     Who who;
     Place place;
+    // (a cell that was no use, barred, is no cell of its screen either)
+    if (AsIn(fact, who, place) && place.mKind == PlaceKind::eSligScreen)
+    {
+        return [on = mAsk.Live(fact), cell = mAsk.AbeCell(), barred = view.BarredIn(place)]() { return on() && std::find(barred.begin(), barred.end(), cell()) == barred.end(); };
+    }
     // (a Slig walks from screen to screen: whether he is on the one it is on is read from the game as it is then)
     if (AsIn(fact, who, place) && place.mKind != PlaceKind::eSligScreen)
     {

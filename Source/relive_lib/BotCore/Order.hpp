@@ -8,6 +8,7 @@
 // of it that has no plan or fails is parked like any other and the next is taken; one that was reached once is done with; what the file does not name comes after it, the cheapest first.
 //   rupture_farms/18     the path; its goals follow, a line each
 //   dead <id>            a Slig, a mine or an orb is gone
+//   throw <id>, drop <id>  the same by a grenade, by a trap door
 //   take <id>            that Slig is taken over (what it can do before it is let go is the bot's: OwnerWorth.cpp)
 //   in <id>              he is through the trap door that lever opens
 //   switch <id> <value>  the game's switch has that value
@@ -19,11 +20,17 @@ class Order final
 {
 public:
     static bool Parse(const std::string& text, Order& order, std::string& error);
+    // One goal, and the way it is to be reached when the file says it
+    struct Wish final
+    {
+        Fact mGoal;
+        How mHow = How::eAny;
+    };
     // The goals of <level>/<path>: none when the file does not name it
-    Facts For(const std::string& path) const;
+    std::vector<Wish> For(const std::string& path) const;
 
 private:
-    std::map<std::string, Facts> mPaths;
+    std::map<std::string, std::vector<Wish>> mPaths;
 };
 
 } // namespace BotCore
