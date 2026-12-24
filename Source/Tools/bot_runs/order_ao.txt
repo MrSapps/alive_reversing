@@ -40,3 +40,10 @@ take 2005       # with it he shoots the others on the way of those who follow hi
 rescue 10022
 rescue 1007
 rescue 11002
+
+rupture_farms/20
+throw 1002
+throw 3003     # the sleeping guard, from the top of the lift
+rescue 6001     # behind the tunnel of saws and trap doors
+rescue 6010
+rescue 6002
