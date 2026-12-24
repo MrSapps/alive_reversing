@@ -90,6 +90,21 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
+    mRunner->SetAfterwards([this](const View& there) {
+        std::vector<Runner::Wanted> after;
+        for (const Goal& next : mScript.Open(there, OpenMudokons(there)))
+        {
+            if (!there.IsTrue(next.mFact) && !(mCurrent && next == *mCurrent))
+            {
+                after.push_back({next.mFact, FindFor(next)});
+            }
+        }
+        if (mCurrent && !mExits.empty())
+        {
+            after.push_back({Left(mExits.front()), mFind}); // (nothing else is wanted: the way out)
+        }
+        return after;
+    });
     if (last)
     {
         mSpent.Add(last->Count());

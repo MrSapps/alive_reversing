@@ -105,35 +105,94 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     return ask;
 }
 
-static const s32 kWidthsOfTheNextAsk = 2; // search: the next ask of a chain is asked at the first two widths, from the end of the line before it
+static const s32 kWidthsOfTheNextAsk = 2;  // search: the next ask of a chain is asked at the first two widths, from the end of the line before it
+static const s32 kWidthsOfAWayOn = 4;      // search: a way on from what is changed for good may have to wait for a saw or a Slig on its beat
+static const std::size_t kWaysOnAsked = 40; // search: an action with more ways than this is not asked for one
+
+// The next action of the plan; for the last one, when it turns a switch, the first towards what is wanted after it
+// (the first of that with a plan). Null: nothing is known to come after it
+const Action* Runner::NextAction(const View& there, const Action& action)
+{
+    if (mAt + 1 < mPlan.mSteps.size())
+    {
+        return mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])].get();
+    }
+    if (!TurnsASwitch(action) || !mAfterwards)
+    {
+        return nullptr;
+    }
+    for (const Wanted& wanted : mAfterwards(there))
+    {
+        mOffersAfterwards = Offers();
+        wanted.mFind(there, mOffersAfterwards);
+        const Bot::Goap::Plan plan = Plan().Make(there, {wanted.mFact}, mOffersAfterwards, mNevers);
+        if (plan.mFound && !plan.mSteps.empty())
+        {
+            return mOffersAfterwards.All()[static_cast<std::size_t>(plan.mSteps[0])].get();
+        }
+    }
+    return nullptr;
+}
+
+bool Runner::TurnsASwitch(const Action& action)
+{
+    const Facts changes = action.Changes();
+    return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
+}
+
+// The asks of every way of the next action, one instead of the other: one that passes is enough. Null: there is none, or too many
+std::shared_ptr<Bot::Ask> Runner::WaysOn(const View& there, const Action& next, s32 widths)
+{
+    std::shared_ptr<Bot::Ask> ways;
+    const std::size_t count = next.Do(there).size();
+    for (std::size_t i = count > kWaysOnAsked ? 0 : count; i > 0; i--)
+    {
+        if (AskLineOf(there, next, i - 1).empty())
+        {
+            continue;
+        }
+        Bot::Ask way = MakeAsk(there, next, 0, i - 1, true);
+        way.mStarts.mLast = Widen::StartsOf(widths - 1).mLast;
+        way.mStarts.mCoarse = Widen::StartsOf(widths - 1).mCoarse;
+        way.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(widths - 1) + (way.mStarts.mLast - way.mStarts.mFirst) / way.mStarts.mCoarse;
+        way.mPlay = false;
+        way.mOr = ways;
+        ways = std::make_shared<Bot::Ask>(std::move(way));
+    }
+    return ways;
+}
 
 void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
-    // A line is not played before the next action of the plan is asked from where it ends: standing there may be the end of him (or of the Slig he holds)
+    // A line is not played before the next action is asked from where it ends: standing there may be the end of him (or of the Slig he holds), and what is changed
+    // for good may leave him no way on
     // (the world at the line's goal is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
     mChainAction = nullptr;
     mChainCell = -1;
     mChainWho = action.WhoDoes();
     const Cell end = action.EndCell(view, mVariant);
-    if (end >= 0 && mAt + 1 < mPlan.mSteps.size())
+    if (end >= 0)
     {
-        const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
         View there = view;
         for (const Fact& change : action.Changes())
         {
             there.SetTrue(change);
         }
         there.PretendAt(action.WhoDoes(), end);
-        if (mSafeEnds.count({next.Text(), end}) == 0 && next.Do(there).size() == 1 && !AskLineOf(there, next, 0).empty())
+        const Action* next = NextAction(there, action);
+        const bool one = next && next->Do(there).size() == 1;
+        if (next && mSafeEnds.count({next->Text(), end}) == 0 && (one || TurnsASwitch(action)))
         {
-            Bot::Ask then = MakeAsk(there, next, 0, 0, true);
-            then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
-            then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
-            then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
-            then.mPlay = false;
-            ask.mThen = std::make_shared<Bot::Ask>(std::move(then));
-            mChainAction = &next;
+            ask.mThen = WaysOn(there, *next, one ? kWidthsOfTheNextAsk : kWidthsOfAWayOn);
+        }
+        if (TurnsASwitch(action))
+        {
+            mAsk.Log("[core] a way on after " + action.Text() + ": " + (next ? next->Text() + ", ways " + std::to_string(next->Do(there).size()) : "nothing known to come") + (ask.mThen ? "" : ": not asked"));
+        }
+        if (ask.mThen)
+        {
+            mChainAction = next;
             mChainCell = end;
         }
     }
@@ -172,6 +231,14 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     if (!harmed && next.WhoDoes() == mChainWho)
     {
         mSafeEnds.insert({next.Text(), mChainCell});
+        return;
+    }
+    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    if (TurnsASwitch(action))
+    {
+        mWhy = "STRANDED: after " + action.Text() + " there is no way on: " + next.Text() + " fails at every start, whichever way";
+        mAsk.Log("[core] " + mWhy);
+        mFault = true;
         return;
     }
     NoteStoppers(then, view);

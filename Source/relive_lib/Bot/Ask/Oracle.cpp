@@ -106,9 +106,27 @@ void Oracle::BeginThen(BaseMap& map)
     BeginSearch(map);
 }
 
+// The next ask had no way: the other one is asked from the same world. The answer to both says what stopped either
+void Oracle::BeginOr(BaseMap& map)
+{
+    const std::vector<Answer::Stop> stops = mAnswer.mStops;
+    const std::shared_ptr<Ask> other = mAsk.mOr;
+    mAsk = *other;
+    mAnswer = Answer();
+    mAnswer.mStops = stops;
+    mCount.mAsks++;
+    BeginSearch(map);
+}
+
 // The next ask has its answer: the first base is put back, the first ask answers with it, and its line is played only when the next ask passed
 void Oracle::FinishThen(BaseMap& map)
 {
+    if (mAnswer.mVerdict != Verdict::ePass && mAsk.mOr)
+    {
+        StartRestore(map, true, false);
+        mState.mBeginOr = true;
+        return;
+    }
     auto then = std::make_shared<Answer>(mAnswer);
     const bool passed = mAnswer.mVerdict == Verdict::ePass;
     mAnswer = mHold;
@@ -345,6 +363,11 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
     {
         mState.mBeginThen = false;
         BeginThen(map);
+        return;
+    }
+    if (mState.mBeginOr)
+    {
+        BeginOr(map);
         return;
     }
     if (!mState.mFinalRestore)

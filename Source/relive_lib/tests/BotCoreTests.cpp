@@ -2012,3 +2012,100 @@ TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
     ASSERT_GT(at, 0u);
     EXPECT_EQ(line[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
 }
+
+static bool Logged(const TablePort& port, const std::string& text)
+{
+    return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
+}
+
+// The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled
+TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    for (const bool wayOn : {false, true})
+    {
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+        runner.SetAfterwards([](const BotCore::View&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+        });
+        port.mRespond = [wayOn](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            ASSERT_TRUE(ask.mThen);
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = wayOn ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            answer.mThenAnswer->mStops.push_back(stop);
+        };
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        runner.Begin(view, {switched});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 6 && turn == BotCore::Turn::eAsking; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(Logged(port, "STRANDED"), !wayOn);
+        EXPECT_EQ(runner.Why().find("STRANDED") != std::string::npos, !wayOn);
+    }
+}
+
+// No start gets past the middle of a floor at the first widths: he is to stop in a cell before it, the farthest first, and stays there a while in the ask
+TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 110, 900, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(100, 110, false);
+    const BotCore::Cell to = map.NodeAt(800, 110, false);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    s32 shortStay = 0;
+    s32 longStay = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        shortStay = shortStay == 0 ? ask.mSafeAfter : shortStay;
+        longStay = std::max(longStay, ask.mSafeAfter);
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mPrim = 0;
+            stop.mX = 500;
+            stop.mY = 110;
+            stop.mFrame = 40 + i * i * 20; // (another time after each start: a Slig on its beat, no clock that begins as he comes)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && longStay == shortStay; i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "no start gets past"));
+    EXPECT_GT(longStay, shortStay);
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    ASSERT_GE(stops.size(), 2u);
+    const auto x = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    EXPECT_LT(x(stops[0]), 500);
+    EXPECT_GT(x(stops[0]), x(stops[1]));
+}

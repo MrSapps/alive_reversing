@@ -62,6 +62,13 @@ public:
     // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
     // The Sligs that must live through whatever is done (Dead(id) = 0): the order takes them over yet
     void SetSpared(const Facts& alive) { mSpared = alive; }
+    // What is wanted after the goal in a world, the first first: a switch is not turned when there is no way on to it
+    struct Wanted final
+    {
+        Fact mFact;
+        Finder mFind;
+    };
+    void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
     void SetPause(std::function<bool(const View&)> pause)
     {
         mPause = std::move(pause);
@@ -113,6 +120,9 @@ private:
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
+    const Action* NextAction(const View& there, const Action& action);
+    static bool TurnsASwitch(const Action& action);
+    std::shared_ptr<Bot::Ask> WaysOn(const View& there, const Action& next, s32 widths);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
@@ -165,6 +175,8 @@ private:
     Offers& mOffers;
     Finder mFind;
     std::function<bool(const View&)> mPause;
+    std::function<std::vector<Wanted>(const View&)> mAfterwards;
+    Offers mOffersAfterwards; // what mAfterwards offered last (mChainAction may be one of them)
     Facts mGoal;
     Bot::Goap::Plan mPlan;
     bool mHavePlan = false;
