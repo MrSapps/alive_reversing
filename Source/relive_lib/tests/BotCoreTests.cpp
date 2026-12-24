@@ -2058,11 +2058,13 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
 TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
 {
     Bot::NavInput in;
-    in.mLines.push_back(Line(0, 110, 900, 110, 0));
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
     Bot::NavGraph map;
     map.Build(in);
-    const BotCore::Cell from = map.NodeAt(100, 110, false);
-    const BotCore::Cell to = map.NodeAt(800, 110, false);
+    const BotCore::Cell from = map.NodeAt(275, 110, false);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
     TablePort port;
     BotCore::Offers offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
@@ -2101,6 +2103,12 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     {
         runner.Step(view);
     }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 200) + "\n";
+    }
+    SCOPED_TRACE(all);
     ASSERT_TRUE(Logged(port, "no start gets past"));
     EXPECT_GT(longStay, shortStay);
     const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
