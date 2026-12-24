@@ -34,7 +34,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {{BotCore::Step::Chant()}};
+        return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -148,7 +148,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {{BotCore::Step::Chant()}, {BotCore::Step::Chant(), BotCore::Step::Chant()}};
+        return {{BotCore::Step::Press(Bot::Btn::eChant)}, {BotCore::Step::Press(Bot::Btn::eChant), BotCore::Step::Press(Bot::Btn::eChant)}};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -178,7 +178,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {{BotCore::Step::Chant()}};
+        return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -634,7 +634,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {{BotCore::Step::Chant()}};
+        return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -663,7 +663,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {{BotCore::Step::Chant(), BotCore::Step::Chant()}};
+        return {{BotCore::Step::Press(Bot::Btn::eChant), BotCore::Step::Press(Bot::Btn::eChant)}};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -739,7 +739,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {BotCore::Line(mLength, BotCore::Step::Chant())};
+        return {BotCore::Line(mLength, BotCore::Step::Press(Bot::Btn::eChant))};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -866,7 +866,7 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {BotCore::Line(1, BotCore::Step::Chant())};
+        return {BotCore::Line(1, BotCore::Step::Press(Bot::Btn::eChant))};
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -1353,7 +1353,7 @@ public:
         BotCore::Lines lines;
         for (const BotCore::Cell cell : view.CellsOf(mPlace))
         {
-            lines.push_back(BotCore::Line(cell == 10 ? 2 : 3, BotCore::Step::Chant()));
+            lines.push_back(BotCore::Line(cell == 10 ? 2 : 3, BotCore::Step::Press(Bot::Btn::eChant)));
         }
         return lines;
     }

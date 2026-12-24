@@ -7,7 +7,7 @@
 // which is about 70 frames after the game's take-over (Brain_Possessed's start-up, AliveLibAO/Slig.cpp:4160-4190); the key held through it is what
 // keeps the Slig from being let go by the same chant (Slig::VUpdate clears mPreventDepossession only when the key is up). The actions after it are
 // the Slig's (Who) until Leave. Taking it over changes what stopped him: Changed(id).
-// May know: the Slig the game would take over (View::TakeOverId). About 50 lines (TakeOver.cpp), Leave in the same file.
+// May know: the Slig the game would take over (View: which is the first of its screen). About 50 lines (TakeOver.cpp), Leave in the same file.
 namespace BotCore {
 
 class TakeOver final : public Action

@@ -104,10 +104,6 @@ public:
     {
         mActions.push_back(std::make_unique<T>(std::forward<Args>(args)...));
     }
-    void Adopt(std::unique_ptr<Action> action)
-    {
-        mActions.push_back(std::move(action));
-    }
     // Without the actions of that text (what has no line from where he stands)
     void Drop(const std::string& text)
     {

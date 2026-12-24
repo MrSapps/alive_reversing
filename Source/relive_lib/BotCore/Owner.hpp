@@ -29,10 +29,6 @@ public:
     {
         return *mRunner;
     }
-    bool Active() const
-    {
-        return mRunner != nullptr;
-    }
     // What became of the path: everything it cost, every line of the script, what is left
     std::string Report(s32 rescued, s32 killed) const;
 
@@ -68,7 +64,6 @@ private:
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
-    s32 mReached = 0;        // goals reached so far (the world's epoch)
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
     std::vector<Parked> mParked;

@@ -212,19 +212,6 @@ void View::NoteTakeOverOrder()
         }
         Put(First(sl.mId).mKey, first ? 1 : 0);
     }
-    const BaseAliveGameObject* pTake = gBaseAliveGameObjects ? AO::Abe::FindObjectToPossess() : nullptr;
-    if (pTake && pTake->Type() == ReliveTypes::eSlig)
-    {
-        const AO::Slig* pSlig = static_cast<const AO::Slig*>(pTake);
-        const Guid& tlv = TlvOf(*pSlig);
-        for (const Sligger& s : mSligs)
-        {
-            if (s.mGuid == tlv)
-            {
-                mTakeOver = s.mId;
-            }
-        }
-    }
 }
 
 void View::NoteSligs(const Bot::World& world)

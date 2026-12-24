@@ -19,10 +19,6 @@ struct Widen final
     static s32 Stay();
     // Tries one ask of a stage may make
     static s32 TriesOf(s32 stage);
-    // The steps of a line that decided a failed ask: every start tried stopped in them (the first mPrim + 1 steps of the line, the longest over the
-    // stops); empty when one did not (he was hurt standing, the line was over): nothing may be skipped after it. The same steps (same gait, same
-    // buttons) play the same way from the same start, so a line that begins with them fails the same.
-    static std::vector<std::string> FailedPrefix(const std::vector<Bot::LineStep>& line, const Bot::Answer& answer);
     // Every start tried stopped alike before the line began (he was hurt standing), by a kept fact in the first frame, or in the same step the same number of
     // turns after its start whatever the start (then it is no matter of timing): a wider span of starts can not
     // help, the action itself is wrong

@@ -128,7 +128,7 @@ void Runner::LogAnswer(const Bot::Answer& answer)
     }
     LogTrace(answer);
     mAsk.Log("[core] answer verdict " + std::to_string(static_cast<s32>(answer.mVerdict)) + " tried " + std::to_string(answer.mTried.size()) + " stops " + std::to_string(answer.mStops.size()) +
-             " deepest_prefix " + std::to_string(Widen::FailedPrefix(mLastLine, answer).size()) + stops);
+             stops);
 }
 
 } // namespace BotCore

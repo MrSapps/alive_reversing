@@ -13,7 +13,6 @@
 namespace BotCore {
 
 static const s32 kUntilCap = 600; // search: a step that waits for a fact fails the try past this many turns
-static const s32 kHoldCap = 150;  // search: a held key (a chant, a walk on through an exit) ends with the line at the latest here; the game's own end is the Until after it
 
 enum class Speak : u8
 {
@@ -30,7 +29,7 @@ struct Step final
         eFace,    // turn to the cell's side
         eSay,     // a speak key (Abe's GameSpeak)
         ePress,   // one key until the body starts something (the lever's pull, the shot, a chant)
-        eChant,   // hold mBits (the chant key: a portal's opening, the possession's start; or a direction) for mFrames
+        eHold,    // hold mBits (the chant key: a portal's opening, the possession's start; or a direction) for mFrames
         eUntil,   // wait with no key until the fact is true in the game (read each turn), at most mMaxFrames: else the try fails
         eHoldUntil, // hold mBits until the fact is true in the game (a chant until the Mudokon is through the portal), at most mMaxFrames: else the try fails
         eEdge,    // take one edge of the map as the map's kind says (a hop, a roll, a hoist, a lift: Bot::Prim by EdgeKind)
@@ -39,14 +38,14 @@ struct Step final
     Cell mCell = -1;
     bool mLeft = false;
     Bot::Gait mGait = Bot::Gait::eWalk;
-    u32 mBits = 0;       // ePress/eChant: the buttons (Bot::Btn)
+    u32 mBits = 0;       // ePress/eHold: the buttons (Bot::Btn)
     Speak mSpeak = Speak::eHello;
     bool mHasListener = false; // eSay: said to this Mudokon, which must wait for a word first (an Until before the key)
     u32 mListener = 0;
     Fact mFact;          // eUntil
     s32 mMaxFrames = kUntilCap;
     s32 mEdge = -1;      // eEdge: the index into the map's edges
-    s32 mFrames = 0;     // eChant: the frames the key is held
+    s32 mFrames = 0;     // eHold: the frames the key is held
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
@@ -54,7 +53,6 @@ struct Step final
     // A word to a Mudokon that has to be waiting for one: the line waits for that first, so every word is said when it is heard
     static Step SayTo(Speak what, u32 mudId);
     static Step Press(u32 bits);
-    static Step Chant(s32 frames = kHoldCap);
     static Step Hold(u32 bits, s32 frames);
     static Step Until(const Fact& fact, s32 maxFrames = kUntilCap);
     static Step HoldUntil(u32 bits, const Fact& fact, s32 maxFrames = kUntilCap);

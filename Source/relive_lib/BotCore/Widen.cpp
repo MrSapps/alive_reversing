@@ -54,41 +54,6 @@ s32 Widen::TriesOf(s32 stage)
     return (starts.mLast - starts.mFirst) / starts.mCoarse + 1 + kRefineTries;
 }
 
-// A step's text is its prim's; one that waits for the game (Until) is no part of a prefix
-static bool StepText(const Bot::LineStep& step, std::string& out)
-{
-    if (step.mUntil)
-    {
-        return false;
-    }
-    out = step.mPrim.Text() + (step.mHold ? " hold" : "");
-    return true;
-}
-
-std::vector<std::string> Widen::FailedPrefix(const std::vector<Bot::LineStep>& line, const Bot::Answer& answer)
-{
-    s32 length = 0;
-    for (const Bot::Answer::Stop& stop : answer.mStops)
-    {
-        if (stop.mPrim < 0 || stop.mKind == Bot::StopKind::eGoalNotReached || stop.mKind == Bot::StopKind::eHorizon)
-        {
-            return {};
-        }
-        length = std::max(length, stop.mPrim + 1);
-    }
-    std::vector<std::string> prefix;
-    for (s32 i = 0; i < length && i < static_cast<s32>(line.size()); i++)
-    {
-        std::string text;
-        if (!StepText(line[static_cast<std::size_t>(i)], text))
-        {
-            return {};
-        }
-        prefix.push_back(text);
-    }
-    return prefix;
-}
-
 // Something of the game stopped the try: he or a Mudokon was hurt, killed or lost. That is the game's answer, never the action's own fault,
 // however alike the starts were stopped: a Slig on its beat shoots him at the same place for many starts in a row.
 bool Widen::TheGameStoppedIt(Bot::StopKind kind)

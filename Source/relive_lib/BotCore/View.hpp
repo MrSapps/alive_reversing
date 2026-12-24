@@ -91,12 +91,6 @@ public:
     static u32 SligNumber(const Bot::SligAt& slig, std::size_t index);
     // The number the Slig of the path's data has in the Calm fact (0: none)
     u32 SligNumberOf(u32 sligId) const;
-    // The Slig the game would take over if Abe chanted now (Abe::FindObjectToPossess), by its id; 0: none
-    u32 TakeOverId() const
-    {
-        return mTakeOver;
-    }
-
     Cell CellOf(Who who) const;
     const Bot::NavGraph& Map() const
     {
@@ -155,12 +149,6 @@ public:
     }
 
     // For the unit tests
-    // A Slig that does not know of him, by the number of its Calm fact
-    void AddCalm(u32 number)
-    {
-        mCalmSligs.push_back(number);
-        SetTrue(Calm(number));
-    }
     void SetTrue(const Fact& fact)
     {
         mState.Set(fact.mKey, fact.mValue);
@@ -258,7 +246,6 @@ private:
     mutable std::vector<std::vector<Cell>> mNearer;
     mutable std::vector<s32> mDearEdges;
     std::string mConflict;
-    u32 mTakeOver = 0;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
     const Bot::NavGraph& mMap;
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)

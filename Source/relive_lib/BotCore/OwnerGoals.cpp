@@ -238,7 +238,6 @@ Turn Owner::StepGoals(const View& view)
         }
         if (turn == Turn::eDone)
         {
-            mReached++;
             mTimesParked.clear();
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);

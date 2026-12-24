@@ -129,7 +129,7 @@ TEST(BotCoreThrow, EveryLineHoldsTheKeyUntilHeLetsGoAndEndsWhenNothingIsInTheAir
             {
                 found = true;
                 ASSERT_GT(i, 0u);
-                EXPECT_EQ(line[i - 1].mKind, BotCore::Step::Kind::eChant); // (a held key)
+                EXPECT_EQ(line[i - 1].mKind, BotCore::Step::Kind::eHold);
                 EXPECT_EQ(line[i - 1].mBits, static_cast<u32>(Bot::Btn::eThrow));
                 EXPECT_NE(line[i].mBits & Bot::Btn::eThrow, 0u);
                 EXPECT_EQ(line[i].mFact, Thrown(Throwing::eLetsGo));

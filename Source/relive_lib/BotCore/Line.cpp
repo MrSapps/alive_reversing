@@ -40,15 +40,10 @@ Step Step::Press(u32 bits)
 Step Step::Hold(u32 bits, s32 frames)
 {
     Step step;
-    step.mKind = Kind::eChant;
+    step.mKind = Kind::eHold;
     step.mBits = bits;
     step.mFrames = frames;
     return step;
-}
-
-Step Step::Chant(s32 frames)
-{
-    return Hold(Bot::Btn::eChant, frames);
 }
 
 Step Step::HoldUntil(u32 bits, const Fact& fact, s32 maxFrames)
@@ -208,7 +203,7 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
                 out.push_back(ask);
                 continue;
             }
-            case Step::Kind::eChant:
+            case Step::Kind::eHold:
                 ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
                 out.push_back(ask);
                 continue;
@@ -253,7 +248,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::ePress:
                 ask.mPrim = Bot::Prim::Press(step.mBits);
                 break;
-            case Step::Kind::eChant:
+            case Step::Kind::eHold:
                 ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
                 break;
             case Step::Kind::eHoldUntil:
