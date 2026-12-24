@@ -605,14 +605,15 @@ TEST(BotCoreLine, EveryKindOfEdgeEndsWithUntilHeStandsInTheCellItLeadsTo)
     }
 }
 
-TEST(BotCoreLine, AHoistUpHoldsUpUntilHeStandsAtTheTop)
+TEST(BotCoreLine, AHoistUpHoldsUpOnlyUntilHePullsHimselfUp)
 {
     Bot::NavEdge edge;
     edge.mKind = Bot::EdgeKind::eHoistUp;
     edge.mTo = 5;
     const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [](const BotCore::Fact&) { return std::function<bool()>([]() { return false; }); });
-    ASSERT_EQ(steps.size(), 1u);
+    ASSERT_EQ(steps.size(), 2u);
     EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Bot::Btn::eUp));
+    EXPECT_EQ(steps[1].mUntilBits, 0u); // (up held any longer would begin the hoist above this one)
 }
 
 // A place that the saw stops the way to, for the first two widths: the way to the lever; the lever is what changes the saw

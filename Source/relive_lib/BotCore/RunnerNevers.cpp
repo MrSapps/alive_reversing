@@ -187,6 +187,10 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
+    if (!early && mStage >= kWidthsBeforeTheLever && action.TriesHisWholeFloor() && BarThisFloor(action, view))
+    {
+        return;
+    }
     if (mStage < Widen::Stages() && !early)
     {
         return;

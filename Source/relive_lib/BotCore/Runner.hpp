@@ -100,6 +100,7 @@ public:
 
 private:
     bool BarThisCell(const Action& action, const View& view);
+    bool BarThisFloor(const Action& action, const View& view);
     void NoteAlike(const Bot::Answer& answer);
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
     bool AnotherWay(const Action& action, const View& view);

@@ -90,6 +90,43 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
+// An action that tried the floor he is on from end to end: all of the place's cells there are barred, as long as another floor has some
+bool Runner::BarThisFloor(const Action& action, const View& view)
+{
+    const Cell here = view.CellOf(action.WhoDoes());
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (const Fact& need : action.Needs())
+    {
+        Who who;
+        Place place;
+        if (here < 0 || !AsIn(need, who, place) || !(who == action.WhoDoes()))
+        {
+            continue;
+        }
+        const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
+        const std::vector<Cell> cells = view.CellsOf(place);
+        const auto elsewhere = [&nodes, &at](Cell cell) {
+            const Bot::NavNode& node = nodes[static_cast<std::size_t>(cell)];
+            return node.mLine != at.mLine || node.mHalf != at.mHalf;
+        };
+        if (!std::any_of(cells.begin(), cells.end(), elsewhere))
+        {
+            continue;
+        }
+        for (const Cell cell : cells)
+        {
+            if (!elsewhere(cell))
+            {
+                mBarred.push_back({action.Text(), place, cell});
+            }
+        }
+        mAsk.Log("[core] never from this floor (" + std::to_string(at.mX) + "," + std::to_string(at.mY) + "): " + action.Text() + "; the place has other floors, the next one is tried");
+        mHavePlan = false;
+        return true;
+    }
+    return false;
+}
+
 void Runner::TakeLearnedFrom(const Runner& from)
 {
     mNevers = from.mNevers;

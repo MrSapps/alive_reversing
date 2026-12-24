@@ -83,6 +83,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return AbeCell(abe, map) == cell && abe.OnHisFeet();
         }
         case FactKind::eOnFloorOf:
+        case FactKind::eComesUpOn:
         case FactKind::eThrough:
             return LiveFloor(world, abe, map, fact);
         case FactKind::eSwitch:

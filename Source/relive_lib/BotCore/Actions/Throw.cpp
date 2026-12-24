@@ -6,7 +6,7 @@ namespace BotCore {
 
 static const std::size_t kCellsTried = 7;              // search: cells of his floor a throw is asked from, the nearest first
 static const std::size_t kEveryOther = 2;              // search: a blast is wider than a cell, so every other one of them
-static const s32 kBurns[] = {0, 24, 48};               // search: turns a grenade is held before it is let go of (the fuse's own length is the game's)
+static const s32 kBurns[] = {0, 24, 48, 59};           // search: turns a grenade is held before it is let go of (it ticks every 16: the last is after the fourth tick)
 
 std::vector<Cell> Throw::CellsOfHisFloor(const View& view, std::size_t most)
 {

@@ -37,6 +37,7 @@ enum class FactKind : u32
     eOnFloorOf, // Abe is on his feet on the stretch of floor of a cell, wherever on it
     eThrough, // Abe stands on the floor under the trap door of a lever (its id)
     eWaitsAt, // the Mudokon stands in that cell and waits for a word
+    eComesUpOn, // Abe stands on the stretch of floor of a cell, or pulls himself up on to it: the up key has done its work
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -115,6 +116,7 @@ Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone
 Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of floor
+Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word

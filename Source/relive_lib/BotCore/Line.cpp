@@ -116,14 +116,16 @@ static u32 SpeakBits(Speak what)
 
 // One edge as the map's kind says, and every edge ends the same way: Until he stands in the cell the edge leads to (At(to)). A button pressed does not end
 // a step, he standing on the far side does. A hoist up is HoldUntil(up): from the ledge he hangs from (AO Abe::Motion_66_LedgeHang) he pulls himself up
-// only while up is HELD (Motion_64_LedgeAscend follows IsAnyHeld(eUp)), so the key stays down until he is up. The hoist, the door and the well take
+// only when up is held, and he comes up by himself once he has begun (Motion_64_LedgeAscend): up held any longer is the beginning of the next hoist, where
+// two are above each other. The hoist, the door and the well take
 // their key from the foot of the edge, where the Go before it left him: the map's edge is made for that cell and side.
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
     // A jump or a fall may end with his hands on the far ledge (up is held; on his feet nothing is pressed: the fact is looked at first), and a cell or two from
     // where the map puts it, by his pace: once he stands on that floor he walks the rest
-    const Bot::LineStep standsThere = Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
+    const Bot::LineStep pulledUp = Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(edge.mTo)), kUntilCap, FactText(ComesUpOn(edge.mTo)));
+    const Bot::LineStep standsThere = Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
     const std::function<bool()> arrived = live(At(Who::Abe(), edge.mTo));
     const std::string name = FactText(At(Who::Abe(), edge.mTo));
     const Bot::LineStep upTo = Bot::LineStep::HoldUntil(Bot::Btn::eUp, arrived, kUntilCap, name);
@@ -140,16 +142,20 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eFall:
             add(Bot::Prim::Face(edge.mLeft));
             add(Bot::Prim::WalkOff(edge.mLeft));
+            out.push_back(pulledUp);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
         case Bot::EdgeKind::eHop:
             add(Bot::Prim::Face(edge.mLeft));
             add(Bot::Prim::Press(Bot::Btn::eHop));
+            out.push_back(pulledUp);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
         case Bot::EdgeKind::eHoistUp:
+            out.push_back(pulledUp);
+            break;
         case Bot::EdgeKind::eDoor:
         case Bot::EdgeKind::eWell:
             out.push_back(upTo);
@@ -165,6 +171,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             break;
         case Bot::EdgeKind::eRunJump:
             add(Bot::Prim::RunJump(edge.mX, edge.mLeft));
+            out.push_back(pulledUp);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;

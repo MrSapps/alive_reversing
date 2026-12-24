@@ -66,6 +66,11 @@ public:
     {
         return false;
     }
+    // Its variants try the floor he is on from end to end: a no is one of this floor, from another it may do
+    virtual bool TriesHisWholeFloor() const
+    {
+        return false;
+    }
     // The Slig (its id) this action takes over: taking it ends its own calm (the game's Brain_Possessed), so it is not in the wish that the calm Sligs stay so
     virtual u32 TakesSlig() const
     {

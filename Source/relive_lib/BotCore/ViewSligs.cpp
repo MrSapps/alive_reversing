@@ -61,11 +61,12 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
     });
 }
 
-// On which floor Abe stands: that of a cell (OnFloorOf), or the one under a lever's trap door (Through)
+// On which floor Abe stands: that of a cell (OnFloorOf; ComesUpOn: he may still be pulling himself up), or the one under a lever's trap door (Through)
 bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
-    const Cell here = abe.mValid && abe.OnHisFeet() ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
-    if (KindOf(fact) == FactKind::eOnFloorOf)
+    const bool there = abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
+    const Cell here = abe.mValid && there ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    if (KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn)
     {
         return Drops::Joined(map, here, fact.mValue - 1);
     }

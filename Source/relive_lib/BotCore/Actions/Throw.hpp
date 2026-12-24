@@ -20,6 +20,7 @@ public:
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
     How DoneBy() const override { return How::eThrow; }
+    bool TriesHisWholeFloor() const override { return true; }
     // (the Slig that hears it land and is then blown up is no loss)
     u32 TakesSlig() const override { return mTarget.mSlig ? mTarget.mId : 0; }
     static void Find(const View& view, Offers& offers);
