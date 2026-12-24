@@ -130,13 +130,31 @@ std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& po
     return cells;
 }
 
-// Whether he can chant a portal open from the cell: he stands there, on its screen, and its doves do not mind him (BirdPortal::ScaresDoves)
-static bool ChantsFrom(const Bot::NavGraph& map, const Bot::NavNode& n, const PortalSpot& spot, bool half)
+// Whether the doves mind him in a cell of their screen: the game's own test (BirdPortal::ScaresDoves). On another screen there are none
+static bool DovesMind(const Bot::NavGraph& map, const Bot::NavNode& n, const PortalSpot& spot, bool half)
 {
     const FP dx = FP_FromInteger(std::abs(n.mX - spot.mX));
     const FP dy = FP_FromInteger(std::abs(n.mY - spot.mY));
-    return !n.mRide && !n.mHazard && !n.mLow && n.mTrapDoor < 0 && CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) &&
-           !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(n.mHalf), ScaleOf(half));
+    return CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) && AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(n.mHalf), ScaleOf(half));
+}
+
+// The birds are back when a portal's screen is loaded again, and gone again when he comes in too near them (a portal beside the edge of its screen): off the
+// screen are the cells from which he comes back to chant past no cell its doves mind
+void View::KeepOffCellsWithAClearWay(const Bot::World& world)
+{
+    for (Portal& portal : mPortals)
+    {
+        const Bot::Entity& tlv = *std::find_if(world.mEntities.begin(), world.mEntities.end(), [&portal](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eBirdPortal && e.mId == portal.mId; });
+        portal.mOffCells = WithAClearWay(portal.mOffCells, portal.mChantCells, [this, &tlv, spot = SpotOfPortal(mMap, tlv)](Cell cell) {
+            return DovesMind(mMap, mMap.Nodes()[static_cast<std::size_t>(cell)], spot, tlv.mHalf);
+        });
+    }
+}
+
+// Whether he can chant a portal open from the cell: he stands there, on its screen, and its doves do not mind him
+static bool ChantsFrom(const Bot::NavGraph& map, const Bot::NavNode& n, const PortalSpot& spot, bool half)
+{
+    return !n.mRide && !n.mHazard && !n.mLow && n.mTrapDoor < 0 && CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) && !DovesMind(map, n, spot, half);
 }
 
 // The cells he chants from. Far false: of the portal's own floor, where a Mudokon that follows him runs in, a few of each side, nearest first.

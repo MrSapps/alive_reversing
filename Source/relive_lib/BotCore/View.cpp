@@ -226,6 +226,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     }
     NoteSligs(world);
     NoteWhatIsGone(world);
+    KeepOffCellsWithAClearWay(world);
     NotePlaces();
 }
 

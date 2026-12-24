@@ -3,6 +3,7 @@
 #include "PortalWay.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
+#include <iterator>
 #include <set>
 
 // The map's ways from cell to cell as a line can take them: their order, never whether they are safe (the game says that).
@@ -68,6 +69,46 @@ std::vector<s32> View::WayEdges(Cell from, Cell to) const
         edges.clear();
     }
     return edges;
+}
+
+// Those of the cells from which the way to the nearest of the others (as WayEdges takes it) passes no cell that spoils it: one search back from all of them
+std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const
+{
+    const Bot::NavGraph::EdgeCost cost = LineCost();
+    std::vector<std::vector<const Bot::NavEdge*>> into(mMap.Nodes().size());
+    for (const Bot::NavEdge& edge : mMap.Edges())
+    {
+        into[static_cast<std::size_t>(edge.mTo)].push_back(&edge);
+    }
+    std::vector<s32> frames(mMap.Nodes().size(), kNoLine);
+    std::vector<bool> clear(mMap.Nodes().size(), false);
+    std::set<std::pair<s32, Cell>> open;
+    for (const Cell cell : to)
+    {
+        frames[static_cast<std::size_t>(cell)] = 0;
+        clear[static_cast<std::size_t>(cell)] = !spoils(cell);
+        open.insert({0, cell});
+    }
+    while (!open.empty())
+    {
+        const auto [soFar, at] = *open.begin();
+        open.erase(open.begin());
+        for (const Bot::NavEdge* pEdge : into[static_cast<std::size_t>(at)])
+        {
+            const std::size_t from = static_cast<std::size_t>(pEdge->mFrom);
+            const s32 total = soFar + cost(*pEdge);
+            if (total < frames[from])
+            {
+                open.erase({frames[from], pEdge->mFrom});
+                frames[from] = total;
+                clear[from] = clear[static_cast<std::size_t>(at)] && !spoils(pEdge->mFrom);
+                open.insert({total, pEdge->mFrom});
+            }
+        }
+    }
+    std::vector<Cell> found;
+    std::copy_if(cells.begin(), cells.end(), std::back_inserter(found), [&clear](Cell cell) { return clear[static_cast<std::size_t>(cell)]; });
+    return found;
 }
 
 bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const

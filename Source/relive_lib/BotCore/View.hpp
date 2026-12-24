@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <functional>
 #include <vector>
 
 // What an action may ask about the game NOW: Abe (or the Slig he holds), the map, the things. It answers; it decides nothing, and it
@@ -148,6 +149,7 @@ public:
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
     std::vector<s32> WayEdges(Cell from, Cell to) const;
+    std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
 
@@ -248,6 +250,7 @@ private:
     void NoteSligs(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
+    void KeepOffCellsWithAClearWay(const Bot::World& world);
     Bot::NavGraph::EdgeCost LineCost() const;
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world);

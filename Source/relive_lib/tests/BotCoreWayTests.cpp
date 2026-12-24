@@ -272,3 +272,31 @@ TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
         EXPECT_NE(text.find("#3)=1"), std::string::npos) << text;
     }
 }
+
+// A portal beside the left edge of its screen: who comes in from the left is on top of its doves, so only the right side is "off the screen" for it
+TEST_F(BotCoreWays, OffTheScreenIsWhereHeComesBackFromWithoutScaringTheBirds)
+{
+    NavInput in;
+    in.mLines.push_back(Line(240, 260, 3000, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity portal = MakeEntity(EntityKind::eBirdPortal, kPortal, 1291, 240, 1315, 264);
+    portal.mRescuePortal = true;
+    portal.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(portal);
+    const BotCore::View view(world, AbeState(), map);
+    ASSERT_EQ(view.Portals().size(), 1u);
+    ASSERT_FALSE(view.Portals()[0].mChantCells.empty());
+    ASSERT_FALSE(view.Portals()[0].mOffCells.empty());
+    s32 leftOfIt = 0;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        leftOfIt += map.Nodes()[i].mX < 1291 && map.CameraOf(map.Nodes()[i].mX, 240) != map.CameraOf(1303, 240) ? 1 : 0;
+    }
+    ASSERT_GT(leftOfIt, 0); // (there are cells off the screen on the left: they are left out)
+    for (const BotCore::Cell cell : view.Portals()[0].mOffCells)
+    {
+        EXPECT_GT(X(map, cell), 1303);
+    }
+}
