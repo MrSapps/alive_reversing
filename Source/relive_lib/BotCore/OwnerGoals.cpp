@@ -8,6 +8,7 @@
 // is taken; a parked goal is tried again once after another goal was reached. A death or a Mudokon killed ends the run, as before.
 namespace BotCore {
 
+static const s32 kParkedAgain = 3; // search: a goal put off that often since the last one that was reached waits for the next that is
 static const std::size_t kReasonShown = 240; // search: the reason of a parked goal is cut to this in the report
 
 Facts Owner::OpenMudokons(const View& view)
@@ -103,6 +104,11 @@ Facts Owner::WorldOf(const View& view)
 // A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
 bool Owner::Eligible(const Fact& goal, const View& view) const
 {
+    const auto times = mTimesParked.find(goal.mKey);
+    if (times != mTimesParked.end() && times->second >= kParkedAgain)
+    {
+        return false;
+    }
     const Facts world = WorldOf(view);
     return std::none_of(mParked.begin(), mParked.end(), [&](const Parked& p) { return p.mGoal == goal && p.mWorld == world; });
 }
@@ -116,6 +122,7 @@ void Owner::Park(const Fact& goal, const std::string& reason, const View& view)
 {
     Unpark([&goal](const Fact& f) { return f == goal; });
     mParked.push_back({goal, reason, WorldOf(view)});
+    mTimesParked[goal.mKey]++;
     mPort.Log("[core] goal " + FactText(goal) + " parked: " + reason);
 }
 
@@ -218,6 +225,7 @@ Turn Owner::StepGoals(const View& view)
         if (turn == Turn::eDone)
         {
             mReached++;
+            mTimesParked.clear();
             Unpark([this](const Fact& goal) { return goal == *mCurrent; });
             mCurrent.reset();
             continue;

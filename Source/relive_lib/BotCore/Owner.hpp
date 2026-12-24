@@ -77,6 +77,7 @@ private:
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
     std::vector<Parked> mParked;
+    std::map<u32, s32> mTimesParked; // by the key of a goal: how often it was put off since the last goal was reached
     // While a Slig is held its use is not left to the goal in hand: what stopped tries (a Slig alive) is worth killing with it before it is let go
     // (OwnerWorth.cpp). The goals so found are taken, cheapest first, whenever a plan holds the Slig throughout; one that fails is not tried again in the same world.
     struct Failed final
