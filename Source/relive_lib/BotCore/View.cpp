@@ -27,10 +27,7 @@ static const Bot::Entity* Find(const Bot::World& world, Bot::EntityKind kind, u3
     return nullptr;
 }
 
-static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map)
-{
-    return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
-}
+static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map) { return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1; }
 
 static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
