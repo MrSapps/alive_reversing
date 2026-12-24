@@ -305,22 +305,20 @@ TEST_F(BotCoreWays, OffTheScreenIsWhereHeComesBackFromWithoutScaringTheBirds)
     }
 }
 
-// A floor from 0 to 400, a gap, the floor beyond it from 500 on; below the gap one from 300 to 600, and the portal's floor lower still
+// Two floors with a gap between them; below the gap another, and the portal's floor lower still
 TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItIsOnThePortalsFloor)
 {
     NavInput in;
-    in.mCamW = 1000;
-    in.mCamH = 1000;
-    in.mLines.push_back(Line(0, 100, 400, 100, 0));
-    in.mLines.push_back(Line(500, 100, 900, 100, 0));
-    in.mLines.push_back(Line(300, 200, 600, 200, 0));
-    in.mLines.push_back(Line(550, 300, 950, 300, 0));
+    in.mLines.push_back(Line(250, 110, 350, 110, 0));
+    in.mLines.push_back(Line(425, 110, 610, 110, 0));
+    in.mLines.push_back(Line(300, 160, 475, 160, 0));
+    in.mLines.push_back(Line(450, 210, 610, 210, 0));
     NavGraph map;
     map.Build(in);
     const auto stretch = [&map](s32 x, s32 y) { return BotCore::Drops::StretchOf(map, map.NodeAt(x, y, false)); };
-    const s32 high = stretch(200, 100);
-    const s32 middle = stretch(450, 200);
-    const s32 low = stretch(800, 300);
+    const s32 high = stretch(300, 110);
+    const s32 middle = stretch(400, 160);
+    const s32 low = stretch(550, 210);
     ASSERT_NE(high, middle);
     ASSERT_NE(middle, low);
     const std::vector<BotCore::Drop> drops = BotCore::Drops::OnTheWay(BotCore::Drops::Find(map), {high}, {low});
@@ -337,7 +335,7 @@ TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItI
     EXPECT_EQ(used[0].mTo, middle);
     for (const BotCore::Cell cell : BotCore::Drops::Beyond(map, used[0]))
     {
-        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(cell)].mX, 400 - 25);
+        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(cell)].mX, 325);
     }
     // it is called twice: until it waits in the last cell, then off it
     const BotCore::CallOff call(7, 0, used[0], false);
@@ -354,11 +352,11 @@ TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItI
 TEST(BotCoreLine, AfterARollHeStandsUp)
 {
     NavInput in;
-    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
     NavGraph map;
     map.Build(in);
     std::vector<s32> edges;
-    ASSERT_TRUE(map.FindPath(map.NodeAt(100, 100, false), map.NodeAt(300, 100, false), nullptr, edges));
+    ASSERT_TRUE(map.FindPath(map.NodeAt(300, 160, false), map.NodeAt(500, 160, false), nullptr, edges));
     const BotCore::Line roll = BotCore::WayLine(map, edges, Gait::eRoll);
     ASSERT_FALSE(roll.empty());
     EXPECT_EQ(roll.back().mKind, BotCore::Step::Kind::ePress);

@@ -1,7 +1,6 @@
 #include "View.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
-#include "../Bot/World.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
 #include <iterator>
@@ -113,18 +112,6 @@ std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std:
     std::vector<Cell> found;
     std::copy_if(cells.begin(), cells.end(), std::back_inserter(found), [&clear](Cell cell) { return clear[static_cast<std::size_t>(cell)]; });
     return found;
-}
-
-// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
-void View::NoteWhatIsGone(const Bot::World& world)
-{
-    for (const Bot::NavEdge& edge : mMap.Edges())
-    {
-        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
-        {
-            mGoneFeatures.push_back(edge.mClear);
-        }
-    }
 }
 
 bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const

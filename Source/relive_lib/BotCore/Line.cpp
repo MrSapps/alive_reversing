@@ -282,14 +282,13 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             continue;
         }
         // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked
-        const Bot::EdgeKind kind = edge.mKind;
         s32 last = edges[i];
-        while (i + 1 < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mKind == kind && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mLeft == edge.mLeft)
+        while (i + 1 < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mKind == edge.mKind && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mLeft == edge.mLeft)
         {
             last = edges[++i];
         }
-        line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, kind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : gait));
-        if (kind == Bot::EdgeKind::eWalk && gait == Bot::Gait::eRoll)
+        line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : gait));
+        if (edge.mKind == Bot::EdgeKind::eWalk && gait == Bot::Gait::eRoll)
         {
             line.push_back(Step::Press(Bot::Btn::eUp)); // (a roll ends crouched: what comes next begins on his feet)
         }

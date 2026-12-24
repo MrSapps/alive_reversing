@@ -230,4 +230,16 @@ void View::NoteSligs(const Bot::World& world)
     }
 }
 
+// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
+void View::NoteWhatIsGone(const Bot::World& world)
+{
+    for (const Bot::NavEdge& edge : mMap.Edges())
+    {
+        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
+        {
+            mGoneFeatures.push_back(edge.mClear);
+        }
+    }
+}
+
 } // namespace BotCore
