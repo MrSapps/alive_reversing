@@ -10,6 +10,7 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 
 static const s32 kWidthsBeforeTheLever = 2; // search: the first two widths are asked before an action that changes a stopper is planned first
 
+static const s32 kWidthsForAStop = 3; // search: a stop on a way that is no nearer after these is let go
 static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
 
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
@@ -201,7 +202,8 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    if (mStage < Widen::Stages() && !early)
+    Place stop;
+    if (mStage < (action.WaitsThere() && action.Destination(stop) ? kWidthsForAStop : Widen::Stages()) && !early)
     {
         return;
     }
@@ -219,10 +221,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 // The action has no line at any width: the never of it, kept under its stoppers
 void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
 {
-    if (DropStop(action, kWidthsBeforeTheLever + 1))
-    {
-        return;
-    }
+    if (DropStop(action, kWidthsBeforeTheLever + 1)) { return; }
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;

@@ -15,7 +15,7 @@ public:
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {PortalOpen(mPortal)}; }
     Lines Do(const View& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost / 2; } // (it and the way after it cost less than the plain way)
     std::string Text() const override { return "Open portal#" + std::to_string(mPortal); }
     static void Find(const View& view, Offers& offers);
     // The first portal of his own on the way that is shut and hears him from where he stands (0: none)

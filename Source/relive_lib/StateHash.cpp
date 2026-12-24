@@ -68,8 +68,14 @@ private:
 class MappedRanges final
 {
 public:
-    MappedRanges()
+    // Reads them (it takes a while: only where there is something to hash by them)
+    void Read()
     {
+        if (mRead)
+        {
+            return;
+        }
+        mRead = true;
         FILE* pFile = fopen("/proc/self/maps", "r");
         if (!pFile)
         {
@@ -146,6 +152,7 @@ public:
     }
 
 private:
+    bool mRead = false;
     struct Range final
     {
         u64 mStart;
@@ -188,13 +195,8 @@ static bool IsRenderOrSoundOnlyClass(const std::string& className)
 // and what they point at isn't looked at (ids are what link objects). Needs the allocator to say how big the
 // object is: AddressSanitizer's allocator (every Linux Debug build) or BaseGameObject's own list of sizes (-hash_raw); otherwise there's no hash.
 // pDump, if given, gets the words as hex ("?" for an address, which is left out).
-static u64 HashRawMemory(const BaseGameObject& obj, const MappedRanges& mapped, std::string* pDump)
+static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::string* pDump)
 {
-    if (mapped.Empty())
-    {
-        return 0;
-    }
-
     const std::string className = StateHash::ClassName(obj);
     if (IsRenderOrSoundOnlyClass(className))
     {
@@ -209,7 +211,11 @@ static u64 HashRawMemory(const BaseGameObject& obj, const MappedRanges& mapped, 
         size = __sanitizer_get_allocated_size(&obj);
     }
 #endif
-    if (size == 0)
+    if (size != 0)
+    {
+        mapped.Read();
+    }
+    if (size == 0 || mapped.Empty())
     {
         return 0;
     }
@@ -401,7 +407,7 @@ static u64 HashObject(BaseGameObject& obj, u64& saveStateHash, std::string* pTex
 
 std::string StateHash::RawMemoryDump()
 {
-    const MappedRanges mapped;
+    MappedRanges mapped;
     std::string result;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
@@ -446,7 +452,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
     StateHash result;
     Hasher total;
     Hasher totalNoAnimOrder;
-    const MappedRanges mapped;
+    MappedRanges mapped;
 
     auto addPart = [&](const std::string& name, u64 hash, const std::string& text = std::string(), bool inTotal = true, bool inNoAnimOrder = true)
     {

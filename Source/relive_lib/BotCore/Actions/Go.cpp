@@ -195,7 +195,7 @@ Lines Go::Do(const View& view) const
 std::string Go::Text() const
 {
     // (his own way and that of the Slig he holds are two actions: what one can not do the other may)
-    return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId);
+    return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId) + (mPortal != 0 ? " by portal#" + std::to_string(mPortal) + " opened first" : "");
 }
 
 void Go::Find(const View& view, Offers& offers)
@@ -205,8 +205,13 @@ void Go::Find(const View& view, Offers& offers)
     const bool anyPortal = !portals.All().empty(); // (else no way needs one)
     for (const Place& place : view.Places())
     {
+        offers.Add<Go>(Who::Abe(), place);
         const std::vector<Cell> cells = anyPortal ? view.CellsOf(place) : std::vector<Cell>();
-        offers.Add<Go>(Who::Abe(), place, cells.empty() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), cells[0])));
+        const u32 portal = cells.empty() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), cells[0]));
+        if (portal != 0)
+        {
+            offers.Add<Go>(Who::Abe(), place, portal);
+        }
         // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from
         if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom)
         {

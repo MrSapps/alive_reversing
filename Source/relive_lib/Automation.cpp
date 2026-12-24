@@ -974,7 +974,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     if (mBot && !mRestoring)
     {
         mBot->Turn(map, betweenFrames);
-        static const u32 kLogEvery = 100; // search: how often the growing log is written
+        static const u32 kLogEvery = 20000; // how often the growing log is written (the whole of it: every 100 turns it was most of the run)
         if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
         {
             SaveText(mBotLogPath, mBot->LogText());

@@ -6,9 +6,11 @@
 
 namespace BotCore {
 
+static const s32 kChantAtMost = 120; // search: a portal that hears him is open in about 45 frames
+
 Lines OpenPortal::Do(const View&) const
 {
-    return {{Step::HoldUntil(Bot::Btn::eChant, PortalOpen(mPortal))}};
+    return {{Step::HoldUntil(Bot::Btn::eChant, PortalOpen(mPortal), kChantAtMost)}};
 }
 
 static u32 PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
