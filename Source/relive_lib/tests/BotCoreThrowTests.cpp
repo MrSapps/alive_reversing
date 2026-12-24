@@ -229,3 +229,33 @@ TEST(BotCoreGo, WithNoCellUnderHimTheLogSaysSo)
     const std::string why = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).WhyNoLine(view);
     EXPECT_NE(why.find("he is in no cell of the map"), std::string::npos) << why;
 }
+
+// The claw that watches for a chant is a target and gone for good once it is hit; the orb that is made again with its screen is none
+TEST(BotCoreThrow, AClawIsATargetAndAnOrbThatComesBackIsNot)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    Bot::Entity machine;
+    machine.mKind = Bot::EntityKind::eRockSack;
+    machine.mId = 17003;
+    Bot::Entity claw;
+    claw.mKind = Bot::EntityKind::eSecurityOrb;
+    claw.mId = 17015;
+    claw.mInputs[1] = 1;
+    Bot::Entity orb = claw;
+    orb.mId = 17016;
+    orb.mInputs[1] = 0;
+    Bot::World world;
+    world.mEntities = {machine, claw, orb};
+    world.mTlvs = {&machineTlv, &machineTlv, &machineTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Targets().size(), 1u);
+    EXPECT_EQ(view.Targets()[0].mId, 17015u);
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(17015)));
+    world.mEntities[1].mGone = true;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(17015)));
+    EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+}

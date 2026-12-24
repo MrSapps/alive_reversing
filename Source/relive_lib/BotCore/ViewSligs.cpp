@@ -58,7 +58,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || CanBeBlownUp(e.mKind)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || CanBeBlownUp(e)))
                 {
                     return e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone;
                 }
