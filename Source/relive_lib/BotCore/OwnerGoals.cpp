@@ -48,7 +48,7 @@ void Owner::Park(u32 mud, const std::string& reason, const View& view)
 {
     const std::string& shown = reason;
     mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [mud](const Parked& p) { return p.mMud == mud; }), mParked.end());
-    mParked.push_back({mud, shown, mCurrent == mud && mRunner && mRunner->CalmBroke(), WorldOf(view)});
+    mParked.push_back({mud, shown, WorldOf(view)});
     mPort.Log("[core] goal Rescued(" + std::to_string(mud) + ") parked: " + shown);
 }
 
@@ -84,7 +84,6 @@ bool Owner::ChooseGoal(const View& view)
     std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->Begin(view, {Rescued(mCurrent)});
-    mRunner->SetHurry(mHurried.count(mCurrent) != 0);
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v); });
     if (last)
     {
@@ -93,26 +92,12 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
-// Nothing is left but what was parked: what a Slig that noticed him was in the way of comes back once, to be done in a hurry (a sniper sees whoever
-// comes in: a person runs). False when there is none
-bool Owner::HurryWithTheParked()
-{
-    const std::size_t before = mParked.size();
-    mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [this](const Parked& p) { return p.mCalmBroke && mHurried.insert(p.mMud).second; }), mParked.end());
-    if (mParked.size() == before)
-    {
-        return false;
-    }
-    mPort.Log("[core] only parked goals are left: " + std::to_string(before - mParked.size()) + " again in a hurry (a Slig may notice him)");
-    return true;
-}
-
 // The goal after the last one: a Mudokon, or the exit when everyone is rescued. False when only parked goals are left
 bool Owner::NextGoal(const View& view)
 {
     if (!OpenMudokons(view).empty() || !mParked.empty() || mExit < 0)
     {
-        return ChooseGoal(view) || (HurryWithTheParked() && ChooseGoal(view));
+        return ChooseGoal(view);
     }
     mExitGoal = true;
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);

@@ -38,7 +38,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     stop.mStart = mTry.mStart;
     stop.mKind = kind;
     stop.mInTail = InTail(mTry.mLine.mGoalDone, mTry.mLine.mOver);
-    stop.mFact = kind == StopKind::eFactNotTrue ? mTry.mPlayer.TimedOutFact() : kind == StopKind::eLeftPath ? mTry.mLeftTo : std::string();
+    stop.mFact = kind == StopKind::eFactNotTrue ? mTry.mPlayer.TimedOutFact() : kind == StopKind::eLeftPath ? mTry.mLeftTo : kind == StopKind::ePilotFailed ? mTry.mPlayer.Why() : std::string();
     stop.mFrame = mTry.mFromChain + mTry.mTurns;
     stop.mPrim = mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1;
     stop.mX = mTry.mAbeX;

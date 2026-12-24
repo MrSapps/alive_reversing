@@ -32,6 +32,7 @@ enum class FactKind : u32
     eDucks, // the Mudokon is down in its duck, so that a shot goes over it
     ePortalOpen, // the bird portal is open now: a hop takes him in (IBirdPortal::IsActivePortalState)
     eThrown, // what the game says of the things he throws; the id says which question (Throwing)
+    eRidesWith, // the Mudokon stands on the lift he stands on
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -96,6 +97,7 @@ Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can 
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
+Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone

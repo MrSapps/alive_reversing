@@ -17,7 +17,8 @@ void TakeOver::Find(const View& view, Offers& offers)
 {
     for (const Sligger& slig : view.Sligs())
     {
-        if (slig.mAwake && slig.mAlive && !slig.mHeld)
+        // (a sleeping one too: the chant wakes it, and the game says whether it is his then)
+        if (slig.mAlive && !slig.mHeld)
         {
             std::vector<u32> others;
             for (const Sligger& other : view.Sligs())

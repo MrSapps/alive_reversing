@@ -5,6 +5,8 @@
 #include "Bot/World.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/Exit.hpp"
+#include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/View.hpp"
 #include <map>
 
@@ -1710,85 +1712,105 @@ TEST(BotCoreOwner, NothingIsGivenUpWhileHeStandsInNoCell)
     EXPECT_EQ(port.mPuts, 1);
 }
 
-// A sniper sees whoever comes in: with the wish that he stays calm no try passes and the goal is parked; when nothing else is left it is tried once more
-// in a hurry: the wish goes after the narrowest width, and the step is played. (Once: a goal that fails in a hurry too stays parked.)
-TEST(BotCoreOwner, WhenOnlyParkedGoalsAreLeftTheOneASligWasInTheWayOfIsTriedInAHurry)
+// A jump, and a fall that is caught, may end with his hands on a ledge: up is held until he stands there (the fact is looked at first: nothing is pressed when
+// he has landed on his feet). A walk holds nothing
+TEST(BotCoreLine, AfterAJumpUpIsHeldUntilHeStandsAndNotWhenHeStandsAlready)
 {
-    for (const bool calmIsAll : {true, false})
+    bool there = false;
+    Bot::NavEdge hung;
+    hung.mKind = Bot::EdgeKind::eFall;
+    hung.mHung = true;
+    Bot::NavEdge hop;
+    hop.mKind = Bot::EdgeKind::eHop;
+    Bot::NavEdge run;
+    run.mKind = Bot::EdgeKind::eRunJump;
+    Bot::NavEdge walk;
+    walk.mKind = Bot::EdgeKind::eWalk;
+    for (const Bot::NavEdge& edge : {hung, hop, run, walk})
     {
-        Bot::NavGraph map;
-        TablePort port;
-        BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
-            o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
-        });
-        BotCore::View view(map);
-        BotCore::Mudokon mud;
-        mud.mId = 8;
-        view.Add(mud);
-        BotCore::Sligger sniper;
-        sniper.mId = 5;
-        view.Add(sniper);
-        view.AddCalm(5);
-        owner.Enter(view, -1, true, 0);
-        BotCore::Turn turn = BotCore::Turn::eAsking;
-        bool hurried = false;
-        for (int i = 0; i < 400 && turn != BotCore::Turn::eDone; i++)
+        const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [&there](const BotCore::Fact&) { return [&there]() { return there; }; });
+        for (const bool stands : {false, true})
         {
-            const bool calmKept = !port.mKeepCounts.empty() && port.mKeepCounts.back() > 0;
-            port.mAnswer = Bot::Answer();
-            port.mAnswer.mVerdict = calmKept || !calmIsAll ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
-            port.mAnswer.mFrames = 60000; // (the step's budget is used up before every width is: it is parked with the wish still kept)
-            if (port.mAnswer.mVerdict == Bot::Verdict::eNoWay)
-            {
-                Bot::Answer::Stop stop;
-                stop.mKind = Bot::StopKind::eKeepBroken;
-                stop.mPrim = 0;
-                stop.mKeep = 0;
-                stop.mFact = BotCore::FactText(BotCore::Calm(5));
-                port.mAnswer.mStops.push_back(stop);
-            }
-            else if (port.mPuts > 0)
-            {
-                view.SetTrue(BotCore::Rescued(8)); // (the line that passed is played)
-            }
-            turn = owner.Step(view);
-            hurried = hurried || (!port.mLogs.empty() && port.mLogs.back().find("in a hurry") != std::string::npos);
+            there = stands;
+            Bot::LinePlayer player;
+            player.Begin({steps.back()});
+            Bot::AbeState abe;
+            abe.mValid = true;
+            abe.mMove = stands ? Bot::Move::eIdle : Bot::Move::eHang;
+            u32 bits = 0;
+            player.Turn(abe, bits);
+            EXPECT_EQ(bits, stands || edge.mKind == Bot::EdgeKind::eWalk ? 0u : static_cast<u32>(Bot::Btn::eUp));
         }
-        std::string all;
-        for (const std::string& line : port.mLogs)
-        {
-            all += line.substr(0, 200) + "\n";
-        }
-        EXPECT_NE(all.find("in a hurry"), std::string::npos) << all;
-        EXPECT_EQ(all.find("in a hurry"), all.rfind("in a hurry")) << all;
-        EXPECT_EQ(view.IsTrue(BotCore::Rescued(8)), calmIsAll) << all;
     }
 }
 
-// A jump may end with his hands on the far ledge: he pulls himself up (up is held while he hangs, and only then), else he would hang there until the
-// try's time is over
-TEST(BotCoreLine, AfterAJumpHePullsHimselfUpFromTheLedgeHeHangsBy)
+// The game gives a hanging Abe the floor line of the ledge he hangs by: he is in its cell only when he stands on it
+TEST(BotCoreView, HangingByALedgeIsNotStandingOnIt)
 {
-    bool there = false;
-    for (const Bot::EdgeKind kind : {Bot::EdgeKind::eHop, Bot::EdgeKind::eRunJump, Bot::EdgeKind::eWalk})
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const Bot::World world;
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = map.Nodes()[2].mX;
+    abe.mY = map.Nodes()[2].mY;
+    abe.mMove = Bot::Move::eIdle;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
+    abe.mMove = Bot::Move::eHang;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
+}
+
+// A chant wakes a sleeping Slig and takes it over: it is offered as an awake one is, a dead or held one is not
+TEST(BotCoreTakeOver, ASleepingSligCanBeTakenOver)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    BotCore::Sligger sleeper;
+    sleeper.mId = 1;
+    sleeper.mAwake = false;
+    view.Add(sleeper);
+    BotCore::Sligger dead;
+    dead.mId = 2;
+    dead.mAlive = false;
+    view.Add(dead);
+    BotCore::Offers offers;
+    BotCore::TakeOver::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Take over Slig#1");
+}
+
+// He rides a lift with a Mudokon that follows him only when it stands on the lift too
+TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    in.mLines.push_back(Line(240, 400, 600, 400, 0));
+    for (const s32 y : {100, 400})
     {
-        Bot::NavEdge edge;
-        edge.mKind = kind;
-        std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [&there](const BotCore::Fact&) { return [&there]() { return there; }; });
-        Bot::LinePlayer player;
-        player.Begin({steps.back()});
-        Bot::AbeState abe;
-        abe.mValid = true;
-        abe.mMove = Bot::Move::eIdle;
-        u32 bits = 0;
-        player.Turn(abe, bits);
-        EXPECT_EQ(bits, 0u);
-        abe.mMove = Bot::Move::eHang;
-        player.Turn(abe, bits);
-        EXPECT_EQ(bits, kind == Bot::EdgeKind::eWalk ? 0u : static_cast<u32>(Bot::Btn::eUp));
-        there = true;
-        player.Turn(abe, bits);
-        EXPECT_EQ(bits, 0u);
-        there = false;
+        Bot::NavFeature stop = Feature(Bot::FeatureKind::eLiftStop, 400, y - 20, 474, y);
+        in.mFeatures.push_back(stop);
     }
+    Bot::NavGraph map;
+    map.Build(in);
+    std::string kinds;
+    s32 lift = -1;
+    for (std::size_t i = 0; i < map.Edges().size(); i++)
+    {
+        lift = lift < 0 && map.Edges()[i].mKind == Bot::EdgeKind::eLift ? static_cast<s32>(i) : lift;
+    }
+    ASSERT_GE(lift, 0);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.Edges()[static_cast<std::size_t>(lift)].mFrom));
+    const BotCore::Line line = BotCore::Lead::LeadLine(view, 7, 9, map.Edges()[static_cast<std::size_t>(lift)].mTo, Bot::Gait::eWalk, false);
+    std::size_t at = 0;
+    while (at < line.size() && line[at].mKind != BotCore::Step::Kind::eEdge)
+    {
+        at++;
+    }
+    ASSERT_LT(at, line.size());
+    ASSERT_GT(at, 0u);
+    EXPECT_EQ(line[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
 }

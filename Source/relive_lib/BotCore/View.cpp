@@ -51,6 +51,8 @@ static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const
             return mud->mWaitsForAWord;
         case FactKind::eDucks:
             return mud->mDucks;
+        case FactKind::eRidesWith:
+            return mud->mOnHisPlatform;
         case FactKind::eFollowing:
             // (while the game changes its screen a Mudokon with no object is being made again: not there is not gone)
             return mud->mLive ? Follows(*mud) : world.mScreenChanges && !mud->mGone;
@@ -103,6 +105,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         }
         case FactKind::eAnswered:
         case FactKind::eWaitsForAWord:
+        case FactKind::eRidesWith:
         case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:

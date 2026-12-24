@@ -18,6 +18,7 @@ void GameView::ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity
     match->mWaitsForAWord = AO::MudokonListens::WaitsForAWord(pAoMud->field_1B8_brain_state, sub, pAoMud->mCurrentMotion == AO::eMudMotions::Motion_0_Idle, pObj->VIsFacingMe(AO::gAbe));
     match->mDucks = pAoMud->mCurrentMotion == AO::eMudMotions::Motion_55_Duck;
     match->mComesWithHim = AO::MudokonListens::ComesWithHim(pAoMud->field_1B8_brain_state, sub, pAoMud->field_1B0);
+    match->mOnHisPlatform = AO::gAbe && pAoMud->BaseAliveGameObject_PlatformId != Guid{} && pAoMud->BaseAliveGameObject_PlatformId == AO::gAbe->BaseAliveGameObject_PlatformId;
 }
 
 // Each Mudokon that is about is matched to its place in the map (by id, or the nearest), and what it is doing is

@@ -93,6 +93,13 @@ void Runner::LogTrace(const Bot::Answer& answer)
         return;
     }
     mTraceShown = true;
+    std::string steps;
+    for (std::size_t i = 0; i < mLastLine.size(); i++)
+    {
+        const Bot::LineStep& step = mLastLine[i];
+        steps += " | " + std::to_string(i) + " " + (step.mUntil ? "until " + step.mUntilName : step.mPrim.Text());
+    }
+    mAsk.Log("[core] try line" + steps);
     for (const Bot::Answer::TraceRow& row : answer.mTrace)
     {
         mAsk.Log("[core] try trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + row.mMove + " motion " + std::to_string(row.mMotion) + " | " + row.mNote);
@@ -109,7 +116,8 @@ void Runner::LogAnswer(const Bot::Answer& answer)
         if (shown++ < kStopsLogged)
         {
             stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + ReliveTypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : " " + stop.mFact) +
-                     (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepNames.size() ? " broke " + mKeepNames[static_cast<std::size_t>(stop.mKeep)] : std::string()) + "]";
+                     (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepNames.size() ? " broke " + mKeepNames[static_cast<std::size_t>(stop.mKeep)] : std::string()) +
+                     (stop.mFact.empty() ? std::string() : " (" + stop.mFact + ")") + " at " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + "]";
         }
     }
     LogTrace(answer);

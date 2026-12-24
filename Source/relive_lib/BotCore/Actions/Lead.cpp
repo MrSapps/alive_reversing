@@ -57,7 +57,15 @@ Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait ga
         line = {Step::Say(Speak::eHello), Step::Until(Answered(mud)), Step::SayTo(Speak::eFollowMe, mud), Step::Until(Following(mud))};
     }
     const Line way = WayLine(view.Map(), view.WayEdges(view.CellOf(Who::Abe()), to), gait);
-    line.insert(line.end(), way.begin(), way.end());
+    for (const Step& step : way)
+    {
+        // (it stops a cell or two behind him: he rides when it has come up onto the lift too)
+        if (step.mKind == Step::Kind::eEdge && view.Map().Edges()[static_cast<std::size_t>(step.mEdge)].mKind == Bot::EdgeKind::eLift)
+        {
+            line.push_back(Step::Until(RidesWith(mud)));
+        }
+        line.push_back(step);
+    }
     line.push_back(Step::Until(StandsBy(mud, portal)));
     return line;
 }
@@ -101,6 +109,27 @@ std::string Lead::Text() const
     return "Lead Mudokon#" + std::to_string(mMud) + " to portal#" + std::to_string(mPortal) + (mHello ? "" : " (following)");
 }
 
+// A Mudokon that follows walks, steps off the end of a floor and rides a lift with him; it goes through no door, jumps no gap and climbs nothing
+static bool CanFollow(Bot::EdgeKind kind)
+{
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eRoll || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eLift;
+}
+
+// The portals it can follow him to come before the others (order only, none is left out: the game says)
+static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
+{
+    s32 cost = kRoughCost;
+    if (mud.mCell < 0 || portal.mChantCells.empty())
+    {
+        return cost;
+    }
+    for (const s32 edge : view.WayEdges(mud.mCell, portal.mChantCells.front()))
+    {
+        cost += CanFollow(view.Map().Edges()[static_cast<std::size_t>(edge)].mKind) ? 0 : kRoughCost;
+    }
+    return cost;
+}
+
 void Lead::Find(const View& view, Offers& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
@@ -111,8 +140,9 @@ void Lead::Find(const View& view, Offers& offers)
         }
         for (const Portal& portal : view.Portals())
         {
-            offers.Add<Lead>(mud.mId, portal.mId, true);
-            offers.Add<Lead>(mud.mId, portal.mId, false);
+            const s32 cost = CostTo(view, mud, portal);
+            offers.Add<Lead>(mud.mId, portal.mId, true, cost);
+            offers.Add<Lead>(mud.mId, portal.mId, false, cost);
         }
     }
 }

@@ -185,7 +185,7 @@ void ElectricWall::VUpdate()
                             if (!pObj->GetElectrocuted() /*&& (!IsAbe(pObj) || !gAbeInvincible)*/)
                             {
                                 pObj->SetElectrocuted(true);
-                                relive_new Electrocute(pObj, true, true, mResMan, mMap);
+                                relive_new Electrocute(pObj, true, true, mResMan, mMap, this);
 
                                 pObj->VTakeDamage(this);
 

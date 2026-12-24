@@ -11,7 +11,7 @@ namespace BotCore {
 class Lead final : public Action
 {
 public:
-    Lead(u32 mudId, u32 portalId, bool hello) : mMud(mudId), mPortal(portalId), mHello(hello) {}
+    Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost) {}
 
     Who WhoDoes() const override
     {
@@ -33,7 +33,7 @@ public:
     Facts Ends(const View&) const override;
     s32 Cost(const Bot::NavGraph&) const override
     {
-        return kRoughCost;
+        return mCost;
     }
     std::string Text() const override;
 
@@ -47,6 +47,7 @@ private:
     u32 mMud;
     u32 mPortal;
     bool mHello; // else it follows him already: no hello
+    s32 mCost;
 };
 
 } // namespace BotCore

@@ -40,7 +40,6 @@ struct LineStep final
     std::function<bool()> mUntil;
     s32 mUntilMax = 0;
     u32 mUntilBits = 0;
-    bool mPullsUp = false; // (an Until after a jump) from a ledge he hangs by he pulls himself up: up is held while he hangs, and only then
     std::string mUntilName;
     std::shared_ptr<BodyStep> mDrive; // another body's pilot (SligPilot): steers instead of mPrim
 
@@ -221,7 +220,7 @@ struct Answer final
         bool mHalf = false;
         // The line was done and its goal true before it (a stop in the tail)
         bool mInTail = false;
-        // eFactNotTrue: the name given to the fact
+        // eFactNotTrue: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to
         std::string mFact;
     };
     std::vector<Stop> mStops;
