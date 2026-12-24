@@ -156,6 +156,10 @@ bool Host::PlayPath(BaseMap& map)
         mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(abe.mLevel) + "/" + std::to_string(abe.mPath)));
         mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only, sligId, sligCells);
         Log("[core] in " + Bot::GameView::LevelName(abe.mLevel) + " " + std::to_string(abe.mPath));
+        for (const Bot::Entity& e : mWorld->mEntities)
+        {
+            Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
+        }
     }
     if (!RewindFault().empty())
     {

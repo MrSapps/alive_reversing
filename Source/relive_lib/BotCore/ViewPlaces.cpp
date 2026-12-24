@@ -225,8 +225,8 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
 
 bool CanBeBlownUp(const Bot::Entity& thing)
 {
-    const bool claw = thing.mKind == Bot::EntityKind::eSecurityOrb && thing.mInputs[1] == 1; // (the world marks the claw so)
-    return claw || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb;
+    // (the orb and the claw that zap who chants: any damage ends them, SecurityOrb::VTakeDamage, SecurityClaw::VTakeDamage)
+    return thing.mKind == Bot::EntityKind::eSecurityOrb || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb;
 }
 
 // Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
