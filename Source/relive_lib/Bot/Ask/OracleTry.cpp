@@ -123,7 +123,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
 void Oracle::KeepTheEnd(BaseMap& map)
 {
     mChain.mCheckpoint.Save(map);
-    mChain.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+    mChain.mParts = StateHash::Compute(map, true); mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
     mChain.mStart = -2;
     mEndSaved = true;
 }
@@ -216,7 +216,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         {
             mChain.mCheckpoint.Save(map);
             mChain.mStart = mTry.mStart;
-            mChain.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
+            mChain.mParts = StateHash::Compute(map, true); mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
         }
         mTry.mPlayer.Begin(mAsk.mLine);
     }

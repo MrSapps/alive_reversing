@@ -83,6 +83,12 @@ BirdPortal::BirdPortal(const BirdPortalBaseState& place, const Guid& tlvId, Reso
 
 BirdPortal::~BirdPortal()
 {
+    // He may have jumped at it and gone elsewhere: left as it was he would hold a portal that is gone (a quick save read its id from freed memory)
+    if (gAbe && gAbe->field_1A0_portal == this)
+    {
+        gAbe->field_1A0_portal = nullptr;
+    }
+
     BaseGameObject* pTerminator1 = sObjectIds.Find_Impl(mTerminatorId1);
     if (pTerminator1)
     {

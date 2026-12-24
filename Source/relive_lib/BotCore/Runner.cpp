@@ -30,6 +30,7 @@ void Runner::Begin(const View& view, const Facts& goal)
     mCount = {};
     mWhy.clear();
     mReplans = 0;
+    mStandsFor = 0;
     mSkipped.clear();
     mNotDone.clear();
     mBarred.clear();
@@ -127,6 +128,30 @@ void Runner::CheckBudget(const View& view)
     mFault = true;
 }
 
+// The answer to the question that is out, if there is one: false while there is none, or when it leaves nothing more to do this turn (the turn is in `turn`)
+bool Runner::TakeAnswer(const View& view, Turn& turn)
+{
+    turn = Turn::eAsking;
+    if (mTicket != 0)
+    {
+        const Bot::Answer* answer = mAsk.Get(mTicket);
+        if (!answer)
+        {
+            return false;
+        }
+        mTicket = 0;
+        const bool cantAsk = answer->mVerdict == Bot::Verdict::eCantAsk;
+        Absorb(*answer, view);
+        GiveWhatIsLearned(view); // (a cell barred by this answer is out of its place for the plan made in this same turn)
+        // (a line that passed is verified a turn later, when the game has played it; a can't-ask waits a frame; else the next question is put at once,
+        // from the same world: thinking does not let a frame pass)
+        turn = mFault ? Turn::eStuck : Turn::eAsking;
+        return !mFault && !mVerify && !cantAsk && mStandsFor == 0;
+    }
+    mStandsFor = std::max(0, mStandsFor - 1);
+    return mStandsFor == 0;
+}
+
 Turn Runner::Step(const View& view)
 {
     GiveWhatIsLearned(view);
@@ -138,25 +163,11 @@ Turn Runner::Step(const View& view)
     {
         return Turn::eDone;
     }
-    if (mTicket != 0)
-    {
-        const Bot::Answer* answer = mAsk.Get(mTicket);
-        if (!answer)
-        {
-            return Turn::eAsking;
-        }
-        mTicket = 0;
-        const bool cantAsk = answer->mVerdict == Bot::Verdict::eCantAsk;
-        Absorb(*answer, view);
-        GiveWhatIsLearned(view); // (a cell barred by this answer is out of its place for the plan made in this same turn)
-        // (a line that passed is verified a turn later, when the game has played it; a can't-ask waits a frame; else the next question is put at once,
-        // from the same world: thinking does not let a frame pass)
-        if (mFault || mVerify || cantAsk)
-        {
-            return mFault ? Turn::eStuck : Turn::eAsking;
-        }
-    }
     Turn verified = Turn::eAsking;
+    if (!TakeAnswer(view, verified))
+    {
+        return verified;
+    }
     if (mVerify && !VerifyPassedLine(view, verified))
     {
         return verified;

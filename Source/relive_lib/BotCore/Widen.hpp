@@ -25,6 +25,8 @@ struct Widen final
     static bool TheGameStoppedIt(Bot::StopKind kind);
     static bool TheGameSaidNo(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
+    // A kept fact broke while he still stood, in the same frame whatever the start: it ends by itself and nothing he does has a part in it. That frame, else -1
+    static s32 EndsByItself(const Bot::Answer& answer);
 };
 
 } // namespace BotCore

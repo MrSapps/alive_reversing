@@ -277,7 +277,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                const std::vector<Bot::LineStep> steps = step.mRunsOn ? RunThrough(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                const std::vector<Bot::LineStep> steps = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 out.insert(out.end(), steps.begin(), steps.end());
                 continue;
             }

@@ -363,11 +363,8 @@ void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
         if (mRewindFault.empty())
         {
             std::string what = std::string("the restored world is not the one saved (") + (mState.mToBase ? "base" : "chain") + " checkpoint, frame " + std::to_string(sGnFrame) + ")";
-            if (mState.mToBase)
-            {
-                const std::string diff = StateHash::Compute(map, true).Differences(mBaseParts, {});
-                what += "; differs: " + diff.substr(0, kFaultTextShown);
-            }
+            const std::string diff = StateHash::Compute(map, true).Differences(mState.mToBase ? mBaseParts : mChain.mParts, {});
+            what += "; differs: " + diff.substr(0, kFaultTextShown);
             mRewindFault = what;
         }
         LOG_ERROR("[oracle] the restored world is not the one saved (%s checkpoint, frame %u)", mState.mToBase ? "base" : "chain", sGnFrame);

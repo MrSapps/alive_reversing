@@ -155,6 +155,7 @@ private:
     {
         Checkpoint mCheckpoint;
         s32 mStart = -1;
+        StateHash mParts;
         u64 mHash = 0;
     };
     // How far the line of the try under way has got

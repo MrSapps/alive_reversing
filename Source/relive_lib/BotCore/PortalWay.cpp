@@ -9,6 +9,8 @@
 
 namespace BotCore {
 
+static const s32 kAboveFloor = 5; // search: lifts a point off the floor line so the map finds the camera it is in
+
 // Where the game puts the portal and the floor it finds for it: its own placement (BirdPortalInit: a ray through the TLV) on the path's own lines.
 // Where the ray meets no line (a table world has none) the floor is the TLV's bottom.
 PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool half)
@@ -66,6 +68,16 @@ Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     return best;
 }
 
+bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell)
+{
+    const Bot::NavFeature& portal = PortalOf(map, edge);
+    const PortalSpot spot = SpotOfFeature(map, portal);
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+    const FP dx = FP_FromInteger(std::abs(at.mX - spot.mX));
+    const FP dy = FP_FromInteger(std::abs(at.mY - spot.mY));
+    return map.CameraOf(at.mX, at.mY - kAboveFloor) == map.CameraOf(spot.mX, spot.mY - kAboveFloor) && !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(at.mHalf), ScaleOf(portal.mHalf));
+}
+
 bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     const Bot::NavFeature& portal = PortalOf(map, edge);
@@ -76,7 +88,7 @@ bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     return !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(from.mHalf), ScaleOf(portal.mHalf)) && HopFrom(map, edge) >= 0;
 }
 
-std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live)
+std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun)
 {
     const Cell hop = HopFrom(map, edge);
     if (hop < 0)
@@ -86,12 +98,21 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
     const Fact open = PortalOpen(PortalOf(map, edge).mId);
     const Fact out = At(Who::Abe(), edge.mTo);
     std::vector<Bot::LineStep> steps = {Bot::LineStep::HoldUntil(Bot::Btn::eChant, live(open), kUntilCap, FactText(open))};
-    for (const Bot::Prim& prim : {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop),
-                                  Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, Bot::Gait::eWalk)}) // (out of the portal he lands near the cell, not always in it)
+    const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
+    const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const s32 step = Bot::NavGraph::GridStep(from.mHalf);
+    const s32 takeOff = x + (edge.mLeft ? AO::Abe::kCellsARunJumpIntoAPortal : -AO::Abe::kCellsARunJumpIntoAPortal) * step;
+    std::vector<Bot::Prim> prims = {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop)};
+    if (byRun && std::abs(from.mX - x) > std::abs(takeOff - x) + step)
     {
-        Bot::LineStep step;
-        step.mPrim = prim;
-        steps.push_back(step);
+        prims = {Bot::Prim::RunJump(takeOff, edge.mLeft)};
+    }
+    prims.push_back(Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, Bot::Gait::eWalk)); // (out of the portal he lands near the cell, not always in it)
+    for (const Bot::Prim& prim : prims)
+    {
+        Bot::LineStep one;
+        one.mPrim = prim;
+        steps.push_back(one);
     }
     steps.push_back(Bot::LineStep::Until(live(out), kUntilCap, FactText(out)));
     return steps;

@@ -1,4 +1,5 @@
 #include "Widen.hpp"
+#include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
@@ -92,6 +93,13 @@ bool Widen::IsFault(const Bot::Answer& answer)
         sameDelay = sameDelay && alike && off <= (&stop == &first ? step : 0);
     }
     return early || sameDelay;
+}
+
+s32 Widen::EndsByItself(const Bot::Answer& answer)
+{
+    const std::vector<Bot::Answer::Stop>& stops = answer.mStops;
+    const auto same = [&stops](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken && stop.mPrim < 0 && stop.mKeep == stops[0].mKeep && stop.mFrame == stops[0].mFrame; };
+    return stops.size() >= kMinTriesForAFault && std::all_of(stops.begin(), stops.end(), same) ? stops[0].mFrame : -1;
 }
 
 } // namespace BotCore

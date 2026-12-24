@@ -150,6 +150,7 @@ private:
     std::string WhatIsNotDone(const View& view, const Facts& changes);
     bool AnswerIsFault(const Bot::Answer& answer) const;
     void FreeTheBarsOf(const Action& done);
+    bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
@@ -160,6 +161,7 @@ private:
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
     void MakePlan(const View& view);
+    bool TakeAnswer(const View& view, Turn& turn);
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
@@ -242,6 +244,7 @@ private:
     std::string mWhyShort;
     std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
+    s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
 };

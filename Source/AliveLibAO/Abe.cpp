@@ -5588,7 +5588,7 @@ bool Abe::CheckForPortalAndRunJump()
 {
     if (field_10C_prev_held & InputCommands::eHop)
     {
-        field_1A0_portal = VIntoBirdPortal(3);
+        field_1A0_portal = VIntoBirdPortal(kCellsARunJumpIntoAPortal);
         if (field_1A0_portal)
         {
             field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;

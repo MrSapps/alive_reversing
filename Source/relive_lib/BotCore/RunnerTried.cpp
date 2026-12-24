@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -46,6 +47,21 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
         }
     }
     return found;
+}
+
+// What the action keeps ends by itself in some frames, whatever he does (a Mudokon that is about to stop following): believed at every width of every way it cost
+// thousands of tries. He stands that long, and then the plan is made again
+bool Runner::StandsTillItEnds(const Action& action, const Bot::Answer& answer)
+{
+    const s32 frame = Widen::EndsByItself(answer);
+    if (frame <= 0) // (at once: it does not end, it is not so)
+    {
+        return false;
+    }
+    mStandsFor = frame + 1;
+    mHavePlan = false;
+    mAsk.Log("[core] " + action.Text() + ": what it needs ends by itself in " + std::to_string(frame) + " frames, whatever he does: planned again after that");
+    return true;
 }
 
 } // namespace BotCore

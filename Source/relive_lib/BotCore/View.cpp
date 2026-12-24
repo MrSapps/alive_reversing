@@ -124,6 +124,10 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
         }
+        else if (e.mKind == Bot::EntityKind::eBirdPortal)
+        {
+            Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
+        }
         else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing)
         {
             NoteLever(world, map, e);

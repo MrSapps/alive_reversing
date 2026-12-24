@@ -48,7 +48,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
         if (edge.mKind != Bot::EdgeKind::eWalk && edge.mKind != Bot::EdgeKind::eRoll)
         {
-            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && RunsOn(map, edges, i)));
+            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i))));
             continue;
         }
         const std::size_t first = i;

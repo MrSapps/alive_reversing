@@ -10,9 +10,11 @@ namespace BotCore {
 class PortalWay final
 {
 public:
+    // A chant from that cell opens it: he is on its screen and its doves do not mind him
+    static bool HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell);
     // Whether the edge can be taken from its first cell: the doves stay while he chants there, and the floor has a cell to hop from
     static bool Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge);
-    static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live);
+    static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun = false);
 
 private:
     static Cell HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge);

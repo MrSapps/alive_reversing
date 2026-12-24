@@ -1,4 +1,5 @@
 #include "Go.hpp"
+#include "OpenPortal.hpp"
 #include "../Line.hpp"
 #include "../PortalWay.hpp"
 #include <algorithm>
@@ -199,9 +200,13 @@ std::string Go::Text() const
 
 void Go::Find(const View& view, Offers& offers)
 {
+    Offers portals;
+    OpenPortal::Find(view, portals);
+    const bool anyPortal = !portals.All().empty(); // (else no way needs one)
     for (const Place& place : view.Places())
     {
-        offers.Add<Go>(Who::Abe(), place);
+        const std::vector<Cell> cells = anyPortal ? view.CellsOf(place) : std::vector<Cell>();
+        offers.Add<Go>(Who::Abe(), place, cells.empty() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), cells[0])));
         // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from
         if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom)
         {

@@ -11,7 +11,8 @@ namespace BotCore {
 class Go final : public Action
 {
 public:
-    Go(Who who, Place place) : mWho(who), mPlace(place) {}
+    // portal: one of his own on the way there that is to be opened first (0: none)
+    Go(Who who, Place place, u32 portal = 0) : mWho(who), mPlace(place), mPortal(portal) {}
 
     Who WhoDoes() const override
     {
@@ -20,7 +21,7 @@ public:
     Facts Needs() const override
     {
         // (the Slig's is the pad's while he holds it)
-        return mWho.mKind == Who::Kind::eSlig ? Facts{Holds(mWho.mId)} : Facts{};
+        return mWho.mKind == Who::Kind::eSlig ? Facts{Holds(mWho.mId)} : mPortal != 0 ? Facts{PortalOpen(mPortal)} : Facts{};
     }
     Facts Changes() const override
     {
@@ -52,6 +53,7 @@ private:
     std::vector<std::pair<s32, Cell>> WaysFrom(const View& view) const;
     Who mWho;
     Place mPlace;
+    u32 mPortal;
 };
 
 } // namespace BotCore

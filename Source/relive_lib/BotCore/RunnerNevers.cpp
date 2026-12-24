@@ -161,7 +161,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
     NoteDyingEdges(action, view, answer);
-    if (NoWayLeft(action, view, answer))
+    if (StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
     {
         return;
     }

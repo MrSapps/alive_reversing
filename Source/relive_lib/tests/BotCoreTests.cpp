@@ -2143,3 +2143,39 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     EXPECT_LT(x(stops[0]), 500);
     EXPECT_GT(x(stops[0]), x(stops[1]));
 }
+
+// A kept fact that breaks in the same frame whatever the start, while he still stands, ends by itself: one ask, he stands that long, then he plans again
+TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Lead", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 4; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + 8 * (i + 1);
+            stop.mKind = Bot::StopKind::eKeepBroken;
+            stop.mFrame = 6;
+            stop.mKeep = 0;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    BotCore::View view(map);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 7; i++)
+    {
+        EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);
+    }
+    EXPECT_EQ(port.mPuts, 1);
+    EXPECT_TRUE(Logged(port, "ends by itself in 6 frames"));
+    for (int i = 0; i < 4; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(port.mPuts, 2);
+}
