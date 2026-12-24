@@ -257,13 +257,9 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
             hangs.push_back(NumberOfGuid(f.mGuid));
         }
     }
-    for (std::size_t i = 0; i < world.mEntities.size(); i++)
+    for (const Bot::Entity& e : world.mEntities)
     {
-        const Bot::Entity& e = world.mEntities[i];
-        // (a saw that runs either way of its switch, at another speed: the world gives it no switch, its data does)
-        const relive::Path_TLV* pTlv = i < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[i]) : nullptr;
-        const bool saw = pTlv && pTlv->mTlvType == ReliveTypes::eMeatSaw && static_cast<const relive::Path_MeatSaw*>(pTlv)->mSwitchId == switchId;
-        if (saw || (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon))
+        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
         {
             hangs.push_back(NumberOfGuid(e.mGuid));
         }
