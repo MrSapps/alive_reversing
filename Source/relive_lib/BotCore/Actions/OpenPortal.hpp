@@ -12,7 +12,7 @@ class OpenPortal final : public Action
 public:
     explicit OpenPortal(u32 portalId) : mPortal(portalId) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {}; }
+    Facts Needs() const override { return {BirdsAt(mPortal)}; } // (scattered they are back when its screen is loaded again)
     Facts Changes() const override { return {PortalOpen(mPortal)}; }
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost / 2; } // (it and the way after it cost less than the plain way)

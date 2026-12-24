@@ -39,6 +39,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     }
     mCount.mSteps++;
     NoteOfNoUse(done, view);
+    mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here)
     mHavePlan = false;

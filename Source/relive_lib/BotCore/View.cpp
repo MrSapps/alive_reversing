@@ -126,6 +126,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)
         {
+            Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
         else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing)

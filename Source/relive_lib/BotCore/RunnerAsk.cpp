@@ -70,7 +70,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     if (!then && mCloseUp >= 0)
     {
         ask.mStarts = CloseStarts();
-        ask.mMaxTries = ask.mStarts.mLast - ask.mStarts.mFirst + 1;
+        ask.mMaxTries = 2 * (ask.mStarts.mLast - ask.mStarts.mFirst + 1);
     }
     SetDrivenBody(ask, view, action);
     ask.mGoNow = then || mCloseUp < 0; // (a closer look goes by its starts only)
