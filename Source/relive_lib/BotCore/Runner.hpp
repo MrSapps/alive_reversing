@@ -203,6 +203,7 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
+    std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
 
     u32 mTicket = 0;

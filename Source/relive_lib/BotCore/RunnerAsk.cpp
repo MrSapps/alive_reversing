@@ -117,7 +117,7 @@ void Runner::Put(const View& view, const Action& action)
             there.SetTrue(change);
         }
         there.PretendAt(action.WhoDoes(), end);
-        if (next.Do(there).size() == 1 && !AskLineOf(there, next, 0).empty())
+        if (mSafeEnds.count({next.Text(), end}) == 0 && next.Do(there).size() == 1 && !AskLineOf(there, next, 0).empty())
         {
             Bot::Ask then = MakeAsk(there, next, 0, 0, true);
             then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
@@ -139,6 +139,13 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view)
 {
     const Action& next = *mChainAction;
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    // (it was only the Mudokon each start lost: he is safe there, and it is a question of when: he goes, and every width is asked from there)
+    const bool onlyTheMudokon = !then.mStops.empty() && std::all_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eMudokonKilled || stop.mKind == Bot::StopKind::eMudokonGone; });
+    if (onlyTheMudokon && next.WhoDoes() == mChainWho)
+    {
+        mSafeEnds.insert({next.Text(), mChainCell});
+        return;
+    }
     NoteStoppers(then, view);
     const Facts changes = next.Changes();
     bool changesItself = false;
