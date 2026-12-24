@@ -61,6 +61,19 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
     });
 }
 
+// On which floor Abe stands: that of a cell (OnFloorOf), or the one under a lever's trap door (Through)
+bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+{
+    const Cell here = abe.mValid && abe.OnHisFeet() ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    if (KindOf(fact) == FactKind::eOnFloorOf)
+    {
+        return Drops::Joined(map, here, fact.mValue - 1);
+    }
+    return std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
+        return e.mKind == Bot::EntityKind::eLever && e.mId == IdOf(fact) && Drops::Joined(map, here, Drops::UnderDoor(map, e.mSwitch));
+    });
+}
+
 // The facts of a Slig, read from the world as it is (an Until step calls this each turn): the pad is its (Holds), it is gone (Dead), it stands in a cell
 bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {

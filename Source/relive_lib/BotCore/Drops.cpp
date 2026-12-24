@@ -78,6 +78,25 @@ static Cell Below(const Bot::NavGraph& map, s32 x, const Bot::NavNode& from)
     return found;
 }
 
+Cell Drops::DoorOf(const Bot::NavGraph& map, s32 switchId)
+{
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const s32 door = map.Nodes()[i].mTrapDoor;
+        if (door >= 0 && switchId > 1 && map.Input().mFeatures[static_cast<std::size_t>(door)].mSwitch == switchId)
+        {
+            return static_cast<Cell>(i);
+        }
+    }
+    return -1;
+}
+
+Cell Drops::UnderDoor(const Bot::NavGraph& map, s32 switchId)
+{
+    const Cell door = DoorOf(map, switchId);
+    return door < 0 ? -1 : Below(map, map.Nodes()[static_cast<std::size_t>(door)].mX, map.Nodes()[static_cast<std::size_t>(door)]);
+}
+
 std::vector<Drop> Drops::Find(const Bot::NavGraph& map)
 {
     std::set<std::pair<s32, bool>> goesOn; // the cells it can walk on from, and to which side

@@ -25,6 +25,9 @@ public:
     static std::vector<s32> Stretches(const Bot::NavGraph& map);
     // The stretch of a cell (0: he or it is in none)
     static s32 StretchOf(const Bot::NavGraph& map, Cell cell);
+    // A cell of the trap door that hangs on a switch, and the cell of the floor under it (-1: none)
+    static Cell DoorOf(const Bot::NavGraph& map, s32 switchId);
+    static Cell UnderDoor(const Bot::NavGraph& map, s32 switchId);
     // Both are cells, of one stretch
     static bool Joined(const Bot::NavGraph& map, Cell a, Cell b);
     // Every end of a floor with a floor below it on another stretch

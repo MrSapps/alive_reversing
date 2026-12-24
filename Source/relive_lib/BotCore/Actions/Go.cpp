@@ -109,6 +109,15 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     {
         std::stable_sort(ways.begin(), ways.end());
     }
+    // (to throw at a thing: from its own screen first, the ones beside it after)
+    const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [this](const Target& t) { return mPlace.mKind == PlaceKind::eThrowFrom && t.mId == mPlace.mId; });
+    if (target != view.Targets().end())
+    {
+        std::stable_partition(ways.begin(), ways.end(), [&view, target](const std::pair<s32, Cell>& way) {
+            const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(way.second)];
+            return view.Map().CameraOf(node.mX, node.mY) == view.Map().CameraOf(target->mX, target->mY);
+        });
+    }
     if (mPlace.mKind == PlaceKind::eHello)
     {
         KeepToItsFloor(view, mPlace.mId, ways);

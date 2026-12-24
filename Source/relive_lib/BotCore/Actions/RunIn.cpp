@@ -1,0 +1,42 @@
+#include "RunIn.hpp"
+#include "PullLever.hpp"
+#include "../Drops.hpp"
+
+namespace BotCore {
+
+Lines RunIn::Do(const View& view) const
+{
+    const Cell here = view.CellOf(Who::Abe());
+    const Cell door = Drops::DoorOf(view.Map(), mLever.mSwitch);
+    if (here < 0 || door < 0)
+    {
+        return {};
+    }
+    const auto& nodes = view.Map().Nodes();
+    const u32 to = nodes[static_cast<std::size_t>(door)].mX < nodes[static_cast<std::size_t>(here)].mX ? Bot::Btn::eLeft : Bot::Btn::eRight;
+    Lines lines;
+    for (Line line : PullLever(Who::Abe(), mLever).Do(view))
+    {
+        line.back() = Step::HoldUntil(to | Bot::Btn::eRun, Through(mLever.mId));
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+std::string RunIn::Text() const
+{
+    return "Pull lever#" + std::to_string(mLever.mId) + " and run in";
+}
+
+void RunIn::Find(const View& view, Offers& offers)
+{
+    for (const Lever& lever : view.Levers())
+    {
+        if (Drops::UnderDoor(view.Map(), lever.mSwitch) >= 0)
+        {
+            offers.Add<RunIn>(lever);
+        }
+    }
+}
+
+} // namespace BotCore

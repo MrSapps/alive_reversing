@@ -133,6 +133,10 @@ void View::NoteDrops()
             to.push_back(StretchOf(cell));
         }
     }
+    for (const Lever& lever : mLevers)
+    {
+        Put(Through(lever.mId).mKey, Drops::Joined(mMap, CellOf(Who::Abe()), Drops::UnderDoor(mMap, lever.mSwitch)) ? 1 : 0);
+    }
     mDrops = Drops::OnTheWay(Drops::Find(mMap), from, to);
 }
 

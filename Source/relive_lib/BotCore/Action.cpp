@@ -7,6 +7,7 @@
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/DropOn.hpp"
+#include "Actions/RunIn.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Shoot.hpp"
@@ -69,6 +70,7 @@ void FindAll(const View& view, Offers& offers)
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
     DropOn::Find(view, offers);
+    RunIn::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

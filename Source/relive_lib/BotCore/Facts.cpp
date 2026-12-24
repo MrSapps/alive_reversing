@@ -162,6 +162,11 @@ Fact OnFloorOf(Cell cell)
     return {Key(FactKind::eOnFloorOf, 0), cell + 1};
 }
 
+Fact Through(u32 leverId)
+{
+    return {Key(FactKind::eThrough, leverId), 1};
+}
+
 Fact WaitsAt(u32 mudId, Cell cell)
 {
     return {Key(FactKind::eWaitsAt, mudId), cell + 1};
@@ -200,7 +205,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "WaitsAt"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "Through", "WaitsAt"};
     static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";

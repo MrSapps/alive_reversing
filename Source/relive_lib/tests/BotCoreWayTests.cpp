@@ -6,6 +6,7 @@
 #include "BotCore/Actions/CallOff.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/View.hpp"
@@ -381,6 +382,36 @@ TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
     EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
+}
+
+// The lever's trap door shuts by itself: he pulls and runs to the side of the door, with nothing in between, until he stands under it
+TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 325, 160, 375, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    const BotCore::Cell stand = map.NodeAt(275, 160, false);
+    lever.mStands.push_back({stand, true});
+    view.Add(lever);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), stand));
+    ASSERT_GE(BotCore::Drops::UnderDoor(map, 15), 0);
+    EXPECT_GT(map.Nodes()[static_cast<std::size_t>(BotCore::Drops::UnderDoor(map, 15))].mY, 200);
+    EXPECT_EQ(BotCore::Drops::UnderDoor(map, 16), -1);
+    BotCore::Offers offers;
+    BotCore::RunIn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Line line = offers.All()[0]->Do(view)[0];
+    ASSERT_EQ(line.size(), 3u);
+    EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
+    EXPECT_EQ(line[2].mFact, BotCore::Through(1));
 }
 
 // A roll ends crouched: he gets up before what comes next

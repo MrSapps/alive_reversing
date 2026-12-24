@@ -9,6 +9,7 @@
 //   rupture_farms/18     the path; its goals follow, a line each
 //   dead <id>            a Slig, a mine or an orb is gone
 //   take <id>            that Slig is taken over (what it can do before it is let go is the bot's: OwnerWorth.cpp)
+//   in <id>              he is through the trap door that lever opens
 //   switch <id> <value>  the game's switch has that value
 //   rescue <id>          that Mudokon is through a portal
 // '#' begins a comment. May know: Facts.
