@@ -7,6 +7,9 @@
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/RunIn.hpp"
+#include "BotCore/Actions/Bring.hpp"
+#include "BotCore/Actions/PullLever.hpp"
+#include "BotCore/Actions/ShootBelow.hpp"
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/View.hpp"
@@ -413,6 +416,103 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     ASSERT_EQ(line.size(), 3u);
     EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
     EXPECT_EQ(line[2].mFact, BotCore::Through(1));
+}
+
+// A ring is jumped up to, and the run is held as he comes down from it: he lands running
+TEST(BotCoreRunIn, ARingIsPulledByHangingFromItAndHeLandsRunning)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 325, 160, 375, 180);
+    door.mSwitch = 5;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Lever ring;
+    ring.mId = 6000;
+    ring.mSwitch = 5;
+    ring.mValueAfterPull = 1;
+    ring.mRing = true;
+    const BotCore::Cell stand = map.NodeAt(275, 160, false);
+    ring.mStands.push_back({stand, false});
+    view.Add(ring);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), stand));
+    const BotCore::Lines pull = BotCore::PullLever(BotCore::Who::Abe(), ring).Do(view);
+    ASSERT_EQ(pull[0].size(), 1u);
+    EXPECT_EQ(pull[0][0].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_EQ(pull[0][0].mFact, BotCore::SwitchIs(5, 1));
+    const BotCore::Line line = BotCore::RunIn(ring).Do(view)[0];
+    ASSERT_EQ(line.size(), 3u);
+    EXPECT_FALSE(line[0].mLeft); // (the door is on his right)
+    EXPECT_EQ(line[1].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
+    EXPECT_EQ(line[2].mFact, BotCore::Through(6000));
+}
+
+// The held Slig walks off the end of its floor on to that of the other and shoots; one on its own floor or that is dead is no matter for it
+TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    BotCore::Sligger other;
+    other.mId = 6;
+    other.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(other);
+    other.mId = 7;
+    other.mAlive = false;
+    view.Add(other);
+    BotCore::Offers offers;
+    BotCore::ShootBelow::Find(view, offers);
+    ASSERT_FALSE(offers.All().empty());
+    for (const auto& action : offers.All())
+    {
+        EXPECT_EQ(action->Text(), "Drop with Slig#5 and shoot Slig#6");
+        const BotCore::Lines lines = action->Do(view);
+        ASSERT_EQ(lines.size(), 2u); // (it does not know to which side the other will be)
+        EXPECT_NE(lines[0][2].mLeft, lines[1][2].mLeft);
+        EXPECT_EQ(lines[0][1].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
+        EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
+    }
+}
+
+// It is called to the lever and told to wait there; which cell he calls it from is what a no is about
+TEST(BotCoreBring, AMudokonIsCalledToALeverAndToldToWait)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    BotCore::Lever lever;
+    lever.mId = 9;
+    lever.mX = 400;
+    lever.mStands.push_back({map.NodeAt(400, 260, false), true});
+    view.Add(lever);
+    BotCore::Mudokon mud;
+    mud.mId = 5;
+    mud.mAlive = true;
+    mud.mCell = map.NodeAt(550, 260, false);
+    view.Add(mud);
+    BotCore::Offers offers;
+    BotCore::Bring::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Bring Mudokon#5 to lever#9");
+    EXPECT_EQ(offers.All()[0]->WhatItTries(), BotCore::Action::Tried::eCell);
+    EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::WaitsBy(5, 9));
+    const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eBesideLever, 9});
+    ASSERT_GT(cells.size(), 1u);
+    for (const BotCore::Cell cell : cells)
+    {
+        EXPECT_LE(std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - 400), 50);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(cell)].mLine, map.Nodes()[static_cast<std::size_t>(map.NodeAt(400, 260, false))].mLine);
+    }
 }
 
 // A way through an electric wall that is on comes after every other one; with its switch the other way it is a floor like any

@@ -1782,6 +1782,12 @@ TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
     EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Holds(5));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\ndefuse 5\n", order, error));
     EXPECT_EQ(order.For("a/1")[0].mHow, BotCore::How::eDefuse);
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\ncarry 5\n", order, error));
+    EXPECT_TRUE(BotCore::Order::Parse("a/1\ncarry\n", order, error));
+    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Thrown(BotCore::Throwing::eCarries));
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\nbring 5\n", order, error));
+    EXPECT_TRUE(BotCore::Order::Parse("a/1\nbring 5 9\n", order, error));
+    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::WaitsBy(5, 9));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\nthrow 5\n", order, error));
     EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Dead(5));
     EXPECT_EQ(order.For("a/1")[0].mHow, BotCore::How::eThrow);
