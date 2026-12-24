@@ -22,7 +22,7 @@ Bullet::Bullet(BaseAliveGameObject* pParent, BulletType type, FP xpos, FP ypos, 
     mBulletType(type),
     mXPos(xpos),
     mYPos(ypos),
-    mBulletParent(pParent),
+    mBulletParentId(pParent ? pParent->mBaseGameObjectId : Guid{}),
     mSpriteScale(scale),
     mNumberOfBullets(numberOfBullets),
     mXDistance(xDist)
@@ -350,6 +350,10 @@ bool Bullet::InZBulletCover(BaseMap& map, FP xpos, FP ypos, const PSX_RECT& objR
 
 BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
 {
+    // (as large as he is; with him gone, as he was when he fired)
+    const BaseAliveGameObject* pShooter = Shooter();
+    const Scale shooterScale = pShooter ? pShooter->GetScale() : mSpriteScale == FP_FromInteger(1) ? Scale::Fg : Scale::Bg;
+
     if (!gBaseAliveGameObjects)
     {
         return nullptr;
@@ -364,7 +368,7 @@ BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
             break;
         }
 
-        if (pObj != mBulletParent)
+        if (pObj->mBaseGameObjectId != mBulletParentId)
         {
             if (pObj->GetAnimation().GetRender())
             {
@@ -378,7 +382,7 @@ BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
 
                         if (pRect->x <= bRect.w && pRect->w >= bRect.x && pRect->h >= bRect.y && pRect->y <= bRect.h)
                         {
-                            if (((mBulletType == BulletType::eZBullet_3 || mBulletType == BulletType::ePossessedSligZBullet_1) && mBulletParent->GetScale() < pObj->GetScale()) || ((mBulletType == BulletType::eNormalBullet_2 || mBulletType == BulletType::eSligPossessedOrUnderGlukkonCommand_0) && mBulletParent->GetScale() == pObj->GetScale()))
+                            if (((mBulletType == BulletType::eZBullet_3 || mBulletType == BulletType::ePossessedSligZBullet_1) && shooterScale < pObj->GetScale()) || ((mBulletType == BulletType::eNormalBullet_2 || mBulletType == BulletType::eSligPossessedOrUnderGlukkonCommand_0) && shooterScale == pObj->GetScale()))
                             {
                                 if (pObj->Type() != ReliveTypes::eGlukkon || FP_Abs(pObj->mXPos - mXPos) >= ScaleToGridSize(mSpriteScale))
                                 {
@@ -408,11 +412,16 @@ void Bullet::PlayBulletSounds(s16 volume)
     SFX_Play_Pitch(relive::SoundEffects::KillEffect, volume, Math_RandomRange(900, 1400));
 }
 
+BaseAliveGameObject* Bullet::Shooter() const
+{
+    return static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(mBulletParentId));
+}
+
 void Bullet::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     BulletSaveState data = {};
     data.mBulletType = static_cast<s32>(mBulletType);
-    data.mBulletParentId = mBulletParent ? mBulletParent->mBaseGameObjectId : Guid{};
+    data.mBulletParentId = mBulletParentId;
     data.mXPos = mXPos;
     data.mYPos = mYPos;
     data.mSpriteScale = mSpriteScale;
@@ -432,7 +441,7 @@ void Bullet::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& r
         return;
     }
     p->mBulletType = static_cast<BulletType>(state.mBulletType);
-    p->mBulletParent = static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(state.mBulletParentId));
+    p->mBulletParentId = state.mBulletParentId;
     p->mXPos = state.mXPos;
     p->mYPos = state.mYPos;
     p->mSpriteScale = state.mSpriteScale;

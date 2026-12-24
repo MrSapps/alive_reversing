@@ -2969,7 +2969,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
 
 static const BaseGameObject* ShooterOf(const BaseGameObject* pFrom)
 {
-    return pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->mBulletParent : nullptr;
+    return pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr;
 }
 
 bool Abe::VTakeDamage(BaseGameObject* pFrom)

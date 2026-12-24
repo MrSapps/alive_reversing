@@ -567,8 +567,8 @@ void Mudokon::VScreenChanged()
 
 bool Mudokon::VTakeDamage(BaseGameObject* pFrom)
 {
-    // (a bullet's shooter: Bullet::mBulletParent)
-    const HurtGuard hurtGuard(*this, pFrom, pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->mBulletParent : nullptr);
+    // (a bullet's shooter: Bullet::Shooter)
+    const HurtGuard hurtGuard(*this, pFrom, pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr);
     switch (pFrom->Type())
     {
         case ReliveTypes::eGasCountDown:

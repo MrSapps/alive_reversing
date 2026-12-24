@@ -62,7 +62,9 @@ public:
     EReliveLevelIds mBulletLevel = EReliveLevelIds::eNone;
     s16 mBulletPath = 0;
     FP mSpriteScale = {};
-    ::BaseAliveGameObject* mBulletParent = nullptr;
+    // Who fired it, by id: he may be gone (his screen left) while it still flies. Shooter: him, or null then
+    Guid mBulletParentId = {};
+    ::BaseAliveGameObject* Shooter() const;
     s16 mNumberOfBullets = 0;
 };
 

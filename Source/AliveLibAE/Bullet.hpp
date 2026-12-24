@@ -61,7 +61,9 @@ private:
     PathLine* mLine = nullptr;
     FP mXPos = {};
     FP mYPos = {};
-    BaseAliveGameObject* mBulletParent = nullptr;
+    // Who fired it, by id: he may be gone (his screen left) while it still flies. Shooter: him, or null then
+    Guid mBulletParentId = {};
+    BaseAliveGameObject* Shooter() const;
     FP mSpriteScale = {};
     s32 mNumberOfBullets = 0;
     FP mXDistance = {};
