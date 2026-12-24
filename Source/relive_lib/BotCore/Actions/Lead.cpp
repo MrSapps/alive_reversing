@@ -84,6 +84,7 @@ Lines Lead::Do(const View& view) const
         for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk})
         {
             lines.push_back(LeadLine(view, mMud, mPortal, cell, gait, mHello));
+            lines.back().push_back(Step::Until(WaitsForAWord(mMud))); // (it has come to a stop by him: one still on its way has yet to pass what is between them)
         }
     }
     return lines;
