@@ -43,7 +43,9 @@ std::vector<s32> Runner::DearEdges() const
     std::vector<s32> edges;
     for (const DearEdge& dear : mDearEdges)
     {
-        if (dear.mInForce && (dear.mStopper.mType == ReliveTypes::eNone || KeyOf(dear.mStopper) == dear.mStopper.mKey))
+        // (nothing named, or not seen yet when it was noted: nothing says that it has changed)
+        const bool unknown = dear.mStopper.mType == ReliveTypes::eNone || dear.mStopper.mObject == 0;
+        if (dear.mInForce && (unknown || KeyOf(dear.mStopper) == dear.mStopper.mKey))
         {
             edges.push_back(dear.mEdge);
         }
