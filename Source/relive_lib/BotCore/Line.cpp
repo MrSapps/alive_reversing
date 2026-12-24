@@ -297,13 +297,13 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         }
         const s32 last = edges[i];
         // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked, but for a roll from a ledge, where to crouch is to climb
-        // down (he runs it), and one of a cell or two, which is no roll (it carries him further): that is a dash, the run key held from his first step, as a
-        // MoveTo so short is only walked. He comes to a stop beyond the cell and walks back to it
+        // down (he runs it), and one of a cell or two, which is no roll (it carries him further). Where the way begins with one that is a dash, the run key held from his
+        // first step, as a MoveTo so short is only walked: he comes to a stop beyond the cell and walks back to it
         const bool onALedge = std::any_of(map.Edges().begin(), map.Edges().end(), [&edge](const Bot::NavEdge& e) { return e.mFrom == edge.mFrom && e.mKind == Bot::EdgeKind::eHoistDown; });
         const bool isShort = i + 1 - first < kCellsOfARoll;
         const bool noRoll = gait == Bot::Gait::eRoll && (onALedge || isShort);
         const Bot::Gait by = edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : noRoll ? Bot::Gait::eRun : gait;
-        if (noRoll && isShort && edge.mKind == Bot::EdgeKind::eWalk)
+        if (noRoll && isShort && first == 0 && edge.mKind == Bot::EdgeKind::eWalk)
         {
             line.push_back(Step::Face(edge.mLeft));
             line.push_back(Step::Hold(Bot::Btn::eRun | (edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight), kDash));

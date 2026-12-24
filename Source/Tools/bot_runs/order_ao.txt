@@ -6,6 +6,12 @@ flip 12 1       # secret area A, under the start: the lever that slows the saws 
 take 16007
 rescue 16002
 rescue 15016
+flip 12 0       # for 15005, behind an electric wall and a saw: this lever turns both walls and the speeds of all the saws,
+flip 14 1       # the one on the far left the speeds and the left wall only: now they are out of step
+flip 12 1       # its wall is off and its saw is slow
+bring 15005 15009
+flip 12 0       # the second saw is slow and the left wall is off
+rescue 15005
 flip 3 1        # the electric walls on the way to the lift
 take 4009       # the sleeping Slig: with it he shoots the one at the lift
 rescue 4002
@@ -26,7 +32,6 @@ throw 3004      # the mines in the pit over secret area B
 flip 39 1       # its lever slows the upper saw
 rescue 11012
 rescue 11005
-rescue 15005
 carry           # a grenade for the next path: the first Slig there
 
 rupture_farms/16
