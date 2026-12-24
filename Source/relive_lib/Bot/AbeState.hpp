@@ -91,6 +91,8 @@ struct AbeState final
     s16 mMotion = 0;
     s16 mAnimFrame = 0;
     bool mOnGround = false;
+    // He pulls himself up onto a ledge: he has its floor already and does not stand on it yet (observed)
+    bool mPullsUp = false;
     // The top of what can be hit of him now (his bounding rectangle)
     s32 mTop = 0;
     // and the rest of it
@@ -120,7 +122,7 @@ struct AbeState final
     // On a floor and not hung from its edge (hanging, the game still has the ledge's line as his)
     bool OnHisFeet() const
     {
-        return mOnGround && mMove != Move::eHang;
+        return mOnGround && mMove != Move::eHang && !mPullsUp;
     }
 
     bool Settled() const

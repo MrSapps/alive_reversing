@@ -60,31 +60,6 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
     return stands;
 }
 
-// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
-std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
-{
-    std::vector<u32> hangs;
-    if (switchId < 2)
-    {
-        return hangs;
-    }
-    for (const Bot::NavFeature& f : map.Input().mFeatures)
-    {
-        if (f.mSwitch == switchId)
-        {
-            hangs.push_back(NumberOfGuid(f.mGuid));
-        }
-    }
-    for (const Bot::Entity& e : world.mEntities)
-    {
-        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
-        {
-            hangs.push_back(NumberOfGuid(e.mGuid));
-        }
-    }
-    return hangs;
-}
-
 // The cells where a hello may be answered by this Mudokon: every cell of its camera (the game's test is the camera, not the floor: MudokonListens::HearsSpeech),
 // those of its own floor first, nearest it first. What does not change by itself: that it is the one that answers (the nearest to Abe, AnswersAHello) is
 // what the ask finds out (Until Answered), and that nobody is alerted is a fact (NobodyListens)

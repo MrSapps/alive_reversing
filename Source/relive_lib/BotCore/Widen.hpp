@@ -24,6 +24,7 @@ struct Widen final
     // Every start tried stopped alike before the line began (he was hurt standing), by a kept fact in the first frame, or in the same step the same number of
     // turns after its start whatever the start (then it is no matter of timing): a wider span of starts can not
     // help, the action itself is wrong
+    static bool TheGameStoppedIt(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
     // Whether the line begins with these steps
     static bool Begins(const std::vector<Bot::LineStep>& line, const std::vector<std::string>& prefix);

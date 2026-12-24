@@ -242,4 +242,33 @@ void View::NoteWhatIsGone(const Bot::World& world)
     }
 }
 
+// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
+std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
+{
+    std::vector<u32> hangs;
+    if (switchId < 2)
+    {
+        return hangs;
+    }
+    for (const Bot::NavFeature& f : map.Input().mFeatures)
+    {
+        if (f.mSwitch == switchId)
+        {
+            hangs.push_back(NumberOfGuid(f.mGuid));
+        }
+    }
+    for (std::size_t i = 0; i < world.mEntities.size(); i++)
+    {
+        const Bot::Entity& e = world.mEntities[i];
+        // (a saw that runs either way of its switch, at another speed: the world gives it no switch, its data does)
+        const relive::Path_TLV* pTlv = i < world.mTlvs.size() ? static_cast<const relive::Path_TLV*>(world.mTlvs[i]) : nullptr;
+        const bool saw = pTlv && pTlv->mTlvType == ReliveTypes::eMeatSaw && static_cast<const relive::Path_MeatSaw*>(pTlv)->mSwitchId == switchId;
+        if (saw || (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon))
+        {
+            hangs.push_back(NumberOfGuid(e.mGuid));
+        }
+    }
+    return hangs;
+}
+
 } // namespace BotCore

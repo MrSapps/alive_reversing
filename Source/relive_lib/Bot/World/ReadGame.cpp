@@ -353,6 +353,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
     s.mMove = ClassifyMotion(s.mMotion);
+    s.mPullsUp = pAbe->VGetMotion(eMotionType::eCurrentMotion) == static_cast<s16>(AO::eAbeMotions::Motion_64_LedgeAscend);
     s.mChanting = ChantMotion(s.mMotion);
     s.mThrough = ThroughOf(s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;

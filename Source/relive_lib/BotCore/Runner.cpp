@@ -96,12 +96,11 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
 }
 
 static const s32 kStepTriesBudget = 20000;      // search: a step of the plan that costs more is a flood, said as a sentence
-static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
 
-// A step of the plan that has cost more tries or more time than the budget: the run is stuck, with the sentence saying where the tries went
+// A step of the plan that has cost more tries than the budget: the run is stuck, with the sentence saying where the tries went
 void Runner::CheckBudget(const View& view)
 {
-    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
+    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || mStepTries <= kStepTriesBudget)
     {
         return;
     }

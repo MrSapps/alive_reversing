@@ -1,6 +1,7 @@
 #include "Lead.hpp"
 #include "../Line.hpp"
 #include <algorithm>
+#include <set>
 
 namespace BotCore {
 
@@ -150,9 +151,17 @@ void Lead::Find(const View& view, Offers& offers)
         for (const Portal& portal : view.Portals())
         {
             const s32 cost = CostTo(view, mud, portal);
-            const s32 stretch = mud.mCell < 0 || portal.mChantCells.empty() ? 0 : view.StretchOf(portal.mChantCells.front());
-            offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch);
-            offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch);
+            // (a wall may part the cells he chants from: the Mudokon has to be on the floor of one of them, whichever)
+            std::set<s32> stretches;
+            for (const Cell cell : portal.mChantCells)
+            {
+                stretches.insert(mud.mCell < 0 ? 0 : view.StretchOf(cell));
+            }
+            for (const s32 stretch : stretches.empty() ? std::set<s32>{0} : stretches)
+            {
+                offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch);
+                offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch);
+            }
         }
     }
 }
