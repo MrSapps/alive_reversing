@@ -55,7 +55,7 @@ TEST(BotCoreThrow, ABombIsBlownUpWithWhatTheMachineGives)
     view.Add(BotCore::Giver{2004, {}});
     view.Add(Bomb(4001));
     view.Refresh();
-    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 9#2004;Take what machine#2004 gives;Go to place 10#4001;Throw at bomb#4001;");
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 8#2004;Take what machine#2004 gives;Go to place 9#4001;Throw at bomb#4001;");
 }
 
 TEST(BotCoreThrow, WithOneOnHimTheMachineIsNotAskedAndGivesNone)
@@ -67,7 +67,7 @@ TEST(BotCoreThrow, WithOneOnHimTheMachineIsNotAskedAndGivesNone)
     view.SetTrue(Thrown(Throwing::eCarries));
     view.SetTrue(Thrown(Throwing::eGiven));
     view.Refresh();
-    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 10#4001;Throw at bomb#4001;");
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(4001)), "Go to place 9#4001;Throw at bomb#4001;");
 }
 
 // The last one is gone with the throw: for a second bomb he goes back to the machine
