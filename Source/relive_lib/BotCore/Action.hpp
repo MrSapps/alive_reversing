@@ -115,7 +115,7 @@ private:
     std::vector<std::unique_ptr<Action>> mActions;
 };
 
-// Every action kind's Find, in the table: Go, Rescue, PullLever, Exit (TakeOver, Shoot, DropOn: stage 2)
+// Every action kind's Find, in the table: Go, Rescue, PullLever, Exit, TakeOver, Shoot, DropOn and the others
 void FindAll(const View& view, Offers& offers);
 
 } // namespace BotCore

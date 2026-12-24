@@ -4,6 +4,7 @@
 #include "BotCore/Line.hpp"
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
@@ -346,6 +347,41 @@ TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItI
     EXPECT_EQ(lines[0][0].mFact, BotCore::WaitsAt(7, used[0].mEdge));
     EXPECT_EQ(lines[0][2].mFact, BotCore::StandsOn(7, middle));
     EXPECT_EQ(BotCore::Lead(7, 9, true, 1, low).Needs().back(), BotCore::StandsOn(7, low));
+}
+
+// A lever whose switch opens a trap door in the floor a Slig walks on: pulled until the Slig is dead. A lever of another switch, or a Slig of another floor: none
+TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mStands.push_back({map.NodeAt(275, 160, false), true});
+    view.Add(lever);
+    lever.mId = 2;
+    lever.mSwitch = 16;
+    view.Add(lever);
+    BotCore::Sligger slig;
+    slig.mId = 5;
+    slig.mFloorCell = map.NodeAt(375, 160, false);
+    ASSERT_GE(slig.mFloorCell, 0);
+    view.Add(slig);
+    slig.mId = 6;
+    slig.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(slig);
+    BotCore::Offers offers;
+    BotCore::DropOn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
+    EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
 }
 
 // A roll ends crouched: he gets up before what comes next
