@@ -12,8 +12,8 @@ class PortalWay final
 public:
     // A chant from that cell opens it: he is on its screen and its doves do not mind him
     static bool HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell);
-    // Whether the edge can be taken from its first cell: the doves stay while he chants there, and the floor has a cell to hop from
-    static bool Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge);
+    // Whether the edge can be taken from its first cell: the floor has a cell to hop from, and the doves stay while he chants there (open already: they are no matter)
+    static bool Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool isOpen = false);
     static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun = false);
 
 private:

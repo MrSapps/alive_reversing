@@ -7,7 +7,7 @@
 namespace BotCore {
 
 static const s32 kTimesAWalk = 4;       // search: dearer than any way round it
-static const std::size_t kRestsTried = 4; // search: the nearest floors to run back to
+static const std::size_t kRestsTried = 8; // search: the nearest floors to run back to (a portal that stands open brings some near that are far)
 
 static s32 ScreenOf(const View& view, Cell cell)
 {

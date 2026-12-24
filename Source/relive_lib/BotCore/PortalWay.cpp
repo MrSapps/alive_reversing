@@ -78,14 +78,14 @@ bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Ce
     return map.CameraOf(at.mX, at.mY - kAboveFloor) == map.CameraOf(spot.mX, spot.mY - kAboveFloor) && !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(at.mHalf), ScaleOf(portal.mHalf));
 }
 
-bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool isOpen)
 {
     const Bot::NavFeature& portal = PortalOf(map, edge);
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const PortalSpot spot = SpotOfFeature(map, portal);
     const FP dx = FP_FromInteger(std::abs(from.mX - spot.mX));
     const FP dy = FP_FromInteger(std::abs(from.mY - spot.mY));
-    return !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(from.mHalf), ScaleOf(portal.mHalf)) && HopFrom(map, edge) >= 0;
+    return (isOpen || !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(from.mHalf), ScaleOf(portal.mHalf))) && HopFrom(map, edge) >= 0;
 }
 
 std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun)
@@ -101,9 +101,12 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
     const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const s32 step = Bot::NavGraph::GridStep(from.mHalf);
-    const s32 takeOff = x + (edge.mLeft ? AO::Abe::kCellsARunJumpIntoAPortal : -AO::Abe::kCellsARunJumpIntoAPortal) * step;
+    // (by a run he jumps as soon as the game takes the jump; begun nearer than that, after the first cell of the run)
+    const s32 side = edge.mLeft ? 1 : -1; // the side of it he comes from
+    const s32 cells = AO::Abe::kCellsARunJumpIntoAPortal;
+    const s32 takeOff = x + side * std::min(cells * step, (from.mX - x) * side - step);
     std::vector<Bot::Prim> prims = {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop)};
-    if (byRun && std::abs(from.mX - x) > std::abs(takeOff - x) + step)
+    if (byRun)
     {
         prims = {Bot::Prim::RunJump(takeOff, edge.mLeft)};
     }

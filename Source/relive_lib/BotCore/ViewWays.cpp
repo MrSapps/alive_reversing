@@ -71,7 +71,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun) const
         }
     }
     return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, this](const Bot::NavEdge& edge) {
-        if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
+        if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId))))
         {
             return kNoLine;
         }
