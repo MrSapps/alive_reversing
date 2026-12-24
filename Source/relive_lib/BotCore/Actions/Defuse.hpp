@@ -21,7 +21,7 @@ public:
     bool IsAMatterOfWhen() const override { return true; }
     static void Find(const View& view, Offers& offers); // every one that is on
     // Crouched beside it he presses the action key until the fact is true, and stands up
-    static Lines Press(const View& view, const Bomb& bomb, const Fact& until);
+    static Line Press(const View& view, const Bomb& bomb, Cell beside, const Fact& until);
 
 private:
     Bomb mBomb;

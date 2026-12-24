@@ -228,33 +228,53 @@ TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
     const BotCore::View off(world, abe, map);
     ASSERT_EQ(off.Bombs().size(), 1u);
     EXPECT_FALSE(off.Bombs()[0].mOn);
-    EXPECT_EQ(PlanFor(off, BotCore::Armed(6001)), "Go to place 12#6001;Arm bomb#6001;");
     uxbTlv.mTlvFlags.Set(relive::eBit2_Destroyed);
     EXPECT_TRUE(BotCore::View(world, abe, map).Bombs().empty());
 }
 
-// A Slig on the floor of a bomb that is off: he turns it on and hides until the Slig has walked into it
+// A Slig on the floor of a bomb that is off: from a ledge below he goes up, turns it on, comes back and hangs there until the Slig has walked into it
 TEST(BotCoreAmbush, ASligOnTheBombsFloorIsLeftToTheBomb)
 {
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 400, 260, 0));
+    in.mLines.push_back(Line(476, 260, 610, 260, 0));
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    Bot::NavFeature ledge = Feature(Bot::FeatureKind::eEdge, 477, 260, 501, 284);
+    ledge.mDir = 1;
+    ledge.mA = 1;
+    in.mFeatures.push_back(ledge);
+    Bot::NavFeature hoist = Feature(Bot::FeatureKind::eHoist, 270, 160, 294, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
     Bot::NavGraph map;
-    map.Build(Floor());
+    map.Build(in);
     BotCore::View view(map);
     BotCore::Sligger slig;
     slig.mId = 8006;
-    slig.mFloorCell = map.NodeAt(300, 100, false);
-    ASSERT_GE(slig.mFloorCell, 0);
+    slig.mFloorCell = map.NodeAt(350, 160, false);
     BotCore::Bomb bomb;
     bomb.mId = 6001;
-    bomb.mX = 440;
+    bomb.mX = 330;
     bomb.mOn = false;
-    bomb.mStands = {map.NodeAt(440, 100, false)};
+    bomb.mStands = {map.NodeAt(300, 160, false)};
+    ASSERT_GE(slig.mFloorCell, 0);
     ASSERT_GE(bomb.mStands[0], 0);
     view.Add(slig);
     view.Add(bomb);
-    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(400, 100, false)));
-    view.SetTrue(BotCore::Dead(6001));
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(350, 260, false)));
+    view.NoteDrops();
     view.Refresh();
-    EXPECT_EQ(PlanFor(view, BotCore::Dead(8006)), "Go to place 12#6001;Arm bomb#6001;Hide until Slig#8006 walks into bomb#6001;");
+    const BotCore::Place hide{BotCore::PlaceKind::eHide, 6001};
+    ASSERT_EQ(view.CellsOf(hide).size(), 1u);
+    EXPECT_EQ(PlanFor(view, BotCore::Dead(8006)), "Go to place 13#6001;Hide until Slig#8006 walks into bomb#6001;");
+    // (standing by the ledge is not hiding)
+    view.PretendAt(BotCore::Who::Abe(), view.CellsOf(hide)[0]);
+    EXPECT_FALSE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), hide)));
+    view.SetHangs();
+    view.Refresh();
+    EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), hide)));
 }
 
 // While he pulls himself up the up key has done its work (ComesUpOn), but he does not stand there yet (OnFloorOf)

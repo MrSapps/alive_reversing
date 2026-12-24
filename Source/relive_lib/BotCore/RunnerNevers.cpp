@@ -23,8 +23,9 @@ static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are a
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
     Line line = action.Do(view)[variant];
-    const Line up = Hang::PullUp(view, action.WhoDoes());
-    line.insert(line.begin(), up.begin(), line.empty() ? up.begin() : up.end());
+    const bool waits = !line.empty() && line.front().mKind == Step::Kind::eUntil; // (he goes on hanging)
+    const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
+    line.insert(line.begin(), up.begin(), up.end());
     return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
 

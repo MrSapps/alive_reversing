@@ -192,7 +192,7 @@ Lines Go::Do(const View& view) const
         {
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
-            const std::vector<s32> toLedge = mPlace.mKind == PlaceKind::eNearer && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
+            const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
             lines.push_back(WayLine(view.Map(), toLedge.empty() ? view.WayEdges(from, way.second, run) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {

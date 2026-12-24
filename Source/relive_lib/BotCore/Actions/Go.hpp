@@ -38,7 +38,7 @@ public:
     Cell EndCell(const View& view, std::size_t variant) const override;
     std::string WhyNoLine(const View& view) const override;
     Facts Leaves(const View& view) const override;
-    bool WaitsThere() const override { return mPlace.mKind == PlaceKind::eNearer; } // (a stop on a way)
+    bool WaitsThere() const override { return mPlace.mKind == PlaceKind::eNearer || mPlace.mKind == PlaceKind::eHide; } // (a stop on a way)
     // (with the portal to open first it is the better way still: the plain one, which opens it on the way, is for when he can not chant here)
     s32 Cost(const Bot::NavGraph&) const override
     {

@@ -1,73 +1,77 @@
 #include "Ambush.hpp"
 #include "../Hang.hpp"
 #include "../Line.hpp"
+#include "Defuse.hpp"
 #include <algorithm>
-#include <map>
+#include <iterator>
 
 namespace BotCore {
 
-static const s32 kTimesAWalk = 3;          // search: dearer than a way round it, cheaper than a Lure
-static const std::size_t kHidesTried = 4;  // search: the ledges, and as many floors
-static const s32 kABeat = 1200;            // search: the turns a Slig is given to come by
+static const s32 kTimesAWalk = 3;         // search: dearer than a way round it, cheaper than a Lure
+static const std::size_t kStandsTried = 2; // search: the nearest cells beside the bomb
+static const std::size_t kHidesTried = 2;  // search: the nearest ledges to go back to
+static const s32 kABeat = 1200;           // search: the turns a Slig is given to come by
+static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eSneak}; // (a run is heard)
 
-static s32 FramesOf(const View& view, const std::vector<s32>& way)
+std::size_t Ambush::GaitsPerWay() const
 {
-    s32 frames = 0;
-    for (const s32 edge : way)
-    {
-        frames += view.Map().Edges()[static_cast<std::size_t>(edge)].mCost;
-    }
-    return frames;
+    return std::size(kGaitsIn);
 }
 
-std::vector<std::vector<s32>> Ambush::Hides(const View& view) const
+// The nearest of the cells by the way from one of them
+static std::vector<Cell> Nearest(const View& view, Cell from, const std::vector<Cell>& cells, std::size_t many)
 {
-    const Cell here = view.CellOf(Who::Abe());
-    std::vector<std::pair<s32, std::vector<s32>>> ledges;
-    std::map<s32, std::pair<s32, Cell>> floors; // the stretch of floor -> the frames there, its nearest cell
-    for (std::size_t i = 0; here >= 0 && i < view.Map().Nodes().size(); i++)
+    std::vector<std::pair<s32, Cell>> ways;
+    for (const Cell cell : cells)
     {
-        const Cell cell = static_cast<Cell>(i);
-        const std::vector<s32> toLedge = Hang::WayTo(view, here, cell, true);
-        if (!toLedge.empty())
+        const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
+        if (frames >= 0)
         {
-            ledges.push_back({FramesOf(view, toLedge), toLedge});
-        }
-        const s32 stretch = view.StretchOf(cell);
-        const s32 frames = stretch == view.StretchOf(mFloor) || view.Map().Nodes()[i].mRide ? -1 : view.WalkFrames(here, cell);
-        if (frames >= 0 && (floors.count(stretch) == 0 || frames < floors[stretch].first))
-        {
-            floors[stretch] = {frames, cell};
+            ways.push_back({frames, cell});
         }
     }
-    std::sort(ledges.begin(), ledges.end());
-    std::vector<std::pair<s32, Cell>> nearest;
-    std::transform(floors.begin(), floors.end(), std::back_inserter(nearest), [](const auto& floor) { return floor.second; });
-    std::sort(nearest.begin(), nearest.end());
-    std::vector<std::vector<s32>> ways;
-    for (std::size_t i = 0; i < std::min(ledges.size(), kHidesTried); i++)
+    std::sort(ways.begin(), ways.end());
+    std::vector<Cell> nearest;
+    for (std::size_t i = 0; i < std::min(ways.size(), many); i++)
     {
-        ways.push_back(ledges[i].second);
+        nearest.push_back(ways[i].second);
     }
-    for (std::size_t i = 0; i < std::min(nearest.size(), kHidesTried); i++)
-    {
-        ways.push_back(view.WayEdges(here, nearest[i].second, true));
-    }
-    return ways;
+    return nearest;
+}
+
+static void Append(Line& line, const Line& more)
+{
+    line.insert(line.end(), more.begin(), more.end());
 }
 
 Lines Ambush::Do(const View& view) const
 {
-    Lines lines;
-    for (const std::vector<s32>& way : Hides(view))
+    const Cell here = view.CellOf(Who::Abe());
+    const auto bomb = std::find_if(view.Bombs().begin(), view.Bombs().end(), [this](const Bomb& b) { return b.mId == mBomb; });
+    if (here < 0 || bomb == view.Bombs().end())
     {
-        Line line = WayLine(view.Map(), way, Bot::Gait::eRun);
-        if (!line.empty() && line.back().mKind == Step::Kind::eEdge)
+        return {};
+    }
+    const Line dead = {Step::Until(Dead(mSlig), kABeat)};
+    if (bomb->mOn)
+    {
+        return {dead}; // (he hangs already, and the bomb waits)
+    }
+    Lines lines;
+    for (const Cell stand : Nearest(view, here, bomb->mStands, kStandsTried))
+    {
+        for (const Cell hide : Nearest(view, stand, view.CellsOf({PlaceKind::eHide, mBomb}), kHidesTried))
         {
-            line.back().mHangs = Hang::EndsOnALedge(view.Map(), way.back());
+            for (const Bot::Gait gait : kGaitsIn)
+            {
+                Line line = WayLine(view.Map(), view.WayEdges(here, stand, gait == Bot::Gait::eRun), gait);
+                Append(line, Defuse::Press(view, *bomb, stand, Armed(mBomb)));
+                Append(line, WayLine(view.Map(), Hang::WayTo(view, stand, hide, true), Bot::Gait::eRun));
+                line.back().mHangs = line.back().mKind == Step::Kind::eEdge;
+                Append(line, dead);
+                lines.push_back(line);
+            }
         }
-        line.push_back(Step::Until(Dead(mSlig), kABeat));
-        lines.push_back(line);
     }
     return lines;
 }

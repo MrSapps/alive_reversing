@@ -1,3 +1,4 @@
+#include "Hang.hpp"
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "ThrowFacts.hpp"
@@ -40,6 +41,7 @@ void View::NoteThrowPlaces()
     for (const Bomb& bomb : mBombs)
     {
         places.push_back({PlaceKind::eBesideBomb, bomb.mId});
+        places.push_back({PlaceKind::eHide, bomb.mId});
     }
     for (const Target& target : mTargets)
     {
@@ -50,8 +52,27 @@ void View::NoteThrowPlaces()
     {
         const std::vector<Cell> cells = CellsOf(place);
         mPlaces.push_back(place);
-        Put(In(Who::Abe(), place).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
+        const bool there = std::find(cells.begin(), cells.end(), here) != cells.end() && (place.mKind != PlaceKind::eHide || mHangs); // (he hides hanging)
+        Put(In(Who::Abe(), place).mKey, there ? 1 : 0);
     }
+}
+
+// The ledges he can hang from on a bomb's screen, but those of its own floor
+static std::vector<Cell> HidesBy(const View& view, const Bomb& bomb)
+{
+    std::vector<Cell> cells;
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const auto screen = [&](Cell cell) { return view.Map().CameraOf(nodes[static_cast<std::size_t>(cell)].mX, nodes[static_cast<std::size_t>(cell)].mY); };
+    for (std::size_t i = 0; i < view.Map().Edges().size() && !bomb.mStands.empty(); i++)
+    {
+        const Cell to = view.Map().Edges()[i].mTo;
+        const bool known = std::find(cells.begin(), cells.end(), to) != cells.end();
+        if (!known && Hang::EndsOnALedge(view.Map(), static_cast<s32>(i)) && screen(to) == screen(bomb.mStands[0]) && nodes[static_cast<std::size_t>(to)].mLine != nodes[static_cast<std::size_t>(bomb.mStands[0])].mLine)
+        {
+            cells.push_back(to);
+        }
+    }
+    return cells;
 }
 
 std::vector<Cell> View::CellsToThrow(Place place) const
@@ -68,6 +89,10 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         if (place.mKind == PlaceKind::eBesideBomb && bomb.mId == place.mId)
         {
             return bomb.mStands;
+        }
+        if (place.mKind == PlaceKind::eHide && bomb.mId == place.mId)
+        {
+            return HidesBy(*this, bomb);
         }
     }
     for (const Target& target : mTargets)

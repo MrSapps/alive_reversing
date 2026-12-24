@@ -83,6 +83,7 @@ enum class PlaceKind : u8
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
+    eHide, // ledges by a bomb to hang from, on another floor than its own (Ambush); the id is the bomb's
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
     eCount, // (the last: how many there are)
 };
