@@ -112,6 +112,30 @@ std::vector<Cell> View::BarredIn(Place place) const
     return cells;
 }
 
+// On which stretch of floor each Mudokon is, and the drops that bring one of them nearer to a portal
+void View::NoteDrops()
+{
+    mStretches = Drops::Stretches(mMap);
+    std::vector<s32> from;
+    std::vector<s32> to;
+    for (const Mudokon& mud : mMuds)
+    {
+        Put(StandsOn(mud.mId, 0).mKey, StretchOf(mud.mCell));
+        if (mud.mAlive && !mud.mRescuedNow)
+        {
+            from.push_back(StretchOf(mud.mCell));
+        }
+    }
+    for (const Portal& portal : mPortals)
+    {
+        for (const Cell cell : portal.mChantCells)
+        {
+            to.push_back(StretchOf(cell));
+        }
+    }
+    mDrops = Drops::OnTheWay(Drops::Find(mMap), from, to);
+}
+
 // Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
 // stands there: it is the nearest cell on each side of it, on its floor (its own cell if the floor has no other)
 static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit& exit)
@@ -194,6 +218,8 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eGiver:
         case PlaceKind::eThrowFrom:
             return CellsToThrow(place);
+        case PlaceKind::eBeyond:
+            return place.mId < mDrops.size() ? Drops::Beyond(mMap, mDrops[place.mId]) : std::vector<Cell>();
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
         case PlaceKind::eCount:

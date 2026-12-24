@@ -5,6 +5,7 @@
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
 #include "Actions/Lead.hpp"
+#include "Actions/CallOff.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Shoot.hpp"
@@ -62,6 +63,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
 void FindAll(const View& view, Offers& offers)
 {
     Lead::Find(view, offers);
+    CallOff::Find(view, offers);
     WaitItOut::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);

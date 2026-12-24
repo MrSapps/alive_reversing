@@ -3,6 +3,10 @@
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/PortalWay.hpp"
+#include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Drops.hpp"
+#include "BotCore/Line.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include "PsxDisplay.hpp"
@@ -300,3 +304,65 @@ TEST_F(BotCoreWays, OffTheScreenIsWhereHeComesBackFromWithoutScaringTheBirds)
         EXPECT_GT(X(map, cell), 1303);
     }
 }
+
+// A floor from 0 to 400, a gap, the floor beyond it from 500 on; below the gap one from 300 to 600, and the portal's floor lower still
+TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItIsOnThePortalsFloor)
+{
+    NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(500, 100, 900, 100, 0));
+    in.mLines.push_back(Line(300, 200, 600, 200, 0));
+    in.mLines.push_back(Line(550, 300, 950, 300, 0));
+    NavGraph map;
+    map.Build(in);
+    const auto stretch = [&map](s32 x, s32 y) { return BotCore::Drops::StretchOf(map, map.NodeAt(x, y, false)); };
+    const s32 high = stretch(200, 100);
+    const s32 middle = stretch(450, 200);
+    const s32 low = stretch(800, 300);
+    ASSERT_NE(high, middle);
+    ASSERT_NE(middle, low);
+    const std::vector<BotCore::Drop> drops = BotCore::Drops::OnTheWay(BotCore::Drops::Find(map), {high}, {low});
+    std::vector<BotCore::Drop> used;
+    for (const BotCore::Drop& drop : drops)
+    {
+        if (drop.mEdge >= 0 && drop.mFrom == high)
+        {
+            used.push_back(drop);
+        }
+    }
+    ASSERT_EQ(used.size(), 1u);
+    EXPECT_FALSE(used[0].mLeft);
+    EXPECT_EQ(used[0].mTo, middle);
+    for (const BotCore::Cell cell : BotCore::Drops::Beyond(map, used[0]))
+    {
+        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(cell)].mX, 400 - 25);
+    }
+    // it is called twice: until it waits in the last cell, then off it
+    const BotCore::CallOff call(7, 0, used[0], false);
+    const BotCore::View view(map);
+    const BotCore::Lines lines = call.Do(view);
+    ASSERT_EQ(lines.size(), 1u);
+    ASSERT_EQ(lines[0].size(), 3u);
+    EXPECT_EQ(lines[0][0].mFact, BotCore::WaitsAt(7, used[0].mEdge));
+    EXPECT_EQ(lines[0][2].mFact, BotCore::StandsOn(7, middle));
+    EXPECT_EQ(BotCore::Lead(7, 9, true, 1, low).Needs().back(), BotCore::StandsOn(7, low));
+}
+
+// A roll ends crouched: he gets up before what comes next
+TEST(BotCoreLine, AfterARollHeStandsUp)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    NavGraph map;
+    map.Build(in);
+    std::vector<s32> edges;
+    ASSERT_TRUE(map.FindPath(map.NodeAt(100, 100, false), map.NodeAt(300, 100, false), nullptr, edges));
+    const BotCore::Line roll = BotCore::WayLine(map, edges, Gait::eRoll);
+    ASSERT_FALSE(roll.empty());
+    EXPECT_EQ(roll.back().mKind, BotCore::Step::Kind::ePress);
+    EXPECT_EQ(roll.back().mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
+}
+

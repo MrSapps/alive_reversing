@@ -2,6 +2,7 @@
 
 #include "../Bot/NavGraph.hpp"
 #include "Facts.hpp"
+#include "Drops.hpp"
 #include "ThrowThings.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
@@ -132,6 +133,10 @@ public:
     s32 Carried() const { return mCarried; }
     // What this path's things to throw are goes off by itself (a grenade's fuse burns in his hand too)
     bool ThrowsBurn() const { return mThrowsBurn; }
+    // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
+    const std::vector<Drop>& DropsOfPath() const { return mDrops; }
+    // The stretch of floor of a cell (0: none)
+    s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 RescuedCount() const
     {
         return mRescued;
@@ -252,7 +257,11 @@ private:
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void KeepOffCellsWithAClearWay(const Bot::World& world);
+    void NoteDrops();
+    std::vector<Drop> mDrops;
+    std::vector<s32> mStretches; // by cell
     Bot::NavGraph::EdgeCost LineCost() const;
+    std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world);
     void NoteThrowPlaces();

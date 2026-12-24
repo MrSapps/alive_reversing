@@ -1,0 +1,156 @@
+#include "Drops.hpp"
+#include "../Collisions.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <numeric>
+#include <set>
+
+namespace BotCore {
+
+static const s32 kStep = 25;     // search: a cell of the map; the step it takes off the edge
+static const s32 kScreenAt = 5;  // search: a point above the floor line, on the screen the floor is seen on
+
+static bool AFollowerGoes(Bot::EdgeKind kind)
+{
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eRoll || kind == Bot::EdgeKind::eLift;
+}
+
+std::vector<s32> Drops::Stretches(const Bot::NavGraph& map)
+{
+    std::vector<s32> of(map.Nodes().size());
+    std::iota(of.begin(), of.end(), 0);
+    const auto first = [&of](s32 cell) {
+        while (of[static_cast<std::size_t>(cell)] != cell)
+        {
+            cell = of[static_cast<std::size_t>(cell)] = of[static_cast<std::size_t>(of[static_cast<std::size_t>(cell)])];
+        }
+        return cell;
+    };
+    for (const Bot::NavEdge& edge : map.Edges())
+    {
+        if (AFollowerGoes(edge.mKind))
+        {
+            const s32 a = first(edge.mFrom);
+            const s32 b = first(edge.mTo);
+            of[static_cast<std::size_t>(std::max(a, b))] = std::min(a, b);
+        }
+    }
+    std::vector<s32> names(of.size());
+    for (std::size_t i = 0; i < of.size(); i++)
+    {
+        names[i] = first(static_cast<s32>(i)) + 1;
+    }
+    return names;
+}
+
+s32 Drops::StretchOf(const Bot::NavGraph& map, Cell cell)
+{
+    return cell < 0 ? 0 : Stretches(map)[static_cast<std::size_t>(cell)];
+}
+
+// A wall between the end of the floor and the step off it: there it stops for the wall
+static bool WallBeside(const Bot::NavGraph& map, const Bot::NavNode& at, s32 x)
+{
+    return std::any_of(map.Input().mLines.begin(), map.Input().mLines.end(), [&](const Bot::NavLine& l) {
+        const eLineTypes type = static_cast<eLineTypes>(l.mType);
+        const bool wall = at.mHalf ? type == eLineTypes::eBackgroundWallLeft_5 || type == eLineTypes::eBackgroundWallRight_6 : type == eLineTypes::eWallLeft_1 || type == eLineTypes::eWallRight_2;
+        return wall && std::min(at.mX, x) <= l.mX1 && l.mX1 <= std::max(at.mX, x) && std::min(l.mY1, l.mY2) < at.mY && at.mY <= std::max(l.mY1, l.mY2);
+    });
+}
+
+// The first cell straight below a point (-1: none)
+static Cell Below(const Bot::NavGraph& map, s32 x, const Bot::NavNode& from)
+{
+    Cell found = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && n.mHalf == from.mHalf && n.mY > from.mY && std::abs(n.mX - x) * 2 <= kStep && (found < 0 || n.mY < map.Nodes()[static_cast<std::size_t>(found)].mY))
+        {
+            found = static_cast<Cell>(i);
+        }
+    }
+    return found;
+}
+
+std::vector<Drop> Drops::Find(const Bot::NavGraph& map)
+{
+    std::set<std::pair<s32, bool>> goesOn; // the cells it can walk on from, and to which side
+    for (const Bot::NavEdge& edge : map.Edges())
+    {
+        const s32 dx = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX;
+        if (AFollowerGoes(edge.mKind) && dx != 0)
+        {
+            goesOn.insert({edge.mFrom, dx < 0});
+        }
+    }
+    const std::vector<s32> stretches = Stretches(map);
+    std::vector<Drop> drops;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& node = map.Nodes()[i];
+        for (const bool left : {true, false})
+        {
+            const s32 x = node.mX + (left ? -kStep : kStep);
+            if (node.mRide || goesOn.count({static_cast<s32>(i), left}) != 0 || WallBeside(map, node, x))
+            {
+                continue;
+            }
+            const Cell to = Below(map, x, node);
+            if (to >= 0 && stretches[static_cast<std::size_t>(to)] != stretches[i])
+            {
+                drops.push_back({static_cast<Cell>(i), left, stretches[i], stretches[static_cast<std::size_t>(to)]});
+            }
+        }
+    }
+    return drops;
+}
+
+std::vector<Cell> Drops::Beyond(const Bot::NavGraph& map, const Drop& drop)
+{
+    std::vector<Cell> cells;
+    if (drop.mEdge < 0)
+    {
+        return cells;
+    }
+    const Bot::NavNode& edge = map.Nodes()[static_cast<std::size_t>(drop.mEdge)];
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mHazard && n.mX != edge.mX && (n.mX < edge.mX) == drop.mLeft && map.CameraOf(n.mX, n.mY - kScreenAt) == map.CameraOf(edge.mX, edge.mY - kScreenAt))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+std::vector<Drop> Drops::OnTheWay(std::vector<Drop> drops, const std::vector<s32>& from, const std::vector<s32>& to)
+{
+    std::set<s32> after(from.begin(), from.end());
+    std::set<s32> before(to.begin(), to.end());
+    for (std::size_t round = 0; round < drops.size(); round++)
+    {
+        for (const Drop& drop : drops)
+        {
+            if (after.count(drop.mFrom) != 0)
+            {
+                after.insert(drop.mTo);
+            }
+            if (before.count(drop.mTo) != 0)
+            {
+                before.insert(drop.mFrom);
+            }
+        }
+    }
+    for (Drop& drop : drops)
+    {
+        if (after.count(drop.mFrom) == 0 || before.count(drop.mTo) == 0)
+        {
+            drop.mEdge = -1;
+        }
+    }
+    return drops;
+}
+
+} // namespace BotCore

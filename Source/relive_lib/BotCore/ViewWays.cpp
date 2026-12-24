@@ -1,6 +1,7 @@
 #include "View.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
+#include "../Bot/World.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
 #include <iterator>
@@ -13,6 +14,8 @@ namespace BotCore {
 static const s32 kNoLine = 100000; // search: a cost no way may reach
 // Over a thing that has to be gone first (NavEdge::mClear: a mine in the cell) while it is there: after every way round it. Only the order: the game refuses
 static const s32 kThroughAThing = 5000; // search: many times a walk
+// In among the doves of a portal: they are gone, and only a trip off the screen and back brings them again. Only the order, as above
+static const s32 kScaresDoves = 400; // search: about the frames of that trip
 
 // A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
 // A wall stands between where he falls from and the cell the map has him land in: he comes down on this side of it
@@ -39,7 +42,7 @@ Bot::NavGraph::EdgeCost View::LineCost() const
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks, &map, gone = mGoneFeatures](const Bot::NavEdge& edge) {
+    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge))
         {
             return kNoLine;
@@ -49,7 +52,8 @@ Bot::NavGraph::EdgeCost View::LineCost() const
             return kNoLine;
         }
         const bool through = (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge);
-        return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) : kNoLine;
+        const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
+        return EdgeKindInLines(edge.mKind) ? edge.mCost + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) : kNoLine;
     };
 }
 
@@ -109,6 +113,18 @@ std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std:
     std::vector<Cell> found;
     std::copy_if(cells.begin(), cells.end(), std::back_inserter(found), [&clear](Cell cell) { return clear[static_cast<std::size_t>(cell)]; });
     return found;
+}
+
+// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
+void View::NoteWhatIsGone(const Bot::World& world)
+{
+    for (const Bot::NavEdge& edge : mMap.Edges())
+    {
+        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
+        {
+            mGoneFeatures.push_back(edge.mClear);
+        }
+    }
 }
 
 bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const

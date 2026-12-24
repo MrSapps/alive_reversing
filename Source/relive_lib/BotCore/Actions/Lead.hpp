@@ -11,7 +11,8 @@ namespace BotCore {
 class Lead final : public Action
 {
 public:
-    Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost) {}
+    // stretch: the floor of the portal, where the Mudokon has to be to follow him to it (0: not known)
+    Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost, s32 stretch = 0) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost), mStretch(stretch) {}
 
     Who WhoDoes() const override
     {
@@ -48,6 +49,7 @@ private:
     u32 mPortal;
     bool mHello; // else it follows him already: no hello
     s32 mCost;
+    s32 mStretch;
 };
 
 } // namespace BotCore

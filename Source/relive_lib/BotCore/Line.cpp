@@ -289,6 +289,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             last = edges[++i];
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, kind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : gait));
+        if (kind == Bot::EdgeKind::eWalk && gait == Bot::Gait::eRoll)
+        {
+            line.push_back(Step::Press(Bot::Btn::eUp)); // (a roll ends crouched: what comes next begins on his feet)
+        }
     }
     return line;
 }

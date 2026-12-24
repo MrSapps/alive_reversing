@@ -33,6 +33,8 @@ enum class FactKind : u32
     ePortalOpen, // the bird portal is open now: a hop takes him in (IBirdPortal::IsActivePortalState)
     eThrown, // what the game says of the things he throws; the id says which question (Throwing)
     eRidesWith, // the Mudokon stands on the lift he stands on
+    eStandsOn, // the stretch of floor the Mudokon is on (Drops::Stretches): as far as it gets after him by itself
+    eWaitsAt, // the Mudokon stands in that cell and waits for a word
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -61,6 +63,7 @@ enum class PlaceKind : u8
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
+    eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eCount, // (the last: how many there are)
 };
@@ -100,6 +103,8 @@ Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he sta
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
 Fact Dead(u32 id);                       // a Slig is dead, or a mine, a bomb, a security orb is gone
+Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of floor
+Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
 // What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false
 // now and that an action makes true by naming what it does to the creature (Dead, Held, the switch it stands on). Nobody but the game says

@@ -6,7 +6,12 @@ namespace BotCore {
 
 Facts Lead::Needs() const
 {
-    return mHello ? Facts{In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens()} : Facts{Following(mMud)};
+    Facts needs = mHello ? Facts{In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens()} : Facts{Following(mMud)};
+    if (mStretch != 0)
+    {
+        needs.push_back(StandsOn(mMud, mStretch));
+    }
+    return needs;
 }
 
 Facts Lead::Changes() const
@@ -145,8 +150,9 @@ void Lead::Find(const View& view, Offers& offers)
         for (const Portal& portal : view.Portals())
         {
             const s32 cost = CostTo(view, mud, portal);
-            offers.Add<Lead>(mud.mId, portal.mId, true, cost);
-            offers.Add<Lead>(mud.mId, portal.mId, false, cost);
+            const s32 stretch = mud.mCell < 0 || portal.mChantCells.empty() ? 0 : view.StretchOf(portal.mChantCells.front());
+            offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch);
+            offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch);
         }
     }
 }

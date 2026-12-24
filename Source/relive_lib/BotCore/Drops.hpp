@@ -1,0 +1,37 @@
+#pragma once
+
+#include "Facts.hpp"
+#include "../Bot/NavGraph.hpp"
+#include <vector>
+
+// Where a Mudokon that follows him gets to by itself, and where it can be called off the end of its floor. The game's rule (Mudokon::Brain_10_ListeningToAbe):
+// it walks after him along its floor and onto a lift with him, and stops at the floor's end; there it takes a word however far he is on its screen, and
+// "follow me" sends it one step on (eWalksToHim), which looks for no edge: it falls to the floor below.
+// May know: the map. About 100 lines (Drops.cpp).
+namespace BotCore {
+
+struct Drop final
+{
+    Cell mEdge = -1;    // the last cell of the floor: where it stops
+    bool mLeft = false; // the side the floor ends on
+    s32 mFrom = 0;      // the stretch (Drops::Stretches) it leaves and the one it lands on
+    s32 mTo = 0;
+};
+
+class Drops final
+{
+public:
+    // For each cell the stretch it belongs to: cells joined by ways a follower goes, named by the first of them (from 1; 0 is none)
+    static std::vector<s32> Stretches(const Bot::NavGraph& map);
+    // The stretch of a cell (0: he or it is in none)
+    static s32 StretchOf(const Bot::NavGraph& map, Cell cell);
+    // Every end of a floor with a floor below it on another stretch
+    static std::vector<Drop> Find(const Bot::NavGraph& map);
+    // The cells he calls from: beyond the edge, on the screen of the edge
+    static std::vector<Cell> Beyond(const Bot::NavGraph& map, const Drop& drop);
+    // Those of the drops that bring a Mudokon on one of the stretches nearer to one of the others (any number of drops in a row); the rest are null (mEdge < 0),
+    // so that a drop keeps its number
+    static std::vector<Drop> OnTheWay(std::vector<Drop> drops, const std::vector<s32>& from, const std::vector<s32>& to);
+};
+
+} // namespace BotCore

@@ -53,6 +53,10 @@ static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const
             return mud->mDucks;
         case FactKind::eRidesWith:
             return mud->mOnHisPlatform;
+        case FactKind::eStandsOn:
+            return mud->mLive && !mud->mGone && Drops::StretchOf(map, map.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf)) == fact.mValue;
+        case FactKind::eWaitsAt:
+            return mud->mWaitsForAWord && map.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf) == fact.mValue - 1;
         case FactKind::eFollowing:
             // (while the game changes its screen a Mudokon with no object is being made again: not there is not gone)
             return mud->mLive ? Follows(*mud) : world.mScreenChanges && !mud->mGone;
@@ -106,6 +110,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eAnswered:
         case FactKind::eWaitsForAWord:
         case FactKind::eRidesWith:
+        case FactKind::eStandsOn:
+        case FactKind::eWaitsAt:
         case FactKind::eDucks:
         case FactKind::eFollowing:
         case FactKind::eRescued:
@@ -229,19 +235,8 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteSligs(world);
     NoteWhatIsGone(world);
     KeepOffCellsWithAClearWay(world);
+    NoteDrops();
     NotePlaces();
-}
-
-// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
-void View::NoteWhatIsGone(const Bot::World& world)
-{
-    for (const Bot::NavEdge& edge : mMap.Edges())
-    {
-        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
-        {
-            mGoneFeatures.push_back(edge.mClear);
-        }
-    }
 }
 
 // The places there are now, each with whether Abe is in it
@@ -283,6 +278,13 @@ void View::NotePlaces()
         {
             note(PlaceKind::eSligScreen, slig.mId);
             note(PlaceKind::eShootFrom, slig.mId);
+        }
+    }
+    for (std::size_t i = 0; i < mDrops.size(); i++)
+    {
+        if (mDrops[i].mEdge >= 0)
+        {
+            note(PlaceKind::eBeyond, static_cast<u32>(i));
         }
     }
     NoteThrowPlaces();

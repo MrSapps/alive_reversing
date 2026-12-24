@@ -142,6 +142,15 @@ static bool DovesMind(const Bot::NavGraph& map, const Bot::NavNode& n, const Por
 // screen are the cells from which he comes back to chant past no cell its doves mind
 void View::KeepOffCellsWithAClearWay(const Bot::World& world)
 {
+    mDovesMind.assign(mMap.Nodes().size(), false);
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        const bool portal = e.mKind == Bot::EntityKind::eBirdPortal && e.mRescuePortal && !e.mGone;
+        for (std::size_t i = 0; portal && i < mMap.Nodes().size(); i++)
+        {
+            mDovesMind[i] = mDovesMind[i] || DovesMind(mMap, mMap.Nodes()[i], SpotOfPortal(mMap, e), e.mHalf);
+        }
+    }
     for (Portal& portal : mPortals)
     {
         const Bot::Entity& tlv = *std::find_if(world.mEntities.begin(), world.mEntities.end(), [&portal](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eBirdPortal && e.mId == portal.mId; });
