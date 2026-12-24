@@ -16,6 +16,7 @@
 //   rescue <id>          that Mudokon is through a portal
 //   bring <id> <lever>   that Mudokon waits by the lever
 //   carry                he has something to throw on him: for the next path
+// What stands after the last rescue is for the way out: it is done when nobody is left to rescue too.
 // '#' begins a comment. May know: Facts.
 namespace BotCore {
 

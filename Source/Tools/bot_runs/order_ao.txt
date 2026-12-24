@@ -65,3 +65,7 @@ throw 3003     # the sleeping guard, from the top of the lift
 rescue 6001     # behind the tunnel of saws and trap doors
 rescue 6010
 rescue 6002
+flip 220 1      # the way out: the lift is called down again
+throw 4001      # the bombs over the last drop
+throw 4003
+throw 4004

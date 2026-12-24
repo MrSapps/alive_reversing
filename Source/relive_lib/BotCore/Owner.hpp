@@ -65,6 +65,7 @@ private:
     void Park(const Fact& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Fact&)>& done);
     Facts mOrder;
+    Facts mWayOut; // what stands after the last rescue in it
     std::map<u32, How> mHow; // by the key of a goal of the order: the way it is to be reached
     Runner::Finder FindFor(const Fact& goal) const;
     AskPort& mPort;

@@ -33,6 +33,8 @@ void Owner::SetOrder(const std::vector<Order::Wish>& order)
         mOrder.push_back(wish.mGoal);
         mHow[wish.mGoal.mKey] = wish.mHow;
     }
+    const auto isRescue = [](const Fact& goal) { return KindOf(goal) == FactKind::eRescued; };
+    mWayOut.assign(std::find_if(mOrder.rbegin(), mOrder.rend(), isRescue).base(), mOrder.end());
 }
 
 // What is offered for a goal: with a way the order asks for, nothing of the other ways
@@ -74,7 +76,8 @@ void Owner::CrossOff(const View& view)
     }
 }
 
-// The goals to choose from: what the path's order names, in its order, then every other Mudokon. When nobody is left to rescue only what he takes along
+// The goals to choose from: what the path's order names, in its order, then every other Mudokon. When nobody is left to rescue only what
+// stands after the last rescue: that is for the way out
 Facts Owner::OpenGoals(const View& view) const
 {
     const Facts muds = OpenMudokons(view);
@@ -82,7 +85,7 @@ Facts Owner::OpenGoals(const View& view) const
     Facts open;
     for (const Fact& goal : mOrder)
     {
-        if (muds.empty() && KindOf(goal) != FactKind::eThrown)
+        if (muds.empty() && !in(mWayOut, goal))
         {
             continue;
         }
