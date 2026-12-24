@@ -52,6 +52,7 @@ enum class Throwing : u8
 enum class How : u8
 {
     eAny,
+    eAlone, // by none of the others: on his own feet, past whoever is there
     eThrow,
     eDrop,
     eTake,
