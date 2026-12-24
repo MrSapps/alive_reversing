@@ -5,6 +5,7 @@
 #include "Bot/World.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/Exit.hpp"
+#include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/View.hpp"
 #include <map>
@@ -1779,4 +1780,37 @@ TEST(BotCoreTakeOver, ASleepingSligCanBeTakenOver)
     BotCore::TakeOver::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Text(), "Take over Slig#1");
+}
+
+// He rides a lift with a Mudokon that follows him only when it stands on the lift too
+TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    in.mLines.push_back(Line(240, 400, 600, 400, 0));
+    for (const s32 y : {100, 400})
+    {
+        Bot::NavFeature stop = Feature(Bot::FeatureKind::eLiftStop, 400, y - 20, 474, y);
+        in.mFeatures.push_back(stop);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    std::string kinds;
+    s32 lift = -1;
+    for (std::size_t i = 0; i < map.Edges().size(); i++)
+    {
+        lift = lift < 0 && map.Edges()[i].mKind == Bot::EdgeKind::eLift ? static_cast<s32>(i) : lift;
+    }
+    ASSERT_GE(lift, 0);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.Edges()[static_cast<std::size_t>(lift)].mFrom));
+    const BotCore::Line line = BotCore::Lead::LeadLine(view, 7, 9, map.Edges()[static_cast<std::size_t>(lift)].mTo, Bot::Gait::eWalk, false);
+    std::size_t at = 0;
+    while (at < line.size() && line[at].mKind != BotCore::Step::Kind::eEdge)
+    {
+        at++;
+    }
+    ASSERT_LT(at, line.size());
+    ASSERT_GT(at, 0u);
+    EXPECT_EQ(line[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
 }
