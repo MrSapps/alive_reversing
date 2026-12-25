@@ -130,7 +130,8 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     switch (edge.mKind)
     {
         case Bot::EdgeKind::eWalk:
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRun));
+        case Bot::EdgeKind::eRoll:
+            add(Bot::Prim::MoveTo(to.mX, edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : Bot::Gait::eRun));
             break;
         case Bot::EdgeKind::eFall:
             add(Bot::Prim::Face(edge.mLeft));
@@ -152,15 +153,13 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eDoor:
             return {holdUntil(Bot::Btn::eUp, At(Who::Abe(), edge.mTo))};
         case Bot::EdgeKind::eWell:
-            // (what it throws him out with is the game's: he comes down a cell or so from where the map puts it)
-            out.push_back(holdUntil(Bot::Btn::eUp, OnFloorOf(edge.mTo)));
+            // (what it throws him out with is the game's: he comes down a cell or so from where the map puts it. It may be on the floor he went in from: first it has him)
+            out.push_back(holdUntil(Bot::Btn::eUp, InWell()));
+            out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
         case Bot::EdgeKind::eHoistDown:
             return {holdUntil(Bot::Btn::eDown, At(Who::Abe(), edge.mTo))};
-        case Bot::EdgeKind::eRoll:
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRoll));
-            break;
         case Bot::EdgeKind::eLift:
             add(Bot::Prim::Lift(to.mY));
             break;

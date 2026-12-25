@@ -628,6 +628,28 @@ TEST(BotCoreLine, AHoistUpHoldsUpOnlyUntilHePullsHimselfUp)
     EXPECT_EQ(steps[1].mUntilBits, 0u); // (up held any longer would begin the hoist above this one)
 }
 
+// A well may put him down on the very floor he went in from: that he stands on it is not that he has been through
+TEST(BotCoreLine, AWellIsWaitedForUntilItHasHimAndThenUntilHeIsOut)
+{
+    Bot::NavEdge edge;
+    edge.mKind = Bot::EdgeKind::eWell;
+    edge.mTo = 5;
+    std::vector<BotCore::Fact> asked;
+    const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [&asked](const BotCore::Fact& fact) {
+        asked.push_back(fact);
+        return std::function<bool()>([]() { return false; });
+    });
+    ASSERT_GE(steps.size(), 2u);
+    EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Bot::Btn::eUp));
+    EXPECT_NE(std::find(asked.begin(), asked.end(), BotCore::InWell()), asked.end());
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    EXPECT_TRUE(abe.OnHisFeet());
+    abe.mThrough = Bot::Through::eWell;
+    EXPECT_FALSE(abe.OnHisFeet());
+}
+
 // A place that the saw stops the way to, for the first two widths: the way to the lever; the lever is what changes the saw
 class GoToTheLever final : public BotCore::Action
 {

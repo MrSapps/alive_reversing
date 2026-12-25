@@ -78,6 +78,10 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
     {
         return world.mRing == (fact.mValue != 0);
     }
+    if (fact.mKey == InWell().mKey)
+    {
+        return (abe.mThrough == Bot::Through::eWell) == (fact.mValue != 0);
+    }
     if (fact.mKey == LiftsRest().mKey)
     {
         return LiftsRest(world, map) == (fact.mValue != 0);

@@ -66,6 +66,24 @@ void Owner::NoteWorth(const View& view)
     }
 }
 
+// On the way out alone: the living Sligs of the screens his way goes over. He would learn of each only as it kills him there, and the Slig he holds may be gone by then
+void Owner::NoteThoseOnHisWay(const View& view)
+{
+    const std::vector<Cell> outs = view.CellsOf({PlaceKind::eExit, static_cast<u32>(mExit)});
+    const auto out = std::find_if(outs.begin(), outs.end(), [&view](Cell cell) { return view.WalkFrames(view.CellOf(Who::Abe()), cell) >= 0; });
+    for (const s32 at : out == outs.end() ? std::vector<s32>() : view.WayEdges(view.CellOf(Who::Abe()), *out))
+    {
+        const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(view.Map().Edges()[static_cast<std::size_t>(at)].mTo)];
+        for (const Sligger& slig : view.Sligs())
+        {
+            if (slig.mAlive && !slig.mHeld && slig.mCamera == view.Map().CameraOf(node.mX, node.mY))
+            {
+                AddWorth(Dead(slig.mId));
+            }
+        }
+    }
+}
+
 // The Runner is at a boundary with a Slig held and the list not looked at: it waits one turn (no next action begins) for the owner to look
 bool Owner::PauseForWorth(const View& view) const
 {
@@ -79,6 +97,10 @@ void Owner::LookAtHeld(const View& view)
     {
         mHeld = HeldId(view);
         mCheckWorth = mHeld != 0;
+        if (mCheckWorth && mExitGoal && !mSaves)
+        {
+            NoteThoseOnHisWay(view);
+        }
     }
     if (mCheckWorth && !OnTheWayOut() && !mSubGoal && mRunner && mRunner->AtBoundary())
     {

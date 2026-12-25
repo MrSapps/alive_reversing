@@ -63,6 +63,7 @@ enum class His : u8
     eChantOver,
     eRing, // the ring's power is on him (a Mudokon gave it): his next chant blows up what the game lets it (AbilityRing)
     eLiftsRest, // (of where he is) every lift about stands at one of its stops: none is on its way
+    eInWell, // a well has him: it takes him in, carries him or throws him out
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -154,6 +155,7 @@ Fact OfHim(His what, bool yes = true);
 inline Fact ChantOver() { return OfHim(His::eChantOver); } // the chant has come to its end: he is free again, or a Slig is his
 inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the ring's power is on him
 inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
+inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor

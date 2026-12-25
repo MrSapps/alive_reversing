@@ -124,7 +124,7 @@ struct AbeState final
     // On a floor and not hung from its edge (hanging, the game still has the ledge's line as his)
     bool OnHisFeet() const
     {
-        return mOnGround && mMove != Move::eHang && !mPullsUp && !mLetsDown;
+        return mOnGround && mMove != Move::eHang && !mPullsUp && !mLetsDown && mThrough != Through::eWell;
     }
 
     bool Hangs() const
