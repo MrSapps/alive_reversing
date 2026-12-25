@@ -52,6 +52,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mStandRoom = rules.mStandRoom;
     in.mFallForgive = rules.mFallForgive;
     in.mCamW = rules.mCamW;
+    in.mGrid = rules.mGrid;
     in.mCamH = rules.mCamH;
 
     for (const PathLine& line : path.GetCollisions())

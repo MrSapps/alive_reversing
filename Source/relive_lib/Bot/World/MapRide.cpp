@@ -63,8 +63,8 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     const auto rideAt = [&](s32 line, s32 x) -> s32
     {
         const s32 foot = NodeOnLine(line, x);
-        const bool margin = foot >= 0 && ((Mod(x, kAoCamW) > kAoLastCellX && Mod(x, kAoCamW) < kAoLastCellX + step && Mod(mNodes[foot].mX, kAoCamW) == kAoLastCellX) ||
-                                                           (Mod(x, kAoCamW) < kAoFirstCellX && Mod(x, kAoCamW) >= kAoFirstCellX - step && Mod(mNodes[foot].mX, kAoCamW) == kAoFirstCellX));
+        const bool margin = foot >= 0 && ((Mod(x, mInput.mGrid.mW) > mInput.mGrid.mLastCellX && Mod(x, mInput.mGrid.mW) < mInput.mGrid.mLastCellX + step && Mod(mNodes[foot].mX, mInput.mGrid.mW) == mInput.mGrid.mLastCellX) ||
+                                                           (Mod(x, mInput.mGrid.mW) < mInput.mGrid.mFirstCellX && Mod(x, mInput.mGrid.mW) >= mInput.mGrid.mFirstCellX - step && Mod(mNodes[foot].mX, mInput.mGrid.mW) == mInput.mGrid.mFirstCellX));
         return foot >= 0 && (std::abs(mNodes[foot].mX - x) <= step / 2 || margin) ? mNodes[foot].mTwin : -1;
     };
     const auto floorLine = [&](s32 x, s32 y) -> s32
@@ -430,8 +430,8 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
                 continue;
             }
             // (not past the screen's edge: there he can not stand, the game has him on the next screen)
-            const s32 onScreen = Mod(n.mX, kAoCamW);
-            if (onScreen < kAoShownFrom || onScreen > kAoShownTo)
+            const s32 onScreen = Mod(n.mX, mInput.mGrid.mW);
+            if (onScreen < mInput.mGrid.mShownFrom || onScreen > mInput.mGrid.mShownTo)
             {
                 continue;
             }

@@ -154,25 +154,25 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         // from 3512 over the screen's edge at 3312, and he comes down at 2413 on the floor of 2288..2588, the torch's.)
         if (vx != 0)
         {
-            const s32 first = well.mHalf ? kAoFirstCellXHalf : kAoFirstCellX;
-            const s32 last = well.mHalf ? kAoLastCellXHalf : kAoLastCellX;
+            const s32 first = well.mHalf ? mInput.mGrid.mFirstCellXHalf : mInput.mGrid.mFirstCellX;
+            const s32 last = well.mHalf ? mInput.mGrid.mLastCellXHalf : mInput.mGrid.mLastCellX;
             const s32 span = last + GridStep(well.mHalf) - first;
-            const s32 inCam = Mod(px / 256, kAoCamW);
+            const s32 inCam = Mod(px / 256, mInput.mGrid.mW);
             if (vx > 0 && inCam >= last + GridStep(well.mHalf))
             {
-                px += (kAoCamW - span) * 256;
+                px += (mInput.mGrid.mW - span) * 256;
             }
             else if (vx < 0 && inCam < first)
             {
-                px -= (kAoCamW - span) * 256;
+                px -= (mInput.mGrid.mW - span) * 256;
             }
         }
         // (AO: up past the top of a screen's band he is put low on the screen above, as high off its bottom as he is
         // tall: BaseAliveGameObject::VSetYSpawn, camera top + 356 + his frame's height, 66 at full size. Measured in
         // Scrabania's path 1, the well at 3600,785: from 579 to 422, and out onto the floor of the bell at 317.)
-        if (vy < 0 && Mod(py / 256, kAoCamH) < kAoTopY && py / 256 >= kAoCamH)
+        if (vy < 0 && Mod(py / 256, mInput.mGrid.mH) < mInput.mGrid.mTopY && py / 256 >= mInput.mGrid.mH)
         {
-            py = ((py / 256) / kAoCamH * kAoCamH - kAoCamH + 356 + 66 * scale / 2) * 256;
+            py = ((py / 256) / mInput.mGrid.mH * mInput.mGrid.mH - mInput.mGrid.mH + 356 + 66 * scale / 2) * 256;
         }
     }
     x = px / 256;
@@ -423,7 +423,7 @@ s32 NavGraph::RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const
     for (s32 t = 1; t <= 90; t++)
     {
         const s32 x = offX + dir * (t * 11) / 2;
-        const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
+        const s32 camTop = FloorDiv(y, mInput.mGrid.mH) * mInput.mGrid.mH;
         s32 fromY = y;
         y += vy;
         if (y > camTop + 420)
@@ -733,16 +733,16 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
         }
         // (AO: past a screen's last cell he is on the next screen's first, as a walk takes him: Scrabania's path 3, the
         // hop off the island of 2502..2578 comes down past 2663, on the floor of the next screen at 3312)
-        const s32 span = kAoLastCellX + GridStep(false) - kAoFirstCellX;
-            const s32 inCam = Mod(nx / 100, kAoCamW);
-            if (dir > 0 && inCam >= kAoLastCellX + GridStep(false))
+        const s32 span = mInput.mGrid.mLastCellX + GridStep(false) - mInput.mGrid.mFirstCellX;
+            const s32 inCam = Mod(nx / 100, mInput.mGrid.mW);
+            if (dir > 0 && inCam >= mInput.mGrid.mLastCellX + GridStep(false))
             {
-                nx += (kAoCamW - span) * 100;
+                nx += (mInput.mGrid.mW - span) * 100;
                 crossed = true;
             }
-            else if (dir < 0 && inCam < kAoFirstCellX)
+            else if (dir < 0 && inCam < mInput.mGrid.mFirstCellX)
             {
-                nx -= (kAoCamW - span) * 100;
+                nx -= (mInput.mGrid.mW - span) * 100;
                 crossed = true;
             }
         if (vy >= 0)
@@ -772,7 +772,7 @@ s32 NavGraph::RideFlight(s32 x, s32 y, s32 dir, s32 vx100, s32 vy100, s32 gravit
                     {
                         return kNoLanding;
                     }
-                    if (crossed && FloorDiv(ly, kAoCamH) != FloorDiv(y, kAoCamH))
+                    if (crossed && FloorDiv(ly, mInput.mGrid.mH) != FloorDiv(y, mInput.mGrid.mH))
                     {
                         return kNoLanding;
                     }

@@ -46,7 +46,7 @@ void NavGraph::AddTheFallThatHeLivesThrough(Making& making)
         // on down onto the mine at 3551,796)
         // (and short ones too: he drifts on as he falls whatever the height. Scrabania's path 1, off the end of
         // the floor at 697 at 3525, 99 down onto the mine at 3551,796.)
-        const s32 rows = FloorDiv(fy, kAoCamH) - FloorDiv(n.mY, kAoCamH);
+        const s32 rows = FloorDiv(fy, mInput.mGrid.mH) - FloorDiv(n.mY, mInput.mGrid.mH);
         const s32 frames = 5 + std::max(0, height - 45) / 20 + 5 * rows;
             const s32 outX = nx + dir * (frames * 277 / 100);
             // (on whatever floor is there at that height, and none past its end: Scrabania's path 2, off

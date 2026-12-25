@@ -2,6 +2,7 @@
 
 #include "../AbeState.hpp"
 #include "../World.hpp"
+#include "ScreenGrid.hpp"
 #include <string>
 #include "../../FixedPoint.hpp"
 #include "../../ObjectInit/Placement.hpp"
@@ -23,6 +24,7 @@ struct MapRules final
 {
     s32 mCamW = 0; // a screen in world pixels
     s32 mCamH = 0;
+    ScreenGrid mGrid;              // how its screens and cells lie in the world
     bool mMapLaps = false;         // the screens have a void between them that he is put across
     bool mHopHighWallRay = false;
     s32 mZBodyScale = 100;

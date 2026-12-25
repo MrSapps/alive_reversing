@@ -65,13 +65,13 @@ s32 NavGraph::SnapUp(s32 x, bool half) const
 {
     if (!half)
     {
-        const s32 local = Mod(x, 1024);
-        const s32 r = Mod(local - 15, 25);
+        const s32 local = Mod(x, mInput.mGrid.mW);
+        const s32 r = Mod(local - mInput.mGrid.mCellsAt, 25);
         return r == 0 ? x : x + 25 - r;
     }
     for (s32 i = 0; i < 14; i++)
     {
-        const s32 r = Mod(Mod(x + i, 1024) - 11, 13);
+        const s32 r = Mod(Mod(x + i, mInput.mGrid.mW) - mInput.mGrid.mCellsAtHalf, 13);
         if (r == 0)
         {
             return x + i;
@@ -109,16 +109,16 @@ s32 NavGraph::StepX(s32 x, s32 dir, bool half) const
 {
     const s32 step = half ? 13 : 25;
     const s32 nx = x + dir * step;
-    const s32 first = half ? kAoFirstCellXHalf : kAoFirstCellX;
-    const s32 last = half ? kAoLastCellXHalf : kAoLastCellX;
-    const s32 camLeft = FloorDiv(x, kAoCamW) * kAoCamW;
+    const s32 first = half ? mInput.mGrid.mFirstCellXHalf : mInput.mGrid.mFirstCellX;
+    const s32 last = half ? mInput.mGrid.mLastCellXHalf : mInput.mGrid.mLastCellX;
+    const s32 camLeft = FloorDiv(x, mInput.mGrid.mW) * mInput.mGrid.mW;
     if (nx - camLeft > last)
     {
-        return camLeft + kAoCamW + first;
+        return camLeft + mInput.mGrid.mW + first;
     }
     if (nx - camLeft < first)
     {
-        return camLeft - kAoCamW + last;
+        return camLeft - mInput.mGrid.mW + last;
     }
     return nx;
 }
@@ -149,14 +149,14 @@ s32 NavGraph::FloorBelow(s32 x, s32 y, bool half, s32* floorY, s32* fallDistance
     s32 foundY = 0;
     s32 found = -1;
     s32 distance = 0;
-    const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
-        found = search(y, camTop + kAoBottomY + 20, foundY);
+    const s32 camTop = FloorDiv(y, mInput.mGrid.mH) * mInput.mGrid.mH;
+        found = search(y, camTop + mInput.mGrid.mBottomY + 20, foundY);
         distance = foundY - y;
         for (s32 k = 1; found < 0 && k <= 3; k++)
         {
-            const s32 top = camTop + kAoCamH * k;
-            found = search(top + kAoTopY - 20, top + kAoBottomY + 20, foundY);
-            distance = (camTop + kAoBottomY - y) + (kAoBottomY - kAoTopY) * (k - 1) + (foundY - (top + kAoTopY));
+            const s32 top = camTop + mInput.mGrid.mH * k;
+            found = search(top + mInput.mGrid.mTopY - 20, top + mInput.mGrid.mBottomY + 20, foundY);
+            distance = (camTop + mInput.mGrid.mBottomY - y) + (mInput.mGrid.mBottomY - mInput.mGrid.mTopY) * (k - 1) + (foundY - (top + mInput.mGrid.mTopY));
         }
     if (floorY)
     {
@@ -194,12 +194,12 @@ s32 NavGraph::FloorAbove(s32 x, s32 y, bool half, s32 minRise, s32* floorY) cons
 
     s32 foundY = 0;
     s32 found = -1;
-    const s32 camTop = FloorDiv(y, kAoCamH) * kAoCamH;
-        found = search(y - minRise, camTop + kAoTopY - 20, foundY);
+    const s32 camTop = FloorDiv(y, mInput.mGrid.mH) * mInput.mGrid.mH;
+        found = search(y - minRise, camTop + mInput.mGrid.mTopY - 20, foundY);
         if (found < 0)
         {
-            const s32 top = camTop - kAoCamH;
-            found = search(top + kAoBottomY + 20, top + kAoTopY - 20, foundY);
+            const s32 top = camTop - mInput.mGrid.mH;
+            found = search(top + mInput.mGrid.mBottomY + 20, top + mInput.mGrid.mTopY - 20, foundY);
         }
     if (floorY)
     {

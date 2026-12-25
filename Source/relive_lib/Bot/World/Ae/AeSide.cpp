@@ -151,6 +151,20 @@ MapRules AeSide::Rules() const
     MapRules rules;
     rules.mCamW = 375;
     rules.mCamH = 260;
+    // Exoddus' screens touch: the cells go on from one into the next (a full one every 25 from 12, a half one every 13 from 6 of
+    // each screen), all of a screen is shown, and nothing is skipped between two
+    rules.mGrid.mFirstCellX = 12;
+    rules.mGrid.mLastCellX = 362;
+    rules.mGrid.mFirstCellXHalf = 6;
+    rules.mGrid.mLastCellXHalf = 370;
+    rules.mGrid.mCellsAt = 12;
+    rules.mGrid.mCellsAtHalf = 6;
+    rules.mGrid.mShownFrom = 0;
+    rules.mGrid.mShownTo = 375;
+    rules.mGrid.mTopY = 0;
+    rules.mGrid.mBottomY = 260;
+    rules.mGrid.mW = 375;
+    rules.mGrid.mH = 260;
     rules.mZBodyScale = 100;
     rules.mStandRoom = 45;
     return rules;

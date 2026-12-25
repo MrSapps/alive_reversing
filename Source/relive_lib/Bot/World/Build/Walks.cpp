@@ -31,11 +31,11 @@ void NavGraph::LookForTheFloorFurtherOffWhereTheScreenEnds(Making& making)
         // 4336,733, 41 over him, on the way to path 8.)
         if (nearLine < 0)
         {
-            const s32 camLeft = FloorDiv(nx, kAoCamW) * kAoCamW;
-            const s32 camTop = FloorDiv(n.mY, kAoCamH) * kAoCamH;
+            const s32 camLeft = FloorDiv(nx, mInput.mGrid.mW) * mInput.mGrid.mW;
+            const s32 camTop = FloorDiv(n.mY, mInput.mGrid.mH) * mInput.mGrid.mH;
             for (const NavFeature& f : mInput.mFeatures)
             {
-                if (f.mKind == FeatureKind::eStartController && f.mX1 >= camLeft && f.mX1 < camLeft + kAoCamW && f.mY1 >= camTop && f.mY1 < camTop + kAoCamH)
+                if (f.mKind == FeatureKind::eStartController && f.mX1 >= camLeft && f.mX1 < camLeft + mInput.mGrid.mW && f.mY1 >= camTop && f.mY1 < camTop + mInput.mGrid.mH)
                 {
                     nearLine = FloorBelow(nx, f.mY1, n.mHalf, &fy);
                     if (nearLine >= 0 && fy > f.mY2)
