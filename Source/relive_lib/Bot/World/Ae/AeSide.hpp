@@ -1,0 +1,67 @@
+#pragma once
+
+#include "../GameSide.hpp"
+#include "../../GameView.hpp"
+
+// Exoddus' side of the reader (GameSide.hpp): its Abe, its words, its map rules and its pieces of the world, by AE's own enums.
+// Its files include no header of Oddysee.
+namespace Bot {
+
+class AeSide final : public GameSide
+{
+public:
+    BaseAliveGameObject* Abe() const override;
+    Move ClassifyMotion(s16 motion) const override;
+    Through ThroughOf(s16 motion) const override;
+    bool ChantMotion(s16 motion) const override;
+    bool PullsUpMotion(s16 motion) const override;
+    bool LetsDownMotion(s16 motion) const override;
+    // (nothing is ridden in Exoddus that he sits on: the mine car is a thing he is in)
+    BaseAliveGameObject* Mount() const override
+    {
+        return nullptr;
+    }
+    void StandAbeIdle() const override;
+    const char* DeathWithoutObject(s16 motion) const override;
+    bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
+    bool GameEnds() const override;
+    s32 Rescued() const override;
+    s32 Killed() const override;
+    Word WordOf(s32 event) const override;
+    s32 WordsSaid(Word (&events)[32]) const override;
+    MudDoing MudAct(s32 motion) const override;
+    MapRules Rules() const override;
+    // (its TLV's stay-open time, and never none)
+    s32 TrapDoorOpenFrames(s32 tlvStayOpenTime) const override
+    {
+        return tlvStayOpenTime > 1 ? tlvStayOpenTime : 1;
+    }
+    bool MudokonRunsIntoAPortal(const FP& absDx, const FP& absDy) const override;
+    bool ScaresDoves(ReliveTypes type, const FP& absDx, const FP& absDy, const FP& scale, const FP& portalScale) const override;
+    s32 CellsAHopIntoAPortal() const override;
+    s32 CellsARunJumpIntoAPortal() const override;
+    bool MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const override;
+    bool PullsALeverFrom(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridStep, bool facingLeft) const override;
+    Placement::Game PlacementRules() const override;
+    bool Hunts(BaseAliveGameObject& creature) const override;
+    s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
+    const BaseAliveGameObject* WhomAChantTakes() const override;
+    std::string ProbeText() const override;
+    SligDoing SligDoingOf(s16 motion) const override;
+    SligSays SligSaysOf(s16 motion) const override;
+    Talk TalkOf(const Guid& tlvGuid) const override;
+    s32 Carried() const override;
+    bool LetsGoOfAThrow() const override;
+    bool HasShrykull() const override;
+    void ReadWorld(Reading& reading) const override;
+
+private:
+    // Exoddus' own pieces of the world (Ae/AeWorld.cpp, Ae/AeMudokons.cpp)
+    static void ReadTheSligs(Reading& reading);
+    static void ReadWhereAbeIsAndWhatHeHas(Reading& reading);
+    static void ReadTheUxbs(Reading& reading);
+    static void ReadTheSlogs(Reading& reading);
+    static void ReadTheMudokons(Reading& reading);
+};
+
+} // namespace Bot

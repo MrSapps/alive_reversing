@@ -259,6 +259,8 @@ struct Entity final
     // back at its work, hurt or gone. While any Mudokon has it, no other answers a hello (sAlertedMudCount).
     bool mAlerted = false;
     s32 mState = 0;
+    // A Slog: it is after him (its brain chases him)
+    bool mAfterHim = false;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)
@@ -727,6 +729,7 @@ struct World final
         s32 mMotion = 0;
         // After honey or eating it (Brain_1_HoneyAddiction, not fighting off bees): it can't be got on
         bool mEating = false;
+        bool mIdle = false; // it stands still (its own idle motion): he can get on
     };
     MountAt mMount;
     // The Mudokons of EntityKind::eRingMud about: where, whether one waits for his hello, or listens for its code now,

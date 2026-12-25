@@ -316,6 +316,10 @@ public:
     {
         return field_180_emo_tbl;
     }
+    // For the bot (Mudokon.cpp, where the brains' states have their names): it listens to him (it has answered a hello and not gone back to its work),
+    // and it stands still and takes a word now
+    bool ListensToAbe() const;
+    bool WaitsForAWord() const;
 
 private:
 

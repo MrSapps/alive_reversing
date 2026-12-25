@@ -881,6 +881,20 @@ SET(relive_lib_src
     Bot/World/MapRunJumps.cpp
     Bot/World/NavGraphHelpers.hpp
     Bot/World/ReadGame.cpp
+    Bot/World/GameSide.hpp
+    Bot/World/GameSide.cpp
+    Bot/World/Ao/AoSide.hpp
+    Bot/World/Ao/AoSide.cpp
+    Bot/World/Ao/AoAbe.cpp
+    Bot/World/Ao/AoRules.cpp
+    Bot/World/Ao/AoCore.cpp
+    Bot/World/Ae/AeSide.hpp
+    Bot/World/Ae/AeSide.cpp
+    Bot/World/Ae/AeAbe.cpp
+    Bot/World/Ae/AeRules.cpp
+    Bot/World/Ae/AeCore.cpp
+    Bot/World/Ae/AeWorld.cpp
+    Bot/World/Ae/AeMudokons.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
     Bot/World/Read/AoBatsAndBalls.cpp
@@ -2492,8 +2506,8 @@ SET(relive_botae_src
     BotAe/MudokonCounts.hpp
     BotAe/MudokonCounts.cpp
 )
-# RELIVE_BOT_EXODUS=OFF leaves Exodus' bot out of the build (about 1,650 CPU seconds of a fresh build): IBotDriver::MakeAe then comes from BotNoExodus.cpp,
-# whose driver says so and stops the script's bot. ON (the default) is the whole project.
+# RELIVE_BOT_EXODUS=OFF leaves Exodus' frozen old bot out of the build (about 1,650 CPU seconds of a fresh build): IBotDriver::MakeAe is then the core's
+# own Host (BotCore/HostExodus.cpp), one bot for both games. ON is the old bot for Exoddus.
 option(RELIVE_BOT_EXODUS "Build Exodus' frozen bot (relive_botae)" ON)
 if(RELIVE_BOT_EXODUS)
     add_library(relive_botae STATIC ${relive_botae_src})
@@ -2505,7 +2519,7 @@ if(RELIVE_BOT_EXODUS)
     target_link_libraries(relive_botae relive_lib)
     export(TARGETS relive_lib relive_botae FILE relive_lib.cmake)
 else()
-    target_sources(relive_lib PRIVATE BotNoExodus.cpp)
+    target_sources(relive_lib PRIVATE BotCore/HostExodus.cpp)
     export(TARGETS relive_lib FILE relive_lib.cmake)
 endif()
 
@@ -2638,7 +2652,7 @@ add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds. With RELIVE_BOT_OLD=OFF
 # not one file of the old bot is compiled for it.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

@@ -1,72 +1,13 @@
 #include <array>
 #include "GameViewHelpers.hpp"
+#include "GameSide.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
 
 Through GameView::ThroughOf(s16 motion)
 {
-    switch (static_cast<AO::eAbeMotions>(motion))
-    {
-        case AO::eAbeMotions::Motion_156_DoorEnter:
-        case AO::eAbeMotions::Motion_157_DoorExit:
-            return Through::eDoor;
-        case AO::eAbeMotions::Motion_74_JumpIntoWell:
-        case AO::eAbeMotions::Motion_75_ToInsideOfAWellLocal:
-        case AO::eAbeMotions::Motion_76_ToWellShotOut:
-        case AO::eAbeMotions::Motion_77_WellBegin:
-        case AO::eAbeMotions::Motion_78_InsideWellLocal:
-        case AO::eAbeMotions::Motion_79_WellShotOut:
-        case AO::eAbeMotions::Motion_80_430EF0:
-        case AO::eAbeMotions::Motion_81_InsideWellExpress:
-        case AO::eAbeMotions::Motion_82_WellExpressShotOut:
-        case AO::eAbeMotions::Motion_83_430F00:
-        case AO::eAbeMotions::Motion_84_ToInsideWellLocal:
-        case AO::eAbeMotions::Motion_85_ToWellShotOut:
-            return Through::eWell;
-        case AO::eAbeMotions::Motion_16_HoistBegin:
-        case AO::eAbeMotions::Motion_17_HoistIdle:
-        case AO::eAbeMotions::Motion_18_HoistLand:
-        case AO::eAbeMotions::Motion_64_LedgeAscend:
-        case AO::eAbeMotions::Motion_65_LedgeDescend:
-        case AO::eAbeMotions::Motion_66_LedgeHang:
-        case AO::eAbeMotions::Motion_67_ToOffScreenHoist:
-        case AO::eAbeMotions::Motion_68_LedgeHangWobble:
-        case AO::eAbeMotions::Motion_69_RingRopePullHang:
-        case AO::eAbeMotions::Motion_92_ForceDownFromHoist:
-        case AO::eAbeMotions::Motion_99_HoistBeginLong:
-            return Through::eHoist;
-        case AO::eAbeMotions::Motion_131_LiftUseUp:
-        case AO::eAbeMotions::Motion_132_LiftUseDown:
-        case AO::eAbeMotions::Motion_133_LiftGrabBegin:
-        case AO::eAbeMotions::Motion_134_LiftGrabEnd:
-        case AO::eAbeMotions::Motion_135_LiftGrabIdle:
-            return Through::eLift;
-        case AO::eAbeMotions::Motion_101_LeverUse:
-            return Through::eLever;
-        case AO::eAbeMotions::Motion_149_PickupItem:
-            return Through::ePickUp;
-        case AO::eAbeMotions::Motion_142_RockThrowStandingHold:
-        case AO::eAbeMotions::Motion_143_RockThrowStandingThrow:
-        case AO::eAbeMotions::Motion_144_RockThrowStandingEnd:
-        case AO::eAbeMotions::Motion_145_RockThrowCrouchingHold:
-        case AO::eAbeMotions::Motion_146_RockThrowCrouchingThrow:
-            return Through::eThrow;
-        case AO::eAbeMotions::Motion_90_GrenadeMachineUse:
-            return Through::eMachine;
-        case AO::eAbeMotions::Motion_88_HandstoneBegin:
-        case AO::eAbeMotions::Motion_89_HandstoneEnd:
-            return Through::eHandStone;
-        case AO::eAbeMotions::Motion_127_SlapBomb:
-            return Through::eSlap;
-        case AO::eAbeMotions::Motion_136_ElumMountEnd:
-        case AO::eAbeMotions::Motion_137_ElumUnmountBegin:
-        case AO::eAbeMotions::Motion_138_ElumUnmountEnd:
-        case AO::eAbeMotions::Motion_139_ElumMountBegin:
-            return Through::eMount;
-        default:
-            return Through::eNone;
-    }
+    return GameSide::Now().ThroughOf(motion);
 }
 
 static NavFeature MakeFeature(FeatureKind kind, const relive::Path_TLV& tlv, s32 camera, u32 id)
@@ -103,13 +44,16 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
-    in.mMapLaps = true;
-    in.mHopHighWallRay = true;
-    in.mZBodyScale = 170;
-    in.mStandRoom = 60;
-    in.mFallForgive = 240;
-    in.mCamW = 1024;
-    in.mCamH = 480;
+    const GameSide& side = GameSide::Now();
+    const MapRules rules = side.Rules();
+    in.mMapLaps = rules.mMapLaps;
+    in.mHopHighWallRay = rules.mHopHighWallRay;
+    in.mZBodyScale = rules.mZBodyScale;
+    in.mStandRoom = rules.mStandRoom;
+    in.mFallForgive = rules.mFallForgive;
+    in.mCamW = rules.mCamW;
+    in.mGrid = rules.mGrid;
+    in.mCamH = rules.mCamH;
 
     for (const PathLine& line : path.GetCollisions())
     {
@@ -174,7 +118,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eHoist, tlv, camera, id);
                     f.mDir = DirOf(static_cast<s32>(t.mGrabDirection));
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    f.mAnyScale = true;
+                    f.mAnyScale = rules.mLedgesAtAnyScale;
                     f.mA = t.mHoistType == relive::Path_Hoist::Type::eOffScreen ? 1 : 0;
                     in.mFeatures.push_back(f);
                     break;
@@ -197,7 +141,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     NavFeature f = MakeFeature(FeatureKind::eEdge, tlv, camera, id);
                     f.mDir = DirOf(static_cast<s32>(t.mGrabDirection));
                     f.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    f.mAnyScale = true;
+                    f.mAnyScale = rules.mLedgesAtAnyScale;
                     f.mA = t.mCanGrab ? 1 : 0;
                     in.mFeatures.push_back(f);
                     break;
@@ -214,7 +158,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (AO: a temple's trial and hub doors are gone through at either scale: the game takes the TLV's
                     // rectangle alone (Abe.cpp), and the Paramonian Temple's hub has full-scale doors over its floors of
                     // the background, where Abe is at half scale)
-                    f.mAnyScale = (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
+                    f.mAnyScale = rules.mHubDoorsAtAnyScale && (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
                     // (AO's hub door the same: the final door of a temple, its hubs the torches of its doors)
                     if (t.mDoorType == relive::Path_Door::eHubDoor)
                     {
@@ -266,7 +210,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mOnD = t.mOnDestY;
                     f.mSwitch = t.mSwitchId;
                     // (AO's: speeds, a hundred times over, and the exit's for one come into from an express well)
-                    f.mThrowSpeed = true;
+                    f.mThrowSpeed = rules.mWellsThrowBySpeed;
                     f.mExitC = t.mExitX;
                     f.mExitD = t.mExitY;
                     in.mFeatures.push_back(f);
@@ -298,7 +242,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (shot out of it, he is thrown at its own exit point)
                     f.mC = t.mExitX;
                     f.mD = t.mExitY;
-                    f.mThrowSpeed = true;
+                    f.mThrowSpeed = rules.mWellsThrowBySpeed;
                     setDest(f, t.mOffDestLevel, t.mOffDestPath, t.mOffDestCamera);
                     f.mOnA = t.mOnOtherWellId;
                     f.mOnDestCamera = t.mOnDestCamera;
@@ -581,7 +525,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // (one that shuts by itself: the frames it stays open, and it puts its switch back)
                     // (AO's engine holds every one open 20 frames, whatever its TLV says: TrapDoor's constructor. The Rupture Farms'
                     // path 15, the trap door of ring #6000 read as open 1 frame, "shut again before he can be through it".)
-                    f.mB = t.mSelfClosing ? GameView::TrapDoorOpenFrames() : 0;
+                    f.mB = t.mSelfClosing ? side.TrapDoorOpenFrames(t.mStayOpenTime) : 0;
                     f.mCycles = cycling.count(t.mSwitchId) != 0;
                     in.mFeatures.push_back(f);
                     break;

@@ -31,7 +31,7 @@ static bool HuntsNow(const Bot::World& world, const Bot::Entity& hunter)
         const Bot::ParamiteAt* paramite = ParamiteNow(world, hunter.mId);
         return paramite && paramite->mChasing;
     }
-    return hunter.mLive && !hunter.mGone && hunter.mState == 1; // (the world's mark of a Slog that is after him)
+    return hunter.mLive && !hunter.mGone && hunter.mAfterHim;
 }
 
 // The cell it is in, else the nearest of its level on its screen: one that waits beyond the last cell of a floor, at the screen's edge, hunts all the same

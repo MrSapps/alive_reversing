@@ -32,7 +32,7 @@ public:
     virtual s32 PredictionDiffs() const = 0;
     // Where the time of the asks went (restores, frames), for the report
     virtual std::string Costs() const = 0;
-    // How many Mudokons the game has counted as rescued (AO::gRescuedMudokons): a Mudokon gone from its TLV is rescued only if this went up, a killed one is gone too
+    // How many Mudokons the game has counted as rescued (the game's own count): a Mudokon gone from its TLV is rescued only if this went up, a killed one is gone too
     virtual s32 RescuedCount() = 0;
     // The cell of the Slig he holds, on its feet (-1: none): what an In fact of the held Slig reads each turn. Abe's own where there is no other.
     virtual std::function<s32()> HeldCell()

@@ -5,7 +5,8 @@
 #include "../../Collisions.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
 #include "../../../AliveLibAE/Input.hpp"
-#include "../../../AliveLibAO/Abe.hpp"
+#include "GameSide.hpp"
+#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
 #include <tuple>
 
@@ -79,7 +80,7 @@ void MoveProbe::EmptyThePath(BaseMap& map) const
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (pObj && pObj != AO::gAbe && pObj->mBaseGameObjectTlvInfo.IsValid() && pObj->mBaseGameObjectTlvInfo.IsFirstOfTlv() && !stays(pObj->Type()))
+        if (pObj && pObj != GameSide::Now().Abe() && pObj->mBaseGameObjectTlvInfo.IsValid() && pObj->mBaseGameObjectTlvInfo.IsFirstOfTlv() && !stays(pObj->Type()))
         {
             pObj->SetDead(true); // (what the path's data made; the screen, the sound and the pad stay)
         }
@@ -88,7 +89,7 @@ void MoveProbe::EmptyThePath(BaseMap& map) const
 
 bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node) const
 {
-    AO::Abe& abe = *AO::gAbe;
+    BaseAliveGameObject& abe = *GameSide::Now().Abe();
     abe.SetSpriteScale(FP_FromDouble(node.mHalf ? 0.5 : 1.0));
     abe.SetScale(node.mHalf ? Scale::Bg : Scale::Fg);
     abe.GetAnimation().SetRenderLayer(node.mHalf ? Layer::eLayer_AbeMenu_Half_13 : Layer::eLayer_AbeMenu_32);
@@ -108,8 +109,7 @@ bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node) const
     abe.mHealth = FP_FromInteger(1);
     abe.mCurrentLevel = map.mCurrentLevel;
     abe.mCurrentPath = map.mCurrentPath;
-    abe.ToIdle();
-    abe.mbMotionChanged = true; // (his animation too: a hop on the frames of a fall is over at once)
+    GameSide::Now().StandAbeIdle();
     return true;
 }
 
@@ -270,7 +270,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
     {
         return true;
     }
-    if (mAt >= mMoves.size() || !AO::gAbe)
+    if (mAt >= mMoves.size() || !GameSide::Now().Abe())
     {
         Input().mAutomationInput = 0;
         return false;

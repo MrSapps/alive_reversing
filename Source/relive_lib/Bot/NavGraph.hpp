@@ -1,5 +1,6 @@
 #pragma once
 
+#include "World/ScreenGrid.hpp"
 #include "World/MovesTable.hpp"
 #include "../Types.hpp"
 #include "../data_conversion/guid.hpp"
@@ -198,6 +199,8 @@ struct NavInput final
     // The size of a camera in world units, to tell which camera a point is in
     s32 mCamW = 375;
     s32 mCamH = 260;
+    // How the screens and the cells lie in the world (the game's own, GameSide::Rules)
+    ScreenGrid mGrid;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one

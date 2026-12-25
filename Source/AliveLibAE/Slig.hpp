@@ -507,6 +507,38 @@ public:
         left = mSligTlv.mPauseLeftMax > mSligTlv.mPauseLeftMin ? mSligTlv.mPauseLeftMax : mSligTlv.mPauseLeftMin;
         right = mSligTlv.mPauseRightMax > mSligTlv.mPauseRightMin ? mSligTlv.mPauseRightMax : mSligTlv.mPauseRightMin;
     }
+    // For the bot: it knows of Abe: its brain is one that has spotted him, heard him, chases, shoots, beats, has killed or panics. The brains that do
+    // not are the ones of its beat and rest (Idle, Turning, Walking, Paused, Sleeping, WakingUp, Inactive, DiscussionWhat, StoppingNextToMudokon,
+    // ListeningToGlukkon) and the ones of its end (Death, DeathDropDeath, ReturnControlToAbeAndDie, Possessed). The one place that lists them.
+    bool KnowsOfAbe()
+    {
+        static const TSligBrainFn kKnows[] = {&Slig::Brain_7_SpottedEnemy, &Slig::Brain_30_ZSpottedEnemy, &Slig::Brain_29_Shooting, &Slig::Brain_28_ZShooting, &Slig::Brain_17_Chasing,
+                                              &Slig::Brain_18_StartChasing, &Slig::Brain_16_StopChasing, &Slig::Brain_35_ChaseAndDisappear, &Slig::Brain_12_PanicTurning,
+                                              &Slig::Brain_13_PanicRunning, &Slig::Brain_14_PanicYelling, &Slig::Brain_24_BeatingUp, &Slig::Brain_10_EnemyDead, &Slig::Brain_11_KilledEnemy,
+                                              &Slig::Brain_22_GetAlertedTurn, &Slig::Brain_23_GetAlerted};
+        for (const TSligBrainFn brain : kKnows)
+        {
+            if (BrainIs(brain))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    // For the bot: it has heard a noise and turns to it or listens (Brain_22_GetAlertedTurn, Brain_23_GetAlerted)
+    bool Listening()
+    {
+        return BrainIs(&Slig::Brain_22_GetAlertedTurn) || BrainIs(&Slig::Brain_23_GetAlerted);
+    }
+    // For the bot: asleep, shooting forwards or from the background, by its own motion
+    bool Asleep() const
+    {
+        return mCurrentMotion == eSligMotions::Motion_32_Sleeping;
+    }
+    bool Shoots() const
+    {
+        return mCurrentMotion == eSligMotions::Motion_6_Shoot || mCurrentMotion == eSligMotions::Motion_42_ShootZ;
+    }
     // For the bot: at a chant it runs for it (it has a time set to panic for)
     bool PanicsAtAChant() const
     {

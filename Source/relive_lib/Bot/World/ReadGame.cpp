@@ -1,6 +1,6 @@
 #include <array>
 #include "GameViewHelpers.hpp"
-#include "../../../AliveLibAO/GameEnderController.hpp"
+#include "GameSide.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
@@ -40,117 +40,9 @@ const char* MoveName(Move move)
     }
     return "?";
 }
-static Move ClassifyAO(s16 motion)
-{
-    using M = AO::eAbeMotions;
-    switch (static_cast<M>(motion))
-    {
-        case M::Motion_0_Idle:
-        case M::Motion_159_Idle_RubEyes:
-        case M::Motion_160_Idle_Stretch_Arms:
-        case M::Motion_161_Idle_Yawn:
-        // (stung by bees, flailing: it is the idle motion all the same, walked and run out of. Monsaic Lines' path 2:
-        // taken for busy, nothing was pressed until he died.)
-        case M::Motion_140_BeesStruggling:
-        // (on Elum: his motions follow its own, Abe::SyncToElum)
-        case M::Motion_103_ElumIdle:
-            return Move::eIdle;
-        case M::Motion_113_ElumTurn:
-            return Move::eTurn;
-        case M::Motion_102_ElumWalkLoop:
-        case M::Motion_117_ElumWalkBegin:
-        case M::Motion_124_ElumWalkEnd:
-        case M::Motion_125_ElumMidWalkEnd:
-        case M::Motion_120_ElumRunToWalk:
-        case M::Motion_121_ElumMidRunToWalk:
-        case M::Motion_123_ElumRunTurnToWalk:
-            return Move::eWalk;
-        case M::Motion_114_ElumRunLoop:
-        case M::Motion_118_ElumRunBegin:
-        case M::Motion_104_ElumRunSlideStop:
-        case M::Motion_105_ElumRunTurn:
-        case M::Motion_122_ElumRunTurnToRun:
-        case M::Motion_112_ElumRunJumpLand:
-            return Move::eRun;
-        case M::Motion_107_ElumHopBegin:
-        case M::Motion_108_ElumHopMid:
-        case M::Motion_110_ElumRunJumpBegin:
-        case M::Motion_111_ElumRunJumpMid:
-        case M::Motion_152_ElumFallOffEdge:
-        case M::Motion_153_ElumFall:
-        case M::Motion_155_ElumJumpToFall:
-            return Move::eAir;
-        case M::Motion_2_StandingTurn:
-            return Move::eTurn;
-        case M::Motion_1_WalkLoop:
-        case M::Motion_4_WalkToIdle:
-        case M::Motion_5_MidWalkToIdle:
-        case M::Motion_6_WalkBegin:
-            return Move::eWalk;
-        case M::Motion_42_SneakLoop:
-        case M::Motion_43_WalkToSneak:
-        case M::Motion_44_SneakToWalk:
-        case M::Motion_45_MidWalkToSneak:
-        case M::Motion_46_MidSneakToWalk:
-        case M::Motion_47_SneakBegin:
-        case M::Motion_48_SneakToIdle:
-        case M::Motion_49_MidSneakToIdle:
-            return Move::eSneak;
-        case M::Motion_35_RunLoop:
-        case M::Motion_41_StandingToRun:
-        case M::Motion_50_WalkToRun:
-        case M::Motion_51_MidWalkToRun:
-        case M::Motion_52_RunToWalk:
-        case M::Motion_53_MidRunToWalk:
-        case M::Motion_27_RunSlideStop:
-        case M::Motion_28_RunTurn:
-        case M::Motion_54_RunTurnToRun:
-        case M::Motion_55_RunTurnToWalk:
-        case M::Motion_56_RunJumpLandRun:
-        case M::Motion_57_RunJumpLand_Walk:
-        case M::Motion_63_TurnToRun:
-            return Move::eRun;
-        case M::Motion_3_Fall:
-        case M::Motion_29_HopBegin:
-        case M::Motion_30_HopMid:
-        case M::Motion_32_RunJumpBegin:
-        case M::Motion_33_RunJumpMid:
-        case M::Motion_87_ToFall:
-        case M::Motion_91_FallingFromGrab:
-        case M::Motion_93_WalkOffEdge:
-        case M::Motion_94_RunOffEdge:
-        case M::Motion_95_SneakOffEdge:
-        case M::Motion_96_HopToFall:
-        case M::Motion_97_RunJumpToFall:
-        case M::Motion_100_RollOffLedge:
-            return Move::eAir;
-        case M::Motion_19_CrouchIdle:
-            return Move::eCrouch;
-        case M::Motion_24_RollBegin:
-        case M::Motion_25_RollLoop:
-        case M::Motion_26_RollEnd:
-        case M::Motion_40_RunToRoll:
-            return Move::eRoll;
-        case M::Motion_66_LedgeHang:
-        case M::Motion_68_LedgeHangWobble:
-            return Move::eHang;
-        case M::Motion_135_LiftGrabIdle:
-            return Move::eLiftIdle;
-        case M::Motion_59_DeathDropFall:
-        case M::Motion_60_Dead:
-        case M::Motion_86_FallLandDie:
-        case M::Motion_147_ShotRolling:
-        case M::Motion_148_Shot:
-        case M::Motion_164_PoisonGasDeath:
-            return Move::eDead;
-        default:
-            return Move::eBusy;
-    }
-}
-
 Move GameView::ClassifyMotion(s16 motion)
 {
-    return ClassifyAO(motion);
+    return GameSide::Now().ClassifyMotion(motion);
 }
 
 std::string GameView::LevelName(s32 level)
@@ -160,132 +52,30 @@ std::string GameView::LevelName(s32 level)
 
 bool GameView::ChantMotion(s16 motion)
 {
-    // (with the Shrykull's power the chant turns him into it: that is the chant's doing too)
-    return motion == static_cast<s16>(AO::eAbeMotions::Motion_150_Chant) || motion == static_cast<s16>(AO::eAbeMotions::Motion_151_ChantEnd) ||
-                      motion == static_cast<s16>(AO::eAbeMotions::Motion_162_ToShrykull) || motion == static_cast<s16>(AO::eAbeMotions::Motion_163_ShrykullEnd);
+    return GameSide::Now().ChantMotion(motion);
 }
 
 Word GameView::WordOf(s32 event)
 {
-    if (event < 0)
-    {
-        return Word::eNone;
-    }
-    switch (static_cast<AO::GameSpeakEvents>(event))
-        {
-            case AO::GameSpeakEvents::eAbe_WhistleHigh: return Word::eWhistleHigh;
-            case AO::GameSpeakEvents::eAbe_WhistleLow: return Word::eWhistleLow;
-            case AO::GameSpeakEvents::eAbe_Fart: return Word::eFart;
-            case AO::GameSpeakEvents::eAbe_Laugh: return Word::eLaugh;
-            case AO::GameSpeakEvents::eSlig_BS: return Word::eSligBS;
-            case AO::GameSpeakEvents::eSlig_LookOut: return Word::eSligLookOut;
-            case AO::GameSpeakEvents::eSlig_BS2: return Word::eSligBS2;
-            case AO::GameSpeakEvents::eSlig_Laugh: return Word::eSligLaugh;
-            case AO::GameSpeakEvents::eAbe_Hello: return Word::eHello;
-            case AO::GameSpeakEvents::eAbe_FollowMe: return Word::eFollowMe;
-            case AO::GameSpeakEvents::eAbe_Anger: return Word::eAnger;
-            case AO::GameSpeakEvents::eAbe_Wait: return Word::eWait;
-            case AO::GameSpeakEvents::eSlig_Hi: return Word::eSligHi;
-            case AO::GameSpeakEvents::eSlig_HereBoy: return Word::eSligHereBoy;
-            case AO::GameSpeakEvents::eSlig_GetEm: return Word::eSligGetEm;
-            case AO::GameSpeakEvents::eSlig_Freeze: return Word::eSligFreeze;
-            default: return Word::eOther;
-        }
-    switch (static_cast<GameSpeakEvents>(event))
-    {
-        case GameSpeakEvents::eAbe_Fart: return Word::eFart;
-        case GameSpeakEvents::eSlig_BS: return Word::eSligBS;
-        case GameSpeakEvents::eSlig_LookOut: return Word::eSligLookOut;
-        case GameSpeakEvents::eSlig_BS2: return Word::eSligBS2;
-        case GameSpeakEvents::eSlig_Laugh: return Word::eSligLaugh;
-        case GameSpeakEvents::eAbe_Hello: return Word::eHello;
-        case GameSpeakEvents::eAbe_FollowMe: return Word::eFollowMe;
-        case GameSpeakEvents::eAbe_Anger: return Word::eAnger;
-        case GameSpeakEvents::eAbe_Wait: return Word::eWait;
-        case GameSpeakEvents::eAbe_Work: return Word::eWork;
-        case GameSpeakEvents::eAbe_StopIt: return Word::eStopIt;
-        case GameSpeakEvents::eAbe_AllYa: return Word::eAllYa;
-        case GameSpeakEvents::eAbe_Sorry: return Word::eSorry;
-        case GameSpeakEvents::eSlig_Hi: return Word::eSligHi;
-        case GameSpeakEvents::eSlig_HereBoy: return Word::eSligHereBoy;
-        case GameSpeakEvents::eSlig_GetEm: return Word::eSligGetEm;
-        case GameSpeakEvents::eSlig_Freeze: return Word::eSligFreeze;
-        case GameSpeakEvents::eGlukkon_Hey: return Word::eGlukkonHey;
-        case GameSpeakEvents::eGlukkon_DoIt: return Word::eGlukkonDoIt;
-        case GameSpeakEvents::eGlukkon_StayHere: return Word::eGlukkonStayHere;
-        case GameSpeakEvents::eGlukkon_Commere: return Word::eGlukkonCommere;
-        case GameSpeakEvents::eGlukkon_AllOYa: return Word::eGlukkonAllOYa;
-        case GameSpeakEvents::eGlukkon_Heh: return Word::eGlukkonHeh;
-        case GameSpeakEvents::eGlukkon_Help: return Word::eGlukkonHelp;
-        case GameSpeakEvents::eGlukkon_Laugh: return Word::eGlukkonLaugh;
-        case GameSpeakEvents::eGlukkon_KillEm: return Word::eGlukkonKillEm;
-        case GameSpeakEvents::eGlukkon_What: return Word::eGlukkonWhat;
-        case GameSpeakEvents::eParamite_Howdy:
-        case GameSpeakEvents::eParamite_Stay:
-        case GameSpeakEvents::eParamite_CMon_or_Attack:
-        case GameSpeakEvents::eParamite_DoIt:
-        case GameSpeakEvents::eParamite_AllYa:
-            return Word::eParamite;
-        case GameSpeakEvents::eScrab_Howl:
-        case GameSpeakEvents::eScrab_Shriek:
-            return Word::eScrab;
-        default: return Word::eOther;
-    }
+    return GameSide::Now().WordOf(event);
 }
 
 MudDoing GameView::MudAct(s32 motion)
 {
-    switch (static_cast<AO::eMudMotions>(motion))
-    {
-        case AO::eMudMotions::Motion_3_Speak:
-        case AO::eMudMotions::Motion_4_Speak:
-        case AO::eMudMotions::Motion_5_Speak:
-        case AO::eMudMotions::Motion_6_Speak:
-            return MudDoing::eSpeaking;
-        case AO::eMudMotions::Motion_54_ToDuck:
-        case AO::eMudMotions::Motion_55_Duck:
-        case AO::eMudMotions::Motion_56_DuckToCrouch:
-        case AO::eMudMotions::Motion_61_DuckKnockback:
-            return MudDoing::eDucking;
-        case AO::eMudMotions::Motion_22_CrouchScrub:
-        case AO::eMudMotions::Motion_23_CrouchIdle:
-        case AO::eMudMotions::Motion_24_CrouchTurn:
-        case AO::eMudMotions::Motion_25_StandToCrouch:
-            return MudDoing::eCrouched;
-        case AO::eMudMotions::Motion_47_Knockback:
-        case AO::eMudMotions::Motion_48_KnockbackGetUp:
-            return MudDoing::eBeaten;
-        case AO::eMudMotions::Motion_46_FallLandDie:
-        case AO::eMudMotions::Motion_62_PoisonGasDeath:
-            return MudDoing::eDead;
-        default:
-            return MudDoing::eOther;
-    }
+    return GameSide::Now().MudAct(motion);
 }
 
-// The ender is made by who waits for the end (AO::Slig::Brain_Paused) and sleeps until its switch is set: then nothing stops the ending
 bool GameView::GameEnds()
 {
-    if (!gBaseGameObjects || !SwitchStates_Get(AO::GameEnderController::kEndSwitchId))
-    {
-        return false;
-    }
-    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-    {
-        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eGameEnderController && !pObj->GetDead())
-        {
-            return static_cast<const AO::GameEnderController*>(pObj)->mState != AO::GameEnderControllerStates::eInit_0;
-        }
-    }
-    return false;
+    return GameSide::Now().GameEnds();
 }
 
 AbeState GameView::ReadAbe(BaseMap& map)
 {
     AbeState s;
-    s.mGameEnds = GameEnds();
-    BaseAliveGameObject* pAbe = static_cast<BaseAliveGameObject*>(AO::gAbe);
+    const GameSide& side = GameSide::Now();
+    s.mGameEnds = side.GameEnds();
+    BaseAliveGameObject* pAbe = side.Abe();
     s.mFrame = sGnFrame;
     s.mLevel = static_cast<s32>(map.mCurrentLevel);
     s.mPath = map.mCurrentPath;
@@ -311,8 +101,8 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
     s.mMove = ClassifyMotion(s.mMotion);
-    s.mPullsUp = pAbe->VGetMotion(eMotionType::eCurrentMotion) == static_cast<s16>(AO::eAbeMotions::Motion_64_LedgeAscend);
-    s.mLetsDown = pAbe->VGetMotion(eMotionType::eCurrentMotion) == static_cast<s16>(AO::eAbeMotions::Motion_65_LedgeDescend);
+    s.mPullsUp = side.PullsUpMotion(s.mMotion);
+    s.mLetsDown = side.LetsDownMotion(s.mMotion);
     s.mChanting = ChantMotion(s.mMotion);
     s.mThrough = ThroughOf(s.mMotion);
     s.mHealthFp = pAbe->mHealth.fpValue;
@@ -322,14 +112,15 @@ AbeState GameView::ReadAbe(BaseMap& map)
     }
     s.mOnGround = pAbe->BaseAliveGameObjectCollisionLine != nullptr;
     // (on Elum, it is what moves: his place is put to its own as it goes, Elum::VUpdate)
-    if (AO::gElum && sControlledCharacter == AO::gElum)
+    BaseAliveGameObject* pMount = side.Mount();
+    if (pMount)
     {
         s.mRiding = true;
-        s.mVelXFp = AO::gElum->mVelX.fpValue;
-        s.mVelYFp = AO::gElum->mVelY.fpValue;
-        s.mOnGround = AO::gElum->BaseAliveGameObjectCollisionLine != nullptr;
+        s.mVelXFp = pMount->mVelX.fpValue;
+        s.mVelYFp = pMount->mVelY.fpValue;
+        s.mOnGround = pMount->BaseAliveGameObjectCollisionLine != nullptr;
         // (and what is in the way of things is the two of them: Elum's box with his)
-        const PSX_RECT elum = AO::gElum->VGetBoundingRect();
+        const PSX_RECT elum = pMount->VGetBoundingRect();
         s.mTop = std::min<s32>(s.mTop, elum.y);
         s.mBoxX1 = std::min<s32>(s.mBoxX1, elum.x);
         s.mBoxX2 = std::max<s32>(s.mBoxX2, elum.w);
@@ -337,7 +128,7 @@ AbeState GameView::ReadAbe(BaseMap& map)
     }
     s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
     // (ridden into a path the beast is put to its place there, and he to its own only as it goes on: until then he is still where he was in the last path)
-    s.mTransition = s.mTransition || (s.mRiding && (pAbe->mXPos != AO::gElum->mXPos || pAbe->mYPos != AO::gElum->mYPos));
+    s.mTransition = s.mTransition || (s.mRiding && (pAbe->mXPos != pMount->mXPos || pAbe->mYPos != pMount->mYPos));
     return s;
 }
 

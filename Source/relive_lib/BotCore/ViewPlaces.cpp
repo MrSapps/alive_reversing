@@ -3,10 +3,7 @@
 #include "ThrowFacts.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
-#include "../../AliveLibAO/Abe.hpp"
-#include "../../AliveLibAO/BirdPortal.hpp"
-#include "../../AliveLibAO/Math.hpp"
-#include "../../AliveLibAO/MudokonListens.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Grid.hpp"
 #include "../ObjectInit/BirdPortalInit.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
@@ -37,7 +34,7 @@ bool Inside(const Bot::Entity& e, const Bot::NavNode& n)
     return n.mX >= e.mX1 && n.mX <= e.mX2 && n.mY >= e.mY1 && n.mY <= e.mY2;
 }
 
-// Where Abe may pull a lever: inside its rectangle, from the side the game says (Abe::LeverUseAt), facing it
+// Where Abe may pull a lever: inside its rectangle, from the side the game says (GameSide::PullsALeverFrom), facing it
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever)
 {
     std::vector<Lever::Stand> stands;
@@ -50,8 +47,7 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
         }
         for (const bool left : {false, true})
         {
-            const AO::Abe::LeverUse use = AO::Abe::LeverUseAt(n.mX, lever.mX1, lever.mX2, ScaleToGridSize(ScaleOf(n.mHalf)), left);
-            if (use == AO::Abe::LeverUse::eFromLeft || use == AO::Abe::LeverUse::eFromRight)
+            if (Bot::GameSide::Now().PullsALeverFrom(n.mX, lever.mX1, lever.mX2, ScaleToGridSize(ScaleOf(n.mHalf)), left))
             {
                 stands.push_back({static_cast<Cell>(i), left});
             }
@@ -89,7 +85,7 @@ std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, 
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && AO::MudokonListens::HearsSpeech(CameraAt(map, n.mX, n.mY) == camera, false) && IsNearestTo(world, n, mud))
+        if (!n.mRide && Bot::GameSide::Now().MudokonHearsSpeech(CameraAt(map, n.mX, n.mY) == camera, false) && IsNearestTo(world, n, mud))
         {
             const bool otherFloor = under >= 0 && (n.mLine != map.Nodes()[static_cast<std::size_t>(under)].mLine || n.mHalf != mud.mHalf);
             found.push_back({{otherFloor, std::abs(n.mX - x)}, static_cast<Cell>(i)});
@@ -126,7 +122,7 @@ static bool DovesMind(const Bot::NavGraph& map, const Bot::NavNode& n, const Por
 {
     const FP dx = FP_FromInteger(std::abs(n.mX - spot.mX));
     const FP dy = FP_FromInteger(std::abs(n.mY - spot.mY));
-    return CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) && AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(n.mHalf), ScaleOf(half));
+    return CameraAt(map, n.mX, n.mY) == CameraAt(map, spot.mX, spot.mY) && Bot::GameSide::Now().ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(n.mHalf), ScaleOf(half));
 }
 
 // The birds are back when a portal's screen is loaded again, and gone again when he comes in too near them (a portal beside the edge of its screen): off the
@@ -166,7 +162,7 @@ std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        const bool ownFloor = n.mHalf == portal.mHalf && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(n.mX - spot.mX)), FP_FromInteger(std::abs(n.mY - spot.mY)));
+        const bool ownFloor = n.mHalf == portal.mHalf && Bot::GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(std::abs(n.mX - spot.mX)), FP_FromInteger(std::abs(n.mY - spot.mY)));
         if (ownFloor != far && ChantsFrom(map, n, spot, portal.mHalf))
         {
             found.push_back({std::abs(n.mX - spot.mX), static_cast<Cell>(i)});
@@ -204,7 +200,7 @@ bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot:
     const Cell cell = map.NodeAt(mud.CentreX(), mud.mY2, mud.mHalf);
     const s32 x = mud.mLive ? mud.mLiveX : mud.CentreX();
     const s32 y = mud.mLive || cell < 0 ? mud.mLiveY : map.Nodes()[static_cast<std::size_t>(cell)].mY;
-    return !mud.mGone && (mud.mLive || cell >= 0) && AO::BirdPortal::MudokonRunsIn(FP_FromInteger(std::abs(x - spot.mX)), FP_FromInteger(std::abs(y - spot.mY)));
+    return !mud.mGone && (mud.mLive || cell >= 0) && Bot::GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(std::abs(x - spot.mX)), FP_FromInteger(std::abs(y - spot.mY)));
 }
 
 // The portal's birds are there. Three cases, all read from the game: its object lives and has its doves (World::mPortalsWithBirds, read from

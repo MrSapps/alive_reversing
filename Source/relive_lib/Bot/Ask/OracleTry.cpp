@@ -1,7 +1,8 @@
 #include "Oracle.hpp"
 #include "../../MudokonCounts.hpp"
 #include "../../../AliveLibAE/Input.hpp"
-#include "../../../AliveLibAO/Abe.hpp"
+#include "../World/GameSide.hpp"
+#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -54,7 +55,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     BaseAliveGameObject* pVictim = nullptr;
     if (kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead)
     {
-        pVictim = AO::gAbe;
+        pVictim = GameSide::Now().Abe();
     }
     else if (kind == StopKind::eDrivenDead)
     {
@@ -74,7 +75,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
         stop.mById = pWho ? pWho->mBaseGameObjectId : Guid{};
         stop.mByTlv = pWho ? pWho->VTlvId() : Guid{};
     }
-    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == AO::gAbe && pVictim)
+    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == GameSide::Now().Abe() && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
     }
@@ -170,7 +171,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     mTry.mAbeY = abe.mY;
     mTry.mAbeHalf = abe.mHalfScale;
     const MudokonCounts counts = MudokonCounts::Read();
-    const BaseAliveGameObject::HurtBy& by = AO::gAbe->mHurtBy;
+    const BaseAliveGameObject::HurtBy& by = GameSide::Now().Abe()->mHurtBy;
     const s32 before = mTry.mHealthSeen > 0 ? mTry.mHealthSeen : mBase.mHealth;
     if (by.mSet && by.mFrame >= mBase.mFrame && by.mType == ReliveTypes::eBeeSwarm && abe.mHealthFp < before)
     {

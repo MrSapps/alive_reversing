@@ -8,8 +8,7 @@
 #include "../ObjectInit/SligInit.hpp"
 #include <algorithm>
 #include "../data_conversion/relive_tlvs.hpp"
-#include "../../AliveLibAO/Abe.hpp"
-#include "../../AliveLibAO/Slig.hpp"
+#include "../Bot/World/GameSide.hpp"
 
 namespace BotCore {
 
@@ -172,11 +171,6 @@ Guid View::SligObject(u32 id) const
     return Guid{};
 }
 
-static const Guid& TlvOf(const AO::Slig& slig)
-{
-    return slig.field_174_tlv ? slig.field_174_tlv->mId : slig.field_134_tlvInfo;
-}
-
 // Which Sligs come first on their screens in the game's list, and which the game's chant would take
 void View::NoteTakeOverOrder()
 {
@@ -189,8 +183,7 @@ void View::NoteTakeOverOrder()
         const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->GetCanBePossessed() && pObj->mHealth > FP_FromInteger(0))
         {
-            const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
-            const Guid& tlv = TlvOf(*pSlig);
+            const Guid& tlv = pObj->VTlvId();
             for (const Sligger& sl : mSligs)
             {
                 if (sl.mGuid == tlv && sl.mAlive)

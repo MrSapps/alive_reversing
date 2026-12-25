@@ -951,9 +951,4 @@ bool GameView::AoSligTlvSpent(bool created, bool destroyed, bool objectAbout)
     return created && destroyed && !objectAbout;
 }
 
-s32 GameView::TrapDoorOpenFrames()
-{
-    return 20;
-}
-
 } // namespace Bot

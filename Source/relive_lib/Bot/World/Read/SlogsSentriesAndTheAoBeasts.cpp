@@ -38,6 +38,7 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
                     e.mLiveX = slog.mX;
                     e.mLiveY = slog.mY;
                     e.mState = slog.mChasing ? 1 : 0;
+                    e.mAfterHim = slog.mChasing;
                 }
             }
         }
@@ -132,6 +133,7 @@ void GameView::ReadAoElum(Reading& reading)
         world.mMount.mFacingLeft = pElum->GetAnimation().GetFlipX();
         // (Abe::TryMountElum: stood still, not after honey, not fighting off bees)
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
+        world.mMount.mIdle = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle;
         world.mMount.mEating = pElum->mBrainIdx == AO::Elum::kHoneyBrain && !pElum->mStrugglingWithBees;
     }
 }

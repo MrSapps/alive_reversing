@@ -1,4 +1,5 @@
 #include "../GameViewHelpers.hpp"
+#include "../GameSide.hpp"
 
 namespace Bot {
 
@@ -75,15 +76,7 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
                             driven == ReliveTypes::eElum                                    ? Speaker::eElum :
                                                                                               Speaker::eNone;
         Word events[32] = {};
-        s32 index = -1;
-        if (AO::gEventSystem)
-        {
-            index = AO::gEventSystem->mLastEventIndex;
-            for (s32 i = 0; i < 32; i++)
-            {
-                events[i] = WordOf(static_cast<s32>(AO::gEventSystem->mEventBuffer[i]));
-            }
-        }
+        const s32 index = GameSide::Now().WordsSaid(events);
         if (index >= 0 && index < 32)
         {
             world.NoteSpeech(sGnFrame, index, events);
@@ -124,8 +117,8 @@ void GameView::ReadHowManyAreSavedAndKilled(Reading& reading)
 {
     World& world = reading.mWorld;
 
-    world.mRescued = AO::gRescuedMudokons;
-    world.mKilled = AO::gKilledMudokons;
+    world.mRescued = GameSide::Now().Rescued();
+    world.mKilled = GameSide::Now().Killed();
 }
 
 // Which sleeping Slogs and Slog spawners the map says are used up.

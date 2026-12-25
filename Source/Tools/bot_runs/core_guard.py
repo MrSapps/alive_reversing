@@ -7,11 +7,13 @@ import os, re, sys
 ALLOWED = {
     'World.hpp', 'GameView.hpp', 'NavGraph.hpp', 'Goap.hpp', 'Action.hpp', 'Effect.hpp', 'LevelGraph.hpp', 'Pilot.hpp', 'Checkpoint.hpp',
     'StateHash.hpp', 'Profile.hpp', 'Ask/AskTypes.hpp', 'Ask/Oracle.hpp', 'Ask/AskDesk.hpp', 'Ask/LinePlayer.hpp', 'Ask/StartSearch.hpp',
-    'World/MoveProbe.hpp', 'World/MovesTable.hpp',
+    'World/MoveProbe.hpp', 'World/MovesTable.hpp', 'World/GameSide.hpp',
 }
 MAX_FILE, MAX_FUNC = 300, 60
 MAX_CORE = 15000 # the whole core: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
-PLACES = r'rupture_?farms|stock_?yards|monsaic|paramonia|scrabania|board_?room' # a rule for one place is no rule
+PLACES = (r'rupture_?farms|stock_?yards|monsaic|paramonia|scrabania|board_?room' # a rule for one place is no rule
+          r'|necrum|mudomo|mudanchee|fee_?co|barracks|bone_?werkz|brewery|\bmines\b|eMines\b') # (Exoddus' places too)
+GAME = r'GetGameType|GameType::|Game::eA[oe]\b|\bAO::|AliveLibA[OE]/' # nor a rule for one game: what differs is an answer of the game's side (Bot/World/GameSide.hpp)
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..'))
 core = os.path.join(root, 'relive_lib', 'BotCore')
 bad = []
@@ -27,6 +29,8 @@ for dirpath, _, files in os.walk(core):
         for n, l in enumerate(lines, 1):
             if re.search(PLACES, l.split('//')[0], re.I) and not l.lstrip().startswith(('*', '/*')):
                 bad.append('%s:%d names a place of the game' % (rel, n))
+            if re.search(GAME, l.split('//')[0]):
+                bad.append('%s:%d asks which game it is, or names a class of one' % (rel, n))
         if len(lines) > MAX_FILE:
             bad.append('%s: %d lines (limit %d)' % (rel, len(lines), MAX_FILE))
         depth = 0

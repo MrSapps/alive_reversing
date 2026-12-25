@@ -50,6 +50,8 @@ enum class Through : u8
     eHandStone,
     eMount,     // onto or off AO's Elum
     eSlap,      // a slap at a UXB or a timed mine (AO: arms or disarms it)
+    eWheel,     // turning a work wheel (Exoddus)
+    eMineCar,   // into, in or out of a mine car (Exoddus)
 };
 
 

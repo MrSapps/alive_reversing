@@ -2,7 +2,7 @@
 #include "../BaseMap.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
-#include "../../AliveLibAO/Slig.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Engine.hpp"
 
 extern s16 gNumCamSwappers; // Engine.cpp
@@ -30,8 +30,7 @@ Guid SligBody::ObjectOf(const Guid& tlvGuid)
         if (pObj && pObj->Type() == ReliveTypes::eSlig)
         {
             // (its own TLV, or the bound marker's for one a SligBoundLeft/Right made again: as World's ReadTheSligs reads it)
-            const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
-            const Guid& id = pSlig->field_174_tlv ? pSlig->field_174_tlv->mId : pSlig->field_134_tlvInfo;
+            const Guid& id = pObj->VTlvId();
             if (id == tlvGuid)
             {
                 return pObj->mBaseGameObjectId;
@@ -43,43 +42,7 @@ Guid SligBody::ObjectOf(const Guid& tlvGuid)
 
 SligBody::Doing SligBody::DoingOf(s16 motion)
 {
-    using M = AO::eSligMotions;
-    switch (static_cast<M>(motion))
-    {
-        case M::Motion_0_StandIdle:
-            return Doing::eStanding;
-        case M::Motion_5_TurnAroundStanding:
-        case M::Motion_10_SlidingTurn:
-            return Doing::eTurning;
-        case M::Motion_1_StandToWalk:
-        case M::Motion_2_Walking:
-        case M::Motion_15_SteppingToStand:
-        case M::Motion_16_StandingToStep:
-        case M::Motion_19_WalkToStand:
-            return Doing::eWalking;
-        case M::Motion_3_StandToRun:
-        case M::Motion_4_Running:
-        case M::Motion_9_SlidingToStand:
-            return Doing::eRunning;
-        case M::Motion_6_Shoot:
-        case M::Motion_43_ShootZ:
-            return Doing::eShooting;
-        case M::State_46_PullLever_46A590:
-            return Doing::eLever;
-        case M::Motion_7_Falling:
-        case M::Motion_39_OutToFall:
-        case M::Motion_40_FallingInitiate:
-        case M::Motion_41_LandingSoft:
-        case M::Motion_42_LandingFatal:
-            return Doing::eAir;
-        case M::Motion_35_Knockback:
-        case M::Motion_36_KnockbackToStand:
-        case M::Motion_45_Smash:
-        case M::Motion_20_Recoil:
-            return Doing::eHurt;
-        default:
-            return Doing::eBusy;
-    }
+    return Bot::GameSide::Now().SligDoingOf(motion);
 }
 
 static Bot::Move MoveOf(SligBody::Doing doing)

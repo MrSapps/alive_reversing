@@ -2,7 +2,7 @@
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../GameObjects/Mine.hpp"
 #include "../GameObjects/ThrowableArray.hpp"
-#include "../../AliveLibAO/Abe.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -62,7 +62,7 @@ bool ThrowFacts::LiesAt(s32& x, s32& y, bool& half)
 
 s32 ThrowFacts::Carried()
 {
-    return AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0;
+    return Bot::GameSide::Now().Carried();
 }
 
 bool ThrowFacts::Now(Throwing what)
@@ -76,11 +76,11 @@ bool ThrowFacts::Now(Throwing what)
         case Throwing::eLies:
             return AnyObject(Lies);
         case Throwing::eLetsGo:
-            return AO::gAbe && (AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_143_RockThrowStandingThrow || AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_146_RockThrowCrouchingThrow);
+            return Bot::GameSide::Now().LetsGoOfAThrow();
         case Throwing::eBusy:
             return AnyObject(Busy);
         case Throwing::eShrykull:
-            return AO::gAbe && AO::gAbe->mRingPulseTimer != 0 && AO::gAbe->mHaveShrykull;
+            return Bot::GameSide::Now().HasShrykull();
     }
     return false;
 }
