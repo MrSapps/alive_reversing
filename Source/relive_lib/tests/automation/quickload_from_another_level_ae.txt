@@ -1,0 +1,18 @@
+# AE: a quick save loaded from ANOTHER level is the world that was saved. Loading the level makes the small object that starts the level's music a frame
+# later: the saved world does not have it, and every object made after the load had another id than in the game that was saved.
+timeout 180
+start mines 1 6
+wait_until in_game
+wait_frames 120
+quicksave
+hash_mark saved
+hold right 40
+hash_mark later
+start necrum 2 1
+wait_until in_game
+wait_frames 60
+quickload
+expect_hash saved
+hold right 40
+expect_hash later
+quit

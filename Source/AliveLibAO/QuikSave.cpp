@@ -2,6 +2,7 @@
 #include "QuikSave.hpp"
 #include <optional>
 #include "Abe.hpp"
+#include "../relive_lib/GameObjects/BackgroundMusic.hpp"
 #include "DoorFlame.hpp"
 #include "HintFly.hpp"
 #include "Bullet.hpp"
@@ -872,13 +873,19 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
     map.mRestorePlatformsOrder = platformsOrder;
     // First: what the others put back may be on what this makes
     map.mAfterCameraObjects.insert(map.mAfterCameraObjects.begin(), [&map, objectOrder]() { map.MakeMissingTlvObjects(objectOrder); });
+    const SerializedObjectData& savedObjects = pSaveData.mObjectsStateData;
+    // The level music that was still to start when the world was saved, or had started
+    map.mAfterCameraObjects.insert(map.mAfterCameraObjects.begin() + 1, [&map, &savedObjects]()
+                                      {
+                                          RestoreWorldStatics(savedObjects); // (loading the level has changed the music's)
+                                          BackgroundMusic::AfterRestore(map.GetResourceManager(), map);
+                                      });
     map.mAfterCameraObjects.push_back([objectOrder]() { BaseGameObject::ReorderObjects(objectOrder); });
     map.mAfterCameraObjects.push_back([]() { BaseGameObject::PostRestoreAllFromTlv(); });
     map.mAfterCameraObjects.push_back([]() { BaseGameObject::MarkDrawnObjects(); });
     // A death restores the checkpoint, which keeps its own switches; the statics are at the end of either's objects
     const bool isCheckpoint = &pSaveData == &gActiveQuicksaveData.mRestartPathObjectData;
     const SwitchStates& savedSwitches = isCheckpoint ? gActiveQuicksaveData.mRestartPathSwitchStates : gActiveQuicksaveData.mSwitchStates;
-    const SerializedObjectData& savedObjects = pSaveData.mObjectsStateData;
 
     // What the objects the camera made did to the switches in their constructors is not part of the save
     map.mAfterCameraObjects.push_back([switchStates = savedSwitches]()
