@@ -106,6 +106,8 @@ struct AbeState final
     u32 mFrame = 0;
     // A camera change, a door's fade or a movie is under way: nothing to steer
     bool mTransition = false;
+    // The game's own ender has taken over (AO::GameEnderController, past its wait for its switch): the ending plays, whatever he does or is done to him now
+    bool mGameEnds = false;
     // He rides a beast (AO's Elum): the pad steers it, his place and move are its, and he does nothing on foot
     bool mRiding = false;
     // What his motion takes him into or through (observed)
