@@ -177,6 +177,10 @@ public:
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
     void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    // Pairs of places the game has shown to be apart though they share cells: no way into the first ended in the second (Runner::GiveUpTheWishes)
+    void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mApart = apart; }
+    // Whether some cell is in both places
+    bool Shares(const Place& one, const Place& other) const;
     // Every place that shares no cell with this one: who comes into it is in none of them
     std::vector<Place> PlacesApartFrom(const Place& place) const;
     // The places eNearer, by their number: cells the Runner wants to time something from
@@ -221,6 +225,7 @@ private:
     mutable std::vector<std::pair<Place, Cell>> mBarred;
     mutable std::vector<std::vector<Cell>> mNearer;
     mutable std::vector<s32> mDearEdges;
+    mutable std::vector<std::pair<Place, Place>> mApart;
     std::string mConflict;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
     const Bot::NavGraph& mMap;

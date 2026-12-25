@@ -160,6 +160,13 @@ void View::NoteDrops()
     mDrops = Drops::OnTheWay(Drops::Find(mMap), from, to);
 }
 
+bool View::Shares(const Place& one, const Place& other) const
+{
+    const std::vector<Cell> cells = CellsOf(one);
+    const std::vector<Cell> others = CellsOf(other);
+    return std::any_of(cells.begin(), cells.end(), [&others](Cell cell) { return std::find(others.begin(), others.end(), cell) != others.end(); });
+}
+
 std::vector<Place> View::PlacesApartFrom(const Place& place) const
 {
     std::vector<bool> in(mMap.Nodes().size(), false);
@@ -172,7 +179,9 @@ std::vector<Place> View::PlacesApartFrom(const Place& place) const
     {
         const std::vector<Cell> cells = CellsOf(other);
         const bool same = other.mKind == place.mKind && other.mId == place.mId;
-        if (!same && std::none_of(cells.begin(), cells.end(), [&in](Cell cell) { return in[static_cast<std::size_t>(cell)]; }))
+        const auto is = [](const Place& a, const Place& b) { return a.mKind == b.mKind && a.mId == b.mId; };
+        const bool shown = std::any_of(mApart.begin(), mApart.end(), [&](const auto& pair) { return is(pair.first, place) && is(pair.second, other); });
+        if (!same && (shown || std::none_of(cells.begin(), cells.end(), [&in](Cell cell) { return in[static_cast<std::size_t>(cell)]; })))
         {
             apart.push_back(other);
         }
