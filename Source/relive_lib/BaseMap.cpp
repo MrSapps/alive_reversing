@@ -71,6 +71,14 @@ BinaryPath* BaseMap::GetPathResourceBlockPtr(u32 pathId)
 
 void BaseMap::FreePathResourceBlocks()
 {
+    // Who lives on into the next level (Abe, the Elum he rides) lets go of the TLV it met last: it is freed with the paths, and a save reads its id
+    for (s32 i = 0; gBaseAliveGameObjects && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        if (BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i))
+        {
+            pObj->BaseAliveGameObjectPathTLV = TlvIterator::Invalid();
+        }
+    }
     mLoadedPaths.clear();
 }
 
