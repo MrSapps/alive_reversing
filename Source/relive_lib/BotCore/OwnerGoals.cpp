@@ -65,9 +65,12 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
                 after.push_back({next.mFact, FindFor(next)});
             }
         }
-        if (mCurrent && !mExits.empty())
+        for (const s32 exit : mExits)
         {
-            after.push_back({Left(mExits.front()), mFind}); // (nothing else is wanted: the way out)
+            if (mCurrent)
+            {
+                after.push_back({Left(exit), mFind}); // (nothing else is wanted: a way out, and the first may have none once the goal is made)
+            }
         }
         return after;
     });

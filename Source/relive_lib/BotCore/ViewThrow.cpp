@@ -221,10 +221,10 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
     mCarried = ThrowFacts::Carried();
-    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0)
+    // (while one eats, what lies is its meal)
+    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0 && std::none_of(mHunters.begin(), mHunters.end(), [this](const Hunter& hunter) { return IsTrue(Eats(hunter.mId)); }))
     {
-        s32 x = 0;
-        s32 y = 0;
+        s32 x = 0, y = 0;
         bool half = false;
         const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
         mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true, {}});
