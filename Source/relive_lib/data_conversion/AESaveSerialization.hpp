@@ -4128,6 +4128,7 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"invisibility_timer", p.mInvisibilityTimer},
         {"invisibility_duration", p.mInvisibilityDuration},
         {"invisible_effect_id", p.mInvisibleEffectId},
+        {"motion_changed", p.mMotionChanged},
         {"handstone_cam_idx", p.mHandStoneCamIdx},
         {"handstone_type", p.mHandStoneType},
         {"fmv_id", p.mFmvId},
@@ -4235,6 +4236,10 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     if (j.contains("invisible_effect_id"))
     {
         j.at("invisible_effect_id").get_to(p.mInvisibleEffectId);
+    }
+    if (j.contains("motion_changed"))
+    {
+        j.at("motion_changed").get_to(p.mMotionChanged);
     }
     j.at("handstone_cam_idx").get_to(p.mHandStoneCamIdx);
     j.at("handstone_type").get_to(p.mHandStoneType);

@@ -703,6 +703,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
+    gAbe->mbMotionChanged = pData.mMotionChanged;
 }
 
 
@@ -1584,6 +1585,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
+    pSaveState.mMotionChanged = mbMotionChanged;
 }
 
 InvisibleEffect* Abe::InvisibilityEffect()

@@ -2809,6 +2809,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
+    pSaveState.mMotionChanged = mbMotionChanged;
     pSaveState.mPortalId = Guid{};
     if (field_1A0_portal)
     {
@@ -2954,6 +2955,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
+    gAbe->mbMotionChanged = pData.mMotionChanged;
     gAbe->mPortalLinkId = pData.mPortalId;
 }
 

@@ -431,6 +431,7 @@ struct AbeSaveState final : public SaveStateBase
     bool mShadowEnabled;
     bool mShadowAtBottom;
 
+    bool mMotionChanged;
     // The bird portal he is going into or coming out of, by its TLV id
     Guid mPortalId;
 };
