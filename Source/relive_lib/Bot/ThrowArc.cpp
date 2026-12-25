@@ -4,7 +4,6 @@
 #include <iterator>
 #include <map>
 #include <tuple>
-#include "../GameObjects/BaseThrowable.hpp"
 
 namespace Bot {
 
@@ -234,8 +233,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
                     py = AoVoidSkipY(py, velY);
                 }
             }
-            const double py0 = py;
-            double landY = 0.0;
             // (AE's comes back down off a floor it flies up under, as fast along; AO's goes through it)
             // (going up from a floor it has just come back off, it is not under that floor)
             const NavLine* line = velY > 0.0 ? FirstCrossed(in, fromX, fromY, px, py, floorType, floorType, &hitX, &hitY) : nullptr;
@@ -296,7 +293,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             {
                 flight.mPoints.push_back(Whole(px, py));
                 flight.mHit = static_cast<s32>(flight.mPoints.size()) - 1;
-                flight.mSure = true;
                 return flight;
             }
         }
@@ -309,7 +305,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
         if (dx <= kGrenadeReach && dy <= 15)
         {
             flight.mHit = static_cast<s32>(flight.mPoints.size()) - 1;
-            flight.mSure = resting && dx <= kGrenadeReach - 8;
         }
     }
     return flight;

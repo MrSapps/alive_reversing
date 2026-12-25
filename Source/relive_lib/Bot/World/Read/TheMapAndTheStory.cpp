@@ -13,16 +13,9 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
     if (world.mPath != pPath)
     {
         BuildEntities(*pPath, world);
-        bool fliers = false;
-        for (const Entity& e : world.mEntities)
-        {
-            fliers = fliers || e.mKind == EntityKind::eFlier;
-        }
-        bool lockers = false;
         bool slogs = false;
         for (const Entity& e : world.mEntities)
         {
-            lockers = lockers || e.mKind == EntityKind::ePantsLocker;
             slogs = slogs || e.mKind == EntityKind::eSlog;
         }
         // (the Sligs over a pull ring's trap doors, marked as the nav graph's input has them)
@@ -45,25 +38,11 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
             MarkParamiteCorners(&scratch, world);
             MarkBeeHoles(scratch, world);
         }
-        if (slogs && !fliers && !lockers)
+        if (slogs)
         {
             NavInput in = BuildNavInput(map);
             NavInput scratch = in;
             MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
-        }
-        if (fliers || lockers)
-        {
-            const NavInput in = BuildNavInput(map);
-            if (slogs)
-            {
-                NavInput scratch = in;
-                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
-            }
-            if (fliers)
-            {
-                MarkFliers(in, world);
-            }
-            MarkLockerGates(in, world);
         }
     }
 }
@@ -117,13 +96,10 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
 void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
-    world.mScrabTurnsAgain = 2;
-    world.mShutDoors.clear();
     if (world.mPath)
     {
         for (auto& cam : static_cast<BinaryPath*>(const_cast<void*>(world.mPath))->GetCameras())
@@ -137,7 +113,6 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
                 const relive::Path_TLV& tlv = *upTlv;
                 if (tlv.mTlvType == ReliveTypes::eDoor && static_cast<const relive::Path_Door&>(tlv).mCloseOnExit && tlv.mTlvSpecificMeaning)
                 {
-                    world.mShutDoors.push_back({tlv.mTopLeftX, tlv.mBottomRightY});
                 }
             }
         }
@@ -150,7 +125,6 @@ void GameView::ReadHowManyAreSavedAndKilled(Reading& reading)
     World& world = reading.mWorld;
 
     world.mRescued = AO::gRescuedMudokons;
-    world.mGasClock = false;
     world.mKilled = AO::gKilledMudokons;
 }
 
@@ -189,9 +163,7 @@ void GameView::ReadWhichPlacesOfThePathAreGone(Reading& reading)
         e.mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
         e.mGone = e.mGone || (e.mKind == EntityKind::eUxb && UxbOff(*pTlv));
         e.mLive = false;
-        e.mFollowing = false;
         e.mAlerted = false;
-        e.mMood = MudMood::eNormal;
     }
 }
 

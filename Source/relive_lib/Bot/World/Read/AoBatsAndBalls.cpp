@@ -23,9 +23,7 @@ void GameView::ReadAoBats(Reading& reading)
 // AO: where each of the glowing balls that hunt is.
 void GameView::ReadAoZBalls(Reading& reading)
 {
-    World& world = reading.mWorld;
 
-    world.mZBalls.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -40,7 +38,6 @@ void GameView::ReadAoZBalls(Reading& reading)
             at.mDelay = static_cast<s32>(ball->GetAnimation().GetFrameDelay());
             at.mFrames = static_cast<s32>(ball->GetAnimation().mAnimRes.mJsonPtr->mFrames.size());
             at.mHalf = ball->GetSpriteScale() != FP_FromInteger(1);
-            world.mZBalls.push_back(at);
         }
     }
 }

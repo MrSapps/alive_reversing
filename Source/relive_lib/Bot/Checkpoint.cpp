@@ -1,8 +1,5 @@
 #include "Checkpoint.hpp"
 #include "../BaseMap.hpp"
-#include "../Engine.hpp"
-#include "../GameType.hpp"
-#include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../../AliveLibAE/QuikSave.hpp"
 #include "../../AliveLibAO/QuikSave.hpp"
 

@@ -17,10 +17,6 @@ public:
         return "Exit " + std::to_string(mExit);
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
-    s32 ExitIndex() const
-    {
-        return mExit;
-    }
 
 private:
     s32 mExit;

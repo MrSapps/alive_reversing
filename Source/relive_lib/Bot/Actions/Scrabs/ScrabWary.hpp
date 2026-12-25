@@ -14,12 +14,6 @@ class ScrabWaryTask final : public Task
     friend struct BotTestAccess;
 
 public:
-    // The word and the go of a floor that is not a short beat: the Scrabanian Temple's path 6's. Measured on two floors only: stints of under 100 frames, or a
-    // best moment leaving less than twice the frames on the floor; the path 8's long floor (120 frames, best 612 or -75) is not it
-    static bool LongFloorGo(bool tight, s32 frames, s32 atBest)
-    {
-        return !tight && (frames < 100 || (atBest >= 0 && atBest < 2 * frames));
-    }
     static s32 FallInsteadOfHop(const NavGraph& nav, const std::vector<s32>& path, const std::vector<char>& hot);
     // Why it fails when a Scrab has given no moment for a long while and nothing else has been tried yet
     static constexpr const char* kNoMoment = "no moment the Scrab leaves for a while";
@@ -31,10 +25,6 @@ public:
     {
     }
     ~ScrabWaryTask() override;
-    void SetSay(u32 mud)
-    {
-        mSayMud = mud;
-    }
     std::string Name() const override
     {
         return mName;

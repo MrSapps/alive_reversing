@@ -72,18 +72,6 @@ void GameView::ReadAoTrapDoorsThatTakeTurns(Reading& reading)
             {
                 Entity& e = world.mEntities[sw.second[i].first];
                 e.mLive = true;
-                SweepAt sweep;
-                sweep.mId = e.mId;
-                sweep.mX1 = e.mX1;
-                sweep.mY1 = e.mY1;
-                sweep.mX2 = e.mX2;
-                sweep.mY2 = e.mY2;
-                sweep.mHalf = e.mHalf;
-                sweep.mVertical = true;
-                sweep.mPhase = 1;
-                sweep.mByMiddle = true;
-                sweep.mShutAt = shut[i];
-                world.mSweeps.push_back(sweep);
             }
         }
     }

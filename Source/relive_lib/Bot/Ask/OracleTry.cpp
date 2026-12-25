@@ -1,11 +1,7 @@
 #include "Oracle.hpp"
 #include "../../MudokonCounts.hpp"
-#include "../../BaseMap.hpp"
-#include "../../logger.hpp"
-#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../AliveLibAE/Input.hpp"
 #include "../../../AliveLibAO/Abe.hpp"
-#include "../../data_conversion/relive_tlvs.hpp"
 #include <algorithm>
 #include <cstdlib>
 

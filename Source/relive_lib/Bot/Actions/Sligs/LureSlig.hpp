@@ -32,11 +32,6 @@ public:
     // AO: where a Slig sliding to a stand at x, dx a frame, comes to rest (Slig::Motion_9_SlidingToStand slows it 2.125 a frame)
     static s32 SlideStopX(s32 x, s32 dxPerFrame);
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
-    // (AO, saving them: the lever of what drops on the Slig as it comes after him, pulled from the cell he waits in)
-    void SetSmashLever(u32 lever)
-    {
-        mSmashLever = lever;
-    }
 
 private:
     u32 mSlig;

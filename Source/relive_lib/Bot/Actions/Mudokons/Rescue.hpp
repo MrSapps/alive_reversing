@@ -56,10 +56,6 @@ public:
     static bool PackSackLeaves(bool after, s32 frames);
     static bool SackMealWaits( s32 rocks, s32 phase, s32 waited, bool meal);
     static bool MudokonStood(bool there, bool packFed, s32 liveX, s32 byX);
-    static bool KillBeforeChant(bool killsLed, s32 sw, bool blind, bool live, bool tried)
-    {
-        return killsLed && sw <= 1 && blind && live && !tried;
-    }
     // AO, saving them: the bird portal of a Mudokon chanted for from a floor it can't be led from has lost its doves (a blast
     // or a shot on its screen as it waited: BirdPortal::IdlePortal_1, kEventShooting), so no chant opens it till its screen is
     // come back to (as GoToTask::DovesGone)
@@ -106,40 +102,6 @@ public:
     // the way off the screen by the portal of 2338 is shorter than the way up to the hoist of 5660,694). RuptureFarms' return path 16: the doves of the portal of 3636,1276 scared off by the Slig asleep
     // 48 from it, and the only way off that screen up to the floor of 795, where the Slig of 3462 shot him as he came up, 3 times.
     static s32 HangTripFoot(const NavGraph& nav, s32 from, s32 cam, const NavGraph::EdgeCost& cost, s32* footCost = nullptr);
-    // Only as far along its way to the portal as takes it out from under the drill, and left there
-    void LeadOffDrill(u32 drillId)
-    {
-        mOffDrill = drillId;
-    }
-    // The way the car is to go (-1 left, 1 right): the Mudokon is led to the other side of it, behind it, from wherever it stands (one beside it
-    // on the side it came from is led further back, not past it)
-    void LeadBehindFor(s32 pushDir)
-    {
-        mBehindDir = pushDir;
-    }
-    // Whether a Mudokon at x is led off far enough behind the car
-    bool LedBehind(const Entity& car, const Entity& mud, s32 x)
-    {
-        return OffDone(car, mud, x, 0, true);
-    }
-    // (AE save_all) Only as far as the portal's floor, and left there, not chanted through: one of a team of wheels there
-    // (Domain's BlindWheelCrews, Key::LedDown)
-    void LeadDownOnly()
-    {
-        mDownOnly = true;
-    }
-    // (AE save_all, the Brewery) Only as far as the cell node on its way, and left there: gathered there with others to be
-    // led on together (Domain's BlindSlogEscorts)
-    void LeadTo(s32 node)
-    {
-        mLeadTo = node;
-        mDownOnly = true;
-    }
-    // (AE save_all, the Brewery) Every blind one of its screen hears him: hello is "all o' ya" (BlindEscortTask)
-    void LeadAll()
-    {
-        mAllHear = true;
-    }
     // (AE save_all, the Brewery) The blind Mudokons stood or walking on its floor within reach of it, it too
     static std::vector<const Entity*> BlindGroupBy(const World& world, const Entity& mud, s32 reach);
     // (AE save_all, FeeCo) Another blind Mudokon following him, on the floor of y and further on the way dir than mud (the
@@ -164,37 +126,11 @@ public:
     // (AO) Another Mudokon is the one led (its follower state of the one before cleared) / the cells he is told from are known
     void SwapMud(u32 id);
     void NoteFarTell(const std::set<s32>& farTell);
-    // For the tests: the follower state, set and read
-    void SetFollowerStateForTest(bool wasFollowing, s32 offWaits, bool underFar)
-    {
-        mWasFollowing = wasFollowing;
-        mOffWaits = offWaits;
-        mUnderFar = underFar;
-    }
-    bool FollowerStateClear() const
-    {
-        return !mWasFollowing && mOffWaits == 0 && !mUnderFar && !mUnderGo;
-    }
-    bool UnderFar() const
-    {
-        return mUnderFar;
-    }
     static const Entity* AoLeftOnFloor(const World& world, const NavGraph& nav, const Entity& mud, s32 endNode, s32 backFrom, const NavGraph::EdgeCost& abeCost);
     // (AE save_all) Whether a portal is a Shrykull's, wanting more than one Mudokon at one chant: its group goes in together
     static bool ShrykullGroup(const World&, const Entity* portal)
     {
         return portal && portal->mShrykullCount > 1;
-    }
-    // Others standing with it go too ("all o' ya"): the place behind the car is that many cells further back
-    void LeadGroup(s32 others)
-    {
-        mGroup = others;
-    }
-    // AE: it is on a floor he can't get to, on the portal's screen: chanted for from the cell node, and it goes by
-    // itself (Domain's MudokonThing)
-    void ChantFrom(s32 node)
-    {
-        mChantFrom = node;
     }
 
 private:
@@ -205,18 +141,6 @@ private:
     // (AE save_all, the Brewery's Zulag 7: the blind ones led all together onto a lift to be ridden, see LeadBlind)
     bool ZulagSevenGroupRide(const Bot& bot) const;
 
-    // Led off far enough: out from under the drill, or behind the mine car (a cell past it, away from where it was; AE,
-    // saving them: two, the car set off kills one a cell from it. The Mines' path 5: #9000 stood at 2212 behind the car of
-    // 2237, and the car's first move right ran it over.)
-    bool OffDone(const Entity& off, const Entity& mud, s32 x, s32 y, bool twoCells = false)
-    {
-        if (off.mKind == EntityKind::eMineCar)
-        {
-            const s32 carX = off.mLive ? off.mLiveX : off.CentreX();
-            return mBehindDir != 0 && (x - carX) * mBehindDir <= -(twoCells ? 2 : 1) * NavGraph::GridStep(mud.mHalf);
-        }
-        return !Domain::UnderDrill(off, mud, x, y);
-    }
 
     u32 mMud;
     u32 mPortal;

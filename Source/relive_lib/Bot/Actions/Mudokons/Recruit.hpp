@@ -58,11 +58,6 @@ public:
     // mudX,mudY pulls a lever of: the lever (a switch above 1) within 60 in x and 40 in y of it, the doors of another switch
     // above 1 with their centre within 300 of the lever. Pairs of the lever's switch and the door's feature.
     static std::vector<std::pair<s32, const NavFeature*>> WorkerTrapDoors(const NavGraph& nav, const World& world, s32 mudX, s32 mudY);
-    // Whether he can't speak at the nav node: it is under a ceiling too low to stand under (-1: none)
-    static bool CantSpeakAt(const NavGraph& nav, s32 node)
-    {
-        return node >= 0 && nav.Nodes()[node].mLow;
-    }
     // (got: the cells he can get to from where he is; one of the others is no cell to talk from)
     static s32 AoHelloCell(const NavGraph& nav, const World& world, s32 mudNode, u32 mudId, s32 mudX, s32 mudY, s32 mudHalf, s32 side, s32 halfCells, const std::vector<char>* got = nullptr);
     // AO, saving them: the same from a cell of another floor of its screen (the hello is heard wherever he stands, and only the nearest by
@@ -76,11 +71,6 @@ public:
     // past it, and is no Slig to hide from there (HoldForSlig, SligSeesIn). The Rupture Farms return's path 15: the Slig at
     // 4393,315 past the wall of 5449, 1300 from #4005 at 5686,317; he went off its floor and back 12 times and gave the rescue up.
     static bool SligWalledOff(const NavGraph& nav, const SligAt& slig, s32 x, s32 y);
-    static bool AoPastScreenEdge(const NavNode& node)
-    {
-        const s32 local = node.mX - (node.mX >= 0 ? node.mX / 1024 : (node.mX - 1023) / 1024) * 1024;
-        return local < 256 || local > 624;
-    }
     // Whether he scares a bird portal's doves off standing at the cell to talk: AE's that wait for the chant (World::mPortalsIdle),
     // AO's by the map (Domain::AoDovesScared), whether its doves are there yet or not (GoNearMud)
     static bool TalkScaresDoves(const NavInput& in, const World& world, const NavNode& node);
@@ -93,26 +83,6 @@ public:
     void SetSide(s32 side)
     {
         mSide = side;
-    }
-    // Talked to from where Abe is, whatever floor that is: it hears him anywhere on its screen
-    // Hello is said to all of them at once ("all o' ya")
-    void SetAll(bool all)
-    {
-        mAll = all;
-    }
-    void SetRemote(bool remote)
-    {
-        mRemote = remote;
-    }
-    // Done once it listens: the follow me is said from elsewhere
-    void SetHelloOnly(bool only)
-    {
-        mHelloOnly = only;
-    }
-    // Done once one that works a lever in anger has left it: no follow me
-    void SetSorryOnly(bool only)
-    {
-        mSorryOnly = only;
     }
     // Its way to the Mudokon has him crouched (under a drill, in a tunnel): he stays down
     bool Ducked() const

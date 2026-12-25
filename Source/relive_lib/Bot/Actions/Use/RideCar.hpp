@@ -90,14 +90,6 @@ public:
         eRoll,
         eBack,
     };
-    PassPhase PassPhaseNow() const
-    {
-        return mPass;
-    }
-    s32 PassHoldTo() const
-    {
-        return mPassHoldTo;
-    }
 
 private:
     // Whether a Slig of the track [lo, hi] along the car's floor lives

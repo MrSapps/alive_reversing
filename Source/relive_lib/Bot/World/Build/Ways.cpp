@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -23,7 +21,6 @@ void NavGraph::MakeTheWaysFromACellInBothDirections(Making& making)
         making.mLeft = dir < 0;
         making.mNx = StepX(n.mX, dir, n.mHalf);
         s32& nx = making.mNx;
-        AddARollOutFromUnderALowCeilingIntoARunningJump(making);
         // A wall that stops short of the floor lets a roll through
         if (WallBetween(n.mX, n.mX + dir * step, n.mY, n.mHalf, n.mHalf ? 10 : 20))
         {
@@ -53,8 +50,6 @@ void NavGraph::MakeTheWaysFromACellInBothDirections(Making& making)
         making.mRunJumpsFrom = edges.size();
         AddRunJumps(edges, from, dir);
         AddRunJumps(edges, from, dir, true);
-        AddRunningJumpsOverTheMinesOfTheSecondZulag(making);
-        AddRunningJumpsFromACoverBackIntoTheRunUp(making);
         AddWellRunJump(edges, from, dir);
         AddLedgeCatches(edges, from, dir);
 

@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -82,7 +80,6 @@ void NavGraph::FallThroughATrapDoor(Making& making, s32 from, const NavNode& ove
                     break;
                 }
                 AddEdge(edges, at, runTo, EdgeKind::eFall, kWalkCost + (fy - over.mY) / 6 + 20 + 2 * back, trap, left);
-                edges.back().mRunIn = true;
                 const s32 px = StepX(start.mX, -dir, start.mHalf);
                 const s32 behind = NodeOnLine(start.mLine, px);
                 at = behind >= 0 && behind != at && std::abs(mNodes[behind].mX - px) <= step / 2 && !WallBetween(start.mX, px, start.mY, start.mHalf) ? behind : -1;

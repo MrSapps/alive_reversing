@@ -99,7 +99,6 @@ void GameView::ReadTheRoundEachAoBatFlies(Reading& reading)
                     if (same)
                     {
                         lap.mTrack = static_cast<s32>(t);
-                        lap.mTrackAt = j;
                     }
                 }
             }

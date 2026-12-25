@@ -41,10 +41,6 @@ struct Profile final
 
     static bool Parse(const std::string& text, Profile& profile, std::string& error);
     std::string Text() const;
-    // Whether a Mudokon is one this ending rescues: index is its place among the path's Mudokons
-    bool Rescues(u32 index) const;
-    // Whether it is one this ending kills, if it can be done without getting stuck
-    bool Kills(u32 index) const;
 };
 
 } // namespace Bot

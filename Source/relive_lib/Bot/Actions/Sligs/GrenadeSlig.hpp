@@ -61,26 +61,6 @@ public:
     // (90 frames less up to 15), so it must land by the earliest blast: it leaves the hand 6 frames after the second press and lands
     // landFrames later. Walked at a grid cell in 9 frames (Slig.cpp: ScaleToGridSize / 9).
     static s32 CookToMeet(s32 sligX, bool left, s32 landX, s32 landFrames, bool half);
-    // AO: a Slig's walk, a grid cell in 9 frames, in so many hundredths a frame
-    static s32 AoWalkPace(bool half) { return (half ? 1250 : 2500) / 9; }
-    // AO: whether, stood at abeX facing the way `left` says, he is to turn his back on a grenade that goes off at landX. Its blast's box
-    // grows to 60 either side (AirExplosion) and his reaches 28 the way he faces and 17 behind (measured): in from the screen before,
-    // two cells past the edge's cell, he stood at 3362 facing the blast of 3450 and it killed him (RuptureFarms' return path 7, Slig#6008).
-    static bool TurnsFromBlast(s32 abeX, bool left, s32 landX, bool half)
-    {
-        const s32 scale = half ? 2 : 1;
-        const bool facing = left ? landX < abeX : landX > abeX;
-        return facing && std::abs(landX - abeX) * scale <= 60 + 28 + 9 && std::abs(landX - abeX) * scale > 60 + 17;
-    }
-    // AO, saving them: the grenade thrown at one of the Sligs a zone let out that stay on their floor (Domain::GrenadeTarget::mStays)
-    // has done its work when one fewer of them is about than as it was thrown: which spawner's each is can't be told from above
-    static bool GotOneLetOut(bool stays, bool thrown, s32 about, s32 aboutThrown)
-    {
-        return stays && thrown && about < aboutThrown;
-    }
-    // Whether to wait at a place for the Slig to come to where a grenade from there goes off: not for AO's asleep, which never
-    // walks there (nor is it thrown at from there)
-    static bool WaitsForItToCome( bool asleep) { return !asleep; }
     // A Slig walks this far in a hundred frames
     static constexpr s32 kPace = 220;
     // The frames from the throw begun until the Slig is to be where the grenade goes off
@@ -89,11 +69,6 @@ public:
     // instead of walking its beat: Rupture Farms' path 20, Slig#3003 woken by the lift stood at 615 for 3000 frames and
     // more, waited for at 688 where its beat would have it)
     static constexpr s32 kStaysAfter = 150;
-    // (and longer than it may stand at an end of its beat: up to 600 in AO's data)
-    static bool StaysPut(s32 stoodFrames, s32 pauseMax)
-    {
-        return stoodFrames >= std::max(kStaysAfter, pauseMax + 30);
-    }
 
 private:
     u32 mSlig;

@@ -39,10 +39,6 @@ private:
     s32 mReleads = 0;
 
 public:
-    static bool LeadsAgain(bool huntFailed, bool fled, s32 releads)
-    {
-        return huntFailed && fled && releads < 2;
-    }
 };
 
 } // namespace Bot
