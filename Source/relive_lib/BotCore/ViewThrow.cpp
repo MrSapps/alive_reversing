@@ -127,12 +127,11 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     return {};
 }
 
-static const s32 kJumpsUpTo = 100; // search: how far over his floor a sack may hang for him to jump up at it; whether he touches it the game says
-static const s32 kBesideASack = 20; // search: not quite a cell: the one it hangs over
-
-static bool HangsOver(const Bot::Entity& sack, const Bot::NavNode& n)
+// He is under it: on the first floor below, in the cell it hangs over or the one beside that. Whether a jump up from there touches it is asked, not reckoned
+static bool HangsOver(const Bot::NavGraph& map, const Bot::Entity& sack, const Bot::NavNode& n)
 {
-    return std::abs(n.mX - sack.CentreX()) <= kBesideASack && n.mY >= sack.mY2 && n.mY - sack.mY2 <= kJumpsUpTo;
+    const auto below = [&](const Bot::NavNode& at) { return at.mHalf == sack.mHalf && !at.mRide && at.mY >= sack.mY2 && std::abs(at.mX - sack.CentreX()) < Bot::NavGraph::GridStep(sack.mHalf); };
+    return below(n) && std::none_of(map.Nodes().begin(), map.Nodes().end(), [&](const Bot::NavNode& other) { return below(other) && other.mY < n.mY && other.mLine != n.mLine; });
 }
 
 // Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place); under a sack he jumps up at it
@@ -142,7 +141,7 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && (Inside(machine, n) || (sack && HangsOver(machine, n))))
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && (Inside(machine, n) || (sack && HangsOver(map, machine, n))))
         {
             cells.push_back(static_cast<Cell>(i));
         }

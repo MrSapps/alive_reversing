@@ -1,5 +1,6 @@
 #pragma once
 
+#include "World/MovesTable.hpp"
 #include "../Types.hpp"
 #include "../data_conversion/guid.hpp"
 #include <array>
@@ -187,6 +188,9 @@ struct NavInput final
     bool mHopHighWallRay = false;
     // The path it is of (-1: not said)
     s32 mPath = -1;
+    // The moves the game made there (MovesTable), when it has been measured
+    bool mMeasured = false;
+    std::vector<MadeMove> mMade;
     // How wide Abe's box is to the background Sligs' cover against AE's, in hundredths: the widths ZCovered is given
     // are AE's (13 a side standing). AO's is some 22 a side (Abe::VGetBoundingRect as Bullet::InZBulletCover tests it):
     // the Scrabanian Temple's path 1, shot "in cover" at 5560 by the rock of 5555..5600.
@@ -621,6 +625,9 @@ private:
     // From every cell: the walks, rolls, falls, jumps and hops to other cells, and the hoists, lifts, doors, wells,
     // portals and exits there.
     void MakeTheWaysFromEveryCell(Making& making);
+    bool WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 from, s32 to) const;
+    bool RunUpIsFree(const NavEdge& jump, s32& clear) const;
+    void TakeTheMovesTheGameMade(Making& making);
     // Every level loader is a way out of the path, from no cell.
     void MakeTheLevelLoadersWaysOut(Making& making);
     // Onto a trap door only while it is shut: when it is open what is on it falls, and so does who steps off the

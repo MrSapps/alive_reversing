@@ -12,8 +12,13 @@ struct Maps::One final
     std::unique_ptr<Bot::NavGraph> mNav;
 };
 
-Maps::Maps() = default;
+Maps::Maps() : mMoves(std::make_unique<Bot::MovesTable>()) {}
 Maps::~Maps() = default;
+
+bool Maps::TakeMoves(const std::string& text, std::string& error)
+{
+    return Bot::MovesTable::Parse(text, *mMoves, error);
+}
 
 Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std::function<void(const std::string&)>& log)
 {
@@ -26,12 +31,18 @@ Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std
     }
     Bot::NavInput input = Bot::GameView::BuildNavInput(map, saves);
     input.mSaves = saves;
+    const std::string name = Bot::GameView::LevelName(level) + "/" + std::to_string(path);
+    if (const std::vector<Bot::MadeMove>* made = mMoves->Of(name))
+    {
+        input.mMeasured = true;
+        input.mMade = *made;
+    }
     One made;
     made.mLevel = level;
     made.mPath = path;
     made.mNav = std::make_unique<Bot::NavGraph>();
     made.mNav->Build(input);
-    log("nav graph for " + Bot::GameView::LevelName(level) + " " + std::to_string(path) + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges");
+    log("nav graph for " + Bot::GameView::LevelName(level) + " " + std::to_string(path) + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges" + (input.mMeasured ? ", " + std::to_string(input.mMade.size()) + " moves of the game's own" : ""));
     mMaps.push_back(std::move(made));
     return *mMaps.back().mNav;
 }

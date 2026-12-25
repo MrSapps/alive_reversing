@@ -7,6 +7,7 @@ import os, re, sys
 ALLOWED = {
     'World.hpp', 'GameView.hpp', 'NavGraph.hpp', 'Goap.hpp', 'Action.hpp', 'Effect.hpp', 'LevelGraph.hpp', 'Pilot.hpp', 'Checkpoint.hpp',
     'StateHash.hpp', 'Profile.hpp', 'Ask/AskTypes.hpp', 'Ask/Oracle.hpp', 'Ask/AskDesk.hpp', 'Ask/LinePlayer.hpp', 'Ask/StartSearch.hpp',
+    'World/MoveProbe.hpp', 'World/MovesTable.hpp',
 }
 MAX_FILE, MAX_FUNC = 300, 60
 MAX_CORE = 15000 # the whole core: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only

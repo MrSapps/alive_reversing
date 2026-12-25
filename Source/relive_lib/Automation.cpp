@@ -690,6 +690,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(1, "bot_trace <file>");
     }
 
+    if (name == "bot_moves")
+    {
+        return expectArgs(1, "bot_moves <file>");
+    }
+
     if (name == "bot_nav_dump")
     {
         if (argCount == 2 && command.mArgs[1] == "saves")
@@ -702,6 +707,11 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
     if (name == "bot_log")
     {
         return expectArgs(1, "bot_log <file>");
+    }
+
+    if (name == "bot_moves_from")
+    {
+        return expectArgs(1, "bot_moves_from <file>");
     }
 
     if (name == "bot_order")
@@ -2057,6 +2067,17 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "bot_moves_from")
+    {
+        std::string error;
+        const std::string text = mFs.LoadToString(command.mArgs[0].c_str());
+        if (text.empty() || !TheBot().TakeMoves(text, error))
+        {
+            Fail(command, text.empty() ? "no table in " + command.mArgs[0] : error);
+        }
+        return true;
+    }
+
     if (name == "bot_order")
     {
         std::string error;
@@ -2245,6 +2266,12 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             Fail(command, "bot_goto: " + bot.Why());
         }
         return true;
+    }
+
+    if (name == "bot_moves")
+    {
+        std::string text;
+        return TheBot().ProbeMoves(map, betweenFrames, text) && SaveText(command.mArgs[0], text);
     }
 
     if (name == "bot_nav_dump")

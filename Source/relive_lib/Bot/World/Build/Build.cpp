@@ -19,6 +19,7 @@ void NavGraph::Build(const NavInput& input)
     MakeFloorsOfTheLiftStopsAndTrapDoors(making);
     MakeTheCellsOfEveryFloor(making);
     MakeTheWaysFromEveryCell(making);
+    TakeTheMovesTheGameMade(making);
     MakeTheLevelLoadersWaysOut(making);
     MakeTheFallThroughATrapDoorAWayOfItsOwn(making);
     MakeWaysOntoATrapDoorWaitForItToBeShut(making);

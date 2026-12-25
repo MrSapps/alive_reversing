@@ -17,10 +17,12 @@ static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot
     return edge.mKind != Bot::EdgeKind::eRunJump || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
 }
 
-// The same jump: the map has one for each cell he may begin the run-up from
-static bool SameJump(const Bot::NavEdge& a, const Bot::NavEdge& b)
+// The same jump: over the same gap from the same floor to the same, whatever cell of it he begins from or comes down in (the map has one for each)
+static bool SameJump(const Bot::NavGraph& map, const Bot::NavEdge& a, const Bot::NavEdge& b)
 {
-    return a.mKind == Bot::EdgeKind::eRunJump && b.mKind == a.mKind && a.mTo == b.mTo && a.mX == b.mX;
+    const auto line = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mLine; };
+    const bool jumps = a.mKind == Bot::EdgeKind::eRunJump || a.mKind == Bot::EdgeKind::eHop;
+    return jumps && b.mKind == a.mKind && a.mLeft == b.mLeft && line(a.mFrom) == line(b.mFrom) && line(a.mTo) == line(b.mTo);
 }
 
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
@@ -52,7 +54,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 mDearEdges.push_back(dear);
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
                 {
-                    if (static_cast<s32>(i) != step.mEdge && SameJump(view.Map().Edges()[i], view.Map().Edges()[static_cast<std::size_t>(step.mEdge)]))
+                    if (static_cast<s32>(i) != step.mEdge && SameJump(view.Map(), view.Map().Edges()[i], view.Map().Edges()[static_cast<std::size_t>(step.mEdge)]))
                     {
                         dear.mEdge = static_cast<s32>(i);
                         mDearEdges.push_back(dear);

@@ -14,6 +14,7 @@
 namespace Bot
 {
 class NavGraph;
+class MoveProbe;
 struct World;
 struct AbeState;
 } // namespace Bot
@@ -35,6 +36,7 @@ public:
     bool ProfileOk(const std::string& text, std::string& error) override;
     void Start(const std::string& profile) override;
     void Stop() override;
+    bool TakeMoves(const std::string& text, std::string& error) override { return mMaps.TakeMoves(text, error); }
     bool TakeOrder(const std::string& text, std::string& error) override
     {
         return Order::Parse(text, mOrder, error);
@@ -59,6 +61,7 @@ public:
     bool PilotDone() override { return true; }
     std::string PilotWhy() override { return std::string(); }
     bool NavDump(BaseMap& map, bool saves, std::string& text) override;
+    bool ProbeMoves(BaseMap& map, bool betweenFrames, std::string& text) override;
     bool OracleClean(bool pass, std::string& why) override;
     AskStatus Ask(BaseMap& map, bool betweenFrames, const std::vector<std::string>& args, const std::string& oracleLine,
                   const std::function<std::string(const std::string&)>& loadFile, s32& step, std::string& out, std::string& error) override;
@@ -86,6 +89,7 @@ private:
     Route mRoute;
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
+    std::unique_ptr<Bot::MoveProbe> mProbe;
     WayBack mWayBack;
     u64 mTurn = 1; // of the game's loop
     Cell mCellBefore = -1; // where he was when the last line was asked for

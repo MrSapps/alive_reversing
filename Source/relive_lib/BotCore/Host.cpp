@@ -7,6 +7,7 @@
 #include "../Bot/GameView.hpp"
 #include "../Bot/NavGraph.hpp"
 #include "../Bot/World.hpp"
+#include "../Bot/World/MoveProbe.hpp"
 #include "../BaseMap.hpp"
 #include "../logger.hpp"
 
@@ -247,11 +248,22 @@ IBotDriver::AbeNow Host::Abe()
 
 bool Host::NavDump(BaseMap& map, bool saves, std::string& text)
 {
-    Bot::NavInput input = Bot::GameView::BuildNavInput(map);
-    input.mSaves = input.mSaves || saves;
-    Bot::NavGraph graph;
-    graph.Build(input);
-    text = graph.Text();
+    text = mMaps.Of(map, static_cast<s32>(map.mCurrentLevel), map.mCurrentPath, saves, [this](const std::string& line) { Log(line); }).Text();
+    return true;
+}
+
+bool Host::ProbeMoves(BaseMap& map, bool betweenFrames, std::string& text)
+{
+    if (!mProbe)
+    {
+        mProbe = std::make_unique<Bot::MoveProbe>(mMaps.Of(map, static_cast<s32>(map.mCurrentLevel), map.mCurrentPath, false, [this](const std::string& line) { Log(line); }));
+    }
+    if (mProbe->Step(map, betweenFrames))
+    {
+        return false;
+    }
+    text = mProbe->Text();
+    mProbe.reset();
     return true;
 }
 

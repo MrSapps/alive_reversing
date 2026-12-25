@@ -854,6 +854,9 @@ SET(relive_lib_src
     Bot/World/Enemies/SlogMarks.cpp
     Bot/World/GameViewHelpers.hpp
     Bot/World/Map.cpp
+    Bot/World/MoveProbe.cpp
+    Bot/World/MovesTable.cpp
+    Bot/World/Build/MovesTheGameMade.cpp
     Bot/World/Build/AddHopsIntoABirdPortal.cpp
     Bot/World/Build/AddHopsOverAGapToALedgeOnTheFarSide.cpp
     Bot/World/Build/AddHopsThatMeetAFloorOnTheWayDown.cpp
