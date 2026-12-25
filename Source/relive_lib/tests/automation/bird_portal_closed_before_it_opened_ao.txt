@@ -1,0 +1,12 @@
+# AO: a Mudokon on its way to a bird portal that is still opening is killed. It tells the portal to close, and closing moves the portal's two
+# ends towards each other: they are not there yet, and the game crashed.
+timeout 200
+start rupture_farms 15 14 8400 1260
+wait_until in_game
+wait_frames 40
+hold chant 8
+expect_objects eMudokon 1
+take_damage eMudokon eGroundExplosion
+wait_frames 150
+expect_objects eAbe 1
+quit
