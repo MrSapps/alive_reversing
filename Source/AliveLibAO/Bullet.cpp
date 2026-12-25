@@ -25,7 +25,7 @@ Bullet::Bullet(BaseAliveGameObject* pParent, BulletType type, FP xpos, FP ypos, 
     mXPos = xpos;
     mYPos = ypos;
     mBulletPath = mMap.mCurrentPath;
-    mBulletParent = pParent;
+    mBulletParentId = pParent ? pParent->mBaseGameObjectId : Guid{};
     mBulletLevel = mMap.mCurrentLevel;
     mSpriteScale = scale;
     mNumberOfBullets = static_cast<s16>(numberOfBullets);
@@ -234,6 +234,10 @@ bool Bullet::InZBulletCover(FP xpos, FP ypos, const PSX_RECT& objRect, BaseMap& 
 
 BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
 {
+    // (as large as he is; with him gone, as he was when he fired)
+    const ::BaseAliveGameObject* pShooter = Shooter();
+    const FP shooterScale = pShooter ? pShooter->GetSpriteScale() : mSpriteScale;
+
     if (!gBaseAliveGameObjects)
     {
         return nullptr;
@@ -248,7 +252,7 @@ BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
             break;
         }
 
-        if (pObjIter != mBulletParent)
+        if (pObjIter->mBaseGameObjectId != mBulletParentId)
         {
             if (pObjIter->GetAnimation().GetRender())
             {
@@ -265,7 +269,7 @@ BaseAliveGameObject* Bullet::ShootObject(PSX_RECT* pRect)
                     const PSX_RECT bRect = pObjIter->VGetBoundingRect();
                     if (pRect->x <= bRect.w && pRect->w >= bRect.x && pRect->h >= bRect.y && pRect->y <= bRect.h)
                     {
-                        if (mBulletType == BulletType::eZBullet_2 || mBulletParent->GetSpriteScale() == pObjIter->GetSpriteScale())
+                        if (mBulletType == BulletType::eZBullet_2 || shooterScale == pObjIter->GetSpriteScale())
                         {
                             if (pObjectToShoot)
                             {
@@ -294,11 +298,16 @@ void Bullet::PlayBulletSounds(s16 volume)
     SFX_Play_Pitch(relive::SoundEffects::KillEffect, volume, Math_RandomRange(900, 1400));
 }
 
+::BaseAliveGameObject* Bullet::Shooter() const
+{
+    return static_cast<::BaseAliveGameObject*>(sObjectIds.Find_Impl(mBulletParentId));
+}
+
 void Bullet::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     BulletSaveState data = {};
     data.mBulletType = static_cast<s32>(mBulletType);
-    data.mBulletParentId = mBulletParent ? mBulletParent->mBaseGameObjectId : Guid{};
+    data.mBulletParentId = mBulletParentId;
     data.mXPos = mXPos;
     data.mYPos = mYPos;
     data.mXDistance = mXDistance;
@@ -318,7 +327,7 @@ void Bullet::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& r
         return;
     }
     p->mBulletType = static_cast<BulletType>(state.mBulletType);
-    p->mBulletParent = static_cast<::BaseAliveGameObject*>(sObjectIds.Find_Impl(state.mBulletParentId));
+    p->mBulletParentId = state.mBulletParentId;
     p->mXPos = state.mXPos;
     p->mYPos = state.mYPos;
     p->mXDistance = state.mXDistance;
