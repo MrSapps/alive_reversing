@@ -1,0 +1,63 @@
+#include "Ride.hpp"
+
+namespace BotCore {
+
+Cell Ride::CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe)
+{
+    const Cell foot = abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    return foot >= 0 && abe.mRiding ? map.Nodes()[static_cast<std::size_t>(foot)].mTwin : foot;
+}
+
+bool Ride::Takes(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+{
+    const bool ridden = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
+    return edge.mKind == Bot::EdgeKind::eMount || edge.mKind == Bot::EdgeKind::eDismount || (edge.mKind == Bot::EdgeKind::eLift && ridden);
+}
+
+static Bot::LineStep Key(const Bot::Prim& prim)
+{
+    Bot::LineStep step;
+    step.mPrim = prim;
+    return step;
+}
+
+// On, from the cell on foot: when it stands on his screen he calls it (the key is held only while it is not where he stands), and up
+static void GetOn(Cell foot, Cell riding, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    out.push_back(Bot::LineStep::Until(live(BeastBy()), kUntilCap, FactText(BeastBy())));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eSpeak2, live(BeastIn(foot)), kUntilCap, FactText(BeastIn(foot))));
+    out.push_back(Key(Bot::Prim::Press(Bot::Btn::eUp)));
+    out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), riding)), kUntilCap, FactText(At(Who::Abe(), riding))));
+}
+
+static void GetOff(Cell foot, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    out.push_back(Key(Bot::Prim::Press(Bot::Btn::eDown)));
+    out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), foot)), kUntilCap, FactText(At(Who::Abe(), foot))));
+}
+
+std::vector<Bot::LineStep> Ride::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out;
+    const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    switch (edge.mKind)
+    {
+        case Bot::EdgeKind::eMount:
+            GetOn(edge.mFrom, edge.mTo, live, out);
+            break;
+        case Bot::EdgeKind::eDismount:
+            GetOff(edge.mTo, live, out);
+            break;
+        default:
+            // (a lift: the beast stands on the platform while he works it, and goes with it)
+            GetOff(from.mTwin, live, out);
+            out.push_back(Key(Bot::Prim::Lift(to.mY)));
+            out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), to.mTwin)), kUntilCap, FactText(At(Who::Abe(), to.mTwin))));
+            GetOn(to.mTwin, edge.mTo, live, out);
+            break;
+    }
+    return out;
+}
+
+} // namespace BotCore

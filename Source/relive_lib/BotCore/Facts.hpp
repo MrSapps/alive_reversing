@@ -43,6 +43,7 @@ enum class FactKind : u32
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so
     eChantOver, // Abe chants no more, or the chant has given him a Slig
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
+    eBeast, // the beast he rides (AO's Elum) stands still with nobody on it: on his screen (id 0), or on the spot where he stands in a cell (id 1); or it is in this path at all (id 2)
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -133,6 +134,9 @@ Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on
 Fact ChantOver();                        // the chant has come to its end: he is free again, or a Slig is his
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
+Fact BeastBy();                           // the beast stands still on his screen: it hears a word
+Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)
+Fact BeastIn(Cell cell);                  // the beast stands still where he stands, in that cell: the up key gets him on
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody

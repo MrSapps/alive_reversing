@@ -4,6 +4,7 @@
 #include "Facts.hpp"
 #include "Drops.hpp"
 #include "ThrowThings.hpp"
+#include "ViewBeast.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -56,6 +57,7 @@ struct Lever final
     };
     std::vector<Stand> mStands; // every cell inside its rectangle from which the game lets him pull it
     bool mRing = false; // a ring on a rope: he jumps up and hangs from it
+    bool mBell = false; // it rings the bell that brings the beast he rides
 };
 struct Sligger final
 {
@@ -93,6 +95,7 @@ public:
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
@@ -101,9 +104,11 @@ public:
     // The number the Slig of the path's data has in the Calm fact (0: none)
     u32 SligNumberOf(u32 sligId) const;
     Cell CellOf(Who who) const;
-    // He hangs from a ledge: his cell is the one he would pull himself up to
-    bool Hangs() const { return mHangs; }
+    bool Hangs() const { return mHangs; } // he hangs from a ledge: his cell is the one he would pull himself up to
     void SetHangs() { mHangs = true; }
+    const Beast& TheBeast() const { return mBeast; }
+    Beast& TheBeast() { return mBeast; } // (for the unit tests)
+    bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const
     {
         return mMap;
@@ -243,17 +248,19 @@ public:
 
 private:
     bool mHangs = false;
+    Beast mBeast;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteHunters(const Bot::World& world);
+    void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
-    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false) const;
+    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, bool withABeast = false) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);

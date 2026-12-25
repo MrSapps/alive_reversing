@@ -32,8 +32,9 @@ Facts Go::Leaves(const View& view) const
 }
 
 // Why the map's way there is no line: the kinds of edge on it that no line holds, or that the map has no way at all (a mine cuts the floor)
-static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std::vector<Cell>& cells)
+static std::string WhatALineLacks(const View& view, Cell from, const std::vector<Cell>& cells)
 {
+    const Bot::NavGraph& map = view.Map();
     std::vector<s32> edges;
     const bool any = map.FindPath(from, [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }, nullptr, edges);
     if (!any)
@@ -44,7 +45,8 @@ static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std
     for (const s32 at : edges)
     {
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(at)];
-        if (!EdgeKindInLines(edge.mKind))
+        // (or the beast, where it does not come to him)
+        if (!EdgeKindInLines(edge.mKind) || (edge.mKind == Bot::EdgeKind::eMount && !Drops::Joined(map, view.TheBeast().mCell, edge.mFrom)))
         {
             const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
             out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);
@@ -73,7 +75,8 @@ std::string Go::WhyNoLine(const View& view) const
         return out + "; he is in no cell of the map";
     }
     const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
-    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + "; " + WhatALineLacks(view.Map(), from, cells);
+    const std::string beast = view.TheBeast().mCell < 0 ? "" : "; the beast stands in cell " + std::to_string(view.TheBeast().mCell);
+    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + (here.mRide ? " riding" : "") + beast + "; " + WhatALineLacks(view, from, cells);
 }
 
 // A word reaches the whole screen: he says it from another floor than the Mudokon's only when no cell of its own has a way

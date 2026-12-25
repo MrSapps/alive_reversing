@@ -32,6 +32,7 @@ static bool FallsBeforeAWall(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     return edge.mKind == Bot::EdgeKind::eFall && std::any_of(map.Input().mLines.begin(), map.Input().mLines.end(), stands);
 }
 
+static const s32 kBeastComes = 9;    // search: the beast's walk to him when he calls it, for each cell
 static const s32 kFramesOfACell = 6; // search: a runner's price of what he runs through, for each cell it covers: that of a walk edge
 static const s32 kStop = 20;         // search: what a hop or a climb costs him more: he stops before it
 static const s32 kPullsUp = 40;      // search: a running jump that ends with his hands on a ledge: he pulls himself up
@@ -72,10 +73,16 @@ static bool WalksToo(const Bot::NavGraph& map, const Bot::NavEdge& roll)
     }) != 0;
 }
 
-Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings) const
+Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, bool withABeast) const
 {
     const Bot::NavGraph& map = mMap;
-    return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, this](const Bot::NavEdge& edge) {
+    return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, withABeast, this](const Bot::NavEdge& edge) {
+        // (on to the beast where it can come to him by itself: on the stretch of floor it stands on)
+        if (edge.mKind == Bot::EdgeKind::eMount)
+        {
+            const s32 cells = mBeast.mCell < 0 ? 0 : std::abs(map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX - map.Nodes()[static_cast<std::size_t>(mBeast.mCell)].mX) / Bot::NavGraph::GridStep(false);
+            return withABeast || Drops::Joined(map, mBeast.mCell, edge.mFrom) ? edge.mCost + cells * kBeastComes : kNoLine;
+        }
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId))))
         {
             return kNoLine;
@@ -123,6 +130,15 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         }
     }
     return things;
+}
+
+bool View::WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const
+{
+    std::vector<s32> edges;
+    s32 total = 0;
+    const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
+    const bool now = from >= 0 && mMap.FindPath(from, there, LineCost(), edges, &total) && total < kNoLine;
+    return from >= 0 && !now && mMap.FindPath(from, there, LineCost(false, false, true), edges, &total) && total < kNoLine;
 }
 
 s32 View::WalkFrames(Cell from, Cell to) const

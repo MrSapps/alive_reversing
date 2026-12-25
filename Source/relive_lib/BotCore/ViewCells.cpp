@@ -200,6 +200,21 @@ static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit&
     return cells.empty() ? std::vector<Cell>{exit.mNode} : cells;
 }
 
+// An exit that is walked through is ridden through too (the map has it again for the riding cells): its place is both, and the beast comes along
+static std::vector<Cell> ExitCellsOnFootAndRidden(const Bot::NavGraph& map, const Bot::NavExit& exit)
+{
+    std::vector<Cell> cells = ExitCells(map, exit);
+    for (const Bot::NavExit& other : map.Exits())
+    {
+        if (other.mFeature == exit.mFeature && other.mNode >= 0 && other.mNode != exit.mNode && map.Nodes()[static_cast<std::size_t>(other.mNode)].mRide)
+        {
+            const std::vector<Cell> ridden = ExitCells(map, other);
+            cells.insert(cells.end(), ridden.begin(), ridden.end());
+        }
+    }
+    return cells;
+}
+
 std::vector<Place> View::PlacesApartFrom(const Place& place) const
 {
     std::vector<bool> in(mMap.Nodes().size(), false);
@@ -272,7 +287,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eCount:
             break;
         case PlaceKind::eExit:
-            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCells(mMap, mMap.Exits()[place.mId]) : std::vector<Cell>();
+            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCellsOnFootAndRidden(mMap, mMap.Exits()[place.mId]) : std::vector<Cell>();
     }
     return {};
 }

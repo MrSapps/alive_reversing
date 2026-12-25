@@ -1,6 +1,7 @@
 #include "Line.hpp"
 #include "Hang.hpp"
 #include "PortalWay.hpp"
+#include "Ride.hpp"
 #include "SligPilot.hpp"
 
 namespace BotCore {
@@ -81,7 +82,7 @@ Step Step::Edge(s32 edgeIndex, bool runsOn)
     return step;
 }
 
-// Every kind of edge the map has, by name. Not yet: a teleporter's lever, the beast's mount and dismount.
+// Every kind of edge the map has, by name. Not yet: a teleporter's lever.
 bool EdgeKindInLines(Bot::EdgeKind kind)
 {
     switch (kind)
@@ -97,10 +98,10 @@ bool EdgeKindInLines(Bot::EdgeKind kind)
         case Bot::EdgeKind::eDoor:
         case Bot::EdgeKind::eWell:
         case Bot::EdgeKind::ePortal:
-            return true;
-        case Bot::EdgeKind::eTeleport:
         case Bot::EdgeKind::eMount:
         case Bot::EdgeKind::eDismount:
+            return true;
+        case Bot::EdgeKind::eTeleport:
             return false;
     }
     return false;
@@ -118,7 +119,7 @@ static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, const Liv
     if (edge.mKind == Bot::EdgeKind::eRunJump)
     {
         Bot::LineStep jump;
-        jump.mPrim = Bot::Prim::RunJump(edge.mX, edge.mLeft);
+        jump.mPrim = RunJumpOf(edge);
         jump.mPrim.mRunOut = true;
         out.push_back(jump);
     }
@@ -217,7 +218,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                std::vector<Bot::LineStep> steps = step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 if (step.mWalksOn && steps.size() > kStepsToItsCell)
                 {
                     steps.resize(steps.size() - kStepsToItsCell);

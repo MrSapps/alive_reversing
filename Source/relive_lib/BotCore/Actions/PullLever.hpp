@@ -35,6 +35,7 @@ public:
     static void Find(const View& view, Offers& offers); // every lever
 
 private:
+    Line Pull(const View& view) const;
     Who mWho;
     Lever mLever;
 };
