@@ -91,6 +91,14 @@ TEST(BotCoreThrow, TwoBombsWithOneInHandNeedTheMachineInBetween)
     const BotCore::TakeThrowable take(view.Givers()[0]);
     const BotCore::Facts needs = take.Needs();
     EXPECT_FALSE(view.AreTrue(needs)); // the machine gives none while he has one
+    // (with none on him and one still out, a meal or a fuse, it is asked: the line waits for that to be gone)
+    BotCore::View thrown(map);
+    thrown.Add(BotCore::Giver{2004, {}});
+    thrown.SetTrue(Thrown(Throwing::eGiven));
+    thrown.Refresh();
+    const BotCore::Facts need = BotCore::TakeThrowable(thrown.Givers()[0]).Needs();
+    EXPECT_NE(std::find(need.begin(), need.end(), Thrown(Throwing::eCarries, false)), need.end());
+    EXPECT_EQ(std::find(need.begin(), need.end(), Thrown(Throwing::eGiven, false)), need.end());
 }
 
 // What stopped a line is done away with by a throw at it: the bomb's never is the throw's change
