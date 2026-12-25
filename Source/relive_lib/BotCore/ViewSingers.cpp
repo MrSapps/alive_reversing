@@ -1,0 +1,102 @@
+#include "View.hpp"
+#include "ViewPlaces.hpp"
+#include "../Bot/World.hpp"
+#include <algorithm>
+
+// The Mudokons that sing (AO's ring and lift Mudokons): what each does once it has heard its code said back.
+namespace BotCore {
+
+// The lever it pulls: the one a step from it (Mudokon::Brain_6_LeverUse looks a cell ahead of where it stands)
+static const Bot::Entity* LeverBy(const Bot::World& world, const Bot::Entity& mud)
+{
+    const s32 step = Bot::NavGraph::GridStep(mud.mHalf);
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == Bot::EntityKind::eLever && e.mHalf == mud.mHalf && e.mX1 <= mud.mX2 + step && e.mX2 >= mud.mX1 - step && e.mY1 <= mud.mY2 && e.mY2 >= mud.mY1 - step)
+        {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+// (Entity::mInputs[0] of it: 0 it pulls the lever by it, 1 it gives the ring, 2 it brings down the lift whose number is mInputs[1])
+void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    Lever singer;
+    singer.mId = e.mId;
+    singer.mKind = Lever::Kind::eSinger;
+    singer.mX = e.CentreX();
+    singer.mNotes = e.mSay;
+    singer.mStands = OnTheScreenOf(map, e);
+    for (Lever::Stand& stand : singer.mStands)
+    {
+        stand.mFaceLeft = e.mOp == 0; // (a hello counts face to face: he looks the other way than it does, Mudokon::Brain_2_SingSequenceIdle)
+    }
+    singer.mGivesRing = e.mInputs[0] == 1;
+    const Bot::Entity* lever = e.mInputs[0] == 0 ? LeverBy(world, e) : nullptr;
+    if (lever)
+    {
+        singer.mSwitch = lever->mSwitch;
+        singer.mValueAfterPull = lever->mOp == 0 ? 1 : lever->mOp == 1 ? 0 : 1 - world.Switch(lever->mSwitch, true);
+        singer.mHangs = HangingOn(world, map, lever->mSwitch);
+    }
+    for (const Bot::NavFeature& stop : map.Input().mFeatures)
+    {
+        if (e.mInputs[0] == 2 && stop.mKind == Bot::FeatureKind::eLiftStop && stop.mB == e.mInputs[1])
+        {
+            singer.mHangs.push_back(NumberOfGuid(stop.mGuid));
+        }
+    }
+    for (const u32 thing : singer.mHangs)
+    {
+        mHangSwitch[thing] = singer.mSwitch;
+    }
+    mLevers.push_back(singer);
+}
+
+// What takes its end from the ring of a chant (the game's VTakeDamage of each: Mine, UXB, MovingBomb, SecurityClaw)
+bool GoesOffByARing(const Bot::Entity& thing)
+{
+    return CanBeBlownUp(thing) || thing.mKind == Bot::EntityKind::eMovingBomb;
+}
+
+// Those that are there still, by the screen each is on (in the order of the screens)
+void View::NoteRingTargets(const Bot::World& world)
+{
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (GoesOffByARing(e) && !e.mGone)
+        {
+            mRingTargets.push_back({e.mId, NumberOfGuid(e.mGuid), static_cast<u32>(mMap.CameraOf(e.CentreX(), e.mY1))});
+        }
+        if (e.mKind == Bot::EntityKind::eMovingBomb)
+        {
+            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+        }
+    }
+    std::stable_sort(mRingTargets.begin(), mRingTargets.end(), [](const RingTarget& a, const RingTarget& b) { return a.mScreen < b.mScreen; });
+}
+
+// The cells of the screen of a thing the ring blows up (none: it is no such thing)
+std::vector<Cell> View::ScreenCells(u32 thing) const
+{
+    std::vector<Cell> cells;
+    const auto of = std::find_if(mRingTargets.begin(), mRingTargets.end(), [thing](const RingTarget& t) { return t.mId == thing; });
+    if (of == mRingTargets.end())
+    {
+        return cells;
+    }
+    const u32 screen = of->mScreen;
+    for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = mMap.Nodes()[i];
+        if (!n.mRide && !n.mLow && static_cast<u32>(mMap.CameraOf(n.mX, n.mY)) == screen)
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+} // namespace BotCore

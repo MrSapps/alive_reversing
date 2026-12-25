@@ -127,14 +127,14 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     return ask;
 }
 
-// The map has a way there but for things that lie in it (a mine before a portal): they are what the never is about, and what blows them up ends it
+// The map has a way there but for things that lie in it (a mine before a portal, a lift that stands at another stop): they are what the never is about, and what blows them up or brings it ends it
 bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things)
 {
     for (const s32 at : things)
     {
         const Bot::NavFeature& thing = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
         Never::Stopper stopper;
-        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : ReliveTypes::eMine;
+        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : ReliveTypes::eMine;
         stopper.mGuid = thing.mGuid;
         stopper.mTlv = thing.mGuid;
         stopper.mSwitch = thing.mSwitch;

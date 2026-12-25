@@ -275,6 +275,8 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mOp = t.mFacing == relive::reliveXDirection::eLeft ? 1 : 0;
                     e.mInputs[0] = t.mAction == relive::reliveSwitchOp::eSetTrue ? 0 : 1;
+                    // (one that asks for nothing says nothing either: Mudokon::Brain_2_SingSequenceIdle)
+                    e.mSay = t.mGiveRingWithoutPassword ? std::vector<u32>() : SayInKeys(t.mCode1, t.mCode2);
                     break;
                 }
                 case ReliveTypes::eLiftMudokon:
@@ -288,6 +290,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mOp = t.mFacing == relive::Path_LiftMudokon::Direction::eLeft ? 1 : 0;
                     e.mInputs[0] = 2;
                     e.mInputs[1] = t.mLiftSwitchId;
+                    e.mSay = SayInKeys(t.mCode1, t.mCode2);
                     break;
                 }
                 case ReliveTypes::eUXB:

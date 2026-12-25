@@ -39,6 +39,7 @@ private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
+    Lines Sing(bool faceLeft) const;
     Who mWho;
     Lever mLever;
 };

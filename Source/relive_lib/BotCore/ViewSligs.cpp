@@ -94,7 +94,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
     {
         case FactKind::eTalk:
         {
-            const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock) && e.mId == IdOf(fact); });
+            const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock || e.mKind == Bot::EntityKind::eRingMud) && e.mId == IdOf(fact); });
             return by != world.mEntities.end() && static_cast<s32>(TalkFacts::Now(by->mGuid)) == fact.mValue;
         }
         case FactKind::eHolds:
@@ -125,7 +125,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || CanBeBlownUp(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || GoesOffByARing(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }

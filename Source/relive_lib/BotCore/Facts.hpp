@@ -41,7 +41,7 @@ enum class FactKind : u32
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
     eWaitsBy, // the Mudokon stands by a lever (its id) and follows nobody
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so
-    eChantOver, // Abe chants no more, or the chant has given him a Slig
+    eChantOver, // of Abe himself (His): he chants no more, or the chant has given him a Slig; he has the ring's power
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
     eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
     eBeast, // the beast he rides (AO's Elum) stands still with nobody on it: on his screen (id 0), or on the spot where he stands in a cell (id 1); or it is in this path at all (id 2); or he sits on it and it stands (id 3)
@@ -57,7 +57,14 @@ enum class Throwing : u8
     eBusy,    // one is in the air or ticking, or something is blowing up
     eShrykull, // no thing, but his to use once: the power to be the Shrykull
 };
-// How far a talk is with a sentry or a door's lock, read from the game now (TalkFacts)
+// The facts of Abe himself, which share a kind
+enum class His : u8
+{
+    eChantOver,
+    eRing, // the ring's power is on him (a Mudokon gave it): his next chant blows up what the game lets it (AbilityRing)
+    eLiftsRest, // (of where he is) every lift about stands at one of its stops: none is on its way
+};
+// How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
 {
     eGone, // it is not there (any more)
@@ -96,7 +103,7 @@ enum class PlaceKind : u8
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eHide, // ledges by a bomb to hang from, on another floor than its own (Ambush); the id is the bomb's
-    eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull)
+    eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
     eCount, // (the last: how many there are)
 };
@@ -143,7 +150,10 @@ Fact StandsOn(u32 mudId, s32 stretch);   // the Mudokon is on that stretch of fl
 Fact SligFalls(u32 sligId);               // the Slig is in the air
 Fact SligOnFloorOf(u32 sligId, Cell cell); // the Slig stands on the stretch of floor of that cell
 Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
-Fact ChantOver();                        // the chant has come to its end: he is free again, or a Slig is his
+Fact OfHim(His what, bool yes = true);
+inline Fact ChantOver() { return OfHim(His::eChantOver); } // the chant has come to its end: he is free again, or a Slig is his
+inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the ring's power is on him
+inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor

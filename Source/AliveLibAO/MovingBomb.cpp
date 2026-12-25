@@ -145,7 +145,7 @@ bool MovingBomb::VTakeDamage(BaseGameObject* pFrom)
         mXPos,
         mYPos,
         GetSpriteScale(),
-        false, mResMan, mMap);
+        false, mResMan, mMap, this);
 
     relive_new Gibs(
         GibType::eMetal,
@@ -438,7 +438,7 @@ void MovingBomb::VUpdate()
                     mXPos,
                     mYPos,
                     GetSpriteScale(),
-                    false, mResMan, mMap);
+                    false, mResMan, mMap, this);
 
                 relive_new Gibs(
                     GibType::eMetal,

@@ -40,6 +40,9 @@ public:
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
+    // Whether a pull of it sets a lift going: a stop the lift is away from hangs on it
+    bool SetsALiftGoing(const Lever& lever) const;
     static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
@@ -68,6 +71,7 @@ public:
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
     const std::vector<Target>& Targets() const { return mTargets; }
+    const std::vector<RingTarget>& RingTargets() const { return mRingTargets; }
     s32 Carried() const { return mCarried; }
     // What this path's things to throw are goes off by itself (a grenade's fuse burns in his hand too)
     bool ThrowsBurn() const { return mThrowsBurn; }
@@ -100,6 +104,8 @@ public:
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
+    // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
+    bool LiftIsAway(const Bot::NavEdge& edge) const;
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
@@ -207,6 +213,9 @@ private:
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
+    void NoteLifts(const Bot::World& world);
+    void NoteRopes();
+    std::vector<s32> mLiftsAway; // the map's lift stops (their features) whose lift stands elsewhere now
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
@@ -219,6 +228,10 @@ private:
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    void NoteRingTargets(const Bot::World& world);
+    std::vector<Cell> ScreenCells(u32 thing) const;
+    std::vector<RingTarget> mRingTargets;
+    void NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e); // (ViewSingers.cpp)
     void NoteWhoIsByAPortal(const Bot::World& world);
     std::map<u32, s32> mHangSwitch;
     std::map<u32, s32> mPut;

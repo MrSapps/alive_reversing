@@ -118,7 +118,7 @@ static std::vector<Lever::Stand> RingStands(const Bot::NavGraph& map, const Bot:
     return StandsWhere(map, [&ring](const Bot::NavNode& n) { return n.mHalf == ring.mHalf && std::abs(n.mX - ring.CentreX()) <= kUnderARing && n.mY > ring.mY1 && n.mY - ring.mY1 <= kReachOfHisJump; });
 }
 
-static std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing)
+std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing)
 {
     const s32 camera = map.CameraOf(thing.CentreX(), thing.mY1);
     return StandsWhere(map, [&](const Bot::NavNode& n) { return map.CameraOf(n.mX, n.mY - 5) == camera; }); // packing: on the floor, not under it

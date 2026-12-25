@@ -927,6 +927,7 @@ SET(relive_lib_src
     BotCore/Actions/RunIn.cpp
     BotCore/Actions/BeShrykull.cpp
     BotCore/Actions/Defuse.cpp
+    BotCore/Actions/RingBlast.cpp
     BotCore/Actions/Ambush.cpp
     BotCore/Actions/Bring.cpp
     BotCore/Actions/ShootBelow.cpp
@@ -944,6 +945,8 @@ SET(relive_lib_src
     BotCore/Hang.cpp
     BotCore/Ride.cpp
     BotCore/ViewBeast.cpp
+    BotCore/ViewLifts.cpp
+    BotCore/ViewSingers.cpp
     BotCore/OwnerParked.cpp
     BotCore/ViewHunters.cpp
     BotCore/RunnerOnward.cpp

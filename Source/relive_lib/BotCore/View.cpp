@@ -87,7 +87,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eHunts:
             return LiveHunter(world, fact);
         case FactKind::eChantOver:
-            return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
+            return LiveOfHim(world, abe, map, fact);
         default:
             return KindOf(fact) == FactKind::eBeast ? LiveBeast(world, abe, map, fact) : KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
     }
@@ -140,6 +140,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
     NoteBeast(world, abe);
+    Put(HasRing().mKey, world.mRing ? 1 : 0);
     NoteSwitches(world);
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
     {
@@ -167,6 +168,10 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
+        else if (e.mKind == Bot::EntityKind::eRingMud && !e.mGone)
+        {
+            NoteSinger(world, map, e);
+        }
         else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
         {
             NoteLever(world, map, e);
@@ -178,6 +183,9 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteHunters(world);
     NoteThrowing(world, abe);
     NoteWhatIsGone(world);
+    NoteLifts(world);
+    NoteRopes();
+    NoteRingTargets(world);
     KeepOffCellsWithAClearWay(world);
     NoteDrops();
     NotePlaces();
@@ -218,6 +226,13 @@ void View::NotePlaces()
     for (std::size_t i = 0; i < mMap.Exits().size(); i++)
     {
         note(PlaceKind::eExit, static_cast<u32>(i));
+    }
+    for (std::size_t i = 0; i < mRingTargets.size(); i++)
+    {
+        if (i == 0 || mRingTargets[i].mScreen != mRingTargets[i - 1].mScreen)
+        {
+            note(PlaceKind::eScreenOf, mRingTargets[i].mId);
+        }
     }
     for (const Sligger& slig : mSligs)
     {

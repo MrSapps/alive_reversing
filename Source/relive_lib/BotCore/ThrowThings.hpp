@@ -37,5 +37,12 @@ struct Target final
     bool mHere = false; // it is made anew with its screen (an orb): thrown at from there only, where he stays
     bool mEats = false; // a Paramite: what is thrown is meat for it
 };
+// What a chant with the ring's power does away with, and the screen it is on (NavGraph::CameraOf)
+struct RingTarget final
+{
+    u32 mId = 0;
+    u32 mStopKey = 0;
+    u32 mScreen = 0;
+};
 
 } // namespace BotCore

@@ -32,6 +32,35 @@ static bool HasCome(const Bot::World& world, const Bot::AbeState& abe, const Bot
     return world.mMount.mLive && world.mMount.mPath == map.Input().mPath && (abe.mRiding || CellOfBeast(world, map) >= 0);
 }
 
+bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
+{
+    if (mCell < 0 || cell < 0)
+    {
+        return false;
+    }
+    if (mComesFrom != mCell)
+    {
+        mComesFrom = mCell;
+        mComes.assign(map.Nodes().size(), false);
+        std::vector<Cell> open = {mCell};
+        mComes[static_cast<std::size_t>(mCell)] = true;
+        while (!open.empty())
+        {
+            const Cell at = open.back();
+            open.pop_back();
+            for (const Bot::NavEdge& edge : map.Edges())
+            {
+                if (edge.mFrom == at && (edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall) && !mComes[static_cast<std::size_t>(edge.mTo)])
+                {
+                    mComes[static_cast<std::size_t>(edge.mTo)] = true;
+                    open.push_back(edge.mTo);
+                }
+            }
+        }
+    }
+    return mComes[static_cast<std::size_t>(cell)];
+}
+
 // Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)
 void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 {

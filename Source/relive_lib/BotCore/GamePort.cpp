@@ -134,8 +134,27 @@ std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact
     return []() -> const BaseAliveGameObject* { return AO::Abe::FindObjectToPossess(); };
 }
 
+// Of a lift's stop (the map's: its TLV) the state is whether the lift stands at it (0: it is no stop of the map)
+u64 GamePort::LiftKey(const Guid& stop)
+{
+    Read();
+    for (const Bot::NavFeature& f : mNav->Input().mFeatures)
+    {
+        if (f.mKind == Bot::FeatureKind::eLiftStop && f.mGuid == stop)
+        {
+            return mWorld->LiftAtStop(f.mX1, f.mX2, f.mY1, f.mA != 0) ? 2 : 1;
+        }
+    }
+    return 0;
+}
+
 u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
 {
+    const u64 lift = type == ReliveTypes::eLiftPoint && mNav ? LiftKey(id) : 0;
+    if (lift != 0)
+    {
+        return lift;
+    }
     static const u64 kHunterFactor = 1009; // packing: more than three times the screens of any path
     const u64 object = Bot::AskDesk::StopperKey(type, id);
     const u64 key = object != 0 && RunsAbout(type) ? object * kHunterFactor + HunterKey(id) : object;

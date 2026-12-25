@@ -15,6 +15,8 @@ void Oracle::BeginRun(s32 fromOffset)
     mTry.mHaveLastFrame = false;
     mTry.mLine = LineProgress();
     mTry.mDrivenSeen = false;
+    mTry.mStung = 0;
+    mTry.mHealthSeen = 0;
     mTry.mKeepSeen.clear();
     mTry.mTrace.clear();
     mTry.mDrivenReleased = false;
@@ -161,7 +163,14 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     mTry.mAbeY = abe.mY;
     mTry.mAbeHalf = abe.mHalfScale;
     const MudokonCounts counts = MudokonCounts::Read();
-    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, abe.mHealthFp, mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
+    const BaseAliveGameObject::HurtBy& by = AO::gAbe->mHurtBy;
+    const s32 before = mTry.mHealthSeen > 0 ? mTry.mHealthSeen : mBase.mHealth;
+    if (by.mSet && by.mFrame >= mBase.mFrame && by.mType == ReliveTypes::eBeeSwarm && abe.mHealthFp < before)
+    {
+        mTry.mStung += before - abe.mHealthFp;
+    }
+    mTry.mHealthSeen = abe.mHealthFp;
+    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {
         EndTry(map, false, kind);

@@ -32,6 +32,7 @@ public:
     std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& fact) override;
     u64 StopperKey(ReliveTypes type, const Guid& id) override;
     u64 HunterKey(const Guid& id) const;
+    u64 LiftKey(const Guid& stop);
     s32 PredictionDiffs() const override;
     std::string Costs() const override;
     s32 RescuedCount() override;
