@@ -17,6 +17,21 @@ namespace BotCore {
 
 static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map) { return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1; }
 
+// For the plan he is also in the last cell of a floor when he stands still a step beyond it: at the edge of a screen, where the way in from another path
+// may leave him, the map has no cell (what a line does begins from where he really is)
+static Cell CellToPlanFrom(const Bot::AbeState& abe, const Bot::NavGraph& map)
+{
+    Cell cell = AbeCell(abe, map);
+    for (const s32 side : {-1, 1})
+    {
+        if (cell < 0 && abe.mValid && abe.mMove == Bot::Move::eIdle)
+        {
+            cell = map.NodeAt(abe.mX + side * Bot::NavGraph::GridStep(abe.mHalfScale), abe.mY, abe.mHalfScale);
+        }
+    }
+    return cell;
+}
+
 bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     switch (KindOf(fact))
@@ -113,7 +128,7 @@ void View::NoteSwitches(const Bot::World& world)
 
 View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
 {
-    Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? AbeCell(abe, map) + 1 : 0);
+    Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
     NoteSwitches(world);
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
