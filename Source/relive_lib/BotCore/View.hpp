@@ -99,6 +99,7 @@ public:
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
+    bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one

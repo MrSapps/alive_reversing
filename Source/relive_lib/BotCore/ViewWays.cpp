@@ -97,6 +97,10 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         {
             return overThings ? kThroughAThing : kNoLine;
         }
+        if (GoesElsewhereNow(edge))
+        {
+            return overThings ? kThroughAThing : kNoLine;
+        }
         if (edge.mKind == Bot::EdgeKind::eRoll && WalksToo(map, edge))
         {
             return kNoLine;
@@ -111,6 +115,14 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         return EdgeKindInLines(edge.mKind) ? CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
     };
+}
+
+// A well that leads there only with its switch the other way
+bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
 bool View::GoesThroughAThing(s32 frames)
@@ -128,7 +140,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);
