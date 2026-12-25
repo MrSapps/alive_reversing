@@ -22,11 +22,13 @@ static const u32 sGreenShift = 6;
 
 // On linux not using this random algorithm produces much bigger numbers
 // which causes flickering in the gas rendering. Apparently this is the MSVC algorithm.
-static u32 random_seed = 0;
+// (the world's, not a gas's: with no gas about a quick save kept none of it, and the next gas made after a load began from another number)
+static WorldStatic<u32> random_seed("AE.LaughingGas.random_seed", 0);
 static s32 gas_rand()
 {
-    random_seed = (random_seed * 214013 + 2531011) & 0xFFFFFFFF;
-    return static_cast<s32>((random_seed >> 16) & 0x7FFF);
+    const u32 next = (random_seed * 214013 + 2531011) & 0xFFFFFFFF;
+    random_seed = next;
+    return static_cast<s32>((next >> 16) & 0x7FFF);
 }
 
 void LaughingGas::ResetRandomSeed()

@@ -327,7 +327,7 @@ foreach(scenario quickload_nothing_saved_ao quickload_from_another_level_ao bird
             -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
-foreach(scenario quickload_from_another_level_ae bullet_shooter_gone_ae)
+foreach(scenario quickload_from_another_level_ae bullet_shooter_gone_ae quickload_laughing_gas_ae)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
