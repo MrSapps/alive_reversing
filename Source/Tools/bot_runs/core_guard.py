@@ -50,9 +50,9 @@ for dirpath, _, files in os.walk(core):
                     bad.append('%s:%d: a function of %d lines (limit %d)' % (rel, n, n - start, MAX_FUNC))
                 start = 0  # (the next closing at this depth is a class's, not that function's)
             depth += opened - closed
+if total > MAX_CORE:
+    bad.append('the core has %d lines (limit %d)' % (total, MAX_CORE))
 for b in bad:
     print('core_guard:', b)
-print('core_guard: %s' % ('FAILED, %d' % len(bad) if bad else 'ok'))
-sys.exit(1 if total > MAX_CORE:
-    bad.append('the core has %d lines (limit %d)' % (total, MAX_CORE))
-if bad else 0)
+print('core_guard: %s, %d lines' % ('FAILED, %d' % len(bad) if bad else 'ok', total))
+sys.exit(1 if bad else 0)
