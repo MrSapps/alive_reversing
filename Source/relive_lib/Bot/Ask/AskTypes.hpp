@@ -246,6 +246,15 @@ struct Answer final
         std::string mNote;
     };
     std::vector<TraceRow> mTrace;
+    // The same of the first try of each kind of stop and each kind of thing that did it (the first failed one may have ended otherwise: then what killed him,
+    // or where a wait ran out, was never seen)
+    struct KindTrace final
+    {
+        StopKind mKind = StopKind::eNone;
+        ReliveTypes mBy = ReliveTypes::eNone;
+        std::vector<TraceRow> mRows;
+    };
+    std::vector<KindTrace> mKindTraces;
     // The frames of the line: the buttons and hashes of a pass end there (start + the line's turns), not with the tail it was judged by
     s32 mLineLen = 0;
     // Starts whose line was done and goal true, and then failed in the tail

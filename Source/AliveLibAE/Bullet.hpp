@@ -63,7 +63,9 @@ private:
     FP mYPos = {};
     // Who fired it, by id: he may be gone (his screen left) while it still flies. Shooter: him, or null then
     Guid mBulletParentId = {};
+public:
     BaseAliveGameObject* Shooter() const;
+private:
     FP mSpriteScale = {};
     s32 mNumberOfBullets = 0;
     FP mXDistance = {};

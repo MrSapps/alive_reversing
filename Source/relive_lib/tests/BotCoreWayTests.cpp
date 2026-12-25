@@ -583,6 +583,57 @@ TEST(BotCoreBring, AMudokonIsCalledToALeverAndToldToWait)
     }
 }
 
+// A well on the lower floor that throws him up to the end of the upper one, where a ledge's edge can be caught
+static NavInput WithAWellThatThrowsToTheLedge(bool hangsThere)
+{
+    NavInput in = TwoFloors();
+    in.mThrownAtALedgeHeHangs = hangsThere;
+    NavFeature well = Feature(FeatureKind::eWellLocal, 500, 236, 524, 260);
+    well.mC = 387;
+    well.mD = 156;
+    in.mFeatures.push_back(well);
+    NavFeature edge = Feature(FeatureKind::eEdge, 376, 160, 400, 180);
+    edge.mA = 1;
+    in.mFeatures.push_back(edge);
+    return in;
+}
+
+// Thrown out of a well to a ledge's edge he ends with his hands on it where the game's side says so (Exoddus): the way through the well is a hung one.
+// Where it does not (Oddysee, not measured) the map is as it was
+TEST(BotCoreWay, AWellThatThrowsHimToALedgesEdgeIsAHungWayByTheGamesRule)
+{
+    for (const bool hangsThere : {false, true})
+    {
+        NavGraph map;
+        map.Build(WithAWellThatThrowsToTheLedge(hangsThere));
+        int through = 0;
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mWell >= 0 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mY == 160)
+            {
+                through++;
+                EXPECT_EQ(e.mHung, hangsThere);
+            }
+        }
+        EXPECT_GT(through, 0);
+    }
+}
+
+// A fall that ends with his hands on a ledge is not run through: the run's keys do nothing for a hanging Abe, up does (the fall's own steps hold it)
+TEST(BotCoreWay, AHungFallIsNotRunThrough)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall; });
+    ASSERT_NE(fall, map.Edges().end());
+    const auto on = std::find_if(map.Edges().begin(), map.Edges().end(), [&fall](const NavEdge& e) { return e.mKind == EdgeKind::eWalk && e.mFrom == fall->mTo && e.mLeft == fall->mLeft; });
+    ASSERT_NE(on, map.Edges().end());
+    const std::vector<s32> way = {static_cast<s32>(fall - map.Edges().begin()), static_cast<s32>(on - map.Edges().begin())};
+    EXPECT_TRUE(BotCore::WayLine(map, way, Gait::eRun)[0].mRunsOn);
+    const_cast<NavEdge&>(*fall).mHung = true; // (the test's own map: the same fall, were it caught by a ledge)
+    EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eRun)[0].mRunsOn);
+}
+
 // A way through an electric wall that is on comes after every other one; with its switch the other way it is a floor like any
 TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
 {

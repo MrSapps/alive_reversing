@@ -148,6 +148,11 @@ void Oracle::EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep)
         {
             mAnswer.mTrace = mTry.mTrace;
         }
+        const ReliveTypes by = mAnswer.mStops.back().mBy;
+        if (mAsk.mTrace && std::none_of(mAnswer.mKindTraces.begin(), mAnswer.mKindTraces.end(), [kind, by](const Answer::KindTrace& of) { return of.mKind == kind && of.mBy == by; }))
+        {
+            mAnswer.mKindTraces.push_back({kind, by, mTry.mTrace});
+        }
         if (!mRec.mOn && mAnswer.mStops.back().mInTail)
         {
             mAnswer.mReached.push_back(mTry.mStart);

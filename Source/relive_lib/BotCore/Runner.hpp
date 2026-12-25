@@ -171,7 +171,8 @@ private:
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
     void LogAnswer(const Bot::Answer& answer);
-    void LogTrace(const Bot::Answer& answer);
+    void LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what);
+    void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const View& view, const Action& action) const;
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
@@ -213,7 +214,7 @@ private:
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
-    bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
+    std::set<std::string> mTracesShown; // the traces of this step of the plan that are in the log: of its first failed try, and of the first of each kind of stop
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
     std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (NeedStop)

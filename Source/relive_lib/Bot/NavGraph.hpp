@@ -179,6 +179,9 @@ struct NavInput final
     // Walked off the end of a floor he keeps the walk's speed all the way down and lands out from under it (AO); else he comes straight down
     // (AE, measured with bot_moves in the Mines' path 1: off 812,620 over a gap of 50 he stood at 837,720 under it)
     bool mWalkedOffDrifts = false;
+    // Thrown out of a well to where a ledge's edge can be caught, he ends with his hands on it and no key pressed (AE's Abe::Motion_3_Fall, which a well's throw
+    // ends in: measured with bot_moves in the Mines' path 2, the wells that end at 3662,1960). The ways through such a well are hung ones (NavEdge::mHung)
+    bool mThrownAtALedgeHeHangs = false;
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;
@@ -657,6 +660,8 @@ private:
     // Into a cell with a mine, or out of one, or into a flying Slig's stretch from outside it: the way waits until
     // the mine or the Slig is gone.
     void MakeWaysWaitForMinesAndFlyingSligs(Making& making);
+    // A way through a well that throws him to a ledge's edge ends with his hands on it (NavInput::mThrownAtALedgeHeHangs).
+    void MakeWaysThrownAtALedgeHang(Making& making);
     // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells too.
     void MakeEveryFallBetweenTwoCellsHangIfOneDoes(Making& making);
     // Pulled up onto a ledge he reaches into the cell ahead: with an electric wall there, only while it is off.

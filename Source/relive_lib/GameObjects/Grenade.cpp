@@ -578,6 +578,20 @@ bool Grenade::TimeToBlowUp()
     return false;
 }
 
+// Who threw it, where that is a creature of the game and still there (a flying Slig): who is hurt by the blast is hurt by that one
+// (BaseAliveGameObject::HurtGuard). One the player threw stays the blast's own. The owner is a plain pointer: it is used only if it is still a live object
+const BaseGameObject* Grenade::Thrower() const
+{
+    for (s32 i = 0; mGrenadeOwner && mGrenadeOwner != sControlledCharacter && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        if (gBaseAliveGameObjects->ItemAt(i) == mGrenadeOwner)
+        {
+            return mGrenadeOwner;
+        }
+    }
+    return nullptr;
+}
+
 void Grenade::BlowUp(bool bSmallExplosion)
 {
     auto pExplosion = relive_new AirExplosion(
@@ -585,7 +599,7 @@ void Grenade::BlowUp(bool bSmallExplosion)
         mYPos - (GetSpriteScale() * FP_FromInteger(5)),
         GetSpriteScale(),
         bSmallExplosion,
-        mResMan, mMap);
+        mResMan, mMap, Thrower());
     if (pExplosion)
     {
         mExplosionId = pExplosion->mBaseGameObjectId;

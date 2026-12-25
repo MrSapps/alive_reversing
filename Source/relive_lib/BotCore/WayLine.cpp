@@ -23,14 +23,14 @@ static bool Dash(Line& line, const Bot::NavGraph& map, const Bot::NavEdge& walk,
     return true;
 }
 
-// A drop off a floor's end or a running jump (not one that ends with his hands on a ledge) with more floor to run on beyond it, the same way
+// A drop off a floor's end or a running jump (neither one that ends with his hands on a ledge: there up is wanted, not the run) with more floor to run on beyond it, the same way
 static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i)
 {
     const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
     const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
     // (the beast goes off a floor at a walk: the map's fall is worked out for that, and by a run it comes down far beyond, NavGraphHelpers' kRideWalk)
     const bool ridden = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
-    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
+    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden && !edge.mHung) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
     return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
 }
 
@@ -155,6 +155,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eWell:
             // (what it throws him out with is the game's: he comes down a cell or so from where the map puts it. It may be on the floor he went in from: first it has him)
             out.push_back(holdUntil(Bot::Btn::eUp, InWell()));
+            out.insert(out.end(), edge.mHung ? 1 : 0, pulledUp); // (one that throws him to a ledge's edge: his hands are on it)
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;

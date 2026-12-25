@@ -234,6 +234,34 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
+// The first failed try's trace is in the log, and the first of each other kind of stop and of thing that did it too (he died in a later try: what he did there is
+// seen), each once a step of the plan
+TEST(BotCoreRunner, TheFirstTryOfEachKindOfStopIsTracedOnce)
+{
+    Scene scene;
+    Bot::Answer& answer = scene.mPort.mAnswer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    Bot::Answer::TraceRow waited;
+    waited.mX = 100;
+    Bot::Answer::TraceRow died;
+    died.mX = 200;
+    died.mStart = 8;
+    answer.mTrace = {waited};
+    answer.mKindTraces = {{Bot::StopKind::eFactNotTrue, ReliveTypes::eNone, {waited}}, {Bot::StopKind::eAbeDead, ReliveTypes::eNone, {died}}, {Bot::StopKind::eAbeDead, ReliveTypes::eFlyingSlig, {died}}};
+    const BotCore::View view(scene.mMap);
+    scene.mRunner.Step(view); // put
+    scene.mRunner.Step(view); // the answer
+    scene.mRunner.Step(view); // put
+    scene.mRunner.Step(view); // the same answer once more
+    const auto count = [&scene](const std::string& text) {
+        return std::count_if(scene.mPort.mLogs.begin(), scene.mPort.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
+    };
+    EXPECT_EQ(count("[core] try trace start 0 "), 1);
+    EXPECT_EQ(count("[core] kind try (Abe dead) trace start 8 "), 1);
+    EXPECT_EQ(count("[core] kind try (Abe dead by eFlyingSlig) trace start 8 "), 1); // (what killed him is another kind of stop)
+    EXPECT_EQ(count("kind try (a wait ran out)"), 0); // (the first failed try itself)
+}
+
 TEST(BotCoreRunner, APassedLineIsDoneOnceTheGameShowsItsChanges)
 {
     Scene scene;
@@ -626,6 +654,21 @@ TEST(BotCoreLine, AHoistUpHoldsUpOnlyUntilHePullsHimselfUp)
     ASSERT_EQ(steps.size(), 2u);
     EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Bot::Btn::eUp));
     EXPECT_EQ(steps[1].mUntilBits, 0u); // (up held any longer would begin the hoist above this one)
+}
+
+// A well that throws him to a ledge's edge leaves him with his hands on it (the map's hung way): up is held again until he pulls himself up. One that puts
+// him on his feet has no such step
+TEST(BotCoreLine, AWellThatThrowsHimAtALedgeHasHimPullUp)
+{
+    const auto upSteps = [](bool hung) {
+        Bot::NavEdge edge;
+        edge.mKind = Bot::EdgeKind::eWell;
+        edge.mHung = hung;
+        const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [](const BotCore::Fact&) { return std::function<bool()>([]() { return false; }); });
+        return std::count_if(steps.begin(), steps.end(), [](const Bot::LineStep& step) { return step.mUntilBits == static_cast<u32>(Bot::Btn::eUp); });
+    };
+    EXPECT_EQ(upSteps(false), 1);
+    EXPECT_EQ(upSteps(true), 2);
 }
 
 // A well may put him down on the very floor he went in from: that he stands on it is not that he has been through

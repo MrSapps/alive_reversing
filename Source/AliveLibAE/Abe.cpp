@@ -1601,6 +1601,7 @@ InvisibleEffect* Abe::InvisibilityEffect()
 
 bool Abe::VTakeDamage(BaseGameObject* pFrom)
 {
+    const HurtGuard hurtGuard(*this, pFrom, pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr);
     // Stop chant sound music.
     SND_SEQ_Stop(SeqId::MudokonChant1_10);
 

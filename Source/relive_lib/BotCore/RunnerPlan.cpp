@@ -185,7 +185,7 @@ void Runner::BeginStep()
     mStage = 0;
     mLater = 0;
     mMoments = 0;
-    mTraceShown = false;
+    mTracesShown.clear();
     mOverBudget = false;
     mBadVariants.clear();
     mFailedLines.clear();

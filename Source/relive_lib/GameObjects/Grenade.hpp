@@ -128,6 +128,7 @@ private:
     bool mBlowUpOnCollision = false;
     bool mExplodeNow = false;
     BaseGameObject* mGrenadeOwner = nullptr;
+    const BaseGameObject* Thrower() const;
     // Only between a save and its restore: the owner may be made after the grenade
     Guid mGrenadeOwnerRestoreId;
     bool mDoBounceOff = false;

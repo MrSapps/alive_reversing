@@ -174,6 +174,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     }
     const Action& next = *mChainAction;
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    LogKindTraces(then, false); // (what stopped the action that was to follow, seen as it happened)
     // (no harm came to him there: he goes, and every width is asked from there)
     const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead || (stop.mKind == Bot::StopKind::eMudokonKilled && stop.mPrim < 0); }); // (a Mudokon dies while he only stands there)
     // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
