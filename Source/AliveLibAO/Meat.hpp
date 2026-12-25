@@ -19,6 +19,8 @@ struct MeatSaveState final : public SaveStateBase
     s16 mBaseThrowableCount;
     s16 mBaseThrowableDead;
     s32 mPathLineType;
+    // Its place among the lines plus 1 (0: not known, as in an older save), which a raycast from where it lies may miss or answer with another line
+    s32 mPathLineIdx;
 };
 
 class Meat final : public ::BaseThrowable
@@ -75,6 +77,7 @@ private:
 public:
     // Only between a restore and VPostRestore: the type of line it was on
     s32 mSavedPathLineType = -1;
+    s32 mSavedPathLineIdx = -1;
     PathLine* mPathLine = nullptr;
 };
 

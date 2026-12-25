@@ -215,19 +215,29 @@ void Meat::VPostRestore()
     // The line is looked for again where the object is
     if (mSavedPathLineType != -1)
     {
-        FP hitX = {};
-        FP hitY = {};
-        gCollisions->Raycast(
-            mXPos,
-            mYPos - FP_FromInteger(10),
-            mXPos,
-            mYPos + FP_FromInteger(10),
-            &mPathLine,
-            &hitX,
-            &hitY,
-            CollisionMask(static_cast<eLineTypes>(mSavedPathLineType)));
+        // The line it was on, when it is still the kind of line it was
+        PathLine* pSaved = mSavedPathLineIdx > 0 && mSavedPathLineIdx <= gCollisions->mMaxCount ? gCollisions->Get_Line_At_Idx(static_cast<s16>(mSavedPathLineIdx - 1)) : nullptr;
+        if (pSaved && static_cast<s32>(pSaved->mLineType) == mSavedPathLineType)
+        {
+            mPathLine = pSaved;
+        }
+        else
+        {
+            FP hitX = {};
+            FP hitY = {};
+            gCollisions->Raycast(
+                mXPos,
+                mYPos - FP_FromInteger(10),
+                mXPos,
+                mYPos + FP_FromInteger(10),
+                &mPathLine,
+                &hitX,
+                &hitY,
+                CollisionMask(static_cast<eLineTypes>(mSavedPathLineType)));
+        }
     }
     mSavedPathLineType = -1;
+    mSavedPathLineIdx = -1;
 }
 
 void Meat::VUpdate()
@@ -416,6 +426,7 @@ void Meat::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mBaseThrowableCount = mBaseThrowableCount;
     data.mBaseThrowableDead = mBaseThrowableDead;
     data.mPathLineType = mPathLine ? static_cast<s32>(mPathLine->mLineType) : -1;
+    data.mPathLineIdx = mPathLine ? static_cast<s32>(mPathLine - gCollisions->mCollisionArray) + 1 : 0;
     pSaveBuffer.Write(data);
 }
 
@@ -435,6 +446,7 @@ void Meat::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& res
     p->mBaseThrowableCount = state.mBaseThrowableCount;
     p->mBaseThrowableDead = state.mBaseThrowableDead;
     p->mSavedPathLineType = state.mPathLineType;
+    p->mSavedPathLineIdx = state.mPathLineIdx;
 }
 
 } // namespace AO

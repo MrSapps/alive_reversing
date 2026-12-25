@@ -1,0 +1,12 @@
+# AO: a piece of meat that lies on the ground lies on it after a quick load too. The load looked for the ground under it anew and found none,
+# so the meat was on no floor at all, and the Paramite beside it went on otherwise than in the game that was saved.
+timeout 200
+start paramonia_temple 2 11
+wait_until in_game
+wait_frames 30
+expect_objects eMeat 1
+restore_check 1
+wait_frames 20
+restore_check 1
+expect_restore_checks
+quit
