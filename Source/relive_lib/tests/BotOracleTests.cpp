@@ -528,3 +528,18 @@ TEST(BotOracleSearch, AMiddleThatWasNeverTriedIsNotKnownToPassAndWhenItFailsAnot
     // 8 stands alone and 16 to 24 is the longest run: its middle is 20
     EXPECT_EQ(search.Chosen(), 20);
 }
+
+// A walk that stepped into a gap narrower than a cell leaves him with his hands on its far ledge: the pilot pulls him up and the walk goes on from on top
+TEST(BotPilot, AWalkThatEndsHangingPullsUp)
+{
+    ::Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mX = 350;
+    abe.mY = 100;
+    abe.mMove = ::Bot::Move::eHang;
+    ::Bot::Pilot pilot;
+    pilot.Start(::Bot::Prim::MoveTo(300, ::Bot::Gait::eWalk), abe);
+    u32 bits = 0;
+    EXPECT_EQ(pilot.Step(abe, bits), ::Bot::PilotStatus::eRunning);
+    EXPECT_EQ(bits, static_cast<u32>(::Bot::Btn::eUp));
+}
