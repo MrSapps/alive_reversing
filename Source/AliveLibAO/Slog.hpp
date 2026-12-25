@@ -110,6 +110,12 @@ struct SlogSaveState final : public SaveStateBase
 class Slog final : public ::BaseAliveGameObject
 {
 public:
+    // The thing of the path it is (one a spawner made has none: its own id)
+    const Guid& VTlvId() const override
+    {
+        return mTlvId.IsValid() ? mTlvId : mBaseGameObjectId;
+    }
+
     static constexpr AnimId sSlogMotionAnimIds[25] = {
         AnimId::Slog_Idle,
         AnimId::Slog_Walk,
