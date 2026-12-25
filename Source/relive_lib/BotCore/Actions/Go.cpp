@@ -114,6 +114,30 @@ static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s
     std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
 }
 
+// Out of a path on the beast where there is a way for it, however much shorter it is on foot: what comes after may be only for the beast, and from there it can not be fetched
+static void TakeTheBeastAlong(const View& view, std::vector<std::pair<s32, Cell>>& ways)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    std::stable_partition(ways.begin(), ways.end(), [&nodes](const std::pair<s32, Cell>& way) { return nodes[static_cast<std::size_t>(way.second)].mRide && !View::GoesThroughAThing(way.first); });
+}
+
+// What each kind of place has its cells in another order for than the nearest first
+void Go::OrderByTheKind(const View& view, std::vector<std::pair<s32, Cell>>& ways) const
+{
+    if (mPlace.mKind == PlaceKind::eExit)
+    {
+        TakeTheBeastAlong(view, ways);
+    }
+    if (mPlace.mKind == PlaceKind::eThrowFrom)
+    {
+        OrderToThrow(view, mPlace.mId, ways);
+    }
+    if (mPlace.mKind == PlaceKind::eHello)
+    {
+        KeepToItsFloor(view, mPlace.mId, ways);
+    }
+}
+
 std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
@@ -132,14 +156,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     {
         std::stable_sort(ways.begin(), ways.end());
     }
-    if (mPlace.mKind == PlaceKind::eThrowFrom)
-    {
-        OrderToThrow(view, mPlace.mId, ways);
-    }
-    if (mPlace.mKind == PlaceKind::eHello)
-    {
-        KeepToItsFloor(view, mPlace.mId, ways);
-    }
+    OrderByTheKind(view, ways);
     if (mPlace.mKind == PlaceKind::eOffScreen)
     {
         ways.resize(std::min<std::size_t>(ways.size(), 1)); // the nearest by the way: the other side is another place

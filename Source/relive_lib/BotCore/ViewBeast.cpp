@@ -1,4 +1,5 @@
 #include "View.hpp"
+#include "Ride.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Elum.hpp"
@@ -17,13 +18,7 @@ static Cell CellOfBeast(const Bot::World& world, const Bot::NavGraph& map)
     {
         return -1;
     }
-    // (a step beyond the last cell of a floor, at a screen's edge where a bell's making or the way in leaves it, it is in that cell: it comes when called)
-    Cell cell = map.NodeAt(beast.mX, beast.mY, false);
-    for (const s32 side : {-1, 1})
-    {
-        cell = cell >= 0 ? cell : map.NodeAt(beast.mX + side * Bot::NavGraph::GridStep(false), beast.mY, false);
-    }
-    return cell;
+    return Ride::Under(map, beast.mX, beast.mY, false);
 }
 
 // It has come when it is where a way can find it: on it, or with it in a cell of the map (a bell makes it off his screen, and it comes down from there)
@@ -58,7 +53,11 @@ bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
             }
         }
     }
-    return mComes[static_cast<std::size_t>(cell)];
+    // (it listens on the screen it stands on only: Elum::Brain_0_WithoutAbe, Is_In_Current_Camera)
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    const Bot::NavNode& to = nodes[static_cast<std::size_t>(cell)];
+    const Bot::NavNode& its = nodes[static_cast<std::size_t>(mCell)];
+    return mComes[static_cast<std::size_t>(cell)] && map.CameraOf(to.mX, to.mY) == map.CameraOf(its.mX, its.mY);
 }
 
 // Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)

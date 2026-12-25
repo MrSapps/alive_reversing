@@ -52,6 +52,7 @@ public:
 private:
     // The cells of the place he tries, each with the frames of the way to it, in the order they are asked
     std::vector<std::pair<s32, Cell>> WaysFrom(const View& view) const;
+    void OrderByTheKind(const View& view, std::vector<std::pair<s32, Cell>>& ways) const;
     Who mWho;
     Place mPlace;
     u32 mPortal;

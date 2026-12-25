@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "BotCore/Actions/Go.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/Ride.hpp"
 #include "BotCore/View.hpp"
@@ -196,6 +197,40 @@ TEST(BotCoreRide, HeDoesNotGetOffWhereUpIsForALedge)
     EXPECT_NE(EdgeOf(map, EdgeKind::eDismount, map.Nodes()[static_cast<std::size_t>(beside)].mTwin), nullptr);
 }
 
+// Down from a jump the beast stands with its feet over the floor's end: he is on that floor, on the beast; on foot there is nothing there
+TEST(BotCoreRide, OverTheEndOfAFloorTheBeastStandsOnIt)
+{
+    NavGraph map;
+    map.Build(FloorsWithABeast());
+    s32 last = 0;
+    for (const NavNode& node : map.Nodes())
+    {
+        last = node.mY == 260 ? std::max(last, node.mX) : last;
+    }
+    AbeState abe = AbeAt(last + 20, 260);
+    EXPECT_LT(BotCore::Ride::CellOf(map, abe), 0);
+    abe.mRiding = true;
+    const BotCore::Cell cell = BotCore::Ride::CellOf(map, abe);
+    ASSERT_GE(cell, 0);
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(cell)].mX, last);
+    EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(cell)].mRide);
+}
+
+// It hears him on the screen it stands on and on no other, however far its floor goes on
+TEST(BotCoreRide, ItComesToHimOnItsOwnScreenOnly)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.push_back(Line(610, 260, 1600, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    BotCore::Beast beast;
+    beast.mCell = map.NodeAt(300, 260, false);
+    ASSERT_GE(beast.mCell, 0);
+    EXPECT_TRUE(beast.ComesTo(map, map.NodeAt(500, 260, false)));
+    ASSERT_GE(map.NodeAt(1500, 260, false), 0);
+    EXPECT_FALSE(beast.ComesTo(map, map.NodeAt(1500, 260, false)));
+}
+
 // By a sneak the way is his own: off the beast where he is, and on on foot
 TEST(BotCoreRide, ASneakIsOnFoot)
 {
@@ -211,6 +246,32 @@ TEST(BotCoreRide, ASneakIsOnFoot)
     EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(own[1])].mFrom)].mRide);
     // (and no way at all to where only the beast goes)
     EXPECT_TRUE(view.WayEdges(riding, map.Nodes()[static_cast<std::size_t>(to)].mTwin, false, true).empty());
+}
+
+// Out of a path he takes the beast along when it can come, though on foot it is shorter; with no beast here he walks out
+TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.erase(in.mLines.begin()); // (the lower floor alone)
+    NavFeature out = Feature(FeatureKind::ePathExit, 230, 196, 262, 260);
+    out.mDestLevel = 1;
+    out.mDestPath = 4;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Exits().empty());
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, 0});
+    World world;
+    world.mMount = BeastAt(500, 260);
+    const BotCore::View with(world, AbeAt(300, 260), map);
+    const BotCore::Cell ridden = go.EndCell(with, 0);
+    ASSERT_GE(ridden, 0);
+    EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(ridden)].mRide);
+    const World nobody;
+    const BotCore::View without(nobody, AbeAt(300, 260), map);
+    const BotCore::Cell walked = go.EndCell(without, 0);
+    ASSERT_GE(walked, 0);
+    EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
 }
 
 // Two running jumps the map has as one are one run: the second take-off goes into the jump's keys

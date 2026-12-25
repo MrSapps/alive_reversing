@@ -2,10 +2,21 @@
 
 namespace BotCore {
 
+Cell Ride::Under(const Bot::NavGraph& map, s32 x, s32 y, bool half)
+{
+    Cell cell = map.NodeAt(x, y, half);
+    for (const s32 side : {-1, 1})
+    {
+        cell = cell >= 0 ? cell : map.NodeAt(x + side * Bot::NavGraph::GridStep(half), y, half);
+    }
+    return cell;
+}
+
 Cell Ride::CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe)
 {
     // (getting on or off he is in neither cell: the game has him on the beast until he stands beside it)
-    const Cell foot = abe.mValid && abe.mThrough != Bot::Through::eMount ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    const bool nowhere = !abe.mValid || abe.mThrough == Bot::Through::eMount;
+    const Cell foot = nowhere ? -1 : abe.mRiding && abe.mOnGround ? Under(map, abe.mX, abe.mY, abe.mHalfScale) : map.NodeAt(abe.mX, abe.mY, abe.mHalfScale);
     return foot >= 0 && abe.mRiding ? map.Nodes()[static_cast<std::size_t>(foot)].mTwin : foot;
 }
 

@@ -336,6 +336,8 @@ AbeState GameView::ReadAbe(BaseMap& map)
         s.mBoxBottom = std::max<s32>(s.mBoxBottom, elum.h);
     }
     s.mTransition = gNumCamSwappers != 0 || map.mCamState != BaseMap::CamChangeStates::eInactive_0 || map.GetActiveModal() != nullptr || pAbe->mCurrentLevel != map.mCurrentLevel || pAbe->mCurrentPath != map.mCurrentPath;
+    // (ridden into a path the beast is put to its place there, and he to its own only as it goes on: until then he is still where he was in the last path)
+    s.mTransition = s.mTransition || (s.mRiding && (pAbe->mXPos != AO::gElum->mXPos || pAbe->mYPos != AO::gElum->mYPos));
     return s;
 }
 

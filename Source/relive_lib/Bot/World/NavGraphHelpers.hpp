@@ -127,9 +127,9 @@ inline const s32 kMountCost = 90;
 
 inline const s32 kDismountCost = 75;
 
-// After a running jump comes down it runs on (Motion_35_RunJumpLand, 18.75 on) until the run looks at the pad again
-// and, let go, slides to a stop (Motion_37_RunSlideStop, some 40 on)
-inline const s32 kRideJumpRunOut = 60;
+// After a running jump comes down it runs on (Motion_35_RunJumpLand: 18.75), a frame of the run until it looks at the pad again (6.25),
+// and, let go, slides to a stop (Motion_37_RunSlideStop: 13.3 a frame and 2.125 less each: 47.9)
+inline const s32 kRideJumpRunOut = 73;
 
 // RideFlight: it comes down nowhere it lives
 inline const s32 kNoLanding = -1000000;

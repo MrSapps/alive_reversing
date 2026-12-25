@@ -17,6 +17,8 @@ class Ride final
 public:
     // The cell he is in: riding, the twin of the cell the beast stands in
     static Cell CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe);
+    // The cell a beast stands in: a step beyond the last cell of a floor (it lands and stops there, over its end) it is in that one
+    static Cell Under(const Bot::NavGraph& map, s32 x, s32 y, bool half);
     // The edges that are taken with the beast's own keys: on, off, and a lift ridden
     static bool Takes(const Bot::NavGraph& map, const Bot::NavEdge& edge);
     static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live);
