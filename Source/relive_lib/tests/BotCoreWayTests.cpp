@@ -755,6 +755,13 @@ TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
             ASSERT_FALSE(lines.empty());
             EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(8000));
             EXPECT_EQ(lines[0][lines[0].size() - 2].mKind, BotCore::Step::Kind::ePress); // (the pull, and at once the wait for its death)
+            // (pulled from the stand nearest the beam, wherever he set out from)
+            s32 nearest = 0;
+            for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
+            {
+                nearest = std::max(nearest, map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX);
+            }
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(fry.EndCell(view, 0))].mX, nearest);
         }
     }
 }

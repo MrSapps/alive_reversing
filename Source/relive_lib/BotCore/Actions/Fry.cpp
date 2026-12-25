@@ -12,24 +12,31 @@ static const s32 kABeat = 120;             // search: the turns the hunter is gi
 Lines Fry::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
-    const auto stand = std::find_if(mLever.mStands.begin(), mLever.mStands.end(), [here](const Lever::Stand& s) { return s.mCell == here; });
-    if (here < 0 || stand == mLever.mStands.end())
+    if (here < 0 || std::none_of(mLever.mStands.begin(), mLever.mStands.end(), [here](const Lever::Stand& s) { return s.mCell == here; }))
     {
         return {};
     }
+    const Lever::Stand stand = PullsFrom(view);
     Lines lines;
     for (std::size_t i = 1; i <= kDepthsTried; i++)
     {
         const Cell far = mPast[(mPast.size() - 1) * i / kDepthsTried];
         Line line = WayLine(view.Map(), view.WayEdges(here, far, true), Bot::Gait::eRun);
-        const Line back = WayLine(view.Map(), view.WayEdges(far, here, true), Bot::Gait::eRun);
+        const Line back = WayLine(view.Map(), view.WayEdges(far, stand.mCell, true), Bot::Gait::eRun);
         line.insert(line.end(), back.begin(), back.end());
-        line.push_back(Step::Face(stand->mFaceLeft));
+        line.push_back(Step::Face(stand.mFaceLeft));
         line.push_back(Step::Press(Bot::Btn::eAction)); // (no wait for the switch: something else may put it back at once, and the beam was on all the same)
         line.push_back(Step::Until(Dead(mHunter.mId), kABeat));
         lines.push_back(line);
     }
     return lines;
+}
+
+// Of the cells the lever is pulled from, the one nearest the beam: he comes back to it first, and it is the hunter that must be too late
+Lever::Stand Fry::PullsFrom(const View& view) const
+{
+    const auto far = [&](const Lever::Stand& s) { return view.WalkFrames(s.mCell, mPast.front()); };
+    return *std::min_element(mLever.mStands.begin(), mLever.mStands.end(), [&far](const Lever::Stand& a, const Lever::Stand& b) { return far(a) < far(b); });
 }
 
 s32 Fry::Cost(const Bot::NavGraph&) const

@@ -18,10 +18,12 @@ public:
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override;
     bool IsAMatterOfWhen() const override { return true; }
+    Cell EndCell(const View& view, std::size_t) const override { return PullsFrom(view).mCell; }
     std::string Text() const override { return "Fry hunter#" + std::to_string(mHunter.mId) + " in the beam of lever#" + std::to_string(mLever.mId); }
     static void Find(const View& view, Offers& offers); // each hunter there is, with each lever that puts a beam on across its own floor
 
 private:
+    Lever::Stand PullsFrom(const View& view) const;
     Hunter mHunter;
     Lever mLever;
     std::vector<Cell> mPast; // the cells past the beam, the nearest first
