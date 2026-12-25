@@ -28,7 +28,9 @@ static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
 {
     const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
     const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-    const bool out = edge.mKind == Bot::EdgeKind::eFall || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
+    // (the beast goes off a floor at a walk: the map's fall is worked out for that, and by a run it comes down far beyond, NavGraphHelpers' kRideWalk)
+    const bool ridden = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
+    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
     return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
 }
 
