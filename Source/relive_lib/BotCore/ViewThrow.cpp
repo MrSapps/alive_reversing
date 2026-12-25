@@ -120,6 +120,29 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
     return cells;
 }
 
+// A sack gives when his body is in its own (RockSack::VUpdate), jumped up at or flown through: the jumps and drops off a floor level with it that pass where
+// it hangs. Which of them touch it the game says
+static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
+{
+    Giver giver{e.mId, GiverStands(map, e), sack, false, {}};
+    for (std::size_t i = 0; sack && i < map.Edges().size(); i++)
+    {
+        const Bot::NavEdge& edge = map.Edges()[i];
+        const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+        const s32 toX = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX;
+        const bool flies = edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eFall;
+        if (flies && from.mHalf == e.mHalf && from.mY >= e.mY1 && from.mY <= e.mY2 && std::min(from.mX, toX) <= e.mX2 && std::max(from.mX, toX) >= e.mX1)
+        {
+            giver.mThrough.push_back(static_cast<s32>(i));
+            if (std::find(giver.mStands.begin(), giver.mStands.end(), edge.mFrom) == giver.mStands.end())
+            {
+                giver.mStands.push_back(edge.mFrom);
+            }
+        }
+    }
+    return giver;
+}
+
 static const s32 kNear = 75; // search: three cells, a step or two from where it lies
 
 static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
@@ -175,7 +198,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         s32 y = 0;
         bool half = false;
         const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
-        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true});
+        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true, {}});
     }
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
@@ -191,7 +214,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         }
         if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {
-            mGivers.push_back({e.mId, GiverStands(mMap, e), static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType != ReliveTypes::eBoomMachine});
+            mGivers.push_back(SackOrMachine(mMap, e, static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType != ReliveTypes::eBoomMachine));
         }
     }
     if (mGivers.empty() && mCarried == 0)
