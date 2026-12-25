@@ -60,7 +60,6 @@ public:
         {
             eGo,
             eWait,
-            eBeside
         };
         Kind mKind = eGo;
         // He stands under one: nothing is waited for, and he is to be out from under it at a run

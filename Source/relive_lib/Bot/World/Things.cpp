@@ -116,7 +116,6 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
     world.mGatesGone.clear();
-    world.mLocksSlapped.clear();
     // (and where the lifts of the path before were last seen: one of them at the same x was taken for a lift of
     // this path, standing at a height it has no stop at, and there was no stepping onto this one. FeeCo's path 3
     // in the run from the Mines: no way from its door, by the lift at 2012.)
@@ -422,18 +421,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mOp = OpOf(t.mAction);
                     break;
                 }
-                case ReliveTypes::eWorkWheel:
-                {
-                    const auto& t = static_cast<const relive::Path_WorkWheel&>(tlv);
-                    e.mKind = EntityKind::eWorkWheel;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mSwitchId;
-                    e.mHoldOnly = t.mTurnOffWhenStopped;
-                    e.mInputs[0] = t.mActivationTime;
-                    // (turned longer than this, it sets its switch off again: WorkWheel::VUpdate)
-                    e.mInputs[1] = t.mTurnOffTime;
-                    break;
-                }
                 case ReliveTypes::eMudokon:
                 {
                     const auto& t = static_cast<const relive::Path_Mudokon&>(tlv);
@@ -487,35 +474,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     break;
                 }
-                case ReliveTypes::eMultiSwitchController:
-                {
-                    const auto& t = static_cast<const relive::Path_MultiSwitchController&>(tlv);
-                    e.mKind = EntityKind::eSwitchLogic;
-                    e.mSwitch = t.mOutputSwitchId;
-                    e.mOp = OpOf(t.mAction);
-                    // (the frames its inputs have to come on within: it sets them back when they have not,
-                    // MultiSwitchController::WaitingForAllOn)
-                    e.mState = t.mOnOffDelay;
-                    const u16 inputs[6] = {t.mInputSwitchId1, t.mInputSwitchId2, t.mInputSwitchId3, t.mInputSwitchId4, t.mInputSwitchId5, t.mInputSwitchId6};
-                    for (s32 i = 0; i < 6; i++)
-                    {
-                        e.mInputs[i] = inputs[i];
-                    }
-                    break;
-                }
-                case ReliveTypes::eWheelSyncer:
-                {
-                    const auto& t = static_cast<const relive::Path_WheelSyncer&>(tlv);
-                    keep = t.mOutputRequirement == relive::Path_WheelSyncer::OutputRequirement::eAllOn;
-                    e.mKind = EntityKind::eSwitchLogic;
-                    e.mSwitch = t.mOutputSwitchId;
-                    const s16 inputs[6] = {static_cast<s16>(t.mInputSwitchId1), static_cast<s16>(t.mInputSwitchId2), static_cast<s16>(t.mInputSwitchId3), static_cast<s16>(t.mInputSwitchId4), static_cast<s16>(t.mInputSwitchId5), static_cast<s16>(t.mInputSwitchId6)};
-                    for (s32 i = 0; i < 6; i++)
-                    {
-                        e.mInputs[i] = inputs[i];
-                    }
-                    break;
-                }
                 case ReliveTypes::eTimerTrigger:
                 {
                     // Its outputs are toggled when its input changes (after a delay) and back when it changes
@@ -544,10 +502,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     break;
                 }
-                case ReliveTypes::eLaughingGas:
-                    e.mKind = EntityKind::eLaughingGas;
-                    e.mSwitch = static_cast<const relive::Path_LaughingGas&>(tlv).mLaughingGasSwitchId;
-                    break;
                 case ReliveTypes::eFootSwitch:
                 {
                     const auto& t = static_cast<const relive::Path_FootSwitch&>(tlv);
@@ -598,33 +552,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = static_cast<s32>(t.mEntranceType);
                     e.mInputs[1] = t.mSurpriseWebSwitchId;
                     e.mInputs[2] = t.mHissBeforeAttack ? 1 : 0;
-                    break;
-                }
-                case ReliveTypes::eFleech:
-                {
-                    const auto& t = static_cast<const relive::Path_Fleech&>(tlv);
-                    e.mKind = EntityKind::eFleech;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mWakeUpSwitchId;
-                    e.mInputs[0] = t.mAsleep ? 1 : 0;
-                    e.mInputs[1] = t.mHanging ? 1 : 0;
-                    break;
-                }
-                case ReliveTypes::eSlapLock:
-                {
-                    const auto& t = static_cast<const relive::Path_SlapLock&>(tlv);
-                    e.mKind = EntityKind::eSlapLock;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mHasGhost ? t.mTargetTombSwitchId2.Resolve() : 0;
-                    // (one whose ghost goes nowhere: the switch the slap sets is all it does. The Mudanchee
-                    // trial's last, which turns off the electric walls.)
-                    if (e.mSwitch <= 1 && t.mSlapOutputSwitchId > 1 && !t.mGiveInvisibilityPowerup)
-                    {
-                        e.mSwitch = t.mSlapOutputSwitchId;
-                    }
-                    e.mInputs[0] = t.mGiveInvisibilityPowerup ? t.mInvisibilityDuration : 0;
-                    // (the switch the slap itself sets: a trap door under him, in the Mudanchee vault's path 5)
-                    e.mInputs[1] = t.mSlapOutputSwitchId;
                     break;
                 }
                 case ReliveTypes::eHandStone:
@@ -684,17 +611,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[11] = t.mPauseLeftMin;
                     e.mInputs[12] = t.mPauseRightMin;
                     SligBeat(path, t.mSligBoundId, (t.mTopLeftX + t.mBottomRightX) / 2, t.mBottomRightY, e.mBeatMin, e.mBeatMax, &e.mBeatTurnMax);
-                    break;
-                }
-                case ReliveTypes::eTeleporter:
-                {
-                    const auto& t = static_cast<const relive::Path_Teleporter&>(tlv);
-                    e.mKind = EntityKind::eTeleporter;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mSwitchId;
-                    e.mInputs[0] = t.mDestCamera;
-                    e.mInputs[1] = t.mTeleporterId;
-                    e.mInputs[2] = t.mOtherTeleporterId;
                     break;
                 }
                 case ReliveTypes::eSligSpawner:
@@ -757,10 +673,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     break;
                 }
-                case ReliveTypes::eGreeter:
-                    e.mKind = EntityKind::eGreeter;
-                    e.mHalf = static_cast<const relive::Path_Greeter&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
                 case ReliveTypes::eTrapDoor:
                 {
                     // (one of trap doors that take turns for good: a drill that comes up through the floor, as it were, timed

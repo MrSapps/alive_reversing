@@ -13,24 +13,18 @@ const char* EntityKindName(EntityKind kind)
     {
         case EntityKind::eLever: return "Lever";
         case EntityKind::ePullRing: return "PullRing";
-        case EntityKind::eWorkWheel: return "WorkWheel";
         case EntityKind::eMudokon: return "Mudokon";
         case EntityKind::eBirdPortal: return "BirdPortal";
         case EntityKind::eSwitchLogic: return "SwitchLogic";
         case EntityKind::eSlig: return "Slig";
         case EntityKind::eSecurityOrb: return "SecurityOrb";
         case EntityKind::eHandStone: return "HandStone";
-        case EntityKind::eSlapLock: return "SlapLock";
-        case EntityKind::eFleech: return "Fleech";
         case EntityKind::eScrab: return "Scrab";
-        case EntityKind::eLaughingGas: return "LaughingGas";
-        case EntityKind::eTeleporter: return "Teleporter";
         case EntityKind::eSligLock: return "SligLock";
         case EntityKind::eMine: return "Mine";
         case EntityKind::eUxb: return "UXB";
         case EntityKind::eSlog: return "Slog";
         case EntityKind::eRockSack: return "RockSack";
-        case EntityKind::eGreeter: return "Greeter";
         case EntityKind::eDrill: return "Drill";
         case EntityKind::eParamite: return "Paramite";
         case EntityKind::eFootSwitch: return "FootSwitch";

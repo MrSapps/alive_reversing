@@ -19,7 +19,6 @@ enum class EntityKind : u8
 {
     eLever,
     ePullRing,
-    eWorkWheel,
     eMudokon,
     eBirdPortal,
     // Sets its switch when all its inputs are on (a multi switch controller, a wheel syncer)
@@ -28,19 +27,10 @@ enum class EntityKind : u8
     eSecurityOrb,
     // Sets its switch when Abe looks into it
     eHandStone,
-    // A Fleech where the map puts it: mSwitch is the switch that wakes it (0: none)
-    eFleech,
     // A Scrab where the map puts it: it goes for whoever comes onto its floor
     eScrab,
     // A switch in the floor that whoever steps on it sets (mOp: 0 on, 1 off, 2 toggles)
     eFootSwitch,
-    // A lock with a ghost in it: slapped, the ghost flies off and its switch comes on when it gets where it is going
-    eSlapLock,
-    // Laughing gas fills its camera while its switch is on: Mudokons there go wired
-    eLaughingGas,
-    // Takes whoever is controlled and stands in it to another one when its switch changes. mInputs: the camera
-    // it leads to, its own id, the id of the one it leads to there
-    eTeleporter,
     // A mine on the floor: a rock sets it off. mSwitch is the switch the world gives as on once it is gone
     eMine,
     // Rocks come out of it when Abe jumps into it
@@ -52,9 +42,6 @@ enum class EntityKind : u8
     // A Paramite where the map puts it. mInputs: how it comes (0 walks its floor, 1 and 2 down a web when its
     // switch comes on), that switch, whether it hisses before it goes for him
     eParamite,
-    // AE's Greeter where the map puts it: it patrols its floor with a motion detector's beam, and one that sees him
-    // moving in it comes and zaps him
-    eGreeter,
     // A lock that opens for a Slig that says its code back to it (AE's security door). mSwitch is what it sets.
     // World::mLockCodes has the code. mState, while it is about: 0 idle, 1 waits for "Hi", 2 says its code,
     // 3 waits for the code, 4 open, 5 said no
@@ -818,7 +805,6 @@ struct World final
     // For each of those: where a Slog is made (the TLV's left edge, not the centre mSlogSpawners has: 12 px off at full scale), 1 if it comes out facing
     // left, and 1 if at half scale (GameView::KennelSpawn). Empty in a world that has none of it: then no stand is worked out by the Slogs' reach.
     std::vector<std::array<s32, 3>> mSlogSpawnAt;
-    std::set<u32> mLocksSlapped;
     // Fleeches (their entities) that a Scrab has been made to kill in this path
     // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
     std::set<u32> mNoBomb;
@@ -1183,15 +1169,6 @@ struct World final
                 }
             }
             return 0;
-        }
-        // (a slapped lock's switch is as good as on: its ghost is on the way, and where the door it opens is
-        // is the place to wait for it, not where he stands)
-        for (const Entity& e : mEntities)
-        {
-            if (!real && e.mKind == EntityKind::eSlapLock && e.mSwitch == id && id > 1 && mLocksSlapped.count(e.mId) != 0)
-            {
-                return 1;
-            }
         }
         return id >= 0 ? mSwitches[id] : 0;
     }
