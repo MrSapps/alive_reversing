@@ -1,5 +1,4 @@
 #include "BombCycle.hpp"
-#include "Goap.hpp"
 #include "NavGraph.hpp"
 #include <algorithm>
 #include <cmath>

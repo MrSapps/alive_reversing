@@ -4,7 +4,6 @@
 #include <iterator>
 #include <map>
 #include <tuple>
-#include "../GameObjects/BaseThrowable.hpp"
 
 namespace Bot {
 

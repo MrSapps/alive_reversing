@@ -1,9 +1,7 @@
 #include "Oracle.hpp"
 #include "../../SwitchStates.hpp"
-#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../AliveLibAO/Abe.hpp"
 #include "../../../AliveLibAO/Slig.hpp"
-#include "../../GameType.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <functional>

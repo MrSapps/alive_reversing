@@ -1,5 +1,4 @@
 #include "FartFlight.hpp"
-#include "GameView.hpp"
 #include "World.hpp"
 #include <algorithm>
 #include <cmath>

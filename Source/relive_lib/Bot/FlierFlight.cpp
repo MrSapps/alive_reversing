@@ -1,5 +1,4 @@
 #include "FlierFlight.hpp"
-#include "GameView.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

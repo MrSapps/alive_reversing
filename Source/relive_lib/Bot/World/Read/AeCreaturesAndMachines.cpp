@@ -1,5 +1,4 @@
 #include "../GameViewHelpers.hpp"
-#include "../../../logger.hpp"
 
 namespace Bot {
 

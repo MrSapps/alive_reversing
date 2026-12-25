@@ -1,6 +1,5 @@
 #include "Pilot.hpp"
 #include <cstdlib>
-#include "../GameType.hpp"
 
 namespace Bot {
 
