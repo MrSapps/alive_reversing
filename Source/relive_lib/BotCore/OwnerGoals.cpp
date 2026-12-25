@@ -79,6 +79,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     {
         mRunner->TakeLearnedFrom(*last);
     }
+    mRunner->Owe(mOwed);
 }
 
 // The first goal of the script that has a plan from here, else the cheapest of the others: false when none has (each is parked with the search's own words)
@@ -147,6 +148,7 @@ bool Owner::NextGoal(const View& view)
 // The goal in hand can not be reached: it is parked, or it was a way out and the next one is tried. False when there is none
 bool Owner::GoOnFromStuck(const View& view)
 {
+    StoppedBy(view);
     const std::string why = mRunner->WhyShort().substr(0, kReasonShown);
     if (!mExitGoal)
     {
@@ -224,6 +226,7 @@ Turn Owner::StepGoals(const View& view)
         }
         if (turn == Turn::eDone)
         {
+            mStoppedBy.clear();
             mTimesParked.clear();
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);

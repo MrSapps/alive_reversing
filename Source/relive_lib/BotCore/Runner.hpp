@@ -70,10 +70,10 @@ public:
     {
         return mTicket == 0 && !mVerify;
     }
-    const std::vector<Never>& Nevers() const
-    {
-        return mNevers;
-    }
+    const std::vector<Never>& Nevers() const { return mNevers; }
+    // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
+    void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
+    std::string InHand() const; // the action of the plan's step in hand (none: empty)
     const std::string& Why() const
     {
         return mWhy;
@@ -114,6 +114,7 @@ private:
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
+    std::vector<std::function<bool()>> OwedBy(const Action& action) const;
     std::unique_ptr<WayOn> WayOnFromHere();
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
     bool SomebodyIsAfterHim() const;
@@ -193,7 +194,7 @@ private:
     static std::string NeverText(const Never& never);
     static Facts Observable(const Facts& facts);
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
-    bool NeverIsOver(const Never& never) const;
+    bool NeverIsOver(const Never& never, const View& view) const;
     AskPort& mAsk;
     Offers& mOffers;
     Finder mFind;

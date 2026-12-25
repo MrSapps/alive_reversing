@@ -63,6 +63,28 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
     }
 }
 
+// What the action changes that is owed (WayBack): its line has done it when the creature is on another screen than it was, or gone: the look-ahead says so,
+// and nothing is played that leaves it where it was (meat thrown where it only eats on the spot)
+std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
+{
+    std::vector<std::function<bool()>> owed;
+    const Facts changes = action.Changes();
+    for (const Never& never : mNevers)
+    {
+        for (const Never::Stopper& stopper : never.mStoppers)
+        {
+            if (stopper.mScreen >= 0 && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end())
+            {
+                owed.push_back([this, stopper]() {
+                    const std::unique_ptr<View> now = mAsk.Look();
+                    return now && now->ScreenOfCreature(stopper.mTlv) != stopper.mScreen;
+                });
+            }
+        }
+    }
+    return owed;
+}
+
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
 Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then)
 {
@@ -113,15 +135,8 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         }
     }
     ask.mDone.mKind = Bot::Goal::Kind::eFact;
-    ask.mDone.mFact = [done](bool lineOver) {
-        for (const auto& f : done)
-        {
-            if (!f())
-            {
-                return false;
-            }
-        }
-        return lineOver;
+    ask.mDone.mFact = [done, owed = OwedBy(action)](bool lineOver) {
+        return lineOver && std::all_of(done.begin(), done.end(), [](const auto& f) { return f(); }) && std::all_of(owed.begin(), owed.end(), [](const auto& f) { return f(); });
     };
     AddKeeps(ask, view, action, then);
     return ask;
