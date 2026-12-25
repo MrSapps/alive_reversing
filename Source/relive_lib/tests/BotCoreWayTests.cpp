@@ -822,6 +822,35 @@ TEST_F(BotCoreWays, ANoToAWayHoldsForTheScreenItWasTriedFrom)
     EXPECT_EQ(BotCore::Runner::HoldingFrom(view, {never, word}).size(), 2u);
 }
 
+// He goes to a bomb because it bars a way: the no to that way comes with him to the bomb's screen, or he would forget there what he came for
+TEST_F(BotCoreWays, ANoComesWithHimToWhatEndsIt)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(1300, 260, 1600, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell here = map.NodeAt(300, 260, false);
+    const BotCore::Cell there = map.NodeAt(1400, 260, false);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    const Guid bomb = Guid::NewGuid();
+    BotCore::Never::Stopper stopper;
+    stopper.mTlv = bomb;
+    BotCore::Never never;
+    never.mAction = "Go to place 0#7";
+    never.mWayFrom = here;
+    never.mStoppers.push_back(stopper);
+    BotCore::Never other = never;
+    other.mAction = "Go to place 0#8";
+    other.mStoppers[0].mTlv = Guid::NewGuid();
+    std::vector<BotCore::Never> nevers = {never, other};
+    view.PretendAt(BotCore::Who::Abe(), there);
+    BotCore::Runner::KeepWhatHeCameFor(nevers, {BotCore::Changed(BotCore::NumberOfGuid(bomb))}, there);
+    const std::vector<BotCore::Never> holding = BotCore::Runner::HoldingFrom(view, nevers);
+    ASSERT_EQ(holding.size(), 1u);
+    EXPECT_EQ(holding[0].mAction, never.mAction);
+}
+
 // The key of a chant is let go and the chant goes on: the line is over when he is free again, or when the chant has given him a Slig
 TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
 {

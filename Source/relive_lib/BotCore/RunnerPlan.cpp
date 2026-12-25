@@ -92,6 +92,30 @@ std::vector<Never> Runner::HoldingFrom(const View& view, const std::vector<Never
     return nevers;
 }
 
+void Runner::KeepWhatHeCameFor(std::vector<Never>& nevers, const Facts& toCome, Cell here)
+{
+    for (Never& never : nevers)
+    {
+        const bool cameForIt = std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&toCome](const Never::Stopper& stopper) { return std::find(toCome.begin(), toCome.end(), Changed(NumberOfGuid(stopper.mTlv))) != toCome.end(); });
+        if (cameForIt && never.mWayFrom >= 0 && here >= 0)
+        {
+            never.mWayFrom = here;
+        }
+    }
+}
+
+// What the steps of the plan after this one change
+Facts Runner::StillToCome() const
+{
+    Facts toCome;
+    for (std::size_t i = mAt + 1; i < mPlan.mSteps.size(); i++)
+    {
+        const Facts changes = mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[i])]->Changes();
+        toCome.insert(toCome.end(), changes.begin(), changes.end());
+    }
+    return toCome;
+}
+
 void Runner::MakePlan(const View& view)
 {
     const auto t0 = std::chrono::steady_clock::now();
