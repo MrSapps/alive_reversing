@@ -19,6 +19,8 @@ enum class Speak : u8
     eHello,
     eFollowMe,
     eWait,
+    eWork,  // (the pad's fourth word and its sixth: only where the game has them is an action offered that says one)
+    eAllYa,
 };
 
 struct Step final

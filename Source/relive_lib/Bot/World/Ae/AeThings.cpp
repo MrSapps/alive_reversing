@@ -1,0 +1,55 @@
+#include "AeSide.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
+
+// The things of a path only Exoddus has, in the world's words: a wheel that is turned, and what sets a switch once all its wheels turn.
+namespace Bot {
+
+// All of the switches (up to six; 0 and 1 are the game's constants, none) on which one more switch hangs
+static void AllOf(Entity& logic, s32 out, const s32 (&inputs)[6])
+{
+    logic.mKind = EntityKind::eSwitchLogic;
+    logic.mSwitch = out;
+    s32 count = 0;
+    for (const s32 input : inputs)
+    {
+        if (input > 1)
+        {
+            logic.mInputs[count++] = input;
+        }
+    }
+}
+
+bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
+{
+    switch (tlv.mTlvType)
+    {
+        case ReliveTypes::eWorkWheel:
+        {
+            const auto& wheel = static_cast<const relive::Path_WorkWheel&>(tlv);
+            thing.mKind = EntityKind::eWorkWheel;
+            thing.mHalf = wheel.mScale == relive::reliveScale::eHalf;
+            thing.mSwitch = wheel.mSwitchId;
+            thing.mHoldOnly = wheel.mTurnOffWhenStopped;
+            thing.mInputs[0] = wheel.mActivationTime;
+            return true;
+        }
+        // (WheelSyncer::VUpdate: its output is on while all six inputs are; the other requirements are not read)
+        case ReliveTypes::eWheelSyncer:
+        {
+            const auto& syncer = static_cast<const relive::Path_WheelSyncer&>(tlv);
+            AllOf(thing, syncer.mOutputSwitchId, {syncer.mInputSwitchId1, syncer.mInputSwitchId2, syncer.mInputSwitchId3, syncer.mInputSwitchId4, syncer.mInputSwitchId5, syncer.mInputSwitchId6});
+            return syncer.mOutputRequirement == relive::Path_WheelSyncer::OutputRequirement::eAllOn;
+        }
+        // (MultiSwitchController::WaitingForAllOn: its output is set once all inputs have come on within its delay of each other)
+        case ReliveTypes::eMultiSwitchController:
+        {
+            const auto& all = static_cast<const relive::Path_MultiSwitchController&>(tlv);
+            AllOf(thing, all.mOutputSwitchId, {all.mInputSwitchId1, all.mInputSwitchId2, all.mInputSwitchId3, all.mInputSwitchId4, all.mInputSwitchId5, all.mInputSwitchId6});
+            return all.mAction == relive::reliveSwitchOp::eSetTrue;
+        }
+        default:
+            return false;
+    }
+}
+
+} // namespace Bot

@@ -89,6 +89,8 @@ enum class EntityKind : u8
     // AO's timed mine: a slap from the cell beside it, crouched, sets it ticking, and it goes off mInputs[0] frames later,
     // killing what is near (TimedMine, GroundExplosion). mGone once it has gone off
     eTimedMine,
+    // A wheel he or a Mudokon turns (AE's WorkWheel): turned for mInputs[0] frames it sets mSwitch; mHoldOnly: only while it is turned
+    eWorkWheel,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -104,6 +106,18 @@ enum class MudDoing : u8
     eCrouched, // crouched: still, turning or scrubbing
     eBeaten,   // knocked down, or getting up from it
     eDead,
+};
+
+// How a Mudokon feels, read from the game's own enum (AE's Mud_Emotion; AO's are all normal). What it does with a word hangs on it: a sad or an
+// angry one wants a sorry first, a wired one follows unasked and takes no order until it is slapped, a sick one hears nothing
+enum class MudMood : u8
+{
+    eNormal,
+    eSad,
+    eAngry,
+    eWired,
+    eSick,
+    eSuicidal,
 };
 
 // Whose words a word of GameSpeak is (each word is one kind's only), and who the pad drives (World::mControlled; eNone: one
@@ -267,6 +281,8 @@ struct Entity final
     bool mSick = false;
     // A live Mudokon: what it is doing now, by its motion (observed)
     MudDoing mAct = MudDoing::eOther;
+    // A Mudokon: how it feels (its TLV's until it is seen)
+    MudMood mMood = MudMood::eNormal;
 
     s32 CentreX() const
     {

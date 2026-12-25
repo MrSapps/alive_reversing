@@ -316,6 +316,8 @@ public:
     {
         return field_180_emo_tbl;
     }
+    // One that follows him stops, and stands, within this many cells of him across (Brain_ListeningToAbe_State_4 and State_5)
+    static constexpr s32 kCellsItStopsFromHim = 2;
     // For the bot (Mudokon.cpp, where the brains' states have their names): it listens to him (it has answered a hello and not gone back to its work),
     // and it stands still and takes a word now
     bool ListensToAbe() const;

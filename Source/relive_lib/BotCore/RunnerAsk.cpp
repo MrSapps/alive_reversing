@@ -10,7 +10,7 @@ namespace BotCore {
 
 static const s32 kAround = 24; // search: the starts to each side of the one the best try had
 static const s32 kEvery = 8;   // search: every so many of them is tried
-static const s32 kHorizonFrames = 1500; // search: a try longer than this is a no way
+static const s32 kHorizonFrames = 4000; // search: a try longer than this is a no way (a path of thirty screens sneaked from end to end is 3,000)
 
 // A Slig he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
 static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)

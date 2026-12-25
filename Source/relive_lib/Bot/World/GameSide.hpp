@@ -10,6 +10,9 @@ enum class ReliveTypes : s16;
 
 class BaseAliveGameObject;
 class BaseGameObject;
+namespace relive {
+class Path_TLV;
+}
 
 // What the two games answer differently, each answer by its name. One object per game (Ao/AoSide.cpp, Ae/AeSide.cpp), each written with its own
 // game's enums and classes only: a motion, a brain or a state of the other game can not be spelt there. The reader (GameView) asks Now(); nothing else
@@ -30,6 +33,7 @@ struct MapRules final
     s32 mZBodyScale = 100;
     s32 mStandRoom = 0;
     s32 mFallForgive = 0;
+    bool mWalkedOffDrifts = false;   // walked off a floor's end he lands out from under it, by the walk's speed
     bool mLedgesAtAnyScale = false;  // a hoist or an edge is taken at either scale
     bool mWellsThrowBySpeed = false; // a well's numbers are speeds (a hundred times over), not a place
     bool mHubDoorsAtAnyScale = false; // a temple's trial and hub doors are gone through at either scale
@@ -134,6 +138,13 @@ public:
     virtual s32 Carried() const = 0;
     virtual bool LetsGoOfAThrow() const = 0;
     virtual bool HasShrykull() const = 0;
+
+    // One that follows him stands still within this many cells of him across, whatever floor he is on
+    virtual s32 CellsAFollowerStopsFromHim() const = 0;
+    // How many Mudokons come with him at once (Oddysee: while one listens no other answers)
+    virtual s32 FollowAtOnce() const = 0;
+    // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
+    virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
 
     // One read of the game into the world: this game's pieces in their order
     virtual void ReadWorld(Reading& reading) const = 0;

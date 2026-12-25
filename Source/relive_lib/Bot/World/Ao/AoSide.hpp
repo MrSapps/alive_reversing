@@ -66,6 +66,16 @@ public:
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
+    s32 FollowAtOnce() const override
+    {
+        return 1;
+    }
+    s32 CellsAFollowerStopsFromHim() const override;
+    // (none: what Oddysee has is all in the reader's own list, Things.cpp)
+    bool ThingOf(const relive::Path_TLV&, Entity&) const override
+    {
+        return false;
+    }
     void ReadWorld(Reading& reading) const override;
 };
 

@@ -64,6 +64,9 @@ public:
     const std::vector<Mudokon>& Mudokons() const { return mMuds; }
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
+    const std::vector<Works>& AllWorks() const { return mWorks; }
+    // The Mudokons that can be called together: those of one screen that take orders, two at least
+    std::vector<std::vector<u32>> Crews() const;
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
@@ -154,6 +157,7 @@ public:
             mHangSwitch[thing] = lever.mSwitch;
         }
     }
+    void Add(const Works& works) { mWorks.push_back(works); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }
@@ -230,6 +234,8 @@ private:
     void NoteSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteRingTargets(const Bot::World& world);
+    void NoteWorks(const Bot::World& world);
+    std::vector<Works> mWorks;
     std::vector<Cell> ScreenCells(u32 thing) const;
     std::vector<RingTarget> mRingTargets;
     void NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e); // (ViewSingers.cpp)

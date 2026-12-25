@@ -51,6 +51,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mZBodyScale = rules.mZBodyScale;
     in.mStandRoom = rules.mStandRoom;
     in.mFallForgive = rules.mFallForgive;
+    in.mWalkedOffDrifts = rules.mWalkedOffDrifts;
     in.mCamW = rules.mCamW;
     in.mGrid = rules.mGrid;
     in.mCamH = rules.mCamH;

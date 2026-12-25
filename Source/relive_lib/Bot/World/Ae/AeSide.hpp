@@ -53,6 +53,13 @@ public:
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
+    s32 CellsAFollowerStopsFromHim() const override;
+    // (every one that hears him: "all o' ya" stands up all of a screen, Mudokon's brains of work)
+    s32 FollowAtOnce() const override
+    {
+        return 99;
+    }
+    bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
     void ReadWorld(Reading& reading) const override;
 
 private:

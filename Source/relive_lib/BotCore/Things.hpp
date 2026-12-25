@@ -17,6 +17,8 @@ struct Mudokon final
     bool mRescuedNow = false;
     s32 mRescueSwitch = 0;    // the switch the game sets when it is through a portal (0: none), and what hangs on that
     std::vector<u32> mHangs;
+    bool mTakesOrders = true; // its mood is one to answer and to follow in (not sad, angry, wired or sick)
+    s32 mHomeScreen = -1;     // the screen the path's data has it on: who shares it is called together
 };
 struct Portal final
 {
@@ -50,6 +52,7 @@ struct Lever final
         eLock,  // a door's lock that wants to hear a Slig say its code
         eRope,  // a lift's rope, pulled from its platform: the lift goes to another of its stops with him (the map's ride, mRide)
         eSinger, // a Mudokon that wants a hello and its code said back, from anywhere on its screen: then it gives the ring's power, pulls the lever by it or brings its lift
+        eWheel,  // turned with the up key held, stood before it
     };
     Kind mKind = Kind::eLever;
     bool mBell = false; // it rings the bell that brings the beast he rides
@@ -58,6 +61,12 @@ struct Lever final
     Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
+};
+// Wheels that set a switch between them, and only while every one of them turns (a syncer of wheels, a controller of several switches)
+struct Works final
+{
+    s32 mSwitch = 0;
+    std::vector<u32> mWheels; // its wheels, as levers
 };
 struct Sligger final
 {

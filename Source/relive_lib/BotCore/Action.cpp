@@ -12,6 +12,8 @@
 #include "Actions/RingBlast.hpp"
 #include "Actions/BeShrykull.hpp"
 #include "Actions/Bring.hpp"
+#include "Actions/Gather.hpp"
+#include "Actions/Work.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Lure.hpp"
@@ -83,6 +85,8 @@ void FindAll(const View& view, Offers& offers)
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);
+    Gather::Find(view, offers);
+    Work::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);
