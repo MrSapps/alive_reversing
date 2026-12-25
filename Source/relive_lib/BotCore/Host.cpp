@@ -94,6 +94,14 @@ void Host::End(const std::string& why)
     mOwner.reset();
 }
 
+// A play that was not its try, or he is dead (in no cell for good: said, not waited out): the run ends
+bool Host::IsOver(const Bot::AbeState& abe)
+{
+    const bool over = !RewindFault().empty() || abe.mMove == Bot::Move::eDead;
+    over ? End(!RewindFault().empty() ? "FAULT: rewind: " + RewindFault() : "stuck: Abe is dead") : void();
+    return over;
+}
+
 // The next path is another game to the owner, in the list or not: what was planned and learned in the last one ends at the door
 void Host::LeavePath(BaseMap& map)
 {
@@ -150,9 +158,8 @@ bool Host::PlayPath(BaseMap& map)
     {
         EnterPath(map, view, stop);
     }
-    if (!RewindFault().empty())
+    if (IsOver(abe))
     {
-        End("FAULT: rewind: " + RewindFault());
         return true;
     }
     mPort->Turn(map, nav);
