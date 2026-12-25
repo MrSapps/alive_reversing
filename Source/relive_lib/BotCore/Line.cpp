@@ -113,13 +113,13 @@ static u32 SpeakBits(Speak what)
 }
 
 // A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor
-static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, const LiveFact& live)
+static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridden, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
     if (edge.mKind == Bot::EdgeKind::eRunJump)
     {
         Bot::LineStep jump;
-        jump.mPrim = RunJumpOf(edge);
+        jump.mPrim = RunJumpOf(edge, ridden);
         jump.mPrim.mRunOut = true;
         out.push_back(jump);
     }
@@ -218,7 +218,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 if (step.mWalksOn && steps.size() > kStepsToItsCell)
                 {
                     steps.resize(steps.size() - kStepsToItsCell);

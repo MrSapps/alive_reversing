@@ -157,11 +157,6 @@ bool Owner::GoOnFromStuck(const View& view)
 
 Turn Owner::StepGoals(const View& view)
 {
-    // (while he walks in, falls or climbs he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
-    if (!view.Map().Nodes().empty() && view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
-    {
-        return Turn::eAsking;
-    }
     const s32 open = static_cast<s32>(OpenMudokons(view).size());
     const bool own = mCurrent && KindOf(mCurrent->mFact) == FactKind::eRescued && view.IsTrue(mCurrent->mFact);
     mByItself += std::max(0, mOpen - open - (own && mOpen != open ? 1 : 0));

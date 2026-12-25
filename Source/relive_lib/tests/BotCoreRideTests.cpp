@@ -67,6 +67,10 @@ TEST(BotCoreRide, OnTheBeastHeIsInTheRidingTwinOfItsCell)
     ASSERT_GE(riding, 0);
     EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(riding)].mRide);
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(riding)].mTwin, foot);
+    // (getting on or off he is in no cell)
+    AbeState between = abe;
+    between.mThrough = Through::eMount;
+    EXPECT_LT(BotCore::Ride::CellOf(map, between), 0);
     World world;
     world.mMount = BeastAt(300, 260);
     EXPECT_EQ(BotCore::View(world, abe, map).CellOf(BotCore::Who::Abe()), riding);
@@ -167,7 +171,9 @@ TEST(BotCoreRide, AJumpOfTwoIsOneRun)
     jump.mKind = EdgeKind::eRunJump;
     jump.mX = 400;
     jump.mX2 = 600;
-    const Bot::Prim prim = BotCore::RunJumpOf(jump);
+    const Bot::Prim prim = BotCore::RunJumpOf(jump, true);
     EXPECT_EQ(prim.mX, 400);
     EXPECT_EQ(prim.mX2, 600);
+    // (on foot he stops where he comes down)
+    EXPECT_EQ(BotCore::RunJumpOf(jump, false).mX2, 0);
 }

@@ -97,12 +97,13 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
     return line;
 }
 
-// A running jump as the map has it: where it takes off, and where again when it is two or three in one run (on the beast: it has no room to stop between them)
-Bot::Prim RunJumpOf(const Bot::NavEdge& edge)
+// A running jump as the map has it: where it takes off, and on the beast where again when it is two or three in one run (it has no room to stop between them;
+// on foot he comes down and stops, and the jumps after the first are edges of their own)
+Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden)
 {
     Bot::Prim jump = Bot::Prim::RunJump(edge.mX, edge.mLeft);
-    jump.mX2 = edge.mX2;
-    jump.mX3 = edge.mX3;
+    jump.mX2 = ridden ? edge.mX2 : 0;
+    jump.mX3 = ridden ? edge.mX3 : 0;
     return jump;
 }
 
@@ -162,7 +163,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             add(Bot::Prim::Lift(to.mY));
             break;
         case Bot::EdgeKind::eRunJump:
-            add(RunJumpOf(edge));
+            add(RunJumpOf(edge, to.mRide));
             out.push_back(pulledUp);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));

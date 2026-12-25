@@ -73,7 +73,7 @@ bool EdgeKindInLines(Bot::EdgeKind kind);
 using LiveFact = std::function<std::function<bool()>(const Fact&)>;
 // The way along these edges of the map (the edges of one floor in a row are ONE move by the gait, the other kinds as the map says)
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait);
-Bot::Prim RunJumpOf(const Bot::NavEdge& edge);
+Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);

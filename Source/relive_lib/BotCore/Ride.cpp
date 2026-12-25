@@ -4,7 +4,8 @@ namespace BotCore {
 
 Cell Ride::CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe)
 {
-    const Cell foot = abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    // (getting on or off he is in neither cell: the game has him on the beast until he stands beside it)
+    const Cell foot = abe.mValid && abe.mThrough != Bot::Through::eMount ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
     return foot >= 0 && abe.mRiding ? map.Nodes()[static_cast<std::size_t>(foot)].mTwin : foot;
 }
 
