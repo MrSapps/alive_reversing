@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Facts.hpp"
+#include "../Bot/NavGraph.hpp"
 #include <vector>
 
 // What the View holds of the beast he rides (AO's Elum).
@@ -9,6 +10,10 @@ namespace BotCore {
 struct Beast final
 {
     Cell mCell = -1; // the cell it stands in with nobody on it (-1: none in this path, or he is on it)
+    // Whether it comes to a cell by itself when he calls it: along the floor it stands on and down off its ends (a lift it rides only with him on the platform)
+    bool ComesTo(const Bot::NavGraph& map, Cell cell) const;
+    mutable std::vector<bool> mComes; // by cell, worked out once for where it stands
+    mutable Cell mComesFrom = -1;
     // The bells of the path that bring a beast, while the game has none (BellHammer)
     struct Bell final
     {

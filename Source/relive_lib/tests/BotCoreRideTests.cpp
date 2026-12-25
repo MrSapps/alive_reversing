@@ -79,7 +79,7 @@ TEST(BotCoreRide, OnTheBeastHeIsInTheRidingTwinOfItsCell)
 }
 
 // He gets on it where it can come to him: on the floor it stands on, the nearer the cheaper; with no beast in the path, nowhere
-TEST(BotCoreRide, HeGetsOnOnlyOnTheFloorTheBeastStandsOn)
+TEST(BotCoreRide, HeGetsOnWhereTheBeastComesByItself)
 {
     NavGraph map;
     map.Build(FloorsWithABeast());
@@ -100,8 +100,11 @@ TEST(BotCoreRide, HeGetsOnOnlyOnTheFloorTheBeastStandsOn)
     only.TheBeast().mCell = foot;
     // (called from a cell farther off it is longer in coming)
     EXPECT_GT(only.WalkFrames(far, twin(far)), only.WalkFrames(foot, twin(foot)));
+    // (from the floor above it comes down off the floor's end when called, the game showed in Paramonia's path 5; up to him it does not come)
     only.TheBeast().mCell = above;
-    EXPECT_TRUE(only.WayEdges(foot, twin(foot)).empty());
+    EXPECT_FALSE(only.WayEdges(foot, twin(foot)).empty());
+    only.TheBeast().mCell = foot;
+    EXPECT_TRUE(only.WayEdges(above, twin(above)).empty());
     // (on it there is no getting on)
     AbeState riding = abe;
     riding.mRiding = true;
