@@ -310,6 +310,10 @@ public:
         newRes.mPngPtr = pPngData;
 
         std::unique_lock<std::mutex> lock(mResMan->mLoadingMutex);
+        if (!mResMan->mSpritePixels)
+        {
+            mResMan->mKeptAnimations.push_back(newRes); // (small without the pixels, and asked for again with every camera)
+        }
 
         const auto key = std::make_pair(mThemeName, mAnimId);
         mResMan->mLoadedAnimations[key] = {pAnimationAttributesAndFrames, pPngData, pPngData->mId};
@@ -983,8 +987,16 @@ static FileSystem::Path CamBaseName(const std::string& basePath, EReliveLevelIds
     return filePath;
 }
 
-static RgbaData LoadPng(FileSystem& fs, const std::string& filePath)
+static RgbaData LoadPng(FileSystem& fs, const std::string& filePath, bool pixels)
 {
+    if (!pixels)
+    {
+        RgbaData blank;
+        blank.mWidth = 1;
+        blank.mHeight = 1;
+        blank.mPixels = std::make_shared<std::vector<u8>>(4);
+        return blank;
+    }
     std::vector<u8> vec;
     unsigned int w = 0;
     unsigned int h = 0;
@@ -1045,7 +1057,7 @@ private:
             searchedPaths.push_back(pngPath);
             if (mResMan->mFs.FileExists(pngPath.c_str()))
             {
-                return LoadPng(mResMan->mFs, pngPath);
+                return LoadPng(mResMan->mFs, pngPath, mResMan->mSpritePixels);
             }
         }
 
@@ -1111,6 +1123,10 @@ CamResource ResourceManager::LoadCam(EReliveLevelIds lvlId, u32 pathNumber, u32 
 
 void ResourceManager::FreeCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber)
 {
+    if (!mSpritePixels)
+    {
+        return; // (it has no pixels to free)
+    }
     // A camera still loading is dropped once it's loaded (see CamLoaderJob::Execute). If it's
     // pended again before then, a second job loads it and whichever finishes first is kept.
     std::unique_lock<std::mutex> lock(mLoadingMutex);
@@ -1171,19 +1187,19 @@ private:
                     std::string s = fg1File;
                     if (s.find("fg_well") != std::string::npos)
                     {
-                        newRes.mFgWell.mImage = LoadPng(fs, filePath.GetPath() + "fg_well.png");
+                        newRes.mFgWell.mImage = LoadPng(fs, filePath.GetPath() + "fg_well.png", mResMan->mSpritePixels);
                     }
                     else if (s.find("bg_well") != std::string::npos)
                     {
-                        newRes.mBgWell.mImage = LoadPng(fs, filePath.GetPath() + "bg_well.png");
+                        newRes.mBgWell.mImage = LoadPng(fs, filePath.GetPath() + "bg_well.png", mResMan->mSpritePixels);
                     }
                     else if (s.find("fg") != std::string::npos)
                     {
-                        newRes.mFg.mImage = LoadPng(fs, filePath.GetPath() + "fg.png");
+                        newRes.mFg.mImage = LoadPng(fs, filePath.GetPath() + "fg.png", mResMan->mSpritePixels);
                     }
                     else if (s.find("bg") != std::string::npos)
                     {
-                        newRes.mBg.mImage = LoadPng(fs, filePath.GetPath() + "bg.png");
+                        newRes.mBg.mImage = LoadPng(fs, filePath.GetPath() + "bg.png", mResMan->mSpritePixels);
                     }
                 }
                 break;
@@ -1243,6 +1259,10 @@ Fg1Resource ResourceManager::LoadFg1(EReliveLevelIds lvlId, u32 pathNumber, u32 
 
 void ResourceManager::FreeFg1(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber)
 {
+    if (!mSpritePixels)
+    {
+        return;
+    }
     // Like FreeCam
     std::unique_lock<std::mutex> lock(mLoadingMutex);
     const CamCacheKey key = std::make_tuple(lvlId, pathNumber, camNumber);

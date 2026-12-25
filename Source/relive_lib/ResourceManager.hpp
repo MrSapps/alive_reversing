@@ -457,7 +457,8 @@ public:
     }
 
     // For testing slow storage: each resource loaded on a worker thread takes at least this long
-    // False: sprite sheets, masks and fonts are loaded without their pixels (mRgba and mMask stay empty, the size is read),
+    // False: sprite sheets, masks and fonts are loaded without their pixels (mRgba and mMask stay empty, the size is read), cameras and
+    // foreground layers are a blank pixel, and all of them stay loaded: said before anything is loaded,
     // for a renderer that draws nothing (the null one). Only the renderer reads the pixels.
     void SetSpritePixels(bool pixels)
     {
@@ -606,6 +607,8 @@ public:
     std::condition_variable mResourceLoaded;
     u32 mDebugLoadDelayMs = 0;
     bool mSpritePixels = true;
+    // With no pixels: what was loaded stays loaded
+    std::vector<AnimResource> mKeptAnimations;
 
     // FileSystem has no state, so sharing this reference across ThreadPool worker threads is safe.
     FileSystem& mFs;
