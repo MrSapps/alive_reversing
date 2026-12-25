@@ -4,6 +4,7 @@
 #include "../Bot/Ask/AskDesk.hpp"
 #include "../Bot/Profile.hpp"
 #include "Order.hpp"
+#include "WayBack.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -51,10 +52,10 @@ public:
     bool OnErrandBackTo(s32, s32) override { return false; }
     AbeNow Abe() override;
     void GoTo(s32, s32, bool) override {}
-    void Do(const std::vector<std::string>& args, u32 bits) override;
-    bool PilotBusy() override;
-    bool PilotDone() override;
-    std::string PilotWhy() override;
+    void Do(const std::vector<std::string>&, u32) override {}
+    bool PilotBusy() override { return false; }
+    bool PilotDone() override { return true; }
+    std::string PilotWhy() override { return std::string(); }
     bool NavDump(BaseMap& map, bool saves, std::string& text) override;
     bool OracleClean(bool pass, std::string& why) override;
     AskStatus Ask(BaseMap& map, bool betweenFrames, const std::vector<std::string>& args, const std::string& oracleLine,
@@ -65,8 +66,9 @@ public:
 
 private:
     struct PathMap;
-    const Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
+    Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
     bool PlayPath(BaseMap& map);
+    void EnterPath(const View& view, s32 dest, u32 only);
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
     void End(const std::string& why);
@@ -82,6 +84,8 @@ private:
     std::vector<PathMap> mMaps;
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
+    WayBack mWayBack;
+    Cell mCellBefore = -1; // where he was when the last line was asked for
     s32 mOwnerLevel = -1;
     s32 mOwnerPath = -1;
     s32 mDoneLevel = -1;

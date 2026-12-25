@@ -329,6 +329,8 @@ public:
     {
         return mEdges;
     }
+    // No way takes this edge any more, nor another of the same passage (the same portal, the same drop between two floors)
+    void Shut(s32 edge);
     const std::vector<NavExit>& Exits() const
     {
         return mExits;

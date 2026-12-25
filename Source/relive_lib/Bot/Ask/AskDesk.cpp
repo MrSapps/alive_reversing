@@ -27,6 +27,11 @@ const std::string& AskDesk::RewindFault() const
     return mOracle->RewindFault();
 }
 
+Checkpoint AskDesk::TakeWorldBefore()
+{
+    return mOracle->TakeBase();
+}
+
 s32 AskDesk::Asks() const
 {
     return static_cast<s32>(mOracle->Count().mAsks);

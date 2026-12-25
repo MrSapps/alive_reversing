@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "BotCore/WayBack.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Hang.hpp"
@@ -501,6 +502,30 @@ TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
     EXPECT_TRUE(BotCore::Drops::WaysDown({a, back}, 1, 3).empty());
 }
 
+// A Mudokon on the floor it comes down to, on the side it shoots to, is told to look out first
+TEST(BotCoreShootBelow, WhoIsInTheWayIsWarned)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger target;
+    target.mId = 6;
+    target.mFloorCell = map.NodeAt(400, 260, false);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mAlive = true;
+    mud.mCell = map.NodeAt(450, 260, false);
+    view.Add(mud);
+    const BotCore::Cell lands = map.NodeAt(550, 260, false);
+    const BotCore::Drop drop{map.NodeAt(300, 160, false), false, view.StretchOf(map.NodeAt(300, 160, false)), view.StretchOf(lands), lands};
+    const BotCore::Lines lines = BotCore::ShootBelow(5, target, {drop}).Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    const auto warns = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mBits == static_cast<u32>(Btn::eSpeak7); }); };
+    EXPECT_TRUE(warns(lines[0])); // (to the left, where it is)
+    EXPECT_FALSE(warns(lines[1]));
+}
+
 // It is called to the lever and told to wait there; which cell he calls it from is what a no is about
 TEST(BotCoreBring, AMudokonIsCalledToALeverAndToldToWait)
 {
@@ -811,4 +836,22 @@ TEST_F(BotCoreWays, AMineBeforeAPortalIsNamedAndTheWayIsFreeWhenItIsGone)
     const BotCore::View gone(world, abe, map);
     EXPECT_TRUE(gone.ThingsBefore(from, {to}).empty());
     EXPECT_FALSE(gone.WayEdges(from, to).empty());
+}
+
+// A portal lets him out where the map has no way back from: that is the passage of the way; shut, no way goes there any more. A walk on one floor has none
+TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    EXPECT_EQ(BotCore::WayBack::PassageOf(view, from, near), -1);
+    const s32 passage = BotCore::WayBack::PassageOf(view, from, to);
+    ASSERT_GE(passage, 0);
+    EXPECT_EQ(map.Edges()[static_cast<std::size_t>(passage)].mKind, EdgeKind::ePortal);
+    map.Shut(passage);
+    EXPECT_TRUE(view.WayEdges(from, to).empty());
+    EXPECT_FALSE(view.WayEdges(from, near).empty());
 }

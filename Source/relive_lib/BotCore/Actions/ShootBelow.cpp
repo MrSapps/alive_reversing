@@ -2,7 +2,26 @@
 
 namespace BotCore {
 
-Lines ShootBelow::Do(const View&) const
+// The Mudokons on the floor of the one it shoots, on that side of where it comes down
+std::vector<u32> ShootBelow::InTheWay(const View& view, bool left) const
+{
+    std::vector<u32> found;
+    const Cell lands = mWay.back().mLands;
+    for (const Mudokon& mud : view.Mudokons())
+    {
+        if (mud.mAlive && !mud.mRescuedNow && mud.mCell >= 0 && lands >= 0 && view.StretchOf(mud.mCell) == mWay.back().mTo)
+        {
+            const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+            if ((nodes[static_cast<std::size_t>(mud.mCell)].mX < nodes[static_cast<std::size_t>(lands)].mX) == left)
+            {
+                found.push_back(mud.mId);
+            }
+        }
+    }
+    return found;
+}
+
+Lines ShootBelow::Do(const View& view) const
 {
     const auto to = [](bool left) { return static_cast<u32>(left ? Bot::Btn::eLeft : Bot::Btn::eRight); };
     Lines lines;
@@ -17,7 +36,17 @@ Lines ShootBelow::Do(const View&) const
             const Step stands = Step::HoldUntil(to(last ? left : mWay[i + 1].mLeft), SligOnFloorOf(mSligId, last ? mTargetCell : mWay[i].mLands));
             line.insert(line.end(), {Step::MoveTo(mWay[i].mEdge, Bot::Gait::eRun), falls, stands});
         }
-        line.insert(line.end(), {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
+        line.push_back(Step::Face(left));
+        const std::vector<u32> inTheWay = InTheWay(view, left);
+        if (!inTheWay.empty())
+        {
+            line.push_back(Step::Press(Bot::Btn::eSpeak7)); // ("look out")
+        }
+        for (const u32 mud : inTheWay)
+        {
+            line.push_back(Step::Until(Ducks(mud)));
+        }
+        line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
         lines.push_back(line);
     }
     return lines;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include "AskTypes.hpp"
 #include "LinePlayer.hpp"
 #include "StartSearch.hpp"
@@ -72,6 +74,11 @@ public:
         return mWatch.mBroken;
     }
     // Set when a rewind was not exact (the restored world is not the one saved, or a chosen line played again came out differently): the first one ends the run
+    // The world the last ask was made in, for good: the next ask saves its own
+    Checkpoint TakeBase()
+    {
+        return std::exchange(mBase.mCheckpoint, Checkpoint());
+    }
     const std::string& RewindFault() const
     {
         return mRewindFault;

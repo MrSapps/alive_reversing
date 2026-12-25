@@ -60,7 +60,7 @@ void Host::Log(const std::string& text)
     LOG_INFO("[bot] %s%s", head, text.c_str());
 }
 
-const Bot::NavGraph& Host::MapOf(BaseMap& map, s32 level, s32 path)
+Bot::NavGraph& Host::MapOf(BaseMap& map, s32 level, s32 path)
 {
     for (const PathMap& m : mMaps)
     {
@@ -84,6 +84,10 @@ const Bot::NavGraph& Host::MapOf(BaseMap& map, s32 level, s32 path)
 // Thinking is free (as Bot::Turn): while the core has a question to put, the game does not take a turn; only a "can't ask now" waits for a frame.
 void Host::Turn(BaseMap& map, bool betweenFrames)
 {
+    if (mWayBack.Loading(map, betweenFrames))
+    {
+        return;
+    }
     if (StepAsk(map, betweenFrames, nullptr))
     {
         // (a line played for real may take him to another path: the report says where he is, not where the line began)
@@ -121,6 +125,8 @@ void Host::LeavePath(BaseMap& map)
     {
         Bot::GameView::ReadWorld(map, *mWorld);
         Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + Report(*mOwner));
+        mWayBack.Clear();
+        mCellBefore = -1;
         mOwner.reset();
         mPort.reset();
     }
@@ -128,7 +134,23 @@ void Host::LeavePath(BaseMap& map)
 
 std::string Host::Report(const Owner& owner) const
 {
-    return owner.Report(mWorld->mRescued, mWorld->mKilled);
+    return owner.Report(mWorld->mRescued, mWorld->mKilled) + " | traps left again " + std::to_string(mWayBack.Taken());
+}
+
+// A path of the list begins: its owner, what is wanted there and what there is
+void Host::EnterPath(const View& view, s32 dest, u32 only)
+{
+    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld);
+    mOwner = std::make_unique<Owner>(*mPort);
+    mOwnerLevel = mAbe->mLevel;
+    mOwnerPath = mAbe->mPath;
+    mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath)));
+    mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only);
+    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
+    for (const Bot::Entity& e : mWorld->mEntities)
+    {
+        Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
+    }
 }
 
 // While the profile lists the path, the core plays it
@@ -144,22 +166,12 @@ bool Host::PlayPath(BaseMap& map)
     {
         return mOwner != nullptr;
     }
-    const Bot::NavGraph& nav = MapOf(map, abe.mLevel, abe.mPath);
+    Bot::NavGraph& nav = MapOf(map, abe.mLevel, abe.mPath);
     Bot::GameView::ReadWorld(map, *mWorld);
     const View view(*mWorld, abe, nav);
     if (!mOwner)
     {
-        mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld);
-        mOwner = std::make_unique<Owner>(*mPort);
-        mOwnerLevel = abe.mLevel;
-        mOwnerPath = abe.mPath;
-        mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(abe.mLevel) + "/" + std::to_string(abe.mPath)));
-        mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only);
-        Log("[core] in " + Bot::GameView::LevelName(abe.mLevel) + " " + std::to_string(abe.mPath));
-        for (const Bot::Entity& e : mWorld->mEntities)
-        {
-            Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
-        }
+        EnterPath(view, dest, only);
     }
     if (!RewindFault().empty())
     {
@@ -167,6 +179,12 @@ bool Host::PlayPath(BaseMap& map)
         return true;
     }
     mPort->Turn(map, nav);
+    const Cell here = view.CellOf(Who::Abe());
+    if (here >= 0 && here != mCellBefore)
+    {
+        mWayBack.Note(view, mCellBefore, here, [this]() { return TakeWorldBefore(); });
+        mCellBefore = here;
+    }
     switch (mOwner->Step(view))
     {
         case BotCore::Turn::eDone:
@@ -179,6 +197,13 @@ bool Host::PlayPath(BaseMap& map)
             return false;
         case BotCore::Turn::eStuck:
             Log("[core] stuck: " + mOwner->TheRunner().Why() + " | " + Report(*mOwner));
+            if (std::string passage; mWayBack.GoBack(map, nav, passage))
+            {
+                Log("[core] a trap: back to before he took the " + passage + ", which is shut now");
+                mOwner.reset();
+                mCellBefore = -1;
+                return false;
+            }
             mWhy = "core: " + mOwner->TheRunner().Why();
             mState = State::eStuck;
             mOwner.reset();
@@ -242,23 +267,6 @@ IBotDriver::AbeNow Host::Abe()
     now.mFrame = mAbe->mFrame;
     now.mMove = Bot::MoveName(mAbe->mMove);
     return now;
-}
-
-void Host::Do(const std::vector<std::string>&, u32) {}
-
-bool Host::PilotBusy()
-{
-    return false;
-}
-
-bool Host::PilotDone()
-{
-    return true;
-}
-
-std::string Host::PilotWhy()
-{
-    return std::string();
 }
 
 bool Host::NavDump(BaseMap& map, bool saves, std::string& text)

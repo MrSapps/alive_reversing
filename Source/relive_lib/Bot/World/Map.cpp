@@ -553,6 +553,21 @@ s32 NavGraph::NodeOnLine(s32 line, s32 x) const
     return best;
 }
 
+void NavGraph::Shut(s32 edge)
+{
+    static const s32 kShut = 1000000; // search: more than any way costs
+    const NavEdge shut = mEdges[static_cast<std::size_t>(edge)];
+    const auto line = [this](s32 node) { return mNodes[static_cast<std::size_t>(node)].mLine; };
+    for (NavEdge& e : mEdges)
+    {
+        const bool same = shut.mFeature >= 0 ? e.mFeature == shut.mFeature : line(e.mFrom) == line(shut.mFrom) && line(e.mTo) == line(shut.mTo);
+        if (e.mKind == shut.mKind && same)
+        {
+            e.mCost = kShut;
+        }
+    }
+}
+
 s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
 {
     // (by the index of the cells by x: only those within reach of x are looked at. The nearest, the first of the path's cells

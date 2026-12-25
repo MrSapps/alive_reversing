@@ -23,6 +23,7 @@ public:
     static void Find(const View& view, Offers& offers);
 
 private:
+    std::vector<u32> InTheWay(const View& view, bool left) const;
     u32 mSligId;
     u32 mTarget;
     u32 mTargetStopKey;

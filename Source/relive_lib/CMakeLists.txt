@@ -942,6 +942,7 @@ SET(relive_lib_src
     BotCore/ViewHunters.cpp
     BotCore/RunnerOnward.cpp
     BotCore/WayOn.cpp
+    BotCore/WayBack.cpp
     BotCore/Actions/Lure.cpp
     BotCore/Actions/OpenPortal.cpp
     BotCore/Actions/WaitItOut.cpp

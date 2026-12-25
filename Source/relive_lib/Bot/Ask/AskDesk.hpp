@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AskTypes.hpp"
+#include "../Checkpoint.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,6 +31,8 @@ public:
     bool AskWaiting() const;
     // Not empty: a restored world was not the one saved, or a chosen line played again was not what the try saw: no answer is worth anything after it
     const std::string& RewindFault() const;
+    // The world the last question was asked in, taken from the Oracle (it saves another with the next question)
+    Checkpoint TakeWorldBefore();
     // How many questions the Oracle has answered in this run
     s32 Asks() const;
     // What the core's port and host read of the Oracle, so that they need not include it: frames of the chosen try that came out differently than tried,
