@@ -91,5 +91,13 @@ struct Hunter final
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
 };
+// A foot switch that brings rocks down on the floor to one side of it: who comes after him over that floor is under them as he steps on it
+struct Plate final
+{
+    s32 mSwitch = 0;
+    Cell mBefore = -1; // the cell beside it on the rocks' side
+    Cell mOn = -1;
+    Cell mBeyond = -1; // the cell beside it on the other side
+};
 
 } // namespace BotCore

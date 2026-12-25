@@ -27,8 +27,14 @@ class WayBack final
 public:
     // After a line: where he was before it and is now, the action it was of, and the world from before it (asked for only when it is kept)
     void Note(const View& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world);
+    // He comes into a path (or is put back in it): the door is a passage too, one with a way back. What ends him beyond it the first action after it owes
+    void Begin(Bot::Checkpoint world) { mPassages.push_back({-1, true, "", std::move(world)}); }
+    // The same with the world as it is now, and what is owed there
+    std::vector<Never> Begin(BaseMap& map, const View& view);
     // Nothing goes on: the world from before the last passage is loaded; who stopped him beyond it is owed, or the passage shut in the map. False when there is none
     bool GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
+    // The choice of it alone, with nothing loaded (public for the unit tests)
+    bool Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
     // What is owed on this path: a never each, with the screen each creature is on in the world he was put back to
     std::vector<Never> Owed(const View& view);
     // That load takes some turns

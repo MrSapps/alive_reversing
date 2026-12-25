@@ -74,12 +74,6 @@ static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const
     return cells;
 }
 
-static s32 ScreenOf(const View& view, Cell cell)
-{
-    const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
-    return view.Map().CameraOf(node.mX, node.mY);
-}
-
 // The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it ends where he waits:
 // such a stop, which is not cut in two again, or what comes after him is meant to)
 std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
@@ -144,7 +138,7 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
         return false;
     }
     const std::size_t hit = FarthestHit(view, way, mAlikeHits);
-    const auto onItsScreen = [&](Cell cell) { return ScreenOf(view, cell) == ScreenOf(view, way[hit]); };
+    const auto onItsScreen = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(way[hit]); };
     std::vector<Cell> cells;
     for (std::size_t i = 0; i + kCellsOff < hit; i++)
     {

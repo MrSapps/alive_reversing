@@ -124,7 +124,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || GoesOffByARing(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || GoesOffByARing(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }

@@ -70,6 +70,7 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
+    const std::vector<Plate>& Plates() const { return mPlates; }
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
@@ -86,6 +87,7 @@ public:
     // A Slig only walks: the place has a cell on the stretch of floor it is on
     bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
+    s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
     s32 RescuedCount() const
     {
         return mRescued;
@@ -216,6 +218,7 @@ private:
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteHunters(const Bot::World& world);
+    void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
@@ -256,6 +259,7 @@ private:
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
+    std::vector<Plate> mPlates;
     std::vector<Giver> mGivers;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;

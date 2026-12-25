@@ -2,6 +2,7 @@
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
+#include <iterator>
 
 // The Scrabs, the Slogs and the Paramites of the path. Where each is and whether it is after somebody the game says; what it sees and how it runs is nobody's to reckon.
 namespace BotCore {
@@ -48,6 +49,12 @@ static Cell CellOfHunter(const Bot::NavGraph& map, s32 x, s32 y, bool half)
             best = static_cast<Cell>(i);
         }
     }
+    // (none on its level: it hangs over a floor, in its web, and comes down on to the cell under it)
+    for (std::size_t i = 0; best < 0 && i < nodes.size(); i++)
+    {
+        const Bot::NavNode& n = nodes[i];
+        best = !n.mRide && n.mHalf == half && n.mY > y && std::abs(n.mX - x) * 2 <= Bot::NavGraph::GridStep(half) && n.mY - y < map.Input().mCamH / 2 ? static_cast<Cell>(i) : best;
+    }
     return best;
 }
 
@@ -74,8 +81,35 @@ s32 View::ScreenOfCreature(const Guid& creature) const
     {
         return slig == mSligs.end() ? -1 : slig->mCamera;
     }
-    const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter->mCell)];
-    return mMap.CameraOf(at.mX, at.mY);
+    return ScreenOfCell(hunter->mCell);
+}
+
+// A foot switch with rocks that fall to one side of it (in one game the path's things hold them, in the other a list of their own)
+void View::NotePlates(const Bot::World& world)
+{
+    std::vector<Bot::Entity> plates = world.mAoPlates;
+    std::copy_if(world.mEntities.begin(), world.mEntities.end(), std::back_inserter(plates), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eFootSwitch; });
+    for (const Bot::Entity& plate : plates)
+    {
+        s32 side = 0; // of the rocks: left -1, right 1
+        bool oneSide = plate.mSwitch > 1 && !plate.mGone;
+        for (const Bot::Entity& e : world.mEntities)
+        {
+            if (e.mKind == Bot::EntityKind::eDropper && !e.mGone && e.mSwitch == plate.mSwitch && e.mHalf == plate.mHalf)
+            {
+                const s32 its = e.CentreX() < plate.CentreX() ? -1 : 1;
+                oneSide = oneSide && (side == 0 || side == its);
+                side = its;
+            }
+        }
+        const s32 step = side * Bot::NavGraph::GridStep(plate.mHalf);
+        const auto cell = [&](s32 off) { return mMap.NodeAt(plate.CentreX() + off, plate.mY2, plate.mHalf, 2 * std::abs(step)); }; // (its box reaches under the floor)
+        const Plate found{plate.mSwitch, cell(step), cell(0), cell(-step)};
+        if (oneSide && side != 0 && found.mBefore >= 0 && found.mOn >= 0 && found.mBeyond >= 0)
+        {
+            mPlates.push_back(found);
+        }
+    }
 }
 
 void View::NoteHunters(const Bot::World& world)
