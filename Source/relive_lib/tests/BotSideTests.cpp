@@ -35,11 +35,19 @@ TEST(BotSide, TheSideIsTheOneOfTheGameThatRuns)
         const SideOf game(GameType::eAo);
         EXPECT_EQ(GameSide::Now().Rules().mCamW, 1024);
         EXPECT_TRUE(GameSide::Now().Rules().mMapLaps);
+        EXPECT_FALSE(GameSide::Now().Rules().mThrownAtALedgeHeHangs);
     }
     const SideOf game(GameType::eAe);
     EXPECT_EQ(GameSide::Now().Rules().mCamW, 375);
     EXPECT_EQ(GameSide::Now().Rules().mCamH, 260);
     EXPECT_FALSE(GameSide::Now().Rules().mMapLaps);
+    EXPECT_TRUE(GameSide::Now().Rules().mThrownAtALedgeHeHangs); // (a well's throw ends in the fall that catches a ledge by itself)
+    // A lever of three cells (its object in the middle one): pulled from each end, facing it, and not from under it or facing away
+    const FP grid = FP_FromInteger(25);
+    EXPECT_TRUE(GameSide::Now().PullsALeverFrom(2287, 2275, 2351, grid, false));
+    EXPECT_TRUE(GameSide::Now().PullsALeverFrom(2337, 2275, 2351, grid, true));
+    EXPECT_FALSE(GameSide::Now().PullsALeverFrom(2287, 2275, 2351, grid, true));
+    EXPECT_FALSE(GameSide::Now().PullsALeverFrom(2312, 2275, 2351, grid, false));
 }
 
 TEST(BotSide, TheSameNumberIsAnotherMotionOfAbeInTheOtherGame)

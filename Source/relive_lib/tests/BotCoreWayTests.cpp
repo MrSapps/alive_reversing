@@ -11,6 +11,7 @@
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Lure.hpp"
+#include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -714,6 +715,48 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mFact, BotCore::Hunts(8000, false));
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
+}
+
+// A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
+// that the pull puts off is no trap
+TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
+{
+    for (const bool onAtFirst : {false, true})
+    {
+        NavInput in = TwoFloors();
+        NavFeature wall = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+        wall.mSwitch = 26;
+        wall.mBeam = true;
+        wall.mStartClosed = onAtFirst;
+        in.mFeatures.push_back(wall);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = 26;
+        world.mEntities.push_back(lever);
+        Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+        slog.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(slog);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), onAtFirst ? 0u : 1u);
+        if (!onAtFirst)
+        {
+            const BotCore::Action& fry = *offers.All()[0];
+            EXPECT_EQ(fry.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))}));
+            const BotCore::Lines lines = fry.Do(view);
+            ASSERT_FALSE(lines.empty());
+            EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(8000));
+            EXPECT_EQ(lines[0][lines[0].size() - 2].mKind, BotCore::Step::Kind::ePress); // (the pull, and at once the wait for its death)
+        }
+    }
 }
 
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,

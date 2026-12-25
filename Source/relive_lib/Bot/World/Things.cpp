@@ -439,7 +439,8 @@ void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep;
+                    // (one asleep that a switch sets on him is a hunter in waiting: Slog's own anger switch)
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1;
                     if (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
