@@ -115,7 +115,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
     // (nothing is asked from the end of the game)
-    if (mAsk.mMakeThen && Checkpoint::CanSave(map) && !GameView::GameEnds())
+    if (mAsk.mMakeThen && !mAsk.mThenAtGoal && Checkpoint::CanSave(map) && !GameView::GameEnds())
     {
         KeepTheEnd(map);
     }
@@ -126,7 +126,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
         mState.mBeginThen = true;
         return;
     }
-    StartRestore(map, true, true);
+    FinishThen(map); // (it is the last of its chain, or alone: the first base is put back)
 }
 
 // The world as it is now is where the next ask begins
@@ -249,7 +249,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         line.mGoalDone = true;
         line.mGoalTurn = line.mTurns;
         // The world here is where the next ask begins (the recorded run of the chosen start only; the tries chain from their starts)
-        if (mRec.mOn && mAsk.mThen && !mThenOn && Checkpoint::CanSave(map))
+        if (mRec.mOn && (mAsk.mThen || mAsk.mThenAtGoal) && Checkpoint::CanSave(map))
         {
             KeepTheEnd(map);
         }

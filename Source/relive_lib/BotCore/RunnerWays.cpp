@@ -26,6 +26,12 @@ static bool SameJump(const Bot::NavGraph& map, const Bot::NavEdge& a, const Bot:
     return jumps && b.mKind == a.mKind && a.mLeft == b.mLeft && line(a.mFrom) == line(b.mFrom) && line(a.mTo) == line(b.mTo);
 }
 
+// One that hunts him on its floor (a Scrab, a Slog, a Paramite) was the end of that try
+bool Runner::ByAHunter(const View& view, const Bot::Answer::Stop& stop)
+{
+    return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stop](const Hunter& hunter) { return hunter.mGuid == stop.mByTlv; });
+}
+
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
 void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer)
 {
@@ -36,13 +42,16 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
     s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), none).size());
+    s32 floor = begins; // where the floor before this jump or climb began: a hunter that has him on it has him on the way to that, and another leaves the floor elsewhere
     for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, view.Map(), none).size());
+        const bool edge = step.mKind == BotCore::Step::Kind::eEdge;
         for (const Bot::Answer::Stop& stop : answer.mStops)
         {
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
-            if (step.mKind == BotCore::Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))
+            const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < begins && ByAHunter(view, stop);
+            if (edge && stop.mKind != Bot::StopKind::eKeepBroken && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
             {
                 DearEdge dear;
                 dear.mEdge = step.mEdge;
@@ -63,6 +72,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 }
             }
         }
+        floor = edge ? ends : floor;
         begins = ends;
     }
 }
