@@ -319,6 +319,15 @@ foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwa
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
 
+# Faults of the game that were mended: each script says at its top what went wrong, and fails if it does again
+foreach(scenario quickload_nothing_saved_ao)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
+
 # ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
 # replay to the same world with no bot and no death
 add_test(NAME bot_replay

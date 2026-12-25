@@ -1,0 +1,8 @@
+# AO: a quick load when nothing was quick saved yet does nothing. It ended the game with a fatal error (it went to load level "none").
+timeout 300
+start paramonia_temple 1 2
+wait_frames 30
+quickload
+wait_frames 30
+expect_objects eAbe 1
+quit
