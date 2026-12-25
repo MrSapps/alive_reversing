@@ -68,10 +68,11 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     Place moves;
     for (const Fact& need : Observable(next.Needs()))
     {
-        // (where HE is is no wish for an action that moves him: its whole purpose is to leave the place)
+        // (where HE is is no wish for an action that moves him, its whole purpose is to leave the place: but for a place that has cells in the one he goes
+        // to, which the plan counts him as still in after (Go::Leaves). He stops in a cell of both, or the game says none will do)
         Who who;
         Place place;
-        if (action.Destination(moves) && AsIn(need, who, place) && who.mKind == Who::Kind::eAbe)
+        if (action.Destination(moves) && AsIn(need, who, place) && who.mKind == Who::Kind::eAbe && !view.Shares(moves, place))
         {
             continue;
         }
@@ -96,6 +97,7 @@ bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
         return false;
     }
     (calm ? mCalmWishes : mWishes) = false;
+    NoteApart(action, calm ? Facts() : wishes);
     mBadVariants.clear();
     mVariant = 0;
     mStage = 0;
