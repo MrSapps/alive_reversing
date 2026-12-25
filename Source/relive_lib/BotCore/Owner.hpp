@@ -63,6 +63,12 @@ private:
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
+    // Where he has stood on this path, the last one last, and where no plan was left (OwnerElsewhere.cpp)
+    void NoteWhereHeStands(const View& view);
+    bool StandElsewhere(const View& view);
+    std::vector<Cell> mStood;
+    std::vector<Cell> mUsedUp; // no plan was left there, or he has been sent back to it already
+    bool mElsewhere = false; // he is on his way back to one of them
     bool mSaves = true;      // the Mudokons are wanted too, not only the way out
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
@@ -89,6 +95,7 @@ private:
     const Parked* NearerNow(const View& view) const;
     void TurnBackFor(const Parked& parked);
     bool TakeWorth(const View& view);
+    bool AfterTheSubGoal(const View& view, Turn turn);
     Facts mWorth;
     std::vector<Failed> mWorthFailed;
     u32 mHeld = 0;          // the Slig held at the last look

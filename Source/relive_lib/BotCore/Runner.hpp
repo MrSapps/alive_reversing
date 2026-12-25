@@ -39,6 +39,7 @@ public:
     ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const View& view, const Facts& goal);
+    void BeginToStandIn(const View& view, Cell cell); // the goal is to stand there
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
     Turn Step(const View& view);
     const Counts& Count() const

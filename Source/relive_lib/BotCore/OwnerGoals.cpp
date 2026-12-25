@@ -156,9 +156,27 @@ bool Owner::GoOnFromStuck(const View& view)
     }
     if (!NextExit(view))
     {
-        return false;
+        return StandElsewhere(view);
     }
     mPort.Log("[core] that way out failed, the next one is tried: " + why);
+    return true;
+}
+
+// A goal of a held Slig is reached or can not be: the next of the list, while it is still held. False when it goes on
+bool Owner::AfterTheSubGoal(const View& view, Turn turn)
+{
+    const bool failed = turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart);
+    if (turn != Turn::eDone && !failed)
+    {
+        return false;
+    }
+    if (failed)
+    {
+        mWorthFailed.push_back({mSubFact, WorldOf(view)});
+        mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
+    }
+    mSubGoal = false;
+    TakeWorth(view);
     return true;
 }
 
@@ -187,24 +205,21 @@ Turn Owner::StepGoals(const View& view)
         {
             return Turn::eDone; // only parked goals are left (the report lists them)
         }
+        NoteWhereHeStands(view);
         const Turn turn = mRunner->Step(view);
         NoteWorth(view);
+        if (mElsewhere && (turn == Turn::eDone || turn == Turn::eStuck))
+        {
+            mElsewhere = false;
+            Begin(view, Left(mExit), mFind, false); // (from wherever he is now: a way back that failed half way is another place too)
+            continue;
+        }
         if (turn == Turn::eDone && mExitGoal && !mSubGoal)
         {
             return Turn::eDone;
         }
-        if (turn == Turn::eDone && mSubGoal)
+        if (mSubGoal && AfterTheSubGoal(view, turn))
         {
-            mSubGoal = false;
-            TakeWorth(view); // (if the Slig is still held, the next of the list: the goal is done, nothing is in flight)
-            continue;
-        }
-        if (turn == Turn::eStuck && mSubGoal && (!mSaves || view.KilledCount() <= mKilledAtStart))
-        {
-            mWorthFailed.push_back({mSubFact, WorldOf(view)});
-            mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
-            mSubGoal = false;
-            TakeWorth(view); // (the next of the list, while it is still held)
             continue;
         }
         if (turn == Turn::eDone)
