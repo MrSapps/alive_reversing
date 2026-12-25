@@ -4456,15 +4456,14 @@ Slig::~Slig()
     {
         if (pTlv->mTlvType != ReliveTypes::eSligGetPants && pTlv->mTlvType != ReliveTypes::eSligSpawner)
         {
+            // (reset it is marked as such until the screen is loaded anew: a quick save's restore loads the screen too, and does not bring it back)
             if (mHealth <= FP_FromInteger(0))
             {
-                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
-                pTlv->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
+                mMap.TLV_Delete(field_118_tlvInfo);
             }
             else
             {
-                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
-                pTlv->mTlvFlags.Clear(relive::TlvFlags::eBit2_Destroyed);
+                mMap.TLV_Reset(field_118_tlvInfo);
             }
         }
     }
