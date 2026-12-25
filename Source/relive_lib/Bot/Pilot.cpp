@@ -798,6 +798,16 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
             return PilotStatus::eRunning;
         }
 
+        // (a gap in the floor narrower than a cell: he steps into it and is caught by its far ledge, his hands on it, and the walk goes on from on top.
+        // The Stockyards' path 1, the pit of 4588..4610: "fall into the pit. You should automatically hang from the ledge")
+        case Move::eHang:
+            if (mStuck > 300)
+            {
+                return Fail("stuck");
+            }
+            bits = Btn::eUp;
+            return PilotStatus::eRunning;
+
         default:
             if (mStuck > 300)
             {
