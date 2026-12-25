@@ -51,7 +51,11 @@ void BaseMap::SaveQuicksaveBlyData(SerializedObjectData& pSaveBuffer)
     for (const relive::Path_TLV* pTlv : tlvs)
     {
         BitField8<relive::TlvFlags> flags = pTlv->mTlvFlags;
-        if (pTlv->mAttribute == relive::QuiksaveAttribute::eClearTlvFlags_1 && flags.Get(relive::TlvFlags::eBit1_Created))
+        // The flags are cleared for what the load's screen change makes again. That is of the path he is in only: what a TLV of
+        // another path of the level was left with (a level loader that took him away stays "created") nothing makes again, so
+        // it is kept as it is, and he finds that path as the unsaved game would have it
+        const bool ofThisPath = pTlv->mId.GetTlvInfo().pathId == static_cast<u8>(mCurrentPath);
+        if (ofThisPath && pTlv->mAttribute == relive::QuiksaveAttribute::eClearTlvFlags_1 && flags.Get(relive::TlvFlags::eBit1_Created))
         {
             flags.Clear(relive::TlvFlags::eBit1_Created);
             flags.Clear(relive::TlvFlags::eBit2_Destroyed);
