@@ -84,6 +84,7 @@ Bot::NavGraph& Host::MapOf(BaseMap& map, s32 level, s32 path)
 // Thinking is free (as Bot::Turn): while the core has a question to put, the game does not take a turn; only a "can't ask now" waits for a frame.
 void Host::Turn(BaseMap& map, bool betweenFrames)
 {
+    mTurn++;
     if (mWayBack.Loading(map, betweenFrames))
     {
         return;
@@ -140,7 +141,7 @@ std::string Host::Report(const Owner& owner) const
 // A path of the list begins: its owner, what is wanted there and what there is
 void Host::EnterPath(const View& view, s32 dest, u32 only)
 {
-    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld);
+    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn);
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;

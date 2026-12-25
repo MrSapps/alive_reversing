@@ -59,18 +59,23 @@ static s32 CostOf(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun
     }
 }
 
+enum Once : s32 // (NavGraph::Once: what is worked out once for an edge of the map)
+{
+    eWalksToo = 1,
+    eFallsBeforeAWall = 2,
+};
+
+static bool WalksToo(const Bot::NavGraph& map, const Bot::NavEdge& roll)
+{
+    return map.Once(eWalksToo, static_cast<s32>(&roll - map.Edges().data()), [&]() {
+        return std::any_of(map.Edges().begin(), map.Edges().end(), [&roll](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eWalk && edge.mFrom == roll.mFrom && edge.mTo == roll.mTo; }) ? 1 : 0;
+    }) != 0;
+}
+
 Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings) const
 {
     const Bot::NavGraph& map = mMap;
-    std::set<std::pair<s32, s32>> walks;
-    for (const Bot::NavEdge& edge : map.Edges())
-    {
-        if (edge.mKind == Bot::EdgeKind::eWalk)
-        {
-            walks.insert({edge.mFrom, edge.mTo});
-        }
-    }
-    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, this](const Bot::NavEdge& edge) {
+    return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, this](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId))))
         {
             return kNoLine;
@@ -79,7 +84,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings) const
         {
             return overThings ? kThroughAThing : kNoLine;
         }
-        if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
+        if (edge.mKind == Bot::EdgeKind::eRoll && WalksToo(map, edge))
         {
             return kNoLine;
         }
@@ -89,7 +94,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings) const
         const s32 door = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mTrapDoor;
         const bool cycles = edge.mKind == Bot::EdgeKind::eWalk && door >= 0 && map.Input().mFeatures[static_cast<std::size_t>(door)].mCycles;
         const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
-        const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || FallsBeforeAWall(map, edge) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
+        const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && map.Once(eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         return EdgeKindInLines(edge.mKind) ? CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
     };

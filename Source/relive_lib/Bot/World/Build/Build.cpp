@@ -11,6 +11,7 @@ namespace Bot {
 // a later one takes what an earlier one made.  What each piece makes: World/Build/<Piece>.cpp or <Group>.cpp, over the piece.
 void NavGraph::Build(const NavInput& input)
 {
+    mOnce.clear();
     mInput = input;
     Making making;
     GiveAMoversSwitchToItsSecondStop(making);

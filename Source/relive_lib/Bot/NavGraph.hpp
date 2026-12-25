@@ -329,6 +329,12 @@ public:
     {
         return mEdges;
     }
+    // A number about the map that is worked out once (what: whose number, index: of which edge or feature)
+    s32 Once(s32 what, s32 index, const std::function<s32()>& work) const
+    {
+        const auto known = mOnce.find({what, index});
+        return known != mOnce.end() ? known->second : mOnce[{what, index}] = work();
+    }
     // No way takes this edge any more, nor another of the same passage (the same portal, the same drop between two floors)
     void Shut(s32 edge);
     const std::vector<NavExit>& Exits() const
@@ -418,6 +424,7 @@ public:
 
 
 private:
+    mutable std::map<std::pair<s32, s32>, s32> mOnce;
     mutable std::shared_ptr<ThrowMemo> mThrows;
     bool IsFloor(const NavLine& line, bool half) const;
     // height: how far above the floor to look (0: at standing and at crouching height)

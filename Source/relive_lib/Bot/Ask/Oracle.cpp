@@ -240,7 +240,7 @@ void Oracle::PlayTurn(BaseMap& map, bool betweenFrames)
     const std::size_t i = static_cast<std::size_t>(mPlay.mIdx);
     if (i < mAnswer.mHashes.size())
     {
-        if (StateHash::Compute(map, false).mTotalNoAnimOrder != mAnswer.mHashes[i])
+        if (mAnswer.mHashes[i] != kNotHashed && StateHash::Compute(map, false).mTotalNoAnimOrder != mAnswer.mHashes[i])
         {
             mCount.mPredictionDiffs++;
             if (mRewindFault.empty())

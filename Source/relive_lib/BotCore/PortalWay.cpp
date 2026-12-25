@@ -37,6 +37,13 @@ FP ScaleOf(bool half)
     return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
 }
 
+enum Once : s32 // (NavGraph::Once: what is worked out once for a portal of the map; ViewWays.cpp has the numbers before)
+{
+    eSpotAcross = 3,
+    eSpotDown,
+    eHopFrom,
+};
+
 static const s32 kAtHisFeet = 30; // search: how far under or over his floor the lower edge of a thing that lies on it may be
 
 static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
@@ -46,7 +53,9 @@ static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavE
 
 static PortalSpot SpotOfFeature(const Bot::NavGraph& map, const Bot::NavFeature& portal)
 {
-    return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf);
+    const s32 index = static_cast<s32>(&portal - map.Input().mFeatures.data());
+    const auto spot = [&]() { return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf); };
+    return {map.Once(eSpotAcross, index, [&]() { return spot().mX; }), map.Once(eSpotDown, index, [&]() { return spot().mY; })};
 }
 
 // A thing of the map (a mine) that lies on the floor between the cell he chants from and the portal, and is not gone; -1: none
@@ -68,7 +77,7 @@ s32 PortalWay::ThingBefore(const Bot::NavGraph& map, const Bot::NavEdge& edge, c
 }
 
 // The first cell on his way to the portal from which a hop takes him in (Abe::kCellsAHopIntoAPortal), on the floor he chants from; -1: none
-Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+static Cell FirstToHopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
@@ -86,6 +95,11 @@ Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
         }
     }
     return best;
+}
+
+Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+{
+    return map.Once(eHopFrom, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FirstToHopFrom(map, edge); });
 }
 
 bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell)

@@ -214,7 +214,8 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         {
             mChain.mCheckpoint.Save(map);
             mChain.mStart = mTry.mStart;
-            mChain.mParts = StateHash::Compute(map, true); mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
+            mChain.mParts = StateHash::Compute(map, false); // (once for every start: the parts, which name a difference, are the base's and the line's end's)
+            mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
         }
         mTry.mPlayer.Begin(mAsk.mLine);
     }
@@ -277,6 +278,8 @@ void Oracle::NoteTrace(const AbeState& abe)
     mTry.mTrace.push_back(row);
 }
 
+static const std::size_t kHashedEvery = 8; // search: a hash costs more than a frame of the game
+
 void Oracle::RunTurn(BaseMap& map)
 {
     if (mTry.mHaveLastFrame && sGnFrame == mTry.mLastFrame)
@@ -288,8 +291,8 @@ void Oracle::RunTurn(BaseMap& map)
     const AbeState abe = GameView::ReadAbe(map);
     if (mRec.mOn)
     {
-        // (the hash alone: the text of each part costs more than the frame, and only a difference needs it)
-        mRec.mHashes.push_back(StateHash::Compute(map, false).mTotalNoAnimOrder);
+        // (the hash alone: the text of each part costs more than the frame, and only a difference needs it. Every so many frames: a game that is another once stays one)
+        mRec.mHashes.push_back(mRec.mHashes.size() % kHashedEvery == 0 ? StateHash::Compute(map, false).mTotalNoAnimOrder : kNotHashed);
     }
     NoteTrace(abe);
     if (StopsFor(map, abe))

@@ -19,9 +19,20 @@
 
 namespace BotCore {
 
-GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)) {}
+GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)), mTurn(turn) {}
 
 GamePort::~GamePort() = default;
+
+// The world is read once for each turn of the game's loop, however many facts are looked at in it
+void GamePort::Read()
+{
+    if (mReadIn != mTurn || mReadFrame != sGnFrame)
+    {
+        Bot::GameView::ReadWorld(*mMap, *mWorld);
+        mReadIn = mTurn;
+        mReadFrame = sGnFrame;
+    }
+}
 
 void GamePort::Turn(BaseMap& map, const Bot::NavGraph& nav)
 {
@@ -63,7 +74,7 @@ std::function<bool()> GamePort::Live(const Fact& fact)
             const Bot::NavFeature& way = mNav->Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
             return abe.mValid && abe.mPath == way.mDestPath && (way.mDestLevel < 0 || static_cast<s32>(abe.mLevel) == way.mDestLevel);
         }
-        Bot::GameView::ReadWorld(*mMap, *mWorld);
+        Read();
         return View::Live(*mWorld, abe, *mNav, fact);
     };
 }
@@ -118,7 +129,7 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     }
     // The game has no object of it: its screen is not loaded, or it is gone for good, which its TLV says (Entity::mGone: a mine blown up, a dead Slig)
     static const u64 kGoneForGood = 1; // packing: no key of an object is that small
-    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    Read();
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
     return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : 0;
 }
@@ -130,14 +141,14 @@ s32 GamePort::PredictionDiffs() const
 
 s32 GamePort::RescuedCount()
 {
-    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    Read();
     return mWorld->mRescued;
 }
 
 std::function<s32()> GamePort::HeldCell()
 {
     return [this]() {
-        Bot::GameView::ReadWorld(*mMap, *mWorld);
+        Read();
         for (const Bot::SligAt& slig : mWorld->mSligs)
         {
             if (slig.mPossessed && SligBody::DoingOf(static_cast<s16>(slig.mMotion)) != SligBody::Doing::eAir)
@@ -151,7 +162,7 @@ std::function<s32()> GamePort::HeldCell()
 
 std::unique_ptr<View> GamePort::Look()
 {
-    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    Read();
     return std::make_unique<View>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
 }
 
@@ -206,7 +217,7 @@ std::string GamePort::Probe()
 
 s32 GamePort::SwitchValue(s32 switchId)
 {
-    Bot::GameView::ReadWorld(*mMap, *mWorld);
+    Read();
     return mWorld->Switch(switchId, true);
 }
 

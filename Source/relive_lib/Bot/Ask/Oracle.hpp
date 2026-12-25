@@ -16,6 +16,8 @@ class BaseMap;
 
 namespace Bot {
 
+static const u64 kNotHashed = 0; // packing: a frame of the recorded line whose hash was not taken
+
 // Asking the game instead of modelling it: a LINE (a fixed list of what Abe does) is tried from a save of the world, from
 // several start frames (stand that many frames, then the line), and the game says which starts leave him and the Mudokons
 // unhurt and get the goal done. Only the Pilot runs in a try: no planning, no reflexes, no log.

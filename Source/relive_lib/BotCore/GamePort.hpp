@@ -19,7 +19,7 @@ class GamePort final : public AskPort
 {
 public:
     // world: what the port reads into when it looks at the game (copied)
-    GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world);
+    GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn);
     ~GamePort() override;
     // Each turn: the game and the map of the path it is in
     void Turn(BaseMap& map, const Bot::NavGraph& nav);
@@ -42,11 +42,15 @@ public:
     void Log(const std::string& text) override;
 
 private:
+    void Read();
+    u64 mReadIn = 0; // the turn of the game's loop (Host::mTurn) the world was read in
+    u32 mReadFrame = 0;
     Bot::AskDesk& mDesk;
     std::function<void(const std::string&)> mLog;
     BaseMap* mMap = nullptr;
     const Bot::NavGraph* mNav = nullptr;
     std::unique_ptr<Bot::World> mWorld;
+    const u64& mTurn;
     std::map<Guid, Guid> mTlvOf; // the object that stopped a try -> its TLV, by which it is known once the object is gone
 };
 

@@ -85,6 +85,7 @@ private:
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
     WayBack mWayBack;
+    u64 mTurn = 1; // of the game's loop
     Cell mCellBefore = -1; // where he was when the last line was asked for
     s32 mOwnerLevel = -1;
     s32 mOwnerPath = -1;
