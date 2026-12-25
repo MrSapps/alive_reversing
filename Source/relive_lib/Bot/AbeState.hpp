@@ -44,10 +44,8 @@ enum class Through : u8
     eHoist,  // up to or down from a ledge, hanging, or a pull ring
     eLift,   // onto a lift's rope, or riding it
     eLever,
-    eWheel,
     ePickUp,
     eThrow,
-    eMineCar,
     eMachine,   // a boom machine or a Brew machine
     eHandStone,
     eMount,     // onto or off AO's Elum

@@ -12,7 +12,6 @@ void GameView::ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity
     const auto* pAoMud = static_cast<AO::Mudokon*>(pObj);
     const s16 sub = pAoMud->field_1BA_brain_sub_state;
     const bool listens = pAoMud->field_1B8_brain_state == 10 && (sub == 0 || sub == 1 || sub == 6);
-    match->mFollowing = pAoMud->field_1B8_brain_state == 10 && !listens;
     match->mState = listens ? 400 + sub : 0;
     match->mAlerted = pAoMud->mAlerted;
     match->mWaitsForAWord = AO::MudokonListens::WaitsForAWord(pAoMud->field_1B8_brain_state, sub, pAoMud->mCurrentMotion == AO::eMudMotions::Motion_0_Idle, pObj->VIsFacingMe(AO::gAbe));

@@ -28,7 +28,6 @@ void GameView::ReadAoScrabs(Reading& reading)
         }
         if (scrab.mId != 0 && pObj->mHealth <= FP_FromInteger(0))
         {
-            world.mScrabsKilled.insert(scrab.mId);
         }
         if (pObj->GetDead() || pObj->mHealth <= FP_FromInteger(0))
         {
@@ -91,7 +90,6 @@ void GameView::ReadAoParamites(Reading& reading)
         paramite.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
         paramite.mFacesLeft = pObj->GetAnimation().GetFlipX();
         paramite.mBrain = game->mBrainState == &AO::Paramite::Brain_1_SurpriseWeb ? 3 : game->mBrainState == &AO::Paramite::Brain_2_Struggling || game->mBrainState == &AO::Paramite::Brain_3_Death ? 1 : game->mBrainState == &AO::Paramite::Brain_4_ChasingAbe ? 2 : game->mBrainState == &AO::Paramite::Brain_5_SpottedMeat ? 5 : 0;
-        paramite.mSub = game->mBrainSubState;
         world.mParamites.push_back(paramite);
     }
 }

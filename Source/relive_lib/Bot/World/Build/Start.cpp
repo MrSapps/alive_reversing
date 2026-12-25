@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -23,8 +21,6 @@ void NavGraph::GiveAMoversSwitchToItsSecondStop(Making& making)
 void NavGraph::ForgetWhatWasBuiltBefore(Making& making)
 {
     mThrows.reset();
-    mLearnt.clear();
-    mBuiltTo.clear();
     mNodes.clear();
     mNodesByXFor = static_cast<std::size_t>(-1);
     mEdges.clear();

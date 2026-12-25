@@ -1,5 +1,3 @@
-#include "../NavGraph.hpp"
-#include "../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,16 +9,6 @@ namespace Bot {
 
 s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwitch, s32 knownValue, s32 fromY) const
 {
-    // (not past a wall on the way that is taller than he flies: he flies into it and comes down on this side. The
-    // Scrabanian Temple's path 6: the background well at 6506 throws him at the lever's ledge past the wall at 7772,
-    // the edge of the screen, and he is on the ledge at 7758, not the cell beyond the wall at 7783. A low one he is
-    // thrown over: the Mudanchee vaults' path 6, whose well at 912 puts him at 1012 past a wall 60 high at 1000. Only
-    // back the way he came, to no nearer than where he was thrown from: the Brewery's path 17, whose well at 412 puts
-    // him down at 410 under a ledge's wall at 425, stays at 412.)
-    // (AE, saving them all: the x of the top of his flight, as Abe::Calc_Well_Velocity aims him from a well's floor at
-    // fromY: up at a speed that tops out 80 over the point, and across so as to be over it 8.9 frames past the top; at a
-    // point below the well, up at 16.1 and over it after (drop - 41) / 20 + 20.01 frames. -1: not known.)
-    s32 apexX = -1;
     const auto nodeOnLine = [&](s32 line, s32 at) -> s32
     {
         s32 node = NodeOnLine(line, at);
@@ -34,17 +22,6 @@ s32 NavGraph::Thrown(s32 x, s32 y, s32 fromX, bool half, s32 depth, s32 knownSwi
             }
             node = prev;
         }
-        // (AE, in a run that saves Mudokons: a tall wall two or more cells back, flown into on the way: he comes down this
-        // side of it. Necrum's path 2, the hidden well of Secret 11: well #8000 at 1211,1780 throws him left to some 1112,
-        // past the wall at 1150 that reaches up to 1540; measured, he lands at 1162,1660 on this side of it. Only a wall
-        // he comes to on the way down: on the way up he goes through them all (Abe's Motion_80_WellShotOut), so only those
-        // between the top of his flight and where he lands. Necrum's path 1: well #3000 at 662,1140 throws him at 550,400,
-        // up past the wall at 600 that reaches to 220 and over the top of his flight at some 576; he lands at 512,460 by
-        // the slap lock, not on the cell past the wall at 612.)
-        // (a wall that stands over where he is thrown from, fromY: one whose top is under him there he flies up over.
-        // The Mudomo vault's path 11, well #1001 at 1812,360 aimed at 1712,390: the side of its own ledge at 1775 is
-        // no wall he flies into, and moved on to 1787,480 under that ledge the way in from the well had no plan.)
-        const s32 flownFrom = apexX >= 0 ? apexX : fromX;
         return node;
     };
     // Which way a well further along goes: by the switch the chain was started with if it is the same one
@@ -346,7 +323,6 @@ s32 NavGraph::WellOut(s32 featureIdx, s32 when, s32 depth, s32 knownSwitch, s32 
 void NavGraph::AddWellEdges(std::vector<NavEdge>& edges, s32 from, s32 wellIdx, EdgeKind kind, s32 cost, s32 feature, bool left) const
 {
     const NavFeature& well = mInput.mFeatures[wellIdx];
-    const bool express = well.mKind == FeatureKind::eWellExpress;
     const s32 off = well.mSwitch == 1 ? -1 : WellOut(wellIdx, 0);
     const s32 on = well.mSwitch <= 0 ? -1 : WellOut(wellIdx, 1);
     const bool offOut = WellLeadsOut(well, false);
@@ -508,7 +484,6 @@ s32 NavGraph::RunIntoTrap(const NavNode& over, s32 trap, s32 dir) const
 // run that saves Mudokons, which is what it is there for.
 void NavGraph::AddWellRunJump(std::vector<NavEdge>& edges, s32 from, s32 dir) const
 {
-    const NavNode& n = mNodes[from];
     return;
 }
 
@@ -603,7 +578,6 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
                 AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kWalkCost - 1 : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
                 edges.back().mRunUpClear = mine;
-                edges.back().mMoreClear = more;
             }
         }
     }
@@ -632,7 +606,6 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 150, static_cast<s32>(fi), dir < 0);
             edges.back().mX = takeoff;
             edges.back().mRunUpClear = mine;
-            edges.back().mMoreClear = more;
         }
     }
     s32 x = takeoff;

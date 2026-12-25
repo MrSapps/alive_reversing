@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -84,7 +82,6 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
                 // The Stock Yards' path 1, the rock's zone of 3360..3440 is 48: stood in it he was shot from 50 px)
                 else if (f.mKind == FeatureKind::eInvisibleZone && ZoneTall(mInput, true) > 40 && x - (half ? 13 : 25) >= f.mX1 && x + (half ? 13 : 25) <= f.mX2 && n.mY >= f.mY1 + 34 && n.mY <= f.mY2 + 4)
                 {
-                    n.mHiddenLow = true;
                 }
                 // (stood still he is narrower: measured in FeeCo's Executive Offices at 1612,1500, two pixels short
                 // of the shadow of 1589..1662 by the rule above, not seen in 400 frames by the Slig that comes to

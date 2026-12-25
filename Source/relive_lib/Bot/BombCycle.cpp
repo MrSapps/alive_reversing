@@ -1,5 +1,4 @@
 #include "BombCycle.hpp"
-#include "Goap.hpp"
 #include "NavGraph.hpp"
 #include <algorithm>
 #include <cmath>
@@ -64,8 +63,6 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
             track.mWakeSwitch = f.mA;
             track.mStartX = f.mX1 + static_cast<s32>(24.0 * bestT);
             track.mStartY = f.mY1 + static_cast<s32>(24.0 * bestT);
-            track.mStartPace = f.mB;
-            track.mTopPace = f.mC;
         }
         // And the lines that go on from it, end to end
         // (until it is back at a corner it has been at: from there it goes round)
@@ -204,12 +201,10 @@ std::vector<BombCycle::Track> BombCycle::Tracks(const NavInput& in)
                 {
                     if (inside(s) && !inside(s - step))
                     {
-                        track.mStopAt.push_back(s);
                         found = true;
                     }
                     if (inside(s) && !inside(s + step))
                     {
-                        track.mStopAtBack.push_back(s);
                     }
                 }
                 if (found)

@@ -11,7 +11,7 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     {
         return;
     }
-    Reading reading{map, world, pPath, {}};
+    Reading reading{map, world, pPath};
     // TheMapAndTheStory: the path the game is in, and the things the story has changed in it
     MakeTheEntitiesOfANewPath(reading);
     ReadTheSwitches(reading);
@@ -35,21 +35,13 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     ReadAoZBalls(reading);
     // AeCreaturesAndMachines: AE: the Glukkons, brew machines, security orbs and crawling Sligs
     ForgetWhatTheLastReadHadOfTheCreatures(reading);
-    ReadAeGlukkons(reading);
-    ReadAeBrewMachines(reading);
-    ForgetTheCrawlingSligsOfTheLastRead(reading);
     ReadAoSecurityClaws(reading);
-    ReadAeSecurityOrbsAndCrawlingSligs(reading);
-    ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(reading);
     // AoCreatures: AO: the Scrabs and Paramites
     ReadAoScrabs(reading);
     ReadAoParamites(reading);
     // PortalsAndFlyingSligs: the bird portals, and AE's flying Sligs, mine cars and Greeters
     ReadTheBirdPortals(reading);
     ReadTheFlyingSligAbeFlies(reading);
-    ReadTheFlyingSligsThatHuntHim(reading);
-    ReadAeMineCars(reading);
-    ReadAeGreeters(reading);
     // ThingsThatCanBeThrownOrFall: the rocks, bones and grenades, and the things that fall
     ReadWhereAbeIsAndWhatHeCanThrow(reading);
     ReadAoLooseRocks(reading);
@@ -57,11 +49,9 @@ void GameView::ReadWorld(BaseMap& map, World& world)
     // MinesAndLasers: the mines, locks, lasers, flying mines and drills
     ReadTheUxbs(reading);
     ForgetWhatTheSligLocksWereDoing(reading);
-    ReadAeSligLocks(reading);
     ReadAoSligLocks(reading);
     ReadTheMotionDetectorBeams(reading);
     ReadTheFlyingMinesThatGo(reading);
-    ReadAeDrills(reading);
     ReadAoMeatSaws(reading);
     ReadAoTrapDoorsThatTakeTurns(reading);
     // SlogsSentriesAndTheAoBeasts: the Slogs, AO's sentries and honey sacks, bees and Elum

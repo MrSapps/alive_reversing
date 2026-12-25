@@ -844,18 +844,15 @@ SET(relive_lib_src
     Bot/Planner/DomainHelpers.hpp
     Bot/Planner/EntityNames.cpp
     Bot/Run/BotHelpers.hpp
-    Bot/World/AoLead.cpp
     Bot/World/BuildNavInput.cpp
     Bot/World/Enemies/FlyingSlig.cpp
     Bot/World/Enemies/Paramite.cpp
-    Bot/World/Enemies/Scrab.cpp
     Bot/World/Enemies/Slig.cpp
     Bot/World/Enemies/SligLands.cpp
     Bot/World/Enemies/SligMarks.cpp
     Bot/World/Enemies/Slog.cpp
     Bot/World/Enemies/SlogMarks.cpp
     Bot/World/GameViewHelpers.hpp
-    Bot/World/Hazards.cpp
     Bot/World/Map.cpp
     Bot/World/Build/AddHopsIntoABirdPortal.cpp
     Bot/World/Build/AddHopsOverAGapToALedgeOnTheFarSide.cpp
@@ -871,8 +868,6 @@ SET(relive_lib_src
     Bot/World/Build/KeepAwayFromWhereBatsFly.cpp
     Bot/World/Build/MakeTheCellsOfEveryFloor.cpp
     Bot/World/Build/MakeWaysWaitForMinesAndFlyingSligs.cpp
-    Bot/World/Build/Rolls.cpp
-    Bot/World/Build/RunningJumps.cpp
     Bot/World/Build/Start.cpp
     Bot/World/Build/TrapDoors.cpp
     Bot/World/Build/Walks.cpp
@@ -881,7 +876,6 @@ SET(relive_lib_src
     Bot/World/MapPath.cpp
     Bot/World/MapRide.cpp
     Bot/World/MapRunJumps.cpp
-    Bot/World/Mudokons.cpp
     Bot/World/NavGraphHelpers.hpp
     Bot/World/ReadGame.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
@@ -893,7 +887,6 @@ SET(relive_lib_src
     Bot/World/Read/MovingBombsRingsAndBells.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
     Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
-    Bot/World/Read/ReadGuards.cpp
     Bot/World/Read/ReadTheRoundEachAoBatFlies.cpp
     Bot/World/Read/ReadTheSligs.cpp
     Bot/World/Read/ReadWorld.cpp
@@ -984,19 +977,15 @@ SET(relive_lib_src
     Bot/LevelGraph.cpp
     Bot/NavGraph.hpp
     Bot/FartFlight.hpp
-    Bot/FartFlight.cpp
     Bot/FollowBelow.hpp
     Bot/Pilot.hpp
     Bot/SligCycle.hpp
     Bot/ZWindow.hpp
-    Bot/ZWindow.cpp
     Bot/ZCrossing.hpp
-    Bot/ZCrossing.cpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
     Bot/Lookahead.hpp
     Bot/FlierFlight.hpp
-    Bot/FlierFlight.cpp
     Bot/Pilot.cpp
     Bot/Effect.hpp
     Bot/Effect.cpp
@@ -1009,10 +998,7 @@ SET(relive_lib_src
     Bot/Facts/AbeMoves.hpp
     Bot/Facts/SligBeat.hpp
     Bot/Facts/Shared/SligStepper.hpp
-    Bot/World/BeatWayOverlap.cpp
-    Bot/World/LedgeAndHelloBlockers.cpp
     Bot/World/SligWays.cpp
-    Bot/World/UseNode.cpp
     BotCore/GamePort.cpp
     WorldStatic.hpp
     WorldStatic.cpp

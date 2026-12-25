@@ -24,11 +24,6 @@ public:
         mDyn = true;
         mPen = {x1, x2, floorY};
     }
-    // (how long he is in a hurry once the bone is down)
-    void SetRun(s32 frames)
-    {
-        mRun = frames;
-    }
     // The frames of hurry (Bot::RunFor) a bone thrown to Slogs buys: their eating time for each bone that lies on their
     // floor, this one counted (one is eaten after the other); 200 with them out of their stretch after him.
     static s32 RunFrames(s32 eatTime, s32 lying, bool out);

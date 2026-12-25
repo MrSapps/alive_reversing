@@ -47,13 +47,6 @@ void GameView::ForgetWhatTheSligLocksWereDoing(Reading& reading)
     }
 }
 
-// AE: what each Slig lock (security door) is doing: saying hi, waiting for the password...
-void GameView::ReadAeSligLocks(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
 // AO: what each Slig lock is doing; it has fewer states than AE's.
 void GameView::ReadAoSligLocks(Reading& reading)
 {
@@ -99,9 +92,7 @@ void GameView::ReadAoSligLocks(Reading& reading)
 // Where each motion detector's beam is now.
 void GameView::ReadTheMotionDetectorBeams(Reading& reading)
 {
-    World& world = reading.mWorld;
 
-    world.mBeams.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -120,7 +111,6 @@ void GameView::ReadTheMotionDetectorBeams(Reading& reading)
             beam.mY2 = laser.h;
             beam.mHalf = pBody->GetSpriteScale() != FP_FromInteger(1);
             beam.mEndPause = (pDetector ? ::MotionDetector::kEndPause : AO::MotionDetector::kEndPause) + 1;
-            world.mBeams.push_back(beam);
         }
     }
 }
@@ -179,14 +169,6 @@ void GameView::ReadTheFlyingMinesThatGo(Reading& reading)
     }
 }
 
-// AE: where each drill is in its stroke.
-void GameView::ReadAeDrills(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-    world.mSweeps.clear();
-}
-
 // AO: where each meat saw is in its stroke.
 void GameView::ReadAoMeatSaws(Reading& reading)
 {
@@ -236,11 +218,9 @@ void GameView::ReadAoMeatSaws(Reading& reading)
         sweep.mNextSpeed = v.mNextSpeed * 256;
         sweep.mNextRest = v.mNextRest;
         sweep.mNextWillStart = v.mNextWillStart ? 1 : 0;
-        sweep.mByMiddle = true;
         sweep.mFlipSwitch = v.mFlipSwitch;
         sweep.mFlipValue = v.mFlipValue;
         sweep.mFlipRest = v.mFlipRest;
-        world.mSweeps.push_back(sweep);
     }
 }
 

@@ -1,28 +1,12 @@
-#include "../../Domain.hpp"
-#include "../../Actions/TaskBase.hpp"
-#include "../../Moves/GoTo.hpp"
-#include "../../BeatWay.hpp"
-#include "../../FollowBelow.hpp"
-#include "../../FartFlight.hpp"
-#include "../../ZCrossing.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../../GameType.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <set>
 #include <tuple>
-#include "../../Bot.hpp"
-#include "../../OpenPiece.hpp"
 #include <array>
 #include <cctype>
-#include "../../../BaseMap.hpp"
-#include "../../../logger.hpp"
-#include "../../../../AliveLibAE/Input.hpp"
 #include <cstdio>
 #include "../../Planner/DomainHelpers.hpp"
-#include "../../Run/BotHelpers.hpp"
-#include "../../../data_conversion/relive_tlvs.hpp"
 
 namespace Bot {
 

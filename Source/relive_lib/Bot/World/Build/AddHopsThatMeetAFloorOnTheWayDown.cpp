@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,7 +19,6 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
     bool& left = making.mLeft;
     bool& offLift = making.mOffLift;
     bool& clear = making.mClear;
-    bool& flewOver = making.mFlewOver;
     bool& met = making.mMet;
     const auto& kDrop = kHopDrop;
     static const std::size_t kDropFloor = 9;
@@ -111,7 +108,6 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
                 AddEdge(edges, from, to, EdgeKind::eHop, kHopCost + 10 + (k >= kDropFloor && well < 0 ? kFarHop : 0), -1, left);
                 // (the well he falls into, if it is one)
                 edges.back().mWell = well;
-                edges.back().mOverScrap = flewOver;
                 const auto byOpenGate = [&](const NavNode& at)
                 {
                     for (const NavFeature& f : mInput.mFeatures)

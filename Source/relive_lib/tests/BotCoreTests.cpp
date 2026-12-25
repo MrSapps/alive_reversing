@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"

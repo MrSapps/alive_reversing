@@ -19,11 +19,6 @@ public:
         eCantAsk, // the game cannot be asked: the older rules decide
         eGo,      // the line was played: he is where it ends
     };
-    Reply Poll(Bot& bot, const RestLine& line, s32 abeCell);
-    const std::string& Stops() const
-    {
-        return mStops;
-    }
 
 private:
     Ask Build(const RestLine& line) const;
@@ -31,7 +26,6 @@ private:
 
     s32 mState = 0; // 0 nothing asked, 1 asked (mTicket)
     u32 mTicket = 0;
-    s32 mClosedAt = -2; // the cell a "no way" was said on: -2 none
     std::string mStops;
 };
 

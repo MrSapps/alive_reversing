@@ -40,10 +40,6 @@ private:
     s32 mWellEdge = -1;
     bool mInWell = false;
 public:
-    void SetWell(s32 edge)
-    {
-        mWellEdge = edge;
-    }
 private:
     s32 mHeld = 0;
     // The way off is a teleporter set off by a foot switch: -1 not looked at yet, 1 run over without a stop

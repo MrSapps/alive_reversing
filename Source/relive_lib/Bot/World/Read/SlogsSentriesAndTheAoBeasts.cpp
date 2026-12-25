@@ -6,13 +6,11 @@ namespace Bot {
 void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     world.mSlogs.clear();
     // The switch that where Abe stands is about to set (an invisible switch sets its own a few frames after he
     // is in it): a Slog that this sets on him is as good as awake
     s32 soonOn = -1;
-    world.mSoonOn = soonOn;
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -47,10 +45,8 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 // AO: where each sentry is and the words it wants said.
 void GameView::ReadAoSentries(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     // AO's sentries, and what to say to them (Abe.cpp: speak 6 a high whistle, 5 a low one, 7 a fart, 8 a laugh)
-    world.mSentries.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -68,7 +64,6 @@ void GameView::ReadAoSentries(Reading& reading)
         {
             sentry.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
         }
-        world.mSentries.push_back(sentry);
     }
 }
 
@@ -99,9 +94,7 @@ void GameView::ReadAoHoneySacks(Reading& reading)
 // AO: where each swarm of bees that chases Abe is.
 void GameView::ReadAoBeesAfterAbe(Reading& reading)
 {
-    World& world = reading.mWorld;
 
-    world.mBeesAfter.clear();
     for (s32 i = 0; AO::gAbe && i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -115,7 +108,6 @@ void GameView::ReadAoBeesAfterAbe(Reading& reading)
             RockAt bees;
             bees.mX = FP_GetExponent(pSwarm->mXPos);
             bees.mY = FP_GetExponent(pSwarm->mYPos);
-            world.mBeesAfter.push_back(bees);
         }
     }
 }
@@ -136,10 +128,7 @@ void GameView::ReadAoElum(Reading& reading)
         world.mMount.mLevel = static_cast<s32>(pElum->mCurrentLevel);
         world.mMount.mPath = pElum->mCurrentPath;
         world.mMount.mFacingLeft = pElum->GetAnimation().GetFlipX();
-        world.mMount.mRidden = sControlledCharacter == pElum;
         // (Abe::TryMountElum: stood still, not after honey (brain 1), not fighting off bees)
-        world.mMount.mReady = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle && pElum->mBrainIdx != 1 && !pElum->mStrugglingWithBees;
-        world.mMount.mStaying = pElum->mDontFollowAbe == 1;
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
         world.mMount.mEating = pElum->mBrainIdx == 1 && !pElum->mStrugglingWithBees;
     }

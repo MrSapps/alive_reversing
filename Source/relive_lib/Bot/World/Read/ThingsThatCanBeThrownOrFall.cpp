@@ -1,5 +1,4 @@
 #include "../GameViewHelpers.hpp"
-#include "../../../logger.hpp"
 
 namespace Bot {
 
@@ -26,9 +25,7 @@ void GameView::ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading)
 // AO: the rocks that lie on the ground.
 void GameView::ReadAoLooseRocks(Reading& reading)
 {
-    World& world = reading.mWorld;
 
-    world.mLooseRocks.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -39,7 +36,6 @@ void GameView::ReadAoLooseRocks(Reading& reading)
             rock.mX = FP_GetExponent(pRock->mXPos);
             rock.mY = FP_GetExponent(pRock->mYPos);
             rock.mHalf = pRock->GetSpriteScale() != FP_FromInteger(1);
-            world.mLooseRocks.push_back(rock);
         }
     }
 }
@@ -48,10 +44,8 @@ void GameView::ReadAoLooseRocks(Reading& reading)
 void GameView::ReadFallingItemsAndThrownThings(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     world.mRocksDown.clear();
-    world.mRocksFlying.clear();
     world.mBones.clear();
     world.mFallers.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -91,7 +85,6 @@ void GameView::ReadFallingItemsAndThrownThings(Reading& reading)
             }
             else if (pObj->GetAnimation().GetRender() && (pObj->mVelX != FP_FromInteger(0) || pObj->mVelY != FP_FromInteger(0)))
             {
-                world.mRocksFlying.push_back(rock);
             }
         }
     }

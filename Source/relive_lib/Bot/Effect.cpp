@@ -333,7 +333,6 @@ void EffectCheck::Frame(const AbeState& abe, const World& world, u32 bits, std::
         }
         else if (frame > e.mHeld + within)
         {
-            mFailed++;
             failed.push_back(e);
             mOpen.erase(mOpen.begin() + static_cast<std::ptrdiff_t>(i));
         }

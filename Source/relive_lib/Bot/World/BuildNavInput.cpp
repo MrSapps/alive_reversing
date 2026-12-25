@@ -1,66 +1,4 @@
 #include <array>
-#include "../GameView.hpp"
-#include "../BombCycle.hpp"
-#include "../TrapCycle.hpp"
-#include "../../GameObjects/TrapDoor.hpp"
-#include "../Domain.hpp"
-#include "../../GameObjects/IBirdPortal.hpp"
-#include "../../BaseMap.hpp"
-#include "../../BinaryPath.hpp"
-#include "../../Collisions.hpp"
-#include "../../data_conversion/relive_tlvs.hpp"
-#include "../../Engine.hpp"
-#include "../../GameType.hpp"
-#include "../../GameObjects/BaseAliveGameObject.hpp"
-#include "../../data_conversion/EnumSerialization.hpp"
-#include "../../../AliveLibAE/Abe.hpp"
-#include "../../../AliveLibAE/BrewMachine.hpp"
-#include "../../../AliveLibAE/Input.hpp"
-#include "../../../AliveLibAO/Abe.hpp"
-#include "../../../AliveLibAO/Bat.hpp"
-#include "../../../AliveLibAO/ZBall.hpp"
-#include "../../../AliveLibAO/FallingItem.hpp"
-#include "../../../AliveLibAO/MovingBomb.hpp"
-#include "../../../AliveLibAO/Rock.hpp"
-#include "../../../AliveLibAE/FallingItem.hpp"
-#include "../../../AliveLibAO/Slig.hpp"
-#include "../../../AliveLibAO/Slog.hpp"
-#include "../../../AliveLibAE/Mudokon.hpp"
-#include "../../../AliveLibAE/Greeter.hpp"
-#include "../../../AliveLibAE/UXB.hpp"
-#include "../../../AliveLibAO/UXB.hpp"
-#include "../../../AliveLibAE/Drill.hpp"
-#include "../../GameObjects/GasCountDown.hpp"
-#include "../../../AliveLibAE/MovingBomb.hpp"
-#include "../../../AliveLibAE/MotionDetector.hpp"
-#include "../../../AliveLibAE/Slig.hpp"
-#include "../../../AliveLibAE/Glukkon.hpp"
-#include "../../../AliveLibAE/EvilFart.hpp"
-#include "../../../AliveLibAE/FlyingSlig.hpp"
-#include "../../../AliveLibAE/Slog.hpp"
-#include "../../GameObjects/BaseThrowable.hpp"
-#include "../../GameObjects/ThrowableArray.hpp"
-#include "../../../AliveLibAE/Fleech.hpp"
-#include "../../../AliveLibAE/Paramite.hpp"
-#include "../../../AliveLibAE/SlapLock.hpp"
-#include "../../../AliveLibAE/SecurityDoor.hpp"
-#include "../../../AliveLibAE/GameSpeak.hpp"
-#include "../../../AliveLibAO/GameSpeak.hpp"
-#include "../../../AliveLibAE/DDCheat.hpp"
-#include "../../../AliveLibAO/Mudokon.hpp"
-#include "../../../AliveLibAO/DDCheat.hpp"
-#include "../../../AliveLibAO/MotionDetector.hpp"
-#include "../../../AliveLibAO/Scrab.hpp"
-#include "../../../AliveLibAO/Paramite.hpp"
-#include "../../../AliveLibAO/SlingMudokon.hpp"
-#include "../../../AliveLibAO/ChimeLock.hpp"
-#include "../../../AliveLibAO/Elum.hpp"
-#include "../../../AliveLibAO/BeeSwarm.hpp"
-#include "../../../AliveLibAO/MeatSaw.hpp"
-#include "../../../AliveLibAO/SecurityDoor.hpp"
-#include "../../../AliveLibAO/SecurityClaw.hpp"
-#include "../../SwitchStates.hpp"
-#include "../../GameObjects/PlatformBase.hpp"
 #include "GameViewHelpers.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
@@ -150,7 +88,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     NavInput in;
     in.mPath = pathId;
     const std::set<s32> cycling = CyclingTrapSwitches(path);
-    s32 brews = 0;
     std::vector<std::array<s32, 3>> movers;
     std::set<s32> setters;
     // The lift points a lift starts at (x, id), the ones that only say so too
@@ -166,9 +103,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
-    in.mLiftsStay = true;
     in.mMapLaps = true;
-    in.mSligsPullLevers = true;
     in.mHopHighWallRay = true;
     in.mZBodyScale = 170;
     in.mStandRoom = 60;
@@ -510,17 +445,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     in.mFeatures.push_back(f);
                     break;
                 }
-                case ReliveTypes::eFlyingSlig:
-                {
-                    NavFeature f = MakeFeature(FeatureKind::eDanger, tlv, camera, id);
-                    f.mHalf = static_cast<const relive::Path_FlyingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
-                    f.mSwitch = World::HazardSwitch(id);
-                    in.mFeatures.push_back(f);
-                    break;
-                }
-                case ReliveTypes::eBrewMachine:
-                    brews++;
-                    break;
                 case ReliveTypes::eUXB:
                 {
                     NavFeature f = MakeFeature(FeatureKind::eHazard, tlv, camera, id);
@@ -825,65 +749,6 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             f.mA = 1;
         }
     }
-    // A flying Slig's stretch is what its track goes along, down to the floor under it. Only where a Brew is to
-    // be had is one something to get rid of first (a fart is flown at it): elsewhere it is got by as it is.
-    // One per corridor: with several over the same stretch it is the one that flies highest (a Brew is one
-    // fart), the others are got by.
-    std::vector<NavFeature> kept;
-    for (NavFeature& f : in.mFeatures)
-    {
-        if (f.mKind != FeatureKind::eDanger)
-        {
-            kept.push_back(f);
-            continue;
-        }
-        s32 x1 = 0;
-        s32 y1 = 0;
-        s32 x2 = 0;
-        s32 y2 = 0;
-        if (brews == 0 || GetGameType() != GameType::eAe || !Domain::FlierTrack(in, (f.mX1 + f.mX2) / 2, (f.mY1 + f.mY2) / 2, x1, y1, x2, y2))
-        {
-            continue;
-        }
-        f.mX1 = x1 - 50;
-        f.mX2 = x2 + 50;
-        f.mY1 = y1 - 60;
-        f.mY2 = y2 + 140;
-        kept.push_back(f);
-    }
-    // (mA 1: the one to get rid of. The others' stretches are still not gone into where there is another way.)
-    for (NavFeature& a : kept)
-    {
-        if (a.mKind != FeatureKind::eDanger)
-        {
-            continue;
-        }
-        a.mA = 1;
-        for (const NavFeature& b : kept)
-        {
-            if (&a != &b && b.mKind == FeatureKind::eDanger && a.mHalf == b.mHalf && a.mX1 < b.mX2 && b.mX1 < a.mX2 && a.mY1 < b.mY2 && b.mY1 < a.mY2 && (a.mY1 > b.mY1 || (a.mY1 == b.mY1 && a.mId > b.mId)))
-            {
-                a.mA = 0;
-            }
-        }
-    }
-    // (the one to get rid of stands for the whole corridor: its stretch is all of theirs, so that what waits for
-    // it is the way into the corridor and not a step in the middle of it, where he would stop)
-    for (NavFeature& a : kept)
-    {
-        for (const NavFeature& b : kept)
-        {
-            if (a.mKind == FeatureKind::eDanger && a.mA == 1 && b.mKind == FeatureKind::eDanger && b.mA == 0 && a.mHalf == b.mHalf && a.mX1 < b.mX2 && b.mX1 < a.mX2 && a.mY1 < b.mY2 && b.mY1 < a.mY2)
-            {
-                a.mX1 = std::min(a.mX1, b.mX1);
-                a.mX2 = std::max(a.mX2, b.mX2);
-                a.mY1 = std::min(a.mY1, b.mY1);
-                a.mY2 = std::max(a.mY2, b.mY2);
-            }
-        }
-    }
-    in.mFeatures = std::move(kept);
-    in.mBrew = brews > 0 && GetGameType() == GameType::eAe;
     return in;
 }
 
@@ -904,7 +769,6 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
         things.mEntities[i].mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
         things.mEntities[i].mGone = things.mEntities[i].mGone || (things.mEntities[i].mKind == EntityKind::eUxb && UxbOff(*pTlv));
     }
-    MarkFlierTargets(in, things);
     MarkRingSligs(in, things);
     MarkGrenadeTargets(in, things);
     MarkZoneSlogs(in, things);
@@ -916,7 +780,6 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
     MarkAoKennels(in, things);
     MarkSentries(in, things);
     MarkDrilledSlogs(in, things);
-    MarkLockers(in, things);
     MarkSpawnTraps(in, things);
     // (saving them only: with none to save, it shut the errand for the ring of the Rupture Farms return's path 18 (the way back in
     // from 4336 past the spawner of Slig#11007), and he left by that screen instead, the Slig let out behind him at 3737: 60 deaths

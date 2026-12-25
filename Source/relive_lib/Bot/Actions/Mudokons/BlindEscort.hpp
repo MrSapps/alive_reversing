@@ -37,12 +37,6 @@ public:
     {
     }
     ~BlindEscortTask() override;
-    // The drop to the Slogs' floor refused for the moment (a Slog by where he lands): waited for and asked again, 30 frames
-    // a time, 40 times (1200 frames), before the lead is given up with the Mudokons following
-    static bool DropIsRetried(s32 retries)
-    {
-        return retries < 40;
-    }
     std::string Name() const override
     {
         return "Lead " + std::to_string(mMuds.size()) + " blind Mudokons over the Slogs' floors to BirdPortal#" + std::to_string(mPortal);

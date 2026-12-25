@@ -99,14 +99,9 @@ public:
     // the goal, and can cost somewhat more than the cheapest.
     static Plan Find(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded = 5000);
     static Plan FindUnordered(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded);
-    // Roughly what the goal costs from a state, without searching (it can be over or under): to tell which of
-    // several goals is nearest. -1 if it can't be had.
-    static s32 Short(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions);
     // Whether an action can be done in a state, and the state it leaves
     static bool Can(const State& state, const Action& action);
     static void Do(State& state, const Action& action);
-    // The state a plan leaves behind
-    static State Apply(const State& start, const Plan& plan, const std::vector<Action>& actions);
     // The actions that change a fact some goal fact needs, directly or through another action's needs
     static std::vector<bool> Relevant(const std::vector<Fact>& goal, const std::vector<Action>& actions);
 };

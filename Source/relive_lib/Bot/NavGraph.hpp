@@ -142,7 +142,6 @@ struct NavRouteMemo final
     {
         bool mFound = false;
         s32 mLength = 0;
-        std::vector<std::array<s32, 2>> mCorners;
     };
     NavRouteMemo() = default;
     NavRouteMemo(const NavRouteMemo&)
@@ -150,10 +149,8 @@ struct NavRouteMemo final
     }
     NavRouteMemo& operator=(const NavRouteMemo&)
     {
-        mResults.clear();
         return *this;
     }
-    mutable std::map<std::vector<s32>, Result> mResults;
 };
 
 struct NavInput final
@@ -180,17 +177,10 @@ struct NavInput final
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;
-    // A lift is only where it was last ridden to (AO's: nothing calls one): a stop it isn't at is not got onto until it
-    // has been brought there (Domain's OntoLiftAway, "Bring the lift")
-    bool mLiftsStay = false;
     // A flying mine's lap is taken from its track of the map as soon as its pace is, on foot too: not watched (AO's,
     // where one a lever has just set going is to be got away from before it is round: Scrabania's path 7. AE's are
     // watched on foot, as its timing was tuned for that.)
     bool mMapLaps = false;
-    // A Slig he takes over is walked to a lever and made to pull it (AO: Slig::Motion's lever pull as it stands by one,
-    // Scrabania's path 7, "possess the Slig ... drop to the ground and pull the lever"). AE's levers are pulled by a Slig
-    // only on a Glukkon's order (SligLeverTask), which its runs were planned with.
-    bool mSligsPullLevers = false;
     // A hop meets a wall only at its full height (AO's Abe::Motion_30_HopMid tests the one ray, 50 up; AE's tests 20 up
     // too): over the top of a wall that comes down to below his knees. Scrabania's path 9, off the rock at 1529,217 over
     // the wall at 1576 (196..267) to the arch at 1581,257.
@@ -206,8 +196,6 @@ struct NavInput final
     s32 mCamH = 260;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
-    // FartFlight::Route's answers for this input
-    NavRouteMemo mRouteMemo;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one
     bool mBrew = false;
 };
@@ -257,9 +245,6 @@ struct NavEdge final
     // A running jump whose run-up goes over a hazard that can be got rid of (its feature): the edge's mClear, when
     // neither end has one of its own
     s32 mRunUpClear = -1;
-    // AO: the other hazards (features) of different switches that the run of such a jump goes over: each must be gone as well. The first
-    // is mRunUpClear, the one the edge's condition carries (Domain adds the others as preconditions, Bot::EdgeCostFn refuses while one is there)
-    std::vector<s32> mMoreClear;
     // The other barriers (features) in the cell a walk crosses besides mFeature, the one the edge's condition carries (two electric walls of different
     // switches stand on the Rupture Farms return's path 18 at 278..303): each must be open as well. Domain makes them preconditions, Bot::EdgeCostFn
     // refuses while one is shut
@@ -273,12 +258,6 @@ struct NavEdge final
     s32 mFence = -1;
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
-    // AE, saving them: a hop off the end of a floor that goes over a scrap of floor at his own height on its way down
-    // (NavGraph's hop off the end; Bot's costs refuse it while a Mudokon not saved is on the floor it lands on)
-    bool mOverScrap = false;
-    // AO: a fall into an open trap door run at (NavGraph::RunIntoTrap): he goes on at the run's pace as he falls, and comes
-    // down further on than a walk into it would
-    bool mRunIn = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
@@ -309,8 +288,6 @@ struct NavNode final
     bool mHidden = false;
     // The same for one who stands still in it (his box is narrower then)
     bool mHiddenStill = false;
-    // (AO, saving them) In a zone that takes him crouched or rolling, not stood
-    bool mHiddenLow = false;
     // Standing here he is wholly in a Z cover: the Sligs in the background don't see him
     bool mZCover = false;
     // Crouched here he is: under something too low to stand behind
@@ -361,21 +338,9 @@ public:
         return mInput;
     }
 
-    // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
-    // first cell). Stopped at, the stop slides him over onto the other screen.
-    bool AtScreenEdge(s32 node) const;
-    // Where world x is along a floor, for how far apart two points are as walked: AO's cameras are 1024 apart in the world
-    // but a floor's cells span only 400 of that (240..640 full size), and a walk off one screen's last cell goes on at the
-    // next one's first (StepX), so a beat over a screen's edge is 624 shorter than its ends' x apart. AE's x as it is.
-    s32 AlongX(s32 x, bool half) const;
     // AO: hung under the ledge of this cell he is where bats fly (the boxes of their track lines): a hoist up to it is
     // one they knock him off (Build's bat boxes)
     bool BatHung(s32 node) const;
-    // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
-    const std::vector<std::array<s32, 4>>& BatBoxes() const
-    {
-        return mBatBoxes;
-    }
     // Two lift stops of one shaft
     static bool SameShaft(const NavFeature& a, const NavFeature& b);
     // How far over its floor an invisible zone has to begin to hide him moving or stood still. AO, saving them: all of
@@ -396,56 +361,19 @@ public:
 
     // The cell at a world position standing on a floor near y, or -1
     s32 NodeAt(s32 x, s32 y, bool half, s32 yTolerance = 20) const;
-    // -1 or +1 where the floor of the cell `node` ends in that direction (no cell of its line a step along), else 0. Read-only.
-    static s32 FloorEndsBy(const NavGraph& nav, s32 node);
-    // Whether a wall stands between two places of a floor
-    bool Walled(s32 xa, s32 xb, s32 y, bool half) const
-    {
-        return WallBetween(xa, xb, y, half);
-    }
 
-    // Whether a wall stands between two places of a floor at his standing height only (one a roll goes under is not)
-    bool WalledStanding(s32 xa, s32 xb, s32 y, bool half) const
-    {
-        return WallBetween(xa, xb, y, half, half ? 25 : 50);
-    }
 
     // Edge cost in frames, or negative for one that can't be taken now
     using EdgeCost = std::function<s32(const NavEdge&)>;
     // The cheapest way from a node to any node isGoal accepts, as edge indices. False if there's none.
     bool FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
     bool FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
-    // Every node's cost from a node (negative: not reachable)
-    std::vector<s32> CostsFrom(s32 from, const EdgeCost& cost) const;
 
-    // Groups of cells Abe can move about in freely both ways, whatever the switches: region number per node.
-    // Getting from one region to another takes an edge that is one way or has a barrier.
-    // cut: more edges to take as barriers (Domain: a drop that lands by a Slig with no way past it)
-    // forGood: switches on for good (a hazard that is gone and can't come back): what they keep shut to 0 is no barrier
-    std::vector<s32> Regions(s32* count = nullptr, const std::function<bool(s32 edge)>& cut = nullptr, const std::function<bool(s32 sw)>& forGood = nullptr) const;
 
     // Whether an edge can only be taken while a switch has a value (through a slam door, an electric wall, a door
     // that starts shut): which switch, and the value that lets Abe through
     bool Condition(const NavEdge& edge, s32* switchId, s32* openValue) const;
-    // The electric wall that edge's condition is (its feature), or -1: through the wall, or out of a cell in it
-    s32 BeamOf(const NavEdge& edge) const;
 
-    // What doing an edge really led to: it goes there from now on
-    void LearnEdge(s32 edgeIdx, s32 actualTo);
-    // From now on a drop onto a trap door that is learnt to have gone on down through it is a drop through it: one that
-    // needs it open, not shut (AE, saving them, the Brewery's Zulag 9 shaft, see Tasks.cpp's GoToTask)
-    void LearnThroughTraps()
-    {
-        mThroughTraps = true;
-    }
-    // What has been learnt (edge, where it leads), and putting it back to that: a try taken back did not happen,
-    // and what it learnt is not to stay (Necrum's path 1, looking ahead: a Slurg in the way of a hoist in a try
-    // that failed made it a way to nowhere, and the well beyond it was out of reach for good)
-    const std::map<s32, s32>& Learnt() const
-    {
-        return mLearnt;
-    }
-    void PutLearnt(const std::map<s32, s32>& learnt);
 
     // The floor a point over it would land on: line index or -1, with the y there
     // fallDistance is how far the fall is (AO's cameras have gaps between them that a fall skips)
@@ -464,16 +392,11 @@ public:
     // A running jump off a floor's end down to a floor under it: dear, the way only at a run from Slogs
     // What a hop down further than the measured ones costs on top (AE's background: NavGraph.cpp, kDropFloor)
     static const s32 kFarHop = 4000;
-    static constexpr s32 kRunDownCost = 3400;
     s32 CameraOf(s32 x, s32 y) const;
-    // A shut-able gate (a solid barrier a switch works) stands on the floor of a cell, on its scale
-    bool GateOnFloorOf(const NavNode& at) const;
     // His box (from x + lo to x + hi, `tall` up from the floor at y) is wholly inside a Z cover
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 
     std::string Text() const;
-    // AE, saving them, Zulag 2: the take-off of the running jump begun from the run the one off at takeoff lands in, or 0
-    static s32 Zulag2NextTakeoff(s32 takeoff);
     // A hop off the end of a floor: how far down he is when `out` out from where he hopped (kHopDrop, measured)
     static s32 HopDropAt(s32 out, s32 scale);
     // AO: whether a hop off the end of the floor at x,y the way dir says keeps his feet over the top of a sweep's stroke all the way
@@ -490,20 +413,10 @@ public:
     // alone, and working them all out again at each plan was most of what the bot spent its time on. Copies of the
     // graph share them. (Defined in ThrowArc.cpp.)
     ThrowMemo& Throws() const;
-    // Lets go of the kept grenade flights (only memory: a flight is worked out again if asked for)
-    void DropGrenades() const;
 
-    // Whether a cell at x, y (his feet) is where bats fly, hung or stood
-    bool InBats(s32 x, s32 y) const;
 
 private:
     mutable std::shared_ptr<ThrowMemo> mThrows;
-    // Edges learnt (edge, where it leads), and where each led as built
-    std::map<s32, s32> mLearnt;
-    std::map<s32, s32> mBuiltTo;
-    // (LearnThroughTraps: on, and the edges so learnt with the trap door each was built to land on)
-    bool mThroughTraps = false;
-    std::map<s32, s32> mBuiltOnTrap;
     bool IsFloor(const NavLine& line, bool half) const;
     // height: how far above the floor to look (0: at standing and at crouching height)
     bool WallBetween(s32 xa, s32 xb, s32 y, bool half, s32 height = 0) const;
@@ -637,16 +550,8 @@ private:
     // The cells Abe can stand in along every floor, and what each is under: a mine, a drill, a shadow, a cover, a
     // lift stop, a trap door.
     void MakeTheCellsOfEveryFloor(Making& making);
-    // AE, a run that saves Mudokons: from under a low ceiling, a roll out that comes up into a run and a running jump
-    // at once, caught by a ledge.
-    void AddARollOutFromUnderALowCeilingIntoARunningJump(Making& making);
     // Over a screen's edge, where the floor goes on far off: the floor the game puts him on.
     void LookForTheFloorFurtherOffWhereTheScreenEnds(Making& making);
-    // AE, a run that saves Mudokons: the running jumps over the lever's mines that the generic ones miss.
-    void AddRunningJumpsOverTheMinesOfTheSecondZulag(Making& making);
-    // AE, a run that saves Mudokons: the same running jumps from a cell on into the run-up, where that cell is a
-    // cover from the Sligs.
-    void AddRunningJumpsFromACoverBackIntoTheRunUp(Making& making);
     // A hop over a gap, two to four cells, to a ledge on its far side: he catches it as he passes or drops.
     void AddHopsOverAGapToALedgeOnTheFarSide(Making& making);
     // Whether a wall, or a floor in the way, stops the hop before it drops; a ledge at his own height four cells off
@@ -658,9 +563,6 @@ private:
     // AE, a run that saves Mudokons: no floor met on the way, he drifts on to the drop's last reach and into a well
     // there.
     void AddAeHopsThatDriftIntoAWell(Making& making);
-    // AE, a run that saves Mudokons: a running jump off the end with a run-up, down past a well the hop off the end
-    // comes down in.
-    void AddAeRunningJumpsPastAWellTheHopFallsIn(Making& making);
     // A hop off the end of the floor down to a floor that is lower: three cells out level, then down, drifting on.
     void AddHopsOffTheEndOfTheFloorDown(Making& making);
     // A hop where walking can't do it: over a hazard or a gap, onto the floor on its far side.
@@ -680,9 +582,6 @@ private:
     void AddRollsOffTheEndThatCatchALedge(Making& making);
     // Rolled off over a gap he clears it, where a floor two cells further out is under him.
     void AddRollsOffTheEndAcrossAGap(Making& making);
-    // AE, a run that saves Mudokons: rolled off from crouched onto a floor a little lower, a cell out over a narrow
-    // gap, which a walk off misses.
-    void AddRollsOffTheEndOntoAFloorALittleLower(Making& making);
     // A well on the floor he comes down on, or in the air on the way, swallows him however far he fell.
     void AddFallsIntoWells(Making& making);
     // A death drop under him, or a fall longer than the game lets him live through, with no soft landing: he dies.

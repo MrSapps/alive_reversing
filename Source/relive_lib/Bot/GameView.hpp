@@ -37,16 +37,6 @@ public:
     static NavInput BuildNavInput(BinaryPath& path, s32 level, s32 pathId);
     // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
     static NavInput BuildNavInput(BaseMap& map, bool saves = false);
-    // Every path of the level the game is in
-    // saves (AE, saving them): an express well counts only the ways out it really has (NavGraph::WellLeadsOut)
-    static std::vector<PathSummary> ReadLevel(BaseMap& map, bool saves = false);
-    // What one feature adds to a path's summary: its way out and what it wants
-    static void SummaryExits(const NavFeature& f, bool saves, PathSummary& summary);
-    // The barriers on the way to its ways out and the switches it sets for good (LevelGraph::ShutBy)
-    static void SummaryGuards(const NavInput& in, PathSummary& summary);
-    // Another path of the level, as its data has it (nothing of it is about until Abe is there): for weighing
-    // whether it is worth going to. False if it isn't loaded.
-    static bool ReadPath(BaseMap& map, s32 pathId, NavInput& input, World& world);
     // The entities of the current path (made again if the path has changed) as they are now
     static void ReadWorld(BaseMap& map, World& world);
     // The frames a trap door that shuts by itself stays open once its opening animation is done: its TLV's stay-open
@@ -72,8 +62,6 @@ private:
         BaseMap& mMap;
         World& mWorld;
         BinaryPath* mPath;
-        // the Slurgs of the read before (made by ForgetWhatTheLastReadHadOfTheCreatures, read by ReadAeSlurg)
-        std::vector<SlurgAt> mSlurgsBefore;
     };
 
     // pieces of ReadWorld (written by cut_world.py from cut_world_table.py)
@@ -122,18 +110,8 @@ private:
     // Clears what the last read had of the Paramites, Slurgs, Fleeches, slap locks and Glukkons (and keeps the
     // Slurgs, to tell which way each goes).
     static void ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading);
-    // AE: where each Glukkon is and what it is doing.
-    static void ReadAeGlukkons(Reading& reading);
-    // AE: how many bottles each brew machine has left; with none left it is as good as gone.
-    static void ReadAeBrewMachines(Reading& reading);
-    // Clears the crawling Sligs and whether Abe is one.
-    static void ForgetTheCrawlingSligsOfTheLastRead(Reading& reading);
     // AO: the box of the security claw as it swings.
     static void ReadAoSecurityClaws(Reading& reading);
-    // AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
-    static void ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading);
-    // AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
-    static void ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading);
     // AoCreatures: AO: the Scrabs and Paramites
     // AO: where each Scrab is, which of the path's it is, and whether it is fighting or chasing.
     static void ReadAoScrabs(Reading& reading);
@@ -144,12 +122,6 @@ private:
     static void ReadTheBirdPortals(Reading& reading);
     // AE: the flying Slig Abe is flying, if he is.
     static void ReadTheFlyingSligAbeFlies(Reading& reading);
-    // AE: where each flying Slig that nobody flies is, and what it is doing.
-    static void ReadTheFlyingSligsThatHuntHim(Reading& reading);
-    // AE: where each mine car is and whether Abe rides it.
-    static void ReadAeMineCars(Reading& reading);
-    // AE: where each Greeter is, which way it goes and whether it is after Abe.
-    static void ReadAeGreeters(Reading& reading);
     // ThingsThatCanBeThrownOrFall: the rocks, bones and grenades, and the things that fall
     // Where Abe is, how many things he can throw, how many are out, and for how long.
     static void ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading);
@@ -162,16 +134,12 @@ private:
     static void ReadTheUxbs(Reading& reading);
     // Every Slig lock is at rest until it is seen to do something.
     static void ForgetWhatTheSligLocksWereDoing(Reading& reading);
-    // AE: what each Slig lock (security door) is doing: saying hi, waiting for the password...
-    static void ReadAeSligLocks(Reading& reading);
     // AO: what each Slig lock is doing; it has fewer states than AE's.
     static void ReadAoSligLocks(Reading& reading);
     // Where each motion detector's beam is now.
     static void ReadTheMotionDetectorBeams(Reading& reading);
     // Where each flying mine that is moving, or about to, is.
     static void ReadTheFlyingMinesThatGo(Reading& reading);
-    // AE: where each drill is in its stroke.
-    static void ReadAeDrills(Reading& reading);
     // AO: where each meat saw is in its stroke.
     static void ReadAoMeatSaws(Reading& reading);
     // AO: the trap doors that take turns to open, as floors that sweep.

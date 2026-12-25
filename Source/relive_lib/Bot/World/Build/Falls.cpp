@@ -1,5 +1,3 @@
-#include "../../NavGraph.hpp"
-#include "../../BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -103,22 +101,6 @@ void NavGraph::AddRollsOffTheEndAcrossAGap(Making& making)
     }
 }
 
-// AE, a run that saves Mudokons: rolled off from crouched onto a floor a little lower, a cell out over a narrow gap,
-// which a walk off misses.
-void NavGraph::AddRollsOffTheEndOntoAFloorALittleLower(Making& making)
-{
-    std::vector<NavEdge>& edges = making.mEdges;
-    const NavNode& n = *making.mCell;
-    s32& from = making.mFrom;
-    s32& step = making.mStep;
-    s32& dir = making.mDir;
-    bool& left = making.mLeft;
-    s32& nx = making.mNx;
-    s32& fy = making.mFy;
-    bool& crouched = making.mCrouched;
-    s32& belowLine = making.mBelowLine;
-}
-
 // A well on the floor he comes down on, or in the air on the way, swallows him however far he fell.
 void NavGraph::AddFallsIntoWells(Making& making)
 {
@@ -176,7 +158,6 @@ void NavGraph::MakeTheFallDeadlyWhereItKills(Making& making)
     s32& step = making.mStep;
     s32& nx = making.mNx;
     s32& fy = making.mFy;
-    s32& height = making.mHeight;
     bool& deadly = making.mDeadly;
 
     for (const NavFeature& f : mInput.mFeatures)
@@ -240,7 +221,6 @@ void NavGraph::AddWaysOffTheEndOfTheFloor(Making& making)
     making.mDeadly = belowLine < 0;
     AddRollsOffTheEndThatCatchALedge(making);
     AddRollsOffTheEndAcrossAGap(making);
-    AddRollsOffTheEndOntoAFloorALittleLower(making);
     AddFallsIntoWells(making);
     AddTheFallOntoTheFloorBelow(making);
 }

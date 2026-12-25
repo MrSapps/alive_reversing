@@ -1,6 +1,5 @@
 #include "Pilot.hpp"
 #include <cstdlib>
-#include "../GameType.hpp"
 
 namespace Bot {
 
@@ -113,7 +112,6 @@ void Pilot::Start(const Prim& prim, const AbeState& abe)
     mLastX = abe.mX;
     mStartMotion = abe.mMotion;
     mWhy.clear();
-    mNoReaction = false;
 }
 
 PilotStatus Pilot::Fail(const char* why)
@@ -931,7 +929,6 @@ PilotStatus Pilot::StepPress(const AbeState& abe, u32& bits)
         }
         else if (mFrames > mPrim.mFrames)
         {
-            mNoReaction = true;
             return Fail("no reaction");
         }
         else

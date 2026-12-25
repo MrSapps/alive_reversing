@@ -82,7 +82,6 @@ struct Prim final
     static Prim Press(u32 bits, s32 maxFrames = 12);
     static Prim WalkOff(bool left);
     static Prim RunJump(s32 takeoffX, bool left);
-    static Prim RunWell(s32 nearSideX, bool left);
     static Prim Lift(s32 y);
     std::string Text() const;
 };
@@ -102,11 +101,6 @@ struct Kinematics final
     s32 mSneakStop2 = 2;
     // A run is left for a walk this many cells x2 before the target
     s32 mRunLeave2 = 8;
-    // The distance in px (cell kCell) from which a Prim by run really runs: Pilot::StepMoveTo walks a shorter one (dist2 > mRunLeave2*grid2/2 + grid2)
-    s32 RunFromPx(s32 cell) const
-    {
-        return (mRunLeave2 / 2 + 1) * cell;
-    }
 };
 
 // Turns a Prim into pad buttons, a frame at a time
@@ -119,15 +113,6 @@ public:
     const std::string& Why() const
     {
         return mWhy;
-    }
-    // (the prim failed because nothing happened when it was pressed)
-    bool NoReaction() const
-    {
-        return mNoReaction;
-    }
-    const Prim& Current() const
-    {
-        return mPrim;
     }
     Kinematics mKin;
 
@@ -168,7 +153,6 @@ private:
     // (frames up held in a row with him still crouched: he can't stand there, a low ceiling)
     s32 mCrouchUp = 0;
     std::string mWhy;
-    bool mNoReaction = false;
 };
 
 } // namespace Bot

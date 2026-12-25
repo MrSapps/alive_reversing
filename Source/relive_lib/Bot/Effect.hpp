@@ -101,7 +101,6 @@ public:
     }
     // Over the run: presses whose effect came, and that did not
     s32 mMet = 0;
-    s32 mFailed = 0;
 
 private:
     void Hold(const Expect& e, u32 frame);

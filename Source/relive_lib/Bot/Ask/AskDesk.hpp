@@ -14,10 +14,6 @@ class Oracle;
 class AskDesk
 {
 public:
-    Oracle& TheOracle()
-    {
-        return *mOracle;
-    }
     // A task's question to the game: the number to ask for the answer with
     u32 QueueAsk(const Ask& ask);
     // The answer to that question, once the game has given it (nullptr while it has not)
