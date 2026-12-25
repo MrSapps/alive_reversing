@@ -1,0 +1,210 @@
+#include "BotTestsShared.hpp"
+#include "BotCore/Action.hpp"
+#include "BotCore/Actions/Gather.hpp"
+#include "BotCore/Actions/PullLever.hpp"
+#include "BotCore/Actions/Work.hpp"
+#include "BotCore/View.hpp"
+#include "Bot/World/GameSide.hpp"
+#include "GameType.hpp"
+#include "data_conversion/relive_tlvs.hpp"
+
+// Several Mudokons at once and the wheels they turn together: what Exoddus has and Oddysee has not is an answer of the game's side, the actions are the core's.
+
+namespace
+{
+class SideOf final
+{
+public:
+    explicit SideOf(GameType game) : mBefore(GetGameType())
+    {
+        SetGameType(game);
+    }
+    ~SideOf()
+    {
+        SetGameType(mBefore);
+    }
+
+private:
+    GameType mBefore;
+};
+
+// An upper floor of 250..400 at 160 and a lower one of 250..610 at 260, on one screen
+NavInput TwoFloors()
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    return in;
+}
+
+BotCore::Mudokon Mud(u32 id, BotCore::Cell cell, s32 screen)
+{
+    BotCore::Mudokon mud;
+    mud.mId = id;
+    mud.mCell = cell;
+    mud.mHomeScreen = screen;
+    return mud;
+}
+
+BotCore::Lever Wheel(u32 id, s32 switchId, BotCore::Cell stand)
+{
+    BotCore::Lever wheel;
+    wheel.mId = id;
+    wheel.mKind = BotCore::Lever::Kind::eWheel;
+    wheel.mSwitch = switchId;
+    wheel.mValueAfterPull = 1;
+    wheel.mStands.push_back({stand, false});
+    return wheel;
+}
+
+// Two Mudokons of one screen up on the higher floor, a third elsewhere, and three wheels of one switch on the lower floor
+void CrewAndWheels(const NavGraph& map, BotCore::View& view)
+{
+    view.Add(Mud(5, map.NodeAt(300, 160, false), 1));
+    view.Add(Mud(6, map.NodeAt(325, 160, false), 1));
+    view.Add(Mud(7, map.NodeAt(300, 260, false), 2));
+    view.Add(Wheel(20, 40, map.NodeAt(500, 260, false)));
+    view.Add(Wheel(21, 41, map.NodeAt(550, 260, false)));
+    view.Add(Wheel(22, 42, map.NodeAt(600, 260, false)));
+    view.Add(BotCore::Works{43, {20, 21, 22}});
+    view.Refresh();
+}
+} // namespace
+
+// Oddysee: while one Mudokon listens no other answers, so there is no crew and nothing is offered that calls one
+TEST(BotCoreCrew, OnlyAGameWhereSeveralFollowHasACrew)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    CrewAndWheels(map, view);
+    {
+        const SideOf game(GameType::eAo);
+        BotCore::Offers offers;
+        BotCore::Gather::Find(view, offers);
+        BotCore::Work::Find(view, offers);
+        EXPECT_TRUE(view.Crews().empty());
+        EXPECT_TRUE(offers.All().empty());
+    }
+    const SideOf game(GameType::eAe);
+    ASSERT_EQ(view.Crews().size(), 1u);
+    EXPECT_EQ(view.Crews()[0], (std::vector<u32>{5, 6}));
+}
+
+// One that is sad, angry, wired or sick is of no crew: it takes no "follow me"
+TEST(BotCoreCrew, OneThatTakesNoOrdersIsOfNoCrew)
+{
+    const SideOf game(GameType::eAe);
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    BotCore::Mudokon sad = Mud(6, map.NodeAt(325, 160, false), 1);
+    sad.mTakesOrders = false;
+    view.Add(Mud(5, map.NodeAt(300, 160, false), 1));
+    view.Add(sad);
+    EXPECT_TRUE(view.Crews().empty());
+}
+
+// "All o' ya", each waits for a word, "follow me", each follows
+TEST(BotCoreCrew, ACrewIsCalledTogether)
+{
+    const SideOf game(GameType::eAe);
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    CrewAndWheels(map, view);
+    BotCore::Offers offers;
+    BotCore::Gather::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& gather = *offers.All()[0];
+    EXPECT_EQ(gather.Needs(), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 5})}));
+    EXPECT_EQ(gather.Changes(), (BotCore::Facts{BotCore::Following(5), BotCore::Following(6)}));
+    const BotCore::Line line = gather.Do(view)[0];
+    ASSERT_EQ(line.size(), 6u);
+    EXPECT_EQ(line[0].mSpeak, BotCore::Speak::eAllYa);
+    EXPECT_EQ(line[2].mFact, BotCore::WaitsForAWord(6));
+    EXPECT_EQ(line[3].mSpeak, BotCore::Speak::eFollowMe);
+    EXPECT_EQ(line[5].mFact, BotCore::Following(6));
+}
+
+// Three wheels and a crew of two: each wheel may be his; the line waits below the drop until both are down, says "work" and holds up until the switch is set
+TEST(BotCoreCrew, TheWheelsAreWorkedWithHimAtOneOfThem)
+{
+    const SideOf game(GameType::eAe);
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    CrewAndWheels(map, view);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(350, 160, false));
+    BotCore::Offers offers;
+    BotCore::Work::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 3u);
+    const BotCore::Action& work = *offers.All()[2];
+    EXPECT_EQ(work.Needs(), (BotCore::Facts{BotCore::Following(5), BotCore::Following(6)}));
+    EXPECT_EQ(work.Changes()[0], BotCore::SwitchIs(43, 1));
+    const BotCore::Lines lines = work.Do(view);
+    ASSERT_EQ(lines.size(), work.GaitsPerWay());
+    const BotCore::Line& line = lines[0];
+    const s32 below = view.StretchOf(map.NodeAt(450, 260, false));
+    const auto down = std::find_if(line.begin(), line.end(), [&](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::StandsOn(5, below); });
+    ASSERT_NE(down, line.end());
+    ASSERT_NE(down, line.begin());
+    // (a cell further from under the upper floor's end at 400 than one that follows stops from him)
+    const BotCore::Step& before = *(down - 1);
+    EXPECT_EQ(before.mKind, BotCore::Step::Kind::eMoveTo);
+    const s32 cells = Bot::GameSide::Now().CellsAFollowerStopsFromHim() + 1;
+    EXPECT_EQ(std::abs(map.Nodes()[static_cast<std::size_t>(before.mCell)].mX - map.Nodes()[static_cast<std::size_t>(map.NodeAt(400, 160, false))].mX), cells * NavGraph::GridStep(false));
+    EXPECT_EQ((down + 1)->mFact, BotCore::StandsOn(6, below));
+    ASSERT_GE(line.size(), 2u);
+    EXPECT_EQ(line[line.size() - 2].mSpeak, BotCore::Speak::eWork);
+    EXPECT_EQ(line.back().mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(line.back().mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_EQ(line.back().mFact, BotCore::SwitchIs(43, 1));
+}
+
+// A wheel alone is turned like a ring is pulled: up held until its switch is set
+TEST(BotCoreCrew, AWheelIsTurnedWithUpHeld)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    const BotCore::PullLever turn(BotCore::Who::Abe(), Wheel(20, 40, map.NodeAt(500, 260, false)));
+    EXPECT_EQ(turn.Text(), "Turn wheel#20");
+    const BotCore::Line line = turn.Do(view)[0];
+    ASSERT_EQ(line.size(), 1u);
+    EXPECT_EQ(line[0].mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(line[0].mFact, BotCore::SwitchIs(40, 1));
+}
+
+// Exoddus' side reads a wheel and what wants all its wheels turned; Oddysee's has neither
+TEST(BotCoreCrew, TheWheelsAreThingsOfExoddusOnly)
+{
+    relive::Path_WorkWheel wheel;
+    wheel.mSwitchId = 40;
+    wheel.mTurnOffWhenStopped = true;
+    relive::Path_WheelSyncer syncer;
+    syncer.mInputSwitchId1 = 40;
+    syncer.mInputSwitchId2 = 41;
+    syncer.mOutputSwitchId = 43;
+    Entity thing;
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_FALSE(GameSide::Now().ThingOf(wheel, thing));
+        EXPECT_EQ(GameSide::Now().FollowAtOnce(), 1);
+    }
+    const SideOf game(GameType::eAe);
+    ASSERT_TRUE(GameSide::Now().ThingOf(wheel, thing));
+    EXPECT_EQ(thing.mKind, EntityKind::eWorkWheel);
+    EXPECT_EQ(thing.mSwitch, 40);
+    EXPECT_TRUE(thing.mHoldOnly);
+    Entity logic;
+    ASSERT_TRUE(GameSide::Now().ThingOf(syncer, logic));
+    EXPECT_EQ(logic.mKind, EntityKind::eSwitchLogic);
+    EXPECT_EQ(logic.mSwitch, 43);
+    EXPECT_EQ(logic.mInputs[0], 40);
+    EXPECT_EQ(logic.mInputs[1], 41);
+    EXPECT_EQ(logic.mInputs[2], 0);
+    EXPECT_GT(GameSide::Now().FollowAtOnce(), 1);
+}

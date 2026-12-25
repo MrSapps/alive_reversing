@@ -3294,7 +3294,7 @@ s16 Mudokon::Brain_ListeningToAbe_State_4()
                     return mBrainSubState;
                 }
 
-                const FP v48 = ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2);
+                const FP v48 = ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(kCellsItStopsFromHim);
                 if ((VIsObjNearby(v48, gAbe) && !mBlind) || v44 || FindWheel(mXPos, mYPos))
                 {
                     const GameSpeakEvents lastSpeak_1 = LastGameSpeak();
@@ -3601,7 +3601,7 @@ s16 Mudokon::Brain_ListeningToAbe_State_5()
         return Brain_4_ListeningToAbe::eBrain4_FollowingIdle_4;
     }
 
-    if (VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(2), gAbe) && !mBlind)
+    if (VIsObjNearby(ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(kCellsItStopsFromHim), gAbe) && !mBlind)
     {
         mNextMotion = eMudMotions::Motion_0_Idle;
         return Brain_4_ListeningToAbe::eBrain4_FollowingIdle_4;

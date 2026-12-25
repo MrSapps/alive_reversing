@@ -3,11 +3,40 @@
 #include "../../../data_conversion/relive_tlvs.hpp"
 #include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/Mudokon.hpp"
+#include "../../../../AliveLibAE/MudokonEnums.hpp"
 
 // Exoddus' Mudokons, read into the same facts as Oddysee's: it waits for a word, it comes with him, it has answered. The tests are the game's own
 // (Mudokon::ListensToAbe, WaitsForAWord, IsFollowingAbe), where its brain's states have their names.
-// NOT DONE (plan section 4): the mood (sad, angry, wired, sick), what it works at, and that more than one may follow.
+// Its mood by the game's own enum. NOT DONE (plan section 4): what it works at.
 namespace Bot {
+
+// How it feels, by the game's own enum
+static MudMood MoodOf(::Mud_Emotion emotion)
+{
+    switch (emotion)
+    {
+        case ::Mud_Emotion::eAngry_1:
+        case ::Mud_Emotion::eAggressive_2:
+            return MudMood::eAngry;
+        case ::Mud_Emotion::eSad_3:
+            return MudMood::eSad;
+        case ::Mud_Emotion::eSuicidal_4:
+            return MudMood::eSuicidal;
+        case ::Mud_Emotion::eWired_6:
+            return MudMood::eWired;
+        case ::Mud_Emotion::eSick_7:
+            return MudMood::eSick;
+        case ::Mud_Emotion::eNormal_0:
+        case ::Mud_Emotion::eHappy_5:
+            break;
+    }
+    return MudMood::eNormal;
+}
+
+s32 AeSide::CellsAFollowerStopsFromHim() const
+{
+    return ::Mudokon::kCellsItStopsFromHim;
+}
 
 void AeSide::ReadTheMudokons(Reading& reading)
 {
@@ -38,6 +67,7 @@ void AeSide::ReadTheMudokons(Reading& reading)
             e.mAlerted = game.ListensToAbe();
             e.mWaitsForAWord = game.WaitsForAWord() && static_cast<::eMudMotions>(motion) == ::eMudMotions::Motion_0_Idle;
             e.mComesWithHim = game.IsFollowingAbe();
+            e.mMood = MoodOf(game.Emotion());
             e.mDucks = static_cast<::eMudMotions>(motion) == ::eMudMotions::Motion_53_Duck;
             e.mOnHisPlatform = ::gAbe && pObj->BaseAliveGameObject_PlatformId != Guid{} && pObj->BaseAliveGameObject_PlatformId == ::gAbe->BaseAliveGameObject_PlatformId;
             break;

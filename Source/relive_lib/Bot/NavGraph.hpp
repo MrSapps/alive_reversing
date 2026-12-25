@@ -176,6 +176,9 @@ struct NavInput final
     // A fall longer than this is counted that much shorter before it is held up against what kills (AO's Motion_3_Fall:
     // the line he fell from is put 240 nearer, so a fall of 417 lands as 177 and is lived through; AE: 0, none)
     s32 mFallForgive = 0;
+    // Walked off the end of a floor he keeps the walk's speed all the way down and lands out from under it (AO); else he comes straight down
+    // (AE, measured with bot_moves in the Mines' path 1: off 812,620 over a gap of 50 he stood at 837,720 under it)
+    bool mWalkedOffDrifts = false;
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;

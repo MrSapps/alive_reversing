@@ -6,16 +6,36 @@
 // The Runner's search: the plan from the game as it is, the nevers that are over or only guesses, and where the next step of the plan begins.
 namespace BotCore {
 
-bool Runner::NeverIsOver(const Never& never) const
+bool Runner::NeverIsOver(const Never& never, const View& view) const
 {
-    for (const Never::Stopper& stopper : never.mStoppers)
+    return std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey; });
+}
+
+std::string Runner::InHand() const
+{
+    return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
+}
+
+// It was done to change what stands in the way of another action, and that is as it was (a Scrab drawn from its place and back in it): from here it is of no use
+void Runner::NoteOfNoUse(const Action& done, const View& view)
+{
+    const Facts changes = done.Changes();
+    const auto changesIt = [&changes](const Never::Stopper& stopper) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end(); };
+    bool wanted = false;
+    bool changed = false;
+    for (const Never& never : mNevers)
     {
-        if (KeyOf(stopper) != stopper.mKey)
+        for (const Never::Stopper& stopper : never.mStoppers)
         {
-            return true;
+            wanted = wanted || changesIt(stopper);
+            changed = changed || (changesIt(stopper) && KeyOf(stopper) != stopper.mKey);
         }
     }
-    return false;
+    if (wanted && !changed && Observable(changes).empty())
+    {
+        mNoLine[done.Text()] = view.CellOf(Who::Abe());
+        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here");
+    }
 }
 
 // The goal, from the game as it is: the search; a never whose stopper has changed is let go first
@@ -24,7 +44,7 @@ void Runner::Replan(const View& view)
     std::vector<Never> kept;
     for (const Never& never : mNevers)
     {
-        if (!NeverIsOver(never))
+        if (!NeverIsOver(never, view))
         {
             kept.push_back(never);
         }

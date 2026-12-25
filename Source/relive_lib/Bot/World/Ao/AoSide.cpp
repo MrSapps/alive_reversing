@@ -131,6 +131,7 @@ MapRules AoSide::Rules() const
     rules.mZBodyScale = 170;
     rules.mStandRoom = 60;
     rules.mFallForgive = 240;
+    rules.mWalkedOffDrifts = true;
     rules.mLedgesAtAnyScale = true;
     rules.mWellsThrowBySpeed = true;
     rules.mHubDoorsAtAnyScale = true;

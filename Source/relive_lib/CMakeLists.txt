@@ -895,6 +895,7 @@ SET(relive_lib_src
     Bot/World/Ae/AeCore.cpp
     Bot/World/Ae/AeWorld.cpp
     Bot/World/Ae/AeMudokons.cpp
+    Bot/World/Ae/AeThings.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
     Bot/World/Read/AoBatsAndBalls.cpp
@@ -944,6 +945,8 @@ SET(relive_lib_src
     BotCore/Actions/RingBlast.cpp
     BotCore/Actions/Ambush.cpp
     BotCore/Actions/Bring.cpp
+    BotCore/Actions/Gather.cpp
+    BotCore/Actions/Work.cpp
     BotCore/Actions/ShootBelow.cpp
     BotCore/Drops.cpp
     BotCore/Actions/Rescue.cpp
@@ -2652,7 +2655,7 @@ add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds. With RELIVE_BOT_OLD=OFF
 # not one file of the old bot is compiled for it.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCrewTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

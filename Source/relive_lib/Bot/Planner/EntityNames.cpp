@@ -40,6 +40,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eRollingBall: return "RollingBall";
         case EntityKind::eBeeHole: return "BeeHole";
         case EntityKind::eTimedMine: return "TimedMine";
+        case EntityKind::eWorkWheel: return "WorkWheel";
     }
     return "?";
 }

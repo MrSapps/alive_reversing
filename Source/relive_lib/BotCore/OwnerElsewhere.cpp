@@ -15,6 +15,24 @@ void Owner::NoteWhereHeStands(const View& view)
     }
 }
 
+std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
+{
+    std::vector<Never::Stopper> alive;
+    for (const Never& never : mRunner ? mRunner->Nevers() : std::vector<Never>())
+    {
+        mStoppedBy.insert(mStoppedBy.end(), never.mStoppers.begin(), never.mStoppers.end());
+    }
+    for (const Never::Stopper& stopper : mStoppedBy)
+    {
+        const bool known = std::any_of(alive.begin(), alive.end(), [&stopper](const Never::Stopper& s) { return s.mTlv == stopper.mTlv; });
+        if (stopper.mHurts > 0 && !known && view.ScreenOfCreature(stopper.mTlv) >= 0)
+        {
+            alive.push_back(stopper);
+        }
+    }
+    return alive;
+}
+
 bool Owner::StandElsewhere(const View& view)
 {
     const Cell here = view.CellOf(Who::Abe());

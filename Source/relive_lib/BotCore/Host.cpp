@@ -132,6 +132,7 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     const std::vector<Order::Wish> forTheHub = HubDoors::WantedHere(map, view);
     wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
     mOwner->SetOrder(wishes);
+    mOwner->Owe(mWayBack.Owed(view));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
@@ -166,7 +167,7 @@ bool Host::PlayPath(BaseMap& map)
     const Cell here = view.CellOf(Who::Abe());
     if (here >= 0 && here != mCellBefore)
     {
-        mWayBack.Note(view, mCellBefore, here, [this]() { return TakeWorldBefore(); });
+        mWayBack.Note(view, mCellBefore, here, mOwner->TheRunner().InHand(), [this]() { return TakeWorldBefore(); });
         mCellBefore = here;
     }
     BotCore::Turn turn = mOwner->Step(view);
@@ -187,9 +188,9 @@ bool Host::PlayPath(BaseMap& map)
             return false;
         case BotCore::Turn::eStuck:
             Log("[core] stuck: " + mOwner->TheRunner().Why() + " | " + Report(*mOwner));
-            if (std::string passage; mWayBack.GoBack(map, nav, passage))
+            if (std::string passage; mWayBack.GoBack(map, nav, mOwner->StoppedBy(view), passage))
             {
-                Log("[core] a trap: back to before he took the " + passage + ", which is shut now");
+                Log("[core] a trap: back to before he took the " + passage);
                 mOwner.reset();
                 mCellBefore = -1;
                 return false;

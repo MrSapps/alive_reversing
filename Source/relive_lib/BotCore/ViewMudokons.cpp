@@ -1,6 +1,7 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -81,6 +82,8 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mCell = map.NodeAt(e.mLive ? e.mLiveX : e.CentreX(), e.mLive ? e.mLiveY : e.mY2, e.mHalf);
     mud.mRescueSwitch = e.mSwitch > 1 ? e.mSwitch : 0;
     mud.mHangs = HangingOn(world, map, mud.mRescueSwitch);
+    mud.mTakesOrders = e.mMood == Bot::MudMood::eNormal;
+    mud.mHomeScreen = map.CameraOf(e.CentreX(), e.mY2);
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
     Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
@@ -196,6 +199,10 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mKind = Lever::Kind::eStone;
             lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return Inside(e, n); });
             break;
+        case Bot::EntityKind::eWorkWheel:
+            lever.mKind = Lever::Kind::eWheel;
+            lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return Inside(e, n) && n.mHalf == e.mHalf; });
+            break;
         case Bot::EntityKind::eChimeLock:
             NoteBells(world, map, e, lever);
             break;
@@ -242,6 +249,51 @@ void View::NoteWhoIsByAPortal(const Bot::World& world)
         });
         Put(StandsBy(mud.mId, 0).mKey, by == mPortals.end() ? 0 : static_cast<s32>(by->mId));
     }
+}
+
+// What sets a switch once all of its inputs are on, where each input is a wheel's
+void View::NoteWorks(const Bot::World& world)
+{
+    for (const Bot::Entity& logic : world.mEntities)
+    {
+        Works works;
+        works.mSwitch = logic.mSwitch;
+        s32 inputs = 0;
+        for (const s32 input : logic.mInputs)
+        {
+            inputs += input > 1 ? 1 : 0;
+            const auto wheel = std::find_if(mLevers.begin(), mLevers.end(), [input](const Lever& lever) { return lever.mKind == Lever::Kind::eWheel && lever.mSwitch == input; });
+            if (input > 1 && wheel != mLevers.end())
+            {
+                works.mWheels.push_back(wheel->mId);
+            }
+        }
+        if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 1 && works.mWheels.size() == static_cast<std::size_t>(inputs))
+        {
+            mWorks.push_back(works);
+        }
+    }
+}
+
+std::vector<std::vector<u32>> View::Crews() const
+{
+    std::map<s32, std::vector<u32>> byScreen;
+    for (const Mudokon& mud : mMuds)
+    {
+        if (mud.mAlive && !mud.mRescuedNow && mud.mTakesOrders)
+        {
+            byScreen[mud.mHomeScreen].push_back(mud.mId);
+        }
+    }
+    std::vector<std::vector<u32>> crews;
+    for (const auto& [screen, crew] : byScreen)
+    {
+        if (crew.size() > 1 && crew.size() <= static_cast<std::size_t>(Bot::GameSide::Now().FollowAtOnce()))
+        {
+            crews.push_back(crew);
+        }
+    }
+    return crews;
 }
 
 } // namespace BotCore

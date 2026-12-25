@@ -1,5 +1,6 @@
 #include <array>
 #include "GameViewHelpers.hpp"
+#include "GameSide.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
@@ -128,6 +129,25 @@ static void LinkRollingBalls(BinaryPath& path, World& world)
             }
         }
     }
+}
+
+// How a Mudokon starts, by its TLV's own enum
+static MudMood MoodOfATlv(relive::Path_Mudokon::Mud_TLV_Emotion emotion)
+{
+    switch (emotion)
+    {
+        case relive::Path_Mudokon::Mud_TLV_Emotion::eAngry:
+            return MudMood::eAngry;
+        case relive::Path_Mudokon::Mud_TLV_Emotion::eSad:
+            return MudMood::eSad;
+        case relive::Path_Mudokon::Mud_TLV_Emotion::eWired:
+            return MudMood::eWired;
+        case relive::Path_Mudokon::Mud_TLV_Emotion::eSick:
+            return MudMood::eSick;
+        case relive::Path_Mudokon::Mud_TLV_Emotion::eNormal:
+            break;
+    }
+    return MudMood::eNormal;
 }
 
 void BuildEntities(BinaryPath& path, World& world)
@@ -467,6 +487,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mState = static_cast<s32>(t.mEmotion);
                     e.mBlind = t.mBlind;
                     e.mSick = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick;
+                    e.mMood = MoodOfATlv(t.mEmotion);
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
                     // (the switch that makes it angry once it is on, 20 frames on, once only: Mudokon.cpp's angry timer. The
@@ -711,7 +732,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     break;
                 default:
-                    keep = false;
+                    keep = GameSide::Now().ThingOf(tlv, e);
                     break;
             }
             if (keep)

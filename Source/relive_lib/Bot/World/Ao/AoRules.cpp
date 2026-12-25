@@ -25,6 +25,11 @@ s32 AoSide::CellsARunJumpIntoAPortal() const
     return AO::Abe::kCellsARunJumpIntoAPortal;
 }
 
+s32 AoSide::CellsAFollowerStopsFromHim() const
+{
+    return AO::MudokonListens::kCellsNearEnoughToListen;
+}
+
 bool AoSide::MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const
 {
     return AO::MudokonListens::HearsSpeech(inCurrentCamera, deaf);

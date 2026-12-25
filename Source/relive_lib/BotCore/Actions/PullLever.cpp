@@ -63,6 +63,7 @@ Lines PullLever::Pull(const View& view) const
         case Lever::Kind::eSinger:
             return Sing(faceLeft);
         case Lever::Kind::eRing:
+        case Lever::Kind::eWheel:
             return {{Step::HoldUntil(Bot::Btn::eUp, pulled)}};
         case Lever::Kind::eStone:
             return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
@@ -125,7 +126,7 @@ Lines PullLever::RingBells() const
 
 std::string PullLever::Text() const
 {
-    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #"}; // (as Lever::Kind)
+    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#"}; // (as Lever::Kind)
     return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId);
 }
 

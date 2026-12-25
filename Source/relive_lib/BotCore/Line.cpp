@@ -109,7 +109,8 @@ bool EdgeKindInLines(Bot::EdgeKind kind)
 
 static u32 SpeakBits(Speak what)
 {
-    return what == Speak::eHello ? Bot::Btn::eSpeak1 : what == Speak::eFollowMe ? Bot::Btn::eSpeak2 : Bot::Btn::eSpeak3;
+    static const u32 kKeys[] = {Bot::Btn::eSpeak1, Bot::Btn::eSpeak2, Bot::Btn::eSpeak3, Bot::Btn::eSpeak4, Bot::Btn::eSpeak6}; // (as Speak)
+    return kKeys[static_cast<std::size_t>(what)];
 }
 
 // A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor.

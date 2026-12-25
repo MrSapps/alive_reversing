@@ -169,13 +169,14 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         {
             NoteSinger(world, map, e);
         }
-        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
+        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::eWorkWheel || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
         {
             NoteLever(world, map, e);
         }
     }
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
     NoteWhoIsByAPortal(world);
+    NoteWorks(world);
     NoteSligs(world);
     NoteHunters(world);
     NoteThrowing(world, abe);
