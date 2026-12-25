@@ -12,6 +12,7 @@
 #include "../../AliveLibAO/MeatSaw.hpp"
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAO/Slog.hpp"
+#include "../../AliveLibAO/Abe.hpp"
 #include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include <algorithm>
@@ -93,6 +94,16 @@ u64 GamePort::HunterKey(const Guid& id) const
         }
     }
     return 0;
+}
+
+// A chant with a Slig on the screen scatters a portal's birds (AO::BirdPortal::VUpdate)
+std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact)
+{
+    if (KindOf(fact) != FactKind::eBirdsAt)
+    {
+        return nullptr;
+    }
+    return []() -> const BaseAliveGameObject* { return AO::Abe::FindObjectToPossess(); };
 }
 
 u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)

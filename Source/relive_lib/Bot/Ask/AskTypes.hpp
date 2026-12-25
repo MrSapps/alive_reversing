@@ -12,6 +12,8 @@
 
 class BaseMap;
 
+class BaseAliveGameObject;
+
 namespace Bot {
 
 // What the Oracle is asked and what it answers (the types only: Oracle.hpp is the tries, StartSearch.hpp and LinePlayer.hpp the parts).
@@ -137,6 +139,7 @@ struct Keep final
 {
     std::function<bool()> mHolds;
     std::string mName;
+    std::function<const BaseAliveGameObject*()> mWho; // (when the game says who broke it: the Slig that has the birds scattered)
 };
 
 // Whose body the line drives. Abe's own (the default: mDriven nil) or another's, a Slig he has taken over, by its object id. The judge looks at

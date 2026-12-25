@@ -29,6 +29,7 @@ public:
     bool CanAsk() const override;
     std::function<bool()> Live(const Fact& fact) override;
     std::function<s32()> AbeCell() override;
+    std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& fact) override;
     u64 StopperKey(ReliveTypes type, const Guid& id) override;
     u64 HunterKey(const Guid& id) const;
     s32 PredictionDiffs() const override;

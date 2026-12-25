@@ -207,6 +207,15 @@ Cell View::CellOf(Who who) const
     return mState.Get(At(who, 0).mKey) - 1;
 }
 
+bool View::InShadow(Cell cell) const
+{
+    const Bot::NavNode& node = mMap.Nodes()[static_cast<std::size_t>(cell)];
+    const std::vector<Bot::NavFeature>& all = mMap.Input().mFeatures;
+    return std::any_of(all.begin(), all.end(), [&node](const Bot::NavFeature& zone) {
+        return zone.mKind == Bot::FeatureKind::eInvisibleZone && node.mX >= zone.mX1 && node.mX <= zone.mX2 && node.mY >= zone.mY1 && node.mY <= zone.mY2;
+    });
+}
+
 bool View::OnScreenOf(const Sligger& slig) const
 {
     const Cell here = CellOf(Who::Abe());

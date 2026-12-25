@@ -66,6 +66,13 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
             }
         }
     }
+    if (kind == StopKind::eKeepBroken && keep >= 0 && mAsk.mKeeps[static_cast<std::size_t>(keep)].mWho)
+    {
+        const BaseAliveGameObject* pWho = mAsk.mKeeps[static_cast<std::size_t>(keep)].mWho();
+        stop.mBy = pWho ? pWho->Type() : ReliveTypes::eNone;
+        stop.mById = pWho ? pWho->mBaseGameObjectId : Guid{};
+        stop.mByTlv = pWho ? pWho->VTlvId() : Guid{};
+    }
     if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == AO::gAbe && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));

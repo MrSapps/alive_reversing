@@ -24,6 +24,7 @@ public:
     std::function<bool()> Live(const Fact& fact) override { return mGame.Live(fact); }
     std::function<s32()> AbeCell() override { return mGame.AbeCell(); }
     std::function<s32()> HeldCell() override { return mGame.HeldCell(); }
+    std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& fact) override { return mGame.WhoBreaks(fact); }
     u64 StopperKey(ReliveTypes type, const Guid& id) override { return mGame.StopperKey(type, id); }
     s32 PredictionDiffs() const override { return mGame.PredictionDiffs(); }
     std::string Costs() const override { return mGame.Costs(); }

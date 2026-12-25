@@ -42,7 +42,7 @@ void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, boo
         ask.mKeeps.push_back({[live, ends]() {
                                   return live() || std::any_of(ends.begin(), ends.end(), [](const std::function<bool()>& end) { return end(); });
                               },
-                              FactText(keep)});
+                              FactText(keep), mAsk.WhoBreaks(keep)});
         if (!then)
         {
             mKeepNames.push_back(FactText(keep));
