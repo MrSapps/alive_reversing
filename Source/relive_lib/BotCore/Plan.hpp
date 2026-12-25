@@ -23,6 +23,7 @@ struct Never final
         u64 mObject = 0; // the object's part of the key: 0 while the game has no object of it (its screen is not loaded: not there is not gone)
         u64 mKey = 0; // its state when it was said (Bot::Ask): a changed key asks again
         s32 mCount = 0;
+        s32 mHurts = 0; // of them, the stops that took his health (the others: it noticed him, and a kept fact broke)
     };
     std::vector<Stopper> mStoppers;
     u32 mStopperId = 0;  // the number of the set of the stoppers' Guids (27 bits): what Changed(id) is about; 0 when the answers named none

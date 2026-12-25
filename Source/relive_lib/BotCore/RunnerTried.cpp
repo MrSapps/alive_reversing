@@ -43,7 +43,9 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
         }
         // (planned around once and changed since, and it still stops him: not again. One not changed yet is the early never again.)
         const auto tried = mLeverTried.find({action.Text(), number});
-        if ((tried != mLeverTried.end() && KeyOf(stopper) != tried->second) || std::find(own.begin(), own.end(), Changed(number)) != own.end() || std::find(found.begin(), found.end(), number) != found.end())
+        // (noted with a key of 0 its screen was not loaded then: that said nothing of it, and to find it there is no change)
+        const bool changedSince = tried != mLeverTried.end() && tried->second != 0 && KeyOf(stopper) != tried->second;
+        if (changedSince || std::find(own.begin(), own.end(), Changed(number)) != own.end() || std::find(found.begin(), found.end(), number) != found.end())
         {
             continue;
         }
@@ -186,6 +188,40 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     mNevers.push_back(never);
     mCount.mNevers++;
     mHavePlan = false;
+}
+
+// Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
+void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
+{
+    for (const Bot::Answer::Stop& stop : answer.mStops)
+    {
+        mKinds[stop.mKind]++;
+        if (stop.mBy == ReliveTypes::eNone)
+        {
+            continue;
+        }
+        auto found = std::find_if(mStoppers.begin(), mStoppers.end(), [&stop](const Never::Stopper& s) { return s.mGuid == stop.mById; });
+        if (found == mStoppers.end())
+        {
+            Never::Stopper stopper;
+            stopper.mType = stop.mBy;
+            stopper.mGuid = stop.mById;
+            stopper.mTlv = stop.mByTlv;
+            stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
+            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+            stopper.mKey = KeyOf(stopper);
+            mStoppers.push_back(stopper);
+            found = mStoppers.end() - 1;
+        }
+        found->mCount++;
+        const bool noticed = stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eCalm;
+        found->mHurts += noticed ? 0 : 1;
+    }
+    // (a Slig that only noticed him is what stands in the way while nothing ends him: where something does, that is the matter)
+    if (mKinds[Bot::StopKind::eAbeDead] + mKinds[Bot::StopKind::eAbeHurt] > 0)
+    {
+        mStoppers.erase(std::remove_if(mStoppers.begin(), mStoppers.end(), [](const Never::Stopper& s) { return s.mHurts == 0; }), mStoppers.end());
+    }
 }
 
 } // namespace BotCore

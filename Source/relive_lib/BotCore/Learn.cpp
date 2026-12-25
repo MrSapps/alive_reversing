@@ -109,7 +109,7 @@ bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
 {
     return std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) {
         const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= 0;
-        return (stop.mBy == ReliveTypes::eNone && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
+        return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
     });
 }
 

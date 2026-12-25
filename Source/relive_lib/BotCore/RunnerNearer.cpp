@@ -29,7 +29,7 @@ void Runner::NoteAlike(const Bot::Answer& answer)
     // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
     // next width does. Nor does a way that nothing in the game stopped
     const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
-    const auto unnamed = [](const Bot::Answer::Stop& s) { return !Named(s); };
+    const auto unnamed = [&noticed](const Bot::Answer::Stop& s) { return !Named(s) || noticed(s); }; // (the Slig that noticed him is its culprit, not what ended him)
     const bool oneStart = stops.size() >= kStartsToCompare && stops[0].mStart != stops[1].mStart && std::all_of(stops.begin(), stops.end(), sameFrame);
     if (oneStart || std::all_of(stops.begin(), stops.end(), unnamed))
     {

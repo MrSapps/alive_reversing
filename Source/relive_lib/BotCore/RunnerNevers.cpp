@@ -239,33 +239,6 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     SayNever(action, answer, early);
 }
 
-// Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
-void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
-{
-    for (const Bot::Answer::Stop& stop : answer.mStops)
-    {
-        mKinds[stop.mKind]++;
-        if (stop.mBy == ReliveTypes::eNone)
-        {
-            continue;
-        }
-        auto found = std::find_if(mStoppers.begin(), mStoppers.end(), [&stop](const Never::Stopper& s) { return s.mGuid == stop.mById; });
-        if (found == mStoppers.end())
-        {
-            Never::Stopper stopper;
-            stopper.mType = stop.mBy;
-            stopper.mGuid = stop.mById;
-            stopper.mTlv = stop.mByTlv;
-            stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
-            stopper.mKey = KeyOf(stopper);
-            mStoppers.push_back(stopper);
-            found = mStoppers.end() - 1;
-        }
-        found->mCount++;
-    }
-}
-
 // The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
 Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
 {

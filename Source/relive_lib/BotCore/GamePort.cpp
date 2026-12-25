@@ -127,6 +127,21 @@ u64 GamePort::HunterKey(const Guid& id) const
 // A chant with a Slig on the screen scatters a portal's birds (AO::BirdPortal::VUpdate)
 std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact)
 {
+    // (a Slig that knows of him now is itself what ended it)
+    if (KindOf(fact) == FactKind::eCalm)
+    {
+        return []() -> const BaseAliveGameObject* {
+            for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+            {
+                BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+                if (pObj && pObj->Type() == ReliveTypes::eSlig && !pObj->GetDead() && static_cast<AO::Slig*>(pObj)->KnowsOfAbe())
+                {
+                    return pObj;
+                }
+            }
+            return nullptr;
+        };
+    }
     if (KindOf(fact) != FactKind::eBirdsAt)
     {
         return nullptr;
