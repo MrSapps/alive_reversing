@@ -91,6 +91,8 @@ struct AbeState final
     bool mOnGround = false;
     // He pulls himself up onto a ledge: he has its floor already and does not stand on it yet (observed)
     bool mPullsUp = false;
+    // He lets himself down from a ledge to hang from it (AO's Motion_65_LedgeDescend): on his feet no more, and not hanging yet
+    bool mLetsDown = false;
     // The top of what can be hit of him now (his bounding rectangle)
     s32 mTop = 0;
     // and the rest of it
@@ -120,7 +122,7 @@ struct AbeState final
     // On a floor and not hung from its edge (hanging, the game still has the ledge's line as his)
     bool OnHisFeet() const
     {
-        return mOnGround && mMove != Move::eHang && !mPullsUp;
+        return mOnGround && mMove != Move::eHang && !mPullsUp && !mLetsDown;
     }
 
     bool Hangs() const

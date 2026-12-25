@@ -250,6 +250,31 @@ TEST(BotCoreView, PullingHimselfUpIsNotStandingYet)
     EXPECT_FALSE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
     abe.mPullsUp = false;
     EXPECT_TRUE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+    // (letting himself down to hang he stands there no more: nothing is planned from his feet then)
+    abe.mLetsDown = true;
+    EXPECT_FALSE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+    EXPECT_LT(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), 0);
+}
+
+// Standing still a step beyond the last cell of a floor (a screen's edge) he is in that cell for the plan, so that there is one; walking there he is in none
+TEST(BotCoreView, AStepBeyondTheLastCellIsThatCellForThePlan)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    s32 last = 0;
+    for (const Bot::NavNode& node : map.Nodes())
+    {
+        last = std::max(last, node.mX);
+    }
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mX = last + Bot::NavGraph::GridStep(false);
+    abe.mY = 100;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    EXPECT_EQ(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), map.NodeAt(last, 100, false));
+    abe.mMove = Bot::Move::eWalk;
+    EXPECT_LT(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), 0);
 }
 
 // Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up.
