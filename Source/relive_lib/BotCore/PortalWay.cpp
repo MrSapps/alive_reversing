@@ -39,7 +39,7 @@ FP ScaleOf(bool half)
 
 enum Once : s32 // (NavGraph::Once: what is worked out once for a portal of the map; ViewWays.cpp has the numbers before)
 {
-    eSpotAcross = 3,
+    eSpotAcross = 3, // packing
     eSpotDown,
     eHopFrom,
 };
