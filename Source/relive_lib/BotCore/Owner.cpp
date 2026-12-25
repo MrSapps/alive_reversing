@@ -36,6 +36,11 @@ void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudok
 
 Turn Owner::Step(const View& view)
 {
+    // (while he walks in, falls, climbs or gets on the beast he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
+    if (!view.Map().Nodes().empty() && view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
+    {
+        return Turn::eAsking;
+    }
     return mOneAtATime ? StepGoals(view) : mRunner->Step(view);
 }
 

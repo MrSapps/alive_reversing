@@ -199,6 +199,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             break;
     }
     lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);
+    lever.mBell = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& bell) { return bell.mKind == Bot::EntityKind::eMountBell && bell.mSwitch == e.mSwitch; });
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;

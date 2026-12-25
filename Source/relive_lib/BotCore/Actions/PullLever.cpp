@@ -19,6 +19,17 @@ Facts PullLever::Changes() const
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
 Lines PullLever::Do(const View& view) const
 {
+    Lines lines = Pull(view);
+    // (a bell rung for the beast: it has done its work when the beast is there)
+    if (mLever.mBell && !view.IsTrue(BeastCame()) && !lines.empty())
+    {
+        lines.front().push_back(Step::Until(BeastCame()));
+    }
+    return lines;
+}
+
+Lines PullLever::Pull(const View& view) const
+{
     const Fact pulled = SwitchIs(mLever.mSwitch, mLever.mValueAfterPull);
     switch (mLever.mKind)
     {

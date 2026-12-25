@@ -5,6 +5,7 @@
 #include "Drops.hpp"
 #include "Things.hpp"
 #include "ThrowThings.hpp"
+#include "ViewBeast.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -39,6 +40,7 @@ public:
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // The game's object of a Slig of the map, by its id (SligBody::ObjectOf): what the Ask names the body it drives by
@@ -47,9 +49,11 @@ public:
     // The number the Slig of the path's data has in the Calm fact (0: none)
     u32 SligNumberOf(u32 sligId) const;
     Cell CellOf(Who who) const;
-    // He hangs from a ledge: his cell is the one he would pull himself up to
-    bool Hangs() const { return mHangs; }
+    bool Hangs() const { return mHangs; } // he hangs from a ledge: his cell is the one he would pull himself up to
     void SetHangs() { mHangs = true; }
+    const Beast& TheBeast() const { return mBeast; }
+    Beast& TheBeast() { return mBeast; } // (for the unit tests)
+    bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const
     {
         return mMap;
@@ -93,7 +97,7 @@ public:
     s32 WalkFrames(Cell from, Cell to) const;
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
-    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false) const;
+    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
@@ -189,17 +193,19 @@ public:
 
 private:
     bool mHangs = false;
+    Beast mBeast;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteHunters(const Bot::World& world);
+    void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
-    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false) const;
+    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, Beast::Way beast = Beast::Way::eAsItIs) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);

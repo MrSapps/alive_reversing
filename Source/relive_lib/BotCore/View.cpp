@@ -2,6 +2,7 @@
 #include "ViewPlaces.hpp"
 #include "ThrowFacts.hpp"
 #include "Line.hpp"
+#include "Ride.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -15,7 +16,7 @@
 
 namespace BotCore {
 
-static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map) { return abe.mValid ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1; }
+static Cell AbeCell(const Bot::AbeState& abe, const Bot::NavGraph& map) { return Ride::CellOf(map, abe); }
 
 bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
@@ -37,7 +38,6 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
         case FactKind::eCalm:
         case FactKind::eHolds:
-        case FactKind::eInBells:
         case FactKind::eTalk:
             return LiveSlig(world, map, fact);
         case FactKind::eBirdsAt:
@@ -74,7 +74,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eChantOver:
             return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
         default:
-            return KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
+            return KindOf(fact) == FactKind::eBeast ? LiveBeast(world, abe, map, fact) : KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
     }
 }
 
@@ -116,6 +116,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
 {
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? AbeCell(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
+    NoteBeast(world, abe);
     NoteSwitches(world);
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
     {

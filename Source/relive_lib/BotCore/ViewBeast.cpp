@@ -1,0 +1,64 @@
+#include "View.hpp"
+#include "../Bot/GameView.hpp"
+#include "../Bot/World.hpp"
+#include "../../AliveLibAO/Elum.hpp"
+#include <cstdlib>
+
+// What the game says of the beast he rides (AO's Elum), read from the world.
+namespace BotCore {
+
+static const s32 kOnTheSpot = 2; // the game: he gets on within two pixels of it (Abe::TryMountElum)
+
+// The cell it stands in, alive in this path (-1: there is none here)
+static Cell CellOfBeast(const Bot::World& world, const Bot::NavGraph& map)
+{
+    const Bot::World::MountAt& beast = world.mMount;
+    return beast.mLive && beast.mPath == map.Input().mPath ? map.NodeAt(beast.mX, beast.mY, false) : -1;
+}
+
+static bool InThisPath(const Bot::World& world, const Bot::NavGraph& map)
+{
+    return world.mMount.mLive && world.mMount.mPath == map.Input().mPath;
+}
+
+// Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)
+void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
+{
+    mBeast.mCell = abe.mRiding ? -1 : CellOfBeast(world, mMap);
+    Put(BeastCame().mKey, InThisPath(world, mMap) ? 1 : 0);
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == Bot::EntityKind::eMountBell && !world.mMount.mLive)
+        {
+            mBeast.mBells.push_back({e.mGuid, e.mSwitch});
+        }
+    }
+}
+
+// It stands and listens: only then does it hear a word or let him on (not on its way to him, not at the honey)
+bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+{
+    if (fact == BeastCame())
+    {
+        return InThisPath(world, map);
+    }
+    // (on it, he gets off when it stands: the down key is taken in its idle only, Abe::Motion_103_ElumIdle)
+    if (fact == RidesStill())
+    {
+        return abe.mValid && abe.mRiding && abe.mMove == Bot::Move::eIdle;
+    }
+    const Bot::World::MountAt& beast = world.mMount;
+    const Cell cell = CellOfBeast(world, map);
+    if (!abe.mValid || abe.mRiding || cell < 0 || beast.mEating || static_cast<AO::eElumMotions>(beast.mMotion) != AO::eElumMotions::Motion_1_Idle)
+    {
+        return false;
+    }
+    if (fact == BeastBy())
+    {
+        return map.CameraOf(beast.mX, beast.mY) == map.CameraOf(abe.mX, abe.mY);
+    }
+    // (and he stands too: the up key is taken in his idle only)
+    return cell == fact.mValue - 1 && abe.mMove == Bot::Move::eIdle && std::abs(beast.mX - abe.mX) <= kOnTheSpot && std::abs(beast.mY - abe.mY) <= kOnTheSpot;
+}
+
+} // namespace BotCore

@@ -38,6 +38,7 @@ public:
 private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
+    Lines Pull(const View& view) const;
     Who mWho;
     Lever mLever;
 };

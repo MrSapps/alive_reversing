@@ -148,11 +148,34 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
     return !things.empty();
 }
 
+// The map has a way there but for the beast he rides, and the path has a bell that brings one: the bell is what the never is about, and who rings it ends it
+bool Runner::ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells)
+{
+    if (view.TheBeast().mBells.empty() || !view.WayWantsTheBeast(mAtCell, cells))
+    {
+        return false;
+    }
+    for (const Beast::Bell& bell : view.TheBeast().mBells)
+    {
+        Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eBellHammer;
+        stopper.mGuid = bell.mGuid;
+        stopper.mTlv = bell.mGuid;
+        stopper.mSwitch = bell.mSwitch;
+        stopper.mKey = KeyOf(stopper);
+        stopper.mCount = 1;
+        mStoppers.push_back(stopper);
+    }
+    SayNever(action, Bot::Answer(), false);
+    return true;
+}
+
 // An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for
 void Runner::NoLine(const Action& action, const View& view)
 {
     Place place;
-    if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(mAtCell, view.CellsOf(place))))
+    const bool hisWay = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place);
+    if (hisWay && (ThingsBarIt(action, view, view.ThingsBefore(mAtCell, view.CellsOf(place))) || ABellBringsIt(action, view, view.CellsOf(place))))
     {
         return;
     }

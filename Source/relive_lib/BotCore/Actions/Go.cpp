@@ -32,8 +32,9 @@ Facts Go::Leaves(const View& view) const
 }
 
 // Why the map's way there is no line: the kinds of edge on it that no line holds, or that the map has no way at all (a mine cuts the floor)
-static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std::vector<Cell>& cells)
+static std::string WhatALineLacks(const View& view, Cell from, const std::vector<Cell>& cells)
 {
+    const Bot::NavGraph& map = view.Map();
     std::vector<s32> edges;
     const bool any = map.FindPath(from, [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }, nullptr, edges);
     if (!any)
@@ -44,7 +45,8 @@ static std::string WhatALineLacks(const Bot::NavGraph& map, Cell from, const std
     for (const s32 at : edges)
     {
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(at)];
-        if (!EdgeKindInLines(edge.mKind))
+        // (or the beast, where it does not come to him)
+        if (!EdgeKindInLines(edge.mKind) || (edge.mKind == Bot::EdgeKind::eMount && !Drops::Joined(map, view.TheBeast().mCell, edge.mFrom)))
         {
             const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
             out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);
@@ -73,7 +75,8 @@ std::string Go::WhyNoLine(const View& view) const
         return out + "; he is in no cell of the map";
     }
     const Bot::NavNode& here = view.Map().Nodes()[static_cast<std::size_t>(from)];
-    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + "; " + WhatALineLacks(view.Map(), from, cells);
+    const std::string beast = view.TheBeast().mCell < 0 ? "" : "; the beast stands in cell " + std::to_string(view.TheBeast().mCell);
+    return out + "; he is at " + std::to_string(here.mX) + "," + std::to_string(here.mY) + (here.mRide ? " riding" : "") + beast + "; " + WhatALineLacks(view, from, cells);
 }
 
 // A word reaches the whole screen: he says it from another floor than the Mudokon's only when no cell of its own has a way
@@ -180,6 +183,14 @@ Cell Go::EndCell(const View& view, std::size_t variant) const
     return way < ways.size() ? ways[way].second : -1;
 }
 
+// A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first), and the ridden way else
+static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait)
+{
+    const bool own = gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll;
+    const std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
+}
+
 Lines Go::Do(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
@@ -193,7 +204,7 @@ Lines Go::Do(const View& view) const
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
             const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
-            lines.push_back(WayLine(view.Map(), toLedge.empty() ? view.WayEdges(from, way.second, run) : toLedge, kGaits[g]));
+            lines.push_back(WayLine(view.Map(), toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;

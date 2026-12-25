@@ -47,6 +47,7 @@ struct Lever final
         eLock,  // a door's lock that wants to hear a Slig say its code
     };
     Kind mKind = Kind::eLever;
+    bool mBell = false; // it rings the bell that brings the beast he rides
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };

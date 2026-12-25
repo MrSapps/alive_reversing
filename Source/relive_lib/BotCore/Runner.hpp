@@ -128,6 +128,7 @@ private:
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const View& view);
     bool ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things);
+    bool ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells);
     bool VerifyPassedLine(const View& view, Turn& turn);
     void GiveWhatIsLearned(const View& view) const;
     bool NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer);

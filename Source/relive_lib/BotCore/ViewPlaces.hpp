@@ -34,6 +34,7 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far);
 std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& portal);
+std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index); // (ViewExits.cpp)
 std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left);
 
 // What a blast does away with for good, besides a Slig: a mine, a UXB, the claw that watches for a chant (the game deletes its TLV:

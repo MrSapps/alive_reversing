@@ -44,7 +44,7 @@ enum class FactKind : u32
     eChantOver, // Abe chants no more, or the chant has given him a Slig
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
     eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
-    eInBells, // his chant has taken over the bells of a lock: the pad rings them
+    eBeast, // the beast he rides (AO's Elum) stands still with nobody on it: on his screen (id 0), or on the spot where he stands in a cell (id 1); or it is in this path at all (id 2); or he sits on it and it stands (id 3)
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -142,9 +142,13 @@ Fact SligOnFloorOf(u32 sligId, Cell cell); // the Slig stands on the stretch of 
 Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
 Fact ChantOver();                        // the chant has come to its end: he is free again, or a Slig is his
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
-Fact InBells(bool yes = true);           // he has taken over the bells of a lock
+Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
+Fact BeastBy();                           // the beast stands still on his screen: it hears a word
+Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)
+Fact RidesStill();                        // he sits on the beast and it stands: the down key gets him off
+Fact BeastIn(Cell cell);                  // the beast stands still where he stands, in that cell: the up key gets him on
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody
@@ -164,6 +168,7 @@ u32 NumberOfGuids(const std::vector<Guid>& guids);
 // Whether the game shows the fact: Changed is a fact about what a never waits for, nothing in the game is it
 bool IsObservable(const Fact& fact);
 FactKind KindOf(const Fact& fact);
+bool IsOfASlig(const Fact& fact); // about the Slig he holds, not him
 u32 IdOf(const Fact& fact);  // the creature, switch or exit the fact is about
 
 // The values of Fact::mKind-like groups, for the log: "Rescued(1007)"

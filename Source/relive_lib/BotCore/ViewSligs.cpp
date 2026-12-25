@@ -1,6 +1,7 @@
 #include "View.hpp"
 #include "TalkFacts.hpp"
 #include "SligBody.hpp"
+#include "Ride.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
@@ -52,7 +53,7 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
 {
     Who who;
     Place place;
-    const Cell cell = abe.mValid && abe.OnHisFeet() ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    const Cell cell = abe.OnHisFeet() ? Ride::CellOf(map, abe) : -1;
     if (cell < 0 || !AsIn(fact, who, place) || place.mKind != PlaceKind::eSligScreen || who.mKind != Who::Kind::eAbe)
     {
         return false;
@@ -76,7 +77,7 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
     }
     const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
-    const Cell here = abe.mValid && there ? map.NodeAt(abe.mX, abe.mY, abe.mHalfScale) : -1;
+    const Cell here = there ? Ride::CellOf(map, abe) : -1;
     if (KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn || KindOf(fact) == FactKind::eHangsBy)
     {
         return Drops::Joined(map, here, fact.mValue - 1);
@@ -96,10 +97,12 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock) && e.mId == IdOf(fact); });
             return by != world.mEntities.end() && static_cast<s32>(TalkFacts::Now(by->mGuid)) == fact.mValue;
         }
-        case FactKind::eInBells: // (his chant takes these over too)
-            return std::any_of(world.mChimes.begin(), world.mChimes.end(), [](const Bot::World::ChimeAt& bells) { return bells.mPossessed; }) == (fact.mValue != 0);
         case FactKind::eHolds:
         {
+            if (fact.mKey == InBells().mKey)
+            {
+                return std::any_of(world.mChimes.begin(), world.mChimes.end(), [](const Bot::World::ChimeAt& bells) { return bells.mPossessed; }) == (fact.mValue != 0);
+            }
             // (the pad is the Slig's once it is up to it: the world lists a Slig only while it is alive, and Brain_Possessed gives it its health when it is)
             if (IdOf(fact) == IdOf(HoldsNobody()))
             {

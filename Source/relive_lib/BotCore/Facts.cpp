@@ -20,6 +20,11 @@ FactKind KindOf(const Fact& fact)
     return static_cast<FactKind>(fact.mKey >> kKindShift);
 }
 
+bool IsOfASlig(const Fact& fact)
+{
+    return (fact.mKey & (1u << kSligBit)) != 0;
+}
+
 u32 IdOf(const Fact& fact)
 {
     return fact.mKey & kIdMask;
@@ -192,14 +197,45 @@ Fact Talk(u32 id, Talking how)
     return {Key(FactKind::eTalk, id), static_cast<s32>(how)};
 }
 
+static const u32 kIdOfTheBells = kIdMask - 1; // packing
+
 Fact InBells(bool yes)
 {
-    return {Key(FactKind::eInBells, 0), yes ? 1 : 0};
+    return {Key(FactKind::eHolds, kIdOfTheBells), yes ? 1 : 0};
 }
 
 Fact HangsBy(Cell cell)
 {
     return {Key(FactKind::eHangsBy, 0), cell + 1};
+}
+
+// The facts of the beast share a kind: which of them is the key's id
+enum class OfTheBeast : u32
+{
+    eBy,
+    eIn,
+    eCame,
+    eRidesStill,
+};
+
+Fact BeastBy()
+{
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eBy)), 1};
+}
+
+Fact BeastCame()
+{
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eCame)), 1};
+}
+
+Fact RidesStill()
+{
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eRidesStill)), 1};
+}
+
+Fact BeastIn(Cell cell)
+{
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eIn)), cell + 1};
 }
 
 Fact Through(u32 leverId)
@@ -256,25 +292,6 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
     who = (fact.mKey & (1u << kSligBit)) ? Who::Slig(IdOf(fact)) : Who::Abe();
     cell = fact.mValue - 1;
     return true;
-}
-
-std::string FactText(const Fact& fact)
-{
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "Through", "WaitsAt", "ComesUpOn", "ComesBy", "WaitsBy", "Hunts", "ChantOver", "HangsBy", "Talk", "InBells"};
-    static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
-    const u32 kind = fact.mKey >> kKindShift;
-    const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
-    const bool slig = (fact.mKey & (1u << kSligBit)) != 0;
-    if (KindOf(fact) == FactKind::eIn)
-    {
-        Who who;
-        Place place;
-        AsIn(fact, who, place);
-        static const char* const places[] = {"Hello", "Chant", "LeverStand", "Exit", "OffScreen", "SligScreen", "ShootFrom", "Nearer", "Giver", "ThrowFrom", "Beyond", "ChantFar", "BesideBomb", "Hide", "BesideLever"};
-        static_assert(sizeof(places) / sizeof(places[0]) == static_cast<std::size_t>(PlaceKind::eCount), "a place has no name");
-        return std::string("In(") + (slig ? "Slig " : "") + places[static_cast<u32>(place.mKind)] + "#" + std::to_string(place.mId) + ")=" + std::to_string(fact.mValue);
-    }
-    return name + (slig ? "(Slig " : "(") + std::to_string(IdOf(fact)) + ")=" + std::to_string(KindOf(fact) == FactKind::eAt || KindOf(fact) == FactKind::eWaitsAt || KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn || KindOf(fact) == FactKind::eHangsBy ? fact.mValue - 1 : fact.mValue);
 }
 
 } // namespace BotCore

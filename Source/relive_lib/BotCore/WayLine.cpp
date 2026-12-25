@@ -97,6 +97,16 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
     return line;
 }
 
+// A running jump as the map has it: where it takes off, and on the beast where again when it is two or three in one run (it has no room to stop between them;
+// on foot he comes down and stops, and the jumps after the first are edges of their own)
+Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden)
+{
+    Bot::Prim jump = Bot::Prim::RunJump(edge.mX, edge.mLeft);
+    jump.mX2 = ridden ? edge.mX2 : 0;
+    jump.mX3 = ridden ? edge.mX3 : 0;
+    return jump;
+}
+
 // One edge as the map's kind says, and every edge ends the same way: Until he stands in the cell the edge leads to (At(to)). A button pressed does not end
 // a step, he standing on the far side does. A hoist up is HoldUntil(up): from the ledge he hangs from (AO Abe::Motion_66_LedgeHang) he pulls himself up
 // only when up is held, and he comes up by himself once he has begun (Motion_64_LedgeAscend): up held any longer is the beginning of the next hoist, where
@@ -153,7 +163,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             add(Bot::Prim::Lift(to.mY));
             break;
         case Bot::EdgeKind::eRunJump:
-            add(Bot::Prim::RunJump(edge.mX, edge.mLeft));
+            add(RunJumpOf(edge, to.mRide));
             out.push_back(pulledUp);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));

@@ -1,5 +1,6 @@
 #include "GamePort.hpp"
 #include "SligBody.hpp"
+#include "Ride.hpp"
 #include "View.hpp"
 #include "../Bot/Checkpoint.hpp"
 #include "../Bot/GameView.hpp"
@@ -84,7 +85,7 @@ std::function<s32()> GamePort::AbeCell()
 {
     return [this]() {
         const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
-        return abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? static_cast<s32>(mNav->NodeAt(abe.mX, abe.mY, abe.mHalfScale)) : -1;
+        return abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? static_cast<s32>(Ride::CellOf(*mNav, abe)) : -1;
     };
 }
 
