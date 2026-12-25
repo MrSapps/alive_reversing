@@ -21,14 +21,21 @@ static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger
 }
 
 // Every cell of the floor of the Slig, on its screen, but its own: the game says from which of them a shot reaches
-static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, const Sligger& slig)
+static Cell CellOfHunter(const std::vector<Hunter>& hunters, u32 id)
+{
+    const auto hunter = std::find_if(hunters.begin(), hunters.end(), [id](const Hunter& h) { return h.mId == id; });
+    return hunter == hunters.end() ? -1 : hunter->mCell;
+}
+
+// (of a Slig or a hunter: the other cells of the floor it is on, on its screen)
+static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
 {
     std::vector<Cell> cells;
-    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
-    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(std::max(target, 0))];
+    for (std::size_t i = 0; target >= 0 && i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& node = map.Nodes()[i];
-        if (node.mLine == at.mLine && node.mHalf == at.mHalf && static_cast<Cell>(i) != slig.mFloorCell && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
+        if (node.mLine == at.mLine && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -228,7 +235,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eSligScreen:
             return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
-            return sligOf(place.mId) && sligOf(place.mId)->mFloorCell >= 0 ? ShootFromCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
+            return ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfHunter(mHunters, place.mId));
         case PlaceKind::eGiver:
         case PlaceKind::eBesideBomb:
         case PlaceKind::eHide:

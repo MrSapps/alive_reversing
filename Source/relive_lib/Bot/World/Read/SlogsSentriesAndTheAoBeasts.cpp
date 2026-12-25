@@ -35,6 +35,8 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
                 if (e.mKind == EntityKind::eSlog && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
                 {
                     e.mLive = true;
+                    e.mLiveX = slog.mX;
+                    e.mLiveY = slog.mY;
                     e.mState = slog.mChasing ? 1 : 0;
                 }
             }

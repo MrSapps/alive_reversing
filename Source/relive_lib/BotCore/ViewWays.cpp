@@ -79,7 +79,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
     return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, beast, this](const Bot::NavEdge& edge) {
         // (on his own feet: nothing ridden but getting off)
         const bool ridden = edge.mKind == Bot::EdgeKind::eMount || (edge.mKind != Bot::EdgeKind::eDismount && map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide);
-        if (ridden && beast == Beast::Way::eOnFoot)
+        if ((ridden && beast == Beast::Way::eOnFoot) || (beast == Beast::Way::eWalksOnly && edge.mKind != Bot::EdgeKind::eWalk))
         {
             return kNoLine;
         }
@@ -175,6 +175,13 @@ std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) con
         edges.clear();
     }
     return edges;
+}
+
+std::vector<s32> View::SligsWay(Cell from, Cell to) const
+{
+    std::vector<s32> edges;
+    s32 total = 0;
+    return mMap.FindPath(from, to, LineCost(false, false, Beast::Way::eWalksOnly), edges, &total) && total < kNoLine ? edges : std::vector<s32>();
 }
 
 // Those of the cells from which the way to the nearest of the others (as WayEdges takes it) passes no cell that spoils it: one search back from all of them

@@ -102,6 +102,7 @@ public:
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
+    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds (none: empty)
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought

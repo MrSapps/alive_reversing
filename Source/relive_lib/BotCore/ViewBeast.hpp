@@ -21,12 +21,14 @@ struct Beast final
         s32 mSwitch = 0;
     };
     std::vector<Bell> mBells;
-    // What a way may do with it: get on where it is, get on anywhere (is the beast all that is lacking?), or nothing ridden at all (a way on his own feet)
+    // What a way may do with it: get on where it is, get on anywhere (is the beast all that is lacking?), nothing ridden at all (a way on his own feet), or nothing but walks (the way of a Slig he holds:
+    // it neither hops nor climbs)
     enum class Way : u8
     {
         eAsItIs,
         eAnywhere,
         eOnFoot,
+        eWalksOnly,
     };
 };
 

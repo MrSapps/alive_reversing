@@ -68,6 +68,7 @@ struct Sligger final
     bool mHeld = false;               // Abe has taken it over and the pad is its
     bool mAwake = true;
     bool mAlive = true;
+    bool mChases = false;             // its data says it comes after whom it has seen (Path_Slig::mChaseAbeWhenSpotted)
     Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)

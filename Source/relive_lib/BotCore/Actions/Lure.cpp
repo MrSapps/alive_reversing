@@ -34,7 +34,8 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
 }
 
 // The nearest cell of each floor on another level than its own (what lies beyond a hole in its own is a jump away for it), the nearest floor first
-std::vector<Cell> Lure::Rests(const View& view, const Hunter& hunter, Cell in)
+// (a Slig is drawn off its screen: on it a Go has him already)
+std::vector<Cell> Lure::Rests(const View& view, const Hunter& hunter, Cell in, bool offItsScreen)
 {
     std::map<s32, std::pair<s32, Cell>> nearest; // the stretch of floor -> the frames there, the cell
     for (std::size_t i = 0; in >= 0 && i < view.Map().Nodes().size(); i++)
@@ -43,7 +44,8 @@ std::vector<Cell> Lure::Rests(const View& view, const Hunter& hunter, Cell in)
         const s32 stretch = view.StretchOf(cell);
         const Bot::NavNode& node = view.Map().Nodes()[i];
         const bool sameLevel = std::abs(node.mY - view.Map().Nodes()[static_cast<std::size_t>(hunter.mCell)].mY) < Bot::NavGraph::GridStep(node.mHalf);
-        const s32 frames = sameLevel || node.mRide ? -1 : view.WalkFrames(in, cell);
+        const bool onIts = offItsScreen && ScreenOf(view, cell) == ScreenOf(view, hunter.mCell);
+        const s32 frames = sameLevel || node.mRide || onIts ? -1 : view.WalkFrames(in, cell);
         if (frames >= 0 && (nearest.count(stretch) == 0 || frames < nearest[stretch].first))
         {
             nearest[stretch] = {frames, cell};
@@ -67,8 +69,12 @@ Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait g
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const bool left = nodes[static_cast<std::size_t>(way.back())].mX < nodes[static_cast<std::size_t>(last)].mX;
     const bool byRun = gait == Bot::Gait::eRun;
-    Line line = WayLine(view.Map(), view.WayEdges(way[0], last, byRun), gait);
-    line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
+    // (a Slig sees him as he comes on to its screen and shoots soon after: to the first cell of it and back at once, and the wait at the end says whether it came)
+    Line line = WayLine(view.Map(), view.WayEdges(way[0], mSlig ? way.back() : last, byRun), gait);
+    if (!mSlig)
+    {
+        line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
+    }
     const Line back = WayLine(view.Map(), view.WayEdges(way.back(), mRest, true), Bot::Gait::eRun);
     line.insert(line.end(), back.begin(), back.end());
     return line;
@@ -95,7 +101,7 @@ Lines Lure::Do(const View& view) const
         {
             const bool walksIn = in.size() > 1 && view.StretchOf(in[in.size() - 2]) == view.StretchOf(in.back());
             Line line = walksIn ? InAndBack(view, in, gait) : DownAndOn(view, in.back(), gait);
-            line.push_back(Step::Until(Hunts(mHunter.mId, false)));
+            line.push_back(Step::Until(Over()));
             lines.push_back(line);
         }
     }
@@ -117,9 +123,19 @@ void Lure::Find(const View& view, Offers& offers)
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
-        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, hunter, in.back()))
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, hunter, in.back(), false))
         {
             offers.Add<Lure>(hunter, rest, place++);
+        }
+    }
+    for (const Sligger& slig : view.Sligs())
+    {
+        const Hunter as{slig.mId, slig.mGuid, slig.mFloorCell, false};
+        const std::vector<Cell> in = slig.mChases && slig.mAlive && slig.mAwake && !slig.mHeld ? WayIn(view, as, Bot::Gait::eRun) : std::vector<Cell>();
+        s32 place = 0;
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, as, in.back(), true))
+        {
+            offers.Add<Lure>(slig, rest, place++);
         }
     }
 }
