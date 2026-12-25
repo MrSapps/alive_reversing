@@ -25,21 +25,6 @@ void Runner::GiveWhatIsLearned(const View& view) const
     view.SetBars(bars);
     view.SetNearer(mNearer);
     view.SetDearEdges(DearEdges());
-    // (the creatures among what stopped him: one that walks a round is another thing after a while)
-    std::vector<u32> creatures;
-    for (const Never& never : HoldingFrom(view, mNevers))
-    {
-        for (const Never::Stopper& stopper : never.mNearer >= 0 ? std::vector<Never::Stopper>() : never.mStoppers)
-        {
-            const u32 number = NumberOfGuid(stopper.mTlv);
-            const bool walks = stopper.mType == ReliveTypes::eSlig || stopper.mType == ReliveTypes::eScrab || stopper.mType == ReliveTypes::eSlog;
-            if (walks && std::find(creatures.begin(), creatures.end(), number) == creatures.end())
-            {
-                creatures.push_back(number);
-            }
-        }
-    }
-    view.SetStoppers(creatures);
 }
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not

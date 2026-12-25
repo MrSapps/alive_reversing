@@ -34,7 +34,6 @@ u64 Oracle::KeyOfStopper(ReliveTypes type, const Guid& id, const char* how)
             if (type == ReliveTypes::eSlig && GetGameType() == GameType::eAo)
             {
                 key = key * 31 + (static_cast<AO::Slig*>(pObj)->KnowsOfAbe() ? 1 : 0);
-                key = key * 31 + (pObj->Is_In_Current_Camera() == CameraPos::eCamCurrent_0 ? 1 : 0); // (and whether it is on his screen)
             }
             return key;
         }

@@ -220,10 +220,6 @@ public:
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
-    // The creatures the nevers that hold here are about, by their TLV's number (Runner)
-    void SetStoppers(const std::vector<u32>& stoppers) const { mStoppers = stoppers; }
-    const std::vector<u32>& Stoppers() const { return mStoppers; }
-    bool InShadow(Cell cell) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
     void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
     // Every place that shares no cell with this one: who comes into it is in none of them
@@ -243,7 +239,6 @@ public:
 
 private:
     bool mHangs = false;
-    mutable std::vector<u32> mStoppers;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);

@@ -9,7 +9,6 @@
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Lure.hpp"
-#include "BotCore/Actions/WaitOut.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -710,30 +709,20 @@ TEST_F(BotCoreWays, ANoToAWayHoldsForTheScreenItWasTriedFrom)
     EXPECT_EQ(BotCore::Runner::HoldingFrom(view, {never, word}).size(), 2u);
 }
 
-// A never by a creature that walks a round and nothing that does anything about it: he waits until it is another, here or in a shadow of the screen
-TEST_F(BotCoreWays, WhatACreatureStoppedWaitsUntilItIsAnother)
+// The key of a chant is let go and the chant goes on: the line is over when he is free again, or when the chant has given him a Slig
+TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
 {
-    NavInput in = TwoFloors();
-    in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 540, 200, 580, 262));
     NavGraph map;
-    map.Build(in);
-    BotCore::View view(map);
-    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(400, 260, false)));
-    BotCore::Never never;
-    never.mAction = "Go to place 0#7";
-    BotCore::Never::Stopper slig;
-    slig.mType = ReliveTypes::eSlig;
-    slig.mTlv = Guid::NewGuid();
-    never.mStoppers = {slig};
-    never.mStopperId = BotCore::NumberOfGuids({slig.mTlv});
-    view.SetStoppers({BotCore::NumberOfGuid(slig.mTlv)});
-    BotCore::Offers offers;
-    BotCore::WaitOut::Find(view, offers);
-    ASSERT_EQ(offers.All().size(), 1u);
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
-    ASSERT_GE(lines.size(), 3u);
-    EXPECT_EQ(lines[0].size(), 1u); // (where he stands)
-    EXPECT_GT(lines[1].size(), 1u); // (in the shadow)
-    const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::Changed(never.mStopperId)}, offers, {never});
-    EXPECT_TRUE(plan.mFound);
+    map.Build(TwoFloors());
+    Bot::World world;
+    world.mSligs.resize(1);
+    Bot::AbeState abe;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    abe.mChanting = true;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    world.mSligs[0].mPossessed = true;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::HoldUntil(Bot::Btn::eChant, BotCore::Rescued(7))}, map, live);
+    EXPECT_EQ(steps.size(), 2u);
 }

@@ -111,74 +111,6 @@ static u32 SpeakBits(Speak what)
     return what == Speak::eHello ? Bot::Btn::eSpeak1 : what == Speak::eFollowMe ? Bot::Btn::eSpeak2 : Bot::Btn::eSpeak3;
 }
 
-// One edge as the map's kind says, and every edge ends the same way: Until he stands in the cell the edge leads to (At(to)). A button pressed does not end
-// a step, he standing on the far side does. A hoist up is HoldUntil(up): from the ledge he hangs from (AO Abe::Motion_66_LedgeHang) he pulls himself up
-// only when up is held, and he comes up by himself once he has begun (Motion_64_LedgeAscend): up held any longer is the beginning of the next hoist, where
-// two are above each other. The hoist, the door and the well take
-// their key from the foot of the edge, where the Go before it left him: the map's edge is made for that cell and side.
-std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live)
-{
-    std::vector<Bot::LineStep> out;
-    // A jump or a fall may end with his hands on the far ledge (up is held; on his feet nothing is pressed: the fact is looked at first), and a cell or two from
-    // where the map puts it, by his pace: once he stands on that floor he walks the rest
-    const Bot::LineStep pulledUp = Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(edge.mTo)), kUntilCap, FactText(ComesUpOn(edge.mTo)));
-    const Bot::LineStep standsThere = Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
-    const std::function<bool()> arrived = live(At(Who::Abe(), edge.mTo));
-    const std::string name = FactText(At(Who::Abe(), edge.mTo));
-    const Bot::LineStep upTo = Bot::LineStep::HoldUntil(Bot::Btn::eUp, arrived, kUntilCap, name);
-    auto add = [&out](const Bot::Prim& prim) {
-        Bot::LineStep step;
-        step.mPrim = prim;
-        out.push_back(step);
-    };
-    switch (edge.mKind)
-    {
-        case Bot::EdgeKind::eWalk:
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRun));
-            break;
-        case Bot::EdgeKind::eFall:
-            add(Bot::Prim::Face(edge.mLeft));
-            add(Bot::Prim::WalkOff(edge.mLeft));
-            out.push_back(pulledUp);
-            out.push_back(standsThere);
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
-            break;
-        case Bot::EdgeKind::eHop:
-            add(Bot::Prim::Face(edge.mLeft));
-            add(Bot::Prim::Press(Bot::Btn::eHop));
-            out.push_back(pulledUp);
-            out.push_back(standsThere);
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
-            break;
-        case Bot::EdgeKind::eHoistUp:
-            out.push_back(pulledUp);
-            break;
-        case Bot::EdgeKind::eDoor:
-        case Bot::EdgeKind::eWell:
-            out.push_back(upTo);
-            return out;
-        case Bot::EdgeKind::eHoistDown:
-            out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eDown, arrived, kUntilCap, name));
-            return out;
-        case Bot::EdgeKind::eRoll:
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eRoll));
-            break;
-        case Bot::EdgeKind::eLift:
-            add(Bot::Prim::Lift(to.mY));
-            break;
-        case Bot::EdgeKind::eRunJump:
-            add(Bot::Prim::RunJump(edge.mX, edge.mLeft));
-            out.push_back(pulledUp);
-            out.push_back(standsThere);
-            add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
-            break;
-        default:
-            return out;
-    }
-    out.push_back(Bot::LineStep::Until(arrived, kUntilCap, name));
-    return out;
-}
-
 // A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor
 static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, const LiveFact& live)
 {
@@ -273,6 +205,11 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
                 break;
             case Step::Kind::eHoldUntil:
                 out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+                if (step.mBits == Bot::Btn::eChant)
+                {
+                    // (the key is let go, the chant may go on: one that has begun to take over a Slig does so to its end)
+                    out.push_back(Bot::LineStep::Until(live(ChantOver()), kUntilCap, FactText(ChantOver())));
+                }
                 continue;
             case Step::Kind::eUntil:
                 out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames));

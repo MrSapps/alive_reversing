@@ -56,21 +56,6 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
         const std::function<s32()> cell = who.mKind == Who::Kind::eSlig ? mAsk.HeldCell() : mAsk.AbeCell();
         return [cells, cell]() { return std::find(cells.begin(), cells.end(), cell()) != cells.end(); };
     }
-    if (KindOf(fact) == FactKind::eAnother)
-    {
-        // (from what it is as the line is asked)
-        for (const Never& never : mNevers)
-        {
-            for (const Never::Stopper& stopper : never.mStoppers)
-            {
-                if (NumberOfGuid(stopper.mTlv) == IdOf(fact))
-                {
-                    return [&port = mAsk, type = stopper.mType, id = stopper.mGuid, key = mAsk.StopperKey(stopper.mType, stopper.mGuid)]() { return port.StopperKey(type, id) != key; };
-                }
-            }
-        }
-        return []() { return false; };
-    }
     if (KindOf(fact) == FactKind::eRescued)
     {
         // gone from its TLV is both what a rescue and a death leave: it is rescued when the game's count of rescued Mudokons has gone up since the ask
