@@ -827,6 +827,35 @@ struct World final
     bool mScreenChanges = false;
     std::vector<LiftAt> mLifts;
     std::vector<LiftAt> mLiftsSeen;
+    // Whether the lift of a stop's shaft (x1, x2: the stop's ends) stands at it: as it is about now, else as it was last seen or as the
+    // path's data has it; a lift nothing is known of is where it starts
+    static bool SameLiftStop(const LiftAt& lift, s32 x1, s32 x2, s32 y)
+    {
+        return std::abs(lift.mX1 + lift.mX2 - x1 - x2) <= 24 && std::abs(lift.mY - y) <= 4; // search: the game's lift stops at its stop's own y; the map's ends of a stop are a few pixels off the platform's
+    }
+    bool LiftAtStop(s32 x1, s32 x2, s32 y, bool startsHere) const
+    {
+        for (const std::vector<LiftAt>* lifts : {&mLifts, &mLiftsSeen})
+        {
+            bool column = false;
+            for (const LiftAt& lift : *lifts)
+            {
+                if (std::abs(lift.mX1 + lift.mX2 - x1 - x2) <= 24)
+                {
+                    if (std::abs(lift.mY - y) <= 4)
+                    {
+                        return true;
+                    }
+                    column = true;
+                }
+            }
+            if (column)
+            {
+                return false;
+            }
+        }
+        return startsHere;
+    }
     // AO: the lift point TLVs of the path: the one a lift stands at has its mTlvSpecificMeaning's 2 set (LiftPoint::StayOnFloor),
     // which is where the game puts it again when its screen is next loaded (Factory's LiftPoint)
     std::vector<const void*> mLiftTlvs;

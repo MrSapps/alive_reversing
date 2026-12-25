@@ -229,6 +229,8 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             return place.mId < mDrops.size() ? Drops::Beyond(mMap, mDrops[place.mId]) : std::vector<Cell>();
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
+        case PlaceKind::eScreen:
+            return ScreenCells(place.mId);
         case PlaceKind::eCount:
             break;
         case PlaceKind::eExit:

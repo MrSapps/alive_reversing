@@ -97,7 +97,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         {
             return overThings ? kThroughAThing : kNoLine;
         }
-        if (GoesElsewhereNow(edge))
+        if (GoesElsewhereNow(edge) || LiftIsAway(edge))
         {
             return overThings ? kThroughAThing : kNoLine;
         }
@@ -140,7 +140,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

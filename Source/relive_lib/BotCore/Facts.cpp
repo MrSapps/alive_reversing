@@ -187,9 +187,9 @@ Fact ComesUpOn(Cell cell)
     return {Key(FactKind::eComesUpOn, 0), cell + 1};
 }
 
-Fact ChantOver()
+Fact OfHim(His what, bool yes)
 {
-    return {Key(FactKind::eChantOver, 0), 1};
+    return {Key(FactKind::eChantOver, static_cast<u32>(what)), yes ? 1 : 0};
 }
 
 Fact Talk(u32 id, Talking how)

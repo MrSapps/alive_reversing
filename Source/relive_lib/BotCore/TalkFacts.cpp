@@ -2,6 +2,7 @@
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../../AliveLibAO/SecurityDoor.hpp"
 #include "../../AliveLibAO/SlingMudokon.hpp"
+#include "../../AliveLibAO/Mudokon.hpp"
 
 namespace BotCore {
 
@@ -36,6 +37,11 @@ Talking TalkFacts::Now(const Guid& tlvGuid)
             {
                 return sentry.ListensForCode() ? Talking::eWantsCode : Talking::eNot;
             }
+        }
+        if (pObj->Type() == ReliveTypes::eRingOrLiftMud && static_cast<const AO::Mudokon&>(*pObj).mTlvId == tlvGuid)
+        {
+            const AO::Mudokon& singer = static_cast<const AO::Mudokon&>(*pObj);
+            return singer.WantsHello() ? Talking::eWantsHello : singer.ListensForCode() ? Talking::eWantsCode : Talking::eNot;
         }
         // (the lock's type is left eNone by its constructor: found by its class)
         const AO::SecurityDoor* pLock = pObj->Type() == ReliveTypes::eNone ? dynamic_cast<const AO::SecurityDoor*>(pObj) : nullptr;

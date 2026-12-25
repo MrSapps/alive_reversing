@@ -9,6 +9,7 @@
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
+#include "Actions/RingBlast.hpp"
 #include "Actions/Bring.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
@@ -79,6 +80,7 @@ void FindAll(const View& view, Offers& offers)
     DropOn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
+    RingBlast::Find(view, offers);
     Bring::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);

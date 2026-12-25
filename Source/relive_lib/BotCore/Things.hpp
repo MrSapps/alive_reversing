@@ -48,9 +48,13 @@ struct Lever final
         eBells, // taken over with a chant from anywhere on their screen, and their song rung on them
         eSentry, // a Mudokon with a sling that wants to hear its code, from anywhere on its screen: then it is gone
         eLock,  // a door's lock that wants to hear a Slig say its code
+        eRope,  // a lift's rope, pulled from its platform: the lift goes to another of its stops with him (the map's ride, mRide)
+        eSinger, // a Mudokon that wants a hello and its code said back, from anywhere on its screen: then it gives the ring's power, pulls the lever by it or brings its lift
     };
     Kind mKind = Kind::eLever;
     bool mBell = false; // it rings the bell that brings the beast he rides
+    s32 mRide = -1; // (a rope) the map's edge of that ride
+    bool mGivesRing = false; // (a singer) it gives him the ring's power
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };
