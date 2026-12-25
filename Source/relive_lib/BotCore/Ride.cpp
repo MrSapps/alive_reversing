@@ -32,9 +32,10 @@ static void GetOn(Cell foot, Cell riding, const LiveFact& live, std::vector<Bot:
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), riding)), kUntilCap, FactText(At(Who::Abe(), riding))));
 }
 
-// Off: down, once it stands
-static void GetOff(Cell foot, const LiveFact& live, std::vector<Bot::LineStep>& out)
+// Off: to the cell's own place first (a line that begins as it walks would have it stop a cell on), and down once it stands
+static void GetOff(Cell foot, s32 x, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
+    out.push_back(Key(Bot::Prim::MoveTo(x, Bot::Gait::eWalk)));
     out.push_back(Bot::LineStep::Until(live(RidesStill()), kUntilCap, FactText(RidesStill())));
     out.push_back(Key(Bot::Prim::Press(Bot::Btn::eDown)));
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), foot)), kUntilCap, FactText(At(Who::Abe(), foot))));
@@ -51,11 +52,11 @@ std::vector<Bot::LineStep> Ride::Steps(const Bot::NavGraph& map, const Bot::NavE
             GetOn(edge.mFrom, edge.mTo, live, out);
             break;
         case Bot::EdgeKind::eDismount:
-            GetOff(edge.mTo, live, out);
+            GetOff(edge.mTo, to.mX, live, out);
             break;
         default:
             // (a lift: the beast stands on the platform while he works it, and goes with it)
-            GetOff(from.mTwin, live, out);
+            GetOff(from.mTwin, from.mX, live, out);
             out.push_back(Key(Bot::Prim::Lift(to.mY)));
             out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), to.mTwin)), kUntilCap, FactText(At(Who::Abe(), to.mTwin))));
             GetOn(to.mTwin, edge.mTo, live, out);

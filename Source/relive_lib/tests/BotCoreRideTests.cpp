@@ -168,8 +168,8 @@ TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::BeastBy(), BotCore::BeastIn(foot), BotCore::At(BotCore::Who::Abe(), on->mTo)}));
     asked.clear();
     const std::vector<Bot::LineStep> down = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(off - map.Edges().data()))}, map, live);
-    ASSERT_EQ(down.size(), 3u);
-    EXPECT_EQ(down[1].mPrim.mBits, static_cast<u32>(Btn::eDown));
+    ASSERT_EQ(down.size(), 4u);
+    EXPECT_EQ(down[2].mPrim.mBits, static_cast<u32>(Btn::eDown));
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot)}));
 }
 
