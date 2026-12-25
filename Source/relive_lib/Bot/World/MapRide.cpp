@@ -85,8 +85,14 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
     // The walks on foot from each cell, left and right, and the lifts
     std::vector<s32> footWalk(footCount * 2, -1);
     std::vector<NavEdge> footLifts;
+    // Where up is for a ledge, a door or a well: stood beside the beast it would get him on again (Abe::TryMountElum: within 2 of it)
+    std::vector<bool> upIsTaken(footCount, false);
     for (const NavEdge& w : edges)
     {
+        if ((w.mKind == EdgeKind::eHoistUp || w.mKind == EdgeKind::eDoor || w.mKind == EdgeKind::eWell) && static_cast<std::size_t>(w.mFrom) < footCount)
+        {
+            upIsTaken[static_cast<std::size_t>(w.mFrom)] = true;
+        }
         if (w.mKind == EdgeKind::eWalk && static_cast<std::size_t>(w.mFrom) < footCount)
         {
             footWalk[static_cast<std::size_t>(w.mFrom) * 2 + (w.mLeft ? 0 : 1)] = w.mTo;
@@ -135,7 +141,10 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
         if (!exit)
         {
             AddEdge(edges, n.mTwin, from, EdgeKind::eMount, kMountCost, -1, false);
-            AddEdge(edges, from, n.mTwin, EdgeKind::eDismount, kDismountCost, -1, false);
+            if (!upIsTaken[static_cast<std::size_t>(n.mTwin)])
+            {
+                AddEdge(edges, from, n.mTwin, EdgeKind::eDismount, kDismountCost, -1, false);
+            }
         }
         for (s32 dir = -1; dir <= 1; dir += 2)
         {

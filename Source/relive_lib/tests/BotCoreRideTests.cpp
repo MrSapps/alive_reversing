@@ -176,6 +176,26 @@ TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot)}));
 }
 
+// Stood beside the beast, up gets him on it again: under a ledge he is to climb he does not get off, but beside that place he does
+TEST(BotCoreRide, HeDoesNotGetOffWhereUpIsForALedge)
+{
+    NavInput in = FloorsWithABeast();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    const auto climb = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::eHoistUp; });
+    ASSERT_NE(climb, map.Edges().end());
+    const NavNode& under = map.Nodes()[static_cast<std::size_t>(climb->mFrom)];
+    ASSERT_GE(under.mTwin, 0);
+    EXPECT_EQ(EdgeOf(map, EdgeKind::eDismount, under.mTwin), nullptr);
+    const BotCore::Cell beside = map.NodeAt(under.mX + 25, under.mY, false);
+    ASSERT_GE(beside, 0);
+    ASSERT_NE(beside, climb->mFrom);
+    EXPECT_NE(EdgeOf(map, EdgeKind::eDismount, map.Nodes()[static_cast<std::size_t>(beside)].mTwin), nullptr);
+}
+
 // By a sneak the way is his own: off the beast where he is, and on on foot
 TEST(BotCoreRide, ASneakIsOnFoot)
 {
