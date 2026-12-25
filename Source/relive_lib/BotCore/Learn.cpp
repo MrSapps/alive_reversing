@@ -76,7 +76,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     {
         mNothingToChange.insert(mProven);
         BeginStep();
-        mLater = std::max(0, mProvenAt - kFramesOff);
+        mLater = mOnProven ? mProvenAt : std::max(0, mProvenAt - kFramesOff);
+        mNoWayOnAsked = mOnProven;
     }
     mProven.clear();
     return true;

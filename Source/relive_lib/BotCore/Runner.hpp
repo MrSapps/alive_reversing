@@ -125,6 +125,8 @@ private:
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    static const Bot::Answer* FailedLink(const Bot::Answer& answer);
+    static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
@@ -268,6 +270,7 @@ private:
 
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
+    bool mOnProven = false; // and a way on from its end was seen too (a link more of the chain): it is not asked for again, and the start is that very one
 
     u32 mTicket = 0;
     bool mVerify = false;

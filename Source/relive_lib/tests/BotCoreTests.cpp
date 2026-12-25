@@ -2109,6 +2109,70 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
     }
 }
 
+// A lever he has to go to: the way there, the pull and a way on from it are asked as one chain before he sets out. Where every way on from the pulled lever is
+// the end of him, nothing is played: he sets out later, some times over, and then the never is the pull's (the link that can not be gone on from)
+TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIsNoneHeSetsOutLater)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    int chains = 0;
+    port.mRespond = [&chains](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        if (!ask.mThen)
+        {
+            return;
+        }
+        // (as the Oracle does it: the pull passes from the end of the way, and from the world it leaves every way on is asked until there is no more)
+        ASSERT_TRUE(ask.mThen->mMakeThen);
+        EXPECT_TRUE(ask.mThen->mThenAtGoal);
+        chains++;
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        auto on = std::make_shared<Bot::Answer>();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        on->mStops.push_back(stop);
+        on->mTried.push_back({0, false});
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        for (int asks = 0; then; asks++)
+        {
+            ASSERT_LT(asks, 100);
+            then = ask.mThen->mMakeThen(on.get());
+        }
+        pull->mThenAnswer = on;
+        answer.mThenAnswer = pull;
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !Logged(port, "never: Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_GT(chains, 2);
+    EXPECT_TRUE(Logged(port, "after Pull every way on is the end of him: begun later, after 24"));
+    EXPECT_TRUE(Logged(port, "never: Pull"));
+    EXPECT_FALSE(Logged(port, "STRANDED"));
+    EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
+}
+
 // No start gets past the middle of a floor at the first widths: he is to stop in a cell before it, the farthest first, and stays there a while in the ask
 TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
 {
