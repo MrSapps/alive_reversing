@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 // A stop is worth making when the way it is on goes on from it: what it was made for is asked from there, in the look-ahead, before he goes. It need not get through (there
@@ -6,8 +7,6 @@
 namespace BotCore {
 
 static const s32 kFarther = 4;      // search: cells
-static const s32 kLatest = 640;     // search: the starts from the stop
-static const s32 kStartsApart = 16; // search: every so many of them is tried
 
 const Never* Runner::NeedOf(const Action& stop) const
 {
@@ -57,8 +56,8 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
             return nullptr;
         }
         Bot::Ask then = MakeAsk(*there, *mFromStop.mAction, 0, mFromStop.mVariant, true);
-        then.mStarts = {0, kLatest, 1, kStartsApart};
-        then.mMaxTries = kLatest / kStartsApart + 1;
+        then.mStarts = Widen::WholeRound();
+        then.mMaxTries = Widen::TriesOf(then.mStarts);
         then.mPlay = false;
         return std::make_shared<Bot::Ask>(std::move(then));
     };
@@ -70,8 +69,8 @@ void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Ans
     const std::string what = mFromStop.mAction->Text();
     if (mFromStop.mFarther)
     {
-        mNoWayOnAsked = true;
-        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there");
+        mFartherOnly = static_cast<s32>(mVariant);
+        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there if he is safe there");
         return;
     }
     const Cell end = stop.EndCell(view, mVariant);

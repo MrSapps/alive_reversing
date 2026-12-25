@@ -13,6 +13,9 @@ struct Widen final
     static s32 Stages();
     // The starts of a stage: the first stage 0..W, a later one from where the one before ended
     static Bot::Starts StartsOf(s32 stage);
+    // Every moment of all the widths in one ask (what comes after a line)
+    static Bot::Starts WholeRound();
+    static s32 TriesOf(const Bot::Starts& starts);
     // The frames he must stay unhurt after the goal: the same in every stage
     static s32 Tail();
     // The frames he must stay unhurt where he stops on a way to wait: what he waits for may take as long

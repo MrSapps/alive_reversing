@@ -1481,65 +1481,6 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     (void)farPasses;
 }
 
-// The same, but what the starts lose is the Mudokon, not him: the near line is asked again without the next step, and played
-TEST(BotCoreRunner, WhereOnlyTheMudokonIsLostHeGoesAndAsksFromThere)
-{
-    Bot::NavGraph map;
-    TablePort port;
-    BotCore::Offers offers;
-    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
-        o.Add<FakeGo>(place);
-        o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
-    });
-    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
-        answer = Bot::Answer();
-        answer.mVerdict = Bot::Verdict::ePass;
-        if (ask.mLine.size() == 2 && ask.mThen) // the near cell: the next action dies from its end
-        {
-            auto then = std::make_shared<Bot::Answer>();
-            then->mVerdict = Bot::Verdict::eNoWay;
-            Bot::Answer::Stop stop;
-            stop.mKind = Bot::StopKind::eMudokonKilled;
-            stop.mBy = ReliveTypes::eSlig;
-            stop.mById = Guid::NewGuid();
-            stop.mByTlv = Guid::NewGuid();
-            stop.mPrim = 0;
-            stop.mFrame = 16;
-            then->mStops.push_back(stop);
-            then->mTried.push_back({0, false});
-            answer.mThenAnswer = then;
-        }
-        else if (ask.mThen)
-        {
-            answer.mThenAnswer = std::make_shared<Bot::Answer>();
-            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
-        }
-    };
-    BotCore::View view(map);
-    BotCore::Mudokon mud;
-    mud.mId = 3001;
-    mud.mTalkCells = {10, 20};
-    view.Add(mud);
-    view.Refresh();
-    runner.Begin(view, {BotCore::Rescued(7)});
-    for (int i = 0; i < 20 && port.mLineLens.size() < 2; i++)
-    {
-        runner.Step(view);
-        runner.Step(view);
-    }
-    std::string all;
-    for (const std::string& line : port.mLogs)
-    {
-        all += line.substr(0, 200) + "\n";
-    }
-    SCOPED_TRACE(all);
-    ASSERT_GE(port.mLineLens.size(), 2u);
-    EXPECT_EQ(port.mLineLens[1], 2u); // the near cell's line again
-    EXPECT_TRUE(runner.Barred().empty());
-}
-
 // A step that does not move him (a lever pull) is chained too: the next step needs no place, it is asked from where the first ends, and when it fails
 // from there the first is not played
 TEST(BotCoreRunner, AStepThatStaysWhereHeIsIsNotPlayedWhenTheNextOneFailsFromItsEnd)

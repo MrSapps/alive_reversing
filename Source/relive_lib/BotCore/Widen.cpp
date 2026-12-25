@@ -49,6 +49,16 @@ Bot::Starts Widen::StartsOf(s32 stage)
     return starts;
 }
 
+Bot::Starts Widen::WholeRound()
+{
+    return {0, EndOf(kWidths - 1), 1, kCoarseLater};
+}
+
+s32 Widen::TriesOf(const Bot::Starts& starts)
+{
+    return (starts.mLast - starts.mFirst) / starts.mCoarse + 1;
+}
+
 s32 Widen::TriesOf(s32 stage)
 {
     const Bot::Starts starts = StartsOf(stage);

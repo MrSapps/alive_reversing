@@ -30,6 +30,7 @@ struct Never final
     s32 mLastTried = -1;
     s32 mTries = 0;
     s32 mAtStage = 0;    // the width it was said at
+    s32 mSetOut = 0;     // (a need) when the try that got farthest began: the stop on that way is tried around then first
     s32 mCellsLeft = -1; // (a need) how many cells of the way were left where the farthest try ended (-1: not known)
     s32 mNearer = -1; // not a never at all but a need: to stand in the place eNearer of this number first (Runner::ComeNearer)
     Cell mWayFrom = -1; // a never of a way of his: where he stood when it was said. From another screen it is another way (-1: it holds from everywhere)

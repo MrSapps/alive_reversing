@@ -99,6 +99,8 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             {
                 mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
             }
+            mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
+            mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
             mVerify = true;
             break;
         case Bot::Verdict::eCantAsk:

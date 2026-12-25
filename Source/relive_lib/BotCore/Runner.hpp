@@ -259,8 +259,10 @@ private:
         bool mFarther = false; // one from the stop got farther than that
     };
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
+    s32 mFartherOnly = -1; // the variant of a stop from which he gets farther but not through: he has to be safe there for a whole round
+    std::string mProven;   // the next action, seen to pass from the end of the line that is played
+    s32 mProvenAt = 0;     // and the start it passed at
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
-    std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
 
     u32 mTicket = 0;
