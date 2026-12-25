@@ -1,7 +1,6 @@
 #include "Runner.hpp"
 #include <algorithm>
 #include "Explain.hpp"
-#include "Widen.hpp"
 #include <chrono>
 
 // The Runner's search: the plan from the game as it is, the nevers that are over or only guesses, and where the next step of the plan begins.
@@ -33,8 +32,8 @@ void Runner::Replan(const View& view)
     mNevers = kept;
     MakePlan(view);
     // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
-    // that changes it), or only one that takes longer than to wait for a gap, it is let go and its action goes on at the next width, not from the start
-    if ((!mPlan.mFound || LongerThanToWait(view)) && LiftEarlyNevers())
+    // that changes it) it is let go and its action goes on at the next width, not from the start
+    if (!mPlan.mFound && LiftEarlyNevers())
     {
         MakePlan(view);
     }
@@ -53,20 +52,6 @@ void Runner::Replan(const View& view)
     }
 }
 
-// The way round what the early nevers name costs more than the plan without them and all the starts of a step together
-bool Runner::LongerThanToWait(const View& view) const
-{
-    std::vector<Never> holding = HoldingFrom(view, mNevers);
-    const auto early = std::remove_if(holding.begin(), holding.end(), [](const Never& never) { return never.mEarly; });
-    if (early == holding.end())
-    {
-        return false;
-    }
-    holding.erase(early, holding.end());
-    const Bot::Goap::Plan straight = Plan().Make(view, mGoal, mOffers, holding);
-    return straight.mFound && mPlan.mCost > straight.mCost + Widen::StartsOf(Widen::Stages() - 1).mLast;
-}
-
 bool Runner::LiftEarlyNevers()
 {
     std::vector<Never> kept;
@@ -77,7 +62,7 @@ bool Runner::LiftEarlyNevers()
         {
             mResumeStage[never.mAction] = never.mAtStage;
             mNothingToChange.insert(never.mAction);
-            mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan that is worth it: let go, it goes on at width " + std::to_string(never.mAtStage));
+            mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
             lifted = true;
         }
         else

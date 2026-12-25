@@ -32,6 +32,7 @@ public:
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
     u32 TakesSlig() const override { return mId; }
+    bool IsAMatterOfWhen() const override { return true; } // (the Slig has to be on his screen, and the others off it, for as long as the chant takes)
     How DoneBy() const override { return How::eTake; }
     static void Find(const View& view, Offers& offers);
 

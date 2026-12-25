@@ -51,7 +51,11 @@ Bot::Starts Widen::StartsOf(s32 stage)
 
 s32 Widen::TriesOf(s32 stage)
 {
-    const Bot::Starts starts = StartsOf(stage);
+    return TriesOf(StartsOf(stage));
+}
+
+s32 Widen::TriesOf(const Bot::Starts& starts)
+{
     return (starts.mLast - starts.mFirst) / starts.mCoarse + 1 + kRefineTries;
 }
 

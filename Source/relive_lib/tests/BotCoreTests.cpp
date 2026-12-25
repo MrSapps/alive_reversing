@@ -174,7 +174,7 @@ public:
 class ChangesTheStopper final : public BotCore::Action
 {
 public:
-    explicit ChangesTheStopper(const Guid& stopper, s32 cost = 10) : mStopper(stopper), mCost(cost) {}
+    explicit ChangesTheStopper(const Guid& stopper) : mStopper(stopper) {}
     BotCore::Who WhoDoes() const override
     {
         return BotCore::Who::Abe();
@@ -193,7 +193,7 @@ public:
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
-        return mCost;
+        return 10;
     }
     std::string Text() const override
     {
@@ -202,7 +202,6 @@ public:
 
 private:
     Guid mStopper;
-    s32 mCost;
 };
 
 struct Scene final
@@ -579,32 +578,6 @@ TEST(BotCoreRunner, ASawThatKilledAndHangsOnALeversSwitchMakesTheLeverComeFirst)
     ASSERT_EQ(scene.mRunner.Count().mNevers, 1);
     EXPECT_LT(scene.mPort.mPuts, BotCore::Widen::Stages()); // early: before the wider starts
     EXPECT_EQ(scene.mPort.mLineLens.back(), 3u); // the lever's line (face, press, until), not the rescue's
-}
-
-// What changes the stopper comes before the wide starts only when it takes no longer than they do
-TEST(BotCoreRunner, ALongWayRoundComesAfterWaitingForAGap)
-{
-    for (const s32 cost : {10, 2000})
-    {
-        SCOPED_TRACE(cost);
-        const SawScene scene; // (its answer: a saw that killed at every start)
-        TablePort port;
-        port.mAnswer = scene.mPort.mAnswer;
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
-            o.Add<DoIt>();
-            o.Add<ChangesTheStopper>(scene.mTlv, cost);
-        });
-        runner.Begin(scene.mView, {BotCore::Rescued(7)});
-        bool lever = false;
-        for (int i = 0; i < 40 && !lever; i++)
-        {
-            runner.Step(scene.mView);
-            lever = Logged(port, "ask Pull the lever");
-        }
-        const bool waited = std::any_of(port.mAsked.begin(), port.mAsked.end(), [](const Bot::Starts& starts) { return starts.mLast > 160; });
-        EXPECT_EQ(waited, cost > 640);
-    }
 }
 
 TEST(BotCoreRunner, AfterThePullTheSwitchChangesTheKeyAndTheNeverIsOver)
@@ -2480,4 +2453,10 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         EXPECT_EQ(Logged(port, "gets farther: he goes there"), leads);
         EXPECT_EQ(Logged(port, "gets no farther: not there"), !leads);
     }
+}
+
+// A chant takes a Slig over only while the others are off the screen: every moment is asked for before anything is done about them
+TEST(BotCoreTakeOver, IsAMatterOfWhen)
+{
+    EXPECT_TRUE(BotCore::TakeOver(5, 0, {}).IsAMatterOfWhen());
 }

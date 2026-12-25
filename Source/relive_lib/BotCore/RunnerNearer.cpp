@@ -128,6 +128,7 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
     need.mCellsLeft = CellsLeft(action, view, mHits);
+    need.mSetOut = mNearest.empty() ? 0 : mNearest[0].mStart;
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);
     mNevers.push_back(need);
