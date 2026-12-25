@@ -90,7 +90,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
-            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn || mFromStop.mAction))
+            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mFrom.mAction || mWayOn))
             {
                 ChainFailed(*answer.mThenAnswer, view, answer.mStart);
                 break;
@@ -99,7 +99,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             {
                 mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
             }
-            mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
+            mProven = !answer.mThenAnswer ? "" : mFrom.mAction ? mFrom.mAction->Text() : "";
             mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
             mVerify = true;
             break;

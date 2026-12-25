@@ -56,13 +56,12 @@ Bot::Starts Widen::WholeRound()
 
 s32 Widen::TriesOf(const Bot::Starts& starts)
 {
-    return (starts.mLast - starts.mFirst) / starts.mCoarse + 1;
+    return (starts.mLast - starts.mFirst) / starts.mCoarse + 1 + kRefineTries;
 }
 
 s32 Widen::TriesOf(s32 stage)
 {
-    const Bot::Starts starts = StartsOf(stage);
-    return (starts.mLast - starts.mFirst) / starts.mCoarse + 1 + kRefineTries;
+    return TriesOf(StartsOf(stage));
 }
 
 // Something of the game stopped the try: he or a Mudokon was hurt, killed or lost. That is the game's answer, never the action's own fault,
