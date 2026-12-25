@@ -179,7 +179,6 @@ private:
     bool TakeAnswer(const View& view, Turn& turn);
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
-    bool LongerThanToWait(const View& view) const;
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
