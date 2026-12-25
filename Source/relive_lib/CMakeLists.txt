@@ -946,6 +946,7 @@ SET(relive_lib_src
     BotCore/RunnerOnward.cpp
     BotCore/WayOn.cpp
     BotCore/WayBack.cpp
+    BotCore/HubDoors.cpp
     BotCore/FactText.cpp
     BotCore/ViewExits.cpp
     BotCore/TalkFacts.cpp

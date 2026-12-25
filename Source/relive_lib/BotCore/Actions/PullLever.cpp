@@ -9,6 +9,10 @@ Facts PullLever::Changes() const
     {
         changes.push_back(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull));
     }
+    for (const s32 other : mLever.mFollow)
+    {
+        changes.push_back(SwitchIs(other, 1));
+    }
     for (const u32 thing : mLever.mHangs)
     {
         changes.push_back(Changed(thing));
@@ -20,6 +24,10 @@ Facts PullLever::Changes() const
 Lines PullLever::Do(const View& view) const
 {
     Lines lines = Pull(view);
+    for (const s32 other : lines.empty() ? std::vector<s32>() : mLever.mFollow)
+    {
+        lines.front().push_back(Step::Until(SwitchIs(other, 1)));
+    }
     // (a bell rung for the beast: it has done its work when the beast is there)
     if (mLever.mBell && !view.IsTrue(BeastCame()) && !lines.empty())
     {

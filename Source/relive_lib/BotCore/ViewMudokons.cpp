@@ -210,6 +210,13 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mSaws.push_back(under);
         }
     }
+    for (const Bot::Entity& timer : world.mEntities)
+    {
+        if (timer.mKind == Bot::EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == e.mSwitch && lever.mValueAfterPull == 1)
+        {
+            lever.mFollow.push_back(timer.mSwitch);
+        }
+    }
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;

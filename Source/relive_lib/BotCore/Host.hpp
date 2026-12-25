@@ -69,7 +69,7 @@ public:
 private:
     bool Saves() const { return mProfile.mEnding == Bot::Ending::eSaveAll; }
     bool PlayPath(BaseMap& map);
-    void EnterPath(const View& view, const Route::Stop& stop);
+    void EnterPath(BaseMap& map, const View& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
     void End(const std::string& why);
