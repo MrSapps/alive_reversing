@@ -24,11 +24,16 @@
 
 #include <algorithm>
 
-AirExplosion::AirExplosion(FP xpos, FP ypos, FP explosionScale, bool bSmall, ResourceManager& resMan, BaseMap& map)
+AirExplosion::AirExplosion(FP xpos, FP ypos, FP explosionScale, bool bSmall, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb)
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
     mExplosionScale(explosionScale),
     mSmallExplosion(bSmall)
 {
+    if (pBomb)
+    {
+        mBomb = {pBomb->Type(), pBomb->mBaseGameObjectId, pBomb->VTlvId()};
+    }
+
     SetType(ReliveTypes::eAirExplosion);
 
     if (mSmallExplosion)

@@ -2,6 +2,7 @@
 
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "../SaveStateBase.hpp"
+#include "MadeBy.hpp"
 
 struct AirExplosionSaveState final : public SaveStateBase
 {
@@ -17,7 +18,16 @@ struct AirExplosionSaveState final : public SaveStateBase
 class AirExplosion final : public BaseAnimatedWithPhysicsGameObject
 {
 public:
-    AirExplosion(FP xpos, FP ypos, FP explosionScale, bool bSmall, ResourceManager& resMan, BaseMap& map);
+    // pBomb: what blew up (a flying mine): who is hurt by the blast is hurt by that (BaseAliveGameObject::HurtGuard)
+    AirExplosion(FP xpos, FP ypos, FP explosionScale, bool bSmall, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb = nullptr);
+    const MadeBy& WhatBlewUp() const
+    {
+        return mBomb;
+    }
+    std::vector<NotStateMemory> VNotStateMemory() override
+    {
+        return {{&mBomb, sizeof(mBomb)}};
+    }
 
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
@@ -36,4 +46,5 @@ private:
     FP mExplosionScale = {};
     bool mSmallExplosion = false;
     FP mParticleBurstScale = {};
+    MadeBy mBomb;
 };
