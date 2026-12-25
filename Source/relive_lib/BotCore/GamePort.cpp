@@ -125,7 +125,8 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     const u64 object = Bot::AskDesk::StopperKey(type, id);
     const u64 key = object != 0 && (type == ReliveTypes::eScrab || type == ReliveTypes::eSlog) ? object * kHunterFactor + HunterKey(id) : object;
     const auto tlv = mTlvOf.find(id);
-    if (key != 0 || tlv == mTlvOf.end() || !mMap)
+    // (a bomb turned off by hand is there still)
+    if ((key != 0 && type != ReliveTypes::eUXB) || tlv == mTlvOf.end() || !mMap)
     {
         return key;
     }
@@ -133,7 +134,7 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     static const u64 kGoneForGood = 1; // packing: no key of an object is that small
     Read();
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
-    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : 0;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : key;
 }
 
 s32 GamePort::PredictionDiffs() const

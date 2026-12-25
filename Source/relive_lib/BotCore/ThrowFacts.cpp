@@ -79,6 +79,8 @@ bool ThrowFacts::Now(Throwing what)
             return AO::gAbe && (AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_143_RockThrowStandingThrow || AO::gAbe->mCurrentMotion == AO::eAbeMotions::Motion_146_RockThrowCrouchingThrow);
         case Throwing::eBusy:
             return AnyObject(Busy);
+        case Throwing::eShrykull:
+            return AO::gAbe && AO::gAbe->mRingPulseTimer != 0 && AO::gAbe->mHaveShrykull;
     }
     return false;
 }

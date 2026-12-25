@@ -46,6 +46,10 @@ void View::NoteThrowPlaces()
     for (const Target& target : mTargets)
     {
         places.push_back({PlaceKind::eThrowFrom, target.mId});
+        if (IsTrue(Thrown(Throwing::eShrykull)))
+        {
+            places.push_back({PlaceKind::eScreenOf, target.mId});
+        }
     }
     const Cell here = CellOf(Who::Abe());
     for (const Place& place : places)
@@ -70,6 +74,20 @@ static std::vector<Cell> HidesBy(const View& view, const Bomb& bomb)
         if (!known && Hang::EndsOnALedge(view.Map(), static_cast<s32>(i)) && screen(to) == screen(bomb.mStands[0]) && nodes[static_cast<std::size_t>(to)].mLine != nodes[static_cast<std::size_t>(bomb.mStands[0])].mLine)
         {
             cells.push_back(to);
+        }
+    }
+    return cells;
+}
+
+static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, const Target& target)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(target.mX, target.mY))
+        {
+            cells.push_back(static_cast<Cell>(i));
         }
     }
     return cells;
@@ -100,6 +118,10 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         if (place.mKind == PlaceKind::eThrowFrom && target.mId == place.mId)
         {
             return ThrowFromCells(mMap, target);
+        }
+        if (place.mKind == PlaceKind::eScreenOf && target.mId == place.mId)
+        {
+            return CellsOfItsScreen(mMap, target);
         }
     }
     return {};
@@ -187,7 +209,7 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy})
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull})
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
@@ -217,7 +239,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
             mGivers.push_back(SackOrMachine(mMap, e, static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType != ReliveTypes::eBoomMachine));
         }
     }
-    if (mGivers.empty() && mCarried == 0)
+    if (mGivers.empty() && mCarried == 0 && !ThrowFacts::Now(Throwing::eShrykull))
     {
         return;
     }

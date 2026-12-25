@@ -9,6 +9,7 @@
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
+#include "Actions/BeShrykull.hpp"
 #include "Actions/Bring.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
@@ -88,6 +89,7 @@ void FindAll(const View& view, Offers& offers)
     ShootBelow::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
+    BeShrykull::Find(view, offers);
 }
 
 } // namespace BotCore

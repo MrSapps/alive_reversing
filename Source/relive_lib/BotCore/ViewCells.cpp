@@ -224,6 +224,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eBesideBomb:
         case PlaceKind::eHide:
         case PlaceKind::eThrowFrom:
+        case PlaceKind::eScreenOf:
             return CellsToThrow(place);
         case PlaceKind::eBeyond:
             return place.mId < mDrops.size() ? Drops::Beyond(mMap, mDrops[place.mId]) : std::vector<Cell>();
