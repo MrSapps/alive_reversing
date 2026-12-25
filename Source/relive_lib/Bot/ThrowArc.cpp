@@ -295,7 +295,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
             {
                 flight.mPoints.push_back(Whole(px, py));
                 flight.mHit = static_cast<s32>(flight.mPoints.size()) - 1;
-                flight.mSure = true;
                 return flight;
             }
         }
@@ -308,7 +307,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
         if (dx <= kGrenadeReach && dy <= 15)
         {
             flight.mHit = static_cast<s32>(flight.mPoints.size()) - 1;
-            flight.mSure = resting && dx <= kGrenadeReach - 8;
         }
     }
     return flight;

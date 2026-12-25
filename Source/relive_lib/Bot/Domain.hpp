@@ -88,56 +88,11 @@ struct DomainStep final
     StepKind mKind = StepKind::eCross;
     s32 mEdge = -1;
     u32 mEntity = 0;
-    u32 mOther = 0;
     // eBurstSlig: a Slig (its entity + 1) the one taken over is walked to and made to shoot first (AO, eUse: the one that
     // the Slig the lever lets out is made to shoot, Domain's SpawnedSligTakeOvers)
     u32 mTarget = 0;
-    // (AO, eUse: the ones it is walked on to and made to shoot after mTarget, in that order, each + 1)
-    std::vector<u32> mTargetsAfter;
-    // (AO: the Slog to set on mTarget's Slig with the Slig taken over, + 1: "Here boy", then "Get 'em")
-    u32 mSetSlog = 0;
-    // (AO, with mSetSlog: the Slig lock + 1 that shuts the Slog away, its code said with the Slig first)
-    u32 mLockFirst = 0;
-    // (AO, eBurstSlig: the other Slig of its screen + 1, which shoots it as it is taken over and is taken over next)
-    u32 mPair = 0;
-    // (AO, saving them: a take-over from a shadow on the Slig's own floor, ClearSligTask waits for its back)
-    bool mOwnFloor = false;
-    // (AO, saving them, eBurstSlig: a take-over from the rim a hop hangs from, waited for hung until the Sligs level with it that are off its
-    // screen on their beats stay off it for the chant, Domain::HangRimWindow)
-    bool mWindow = false;
-    // (AO, saving them: a take-over that shoots every Slig of the floor it comes to, one after the other)
-    bool mAllOfFloor = false;
-    // (AO, saving them, eBurstSlig with a lever: pulled again as each Slig over the self-closing trap door it opens comes onto
-    // it, those it drops shot as they land, Domain::AoLeverDropsAlive)
-    bool mDropSligs = false;
-    // (AO, saving them, eBurstSlig: a cell + 1 in the trigger zone of Slog kennels the Slig is walked to first, and stood in to shoot
-    // what they let out, Domain::AoKennelZoneWalk)
-    s32 mZone = 0;
-    // (and the kennels (World::KennelSwitch indices) that walk is to have let out all their Slogs and had shot: not done till they are)
-    std::vector<s32> mKennels;
-    // (AO, eBurstSlig: a second lever + 1, pulled with the Slig after mOther's, both of them setting Slog kennels going)
-    // (AO, eLureSlig: the lever + 1 pulled from the cell mTarget - 1 as the Slig stops under what it drops)
-    u32 mLever2 = 0;
-    // (AO, eBurstSlig: a cell + 1 in the trigger zone of the Slog kennel whose Slig a spawner makes: walked into first, and back
-    // up to the take-over cell mEdge at once by a running jump, LureKennelTask)
-    s32 mLure = 0;
-    // (AO, eZone: a running jump + 1 that he runs to at once from where he stands and goes up by, through the anger zone of the
-    // Slog asleep mRunSlog, which comes after him: Domain's ZoneSlogRunIns)
-    s32 mRunIn = 0;
-    u32 mRunSlog = 0;
-    // (the cell + 1 the run starts from, short of the zone: gone to first)
-    s32 mRunFrom = 0;
-    // (AE, eBurstSlig: the mine + 1 the Slig is walked onto, which blows it up with it: SligBursts' take-over onto a mine)
-    u32 mOnto = 0;
-    // (AO, saving them, eBurstSlig: floors swapped with the Slig first, Domain::SwapSpotOf: the running jump + 1 (a nav edge)
-    // that catches the hoist under the end of its ledge, hung from until it has walked off that end; mEdge is that end's cell)
-    s32 mSwap = 0;
-    // eSligLock: the Sligs the Slig kills after the lock, before it is burst
-    std::vector<u32> mKill;
     // (AO, eBlow with mOther: the switches of the other mines the throw at a group takes with it, MineGroupThrows)
     std::vector<s32> mAlso;
-    // (eBlindEscort: the blind Mudokons led together; eSickGather, eSickGroup: the sick ones gathered)
-    std::vector<u32> mGroup;
 };
 
 // A place to throw a rock at something from, and how
@@ -156,19 +111,12 @@ struct ThrowSpot final
     // Tried in this order: the likeliest first
     s32 mOrder = 0;
     // How it lies to the target, for telling what worked: cells away, and -1 below it, 0 level, 1 above
-    s32 mCells = 0;
     s32 mLevel = 0;
-    // Whether the rock is on the mine whatever frame the mine's light is at. If not it may miss: such places
-    // come last.
-    bool mSure = true;
     // The switches of the mines that lie between: the rock would set the first of them off instead, so they
     // have to be gone
     std::vector<s32> mNeeds;
     // The slam doors the rock goes through: each one's switch and the value it is open at
     std::vector<std::pair<s32, s32>> mOpen;
-    // A drill that goes to and fro where the rock would fly (its entity), or 0: while it runs the rock mostly
-    // hits it
-    u32 mDrill = 0;
 };
 
 
@@ -180,12 +128,6 @@ struct Domain final
     // By Action::mTag
     std::vector<DomainStep> mSteps;
     Goap::State mStart;
-    std::vector<s32> mRegions;
-    // Mudokons a rescue action exists for
-    std::vector<u32> mRescuable;
-    // AO, saving them: a pair of Sligs that spare each other as the map has them face was refused only for his being further off
-    // than a screen from them (SligBursts): planned with World::mFarGuess, there may be take-overs this domain hasn't
-    bool mFarGuessed = false;
 
     // edgeUsable: false for edges that turned out not to work. abeNode: where Abe is.
     // kills: with the actions that kill a Mudokon
@@ -206,23 +148,6 @@ struct Domain final
     };
     // (mineReach: how far from the spawner its mines are looked for, 0 for kFlierReach)
     static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner, s32 mineReach = 0);
-    // Within 16 of the side of its screen that faces the screen of fromX: a flying Slig come in from there is still on the
-    // screen before as the game has it
-    // Room for a flying Slig at x,y to go kRiseOverBlast up, its sides and top clear: over a mine's ground blast (113 to either
-    // side, 50 up) where it threw from 60 over the mine's floor
-    static constexpr s32 kRiseOverBlast = 35;
-    // Where in a Slig entity's mInputs GameView keeps its panic timeout, and whether it shoots a possessed Slig (1)
-    static constexpr s32 kSligPanicTimeout = 8;
-    static constexpr s32 kSligShootsPossessed = 9;
-    // How much dearer the single rescue of one of a Shrykull portal's group is (it loses the power)
-    static constexpr s32 kShrykullSingleDearer = 5000;
-    // What leading one of a Shrykull portal's group to wait by it costs (the rest of its rescue's cost is the group rescue's)
-    static constexpr s32 kShrykullGatherCost = 10;
-    // What fetching a ring from the next path costs (eRingFetch)
-    static constexpr s32 kRingFetchCost = 1500;
-    // What fetching grenades costs for each path away the boom machine is (eGrenadeFetch): a long errand, only for what nothing
-    // in the path does
-    static constexpr s32 kGrenadeFetchCost = 2500;
     static bool AtScreenEdge(s32 x, s32 fromX, s32 camW)
     {
         if (x / camW == fromX / camW)
@@ -232,12 +157,6 @@ struct Domain final
         const s32 in = x % camW;
         return fromX < x ? in < 16 : in >= camW - 16;
     }
-    static constexpr s32 kPensLeft = 850;
-    static constexpr s32 kPensRight = 2150;
-    static constexpr u32 kSlogTarget = 0xFFFF0000u;
-    static constexpr s32 kNearPullLeft = 22;
-    static constexpr s32 kNearPullRight = 20;
-    static constexpr s32 kNearRunIn = 15;
     // AE save_all, the Brewery's path 3: the Slogs about on the bottom floor (World::mSlogs), as stretches (their middle and
     // floor); a flying Slig is burst over each (Builder::Fliers), Key::PenSlogs by its place in this list
     static std::vector<std::pair<s32, s32>> PenSlogs(const World& world);
@@ -248,10 +167,8 @@ struct Domain final
     struct PenGroup final
     {
         std::vector<u32> mMuds;
-        u32 mLead = 0;
         u32 mPortal = 0;
         std::vector<Goap::Fact> mPre;
-        std::vector<Goap::Fact> mGives;
     };
     static bool PenDrops(Domain& d, const World& world, PenGroup& group);
     // A Slig that a grenade from a boom machine is thrown at: one he can't take over (a security orb on its
@@ -286,14 +203,9 @@ struct Domain final
         // AO: one awake on its beat over a floor with a shadow on it: thrown at, but its floor is not shut for it (the shadow
         // is gone by in, as before)
         bool mShadowed = false;
-        // AO: one asleep with no orb, thrown at from the screen over its own only (Domain::Builder::Grenades keeps it only where a
-        // landing wakes it, LandsBySlig)
-        bool mAsleepAo = false;
         // AO, saving them: a spawner's Slig that walks no chase, which a trigger zone's switch lets out and which then stays on its
         // floor (ZoneLetsOut, or out already and seen there): thrown at from the screen over it where it walks, he staying up
         // there. The switch that lets it out while that is still off (the throw wants it on first), 0 otherwise.
-        s32 mLetOut = 0;
-        bool mStays = false;
         // AE: one awake that walks a beat on a floor with a shadow, the boom machine on that floor inside its beat: thrown at from the
         // shadow of its own floor with a throw whose blast covers all of the beat (CoversBeat); its beat. The way out of its beat
         // is shut while it lives (GameView::MarkGrenadeTargets), as the grenade is got inside it.
@@ -365,52 +277,9 @@ struct Domain final
         bool mRunPast = false;
     };
     static std::vector<SlogMine> SlogMines(const World& world);
-    // AO: in over a screen's edge by the walk e in front of Slig slig (LandsBySlig's overEdge), a door a few cells along that
-    // floor out of its level, gone into before its wait to shoot at what it sees is out: that door's edge, or -1
-    static constexpr s32 kDoorStopFrames = 40;
-    // What a rescue by the Sligs of its way, with them alive, costs over the same with them dead first. More than the trip
-    // for a second grenade (8979 from RuptureFarms' path 15's Secret A, plan.py): the plain rescue there was planned over
-    // that trip and died twice, the sleeper over the portal woken by the chant
-    static constexpr s32 kPlainRescueSurcharge = 30000;
-    // (AO) How far past a blast's reach (InBlast) the cell a Mudokon led aside rests in has to be, in a room with no cell out by
-    // BlastAsides' wider margin
-    static constexpr s32 kAsideRestMargin = 8;
-    // The run is let go of from this far (px) before a door gone into: it drops to a walk at the end of the step it is in,
-    // up to 50 px on and 9 px of slide, so he is walking on to the door, not past the floor's end 42 px beyond it (RuptureFarms'
-    // path 15: held to 4686 he ran off at 4642 and died)
-    static constexpr s32 kDoorEaseDistance = 60;
-    // The open floor in front of a Slig that shoots from the background and keeps to where it is (Slig::Brain_Idle:
-    // what it faces on its screen, out of cover, is shot at its z_shoot_delay and the aim after), where that is too
-    // wide to run across on foot before it shoots: on its screen, from x1 to x2
-    struct ZSight final
-    {
-        s32 mCam = 0;
-        s32 mX1 = 0;
-        s32 mX2 = 0;
-    };
     // The x a follower that steps off the end of its floor by the edge (AoFollowerStepsOff) lands at, or kNoLanding: it falls on
     // at its walk, so further out than Abe's own fall of the edge lands
     static constexpr s32 kNoLanding = -1000000;
-    // How far off a mine's or UXB's middle a follower's landing sets it off (full scale; half at half scale)
-    static constexpr s32 kLandOnBomb = 14;
-    // What a way of a follower that steps off onto a live bomb costs more: another way, when there is one
-    static constexpr s32 kLandOnBombCost = 5000;
-    static constexpr s32 kWayDetourSlack = 200;
-    // A way that stays near: no portal on it, and no more than kNearWayEdges edges
-    static constexpr s32 kNearWayEdges = 24;
-    static constexpr s32 kNoParkX = -100000;
-    // AE, saving Mudokons: a door (the edge mEdge) from a floor of another level onto the floor (its line mLine) that one or
-    // two Sligs of the map walk, awake and off the door's screen, both ends of the door on one screen with no orb. Gone
-    // through and out onto their floor to be seen, and back through, he draws them after him onto the door's screen, where
-    // one is taken over from the door's far end and shoots the other (DoorDrawTask). The Mines' path 2, Secret 4: "Go through
-    // the door, then go right and get the Sligs to chase you. Go back through the door, and stand in the doorway to possess
-    // a Slig." Their floor is cut off from the rest (Builder::Start) and gone onto with them dead (Builder::DoorDraws).
-    struct DoorDraw final
-    {
-        s32 mEdge = -1;
-        s32 mLine = -1;
-        std::vector<u32> mSligs;
-    };
     // How far along its floor on the mine's side a Slog that is lured is kept off: past that, the end of its floor
     // the word is said from
     static const s32 kSlogMineKeepOff = 150;
@@ -419,14 +288,6 @@ struct Domain final
     // How near a sentry (AO's SlingMudokon) shoots him once it is angry, which coming at it makes it: four cells
     // (SpawnBrain's PrepareToShoot). The password is said from a cell or more past that.
     static const s32 kSentryReach = 100;
-    // The way a Glukkon that is taken over has from (x, y) into a voice lock's box: along floors a cell at a time,
-    // off the end of one down to the next (no further than 200), through a teleporter, and in a jump over mines
-    // or a gap of up to three cells. needs: the switches that have to be at a value for it that are not now (a
-    // gate on the way, a teleporter's). nodes: the cells of the way, the first the one it is in; hops: whether
-    // the step into each is a jump.
-    static constexpr s32 kGlukkonJump = 4;
-    // How far ahead a Glukkon's way looks for drills that come to a cell
-    static constexpr s32 kGlukkonDrillAhead = 300;
     // lifts: whether the step into each is a ride on a lift that a Slig works for it.
     static bool GlukkonWay(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, const Entity& lock, std::vector<Goap::Fact>* needs = nullptr, std::vector<s32>* nodes = nullptr,
                            std::vector<bool>* hops = nullptr, std::vector<bool>* lifts = nullptr, bool bringLifts = false);
@@ -437,20 +298,6 @@ struct Domain final
     // How near where a grenade goes off a Slig is sure to be in its blast (the blast is 60 to each side and a
     // Slig 24), and how far from it a cell has to be to throw from (ThrowArc::kGrenadeKillX)
     static const s32 kGrenadeSure = 60;
-    static constexpr double kAoAbeRun = 6.25;
-    static constexpr double kAoSlogRun = 6.27;
-    static constexpr double kSlogWake = 11;
-    // From a stand, to the Slog's first run (the zone entered by 23 frames, the Slog running 37 later)
-    static constexpr double kSlogWakeFromStand = 60;
-    // A Slog drawn from one perch to another (DrawSlog): gap at the landing at least, frames from landing to hanging, the Slog's start after it, lead
-    static constexpr s32 kDrawGap = 140;
-    // Where a running jump off a lip lands, px out (measured: 3387 to 3512)
-    static constexpr s32 kRunJumpOut = 125;
-    static constexpr double kDrawAbeFrames = 40;
-    static constexpr double kDrawSlogStart = 9;
-    static constexpr double kDrawLead = 8;
-    static constexpr double kRunJumpHang = 17;
-    static constexpr double kPullUpLead = 20;
     // How far up or down from such a Slig's floor a cell counts as on it
     static const s32 kGrenadeFloorY = 30;
     // A way through the air for a flying Slig (FartFlight::Route) that keeps to the screens the path has:
@@ -471,43 +318,10 @@ struct Domain final
     // SligAt::FramesUntilSees with the ways measured along its floor (NavGraph::AlongX): in AO a beat over a screen's edge
     // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
     static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);
-    static constexpr s32 kLandsByDovesCost = 20000;
     static s32 ParamiteFloor(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, s32 tolerance = 8);
-    // A way to get at something Fleeches guard by leading them off. They come at where he is, not along the way
-    // he went, crawl at 3.57 px a frame against his 6.24, go up a hoist after him (some 40 frames) and off the end
-    // of a floor, and cannot take a well or a jump. So: he shows himself (mOut, from mBait towards them), goes back
-    // to mBait with them after him, and from there to the thing by another way (mBack), which they follow. At
-    // mCommit, the last place to turn back from, where they really are decides it. mAway is the way out of their
-    // reach after (empty: none found).
-    struct FleechLure final
-    {
-        bool mFound = false;
-        s32 mBait = -1;
-        std::vector<s32> mOut;
-        std::vector<s32> mBack;
-        s32 mCommit = -1;
-        std::vector<s32> mAway;
-        // The frames they lose on him over mBack
-        s32 mLead = 0;
-        // The switch that has to be set first to let them out, and to what (0: none)
-        s32 mSwitch = 0;
-        s32 mValue = 0;
-    };
     // The floor (its line) an awake Slig of the map walks that the cell is on (one not gone, not asleep, not a
     // spawner's), or -1
     static s32 SligBeat(const NavGraph& nav, const World& world, s32 node);
-    // What a crossing onto such a floor from off it (or from another's) costs more than its move: a way that
-    // keeps off it is taken where there is one about as short
-    static const s32 kSligBeatCost = 400;
-    // AO, saving them: the price of a drop onto the floor of a Slog that is after him (what the base paid there: 1 to 2 deaths)
-    static constexpr s32 kChasedSlogDropCost = 3000;
-    // What a way down in front of a Slig that faces it (LandsBySlig) costs more with the Slig alive: more than a Slig taken
-    // over and burst, so that that is done where it can be, and the way is still there where it can't
-    static const s32 kFacingLandCost = 700;
-    // AO: coming down where it wakes a Slig asleep there (SleeperWokenLanding), with it alive: there may be no other way
-    static const s32 kSleeperWokenCost = 3000;
-    // AO: onto the stretch of a pair of Sligs awake with them alive (GameView's MarkAoSligPairs): there may be no other way
-    static const s32 kSligPairWalkCost = 3000;
     // The box a flying Slig's track is in: the track lines joined end to end that go by (fx, fy), where the map puts it.
     // ends: the two ends of that track. False with no track there.
     // (join: how far apart the ends of two stretches may be and still be one track)

@@ -26,8 +26,6 @@ public:
         std::vector<Point> mPoints;
         // The frame the mine aimed at goes off, or -1
         s32 mHit = -1;
-        // Whether it goes off whatever frame the mine's light is at (its box is a little wider with the light on)
-        bool mSure = false;
         // A grenade of AE's came up under a floor on its way: where it goes from there is not known well
         bool mUnder = false;
     };
@@ -77,7 +75,6 @@ public:
     // How near a mine's blast kills: along its floor, and up and down from it (full scale). The game's box is
     // 113 by 50 about the mine, and it is where Abe stands that has to be in it.
     static const s32 kBlastX = 118;
-    static const s32 kBlastY = 55;
     // AO's grenade: the frames it flies and lies before it goes off (its fuse is 90 from when the throw is
     // begun), and how near a mine its blast sets it off and kills (the game's box grows to 60 either side, 60 up
     // and 30 down, and it is the boxes that have to touch)
@@ -87,7 +84,6 @@ public:
     static const s32 kGrenadeReach = 45;
     static const s32 kGrenadeKillX = 85;
     static const s32 kGrenadeKillUp = 70;
-    static const s32 kGrenadeKillDown = 95;
 
 private:
     static Flight FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);

@@ -104,9 +104,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     std::set<std::array<s32, 3>> moverPasses;
     // The switches of the path's voice locks (what a Glukkon's "Do it" sets)
     std::vector<s32> voice;
-    in.mLiftsStay = true;
     in.mMapLaps = true;
-    in.mSligsPullLevers = true;
     in.mHopHighWallRay = true;
     in.mZBodyScale = 170;
     in.mStandRoom = 60;

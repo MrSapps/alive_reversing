@@ -8,9 +8,6 @@ void GameView::ReadTheBirdPortals(Reading& reading)
     World& world = reading.mWorld;
 
     // Bird portals that are open: one can be gone into (both games' are an IBirdPortal)
-    world.mPortalsOpen.clear();
-    world.mPortalsIdle.clear();
-    world.mAoPortalsIdle.clear();
     world.mPortalsWithBirds.clear();
     world.mOpenPortals.clear();
     world.mScreenChanges = reading.mMap.mCamState != BaseMap::CamChangeStates::eInactive_0;
@@ -29,14 +26,12 @@ void GameView::ReadTheBirdPortals(Reading& reading)
                 RockAt idle;
                 idle.mX = FP_GetExponent(pPortal->mXPos);
                 idle.mY = FP_GetExponent(pPortal->mHitY);
-                world.mAoPortalsIdle.push_back(idle);
             }
             if (pPortal->IsActivePortalState())
             {
                 RockAt at;
                 at.mX = FP_GetExponent(pPortal->mXPos);
                 at.mY = FP_GetExponent(pPortal->mYPos);
-                world.mPortalsOpen.push_back(at);
                 world.mOpenPortals.push_back(pPortal->VTlvId());
             }
         }
@@ -56,7 +51,6 @@ void GameView::ReadTheFlyingSligsThatHuntHim(Reading& reading)
 {
     World& world = reading.mWorld;
 
-    world.mFliers.clear();
 }
 
 // AE: where each mine car is and whether Abe rides it.

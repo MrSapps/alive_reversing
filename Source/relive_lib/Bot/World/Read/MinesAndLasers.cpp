@@ -101,7 +101,6 @@ void GameView::ReadTheMotionDetectorBeams(Reading& reading)
 {
     World& world = reading.mWorld;
 
-    world.mBeams.clear();
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -120,7 +119,6 @@ void GameView::ReadTheMotionDetectorBeams(Reading& reading)
             beam.mY2 = laser.h;
             beam.mHalf = pBody->GetSpriteScale() != FP_FromInteger(1);
             beam.mEndPause = (pDetector ? ::MotionDetector::kEndPause : AO::MotionDetector::kEndPause) + 1;
-            world.mBeams.push_back(beam);
         }
     }
 }
@@ -236,7 +234,6 @@ void GameView::ReadAoMeatSaws(Reading& reading)
         sweep.mNextSpeed = v.mNextSpeed * 256;
         sweep.mNextRest = v.mNextRest;
         sweep.mNextWillStart = v.mNextWillStart ? 1 : 0;
-        sweep.mByMiddle = true;
         sweep.mFlipSwitch = v.mFlipSwitch;
         sweep.mFlipValue = v.mFlipValue;
         sweep.mFlipRest = v.mFlipRest;

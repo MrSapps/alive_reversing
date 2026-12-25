@@ -62,8 +62,6 @@ private:
         BaseMap& mMap;
         World& mWorld;
         BinaryPath* mPath;
-        // the Slurgs of the read before (made by ForgetWhatTheLastReadHadOfTheCreatures, read by ReadAeSlurg)
-        std::vector<SlurgAt> mSlurgsBefore;
     };
 
     // pieces of ReadWorld (written by cut_world.py from cut_world_table.py)

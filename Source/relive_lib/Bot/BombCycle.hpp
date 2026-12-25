@@ -61,12 +61,6 @@ public:
         bool mHalf = false;
         // A stopper of the map is on it: it waits there a while each time round
         bool mStops = false;
-        // Where on its round (Round: from its first corner, or past the lines that lead into it), a mine going round comes to its stoppers, the least it waits once stopped,
-        // and its top pace (x256 a frame): where its laps come from the map (NavInput::mMapLaps), so that where it goes
-        // between stops is worked out as AO's MovingBomb goes (BombCycle::Hover)
-        std::vector<double> mStopAt;
-        // (the same for one that goes round the other way: where it comes into each from that side)
-        std::vector<double> mStopAtBack;
         s32 mMinStop = 0;
         // (and the most)
         s32 mMaxStop = 0;
@@ -80,8 +74,6 @@ public:
         s32 mWakeSwitch = 0;
         s32 mStartX = 0;
         s32 mStartY = 0;
-        s32 mStartPace = 0;
-        s32 mTopPace = 0;
         // Its mine (NavFeature::mId), and whether that has gone off: it is nowhere on its track from then on (AO,
         // SetGone)
         u32 mId = 0;
@@ -98,10 +90,6 @@ public:
     // The tracks of the path `key`
     void SetTracks(s32 key, const std::vector<Track>& tracks);
 
-    // The frames one has to keep still for to count as one that stays where it is
-    static const s32 kStill = 40;
-    // The most frames a lap can take
-    static const s32 kMaxLap = 1500;
 
     // Each frame: the mines there are in the path `key`. In another path it starts over. A lap that was watched
     // is kept while its mine is out of sight and over a frame missed (a rewind): the track is the same.
@@ -111,8 +99,6 @@ public:
 
     // A mine that waited for its switch is on the move now (it has been set going and is not still)
     bool Chasing() const;
-    // The most frames ahead WokenHits knows of
-    static const s32 kWokenFrames = 600;
 
     // Whether there is anything to keep clear of in the path
     bool Any() const
@@ -145,42 +131,16 @@ private:
         Seen mNow;
         // Where it was each frame since it has been at its pace (while the lap is watched), then the lap
         std::vector<Pt> mTrack;
-        // Where it will be each frame from now on until it is on its lap (from the map: on the lines that lead to
-        // it), the first place of which is mTrack[0]
-        std::vector<Pt> mLead;
         // What it has moved each frame of late, x256
         std::vector<s32> mSteps;
-        bool mLapped = false;
         // What it moves a frame at its pace, x256, and whether it does now
         s32 mPace = 0;
-        bool mAtPace = false;
         // There now; and the track of the map it is on, or -1
         bool mSeen = false;
-        bool mMissed = false;
-        s32 mTrackAt = -1;
-        // The frames from the last place of the lap back to the first, x256
-        s32 mClose = 0;
         // Where on the lap it is now: frames past mTrack[0], x256
         s32 mPhase = 0;
         s32 mStill = 0;
-        // Its box about where it is, each frame of late (it changes with its animation), and the frames after
-        // which that comes round (0: not known)
-        std::vector<Seen> mBoxes;
-        s32 mBoxPeriod = 0;
-        // On a track with stoppers worked out (Track::mStopAt): where it is each frame from now on, the way it goes round
-        // (1 or -1), what it moved the last two frames (x256), where it was the frame before, and whether it is slowing to
-        // a stop
-        std::vector<Pt> mFuture;
-        // (and how many of its stops it has come to by then: each waits a random time, the least of which mFuture has)
-        std::vector<s32> mFutureStops;
         s32 mDir = 1;
-        s32 mLastStep = 0;
-        s32 mPrevStep = 0;
-        Pt mPrev;
-        bool mSlowing = false;
-        // Where it was along its round the last time Hover placed it (-1: not yet): at a corner its track crosses itself, the
-        // way it is on is the one it was on (Scrabania's path 9's stopper by the crossing at 1534,1262)
-        double mHoverS = -1.0;
     };
 
     void Watch(Bomb& bomb, const Seen& seen);
@@ -193,12 +153,6 @@ private:
     std::vector<Track> mTracks;
     // Places along each track, a few pixels apart
     std::vector<std::vector<Pt>> mAlong;
-    // Where in mAlong each track's round starts
-    std::vector<std::size_t> mAlongLoop;
-    // For each track whose mine waits for a switch: where it is each frame after the switch is on, in pixels
-    std::vector<std::vector<Box>> mWoken;
-    // The switches mines wait for that are on
-    std::vector<s32> mSwitchesOn;
     s32 mTrackKey = -1;
     u32 mFrame = 0;
     s32 mKey = -1;

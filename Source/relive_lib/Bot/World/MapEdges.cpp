@@ -601,7 +601,6 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
                 AddEdge(edges, from, ledge, EdgeKind::eRunJump, offLift ? kWalkCost - 1 : kRunJumpCost + (overFloor ? 150 : 10), static_cast<s32>(fi), dir < 0);
                 edges.back().mX = takeoff;
                 edges.back().mRunUpClear = mine;
-                edges.back().mMoreClear = more;
             }
         }
     }
@@ -630,7 +629,6 @@ void NavGraph::AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) c
             AddEdge(edges, from, ledge, EdgeKind::eRunJump, kRunJumpCost + 150, static_cast<s32>(fi), dir < 0);
             edges.back().mX = takeoff;
             edges.back().mRunUpClear = mine;
-            edges.back().mMoreClear = more;
         }
     }
     s32 x = takeoff;

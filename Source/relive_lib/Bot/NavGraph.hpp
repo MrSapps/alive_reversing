@@ -180,17 +180,10 @@ struct NavInput final
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;
-    // A lift is only where it was last ridden to (AO's: nothing calls one): a stop it isn't at is not got onto until it
-    // has been brought there (Domain's OntoLiftAway, "Bring the lift")
-    bool mLiftsStay = false;
     // A flying mine's lap is taken from its track of the map as soon as its pace is, on foot too: not watched (AO's,
     // where one a lever has just set going is to be got away from before it is round: Scrabania's path 7. AE's are
     // watched on foot, as its timing was tuned for that.)
     bool mMapLaps = false;
-    // A Slig he takes over is walked to a lever and made to pull it (AO: Slig::Motion's lever pull as it stands by one,
-    // Scrabania's path 7, "possess the Slig ... drop to the ground and pull the lever"). AE's levers are pulled by a Slig
-    // only on a Glukkon's order (SligLeverTask), which its runs were planned with.
-    bool mSligsPullLevers = false;
     // A hop meets a wall only at its full height (AO's Abe::Motion_30_HopMid tests the one ray, 50 up; AE's tests 20 up
     // too): over the top of a wall that comes down to below his knees. Scrabania's path 9, off the rock at 1529,217 over
     // the wall at 1576 (196..267) to the arch at 1581,257.
@@ -257,9 +250,6 @@ struct NavEdge final
     // A running jump whose run-up goes over a hazard that can be got rid of (its feature): the edge's mClear, when
     // neither end has one of its own
     s32 mRunUpClear = -1;
-    // AO: the other hazards (features) of different switches that the run of such a jump goes over: each must be gone as well. The first
-    // is mRunUpClear, the one the edge's condition carries (Domain adds the others as preconditions, Bot::EdgeCostFn refuses while one is there)
-    std::vector<s32> mMoreClear;
     // The other barriers (features) in the cell a walk crosses besides mFeature, the one the edge's condition carries (two electric walls of different
     // switches stand on the Rupture Farms return's path 18 at 278..303): each must be open as well. Domain makes them preconditions, Bot::EdgeCostFn
     // refuses while one is shut
@@ -273,12 +263,6 @@ struct NavEdge final
     s32 mFence = -1;
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
-    // AE, saving them: a hop off the end of a floor that goes over a scrap of floor at his own height on its way down
-    // (NavGraph's hop off the end; Bot's costs refuse it while a Mudokon not saved is on the floor it lands on)
-    bool mOverScrap = false;
-    // AO: a fall into an open trap door run at (NavGraph::RunIntoTrap): he goes on at the run's pace as he falls, and comes
-    // down further on than a walk into it would
-    bool mRunIn = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
@@ -309,8 +293,6 @@ struct NavNode final
     bool mHidden = false;
     // The same for one who stands still in it (his box is narrower then)
     bool mHiddenStill = false;
-    // (AO, saving them) In a zone that takes him crouched or rolling, not stood
-    bool mHiddenLow = false;
     // Standing here he is wholly in a Z cover: the Sligs in the background don't see him
     bool mZCover = false;
     // Crouched here he is: under something too low to stand behind
@@ -418,7 +400,6 @@ public:
     // A running jump off a floor's end down to a floor under it: dear, the way only at a run from Slogs
     // What a hop down further than the measured ones costs on top (AE's background: NavGraph.cpp, kDropFloor)
     static const s32 kFarHop = 4000;
-    static constexpr s32 kRunDownCost = 3400;
     s32 CameraOf(s32 x, s32 y) const;
     // His box (from x + lo to x + hi, `tall` up from the floor at y) is wholly inside a Z cover
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
@@ -444,12 +425,6 @@ public:
 
 private:
     mutable std::shared_ptr<ThrowMemo> mThrows;
-    // Edges learnt (edge, where it leads), and where each led as built
-    std::map<s32, s32> mLearnt;
-    std::map<s32, s32> mBuiltTo;
-    // (LearnThroughTraps: on, and the edges so learnt with the trap door each was built to land on)
-    bool mThroughTraps = false;
-    std::map<s32, s32> mBuiltOnTrap;
     bool IsFloor(const NavLine& line, bool half) const;
     // height: how far above the floor to look (0: at standing and at crouching height)
     bool WallBetween(s32 xa, s32 xb, s32 y, bool half, s32 height = 0) const;

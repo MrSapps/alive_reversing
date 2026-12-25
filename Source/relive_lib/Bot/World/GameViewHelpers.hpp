@@ -111,7 +111,6 @@ static void FallerTiming(const Item& item, bool switchZeroCounts, RockAt& faller
     const s32 state = static_cast<s32>(item.mState);
     const bool on = (switchZeroCounts || item.mSwitchId != 0) && SwitchStates_Get(item.mSwitchId);
     faller.mChasing = state == 3;
-    faller.mEvery = item.mFallInterval;
     faller.mFallIn = state == 3 ? 0 : state == 2 ? std::max(0, item.mFallIntervalTimer - static_cast<s32>(sGnFrame)) : state == 4 || on ? item.mFallInterval : -1;
 }
 

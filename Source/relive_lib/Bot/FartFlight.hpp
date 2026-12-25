@@ -26,12 +26,6 @@ public:
 
     // The blast: how far to each side, up and down from its middle something's box is still hit
     static const s32 kBlastX = 60;
-    static const s32 kBlastUp = 60;
-    static const s32 kBlastDown = 30;
-    // What the middle of the blast is over the fart's own point
-    static const s32 kBody = 50;
-    // The frames it can be flown, and the frames from the chant to the blast
-    static const s32 kFrames = 900;
     static const s32 kFuse = 15;
 
     // The corners of a way through the air from one point to another, the last being the end itself. False when

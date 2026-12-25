@@ -445,9 +445,6 @@ std::vector<Domain::GrenadeTarget> Domain::GrenadeTargets(const NavInput& in, co
             continue;
         }
         target.mShadowed = shadow && !offScreen;
-        target.mAsleepAo = asleepAo;
-        target.mLetOut = letOut ? slig.mSwitch : 0;
-        target.mStays = stays;
         target.mFromShadow = false;
         target.mBeatMin = beatLo;
         target.mBeatMax = beatHi;

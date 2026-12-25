@@ -18,10 +18,6 @@ class NavGraph;
 // reach him now, on this line"). Empty means: no need to ask.
 struct Threats final
 {
-    bool mBackgroundSlig = false; // a Slig in the background that shoots into his floor
-    bool mFlyingMine = false;     // a flying mine is about
-    bool mDrillOrSaw = false;     // a drill or a saw is at work
-    bool mDrillOverhead = false;  // a drill goes over his head on that cell
     bool Any() const;
 };
 
@@ -54,20 +50,12 @@ public:
         bool mFacesLeft = false;
         s32 mKind = 0; // a ThrowSpot::Kind
         s32 mHold = 0; // the frames it is held for longer than a throw at once
-        s32 mAtX = 0;  // where it goes off
-        s32 mAtY = 0;
-        bool mIsForAMovingBomb = false;
-        s32 mBombX = 0; // where the moving bomb waits
-        s32 mBombY = 0;
     };
 
     // Where the flying mines are, when they come
     const BombCycle& Bombs() const;
-    // The frames of waiting for the Sligs after which he goes on whatever they do
-    static constexpr s32 kMostFramesHeldForSligs = 3000;
 
 private:
-    const Bot& mBot;
 };
 
 } // namespace Bot

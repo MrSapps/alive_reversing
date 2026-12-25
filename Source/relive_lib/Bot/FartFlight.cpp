@@ -12,7 +12,6 @@ namespace Bot {
 static const s32 kStepX = 25;
 static const s32 kStepY = 20;
 static const s32 kAccel = 20;
-static const s32 kTopSpeed = 400;
 
 // Whether a line stops it sideways (walls) or up and down (floors, ceilings): PathLine types, the second set for
 // half scale. Type 17/18 is the wall only flying things meet, 32/36 a platform's floor.

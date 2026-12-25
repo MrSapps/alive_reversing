@@ -40,7 +40,6 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
     if (reason != 0)
     {
         mAnswer.mVerdict = Verdict::eCantAsk;
-        mAnswer.mCantAskReason = reason;
         mCount.mCantAsk++;
         return;
     }
@@ -54,7 +53,6 @@ void Oracle::BeginSearch(BaseMap& map)
 {
     mBase.mCheckpoint.Save(map);
     mBase.mFrame = sGnFrame;
-    mAnswer.mAtFrame = sGnFrame;
     const AbeState abe = GameView::ReadAbe(map);
     const MudokonCounts counts = MudokonCounts::Read();
     mBase.mHealth = abe.mHealthFp;
@@ -296,7 +294,6 @@ bool Oracle::Watchdog(BaseMap& map)
     LOG_ERROR("[oracle] phase %d for %d turns at frame %u, start %d: let go", static_cast<s32>(mPhase), mWatch.mPhaseTurns, sGnFrame, mTry.mStart);
     Input().mAutomationInput = 0;
     mAnswer.mVerdict = Verdict::eCantAsk;
-    mAnswer.mCantAskReason = 9;
     if (mPhase == Phase::eRestoring)
     {
         // The world is not coming back: nothing more is asked

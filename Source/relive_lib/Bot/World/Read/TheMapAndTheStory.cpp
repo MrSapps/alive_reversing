@@ -122,8 +122,6 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
     // Taken as they will be then: seen from anywhere else those walls looked shut for good.
-    world.mScrabTurnsAgain = 2;
-    world.mShutDoors.clear();
     if (world.mPath)
     {
         for (auto& cam : static_cast<BinaryPath*>(const_cast<void*>(world.mPath))->GetCameras())
@@ -137,7 +135,6 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
                 const relive::Path_TLV& tlv = *upTlv;
                 if (tlv.mTlvType == ReliveTypes::eDoor && static_cast<const relive::Path_Door&>(tlv).mCloseOnExit && tlv.mTlvSpecificMeaning)
                 {
-                    world.mShutDoors.push_back({tlv.mTopLeftX, tlv.mBottomRightY});
                 }
             }
         }
@@ -150,7 +147,6 @@ void GameView::ReadHowManyAreSavedAndKilled(Reading& reading)
     World& world = reading.mWorld;
 
     world.mRescued = AO::gRescuedMudokons;
-    world.mGasClock = false;
     world.mKilled = AO::gKilledMudokons;
 }
 
@@ -189,9 +185,7 @@ void GameView::ReadWhichPlacesOfThePathAreGone(Reading& reading)
         e.mGone = pTlv->mTlvFlags.Get(relive::eBit2_Destroyed) && !pTlv->mTlvFlags.Get(relive::eBit1_Created);
         e.mGone = e.mGone || (e.mKind == EntityKind::eUxb && UxbOff(*pTlv));
         e.mLive = false;
-        e.mFollowing = false;
         e.mAlerted = false;
-        e.mMood = MudMood::eNormal;
     }
 }
 

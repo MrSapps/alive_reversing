@@ -41,17 +41,8 @@ struct PathSummary final
         s32 mShutValue = 0;
     };
     std::vector<Guard> mGuards;
-    // AO: its mines, and its sacks that give rocks (Bot::RockReserve)
-    s32 mMines = 0;
-    s32 mRockSacks = 0;
     // AO: its boom machines (they give grenades, whatever the level's throwable: GrenadeHops)
     s32 mBoomMachines = 0;
-    // AO: its Mudokons that give the ring's power (RingMud, mInputs[0] 1)
-    s32 mRingGivers = 0;
-    // AO: the screens (x / width + 1000 * (y / height)) its ring givers stand on, and the screens of its ways out into each
-    // path: a ring fetched from here is had by the way in where one of them is the other (RingByTheWayIn)
-    std::set<s32> mRingGiverScreens;
-    std::map<s32, std::set<s32>> mExitScreens;
     // The cameras of each path its ways out lead into that they come in on there (the transition's camera)
     std::map<s32, std::set<s32>> mEntryCameras;
 };

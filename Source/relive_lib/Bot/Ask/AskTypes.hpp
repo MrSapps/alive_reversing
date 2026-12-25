@@ -247,8 +247,6 @@ struct Answer final
     std::vector<s32> mReached;
     // Every start tried, in order, and whether it passed
     std::vector<std::pair<s32, bool>> mTried;
-    // The frame of the world the ask was made in (a no-way holds for the starts it tried from there)
-    u32 mAtFrame = 0;
     // Never as it is (eNoWay with stops): what stopped most of the tries, and the key it holds under: the answer is kept until
     // Oracle::KeyOfStopper(mType, mId) gives another key (the stopper moved, woke, was taken over or is gone). mType eNone: nothing named.
     struct Never final
@@ -266,8 +264,6 @@ struct Answer final
         s32 mTries = 0;
     };
     Never mNever;
-    // eCantAsk: why (Checkpoint::CantSaveReason)
-    s32 mCantAskReason = 0;
     // Wall time of the ask, microseconds
     s64 mWallUs = 0;
     // The chosen start's run of passing starts: how many starts long, and how many coarse steps of it were seen to pass

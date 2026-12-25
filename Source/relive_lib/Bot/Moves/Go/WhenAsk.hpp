@@ -26,7 +26,6 @@ private:
 
     s32 mState = 0; // 0 nothing asked, 1 asked (mTicket)
     u32 mTicket = 0;
-    s32 mClosedAt = -2; // the cell a "no way" was said on: -2 none
     std::string mStops;
 };
 

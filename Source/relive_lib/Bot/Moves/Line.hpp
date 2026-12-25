@@ -12,11 +12,8 @@ namespace Bot {
 struct RestLine final
 {
     std::vector<LineStep> mSteps;
-    // The cells of the stretch, his own first, the rest last
-    std::vector<s32> mCells;
     // The cell of the next rest: -1 when the path has none before its end
     s32 mRest = -1;
-    bool mAskable = false;
     Goal mGoal;
 
 };

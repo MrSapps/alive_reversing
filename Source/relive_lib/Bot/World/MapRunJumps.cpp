@@ -75,7 +75,6 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 AddEdge(edges, from, top, EdgeKind::eRunJump, NavGraph::kStandJumpCost, hoistIdx, dir < 0);
                 edges.back().mX = n.mX + dir * step;
                 edges.back().mRunUpClear = mine;
-                edges.back().mMoreClear = more;
             }
         }
     }
@@ -118,7 +117,6 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                     AddEdge(edges, from, top, EdgeKind::eRunJump, 400, hoistIdx, dir < 0);
                     edges.back().mX = off;
                     edges.back().mRunUpClear = mine;
-                    edges.back().mMoreClear = more;
                     break;
                 }
             }
@@ -250,7 +248,6 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
             for (std::size_t ei = firstOfThese; mine >= 0 && ei < edges.size(); ei++)
             {
                 edges[ei].mRunUpClear = mine;
-                edges[ei].mMoreClear = more;
             }
             break;
         }

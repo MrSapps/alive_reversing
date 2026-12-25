@@ -9,12 +9,7 @@ void GameView::ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading)
     World& world = reading.mWorld;
 
     world.mParamites.clear();
-    reading.mSlurgsBefore = world.mSlurgs;
-    world.mSlurgs.clear();
-    world.mFleechesAwake.clear();
-    world.mFleechesAsleep.clear();
     world.mLocksIntact.clear();
-    world.mGlukkons.clear();
 }
 
 // AE: where each Glukkon is and what it is doing.
@@ -36,8 +31,6 @@ void GameView::ForgetTheCrawlingSligsOfTheLastRead(Reading& reading)
 {
     World& world = reading.mWorld;
 
-    world.mCrawlers.clear();
-    world.mCrawlerMine = false;
 }
 
 // AO: the box of the security claw as it swings.

@@ -27,9 +27,6 @@ struct TaskStep final
     Kind mKind = Kind::eDone;
     Prim mPrim;
     std::string mWhy;
-    // What mWhy is, by its beginning (kept when a step is passed on as it is), and what it says anywhere in it (FailFlag: kept
-    // by a failure that wraps another's)
-    FailWhy mFail = FailWhy::eOther;
     u32 mFlags = 0;
 
     static TaskStep Do(const Prim& prim)
@@ -44,7 +41,6 @@ struct TaskStep final
         TaskStep s;
         s.mKind = Kind::eFailed;
         s.mWhy = why;
-        s.mFail = fail;
         s.mFlags = flags;
         return s;
     }
@@ -76,9 +72,6 @@ public:
     virtual TaskStep Next(Bot& bot, const std::string& lastFailed) = 0;
 
 
-    // The frame it was first asked for a step (Bot::kTaskFrames), once it has been
-    bool mTimed = false;
-    u32 mBegan = 0;
 };
 
 } // namespace Bot

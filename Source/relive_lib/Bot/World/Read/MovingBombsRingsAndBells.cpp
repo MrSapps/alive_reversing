@@ -8,7 +8,6 @@ void GameView::ReadAoMovingBombs(Reading& reading)
     World& world = reading.mWorld;
 
     // AO's moving bombs, where they are now
-    world.mMovingBombs.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -19,7 +18,6 @@ void GameView::ReadAoMovingBombs(Reading& reading)
             bomb.mX = FP_GetExponent(pObj->mXPos);
             bomb.mY = FP_GetExponent(pObj->mYPos);
             bomb.mHalf = pObj->GetSpriteScale() != FP_FromInteger(1);
-            world.mMovingBombs.push_back(bomb);
         }
     }
 }
@@ -30,7 +28,6 @@ void GameView::ReadAeMovingBombs(Reading& reading)
     World& world = reading.mWorld;
 
     // AE's, the same way (MovingBomb.cpp: eTimedMine_or_MovingBomb)
-    world.mAeMovingBombs.clear();
 }
 
 // AO: whether the ring's power is on, and where each Mudokon that listens for a code is and the code it wants.
@@ -39,7 +36,6 @@ void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
     World& world = reading.mWorld;
 
     // AO's ring Mudokons, and the ring's power
-    world.mListeners.clear();
     world.mRing = AO::gAbe && AO::gAbe->mRingPulseTimer > static_cast<s32>(sGnFrame) && AO::gAbe->mHaveShrykull == 0;
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
@@ -60,7 +56,6 @@ void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
         {
             at.mSay.push_back(word == AO::GameSpeakEvents::eAbe_WhistleHigh ? Btn::eSpeak6 : word == AO::GameSpeakEvents::eAbe_WhistleLow ? Btn::eSpeak5 : word == AO::GameSpeakEvents::eAbe_Fart ? Btn::eSpeak7 : Btn::eSpeak8);
         }
-        world.mListeners.push_back(at);
     }
 }
 
@@ -71,7 +66,6 @@ void GameView::ReadAoChimeLocks(Reading& reading)
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)
-    world.mChimes.clear();
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -89,7 +83,6 @@ void GameView::ReadAoChimeLocks(Reading& reading)
         {
             chime.mRing.push_back(note == 1 ? Btn::eLeft : note == 2 ? Btn::eUp : Btn::eRight);
         }
-        world.mChimes.push_back(chime);
     }
 }
 

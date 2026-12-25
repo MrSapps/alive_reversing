@@ -153,7 +153,6 @@ private:
     // (frames up held in a row with him still crouched: he can't stand there, a low ceiling)
     s32 mCrouchUp = 0;
     std::string mWhy;
-    bool mNoReaction = false;
 };
 
 } // namespace Bot

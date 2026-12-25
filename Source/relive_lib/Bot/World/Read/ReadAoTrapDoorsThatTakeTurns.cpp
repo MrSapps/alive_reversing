@@ -81,7 +81,6 @@ void GameView::ReadAoTrapDoorsThatTakeTurns(Reading& reading)
                 sweep.mHalf = e.mHalf;
                 sweep.mVertical = true;
                 sweep.mPhase = 1;
-                sweep.mByMiddle = true;
                 sweep.mShutAt = shut[i];
                 world.mSweeps.push_back(sweep);
             }

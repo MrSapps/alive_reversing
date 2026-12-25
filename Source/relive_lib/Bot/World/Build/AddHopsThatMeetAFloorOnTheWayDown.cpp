@@ -109,7 +109,6 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
                 AddEdge(edges, from, to, EdgeKind::eHop, kHopCost + 10 + (k >= kDropFloor && well < 0 ? kFarHop : 0), -1, left);
                 // (the well he falls into, if it is one)
                 edges.back().mWell = well;
-                edges.back().mOverScrap = flewOver;
                 const auto byOpenGate = [&](const NavNode& at)
                 {
                     for (const NavFeature& f : mInput.mFeatures)

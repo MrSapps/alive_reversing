@@ -103,7 +103,6 @@ void BuildEntities(BinaryPath& path, World& world)
     const bool isAe = GetGameType() == GameType::eAe;
     const std::set<s32> cycling = CyclingTrapSwitches(path);
     world.mEntities.clear();
-    world.mLockCodes.clear();
     world.mTlvs.clear();
     world.mPath = &path;
     world.mInvisEver = false;
@@ -116,33 +115,21 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mAoPlates.clear();
     world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
-    world.mFallersAt.clear();
-    world.mNoFlier.clear();
     world.mGatesGone.clear();
-    world.mScrabsKilled.clear();
     world.mLocksSlapped.clear();
-    world.mSligsFled.clear();
-    world.mSligsInTheWay.clear();
-    world.mBeatWayAsked.clear();
     // (and where the lifts of the path before were last seen: one of them at the same x was taken for a lift of
     // this path, standing at a height it has no stop at, and there was no stepping onto this one. FeeCo's path 3
     // in the run from the Mines: no way from its door, by the lift at 2012.)
     world.mLiftsSeen.clear();
     world.mLiftTlvs.clear();
     world.mNoGrenadeFor.clear();
-    world.mBoomReached = false;
-    world.mScrabParked.clear();
     world.mScrabBoundsLeft.clear();
     world.mEnemyStoppers.clear();
     world.mScrabBoundsRight.clear();
     world.mSlogSpawners.clear();
     world.mSlogSpawnerTlvs.clear();
     world.mSlogSpawnersSpent.clear();
-    world.mWingLockers.clear();
     world.mGlukkonHelp.clear();
-    world.mGlukkonSpawn.clear();
-    world.mBeamAreas.clear();
-    world.mSligBounds.clear();
     for (auto& cam : path.GetCameras())
     {
         if (!cam)
@@ -153,7 +140,6 @@ void BuildEntities(BinaryPath& path, World& world)
         {
             if (upTlv->mTlvType == ReliveTypes::eSligBoundLeft || upTlv->mTlvType == ReliveTypes::eSligBoundRight)
             {
-                world.mSligBounds.push_back({upTlv->mTopLeftX, upTlv->mTopLeftY, upTlv->mBottomRightX, upTlv->mBottomRightY});
             }
         }
     }
@@ -176,10 +162,7 @@ void BuildEntities(BinaryPath& path, World& world)
                 area.mY1 = tlv.mTopLeftY;
                 area.mX2 = tlv.mBottomRightX;
                 area.mY2 = tlv.mBottomRightY;
-                area.mDisable = detector.mDisableSwitchId;
-                area.mAlarm = detector.mAlarmSwitchId;
                 area.mHalf = detector.mScale == relive::reliveScale::eHalf;
-                world.mBeamAreas.push_back(area);
             }
             if (tlv.mTlvType == ReliveTypes::eGlukkon && static_cast<const relive::Path_Glukkon&>(tlv).mHelpSwitchId > 1)
             {
@@ -192,7 +175,6 @@ void BuildEntities(BinaryPath& path, World& world)
                 spawn.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
                 spawn.mY = tlv.mBottomRightY;
                 spawn.mHalf = static_cast<const relive::Path_Glukkon&>(tlv).mScale == relive::reliveScale::eHalf;
-                world.mGlukkonSpawn.push_back(spawn);
             }
             if (tlv.mTlvType == ReliveTypes::eLiftPoint && GetGameType() == GameType::eAo)
             {
@@ -203,7 +185,6 @@ void BuildEntities(BinaryPath& path, World& world)
                 RockAt locker;
                 locker.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
                 locker.mY = tlv.mBottomRightY;
-                world.mWingLockers.push_back(locker);
             }
             Entity e;
             e.mId = static_cast<u32>(camera) * 1000 + idx++;
@@ -409,11 +390,9 @@ void BuildEntities(BinaryPath& path, World& world)
                         at.mX = tlv.mTopLeftX;
                         at.mY = tlv.mTopLeftY;
                         at.mHalf = item.mScale == relive::reliveScale::eHalf;
-                        at.mEvery = item.mFallInterval;
                         at.mFallIn = item.mSwitchId != 0 && SwitchStates_Get(item.mSwitchId) ? item.mFallInterval : -1;
                         at.mBoxX1 = at.mX - (at.mHalf ? 5 : 10);
                         at.mBoxX2 = at.mX + (at.mHalf ? 4 : 9);
-                        world.mFallersAt.push_back(at);
                     }
                     {
                         // (and one its switch sets off: a lever drops it on what is under it)
@@ -519,8 +498,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mState = static_cast<s32>(t.mEmotion);
                     e.mBlind = t.mBlind;
                     e.mSick = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick;
-                    e.mRingGiver = t.mJob == relive::Path_Mudokon::MudJobs::eHealthRingGiver;
-                    e.mSad = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSad;
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
                     // (the switch that makes it angry once it is on, 20 frames on, once only: Mudokon.cpp's angry timer. The
@@ -869,7 +846,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     if (keep)
                     {
-                        world.mLockCodes[e.mId] = buttons;
                     }
                     break;
                 }

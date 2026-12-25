@@ -30,34 +30,10 @@ private:
     bool mHalf;
     s32 mStand;
     bool mArm = false;
-    bool mArmStay = false;
-    s32 mArmWaits = 0;
-    s32 mRollOffs = 0;
     std::unique_ptr<GoToTask> mGo;
-    bool mWasGreen = true;
-    // AO: the frame its light was last seen to go green (0: not seen), looked at on every turn
-    u32 mGreenAt = 0;
     s32 mFrames = 0;
-    s32 mSlaps = 0;
-    s32 mBeamWaits = 0;
-    // 1: guarded, 0: not (or given up), -1: not looked at yet
-    s32 mGuard = -1;
     // The shadow cell he waits in, and whether he is out of it for the job
     s32 mWait = -1;
-    bool mOut = false;
-    s32 mGuardWaits = 0;
-    s32 mWayTries = 0;
-    s32 mBackFrames = 0;
-    s32 mAborts = 0;
-    std::unique_ptr<Task> mWay;
-    // (the frame its light was last seen to go green, AE, for the door's window; the frame the roll onto it began; the
-    // windows waited out)
-    u32 mDoorGreenAt = 0;
-    bool mDoorWasGreen = false;
-    u32 mDoorRollAt = 0;
-    s32 mDoorWaits = 0;
-    bool mDoorOn = false;
-    bool mDoorBack = false;
 };
 
 } // namespace Bot

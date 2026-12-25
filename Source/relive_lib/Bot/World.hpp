@@ -131,13 +131,6 @@ enum class EntityKind : u8
 
 const char* EntityKindName(EntityKind kind);
 
-enum class MudMood : u8
-{
-    eNormal,
-    eUpset, // sad or angry: sorry puts it right
-    eWired, // laughing gas: a slap puts it right
-    eSick,
-};
 
 // What a live Mudokon is doing, by its motion (both games' Mudokon motions map to these, GameView::MudAct): what an order or a
 // "look out" is seen to have done, not what was meant
@@ -292,7 +285,6 @@ struct Entity final
     s32 mLiveY = 0;
     // The top of what can be hit of it now: low when it ducks
     s32 mLiveTop = 0;
-    bool mFollowing = false;
     // AO, read from the game's own tests (MudokonListens::WaitsForAWord, ComesWithHim): it waits for a word now, and it is with him
     bool mWaitsForAWord = false;
     bool mComesWithHim = false;
@@ -306,18 +298,8 @@ struct Entity final
     s32 mState = 0;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
-    // (a Mudokon, AE: on the move, as it walks or runs after him)
-    bool mLiveMoving = false;
-    // A live Greeter: frames until it stops to speak on its patrol (Greeter::SpeakTimer)
-    s32 mSpeakIn = -1;
-    // A live Mudokon's mood
-    MudMood mMood = MudMood::eNormal;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)
     bool mSick = false;
-    // A Mudokon that gives a healing ring for a hello and stays (its TLV job: AE's Brewery only). Not one to save.
-    bool mRingGiver = false;
-    // A Mudokon the map makes sad (its TLV): it wants a sorry before it listens
-    bool mSad = false;
     // A live Mudokon: what it is doing now, by its motion (observed)
     MudDoing mAct = MudDoing::eOther;
 
@@ -365,29 +347,19 @@ struct SligAt final
     // The ends of its beat, from the bounds set for it (both 0 when not known)
     s32 mBeatMin = 0;
     s32 mBeatMax = 0;
-    // The ends of the beat as it was seen walked (Bot::BeatOf), where the map gives none (0 when not known)
-    s32 mLearnedMin = 0;
-    s32 mLearnedMax = 0;
     // The frames at least that it stands at an end of its beat before it turns (AO's; 0 when not known)
     s32 mBeatPause = 0;
     // AE: the same for the left end of its beat and for the right one
     s32 mPauseLeft = 0;
-    // The frames a Slig the map has but the game has not made yet waits before it begins its beat (its TLV's pause time: Slig::Init's timer, Brain_Inactive)
-    s32 mFirstPause = 0;
     // One the map has that stands where it is and looks at once (SligStart::eListening)
     bool mListens = false;
     s32 mPauseRight = 0;
     // The frames it has been seen stood at the same x (BeatWayTask::WindowOpen: how far into its pause at the end of its beat it is)
-    s32 mStood = 0;
     // AE: the longest those pauses can be (0 where not known)
     s32 mPauseLeftMax = 0;
     s32 mPauseRightMax = 0;
     // AO: it may stop by a Mudokon it walks up to, to beat it (a roll each frame: Slig::BeatsMudokons)
     bool mBeatsMud = false;
-    // AE: at a chant it runs up and down its beat (it has a time set to panic for)
-    bool mPanics = false;
-    // AE: it shoots, or is dropping in from a spawner, which it does to shoot (a walk off its floor is too slow then)
-    bool mShootsNow = false;
     // Asleep, a noise this near (in x) wakes it; 0 when not known: anywhere on its screen then
     s32 mWake = 0;
     // The frames it waits before it shoots at what it has seen
@@ -398,17 +370,8 @@ struct SligAt final
     bool mZLooks = false;
     // AO: its own box is behind a z cover (Slig::IsInZCover(this)): it never shoots from the background then (Brain_Idle's test)
     bool mSelfCover = false;
-    // AE: the frames left of its pause at the end of its beat, 0 when it is not in it
-    s32 mPauseLeftNow = 0;
     // AO: the frames left of its stand where it is before it turns round (Slig::StandFramesLeft), 0 when it is not in that
     s32 mStandLeftNow = 0;
-    // AE: the frames left of its stand on the spot before it turns round (Slig::IdleFramesLeft), 0 when it is not in that
-    s32 mIdleLeftNow = 0;
-    // AE: it has been seen standing out a pause facing each way (the bot's own note, Bot::mSligsTurn): it turns where it stands by its
-    // timer. One that never has is no timer Slig, whatever its pauses say.
-    bool mSeenToTurn = false;
-    // AE: it waits for a noise (Slig::WaitsForANoise): no timer is running, whatever it was seen to do before
-    bool mWaitsForNoise = false;
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;
@@ -437,65 +400,17 @@ struct SligAt final
     }
 };
 
-// A flying Slig that is about. It goes along its track from end to end, and goes for Abe (grenades) when it is on
-// his screen, faces him and he isn't in an invisible zone.
-// What a flying Slig is at (its brain, by the game's own brain functions)
-enum class FlierBrain : u8
-{
-    // On its round along its track (Brain_2)
-    eRound,
-    // Waiting out its patrol pause at an end of its track
-    ePausing,
-    // Seen him: braking and waiting out its delay before it chases (alerted, spotted)
-    eSawHim,
-    // After him, throwing grenades
-    eChasing,
-    // Anything else (dying, possessed, panicking, ...)
-    eOther,
-};
 
-struct FlierAt final
-{
-    s32 mX = 0;
-    s32 mY = 0;
-    // What it moves a frame, x256 (0 while it waits at an end of its track)
-    s32 mVelX = 0;
-    s32 mVelY = 0;
-    bool mHalf = false;
-    bool mFacingLeft = false;
-    // The map's flying Slig (EntityKind::eFlier) it is, by its TLV: 0 for a spawner's
-    u32 mEntity = 0;
-    FlierBrain mBrain = FlierBrain::eOther;
-    // It goes along its track the way the lines are drawn (from each line's first point to its last) and not back
-    bool mForward = true;
-    // Its top speed along its track, whole pixels a frame (the TLV's max_velocity): it goes at that along a line on its round
-    s32 mTopSpeed = 6;
-    // Frames left of its brain's timer (the wait before it chases, its patrol pause), 0 if none
-    s32 mTimerLeft = 0;
-};
 
 // The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
 // pixel (it is drawn under that point, and bobbing)
 struct FlownAt final
 {
     bool mLive = false;
-    s32 mX100 = 0;
-    s32 mY100 = 0;
-    s32 mVelX100 = 0;
-    s32 mVelY100 = 0;
     bool mHalf = false;
     bool mFacingLeft = false;
-    // Throw pressed now would throw a grenade: not while it turns or ends a climb, nor for a second or so after
-    // the last one
-    bool mCanThrow = false;
     // The game's motion number (0: idle, the only one a lever is pulled from)
     s32 mMotion = 0;
-    // Its box now (VGetBoundingRect), as how far it reaches each way from its point: wholly inside a z cover it
-    // isn't shot by the Sligs of the background
-    s32 mBoxLeft = 0;
-    s32 mBoxRight = 0;
-    s32 mBoxOver = 0;
-    s32 mBoxUnder = 0;
 };
 
 // A Slog that is about. Awake it runs Abe down wherever he is.
@@ -579,10 +494,6 @@ struct BeamArea final
     s32 mY1 = 0;
     s32 mX2 = 0;
     s32 mY2 = 0;
-    // The switch that turns it off
-    s32 mDisable = 0;
-    // The switch its alarm sets (AO: a Slig spawner on it makes its Slig then)
-    s32 mAlarm = 0;
     bool mHalf = false;
 };
 
@@ -619,8 +530,6 @@ struct SweepAt final
     s32 mNextSpeed = -1;
     s32 mNextRest = -1;
     s32 mNextWillStart = -1;
-    // (AO's meat saw) It kills only what has its x within its box (MeatSaw::GrindUpObjects), not what merely touches it
-    bool mByMiddle = false;
     // (AO's automatic meat saw with a speed both ways of its switch) That switch, the value that gives the way it is not
     // going now, and that way's rest between strokes; -1: no such switch (MeatSaw::BotView)
     s32 mFlipSwitch = -1;
@@ -708,8 +617,6 @@ struct RockAt final
     s32 mX = 0;
     s32 mY = 0;
     bool mHalf = false;
-    // A Fleech: it is going up a hoist (it ends on the top of it whatever he does meanwhile)
-    bool mClimbing = false;
     // A Fleech: it is after him (awake it may only be walking its beat: Fleech.cpp's patrol brain takes no notice
     // of him until he is on its level in its sight, or makes a noise within six cells of it)
     bool mChasing = false;
@@ -723,27 +630,8 @@ struct RockAt final
     // Its box's sides (a thing that falls: what it hits is what its box meets)
     s32 mBoxX1 = 0;
     s32 mBoxX2 = 0;
-    // A thing that falls over and over: the frames it waits between falls (0: not known)
-    s32 mEvery = 0;
 };
 
-// A Glukkon that is about
-struct GlukkonAt final
-{
-    s32 mX = 0;
-    s32 mY = 0;
-    bool mHalf = false;
-    bool mFacingLeft = false;
-    // Abe is in it
-    bool mPossessed = false;
-    // The game's motion number (Glukkon.hpp: 0 stands)
-    s32 mMotion = 0;
-    // The switch that calls it in again once it is dead (0: none): the game puts it back to 0 as it dies
-    s32 mSpawnSwitch = 0;
-    // Out: one a switch calls in is there from the frames its switch is first on, whatever the switch is after
-    // (Glukkon::Brain_5_WaitToSpawn); till then it waits unseen and can't be taken over
-    bool mOut = true;
-};
 
 // A Glukkon of the path that a switch calls in, and where it comes
 struct GlukkonSpawn final
@@ -789,41 +677,14 @@ struct ParamiteAt final
     // Its brain (Paramite::BrainIndex: 0 patrol, 2 after him, 3 and 9 not down its web yet, 5 after meat,
     // 8 following a possessed one) and the state of it
     s32 mBrain = 0;
-    s32 mSub = 0;
 };
 
-// A Slurg: where it is, its box's sides, and which way it crawls (0: not seen to move yet)
-struct SlurgAt final
-{
-    s32 mX = 0;
-    s32 mY = 0;
-    bool mHalf = false;
-    s32 mX1 = 0;
-    s32 mX2 = 0;
-    s32 mDir = 0;
-};
 
-// The fart that goes off, while there is one
-struct FartAt final
-{
-    bool mLive = false;
-    // In hundredths of a pixel, as are its speeds a frame
-    s32 mX100 = 0;
-    s32 mY100 = 0;
-    s32 mVelX100 = 0;
-    s32 mVelY100 = 0;
-    // Abe flies it
-    bool mFlown = false;
-    bool mExploded = false;
-    s32 mFramesLeft = 0;
-    bool mHalf = false;
-};
 
 struct World final
 {
     // He has drunk a Brew: his next fart goes off
     bool mBrew = false;
-    FartAt mFart;
     FlownAt mFlown;
     // Rocks Abe has on him, and those lying about
     s32 mRocks = 0;
@@ -831,19 +692,6 @@ struct World final
     // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
-    // AO: the paths of this level with a Mudokon that gives the ring's power (Bot fills it from the level's map): a ring is
-    // fetched from one an exit of this path leads into, and brought back (Domain's RingMuds, eRingFetch)
-    std::set<s32> mRingPaths;
-    s32 mRingLevel = -1;
-    // AO: the paths of this level an exit of this path leads into from which a boom machine is had, with how many paths away
-    // that machine is (1: in that path), filled by Bot while he has no grenade (LevelGraph::GrenadeHops): grenades fetched
-    // from there and brought back (Domain's eGrenadeFetch)
-    std::map<s32, s32> mGrenadePaths;
-    // The switches the shut doors of the level's paths want on, this path's and the others', filled by Bot
-    // (LevelGraph::AllWants): a lever of this path may be for one of them (Domain::SwitchIsRead)
-    std::set<s32> mLevelWants;
-    // AO: and for each, the cameras of this path he comes back in on (LevelGraph::GrenadeBackCameras; none: not known)
-    std::map<s32, std::set<s32>> mGrenadeBackCameras;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount
@@ -855,8 +703,6 @@ struct World final
     s32 mAeOutSince = -1;
     s32 mAeOutFor = 0;
     std::vector<RockAt> mRocksDown;
-    // The ones in the air
-    std::vector<RockAt> mRocksFlying;
     // Bones that are out of his hands: in the air or lying (a Slog goes for one that has landed before it goes
     // for him, Slog::FindBone)
     std::vector<RockAt> mBones;
@@ -866,10 +712,6 @@ struct World final
     // The switch that stands for the hazard with this id (a mine's TLV) being gone: above the game's own 256
     // How far to either side of a locker for guns its floor is kept off (an armed Slig shoots from that far)
     static const s32 kLockerReach = 380;
-    // How far off the ring's pulse gets a moving bomb, near enough (AO, Scrabania's path 2)
-    static const s32 kRingReach = 200;
-    // How far off a moving bomb has to go up for its blast to miss him (AirExplosion's 60 either way of it, and his width)
-    static const s32 kBombClear = 100;
     static s32 HazardSwitch(u32 id)
     {
         return 1000 + static_cast<s32>(id);
@@ -913,28 +755,10 @@ struct World final
         return 800000 + static_cast<s32>(i);
     }
     std::vector<UxbAt> mUxbs;
-    // AE's crawling Sligs that are about and alive (naked ones: at a locker they come by a gun and are Sligs)
-    std::vector<RockAt> mCrawlers;
-    // AE's Glukkons that are about
-    std::vector<GlukkonAt> mGlukkons;
     // The switches the path's Glukkons set when they call for help (a spawner with one of them makes a Slig then)
     std::vector<s32> mGlukkonHelp;
-    // The switches that bring a Glukkon of the path in (its spawn switch): worth trying for what it can be made to do
-    // (Zulag 1: the lever at 2400 calls the one at 2325, "pull the lever to summon a Glukkon")
-    std::vector<GlukkonSpawn> mGlukkonSpawn;
-    // The naked Slig he has taken over (it is not among mCrawlers), where it is and the way it faces
-    bool mCrawlerMine = false;
-    s32 mCrawlerX = 0;
-    s32 mCrawlerY = 0;
-    bool mCrawlerLeft = false;
-    // The lockers of the path at which one of those comes by wings: a flying Slig may come to be there
-    std::vector<RockAt> mWingLockers;
-    // The box of a security orb about where it is (left, top, right, bottom, at full scale), from the first one
-    // seen: what is thrown comes back off it (ThrowArc::BoxOf)
-    bool mOrbBoxKnown = false;
     // (a grenade's own box has been written to the log once)
     bool mGrenadeBoxSeen = false;
-    s32 mOrbBox[4] = {-14, -36, 15, -10};
     // AO: the box of a security claw about the place the map has it (left, top, right, bottom, at full scale), all it is
     // seen to cover as it swings: a grenade comes back off it (Grenade::OnCollision_BounceOff, the claw can be blown up). As
     // read in the Rupture Farms return's path 5, over a few of its swings.
@@ -942,12 +766,6 @@ struct World final
     std::vector<SweepAt> mSweeps;
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;
-    // The frames a Slig standing still takes to turn round before it faces the other way (VIsFacingMe: from the
-    // sixth frame of its turn)
-    static constexpr s32 kSligTurnFaces = 8;
-    std::vector<BeamAt> mBeams;
-    // The path's motion detectors that move, from the map
-    std::vector<BeamArea> mBeamAreas;
     // The boxes of the path's Slig bounds (a flying Slig's patrol pauses at the end of a line one is near)
     struct Box final
     {
@@ -956,9 +774,6 @@ struct World final
         s32 mX2 = 0;
         s32 mY2 = 0;
     };
-    std::vector<Box> mSligBounds;
-    // Half a beam's width (as seen, 14 to 20 wide)
-    static constexpr s32 kBeamHalfWidth = 10;
     // Whether a drill runs as the switches are now: known from its TLV, so for one that isn't about too
     bool SweepRuns(const Entity& drill) const
     {
@@ -1014,7 +829,6 @@ struct World final
         bool mListens = false;
         std::vector<u32> mSay;
     };
-    std::vector<SentryAt> mSentries;
     // The bells about (EntityKind::eChimeLock): where, whether they know the song, whether he is in them, and the
     // buttons that ring the notes of their code in order
     struct ChimeAt final
@@ -1025,7 +839,6 @@ struct World final
         bool mPossessed = false;
         std::vector<u32> mRing;
     };
-    std::vector<ChimeAt> mChimes;
     // A beast he rides (AO's Elum): where it is and on which path (it stays put on a path he has left), whether he
     // is on it, whether it can be got on now (stood still: not after honey, nor fighting off bees), and whether it
     // has been told to stay where it is. Without one mLive is false; mSwitch is then the switch that brings one (AO's
@@ -1038,9 +851,6 @@ struct World final
         s32 mLevel = 0;
         s32 mPath = 0;
         bool mFacingLeft = false;
-        bool mRidden = false;
-        bool mReady = false;
-        bool mStaying = false;
         s32 mSwitch = -1;
         // Its motion, for the trace
         s32 mMotion = 0;
@@ -1060,38 +870,20 @@ struct World final
         bool mListens = false;
         std::vector<u32> mSay;
     };
-    std::vector<ListenerAt> mListeners;
     // He has the ring's power (AO: a ring Mudokon gave it): a chant blows up the bombs on his screen
     bool mRing = false;
-    // AO's moving bombs about: where each is now
-    std::vector<RockAt> mMovingBombs;
-    // AE's moving bombs (and timed mines: the same type), where they are now. Read only by the Barracks' path 14, Secret 20
-    std::vector<RockAt> mAeMovingBombs;
-    // AO's rocks lying still on a floor, to be picked up (Rock, eOnGround_3): crouched on, he has it
-    // (Abe::Motion_21_StandToCrouch). Scrabania's path 4, the one the well's flight knocks out of the sack at 2477,1169.
-    std::vector<RockAt> mLooseRocks;
-    // AO's bee swarms that are after him (BeeSwarm, chasing him): stung, he can't move until he is dead, and only a run
-    // keeps him ahead of them
-    std::vector<RockAt> mBeesAfter;
-    std::vector<FlierAt> mFliers;
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path
     bool mInvisCharge = false;
     bool mInvisible = false;
     // He has the Shrykull's power: a chant where he stands turns him into it (Abe::Motion_0_Idle_44EEB0)
     bool mShrykull = false;
-    // AE: he has the power to heal (Abe::mHaveHealing, given in Necrum once both trials are done): his chant cures a
-    // sick Mudokon. Until then a sick one hears nothing he says and can't be saved (Entity::mSick, CantCure). It is used
-    // up by the chant that cures (Abe.cpp: the healing ring, then mHaveHealing false).
-    bool mHealing = false;
     // The frames of it that are left (0 when he is not): what is left on its timer and the 140 he takes to come
     // back into sight after (measured: the timer out at f=1727, seen again at 1869)
     s32 mInvisLeft = 0;
     // The frame its timer ran out at (0: it has not)
     u32 mInvisFadeAt = 0;
     bool mInvisEver = false;
-    // A lock that gives the power has been slapped and its ring is on its way to him (the bot's own note)
-    bool mInvisComing = false;
     // Slurgs: a step on one bursts it, and the noise wakes every Fleech on the screen. Standing still by one is
     // safe: it is the feet coming down that do it.
     std::vector<ScrabAt> mScrabs;
@@ -1107,7 +899,6 @@ struct World final
         s32 mPeriod = 0;
         // (while its own round is not known: a round known from before (mBatTracks) it is seen to be on, and where on it)
         s32 mTrack = -1;
-        s32 mTrackAt = 0;
     };
     std::vector<BatLap> mBatLaps;
     // AO: the rounds known on this path, a frame at a time: a bat is made again each time its screen is come to, and flies
@@ -1128,7 +919,6 @@ struct World final
         s32 mFrames = 1;
         bool mHalf = false;
     };
-    std::vector<ZBallAt> mZBalls;
     std::vector<ParamiteAt> mParamites;
     // Slap locks (their entities) slapped in this path: the switch follows when the ghost gets to its tomb
     // Slap locks that are about and have not been slapped (as the game has it: a slap can land on something else)
@@ -1148,50 +938,7 @@ struct World final
     // For each of those: where a Slog is made (the TLV's left edge, not the centre mSlogSpawners has: 12 px off at full scale), 1 if it comes out facing
     // left, and 1 if at half scale (GameView::KennelSpawn). Empty in a world that has none of it: then no stand is worked out by the Slogs' reach.
     std::vector<std::array<s32, 3>> mSlogSpawnAt;
-    // The switch that where Abe stands is about to set (an invisible switch sets its own a few frames after he
-    // is in it), or -1
-    s32 mSoonOn = -1;
     std::set<u32> mLocksSlapped;
-    // AO: how often he has run from each Slig of the path's data that woke by him, this visit to the path (the bot's own
-    // note, Bot's reflex): once he has, the ways onto its floor near it are with it dead (Domain)
-    std::map<u32, s32> mSligsFled;
-    // AO: the Sligs he would have to wait for under a hoist (GoToTask, ClimbSortieWaits): in the way of the crossing as one he fled from is,
-    // BeatWayTask::Wanted. And the hoists (the cell under) the beat way was asked for from, once each: not asked again, the wait is.
-    std::set<u32> mSligsInTheWay;
-    std::set<s32> mBeatWayAsked;
-    // How often each way out of the path (an index into the graph's exits) has been gone for: the bot's, for the
-    // planner (see the cost of an exit)
-    std::map<s32, s32> mExitUses;
-    // AO: ways (edges of the path) whose flying mines' laps never leave the time to go past them (GoToTask), and the
-    // moving bombs (their entities) of that screen: the bot's, for the planner, which has them gone first (rocks,
-    // Domain's FlyingMineRocks). The Stock Yards' way back, path 4's four mines circling by the way out at 4711:
-    // "Four mines are circling in a pretty cool pattern. If you are good you can take all four out with the 2 rocks".
-    std::map<s32, std::vector<u32>> mMineBlocked;
-    // AO: the throws at a group of mines (cell, ThrowSpot::Kind) that have been made, and the mines (their switches) each
-    // set off (BlowMineTask): the bot's, for the planner, which takes that over what it works out (Domain's MineGroupThrows)
-    std::map<std::pair<s32, s32>, std::vector<s32>> mGroupThrowsSeen;
-    // Sligs may be taken over from a floor of the other scale (the bot's, for the planner: a last resort, once there is
-    // no plan without it, Bot::NoPlanAtAll)
-    bool mTakeOverAcross = false;
-    // AO, saving them: a pair of Sligs that spare each other as the map has them face is planned for from any screen, not only
-    // from theirs or one next to it (the bot's, for the planner: Domain::mFarGuessed, Bot's guessed plans)
-    bool mFarGuess = false;
-    // AE: a lift a lever's mover sends away, its switch on with the lift ridden off (or sent back by a rewind), may be called back with
-    // that lever (switch off and on again, Domain's LiftCalls): the bot's, for the planner, a last resort once Abe has been killed
-    // into giving something up in the path and there is no way out without it (Bot::Replan)
-    bool mCallLifts = false;
-    // AE, saving them, the Brewery's path 5: Sligs the pulses of a wall that flashes did not get (the bot's, Bot::ZapFailed): no more
-    // pulses planned at them
-    std::set<u32> mZapFailed;
-    // AO, saving them: Sligs that faced where a way down lands and never turned while it was waited for (the bot's): that way
-    // down is planned with them dead only
-    std::set<u32> mSligNeverTurns;
-    // Scrabs (their entities) killed in this path, and where one that was shut in behind a gate was left
-    std::set<u32> mScrabsKilled;
-    std::map<u32, s32> mScrabParked;
-    // Turns a Scrab makes after the one it is in when it sees him with its back to him: AO's turn plays the turn its
-    // chase asks for as it ends (Scrab::Motion_4_Turn's ToNextMotion), then turns back to him again; AE's stands.
-    s32 mScrabTurnsAgain = 0;
     // Fleeches (their entities) that a Scrab has been made to kill in this path
     // Sligs a flying Slig was to get rid of (Domain::FlierTargets) whose grenades did not get them
     std::set<u32> mNoBomb;
@@ -1200,30 +947,9 @@ struct World final
     // AE save_all in SoulStorm Brewery (set by the Bot before the path is read): a slam door that is open still ends
     // a Slog's stretch, the side it starts on being its own (MarkSlogPens; Zulag 7's third Slog screen)
     bool mOpenGatesPen = false;
-    // In FeeCo Depot (feeco_depot or feeco_depot_ender): the same (set by the Bot)
-    // In FeeCo Depot's lobby, path 2 (not the ender's), where Secret 26 is: the Sligs in pairs, a screen each (set by the Bot)
-    // Spawners of flying Sligs (their entities) that gave none when he waited for one: nothing is planned with
-    // a flying Slig of theirs after
-    std::set<u32> mNoFlier;
     std::set<u32> mFleechKilled;
-    std::vector<SlurgAt> mSlurgs;
     // AE: the flying mines there are now (see BombCycle)
     std::vector<BombCycle::Seen> mBombs;
-    // Fleeches that are awake (asleep or hanging they are no danger until a noise or their switch wakes them)
-    std::vector<RockAt> mFleechesAwake;
-    // And the ones asleep: a noise within 150 of one (a footstep that is not a sneaking one) angers it, and two
-    // in a row wake it
-    std::vector<RockAt> mFleechesAsleep;
-    // Where the bird portals that are open now are
-    std::vector<RockAt> mPortalsOpen;
-    // AE: where the Mudokons' bird portals are whose doves sit waiting for the chant (BirdPortal's IdlePortal_1), x and the
-    // floor they sit on (its mHitY). Abe within 75 of one, and 30 of that floor, scares them off (IsScaredAway), and it is
-    // gone until its screen is come back to.
-    std::vector<RockAt> mPortalsIdle;
-    // AO: every bird portal there is that is not open, x and the floor (mHitY): waiting for the chant or opening. Where one is on
-    // the screen and not open and not here, its doves are gone (a Slig on the screen, or a shot fired: BirdPortal::IdlePortal_1)
-    // and it is not to be chanted at.
-    std::vector<RockAt> mAoPortalsIdle;
     // AO: the TLV ids of the bird portals whose birds are not scared away: not an idle one without its doves (IdlePortal_1 scared, then dead until its
     // screen is loaded again). An opening or an open one counts as with its birds (it was not scared).
     std::vector<Guid> mPortalsWithBirds;
@@ -1232,9 +958,6 @@ struct World final
     // The game is changing its screen (its objects are being taken away and made): what is not there is not gone then
     bool mScreenChanges = false;
     std::vector<LiftAt> mLifts;
-    // Where each lift was when it was last about
-    // What a Slig has to say to each Slig lock, in turn: the numbers of the speak buttons (1 to 8)
-    std::map<u32, std::vector<s32>> mLockCodes;
     std::vector<LiftAt> mLiftsSeen;
     // AO: the lift point TLVs of the path: the one a lift stands at has its mTlvSpecificMeaning's 2 set (LiftPoint::StayOnFloor),
     // which is where the game puts it again when its screen is next loaded (Factory's LiftPoint)
@@ -1273,14 +996,8 @@ struct World final
     std::vector<const void*> mTlvs;
     // The path they are from
     const void* mPath = nullptr;
-    // AE: the brewery's end, where the wheel of switch 100 ("Final Exit") ends the game (WorkWheel::VUpdate)
-    // Doors shut for good: one that shuts behind him as he comes out of it, come out of (Door.cpp: close on exit,
-    // and the TLV marked). Its left and bottom.
-    std::vector<std::pair<s32, s32>> mShutDoors;
     s8 mSwitches[256] = {};
     s32 mRescued = 0;
-    // AO, saving them: frames since a rescue that Paramites were fed for was done, under 400 (they are at their meat); else false
-    bool mPackBusy = false;
     s32 mKilled = 0;
 
     // The switches of gates that are taken away for good the first time they open (SlamDoor's delete flag), once
@@ -1290,8 +1007,6 @@ struct World final
     // The Sligs a grenade is to be thrown at (Domain::GrenadeTargets) with no grenade to be had yet: their switch
     // (HazardSwitch) counts as on, so that their floors are floors like any other until there is one (Bot::Replan)
     std::set<s32> mNoGrenadeFor;
-    // (he has had a grenade in this path: its machine is one he gets to)
-    bool mBoomReached = false;
     // real: as the game has it now, without counting a slapped lock's switch as on already
     // Whether a Slog is one of a stretch of floor with a bone on it (EntityKind::eSlog): it has eyes for the bone
     // only
@@ -1335,8 +1050,6 @@ struct World final
     // He is at a run from Slogs that are after him (Bot::MakeSlogFlee, for a few seconds after): their floors are
     // no bar to him then
     bool mFleeing = false;
-    // A gas countdown is running (AE: it kills all in the path when it is out)
-    bool mGasClock = false;
     std::vector<RockAt> mSlogsAsleepAt;
     // AO: the Slogs the map has asleep, which aren't entities (left out of everything else), for the Slig that sets one on
     // another Slig: woken, it follows him. Zulag 3's first path: "have the Slog follow you to the right. Have him kill the
@@ -1349,10 +1062,6 @@ struct World final
     // For each of those: the path's own record of it (as mTlvs), and whether it is dead (the map marks it so)
     std::vector<const void*> mSlogAsleepTlvs;
     std::vector<bool> mSlogsAsleepGone;
-    // AE: where the map has things that fall over and over (FallingItem), whether their screen is shown or not:
-    // mX, mY where each starts, mEvery its wait, mFallIn -1 while its switch is off, its box's sides as measured
-    // (it is 9 wide at half scale). The ones in mFallers are the ones on the screen shown, with where they are now.
-    std::vector<RockAt> mFallersAt;
     // AO: the end of the floor of Paramite id (side 0 its left, 1 its right) that it is cornered at, and strikes from:
     // GameView's MarkParamiteCorners. On while nothing is to be feared there (see Switch()). Side 2: on while it is busy
     // (after meat, stung) or dead, wherever it is
@@ -1714,7 +1423,6 @@ struct World final
                 s.mZShootDelay = e.mInputs[4] / 100;
                 s.mZShots = e.mInputs[4] % 100;
                 s.mListens = e.mSligStart == SligStart::eListening;
-                s.mFirstPause = e.mInputs[10];
                 s.mPauseLeft = e.mInputs[11];
                 s.mPauseRight = e.mInputs[12];
                 out.push_back(s);

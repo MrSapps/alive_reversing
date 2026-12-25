@@ -85,30 +85,11 @@ struct Domain::Builder final
     // (AO, saving them) The pair's take-over (the first taken over is shot by the other, and that one taken over next) with
     // the second walked on after to shoot a Slig of another screen, and every other level with its way on the screens it goes over
     void PairShootsOn(const Entity& slig, u32 pair, const NavNode& node, const std::vector<Goap::Fact>& pre, const DomainStep& step);
-    // (AO, saving them: the chants alone of Mudokons that can be led too (index of the action, its portal), and the rescues of those that
-    // must be led (Mudokon, portal): a chant alone that opens a portal a led one still waits at is dearer, AloneChantsAfterLed)
-    std::vector<std::pair<std::size_t, u32>> mAloneChants;
-    std::vector<std::pair<u32, u32>> mLedRescues;
-    std::set<u32> mAsideBuilt;
     void PenDrops();
 
     // An action for the planner, and the step it is
     void add(std::string name, std::vector<Goap::Fact> pre, std::vector<Goap::Fact> effects, s32 cost, const DomainStep& step);
-    std::vector<s32> mAbeReach;
-    // (AO, saving them) Per Mudokon: the chasers of a spawner, out, that drop from their floor onto its floor (ChaserDropsOnto): none to be got by it
-    std::map<u32, std::vector<u32>> mDropChasers;
 
-    struct Ways;
-    // end of parts of Crossings
-    struct Crossing;
-    // end of parts of MakeAnActionOfEachWayBetweenTwoRegions
-    struct Bursts;
-    // end of parts of SligBursts
-    struct OneSlig;
-    // end of parts of OfferEachSligTakenOverAndBurst
-    struct OneCell;
-    // end of parts of OfferTheTakeOversFromTheCellsHeCanChantAtItFrom
-    struct OneLever;
     // end of parts of OfferToPullALeverItCanGetTo
     // end of the parts of the builders (written by cut_inner.py)
     // The Sligs' bursts (Actions/Sligs/Bursts), by hand:
@@ -124,55 +105,6 @@ struct Domain::Builder final
     bool mSaves;
     const std::vector<NavEdge>& mEdges;
     Domain mD;
-    s32 mRegionCount = 0;
-    // Switches that go on and off with another (a timer trigger's outputs): whatever sets the one sets them
-    std::vector<std::pair<s32, s32>> mFollows;
-    std::map<std::tuple<s32, s32, s32>, std::pair<s32, std::size_t>> mCheapest;
-    // (Scrabs(): the stretches a Scrab sent away on a lift clears, for ChimeLocks())
-    std::set<s32> mBellsClearable;
-    std::set<s32> mLooseLines;
-    // AE, with Mudokons to save (SligBursts): Sligs among Mudokons that a Slig taken over behind can shoot out of the
-    // screen, for CarStopSligs
-    std::set<u32> mShotFromBehind;
-    // (and the half-scale Sligs that shoot them)
-    std::set<u32> mShootsFromBehind;
-    // AE, saving Mudokons: the doors Sligs are drawn to (Domain::FindDoorDraws), found in Start(): the floors they walk are
-    // cut off from the rest, and gone onto with them dead
-    std::vector<Domain::DoorDraw> mDoorDraws;
-    // Switches an angry Mudokon keeps turning over at its lever: the Mudokon's id
-    std::map<s32, u32> mCycledBy;
-    // (AO, saving them: per Mudokon, the Sligs level with its way to the portal on a screen of that way: SligsDeadBeforeRescues)
-    std::map<u32, std::vector<u32>> mWaySligs;
-    // (where on those lines the Slogs are: x, and whether half-scale)
-    std::multimap<s32, std::pair<s32, bool>> mLooseAt;
-    // (where those that are AO's awake and not after him yet are)
-    std::set<std::pair<s32, s32>> mIdleAoSlogs;
-    // Domain::ZSights
-    std::vector<ZSight> mZSights;
-    // Domain::ShuttingZones
-    std::vector<s32> mShutZones;
-    std::map<s32, std::vector<u32>> mZapLines;
-    std::map<u32, FleechLure> mLures;
-    std::set<s32> mLetOut;
-    std::set<u32> mHuntable;
-    std::set<s32> mHuntGates;
-    // A Slog dropped by a ring once a barrier is open (Key::Released): its entity, that barrier's switch fact, and
-    // its floor (the ring's cell)
-    struct Release final
-    {
-        u32 mSlog = 0;
-        Goap::Fact mOpen;
-        s32 mFloorY = 0;
-        s32 mHalf = 0;
-    };
-    std::vector<Release> mReleases;
-    std::vector<char> mPackAt;
-    std::vector<GrenadeTarget> mGrenadeTargets;
-    // What a crossing onto a Slig's floor by it was given to want first (BrewMachines: that Slig farted dead), by
-    // the action's index: let go again by FartsFirstToHand where nothing known gets that without the crossing
-    std::vector<std::pair<std::size_t, Goap::Fact>> mFartFirst;
-    std::vector<Goap::Fact> mEatenAll;
-    std::set<s32> mLinesAll;
 
 
     // end of the pieces of UseThing
@@ -219,10 +151,7 @@ struct AoScrabLift final
 {
     u32 mLever = 0;
     s32 mCell = -1;
-    s32 mZone = -1;
-    s32 mUse = -1;
     // (one to be waited for to step on: the lift's stop at its floor, the lift to be there first)
-    s32 mStop = -1;
     // (and the stretches it walks, all cleared with it)
     std::vector<s32> mZones;
 };
