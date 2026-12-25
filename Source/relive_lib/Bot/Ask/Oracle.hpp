@@ -199,6 +199,9 @@ private:
         s32 mAbeX = 0;
         s32 mAbeY = 0;
         bool mAbeHalf = false;
+        // The health bees took from him in this try: a sting neither stops nor turns him and the health comes back; only the last of several kills, and that is a stop
+        s32 mStung = 0;
+        s32 mHealthSeen = 0;
     };
     // The chosen start played again from the ask's world, every frame's hash kept (and its buttons)
     struct Recording final
