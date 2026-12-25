@@ -42,6 +42,11 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
     {
         return InThisPath(world, map);
     }
+    // (on it, he gets off when it stands: the down key is taken in its idle only, Abe::Motion_103_ElumIdle)
+    if (fact == RidesStill())
+    {
+        return abe.mValid && abe.mRiding && abe.mMove == Bot::Move::eIdle;
+    }
     const Bot::World::MountAt& beast = world.mMount;
     const Cell cell = CellOfBeast(world, map);
     if (!abe.mValid || abe.mRiding || cell < 0 || beast.mEating || static_cast<AO::eElumMotions>(beast.mMotion) != AO::eElumMotions::Motion_1_Idle)
@@ -52,7 +57,8 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
     {
         return map.CameraOf(beast.mX, beast.mY) == map.CameraOf(abe.mX, abe.mY);
     }
-    return cell == fact.mValue - 1 && std::abs(beast.mX - abe.mX) <= kOnTheSpot && std::abs(beast.mY - abe.mY) <= kOnTheSpot;
+    // (and he stands too: the up key is taken in his idle only)
+    return cell == fact.mValue - 1 && abe.mMove == Bot::Move::eIdle && std::abs(beast.mX - abe.mX) <= kOnTheSpot && std::abs(beast.mY - abe.mY) <= kOnTheSpot;
 }
 
 } // namespace BotCore

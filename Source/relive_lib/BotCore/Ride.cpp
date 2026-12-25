@@ -22,17 +22,20 @@ static Bot::LineStep Key(const Bot::Prim& prim)
     return step;
 }
 
-// On, from the cell on foot: when it stands on his screen he calls it (the key is held only while it is not where he stands), and up
+// On, from the cell on foot: when it stands on his screen he calls it (the key is held only while it is not where he stands), and the action key
+// (Abe::HandleDoAction: it gets him on before anything else; the up key does too, but on a lift's platform up is the rope's)
 static void GetOn(Cell foot, Cell riding, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
     out.push_back(Bot::LineStep::Until(live(BeastBy()), kUntilCap, FactText(BeastBy())));
     out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eSpeak2, live(BeastIn(foot)), kUntilCap, FactText(BeastIn(foot))));
-    out.push_back(Key(Bot::Prim::Press(Bot::Btn::eUp)));
+    out.push_back(Key(Bot::Prim::Press(Bot::Btn::eAction)));
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), riding)), kUntilCap, FactText(At(Who::Abe(), riding))));
 }
 
+// Off: down, once it stands
 static void GetOff(Cell foot, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
+    out.push_back(Bot::LineStep::Until(live(RidesStill()), kUntilCap, FactText(RidesStill())));
     out.push_back(Key(Bot::Prim::Press(Bot::Btn::eDown)));
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), foot)), kUntilCap, FactText(At(Who::Abe(), foot))));
 }

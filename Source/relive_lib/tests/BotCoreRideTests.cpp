@@ -120,6 +120,15 @@ TEST(BotCoreRide, TheBeastHearsHimStandingOnHisScreenAndLetsHimOnOnTheSpot)
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastIn(foot)));
     world.mMount = BeastAt(301, 260);
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::BeastIn(foot)));
+    // (the keys are taken when they stand: his in his idle, down in the beast's)
+    AbeState turning = abe;
+    turning.mMove = Move::eTurn;
+    EXPECT_FALSE(BotCore::View::Live(world, turning, map, BotCore::BeastIn(foot)));
+    AbeState on = abe;
+    on.mRiding = true;
+    EXPECT_TRUE(BotCore::View::Live(world, on, map, BotCore::RidesStill()));
+    on.mMove = Move::eRun;
+    EXPECT_FALSE(BotCore::View::Live(world, on, map, BotCore::RidesStill()));
     world.mMount.mMotion = static_cast<s32>(AO::eElumMotions::Motion_3_WalkLoop);
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastBy()));
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastIn(foot)));
@@ -133,8 +142,8 @@ TEST(BotCoreRide, TheBeastHearsHimStandingOnHisScreenAndLetsHimOnOnTheSpot)
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastBy()));
 }
 
-// On: it is waited for, called while it is not where he stands, and up. Off: down.
-TEST(BotCoreRide, OnIsACallAndUpAndOffIsDown)
+// On: it is waited for, called while it is not where he stands, and the action key. Off: down, once it stands.
+TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
 {
     NavGraph map;
     map.Build(FloorsWithABeast());
@@ -155,13 +164,30 @@ TEST(BotCoreRide, OnIsACallAndUpAndOffIsDown)
     ASSERT_EQ(up.size(), 4u);
     EXPECT_TRUE(up[0].mUntil && up[0].mUntilBits == 0);
     EXPECT_EQ(up[1].mUntilBits, static_cast<u32>(Btn::eSpeak2));
-    EXPECT_EQ(up[2].mPrim.mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_EQ(up[2].mPrim.mBits, static_cast<u32>(Btn::eAction));
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::BeastBy(), BotCore::BeastIn(foot), BotCore::At(BotCore::Who::Abe(), on->mTo)}));
     asked.clear();
     const std::vector<Bot::LineStep> down = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(off - map.Edges().data()))}, map, live);
-    ASSERT_EQ(down.size(), 2u);
-    EXPECT_EQ(down[0].mPrim.mBits, static_cast<u32>(Btn::eDown));
-    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::At(BotCore::Who::Abe(), foot)}));
+    ASSERT_EQ(down.size(), 3u);
+    EXPECT_EQ(down[1].mPrim.mBits, static_cast<u32>(Btn::eDown));
+    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot)}));
+}
+
+// By a sneak the way is his own: off the beast where he is, and on on foot
+TEST(BotCoreRide, ASneakIsOnFoot)
+{
+    NavGraph map;
+    map.Build(FloorsWithABeast());
+    const BotCore::Cell foot = map.NodeAt(300, 260, false);
+    const BotCore::Cell to = map.NodeAt(500, 260, false);
+    const BotCore::Cell riding = map.Nodes()[static_cast<std::size_t>(foot)].mTwin;
+    const BotCore::View view(map);
+    const std::vector<s32> own = view.WayEdges(riding, to, false, true);
+    ASSERT_GT(own.size(), 1u);
+    EXPECT_EQ(map.Edges()[static_cast<std::size_t>(own.front())].mKind, EdgeKind::eDismount);
+    EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(own[1])].mFrom)].mRide);
+    // (and no way at all to where only the beast goes)
+    EXPECT_TRUE(view.WayEdges(riding, map.Nodes()[static_cast<std::size_t>(to)].mTwin, false, true).empty());
 }
 
 // Two running jumps the map has as one are one run: the second take-off goes into the jump's keys

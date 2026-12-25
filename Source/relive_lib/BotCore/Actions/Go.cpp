@@ -183,6 +183,14 @@ Cell Go::EndCell(const View& view, std::size_t variant) const
     return way < ways.size() ? ways[way].second : -1;
 }
 
+// A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first), and the ridden way else
+static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait)
+{
+    const bool own = gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll;
+    const std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
+}
+
 Lines Go::Do(const View& view) const
 {
     const Cell from = view.CellOf(mWho);
@@ -196,7 +204,7 @@ Lines Go::Do(const View& view) const
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
             const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
-            lines.push_back(WayLine(view.Map(), toLedge.empty() ? view.WayEdges(from, way.second, run) : toLedge, kGaits[g]));
+            lines.push_back(WayLine(view.Map(), toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;

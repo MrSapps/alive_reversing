@@ -192,19 +192,33 @@ Fact HangsBy(Cell cell)
     return {Key(FactKind::eHangsBy, 0), cell + 1};
 }
 
+// The facts of the beast share a kind: which of them is the key's id
+enum class OfTheBeast : u32
+{
+    eBy,
+    eIn,
+    eCame,
+    eRidesStill,
+};
+
 Fact BeastBy()
 {
-    return {Key(FactKind::eBeast, 0), 1};
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eBy)), 1};
 }
 
 Fact BeastCame()
 {
-    return {Key(FactKind::eBeast, 2), 1};
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eCame)), 1};
+}
+
+Fact RidesStill()
+{
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eRidesStill)), 1};
 }
 
 Fact BeastIn(Cell cell)
 {
-    return {Key(FactKind::eBeast, 1), cell + 1};
+    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eIn)), cell + 1};
 }
 
 Fact Through(u32 leverId)
