@@ -1130,9 +1130,9 @@ static void RestoreObjectState(ReliveTypes type, SerializedObjectData& pData, Re
         case ::ReliveTypes::eBirdPortal:
         {
             const BirdPortalSaveState state = *pData.PeekTmpPtr<BirdPortalSaveState>();
-            if (state.mBase.mFullState)
+            if (state.mBase.mFullState && map.TLV_From_Offset_Lvl_Cam(state.mTlvInfo).GetTlv())
             {
-                // Made by the camera (from its TLV), so it is put back once that has
+                // Made by the camera (from its TLV), so it is put back once that has. One Abe has left through into another path has no TLV there: it is made below
                 pData.SkipRead(sizeof(BirdPortalSaveState));
                 afterCamera.push_back([state]() { BirdPortal::RestoreFromSaveState(state); });
                 return;
