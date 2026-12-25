@@ -164,6 +164,7 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
     return true;
 }
 
+static const s32 kFarther = 4;             // search: cells: a try that got so much farther than the last stops were made for is a reason for new ones
 static const s32 kStopsOnAWay = 8;         // search: an action's way is cut this often at most
 static const std::size_t kBetweenStops = 2; // search: every other cell is one to stop in
 static const std::size_t kPastTheHit = 12;   // search: a shadow this many cells past the farthest try is still looked at
@@ -206,6 +207,11 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
         return false;
     }
     const std::size_t hit = FarthestHit(view, way, mHits);
+    const auto noStop = mNoStopAt.find(action.Text());
+    if (noStop != mNoStopAt.end() && static_cast<s32>(way.size() - 1 - hit) + kFarther > noStop->second)
+    {
+        return false;
+    }
     std::vector<Cell> cells = ShadowsOnTheWay(view, way, hit);
     const std::vector<Cell> ledges = Hang::LedgesOf(view, way, hit + kPastTheHit);
     cells.insert(cells.end(), ledges.begin(), ledges.begin() + static_cast<std::ptrdiff_t>(std::min(ledges.size(), kLedgesFirst)));
@@ -236,7 +242,7 @@ bool Runner::DropStop(const Action& action, s32 stage)
         return false;
     }
     mAsk.Log("[core] " + action.Text() + ": no way to stop there: " + need->mAction + " does without");
-    mStopsMade[need->mAction] = kStopsOnAWay;
+    mNoStopAt[need->mAction] = need->mCellsLeft;
     mResumeStage[need->mAction] = stage;
     mNevers.erase(need);
     mHavePlan = false;

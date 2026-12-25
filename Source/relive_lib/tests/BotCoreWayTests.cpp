@@ -726,3 +726,40 @@ TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
     const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::HoldUntil(Bot::Btn::eChant, BotCore::Rescued(7))}, map, live);
     EXPECT_EQ(steps.size(), 2u);
 }
+
+// A held Slig only walks: it is not sent to a place on a floor it does not stand on (else he goes and takes over one that is no use to him)
+TEST_F(BotCoreWays, AHeldSligIsSentOnlyWhereItCanWalk)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    BotCore::Sligger other;
+    other.mId = 6;
+    other.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(other);
+    EXPECT_FALSE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
+    held.mFloorCell = map.NodeAt(300, 260, false);
+    EXPECT_TRUE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
+}
+
+// The floor of a Slig whose screen is not loaded is the one the game will stand it on, under the top left of its rectangle, not the one its lower edge is near
+TEST_F(BotCoreWays, ASligNotMadeYetStandsWhereTheGameWillPutIt)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity slig;
+    slig.mKind = EntityKind::eSlig;
+    slig.mId = 5;
+    slig.mX1 = 300;
+    slig.mX2 = 500;
+    slig.mY1 = 150;
+    slig.mY2 = 260;
+    world.mEntities.push_back(slig);
+    const BotCore::View view(world, AbeState(), map);
+    ASSERT_EQ(view.Sligs().size(), 1u);
+    EXPECT_EQ(view.Sligs()[0].mFloorCell, map.NodeAt(300, 160, false));
+}

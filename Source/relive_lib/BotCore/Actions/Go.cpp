@@ -228,7 +228,7 @@ void Go::Find(const View& view, Offers& offers)
         {
             for (const Sligger& slig : view.Sligs())
             {
-                if (slig.mDrivable)
+                if (slig.mDrivable && view.WalksTo(slig, place))
                 {
                     offers.Add<Go>(Who::Slig(slig.mId), place);
                 }

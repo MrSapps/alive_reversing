@@ -179,6 +179,7 @@ private:
     bool TakeAnswer(const View& view, Turn& turn);
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
+    bool LongerThanToWait(const View& view) const;
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
@@ -220,6 +221,7 @@ private:
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
     std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
+    std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
     // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
     struct DearEdge final
     {

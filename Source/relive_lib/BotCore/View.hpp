@@ -125,6 +125,8 @@ public:
     // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
     const std::vector<Drop>& DropsOfPath() const { return mDrops; }
     // The stretch of floor of a cell (0: none)
+    // A Slig only walks: the place has a cell on the stretch of floor it is on
+    bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 RescuedCount() const
     {

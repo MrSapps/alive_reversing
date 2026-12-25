@@ -3,6 +3,7 @@
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
+#include "../ObjectInit/SligInit.hpp"
 #include <algorithm>
 #include "../data_conversion/relive_tlvs.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -214,6 +215,13 @@ void View::NoteTakeOverOrder()
     }
 }
 
+// The cell a Slig that is not made yet will stand in: the game's own rule, a ray down from the top left of its rectangle
+static Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
+{
+    const s32 half = SligInit::Rule().mRayLength / 2;
+    return map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+}
+
 void View::NoteSligs(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
@@ -228,7 +236,7 @@ void View::NoteSligs(const Bot::World& world)
         slig.mAlive = !DeadForGood(e);
         const Bot::SligAt* now = SligNow(world, e.mId);
         slig.mAwake = !now || !now->mAsleep;
-        slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : mMap.NodeAt((e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : StartsOn(mMap, e);
         slig.mCamera = ScreenOf(mMap, e, now);
         mSligs.push_back(slig);
         Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);

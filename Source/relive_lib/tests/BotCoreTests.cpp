@@ -135,6 +135,11 @@ public:
     Bot::Answer mAnswer;
 };
 
+static bool Logged(const TablePort& port, const std::string& text)
+{
+    return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
+}
+
 // An action with two variants, the second one step longer; and one that changes what stops it
 class DoTwoWays final : public BotCore::Action
 {
@@ -168,7 +173,7 @@ public:
 class ChangesTheStopper final : public BotCore::Action
 {
 public:
-    explicit ChangesTheStopper(const Guid& stopper) : mStopper(stopper) {}
+    explicit ChangesTheStopper(const Guid& stopper, s32 cost = 10) : mStopper(stopper), mCost(cost) {}
     BotCore::Who WhoDoes() const override
     {
         return BotCore::Who::Abe();
@@ -187,7 +192,7 @@ public:
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
-        return 10;
+        return mCost;
     }
     std::string Text() const override
     {
@@ -196,6 +201,7 @@ public:
 
 private:
     Guid mStopper;
+    s32 mCost;
 };
 
 struct Scene final
@@ -572,6 +578,32 @@ TEST(BotCoreRunner, ASawThatKilledAndHangsOnALeversSwitchMakesTheLeverComeFirst)
     ASSERT_EQ(scene.mRunner.Count().mNevers, 1);
     EXPECT_LT(scene.mPort.mPuts, BotCore::Widen::Stages()); // early: before the wider starts
     EXPECT_EQ(scene.mPort.mLineLens.back(), 3u); // the lever's line (face, press, until), not the rescue's
+}
+
+// What changes the stopper comes before the wide starts only when it takes no longer than they do
+TEST(BotCoreRunner, ALongWayRoundComesAfterWaitingForAGap)
+{
+    for (const s32 cost : {10, 2000})
+    {
+        SCOPED_TRACE(cost);
+        const SawScene scene; // (its answer: a saw that killed at every start)
+        TablePort port;
+        port.mAnswer = scene.mPort.mAnswer;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<DoIt>();
+            o.Add<ChangesTheStopper>(scene.mTlv, cost);
+        });
+        runner.Begin(scene.mView, {BotCore::Rescued(7)});
+        bool lever = false;
+        for (int i = 0; i < 40 && !lever; i++)
+        {
+            runner.Step(scene.mView);
+            lever = Logged(port, "ask Pull the lever");
+        }
+        const bool waited = std::any_of(port.mAsked.begin(), port.mAsked.end(), [](const Bot::Starts& starts) { return starts.mLast > 160; });
+        EXPECT_EQ(waited, cost > 640);
+    }
 }
 
 TEST(BotCoreRunner, AfterThePullTheSwitchChangesTheKeyAndTheNeverIsOver)
@@ -2016,11 +2048,6 @@ TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
     ASSERT_LT(at, line.size());
     ASSERT_GT(at, 0u);
     EXPECT_EQ(line[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
-}
-
-static bool Logged(const TablePort& port, const std::string& text)
-{
-    return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
 }
 
 // A port that can look at a game: he stands in cell 5 of it
