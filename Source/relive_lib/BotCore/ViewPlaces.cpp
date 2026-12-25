@@ -44,7 +44,7 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (n.mRide || !Inside(lever, n))
+        if (n.mRide || n.mLow || !Inside(lever, n)) // (under a low ceiling he crouches: the action key pulls nothing there)
         {
             continue;
         }

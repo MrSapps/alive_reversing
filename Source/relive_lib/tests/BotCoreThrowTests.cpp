@@ -5,6 +5,7 @@
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/Plan.hpp"
 #include "BotCore/View.hpp"
+#include "BotCore/ViewPlaces.hpp"
 #include "Bot/AbeState.hpp"
 #include "Bot/World.hpp"
 #include "data_conversion/relive_tlvs.hpp"
@@ -436,5 +437,22 @@ TEST(BotCoreThrow, UnderALowCeilingHeThrowsAsHeCrouches)
         ASSERT_FALSE(lines.empty());
         const auto crouches = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::ePress && s.mBits == static_cast<u32>(Bot::Btn::eDown); }); };
         EXPECT_EQ(std::any_of(lines.begin(), lines.end(), crouches), !low);
+    }
+}
+
+// A lever is pulled on his feet (Abe::HandleDoAction is asked from the idle stand): a cell with no room to stand is none of its stands
+TEST(BotCoreLever, NoStandUnderALowCeiling)
+{
+    for (const bool low : {false, true})
+    {
+        Bot::NavInput in = Floor();
+        if (low)
+        {
+            in.mLines.push_back(Line(256, 60, 624, 60, static_cast<s32>(eLineTypes::eCeiling_3)));
+        }
+        Bot::NavGraph map;
+        map.Build(in);
+        const Bot::Entity lever = MakeEntity(Bot::EntityKind::eLever, 9, 420, 80, 470, 104);
+        EXPECT_EQ(BotCore::LeverStands(map, lever).empty(), low);
     }
 }

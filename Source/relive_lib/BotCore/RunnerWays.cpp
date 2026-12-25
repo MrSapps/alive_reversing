@@ -17,11 +17,12 @@ static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot
     return edge.mKind != Bot::EdgeKind::eRunJump || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
 }
 
-// The same jump: over the same gap from the same floor to the same, whatever cell of it he begins from or comes down in (the map has one for each)
+// The same jump: over the same gap from the same floor to the same, whatever cell of it he begins from or comes down in (the map has one for each).
+// On one floor there is no gap: what a jump there clears is a matter of where it takes off (a row of mines), so only those from the same spot are the same
 static bool SameJump(const Bot::NavGraph& map, const Bot::NavEdge& a, const Bot::NavEdge& b)
 {
     const auto line = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mLine; };
-    const bool jumps = a.mKind == Bot::EdgeKind::eRunJump || a.mKind == Bot::EdgeKind::eHop;
+    const bool jumps = (a.mKind == Bot::EdgeKind::eRunJump || a.mKind == Bot::EdgeKind::eHop) && (line(a.mFrom) != line(a.mTo) || a.mX == b.mX);
     return jumps && b.mKind == a.mKind && a.mLeft == b.mLeft && line(a.mFrom) == line(b.mFrom) && line(a.mTo) == line(b.mTo);
 }
 
