@@ -1456,62 +1456,6 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     (void)farPasses;
 }
 
-// He gets to the cell, and is shot as he stands there after: the line is asked again without the frames after it, and the next action, asked from its end, decides
-TEST(BotCoreRunner, WhereTheEndOfALineIsNoPlaceToStayTheNextActionDecides)
-{
-    Bot::NavGraph map;
-    TablePort port;
-    BotCore::Offers offers;
-    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-    const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
-        o.Add<FakeGo>(place);
-        o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
-    });
-    int withoutTheFramesAfter = 0;
-    port.mRespond = [&withoutTheFramesAfter](const Bot::Ask& ask, Bot::Answer& answer) {
-        answer = Bot::Answer();
-        if (ask.mSafeAfter == 0 && ask.mThen)
-        {
-            withoutTheFramesAfter++;
-            answer.mVerdict = Bot::Verdict::ePass;
-            answer.mThenAnswer = std::make_shared<Bot::Answer>();
-            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
-            return;
-        }
-        answer.mVerdict = Bot::Verdict::eNoWay;
-        Bot::Answer::Stop stop;
-        stop.mKind = Bot::StopKind::eAbeDead;
-        stop.mBy = ReliveTypes::eSlig;
-        stop.mById = Guid::NewGuid();
-        stop.mByTlv = Guid::NewGuid();
-        stop.mPrim = static_cast<s32>(ask.mLine.size()); // (after the line's last step)
-        stop.mFrame = 49;
-        answer.mStops.push_back(stop);
-        answer.mTried.push_back({0, false});
-    };
-    BotCore::View view(map);
-    BotCore::Mudokon mud;
-    mud.mId = 3001;
-    mud.mTalkCells = {10};
-    view.Add(mud);
-    view.Refresh();
-    runner.Begin(view, {BotCore::Rescued(7)});
-    for (int i = 0; i < 20 && withoutTheFramesAfter == 0; i++)
-    {
-        runner.Step(view);
-    }
-    std::string all;
-    for (const std::string& line : port.mLogs)
-    {
-        all += line.substr(0, 200) + "\n";
-    }
-    SCOPED_TRACE(all);
-    EXPECT_EQ(withoutTheFramesAfter, 1);
-    EXPECT_EQ(port.mLineLens.size(), 2u); // asked once with the frames after, once without: no other way or width came between
-    EXPECT_NE(all.find("what comes next in the plan decides"), std::string::npos);
-}
-
 // The same, but what the starts lose is the Mudokon, not him: the near line is asked again without the next step, and played
 TEST(BotCoreRunner, WhereOnlyTheMudokonIsLostHeGoesAndAsksFromThere)
 {

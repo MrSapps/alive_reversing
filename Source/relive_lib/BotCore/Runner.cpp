@@ -108,10 +108,6 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             mCount.mCantAsk++;
             break;
         default:
-            if (TheNextDecides(answer))
-            {
-                break;
-            }
             GiveUpLine(view, answer);
             CheckBudget(answer, view);
             break;

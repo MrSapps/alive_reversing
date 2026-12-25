@@ -93,7 +93,6 @@ void Runner::Put(const View& view, const Action& action)
     mChainWho = action.WhoDoes();
     const Never* need = NeedOf(action);
     ask.mThen = need ? nullptr : NextOfThePlan(view, action);
-    ask.mSafeAfter = mNoStay && ask.mThen ? 0 : ask.mSafeAfter; // (the next ask begins where the line ends, and has its own frames after it)
     mWayOn.reset();
     mFromStop = {};
     if (need && !mNoWayOnAsked)
@@ -112,23 +111,6 @@ void Runner::Put(const View& view, const Action& action)
     }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
-}
-
-// A start got to the end of the line, and harm came to him only as he stood there after it (the later ones while they still waited): it is no place to stay. When the plan goes on from there, the
-// line is asked without the frames after it, and what comes next, asked from the moment he is there, says whether it is played
-bool Runner::TheNextDecides(const Bot::Answer& answer)
-{
-    const s32 over = static_cast<s32>(mLastLine.size());
-    const bool after = std::any_of(answer.mStops.begin(), answer.mStops.end(), [over](const Bot::Answer::Stop& stop) {
-        return stop.mPrim >= over && (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt);
-    });
-    if (mNoStay || !after || !mHavePlan || mAt + 1 >= mPlan.mSteps.size())
-    {
-        return false;
-    }
-    mNoStay = true;
-    mAsk.Log("[core] he comes to the end of the line and to harm only after it: asked again, and what comes next in the plan decides from there");
-    return true;
 }
 
 static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
