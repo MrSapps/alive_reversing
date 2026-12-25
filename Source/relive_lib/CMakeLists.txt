@@ -2418,6 +2418,7 @@ add_executable(relive_lib_tests
     tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
+    tests/SerializedObjectDataTests.cpp
     tests/PlacementTests.cpp
     tests/DataDrivenTests.cpp
     tests/LcdLayoutTests.cpp
