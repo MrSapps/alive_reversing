@@ -1,7 +1,7 @@
 #include "Oracle.hpp"
 #include "../../SwitchStates.hpp"
-#include "../../../AliveLibAO/Abe.hpp"
-#include "../../../AliveLibAO/Slig.hpp"
+#include "../World/GameSide.hpp"
+#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
@@ -29,9 +29,9 @@ u64 Oracle::KeyOfStopper(ReliveTypes type, const Guid& id, const char* how)
             key = key * 31 + (pObj->GetDead() ? 1 : 0);
             key = key * 31 + (pObj == sControlledCharacter ? 1 : 0);
             // (not where it stands: a Slig walks its beat. What changes it: dead, taken over, and for a Slig whether it knows of Abe)
-            if (type == ReliveTypes::eSlig && GetGameType() == GameType::eAo)
+            if (type == ReliveTypes::eSlig)
             {
-                key = key * 31 + (static_cast<AO::Slig*>(pObj)->KnowsOfAbe() ? 1 : 0);
+                key = key * 31 + (GameSide::Now().SligKnowsOfAbe(*pObj) ? 1 : 0);
             }
             return key;
         }
@@ -63,14 +63,7 @@ BaseAliveGameObject* Oracle::FindObject(const Guid& id)
 
 const char* Oracle::DeathWithoutObject(s16 motion)
 {
-    using M = AO::eAbeMotions;
-    switch (static_cast<M>(motion))
-    {
-        case M::Motion_59_DeathDropFall: return "pit";
-        case M::Motion_86_FallLandDie: return "fall";
-        case M::Motion_164_PoisonGasDeath: return "gas";
-        default: return "";
-    }
+    return GameSide::Now().DeathWithoutObject(motion);
 }
 
 bool Oracle::HurtByOf(const BaseAliveGameObject* pVictim, u32 sinceFrame, ReliveTypes& type, Guid& id, Guid& tlvId)

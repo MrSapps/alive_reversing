@@ -1,7 +1,7 @@
 #include "SligPilot.hpp"
 #include "../Grid.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
-#include "../../AliveLibAO/Slig.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <cstdlib>
 
 namespace BotCore {
@@ -116,15 +116,14 @@ public:
         {
             return Bot::PilotStatus::eFailed;
         }
-        using M = AO::eSligMotions;
-        const M motion = static_cast<M>(body.mMotion);
+        const Bot::SligSays says = Bot::GameSide::Now().SligSaysOf(body.mMotion);
         // the game answers a press it can not do with a word (no lever here, a key it has no use for)
-        if (motion == M::Motion_30_SpeakWhat || motion == M::Motion_32_Blurgh)
+        if (says == Bot::SligSays::eRefuses)
         {
             return Bot::PilotStatus::eFailed;
         }
         // a word: the game reads the keys when this motion ends, so they are held until it has said it (Slig::Motion_18_GameSpeak)
-        if (motion == M::Motion_18_GameSpeak)
+        if (says == Bot::SligSays::eSpeaks)
         {
             mStarted = true;
             bits = mBits;

@@ -2307,7 +2307,7 @@ void Abe::Motion_0_Idle_44EEB0()
         {
             mCurrentMotion = eAbeMotions::Motion_27_HopBegin_4521C0;
 
-            BaseGameObject* pObj = VIntoBirdPortal(2);
+            BaseGameObject* pObj = VIntoBirdPortal(kCellsIntoAPortal);
             if (pObj)
             {
                 mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;
@@ -3066,7 +3066,7 @@ void Abe::Motion_4_WalkToIdle_44FFC0()
             {
                 mNextMotion = eAbeMotions::Motion_0_Idle_44EEB0;
                 mCurrentMotion = eAbeMotions::Motion_27_HopBegin_4521C0;
-                BaseGameObject* pObj = VIntoBirdPortal(2);
+                BaseGameObject* pObj = VIntoBirdPortal(kCellsIntoAPortal);
                 if (pObj)
                 {
                     mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;
@@ -3856,7 +3856,7 @@ void Abe::Motion_27_HopBegin_4521C0()
 
         if (mBirdPortalId == Guid{})
         {
-            BaseGameObject* pObj = VIntoBirdPortal(2);
+            BaseGameObject* pObj = VIntoBirdPortal(kCellsIntoAPortal);
             if (pObj)
             {
                 mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;
@@ -4308,7 +4308,7 @@ void Abe::Motion_32_RunJumpLand_453460()
         }
         else if (InputCommands::eHop & mPrevInput)
         {
-            BaseGameObject* pPortal = VIntoBirdPortal(2);
+            BaseGameObject* pPortal = VIntoBirdPortal(kCellsIntoAPortal);
             if (pPortal)
             {
                 mBirdPortalSubState = PortalSubStates::eJumpingInsidePortal_0;

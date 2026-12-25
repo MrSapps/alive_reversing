@@ -17,9 +17,20 @@ class BinaryPath;
 
 namespace Bot {
 
-// Reads the game. The only part of the bot that knows the two games' classes.
+// What the pieces of ReadWorld share: the game being read, and what a piece makes for the ones after it
+struct Reading final
+{
+    BaseMap& mMap;
+    World& mWorld;
+    BinaryPath* mPath;
+};
+
+// Reads the game. What the two games answer differently it asks the side of the game that runs (World/GameSide.hpp).
 class GameView final
 {
+    friend class AoSide;
+    friend class AeSide;
+
 public:
     static AbeState ReadAbe(BaseMap& map);
     // The game's ender has begun the ending (AbeState::mGameEnds)
@@ -41,11 +52,8 @@ public:
     static NavInput BuildNavInput(BaseMap& map, bool saves = false);
     // The entities of the current path (made again if the path has changed) as they are now
     static void ReadWorld(BaseMap& map, World& world);
-    // The frames a trap door that shuts by itself stays open once its opening animation is done: its TLV's stay-open
-    // time in AE, and always 20 in AO, whatever its TLV says (TrapDoor's constructor)
     // AO: where a kennel makes its Slog, which way it comes out facing, and at what scale: {x, 1 if left, 1 if half}
     static std::array<s32, 3> KennelSpawn(const relive::Path_SlogSpawner& tlv);
-    static s32 TrapDoorOpenFrames();
     // AO: a Slig's TLV left marked made (created and destroyed both set) with no Slig object of it about is gone for this
     // visit. Its Slig died and its destructor marked another TLV: it looks its own up by its top left corner, and the
     // first Slig TLV whose box holds that point is taken (two Sligs' boxes that touch). Neither the camera's load nor a
@@ -58,14 +66,6 @@ public:
     static void MarkChaseSpawnEntries(NavInput& in, const World& world);
 
 private:
-    // What the pieces of ReadWorld share: the game being read, and what a piece makes for the ones after it
-    struct Reading final
-    {
-        BaseMap& mMap;
-        World& mWorld;
-        BinaryPath* mPath;
-    };
-
     // pieces of ReadWorld (written by cut_world.py from cut_world_table.py)
     // TheMapAndTheStory: the path the game is in, and the things the story has changed in it
     // When the game is in a path the bot has not seen yet: makes the path's entities, and marks on the floors the

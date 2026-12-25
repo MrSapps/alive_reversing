@@ -32,6 +32,12 @@ public:
     // A portal Abe left through to another path or level, made from its save there (where its TLV isn't)
     BirdPortal(const BirdPortalBaseState& place, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~BirdPortal();
+
+    // The portal's rules by name, for the game's own code and for the bot.
+    // A Mudokon runs into an open portal from this far off (Mudokon::FindBirdPortal; it also wants no wall between them)
+    static bool MudokonRunsIn(const FP& absDx, const FP& absDy);
+    // Who scares the doves of a portal that is not open yet, and from how near (IsScaredAway)
+    static bool ScaresDoves(ReliveTypes type, const FP& absDx, const FP& absDy, const FP& scale, const FP& portalScale);
     
     virtual void VUpdate() override;
     virtual void VRender(OrderingTable& ot) override;

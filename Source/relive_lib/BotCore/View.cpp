@@ -5,10 +5,7 @@
 #include "Ride.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
-#include "../../AliveLibAO/Abe.hpp"
-#include "../../AliveLibAO/BirdPortal.hpp"
-#include "../../AliveLibAO/Math.hpp"
-#include "../../AliveLibAO/MudokonListens.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Grid.hpp"
 #include <algorithm>
 #include <set>

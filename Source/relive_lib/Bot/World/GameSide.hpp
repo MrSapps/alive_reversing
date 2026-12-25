@@ -1,0 +1,140 @@
+#pragma once
+
+#include "../AbeState.hpp"
+#include "../World.hpp"
+#include <string>
+#include "../../FixedPoint.hpp"
+#include "../../ObjectInit/Placement.hpp"
+enum class ReliveTypes : s16;
+
+class BaseAliveGameObject;
+class BaseGameObject;
+
+// What the two games answer differently, each answer by its name. One object per game (Ao/AoSide.cpp, Ae/AeSide.cpp), each written with its own
+// game's enums and classes only: a motion, a brain or a state of the other game can not be spelt there. The reader (GameView) asks Now(); nothing else
+// in the bot asks which game it is. May know: World, AbeState, NavInput. Nothing of a level.
+namespace Bot {
+
+struct NavInput;
+struct Reading;
+
+// The rules of a game's map, for BuildNavInput
+struct MapRules final
+{
+    s32 mCamW = 0; // a screen in world pixels
+    s32 mCamH = 0;
+    bool mMapLaps = false;         // the screens have a void between them that he is put across
+    bool mHopHighWallRay = false;
+    s32 mZBodyScale = 100;
+    s32 mStandRoom = 0;
+    s32 mFallForgive = 0;
+    bool mLedgesAtAnyScale = false;  // a hoist or an edge is taken at either scale
+    bool mWellsThrowBySpeed = false; // a well's numbers are speeds (a hundred times over), not a place
+    bool mHubDoorsAtAnyScale = false; // a temple's trial and hub doors are gone through at either scale
+};
+
+// What a Slig's body does, by its motion (what steering a held one needs to know)
+enum class SligDoing : u8
+{
+    eStanding, // takes any input
+    eTurning,
+    eWalking,
+    eRunning,
+    eShooting,
+    eLever,
+    eAir,      // falling, or landing from a fall
+    eHurt,     // knocked back, smashed
+    eBusy,     // anything else that has to play out
+};
+
+// What a held Slig answers a key with
+enum class SligSays : u8
+{
+    eNothing,
+    eRefuses, // a word for a press it can not do (no lever here, a key it has no use for)
+    eSpeaks,
+};
+
+// How far a talk is with who wants to hear a code (a sentry, a lock, a Mudokon that sings)
+enum class Talk : u8
+{
+    eGone,
+    eNot,
+    eWantsHello,
+    eWantsCode,
+};
+
+class GameSide
+{
+public:
+    virtual ~GameSide() = default;
+    // The side of the game that runs
+    static const GameSide& Now();
+
+    // Abe
+    virtual BaseAliveGameObject* Abe() const = 0;
+    virtual Move ClassifyMotion(s16 motion) const = 0;
+    virtual Through ThroughOf(s16 motion) const = 0;
+    virtual bool ChantMotion(s16 motion) const = 0;
+    virtual bool PullsUpMotion(s16 motion) const = 0;
+    virtual bool LetsDownMotion(s16 motion) const = 0;
+    // The beast the pad drives with him on it (null: he is on foot)
+    virtual BaseAliveGameObject* Mount() const = 0;
+    // Stands him idle where he was put (the move probe stands him in a cell)
+    virtual void StandAbeIdle() const = 0;
+    // How he died when nothing did it, by his motion ("pit", "fall", "gas"; "" when the motion says nothing)
+    virtual const char* DeathWithoutObject(s16 motion) const = 0;
+    // A Slig's brain is one that knows of him (noticed, heard, chases, shoots)
+    virtual bool SligKnowsOfAbe(BaseAliveGameObject& slig) const = 0;
+    // The game's ender has begun the ending
+    virtual bool GameEnds() const = 0;
+    virtual s32 Rescued() const = 0;
+    virtual s32 Killed() const = 0;
+
+    // Words and Mudokons
+    virtual Word WordOf(s32 event) const = 0;
+    // The game's buffer of words said: the index of the last one, and all 32 (-1: no buffer)
+    virtual s32 WordsSaid(Word (&events)[32]) const = 0;
+    virtual MudDoing MudAct(s32 motion) const = 0;
+
+    // The map
+    virtual MapRules Rules() const = 0;
+    // The frames a trap door that shuts by itself stays open once it is open, given what its TLV says
+    virtual s32 TrapDoorOpenFrames(s32 tlvStayOpenTime) const = 0;
+
+    // The rules the core asks by name (each the game's own test, called by the game too)
+    // A Mudokon that follows runs into an open portal from this far off
+    virtual bool MudokonRunsIntoAPortal(const FP& absDx, const FP& absDy) const = 0;
+    // The doves of a portal mind one of this type this near
+    virtual bool ScaresDoves(ReliveTypes type, const FP& absDx, const FP& absDy, const FP& scale, const FP& portalScale) const = 0;
+    // The cells ahead of him a portal is looked for when he hops, and when he jumps running
+    virtual s32 CellsAHopIntoAPortal() const = 0;
+    virtual s32 CellsARunJumpIntoAPortal() const = 0;
+    // A Mudokon hears a word said to it
+    virtual bool MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const = 0;
+    // Stood at x in a lever's TLV (its left and right edge) and facing that way, the action key pulls it
+    virtual bool PullsALeverFrom(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridStep, bool facingLeft) const = 0;
+    // Which game's rules place a thing made from a TLV (ObjectInit)
+    virtual Placement::Game PlacementRules() const = 0;
+
+    // A Scrab or a Slog is after him, by its own brain
+    virtual bool Hunts(BaseAliveGameObject& creature) const = 0;
+    // A Paramite: 1 after him, 2 after meat, 0 neither
+    virtual s32 ParamiteHunger(BaseAliveGameObject& paramite) const = 0;
+    // Whom his chant would take over now (null: nobody)
+    virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
+    // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
+    virtual std::string ProbeText() const = 0;
+    virtual SligDoing SligDoingOf(s16 motion) const = 0;
+    virtual SligSays SligSaysOf(s16 motion) const = 0;
+    virtual Talk TalkOf(const Guid& tlvGuid) const = 0;
+    // What he carries to throw, whether his hand lets go of it this frame, and whether he has the Shrykull's power
+    virtual s32 Carried() const = 0;
+    virtual bool LetsGoOfAThrow() const = 0;
+    virtual bool HasShrykull() const = 0;
+
+    // One read of the game into the world: this game's pieces in their order
+    virtual void ReadWorld(Reading& reading) const = 0;
+};
+
+} // namespace Bot

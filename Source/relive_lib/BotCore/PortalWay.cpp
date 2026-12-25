@@ -1,9 +1,9 @@
 #include "PortalWay.hpp"
-#include "../../AliveLibAO/Abe.hpp"
-#include "../../AliveLibAO/BirdPortal.hpp"
-#include "../../AliveLibAO/Math.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "ViewPlaces.hpp"
 #include "../Collisions.hpp"
+#include "../Grid.hpp"
+#include "../ObjectInit/BirdPortalInit.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -28,7 +28,7 @@ PortalSpot SpotOf(const Bot::NavGraph& map, const Placement::Rect& tlv, bool hal
         line.mLineType = static_cast<eLineTypes>(l.mType);
         lines.push_back(line);
     }
-    const BirdPortalInit::Result at = BirdPortalInit::Run(Placement::Game::eAo, tlv, half, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
+    const BirdPortalInit::Result at = BirdPortalInit::Run(Bot::GameSide::Now().PlacementRules(), tlv, half, CollisionLineView{lines.data(), static_cast<s32>(lines.size())});
     return {FP_GetExponent(FP_FromRaw(at.mXRaw)), at.mFound ? FP_GetExponent(FP_FromRaw(at.mHitYRaw)) : tlv.mY + tlv.mH};
 }
 
@@ -81,7 +81,7 @@ static Cell FirstToHopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
-    const s32 reach = FP_GetExponent(ScaleToGridSize(ScaleOf(from.mHalf)) * FP_FromInteger(AO::Abe::kCellsAHopIntoAPortal));
+    const s32 reach = FP_GetExponent(ScaleToGridSize(ScaleOf(from.mHalf)) * FP_FromInteger(Bot::GameSide::Now().CellsAHopIntoAPortal()));
     Cell best = -1;
     s32 farthest = -1;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
@@ -113,7 +113,7 @@ bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Ce
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
     const FP dx = FP_FromInteger(std::abs(at.mX - spot.mX));
     const FP dy = FP_FromInteger(std::abs(at.mY - spot.mY));
-    return map.CameraOf(at.mX, at.mY - kAboveFloor) == map.CameraOf(spot.mX, spot.mY - kAboveFloor) && !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(at.mHalf), ScaleOf(portal.mHalf));
+    return map.CameraOf(at.mX, at.mY - kAboveFloor) == map.CameraOf(spot.mX, spot.mY - kAboveFloor) && !Bot::GameSide::Now().ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(at.mHalf), ScaleOf(portal.mHalf));
 }
 
 bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool isOpen)
@@ -123,7 +123,7 @@ bool PortalWay::Taken(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool i
     const PortalSpot spot = SpotOfFeature(map, portal);
     const FP dx = FP_FromInteger(std::abs(from.mX - spot.mX));
     const FP dy = FP_FromInteger(std::abs(from.mY - spot.mY));
-    return (isOpen || !AO::BirdPortal::ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(from.mHalf), ScaleOf(portal.mHalf))) && HopFrom(map, edge) >= 0;
+    return (isOpen || !Bot::GameSide::Now().ScaresDoves(ReliveTypes::eAbe, dx, dy, ScaleOf(from.mHalf), ScaleOf(portal.mHalf))) && HopFrom(map, edge) >= 0;
 }
 
 std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun)
@@ -141,7 +141,7 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
     const s32 step = Bot::NavGraph::GridStep(from.mHalf);
     // (by a run he jumps as soon as the game takes the jump; begun nearer than that, after the first cell of the run)
     const s32 side = edge.mLeft ? 1 : -1; // the side of it he comes from
-    const s32 cells = AO::Abe::kCellsARunJumpIntoAPortal;
+    const s32 cells = Bot::GameSide::Now().CellsARunJumpIntoAPortal();
     const s32 takeOff = x + side * std::min(cells * step, (from.mX - x) * side - step);
     std::vector<Bot::Prim> prims = {Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(hop)].mX, Bot::Gait::eRun), Bot::Prim::Face(edge.mLeft), Bot::Prim::Press(Bot::Btn::eHop)};
     if (byRun)

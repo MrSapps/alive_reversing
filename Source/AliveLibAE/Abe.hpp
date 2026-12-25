@@ -561,6 +561,19 @@ public:
         return mHasEvilFart;
     }
     // (read only, for the bot: the frame his invisibility runs out at, 0 when it is not running)
+    // The cells ahead a portal is looked for when he hops or lands a running jump (VIntoBirdPortal's argument, the same for every motion of his)
+    static constexpr s16 kCellsIntoAPortal = 2;
+    // For the bot: whom his chant would take over now
+    BaseAliveGameObject* ObjectAChantTakes()
+    {
+        return FindObjectToPossess_44B7B0();
+    }
+    // For the bot's move probe: idle where he was put, his animation too
+    void StandIdle()
+    {
+        ToIdle_44E6B0();
+        mbMotionChanged = true;
+    }
     s32 InvisibilityTimer() const
     {
         return mInvisibilityTimer;

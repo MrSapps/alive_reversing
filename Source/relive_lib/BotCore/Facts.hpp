@@ -27,7 +27,7 @@ enum class FactKind : u32
     eChanged,
     eLeft,
     eIn,
-    eCalm, // a Slig that does not know of him (AO::Slig::KnowsOfAbe); the id is the number of its object's Guid
+    eCalm, // a Slig that does not know of him (the game's own test, GameSide::SligKnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
     eDucks, // the Mudokon is down in its duck, so that a shot goes over it
     ePortalOpen, // the bird portal is open now: a hop takes him in (IBirdPortal::IsActivePortalState)

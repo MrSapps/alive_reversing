@@ -1,0 +1,115 @@
+#include <gtest/gtest.h>
+#include "../Bot/World/GameSide.hpp"
+#include "../GameType.hpp"
+#include "../../AliveLibAE/Abe.hpp"
+#include "../../AliveLibAE/Slig.hpp"
+#include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/Slig.hpp"
+
+// The two sides of the reader: the same number is another motion in the other game, and each side reads it by its own game's enum.
+namespace {
+class SideOf final
+{
+public:
+    explicit SideOf(GameType game) : mBefore(GetGameType())
+    {
+        SetGameType(game);
+    }
+    ~SideOf()
+    {
+        SetGameType(mBefore);
+    }
+
+private:
+    GameType mBefore;
+};
+} // namespace
+
+using Bot::GameSide;
+using Bot::Move;
+using Bot::Through;
+
+TEST(BotSide, TheSideIsTheOneOfTheGameThatRuns)
+{
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_EQ(GameSide::Now().Rules().mCamW, 1024);
+        EXPECT_TRUE(GameSide::Now().Rules().mMapLaps);
+    }
+    const SideOf game(GameType::eAe);
+    EXPECT_EQ(GameSide::Now().Rules().mCamW, 375);
+    EXPECT_EQ(GameSide::Now().Rules().mCamH, 260);
+    EXPECT_FALSE(GameSide::Now().Rules().mMapLaps);
+}
+
+TEST(BotSide, TheSameNumberIsAnotherMotionOfAbeInTheOtherGame)
+{
+    // 35 is Oddysee's run and Exoddus' "dunno" (a busy motion); 33 is Exoddus' run and Oddysee's running jump in the air
+    const s16 aoRun = static_cast<s16>(AO::eAbeMotions::Motion_35_RunLoop);
+    const s16 aeRun = static_cast<s16>(::eAbeMotions::Motion_33_RunLoop_4508E0);
+    ASSERT_NE(aoRun, aeRun);
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_EQ(GameSide::Now().ClassifyMotion(aoRun), Move::eRun);
+        EXPECT_EQ(GameSide::Now().ClassifyMotion(aeRun), Move::eAir);
+    }
+    const SideOf game(GameType::eAe);
+    EXPECT_EQ(GameSide::Now().ClassifyMotion(aeRun), Move::eRun);
+    EXPECT_EQ(GameSide::Now().ClassifyMotion(aoRun), Move::eBusy);
+}
+
+TEST(BotSide, EachGamesOwnMotionsAreClassedAlike)
+{
+    {
+        const SideOf game(GameType::eAo);
+        const GameSide& side = GameSide::Now();
+        EXPECT_EQ(side.ClassifyMotion(static_cast<s16>(AO::eAbeMotions::Motion_19_CrouchIdle)), Move::eCrouch);
+        EXPECT_EQ(side.ThroughOf(static_cast<s16>(AO::eAbeMotions::Motion_101_LeverUse)), Through::eLever);
+        EXPECT_TRUE(side.ChantMotion(static_cast<s16>(AO::eAbeMotions::Motion_150_Chant)));
+        EXPECT_TRUE(side.PullsUpMotion(static_cast<s16>(AO::eAbeMotions::Motion_64_LedgeAscend)));
+        EXPECT_TRUE(side.LetsDownMotion(static_cast<s16>(AO::eAbeMotions::Motion_65_LedgeDescend)));
+    }
+    const SideOf game(GameType::eAe);
+    const GameSide& side = GameSide::Now();
+    EXPECT_EQ(side.ClassifyMotion(static_cast<s16>(::eAbeMotions::Motion_17_CrouchIdle_456BC0)), Move::eCrouch);
+    EXPECT_EQ(side.ThroughOf(static_cast<s16>(::eAbeMotions::Motion_99_LeverUse)), Through::eLever);
+    EXPECT_EQ(side.ThroughOf(static_cast<s16>(::eAbeMotions::Motion_127_TurnWheelLoop)), Through::eWheel);
+    EXPECT_TRUE(side.ChantMotion(static_cast<s16>(::eAbeMotions::Motion_112_Chant)));
+    EXPECT_TRUE(side.PullsUpMotion(static_cast<s16>(::eAbeMotions::Motion_65_LedgeAscend_4548E0)));
+    EXPECT_TRUE(side.LetsDownMotion(static_cast<s16>(::eAbeMotions::Motion_66_LedgeDescend_454970)));
+    // (Oddysee's numbers of the same two are one lower: read as Exoddus' they are another motion)
+    EXPECT_FALSE(side.PullsUpMotion(static_cast<s16>(AO::eAbeMotions::Motion_64_LedgeAscend)));
+}
+
+TEST(BotSide, ASligsMotionsAreReadByItsOwnGamesEnum)
+{
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_EQ(GameSide::Now().SligSaysOf(static_cast<s16>(AO::eSligMotions::Motion_30_SpeakWhat)), Bot::SligSays::eRefuses);
+        EXPECT_EQ(GameSide::Now().SligDoingOf(static_cast<s16>(AO::eSligMotions::Motion_43_ShootZ)), Bot::SligDoing::eShooting);
+    }
+    const SideOf game(GameType::eAe);
+    EXPECT_EQ(GameSide::Now().SligSaysOf(static_cast<s16>(::eSligMotions::Motion_29_SpeakWhat)), Bot::SligSays::eRefuses);
+    EXPECT_EQ(GameSide::Now().SligSaysOf(static_cast<s16>(::eSligMotions::Motion_17_GameSpeak)), Bot::SligSays::eSpeaks);
+    EXPECT_EQ(GameSide::Now().SligDoingOf(static_cast<s16>(::eSligMotions::Motion_42_ShootZ)), Bot::SligDoing::eShooting);
+    EXPECT_EQ(GameSide::Now().SligDoingOf(static_cast<s16>(::eSligMotions::Motion_45_PullLever)), Bot::SligDoing::eLever);
+    // (30 is "what?" in Oddysee and a spoken "freeze" in Exoddus)
+    EXPECT_EQ(GameSide::Now().SligSaysOf(static_cast<s16>(AO::eSligMotions::Motion_30_SpeakWhat)), Bot::SligSays::eNothing);
+}
+
+TEST(BotSide, APortalsRulesAreEachGamesOwn)
+{
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_EQ(GameSide::Now().CellsARunJumpIntoAPortal(), 3);
+    }
+    const SideOf game(GameType::eAe);
+    EXPECT_EQ(GameSide::Now().CellsARunJumpIntoAPortal(), 2);
+    EXPECT_EQ(GameSide::Now().CellsAHopIntoAPortal(), 2);
+    EXPECT_TRUE(GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(367), FP_FromInteger(9)));
+    EXPECT_FALSE(GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(368), FP_FromInteger(0)));
+    EXPECT_FALSE(GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(100), FP_FromInteger(10)));
+    EXPECT_TRUE(GameSide::Now().ScaresDoves(ReliveTypes::eAbe, FP_FromInteger(74), FP_FromInteger(29), FP_FromInteger(1), FP_FromInteger(1)));
+    EXPECT_FALSE(GameSide::Now().ScaresDoves(ReliveTypes::eAbe, FP_FromInteger(75), FP_FromInteger(0), FP_FromInteger(1), FP_FromInteger(1)));
+    EXPECT_FALSE(GameSide::Now().ScaresDoves(ReliveTypes::eMudokon, FP_FromInteger(10), FP_FromInteger(0), FP_FromInteger(1), FP_FromInteger(1)));
+}

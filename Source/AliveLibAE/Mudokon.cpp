@@ -6595,9 +6595,8 @@ s16 Mudokon::FindBirdPortal()
     if (pOpenPortal)
     {
         const FP xDist = pOpenPortal->mXPos - mXPos;
-        if (FP_Abs(xDist) < FP_FromInteger(368))
+        if (BirdPortal::MudokonRunsIn(FP_Abs(xDist), FP_Abs(pOpenPortal->mHitY - mYPos)))
         {
-            if (FP_Abs(pOpenPortal->mHitY - mYPos) < FP_FromInteger(10))
             {
                 if (!WallHit(GetSpriteScale() * FP_FromInteger(50), xDist))
                 {
@@ -6618,9 +6617,8 @@ s16 Mudokon::FindBirdPortal()
     if (pPortal20)
     {
         const FP xDist = pPortal20->mXPos - mXPos;
-        if (FP_Abs(xDist) < FP_FromInteger(368))
+        if (BirdPortal::MudokonRunsIn(FP_Abs(xDist), FP_Abs(pPortal20->mHitY - mYPos)))
         {
-            if (FP_Abs(pPortal20->mHitY - mYPos) < FP_FromInteger(10))
             {
                 if (!WallHit(GetSpriteScale() * FP_FromInteger(50), xDist))
                 {
@@ -7154,4 +7152,18 @@ const MudEmotionTableEntry* Mudokon::GetResponseEntry(s32 idx)
     }
 
     return &kMudEmoTable_55C790.field_0_data[0][0] + idx;
+}
+
+// For the bot. It has answered him and is his to tell: the listening brain past its first state (eBrain4_Inactive_0, the answer not begun) and not giving
+// up (eBrain4_LostAttention_22, on its way back to its work).
+bool Mudokon::ListensToAbe() const
+{
+    return mBrainState == Mud_Brain_State::Brain_4_ListeningToAbe && mBrainSubState != Brain_4_ListeningToAbe::eBrain4_Inactive_0 && mBrainSubState != Brain_4_ListeningToAbe::eBrain4_LostAttention_22;
+}
+
+// For the bot. The two states of the listening brain that read the last word said (Brain_ListeningToAbe_State_4 and State_7: LastGameSpeak): stood by him
+// while it follows, and stood where it was told to wait or has just answered.
+bool Mudokon::WaitsForAWord() const
+{
+    return mBrainState == Mud_Brain_State::Brain_4_ListeningToAbe && (mBrainSubState == Brain_4_ListeningToAbe::eBrain4_FollowingIdle_4 || mBrainSubState == Brain_4_ListeningToAbe::eBrain4_Idle_7);
 }

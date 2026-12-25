@@ -2,7 +2,7 @@
 #include "Ride.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
-#include "../../AliveLibAO/Elum.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <cstdlib>
 
 // What the game says of the beast he rides (AO's Elum), read from the world.
@@ -88,7 +88,7 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
     }
     const Bot::World::MountAt& beast = world.mMount;
     const Cell cell = CellOfBeast(world, map);
-    if (!abe.mValid || abe.mRiding || cell < 0 || beast.mEating || static_cast<AO::eElumMotions>(beast.mMotion) != AO::eElumMotions::Motion_1_Idle)
+    if (!abe.mValid || abe.mRiding || cell < 0 || beast.mEating || !beast.mIdle)
     {
         return false;
     }

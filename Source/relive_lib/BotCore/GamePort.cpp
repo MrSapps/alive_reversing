@@ -10,13 +10,7 @@
 #include "../BaseMap.hpp"
 #include "../GameObjects/IBirdPortal.hpp"
 #include "../Events.hpp"
-#include "../../AliveLibAO/MeatSaw.hpp"
-#include "../../AliveLibAO/Slig.hpp"
-#include "../../AliveLibAO/Slog.hpp"
-#include "../../AliveLibAO/Abe.hpp"
-#include "../../AliveLibAO/Paramite.hpp"
-#include "../../AliveLibAO/Scrab.hpp"
-#include "../../AliveLibAO/Mudokon.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -90,19 +84,6 @@ std::function<s32()> GamePort::AbeCell()
     };
 }
 
-// A Scrab or a Slog that is after him, by its own brain
-static bool Hunting(BaseAliveGameObject& creature)
-{
-    return creature.Type() == ReliveTypes::eScrab ? static_cast<AO::Scrab&>(creature).Chasing() : creature.Type() == ReliveTypes::eSlog && static_cast<AO::Slog&>(creature).ChasingAbe();
-}
-
-// A Paramite: after him, after meat, or neither
-static u64 HungerOf(BaseAliveGameObject& creature)
-{
-    AO::Paramite& paramite = static_cast<AO::Paramite&>(creature);
-    return paramite.BrainIs(&AO::Paramite::Brain_5_SpottedMeat) ? 2 : paramite.BrainIs(&AO::Paramite::Brain_4_ChasingAbe) ? 1 : 0; // packing
-}
-
 static bool RunsAbout(ReliveTypes type)
 {
     return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite;
@@ -117,14 +98,14 @@ u64 GamePort::HunterKey(const Guid& id) const
         if (pObj && pObj->mBaseGameObjectId == id && RunsAbout(pObj->Type()))
         {
             static const u64 kStates = 3; // packing
-            const u64 state = pObj->Type() == ReliveTypes::eParamite ? HungerOf(*pObj) : Hunting(*pObj) ? 1 : 0;
+            const u64 state = pObj->Type() == ReliveTypes::eParamite ? static_cast<u64>(Bot::GameSide::Now().ParamiteHunger(*pObj)) : Bot::GameSide::Now().Hunts(*pObj) ? 1 : 0;
             return kStates * static_cast<u64>(mNav->CameraOf(FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)) + 1) + state;
         }
     }
     return 0;
 }
 
-// A chant with a Slig on the screen scatters a portal's birds (AO::BirdPortal::VUpdate)
+// A chant with a Slig on the screen scatters a portal's birds (BirdPortal::VUpdate)
 std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact)
 {
     // (a Slig that knows of him now is itself what ended it)
@@ -134,7 +115,7 @@ std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact
             for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
             {
                 BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-                if (pObj && pObj->Type() == ReliveTypes::eSlig && !pObj->GetDead() && static_cast<AO::Slig*>(pObj)->KnowsOfAbe())
+                if (pObj && pObj->Type() == ReliveTypes::eSlig && !pObj->GetDead() && Bot::GameSide::Now().SligKnowsOfAbe(*pObj))
                 {
                     return pObj;
                 }
@@ -146,7 +127,7 @@ std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact
     {
         return nullptr;
     }
-    return []() -> const BaseAliveGameObject* { return AO::Abe::FindObjectToPossess(); };
+    return []() -> const BaseAliveGameObject* { return Bot::GameSide::Now().WhomAChantTakes(); };
 }
 
 // Of a lift's stop (the map's: its TLV) the state is whether the lift stands at it (0: it is no stop of the map)
@@ -233,37 +214,7 @@ std::string GamePort::Probe()
     out = out.empty() ? "no portal object" : out;
     // (what the game does to the doves: shots, and who stands near the portal)
     out += EventGet(Event::kEventShooting) ? " SHOOTING" : "";
-    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
-    {
-        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eSlig)
-        {
-            const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
-            out += " slig " + std::to_string(FP_GetExponent(pSlig->mXPos)) + "," + std::to_string(FP_GetExponent(pSlig->mYPos)) + " motion " + std::to_string(static_cast<s32>(pSlig->mCurrentMotion)) + " sub " + std::to_string(pSlig->mBrainSubState) + (pSlig->GetDead() ? " dead" : "");
-        }
-        if (pObj && (pObj->Type() == ReliveTypes::eScrab || pObj->Type() == ReliveTypes::eSlog))
-        {
-            out += std::string(pObj->Type() == ReliveTypes::eScrab ? " scrab " : " slog ") + std::to_string(FP_GetExponent(pObj->mXPos)) + "," + std::to_string(FP_GetExponent(pObj->mYPos)) + (Hunting(*pObj) ? " hunts" : "") + (pObj->GetAnimation().GetFlipX() ? " left" : " right");
-        }
-    }
-    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
-    {
-        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eMudokon && !pObj->GetDead())
-        {
-            const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
-            out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : ""); // packing: the first characters of an id, for the trace
-        }
-    }
-    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-    {
-        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eMeatSaw)
-        {
-            const AO::MeatSaw::BotView saw = static_cast<AO::MeatSaw*>(pObj)->ForBot();
-            out += " saw " + std::to_string((saw.mRect.x + saw.mRect.w) / 2) + " down " + std::to_string(saw.mDown) + " by " + std::to_string(saw.mSpeed);
-        }
-    }
+    out += Bot::GameSide::Now().ProbeText();
     return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));
 }
 

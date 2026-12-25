@@ -29,6 +29,7 @@ static World::MountAt BeastAt(s32 x, s32 y)
     beast.mX = x;
     beast.mY = y;
     beast.mMotion = static_cast<s32>(AO::eElumMotions::Motion_1_Idle);
+    beast.mIdle = true;
     return beast;
 }
 
@@ -134,6 +135,7 @@ TEST(BotCoreRide, TheBeastHearsHimStandingOnHisScreenAndLetsHimOnOnTheSpot)
     on.mMove = Move::eRun;
     EXPECT_FALSE(BotCore::View::Live(world, on, map, BotCore::RidesStill()));
     world.mMount.mMotion = static_cast<s32>(AO::eElumMotions::Motion_3_WalkLoop);
+    world.mMount.mIdle = false;
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastBy()));
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastIn(foot)));
     world.mMount = BeastAt(301, 260);
