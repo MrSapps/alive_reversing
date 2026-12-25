@@ -121,6 +121,7 @@ private:
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    bool TheNextDecides(const Bot::Answer& answer);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);
@@ -232,6 +233,7 @@ private:
     std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
+    bool mNoStay = false; // a start of this step came to its end and to harm only after it: where it ends is no place to stay (TheNextDecides)
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
     s32 mWaitEnds = -1; // the frame something kills him in where he stands and waits to begin (-1: he can wait): no start after it is worth a try
