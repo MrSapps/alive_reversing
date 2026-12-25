@@ -55,6 +55,7 @@ struct Lever final
     bool mBell = false; // it rings the bell that brings the beast he rides
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
+    Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };
@@ -78,6 +79,7 @@ struct Hunter final
     u32 mId = 0;
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
+    bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
 };
 
 } // namespace BotCore

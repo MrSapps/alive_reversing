@@ -12,7 +12,7 @@ class RingBlast final : public Action
 public:
     RingBlast(u32 screen, const std::vector<RingTarget>& things) : mScreen(screen), mThings(things) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {HasRing(), In(Who::Abe(), {PlaceKind::eScreen, mScreen})}; }
+    Facts Needs() const override { return {HasRing(), In(Who::Abe(), {PlaceKind::eScreenOf, mThings.front().mId})}; }
     Facts Changes() const override;
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }

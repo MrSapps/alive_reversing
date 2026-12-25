@@ -78,9 +78,16 @@ void View::NoteRingTargets(const Bot::World& world)
     std::stable_sort(mRingTargets.begin(), mRingTargets.end(), [](const RingTarget& a, const RingTarget& b) { return a.mScreen < b.mScreen; });
 }
 
-std::vector<Cell> View::ScreenCells(u32 screen) const
+// The cells of the screen of a thing the ring blows up (none: it is no such thing)
+std::vector<Cell> View::ScreenCells(u32 thing) const
 {
     std::vector<Cell> cells;
+    const auto of = std::find_if(mRingTargets.begin(), mRingTargets.end(), [thing](const RingTarget& t) { return t.mId == thing; });
+    if (of == mRingTargets.end())
+    {
+        return cells;
+    }
+    const u32 screen = of->mScreen;
     for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
     {
         const Bot::NavNode& n = mMap.Nodes()[i];

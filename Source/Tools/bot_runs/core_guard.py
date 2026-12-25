@@ -9,9 +9,12 @@ ALLOWED = {
     'StateHash.hpp', 'Profile.hpp', 'Ask/AskTypes.hpp', 'Ask/Oracle.hpp', 'Ask/AskDesk.hpp', 'Ask/LinePlayer.hpp', 'Ask/StartSearch.hpp',
 }
 MAX_FILE, MAX_FUNC = 300, 60
+MAX_CORE = 15000 # the whole core: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
+PLACES = r'rupture_?farms|stock_?yards|monsaic|paramonia|scrabania|board_?room' # a rule for one place is no rule
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..'))
 core = os.path.join(root, 'relive_lib', 'BotCore')
 bad = []
+total = 0
 for dirpath, _, files in os.walk(core):
     for f in files:
         if not f.endswith(('.cpp', '.hpp')):
@@ -19,6 +22,10 @@ for dirpath, _, files in os.walk(core):
         p = os.path.join(dirpath, f)
         lines = open(p, errors='replace').read().split('\n')
         rel = os.path.relpath(p, core)
+        total += len(lines)
+        for n, l in enumerate(lines, 1):
+            if re.search(PLACES, l.split('//')[0], re.I) and not l.lstrip().startswith(('*', '/*')):
+                bad.append('%s:%d names a place of the game' % (rel, n))
         if len(lines) > MAX_FILE:
             bad.append('%s: %d lines (limit %d)' % (rel, len(lines), MAX_FILE))
         depth = 0
@@ -43,7 +50,9 @@ for dirpath, _, files in os.walk(core):
                     bad.append('%s:%d: a function of %d lines (limit %d)' % (rel, n, n - start, MAX_FUNC))
                 start = 0  # (the next closing at this depth is a class's, not that function's)
             depth += opened - closed
+if total > MAX_CORE:
+    bad.append('the core has %d lines (limit %d)' % (total, MAX_CORE))
 for b in bad:
     print('core_guard:', b)
-print('core_guard: %s' % ('FAILED, %d' % len(bad) if bad else 'ok'))
+print('core_guard: %s, %d lines' % ('FAILED, %d' % len(bad) if bad else 'ok', total))
 sys.exit(1 if bad else 0)

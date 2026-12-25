@@ -664,6 +664,31 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
 }
 
+// A Slog that waits beyond the last cell of its floor (the edge of a screen) is in the nearest cell of it: it can be drawn off like any other
+TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    s32 last = 0;
+    for (const NavNode& node : map.Nodes())
+    {
+        last = node.mY == 260 ? std::max(last, node.mX) : last;
+    }
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8001, last + 50, 240, last + 70, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(slog);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Hunters().size(), 1u);
+    ASSERT_LT(map.NodeAt(last + 60, 260, false), 0);
+    EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(last, 260, false));
+}
+
 // A run goes on into a running jump without a stop at the cell it takes off from; a walk stops there
 TEST_F(BotCoreWays, ARunGoesOnIntoTheJump)
 {

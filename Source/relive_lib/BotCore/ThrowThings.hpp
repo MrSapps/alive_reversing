@@ -35,6 +35,7 @@ struct Target final
     bool mSlig = false;
     bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
     bool mHere = false; // it is made anew with its screen (an orb): thrown at from there only, where he stays
+    bool mEats = false; // a Paramite: what is thrown is meat for it
 };
 // What a chant with the ring's power does away with, and the screen it is on (NavGraph::CameraOf)
 struct RingTarget final

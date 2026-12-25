@@ -90,6 +90,8 @@ void GameView::ReadAoParamites(Reading& reading)
         paramite.mMotion = pObj->VGetMotion(eMotionType::eCurrentMotion);
         paramite.mFacesLeft = pObj->GetAnimation().GetFlipX();
         paramite.mBrain = game->mBrainState == &AO::Paramite::Brain_1_SurpriseWeb ? 3 : game->mBrainState == &AO::Paramite::Brain_2_Struggling || game->mBrainState == &AO::Paramite::Brain_3_Death ? 1 : game->mBrainState == &AO::Paramite::Brain_4_ChasingAbe ? 2 : game->mBrainState == &AO::Paramite::Brain_5_SpottedMeat ? 5 : 0;
+        paramite.mChasing = game->mBrainState == &AO::Paramite::Brain_4_ChasingAbe;
+        paramite.mAfterMeat = game->mBrainState == &AO::Paramite::Brain_5_SpottedMeat;
         world.mParamites.push_back(paramite);
     }
 }

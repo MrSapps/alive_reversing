@@ -39,7 +39,7 @@ std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t m
 
 Facts Throw::Changes() const
 {
-    Facts changes = {Dead(mTarget.mId), Changed(mTarget.mStopKey)};
+    Facts changes = {mTarget.mEats ? Eats(mTarget.mId) : Dead(mTarget.mId), Changed(mTarget.mStopKey)};
     if (mLast)
     {
         changes.push_back(Thrown(Throwing::eCarries, false));
@@ -76,7 +76,7 @@ Lines Throw::Do(const View& view) const
             // The key is held from the first turn on (let go of before the throw it is taken back), the aim comes on when he throws
             const auto add = [&](const Line& before, u32 aim, const Line& after) {
                 Line line = before;
-                line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1 + burn), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(Thrown(Throwing::eBusy, false))});
+                line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1 + burn), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(mTarget.mEats ? Eats(mTarget.mId) : Thrown(Throwing::eBusy, false))});
                 line.insert(line.end(), after.begin(), after.end());
                 lines.push_back(line);
             };
@@ -100,7 +100,7 @@ Lines Throw::Do(const View& view) const
 
 std::string Throw::Text() const
 {
-    return "Throw at " + std::string(mTarget.mSlig ? "Slig#" : "bomb#") + std::to_string(mTarget.mId);
+    return std::string(mTarget.mEats ? "Feed Paramite#" : mTarget.mSlig ? "Throw at Slig#" : "Throw at bomb#") + std::to_string(mTarget.mId);
 }
 
 void Throw::Find(const View& view, Offers& offers)

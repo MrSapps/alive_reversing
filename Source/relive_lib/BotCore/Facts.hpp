@@ -55,6 +55,7 @@ enum class Throwing : u8
     eLies,    // one lies where it can be picked up
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
+    eShrykull, // no thing, but his to use once: the power to be the Shrykull
 };
 // The facts of Abe himself, which share a kind
 enum class His : u8
@@ -102,8 +103,8 @@ enum class PlaceKind : u8
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eHide, // ledges by a bomb to hang from, on another floor than its own (Ambush); the id is the bomb's
+    eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
-    eScreen, // every cell he can stand in on a screen (its number, NavGraph::CameraOf): a chant with the ring's power reaches what is on it
     eCount, // (the last: how many there are)
 };
 
@@ -137,6 +138,7 @@ Fact BirdsAt(u32 portalId);              // the portal's birds are not scared aw
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
+Fact Eats(u32 hunterId);                 // a Paramite is after meat, or eats it: he is nothing to it
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him

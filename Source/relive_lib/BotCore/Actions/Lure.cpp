@@ -111,6 +111,10 @@ void Lure::Find(const View& view, Offers& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {
+        if (hunter.mEatsMeat)
+        {
+            continue; // (Throw feeds it)
+        }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
         for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, hunter, in.back()))

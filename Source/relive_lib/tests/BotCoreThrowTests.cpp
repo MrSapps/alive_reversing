@@ -194,6 +194,17 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     ASSERT_EQ(view.Targets().size(), 1u);
     EXPECT_EQ(view.Targets()[0].mId, 4001u);
     EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).empty());
+    // (two places that share cells: the plan counts him as still in the one when he goes into the other, until the game has shown that no way does both)
+    const BotCore::Place from{BotCore::PlaceKind::eThrowFrom, 4001};
+    const BotCore::Place giver{BotCore::PlaceKind::eGiver, 2004};
+    const auto apart = [&]() {
+        const std::vector<BotCore::Place> places = view.PlacesApartFrom(giver);
+        return std::any_of(places.begin(), places.end(), [&from](const BotCore::Place& p) { return p.mKind == from.mKind && p.mId == from.mId; });
+    };
+    ASSERT_TRUE(view.Shares(giver, from));
+    EXPECT_FALSE(apart());
+    view.SetApart({{giver, from}});
+    EXPECT_TRUE(apart());
     EXPECT_TRUE(view.Conflict().empty());
 }
 

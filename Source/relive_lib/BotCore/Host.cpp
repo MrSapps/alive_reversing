@@ -1,5 +1,6 @@
 #include "Host.hpp"
 #include "GamePort.hpp"
+#include "HubDoors.hpp"
 #include "Owner.hpp"
 #include "View.hpp"
 #include "../Bot/Checkpoint.hpp"
@@ -112,13 +113,16 @@ std::string Host::Report(const Owner& owner) const
 }
 
 // A path of the list begins: its owner, what is wanted there and what there is
-void Host::EnterPath(const View& view, const Route::Stop& stop)
+void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
 {
     mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn);
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
-    mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves()));
+    std::vector<Order::Wish> wishes = mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves());
+    const std::vector<Order::Wish> forTheHub = HubDoors::WantedHere(map, view);
+    wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
+    mOwner->SetOrder(wishes);
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
@@ -143,7 +147,7 @@ bool Host::PlayPath(BaseMap& map)
     const View view(*mWorld, abe, nav);
     if (!mOwner)
     {
-        EnterPath(view, stop);
+        EnterPath(map, view, stop);
     }
     if (!RewindFault().empty())
     {

@@ -170,6 +170,7 @@ private:
     Facts KeepsOf(const View& view, const Action& action) const;
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
+    void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
     void MakePlan(const View& view);
     bool TakeAnswer(const View& view, Turn& turn);
@@ -227,6 +228,7 @@ private:
     };
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
+    std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
     std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them

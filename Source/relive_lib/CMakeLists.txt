@@ -922,6 +922,7 @@ SET(relive_lib_src
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/DropOn.cpp
     BotCore/Actions/RunIn.cpp
+    BotCore/Actions/BeShrykull.cpp
     BotCore/Actions/Defuse.cpp
     BotCore/Actions/RingBlast.cpp
     BotCore/Actions/Ambush.cpp
@@ -948,6 +949,7 @@ SET(relive_lib_src
     BotCore/RunnerOnward.cpp
     BotCore/WayOn.cpp
     BotCore/WayBack.cpp
+    BotCore/HubDoors.cpp
     BotCore/FactText.cpp
     BotCore/ViewExits.cpp
     BotCore/TalkFacts.cpp

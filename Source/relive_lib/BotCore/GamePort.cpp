@@ -14,6 +14,7 @@
 #include "../../AliveLibAO/Slig.hpp"
 #include "../../AliveLibAO/Slog.hpp"
 #include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/Paramite.hpp"
 #include "../../AliveLibAO/Scrab.hpp"
 #include "../../AliveLibAO/Mudokon.hpp"
 #include <algorithm>
@@ -95,15 +96,29 @@ static bool Hunting(BaseAliveGameObject& creature)
     return creature.Type() == ReliveTypes::eScrab ? static_cast<AO::Scrab&>(creature).Chasing() : creature.Type() == ReliveTypes::eSlog && static_cast<AO::Slog&>(creature).ChasingAbe();
 }
 
-// Of a Scrab or a Slog the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
+// A Paramite: after him, after meat, or neither
+static u64 HungerOf(BaseAliveGameObject& creature)
+{
+    AO::Paramite& paramite = static_cast<AO::Paramite&>(creature);
+    return paramite.BrainIs(&AO::Paramite::Brain_5_SpottedMeat) ? 2 : paramite.BrainIs(&AO::Paramite::Brain_4_ChasingAbe) ? 1 : 0; // packing
+}
+
+static bool RunsAbout(ReliveTypes type)
+{
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite;
+}
+
+// Of a Scrab, a Slog or a Paramite the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
 u64 GamePort::HunterKey(const Guid& id) const
 {
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && pObj->mBaseGameObjectId == id && (pObj->Type() == ReliveTypes::eScrab || pObj->Type() == ReliveTypes::eSlog))
+        if (pObj && pObj->mBaseGameObjectId == id && RunsAbout(pObj->Type()))
         {
-            return 2 * static_cast<u64>(mNav->CameraOf(FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)) + 1) + (Hunting(*pObj) ? 1 : 0);
+            static const u64 kStates = 3; // packing
+            const u64 state = pObj->Type() == ReliveTypes::eParamite ? HungerOf(*pObj) : Hunting(*pObj) ? 1 : 0;
+            return kStates * static_cast<u64>(mNav->CameraOf(FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)) + 1) + state;
         }
     }
     return 0;
@@ -140,11 +155,12 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     {
         return lift;
     }
-    static const u64 kHunterFactor = 1009; // packing: more than twice the screens of any path
+    static const u64 kHunterFactor = 1009; // packing: more than three times the screens of any path
     const u64 object = Bot::AskDesk::StopperKey(type, id);
-    const u64 key = object != 0 && (type == ReliveTypes::eScrab || type == ReliveTypes::eSlog) ? object * kHunterFactor + HunterKey(id) : object;
+    const u64 key = object != 0 && RunsAbout(type) ? object * kHunterFactor + HunterKey(id) : object;
     const auto tlv = mTlvOf.find(id);
-    if (key != 0 || tlv == mTlvOf.end() || !mMap)
+    // (a bomb turned off by hand is there still)
+    if ((key != 0 && type != ReliveTypes::eUXB) || tlv == mTlvOf.end() || !mMap)
     {
         return key;
     }
@@ -152,7 +168,7 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     static const u64 kGoneForGood = 1; // packing: no key of an object is that small
     Read();
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
-    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : 0;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : key;
 }
 
 s32 GamePort::PredictionDiffs() const

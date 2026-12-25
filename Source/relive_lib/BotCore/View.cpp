@@ -231,7 +231,7 @@ void View::NotePlaces()
     {
         if (i == 0 || mRingTargets[i].mScreen != mRingTargets[i - 1].mScreen)
         {
-            note(PlaceKind::eScreen, mRingTargets[i].mScreen);
+            note(PlaceKind::eScreenOf, mRingTargets[i].mId);
         }
     }
     for (const Sligger& slig : mSligs)

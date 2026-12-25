@@ -46,6 +46,10 @@ void View::NoteThrowPlaces()
     for (const Target& target : mTargets)
     {
         places.push_back({PlaceKind::eThrowFrom, target.mId});
+        if (IsTrue(Thrown(Throwing::eShrykull)))
+        {
+            places.push_back({PlaceKind::eScreenOf, target.mId});
+        }
     }
     const Cell here = CellOf(Who::Abe());
     for (const Place& place : places)
@@ -70,6 +74,20 @@ static std::vector<Cell> HidesBy(const View& view, const Bomb& bomb)
         if (!known && Hang::EndsOnALedge(view.Map(), static_cast<s32>(i)) && screen(to) == screen(bomb.mStands[0]) && nodes[static_cast<std::size_t>(to)].mLine != nodes[static_cast<std::size_t>(bomb.mStands[0])].mLine)
         {
             cells.push_back(to);
+        }
+    }
+    return cells;
+}
+
+static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, const Target& target)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(target.mX, target.mY))
+        {
+            cells.push_back(static_cast<Cell>(i));
         }
     }
     return cells;
@@ -101,18 +119,30 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         {
             return ThrowFromCells(mMap, target);
         }
+        if (place.mKind == PlaceKind::eScreenOf && target.mId == place.mId)
+        {
+            return CellsOfItsScreen(mMap, target);
+        }
     }
     return {};
 }
 
-// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
-static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
+static const s32 kJumpsUpTo = 100; // search: how far over his floor a sack may hang for him to jump up at it; whether he touches it the game says
+static const s32 kBesideASack = 20; // search: not quite a cell: the one it hangs over
+
+static bool HangsOver(const Bot::Entity& sack, const Bot::NavNode& n)
+{
+    return std::abs(n.mX - sack.CentreX()) <= kBesideASack && n.mY >= sack.mY2 && n.mY - sack.mY2 <= kJumpsUpTo;
+}
+
+// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place); under a sack he jumps up at it
+static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine, bool sack)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && Inside(machine, n))
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && (Inside(machine, n) || (sack && HangsOver(machine, n))))
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -124,7 +154,7 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
 // it hangs. Which of them touch it the game says
 static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
 {
-    Giver giver{e.mId, GiverStands(map, e), sack, false, {}};
+    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}};
     for (std::size_t i = 0; sack && i < map.Edges().size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[i];
@@ -187,7 +217,7 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy})
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull})
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
@@ -217,7 +247,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
             mGivers.push_back(SackOrMachine(mMap, e, static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType != ReliveTypes::eBoomMachine));
         }
     }
-    if (mGivers.empty() && mCarried == 0)
+    if (mGivers.empty() && mCarried == 0 && !ThrowFacts::Now(Throwing::eShrykull))
     {
         return;
     }
@@ -234,6 +264,16 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
             mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
+        }
+    }
+    for (const Hunter& hunter : mHunters)
+    {
+        if (hunter.mEatsMeat && hunter.mCell >= 0)
+        {
+            const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)];
+            Target target{hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid)};
+            target.mEats = true;
+            mTargets.push_back(target);
         }
     }
 }

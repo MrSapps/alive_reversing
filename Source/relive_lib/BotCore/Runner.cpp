@@ -35,6 +35,7 @@ void Runner::Begin(const View& view, const Facts& goal)
     mSkipped.clear();
     mNotDone.clear();
     mBarred.clear();
+    mApart.clear();
     mCalmBroke = false;
     mNeedBroke = false;
 }

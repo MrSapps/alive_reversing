@@ -9,6 +9,7 @@ Facts PullLever::Changes() const
     {
         changes.push_back(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull));
     }
+    changes.insert(changes.end(), mLever.mFollow.begin(), mLever.mFollow.end());
     for (const u32 thing : mLever.mHangs)
     {
         changes.push_back(Changed(thing));
@@ -24,6 +25,10 @@ Facts PullLever::Changes() const
 Lines PullLever::Do(const View& view) const
 {
     Lines lines = Pull(view);
+    for (const Fact& other : lines.empty() ? Facts() : mLever.mFollow)
+    {
+        lines.front().push_back(Step::Until(other));
+    }
     // (a bell rung for the beast: it has done its work when the beast is there)
     if (mLever.mBell && !view.IsTrue(BeastCame()) && !lines.empty())
     {

@@ -14,6 +14,21 @@ void Runner::FreeTheBarsOf(const Action& done)
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [&done](const Bar& bar) { return bar.mAction == done.Text(); }), mBarred.end());
 }
 
+// A place he was to stay in while he goes into another, and no way does it: the plan no longer counts him as in it after (View::PlacesApartFrom)
+void Runner::NoteApart(const Action& action, const Facts& wishes)
+{
+    Place into;
+    for (const Fact& wish : action.Destination(into) ? wishes : Facts())
+    {
+        Who who;
+        Place place;
+        if (AsIn(wish, who, place) && who.mKind == Who::Kind::eAbe)
+        {
+            mApart.push_back({into, place});
+        }
+    }
+}
+
 // What the Runner has learned goes into the view each turn: the cells that were no use, the places nearer to a thing
 void Runner::GiveWhatIsLearned(const View& view) const
 {
@@ -23,6 +38,7 @@ void Runner::GiveWhatIsLearned(const View& view) const
         bars.push_back({bar.mPlace, bar.mCell});
     }
     view.SetBars(bars);
+    view.SetApart(mApart);
     view.SetNearer(mNearer);
     view.SetDearEdges(DearEdges());
 }
