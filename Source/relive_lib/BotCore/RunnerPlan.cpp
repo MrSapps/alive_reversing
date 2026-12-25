@@ -148,6 +148,7 @@ void Runner::BeginStep()
     mWishes = true;
     mCalmWishes = true;
     mNeedBroke = false;
+    mNoStay = false;
     mStepTries = 0;
     mStepFrames = 0;
     mCalmBroke = false;

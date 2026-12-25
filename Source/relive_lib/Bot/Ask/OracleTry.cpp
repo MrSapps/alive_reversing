@@ -104,7 +104,8 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), len + 1));
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
-    if (mAsk.mMakeThen && Checkpoint::CanSave(map))
+    // (nothing is asked from the end of the game)
+    if (mAsk.mMakeThen && Checkpoint::CanSave(map) && !GameView::GameEnds())
     {
         KeepTheEnd(map);
     }
@@ -220,7 +221,8 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         }
         mTry.mPlayer.Begin(mAsk.mLine);
     }
-    const PilotStatus status = mTry.mPlayer.Turn(abe, bits);
+    // (once the game's ender has taken over, the line has done all a line can: what is left of it is over)
+    const PilotStatus status = abe.mGameEnds ? PilotStatus::eDone : mTry.mPlayer.Turn(abe, bits);
     line.mTurns++;
     StopKind stop = status == PilotStatus::eFailed ? (mTry.mPlayer.TimedOut() ? StopKind::eFactNotTrue : StopKind::ePilotFailed) : StopKind::eNone;
     line.mEndTurn = !line.mOver && status == PilotStatus::eDone ? line.mTurns : line.mEndTurn;
@@ -239,7 +241,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     {
         stop = StopKind::eGoalNotReached;
     }
-    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel))
+    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel || abe.mGameEnds))
     {
         const bool stays = !mAsk.mStays || mAsk.mStays();
         EndTry(map, stays, stays ? StopKind::eNone : StopKind::eGoalNotReached);

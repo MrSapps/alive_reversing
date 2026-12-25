@@ -1,5 +1,6 @@
 #include <array>
 #include "GameViewHelpers.hpp"
+#include "../../../AliveLibAO/GameEnderController.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
@@ -262,9 +263,28 @@ MudDoing GameView::MudAct(s32 motion)
     }
 }
 
+// The ender is made by who waits for the end (AO::Slig::Brain_Paused) and sleeps until its switch is set: then nothing stops the ending
+bool GameView::GameEnds()
+{
+    if (!gBaseGameObjects || !SwitchStates_Get(AO::GameEnderController::kEndSwitchId))
+    {
+        return false;
+    }
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eGameEnderController && !pObj->GetDead())
+        {
+            return static_cast<const AO::GameEnderController*>(pObj)->mState != AO::GameEnderControllerStates::eInit_0;
+        }
+    }
+    return false;
+}
+
 AbeState GameView::ReadAbe(BaseMap& map)
 {
     AbeState s;
+    s.mGameEnds = GameEnds();
     BaseAliveGameObject* pAbe = static_cast<BaseAliveGameObject*>(AO::gAbe);
     s.mFrame = sGnFrame;
     s.mLevel = static_cast<s32>(map.mCurrentLevel);

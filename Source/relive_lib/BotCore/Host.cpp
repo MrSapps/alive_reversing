@@ -162,7 +162,13 @@ bool Host::PlayPath(BaseMap& map)
         mWayBack.Note(view, mCellBefore, here, [this]() { return TakeWorldBefore(); });
         mCellBefore = here;
     }
-    switch (mOwner->Step(view))
+    BotCore::Turn turn = mOwner->Step(view);
+    if (abe.mGameEnds && turn != BotCore::Turn::eDone)
+    {
+        Log("[core] the game ends: what was still wanted here is wanted no more");
+        turn = BotCore::Turn::eDone;
+    }
+    switch (turn)
     {
         case BotCore::Turn::eDone:
             Log("[core] done: " + Report(*mOwner));

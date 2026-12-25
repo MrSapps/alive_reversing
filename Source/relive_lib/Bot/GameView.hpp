@@ -22,6 +22,8 @@ class GameView final
 {
 public:
     static AbeState ReadAbe(BaseMap& map);
+    // The game's ender has begun the ending (AbeState::mGameEnds)
+    static bool GameEnds();
     static Move ClassifyMotion(s16 motion);
     // Whether that is his chant motion or its end (or the Shrykull's coming and going)
     static bool ChantMotion(s16 motion);
