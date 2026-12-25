@@ -23,6 +23,12 @@ Facts Owner::OpenMudokons(const View& view)
     return open;
 }
 
+// Those he goes for: none when only the way out is wanted (the any profile)
+Facts Owner::Wanted(const View& view) const
+{
+    return mSaves ? OpenMudokons(view) : Facts();
+}
+
 void Owner::SetOrder(const std::vector<Order::Wish>& order)
 {
     mScript.Set(order);
@@ -46,12 +52,13 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 {
     const std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, find);
+    mRunner->SetMindsMudokons(mSaves);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
     mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v); });
     mRunner->SetAfterwards([this](const View& there) {
         std::vector<Runner::Wanted> after;
-        for (const Goal& next : mScript.Open(there, OpenMudokons(there)))
+        for (const Goal& next : mScript.Open(there, Wanted(there)))
         {
             if (!there.IsTrue(next.mFact) && !(mCurrent && next == *mCurrent))
             {
@@ -79,7 +86,7 @@ bool Owner::ChooseGoal(const View& view)
 {
     mCurrent.reset();
     std::pair<u32, s32> best; // its line (none: after all of them), the plan's cost
-    for (const Goal& goal : mScript.Open(view, OpenMudokons(view)))
+    for (const Goal& goal : mScript.Open(view, Wanted(view)))
     {
         const u32 place = static_cast<u32>(goal.mLine); // (-1 is the last of all)
         if (!Eligible(goal, view) || (mCurrent && place > best.first))
@@ -117,7 +124,7 @@ bool Owner::NextExit(const View& view)
     }
     if (!mParked.empty())
     {
-        mPort.Log("[core] on to the next path: " + std::to_string(mParked.size()) + " goals stay parked, " + std::to_string(OpenMudokons(view).size()) + " Mudokons stay behind");
+        mPort.Log("[core] on to the next path: " + std::to_string(mParked.size()) + " goals stay parked, " + std::to_string(Wanted(view).size()) + " Mudokons stay behind");
     }
     mExitGoal = true;
     mExit = mExits.front();
@@ -129,11 +136,11 @@ bool Owner::NextExit(const View& view)
 // The goal after the last one: a Mudokon, or the exit when everyone is rescued or only parked goals are left. False when there is no way out either
 bool Owner::NextGoal(const View& view)
 {
-    if (OpenMudokons(view).empty())
+    if (Wanted(view).empty())
     {
         Unpark([](const Goal& goal) { return KindOf(goal.mFact) != FactKind::eRescued; }); // (what was only to help them)
     }
-    const bool open = !mScript.Open(view, OpenMudokons(view)).empty() || !mParked.empty();
+    const bool open = !mScript.Open(view, Wanted(view)).empty() || !mParked.empty();
     return (open && ChooseGoal(view)) || NextExit(view);
 }
 
@@ -162,7 +169,7 @@ Turn Owner::StepGoals(const View& view)
     {
         return Turn::eAsking;
     }
-    const s32 open = static_cast<s32>(OpenMudokons(view).size());
+    const s32 open = static_cast<s32>(Wanted(view).size());
     const bool own = mCurrent && KindOf(mCurrent->mFact) == FactKind::eRescued && view.IsTrue(mCurrent->mFact);
     mByItself += std::max(0, mOpen - open - (own && mOpen != open ? 1 : 0));
     mOpen = open;
@@ -192,7 +199,7 @@ Turn Owner::StepGoals(const View& view)
             TakeWorth(view); // (if the Slig is still held, the next of the list: the goal is done, nothing is in flight)
             continue;
         }
-        if (turn == Turn::eStuck && mSubGoal && view.KilledCount() <= mKilledAtStart)
+        if (turn == Turn::eStuck && mSubGoal && (!mSaves || view.KilledCount() <= mKilledAtStart))
         {
             mWorthFailed.push_back({mSubFact, WorldOf(view)});
             mPort.Log("[core] worth: " + FactText(mSubFact) + " with Slig#" + std::to_string(mHeld) + ": " + mRunner->WhyShort().substr(0, kReasonShown));
@@ -208,7 +215,7 @@ Turn Owner::StepGoals(const View& view)
             mCurrent.reset();
             continue;
         }
-        if (turn == Turn::eStuck && view.KilledCount() <= mKilledAtStart && GoOnFromStuck(view))
+        if (turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart) && GoOnFromStuck(view))
         {
             continue;
         }

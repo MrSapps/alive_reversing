@@ -26,11 +26,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             Who who;
             Cell cell = -1;
             AsAt(fact, who, cell);
-            if (who.mKind == Who::Kind::eSlig)
-            {
-                return LiveSlig(world, map, fact);
-            }
-            return AbeCell(abe, map) == cell && abe.OnHisFeet();
+            return who.mKind == Who::Kind::eSlig ? LiveSlig(world, map, fact) : AbeCell(abe, map) == cell && abe.OnHisFeet();
         }
         case FactKind::eOnFloorOf:
         case FactKind::eComesUpOn:
@@ -41,6 +37,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
         case FactKind::eCalm:
         case FactKind::eHolds:
+        case FactKind::eInBells:
             return LiveSlig(world, map, fact);
         case FactKind::eBirdsAt:
         {
@@ -98,14 +95,27 @@ View::View(const Bot::NavGraph& map) : mMap(map)
     Put(NobodyListens().mKey, 1);
 }
 
-View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
+void View::NoteSwitches(const Bot::World& world)
 {
-    Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? AbeCell(abe, map) + 1 : 0);
-    mHangs = abe.mValid && abe.Hangs();
     for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
     {
         Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));
     }
+    std::set<s32> several; // (a door of a hub opens once all of its switches are on: World::DoorSwitch)
+    for (const Bot::NavFeature& way : mMap.Input().mFeatures)
+    {
+        if (way.mKind == Bot::FeatureKind::eDoor && way.mSwitch >= static_cast<s32>(std::size(world.mSwitches)) && several.insert(way.mSwitch).second)
+        {
+            Put(SwitchIs(way.mSwitch, 0).mKey, world.Switch(way.mSwitch, true));
+        }
+    }
+}
+
+View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
+{
+    Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? AbeCell(abe, map) + 1 : 0);
+    mHangs = abe.mValid && abe.Hangs();
+    NoteSwitches(world);
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
     {
         const Bot::SligAt& slig = world.mSligs[i];
@@ -132,7 +142,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
-        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing)
+        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock)
         {
             NoteLever(world, map, e);
         }
@@ -175,7 +185,7 @@ void View::NotePlaces()
     for (const Lever& lever : mLevers)
     {
         note(PlaceKind::eLeverStand, lever.mId);
-        if (!lever.mRing)
+        if (lever.mKind == Lever::Kind::eLever)
         {
             note(PlaceKind::eBesideLever, lever.mId);
         }

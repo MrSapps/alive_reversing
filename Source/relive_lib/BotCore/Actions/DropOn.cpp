@@ -12,7 +12,7 @@ Lines DropOn::Do(const View& view) const
     Lines lines = PullLever(Who::Abe(), mLever).Do(view);
     for (Line& line : lines)
     {
-        if (!mLever.mRing)
+        if (mLever.mKind == Lever::Kind::eLever)
         {
             line.pop_back();
         }

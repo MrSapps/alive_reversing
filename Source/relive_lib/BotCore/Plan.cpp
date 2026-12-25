@@ -2,26 +2,6 @@
 
 namespace BotCore {
 
-Facts Plan::GoalsOf(const View& view, s32 exitIndex, bool savesMudokons)
-{
-    Facts goal;
-    if (savesMudokons)
-    {
-        for (const Mudokon& mud : view.Mudokons())
-        {
-            if (mud.mAlive)
-            {
-                goal.push_back(Rescued(mud.mId));
-            }
-        }
-    }
-    if (exitIndex >= 0)
-    {
-        goal.push_back(Left(exitIndex));
-    }
-    return goal;
-}
-
 Bot::Goap::Plan Plan::Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const
 {
     const std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers);

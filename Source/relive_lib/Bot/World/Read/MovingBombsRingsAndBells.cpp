@@ -60,7 +60,7 @@ void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
 // AO: where each bell lock is and the buttons that ring its song.
 void GameView::ReadAoChimeLocks(Reading& reading)
 {
-
+    reading.mWorld.mChimes.clear();
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -80,6 +80,7 @@ void GameView::ReadAoChimeLocks(Reading& reading)
         {
             chime.mRing.push_back(note == 1 ? Btn::eLeft : note == 2 ? Btn::eUp : Btn::eRight);
         }
+        reading.mWorld.mChimes.push_back(chime);
     }
 }
 

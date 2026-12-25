@@ -1,4 +1,6 @@
 #include "Order.hpp"
+#include <algorithm>
+#include <iterator>
 #include <sstream>
 
 namespace BotCore {
@@ -47,6 +49,8 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
     return !(words >> more);
 }
 
+static const char* const kRouteWord = "route"; // (a word of the file)
+
 bool Order::Parse(const std::string& text, Order& order, std::string& error)
 {
     order = {};
@@ -62,7 +66,11 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         {
             continue;
         }
-        if (first.find('/') != std::string::npos)
+        if (first == kRouteWord)
+        {
+            std::copy(std::istream_iterator<std::string>(words), std::istream_iterator<std::string>(), std::back_inserter(order.mRoute));
+        }
+        else if (first.find('/') != std::string::npos)
         {
             goals = &order.mPaths[first];
         }
@@ -79,10 +87,16 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
     return true;
 }
 
-std::vector<Order::Wish> Order::For(const std::string& path) const
+std::vector<Order::Wish> Order::For(const std::string& path, bool rescues) const
 {
     const auto found = mPaths.find(path);
-    return found == mPaths.end() ? std::vector<Wish>{} : found->second;
+    if (found == mPaths.end())
+    {
+        return {};
+    }
+    const std::vector<Wish>& all = found->second;
+    const auto last = std::find_if(all.rbegin(), all.rend(), [](const Wish& wish) { return KindOf(wish.mGoal) == FactKind::eRescued; });
+    return rescues ? all : std::vector<Wish>(last.base(), all.end());
 }
 
 } // namespace BotCore

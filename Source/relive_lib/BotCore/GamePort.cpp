@@ -72,7 +72,8 @@ std::function<bool()> GamePort::Live(const Fact& fact)
         {
             const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
             const Bot::NavFeature& way = mNav->Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
-            return abe.mValid && abe.mPath == way.mDestPath && (way.mDestLevel < 0 || static_cast<s32>(abe.mLevel) == way.mDestLevel);
+            const auto isIn = [&abe](s32 level, s32 path) { return abe.mPath == path && (level < 0 || static_cast<s32>(abe.mLevel) == level); };
+            return abe.mValid && (isIn(way.mDestLevel, way.mDestPath) || isIn(way.mOnDestLevel, way.mOnDestPath)); // (a well leads elsewhere with its switch on)
         }
         Read();
         return View::Live(*mWorld, abe, *mNav, fact);

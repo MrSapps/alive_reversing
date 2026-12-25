@@ -3,7 +3,9 @@
 #include "../BotDriver.hpp"
 #include "../Bot/Ask/AskDesk.hpp"
 #include "../Bot/Profile.hpp"
+#include "Maps.hpp"
 #include "Order.hpp"
+#include "Route.hpp"
 #include "WayBack.hpp"
 #include <memory>
 #include <string>
@@ -17,7 +19,7 @@ struct AbeState;
 } // namespace Bot
 
 // The script's bot when the old bot is not built (RELIVE_BOT_OLD=OFF): it reads the world, keeps the map of each path, gives the Oracle its turns and
-// lets the Owner play the paths the profile lists (core=). No class Bot: nothing here plays a path the profile does not list.
+// lets the Owner play the paths of the route (Route.hpp). No class Bot: nothing here plays a path that is not on it.
 namespace BotCore {
 
 class Owner;
@@ -65,10 +67,9 @@ public:
     void Log(const std::string& text);
 
 private:
-    struct PathMap;
-    Bot::NavGraph& MapOf(BaseMap& map, s32 level, s32 path);
+    bool Saves() const { return mProfile.mEnding == Bot::Ending::eSaveAll; }
     bool PlayPath(BaseMap& map);
-    void EnterPath(const View& view, s32 dest, u32 only);
+    void EnterPath(const View& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
     void End(const std::string& why);
@@ -81,7 +82,8 @@ private:
     std::string mLog;
     std::unique_ptr<Bot::World> mWorld;
     std::unique_ptr<Bot::AbeState> mAbe;
-    std::vector<PathMap> mMaps;
+    Maps mMaps;
+    Route mRoute;
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
     WayBack mWayBack;

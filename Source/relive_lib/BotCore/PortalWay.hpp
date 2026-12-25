@@ -18,6 +18,10 @@ public:
     static s32 ThingBefore(const Bot::NavGraph& map, const Bot::NavEdge& edge, const std::vector<s32>& gone);
     static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool byRun = false);
 
+    // The same for a portal that leads out of the path: the cells of its floor he can chant from, and the line
+    static std::vector<Cell> CellsToLeaveFrom(const Bot::NavGraph& map, s32 exitIndex);
+    static Lines StepsOut(const Bot::NavGraph& map, s32 exitIndex);
+
 private:
     static Cell HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge);
 };

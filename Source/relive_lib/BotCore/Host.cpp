@@ -11,13 +11,6 @@
 
 namespace BotCore {
 
-struct Host::PathMap
-{
-    s32 mLevel = 0;
-    s32 mPath = 0;
-    std::unique_ptr<Bot::NavGraph> mNav;
-};
-
 Host::Host() : mWorld(std::make_unique<Bot::World>()), mAbe(std::make_unique<Bot::AbeState>()) {}
 
 Host::~Host() = default;
@@ -33,6 +26,7 @@ void Host::Start(const std::string& text)
     std::string error;
     Bot::Profile::Parse(text, mProfile, error);
     AllowAsking(!mProfile.mNoAsk);
+    mRoute.Set(mProfile.mCoreIn, mOrder.TheRoute());
     mState = State::eRunning;
     mWhy.clear();
     mEnd.clear();
@@ -58,27 +52,6 @@ void Host::Log(const std::string& text)
     mLog += text;
     mLog += "\n";
     LOG_INFO("[bot] %s%s", head, text.c_str());
-}
-
-Bot::NavGraph& Host::MapOf(BaseMap& map, s32 level, s32 path)
-{
-    for (const PathMap& m : mMaps)
-    {
-        if (m.mLevel == level && m.mPath == path)
-        {
-            return *m.mNav;
-        }
-    }
-    Bot::NavInput input = Bot::GameView::BuildNavInput(map, mProfile.mEnding == Bot::Ending::eSaveAll);
-    input.mSaves = mProfile.mEnding == Bot::Ending::eSaveAll;
-    PathMap made;
-    made.mLevel = level;
-    made.mPath = path;
-    made.mNav = std::make_unique<Bot::NavGraph>();
-    made.mNav->Build(input);
-    Log("nav graph for " + Bot::GameView::LevelName(level) + " " + std::to_string(path) + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges");
-    mMaps.push_back(std::move(made));
-    return *mMaps.back().mNav;
 }
 
 // Thinking is free (as Bot::Turn): while the core has a question to put, the game does not take a turn; only a "can't ask now" waits for a frame.
@@ -110,7 +83,7 @@ void Host::Turn(BaseMap& map, bool betweenFrames)
     End("FAULT: more than " + std::to_string(kMaxQuestionsATurn) + " asks without a frame passing (asks so far " + std::to_string(Asks()) + ")");
 }
 
-// The run ends here, stuck, with the reason in the log and the report
+// The run ends here, stuck: the reason is in the log and the report
 void Host::End(const std::string& why)
 {
     Log("[core] " + why);
@@ -139,14 +112,14 @@ std::string Host::Report(const Owner& owner) const
 }
 
 // A path of the list begins: its owner, what is wanted there and what there is
-void Host::EnterPath(const View& view, s32 dest, u32 only)
+void Host::EnterPath(const View& view, const Route::Stop& stop)
 {
     mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn);
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
-    mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath)));
-    mOwner->Enter(view, dest, mProfile.mEnding == Bot::Ending::eSaveAll, only);
+    mOwner->SetOrder(mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves()));
+    mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
     {
@@ -159,20 +132,18 @@ bool Host::PlayPath(BaseMap& map)
 {
     *mAbe = Bot::GameView::ReadAbe(map);
     LeavePath(map);
-    s32 dest = -1;
-    u32 only = 0;
     const Bot::AbeState& abe = *mAbe;
-    if (mProfile.mCoreIn.empty() || !abe.mValid || abe.mTransition || !Owner::Takes(mProfile, Bot::GameView::LevelName(abe.mLevel), abe.mPath, dest, only) ||
-        (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
+    const Route::Stop stop = abe.mValid && !abe.mTransition ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
+    if (!stop.mPlays || (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
     {
         return mOwner != nullptr;
     }
-    Bot::NavGraph& nav = MapOf(map, abe.mLevel, abe.mPath);
     Bot::GameView::ReadWorld(map, *mWorld);
+    Bot::NavGraph& nav = mMaps.Of(map, abe.mLevel, abe.mPath, Saves(), [this](const std::string& text) { Log(text); });
     const View view(*mWorld, abe, nav);
     if (!mOwner)
     {
-        EnterPath(view, dest, only);
+        EnterPath(view, stop);
     }
     if (!RewindFault().empty())
     {
@@ -284,7 +255,6 @@ bool Host::OracleClean(bool pass, std::string& why)
 {
     return Clean(pass, why);
 }
-
 IBotDriver::AskStatus Host::Ask(BaseMap&, bool, const std::vector<std::string>&, const std::string&, const std::function<std::string(const std::string&)>&, s32&, std::string&, std::string& error)
 {
     error = "bot_ask needs the old bot (RELIVE_BOT_OLD=ON)";

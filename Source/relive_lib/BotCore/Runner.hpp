@@ -48,6 +48,9 @@ public:
     // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
     // The Sligs that must live through whatever is done (Dead(id) = 0): the order takes them over yet
     void SetSpared(const Facts& alive) { mSpared = alive; }
+    // Not when only the way out is wanted: those left behind may die (the game kills some as he leaves)
+    void SetMindsMudokons(bool minds) { mMindsMudokons = minds; }
+    bool MindsMudokons() const { return mMindsMudokons; }
     // What is wanted after the goal in a world, the first first: a switch is not turned when there is no way on to it
     struct Wanted final
     {
@@ -235,6 +238,7 @@ private:
     bool mWishes = true; // this step of the plan keeps what the next one needs (a wish): the first round with it, then without
     bool mOverBudget = false; // an ask of this action ended because it ran out of tries, not because every start failed
     s32 mStage = 0; // the width of the starts (Widen)
+    bool mMindsMudokons = true;
     Facts mSpared;
     s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
     s32 mMoments = 0; // how often that was

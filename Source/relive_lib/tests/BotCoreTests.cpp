@@ -4,6 +4,7 @@
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Order.hpp"
+#include "BotCore/Route.hpp"
 #include "BotCore/Owner.hpp"
 #include "Bot/World.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -1138,7 +1139,7 @@ TEST(BotCoreOwner, OneMudokonThatCanNotBeReachedIsParkedAndTheOtherIsRescued)
     view.Add(reachable);
     view.Add(unreachable);
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
-    owner.Enter(view, -1, true, 0);
+    owner.Enter(view, -1, -1, true, 0);
     BotCore::Turn turn = BotCore::Turn::eAsking;
     for (int i = 0; i < 30 && turn != BotCore::Turn::eDone; i++)
     {
@@ -1571,7 +1572,7 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
     mud.mId = 8;
     view.Add(mud);
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
-    owner.Enter(view, -1, true, 0);
+    owner.Enter(view, -1, -1, true, 0);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // nothing can be done: parked
     EXPECT_NE(owner.Report(1, 0).find("given up: Rescued(8)"), std::string::npos);
     EXPECT_EQ(owner.Step(view), BotCore::Turn::eDone); // the world is the same: not tried again
@@ -1604,7 +1605,7 @@ TEST(BotCoreOwner, AHeldSligIsUsedForEveryGoalOfTheListBeforeTheGoalInHandGoesOn
     owner.AddWorth(BotCore::Dead(1));
     owner.AddWorth(BotCore::Dead(2));
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
-    owner.Enter(view, -1, true, 0);
+    owner.Enter(view, -1, -1, true, 0);
     int puts = 0;
     for (int i = 0; i < 80; i++)
     {
@@ -1682,7 +1683,7 @@ TEST(BotCoreOwner, NothingIsGivenUpWhileHeStandsInNoCell)
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
-    owner.Enter(view, -1, true, 0);
+    owner.Enter(view, -1, -1, true, 0);
     for (int i = 0; i < 5; i++)
     {
         EXPECT_EQ(owner.Step(view), BotCore::Turn::eAsking);
@@ -1715,8 +1716,8 @@ TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
     mud.mId = 8;
     view.Add(mud);
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
-    owner.SetOrder(order.For("some_level/3"));
-    owner.Enter(view, -1, true, 0);
+    owner.SetOrder(order.For("some_level/3", true));
+    owner.Enter(view, -1, -1, true, 0);
     int puts = 0;
     for (int i = 0; i < 80; i++)
     {
@@ -1758,7 +1759,7 @@ TEST(BotCoreOwner, AGoalOfTheOrderIsDoneOnlyWhenItsTurnHasCome)
     view.Add(mud);
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
     owner.SetOrder({{BotCore::Rescued(8)}, {off}, {BotCore::Rescued(7)}});
-    owner.Enter(view, -1, true, 0);
+    owner.Enter(view, -1, -1, true, 0);
     for (int i = 0; i < 20 && port.mPuts == 0; i++)
     {
         owner.Step(view);
@@ -1787,21 +1788,21 @@ TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nrescue\n", order, error));
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nrescue 8 at once\n", order, error));
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nwalk 8\n", order, error));
-    EXPECT_TRUE(order.For("a/2").empty());
+    EXPECT_TRUE(order.For("a/2", true).empty());
     EXPECT_TRUE(BotCore::Order::Parse("a/1\ntake 5\n", order, error));
-    ASSERT_EQ(order.For("a/1").size(), 1u);
-    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Holds(5));
+    ASSERT_EQ(order.For("a/1", true).size(), 1u);
+    EXPECT_EQ(order.For("a/1", true)[0].mGoal, BotCore::Holds(5));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\ndefuse 5\n", order, error));
-    EXPECT_EQ(order.For("a/1")[0].mHow, BotCore::How::eDefuse);
+    EXPECT_EQ(order.For("a/1", true)[0].mHow, BotCore::How::eDefuse);
     EXPECT_FALSE(BotCore::Order::Parse("a/1\ncarry 5\n", order, error));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\ncarry\n", order, error));
-    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Thrown(BotCore::Throwing::eCarries));
+    EXPECT_EQ(order.For("a/1", true)[0].mGoal, BotCore::Thrown(BotCore::Throwing::eCarries));
     EXPECT_FALSE(BotCore::Order::Parse("a/1\nbring 5\n", order, error));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\nbring 5 9\n", order, error));
-    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::WaitsBy(5, 9));
+    EXPECT_EQ(order.For("a/1", true)[0].mGoal, BotCore::WaitsBy(5, 9));
     EXPECT_TRUE(BotCore::Order::Parse("a/1\nthrow 5\n", order, error));
-    EXPECT_EQ(order.For("a/1")[0].mGoal, BotCore::Dead(5));
-    EXPECT_EQ(order.For("a/1")[0].mHow, BotCore::How::eThrow);
+    EXPECT_EQ(order.For("a/1", true)[0].mGoal, BotCore::Dead(5));
+    EXPECT_EQ(order.For("a/1", true)[0].mHow, BotCore::How::eThrow);
 }
 
 // A jump, and a fall that is caught, may end with his hands on a ledge: up is held until he stands there (the fact is looked at first: nothing is pressed when
@@ -2564,4 +2565,41 @@ TEST(BotCoreRunner, AVariantThatBeginsAsAFailedOneIsNotAsked)
     EXPECT_EQ(port.mLineLens[0], 3u);
     EXPECT_EQ(port.mLineLens[1], 2u); // (the third: the second is as good as asked)
     EXPECT_EQ(runner.Count().mSame, 1);
+}
+
+TEST(BotCoreRoute, GoesOnToTheNextOfThePathsHeComesThroughTwice)
+{
+    BotCore::Route route;
+    route.Set({}, {"a/1", "a/8", "a/2", "a/8", "b/3"});
+    EXPECT_EQ(route.In("a", 1).mNextPath, 8);
+    EXPECT_EQ(route.In("a", 8).mNextPath, 2);
+    EXPECT_EQ(route.In("a", 8).mNextPath, 2) << "asked again on the same path";
+    EXPECT_EQ(route.In("a", 2).mNextPath, 8);
+    const BotCore::Route::Stop hall = route.In("a", 8);
+    EXPECT_EQ(hall.mNextPath, 3);
+    EXPECT_EQ(hall.mNextLevel, "b");
+    EXPECT_TRUE(route.In("b", 3).mPlays);
+    EXPECT_EQ(route.In("b", 3).mNextPath, -1) << "the last one";
+    EXPECT_FALSE(route.In("c", 1).mPlays);
+}
+
+TEST(BotCoreRoute, APartOfTheGameFromTheProfile)
+{
+    BotCore::Route route;
+    route.Set({"a/1>2", "a/2+1007", "a/9>b/4"}, {"a/1", "a/5"});
+    EXPECT_EQ(route.In("a", 1).mNextPath, 2);
+    EXPECT_EQ(route.In("a", 2).mOnlyMud, 1007u);
+    EXPECT_EQ(route.In("a", 9).mNextLevel, "b");
+    EXPECT_FALSE(route.In("a", 5).mPlays) << "only the parts";
+}
+
+TEST(BotCoreOrder, WhenNobodyIsRescuedOnlyWhatStandsAfterTheLastRescueIsDone)
+{
+    BotCore::Order order;
+    std::string error;
+    ASSERT_TRUE(BotCore::Order::Parse("route a/1 a/2\nroute b/3\na/1\ndead 5\nrescue 7\ncarry\n", order, error)) << error;
+    EXPECT_EQ(order.TheRoute().size(), 3u);
+    EXPECT_EQ(order.For("a/1", true).size(), 3u);
+    ASSERT_EQ(order.For("a/1", false).size(), 1u);
+    EXPECT_EQ(order.For("a/1", false)[0].mText, "carry");
 }

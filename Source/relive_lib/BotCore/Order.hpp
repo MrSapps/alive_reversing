@@ -6,6 +6,7 @@
 
 // What to do first on a path, from a data file (the script's bot_order <file>): goals in the order they are favoured, nothing on how. It is a wish: a goal
 // of it that has no plan or fails is parked like any other and the next is taken; one that was reached once is done with; what the file does not name comes after it, the cheapest first.
+//   route <paths>        the whole game's paths in turn, each as often as he comes through it; more of these lines go on where the last one ended
 //   rupture_farms/18     the path; its goals follow, a line each
 //   dead <id>            a Slig, a mine or an orb is gone
 //   throw <id>, drop <id>, defuse <id>  the same by a grenade, by a trap door, by hand (a blinking bomb)
@@ -31,11 +32,14 @@ public:
         How mHow = How::eAny;
         std::string mText; // the line as it stands there
     };
-    // The goals of <level>/<path>: none when the file does not name it
-    std::vector<Wish> For(const std::string& path) const;
+    // The goals of <level>/<path>: none when the file does not name it. When nobody is rescued only what stands after the last rescue
+    std::vector<Wish> For(const std::string& path, bool rescues) const;
+    // The paths of the whole game, one after the other
+    const std::vector<std::string>& TheRoute() const { return mRoute; }
 
 private:
     std::map<std::string, std::vector<Wish>> mPaths;
+    std::vector<std::string> mRoute;
 };
 
 } // namespace BotCore

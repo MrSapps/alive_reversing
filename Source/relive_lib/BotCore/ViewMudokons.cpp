@@ -97,18 +97,39 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
 static const s32 kUnderARing = 10;      // search: the cell under it: the game has him inside the ring's own width (Abe::GetPullRope)
 static const s32 kReachOfHisJump = 220; // search: from floors further below he does not reach it; from which he does the game says
 
-static std::vector<Lever::Stand> RingStands(const Bot::NavGraph& map, const Bot::Entity& ring)
+static std::vector<Lever::Stand> StandsWhere(const Bot::NavGraph& map, const std::function<bool(const Bot::NavNode&)>& fits)
 {
     std::vector<Lever::Stand> stands;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && n.mHalf == ring.mHalf && std::abs(n.mX - ring.CentreX()) <= kUnderARing && n.mY > ring.mY1 && n.mY - ring.mY1 <= kReachOfHisJump)
+        if (!n.mRide && !n.mLow && fits(n))
         {
             stands.push_back({static_cast<Cell>(i), false});
         }
     }
     return stands;
+}
+
+static std::vector<Lever::Stand> RingStands(const Bot::NavGraph& map, const Bot::Entity& ring)
+{
+    return StandsWhere(map, [&ring](const Bot::NavNode& n) { return n.mHalf == ring.mHalf && std::abs(n.mX - ring.CentreX()) <= kUnderARing && n.mY > ring.mY1 && n.mY - ring.mY1 <= kReachOfHisJump; });
+}
+
+// The bells of a lock hear his chant from anywhere on their screen (Abe::FindObjectToPossess); without the song (its stone's switch) they count no note (ChimeLock::DoNote)
+static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& bells, Lever& lever)
+{
+    const s32 camera = map.CameraOf(bells.CentreX(), bells.mY1);
+    lever.mKind = Lever::Kind::eBells;
+    lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return map.CameraOf(n.mX, n.mY - 5) == camera; }); // packing: on the floor, not under it
+    lever.mNeeds = {SwitchIs(bells.mInputs[0], 1)};
+    for (const Bot::World::ChimeAt& there : world.mChimes)
+    {
+        if (map.CameraOf(there.mX, there.mY) == camera)
+        {
+            lever.mNotes = there.mRing;
+        }
+    }
 }
 
 // What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
@@ -143,8 +164,23 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     lever.mSwitch = e.mSwitch;
     lever.mX = e.CentreX();
     lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
-    lever.mRing = e.mKind == Bot::EntityKind::ePullRing;
-    lever.mStands = lever.mRing ? RingStands(map, e) : LeverStands(map, e);
+    switch (e.mKind)
+    {
+        case Bot::EntityKind::ePullRing:
+            lever.mKind = Lever::Kind::eRing;
+            lever.mStands = RingStands(map, e);
+            break;
+        case Bot::EntityKind::eHandStone:
+            lever.mKind = Lever::Kind::eStone;
+            lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return Inside(e, n); });
+            break;
+        case Bot::EntityKind::eChimeLock:
+            NoteBells(world, map, e, lever);
+            break;
+        default:
+            lever.mStands = LeverStands(map, e);
+            break;
+    }
     lever.mHangs = HangingOn(world, map, e.mSwitch);
     for (const u32 thing : lever.mHangs)
     {

@@ -66,6 +66,7 @@ bool WayOn::Begin(const View& now)
     mRunner = std::make_unique<Runner>(*mPort, mOffers, mWanted[mAt].mFind);
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
+    mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }
 

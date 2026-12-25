@@ -40,8 +40,6 @@ struct Never final
 class Plan final
 {
 public:
-    // Facts the path is done with: Rescued for every Mudokon of the path that the profile saves, then Left(the exit the level search names)
-    static Facts GoalsOf(const View& view, s32 exitIndex, bool savesMudokons);
 
     // The cheapest order that makes the goal true from the game as it is. mFound false: mMiss names the facts nothing can make.
     Bot::Goap::Plan Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const;

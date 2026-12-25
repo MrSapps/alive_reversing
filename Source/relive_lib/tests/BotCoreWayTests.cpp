@@ -428,7 +428,7 @@ TEST(BotCoreRunIn, ARingIsPulledByHangingFromItAndHeLandsRunning)
     ring.mId = 6000;
     ring.mSwitch = 5;
     ring.mValueAfterPull = 1;
-    ring.mRing = true;
+    ring.mKind = BotCore::Lever::Kind::eRing;
     const BotCore::Cell stand = map.NodeAt(275, 160, false);
     ring.mStands.push_back({stand, false});
     view.Add(ring);

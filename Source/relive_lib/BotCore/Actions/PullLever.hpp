@@ -17,7 +17,8 @@ public:
     }
     Facts Needs() const override
     {
-        Facts needs = {In(mWho, {PlaceKind::eLeverStand, mLever.mId})};
+        Facts needs = mLever.mNeeds;
+        needs.push_back(In(mWho, {PlaceKind::eLeverStand, mLever.mId}));
         if (mWho.mKind == Who::Kind::eSlig)
         {
             needs.push_back(Holds(mWho.mId));
@@ -35,6 +36,7 @@ public:
     static void Find(const View& view, Offers& offers); // every lever
 
 private:
+    Lines RingBells() const;
     Who mWho;
     Lever mLever;
 };

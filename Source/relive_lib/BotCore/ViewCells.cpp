@@ -1,4 +1,5 @@
 #include "View.hpp"
+#include "PortalWay.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/NavGraph.hpp"
 #include <algorithm>
@@ -162,11 +163,16 @@ void View::NoteDrops()
 
 // Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
 // stands there: it is the nearest cell on each side of it, on its floor (its own cell if the floor has no other)
-static std::vector<Cell> ExitCells(const Bot::NavGraph& map, const Bot::NavExit& exit)
+static std::vector<Cell> ExitCells(const Bot::NavGraph& map, std::size_t index)
 {
+    const Bot::NavExit& exit = map.Exits()[index];
     const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
     const auto& nodes = map.Nodes();
     const Bot::NavNode& at = nodes[static_cast<std::size_t>(exit.mNode)];
+    if (way.mKind == Bot::FeatureKind::ePortal)
+    {
+        return PortalWay::CellsToLeaveFrom(map, static_cast<s32>(index));
+    }
     if (way.mKind != Bot::FeatureKind::ePathExit)
     {
         return {exit.mNode};
@@ -272,7 +278,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eCount:
             break;
         case PlaceKind::eExit:
-            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCells(mMap, mMap.Exits()[place.mId]) : std::vector<Cell>();
+            return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? ExitCells(mMap, place.mId) : std::vector<Cell>();
     }
     return {};
 }

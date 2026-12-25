@@ -10,17 +10,15 @@ namespace BotCore {
 class Exit final : public Action
 {
 public:
-    // bits: the key that is held to go through (0: the side it lies on, a walked one); open: what must be so for it to let him (a door's switch), empty when nothing must
-    Exit(s32 exitIndex, u32 bits, const Facts& open) : mExit(exitIndex), mBits(bits), mOpen(open) {}
+    // needs: what must be so for it to let him (a door's switch), and where he stands to take it
+    Exit(s32 exitIndex, const Facts& needs) : mExit(exitIndex), mNeeds(needs) {}
     Who WhoDoes() const override
     {
         return Who::Abe();
     }
     Facts Needs() const override
     {
-        Facts needs = mOpen;
-        needs.push_back(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)}));
-        return needs;
+        return mNeeds;
     }
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the level is left)
     Facts Changes() const override
@@ -38,8 +36,7 @@ public:
 private:
     u32 KeyTowards(const View& view) const;
     s32 mExit;
-    u32 mBits;
-    Facts mOpen;
+    Facts mNeeds;
 };
 
 } // namespace BotCore

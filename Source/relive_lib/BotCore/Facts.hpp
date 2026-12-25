@@ -43,6 +43,7 @@ enum class FactKind : u32
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so
     eChantOver, // Abe chants no more, or the chant has given him a Slig
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
+    eInBells, // his chant has taken over the bells of a lock: the pad rings them
     eCount, // (the last: how many there are)
 };
 // The questions of eThrown, each read from the game now (ThrowFacts)
@@ -131,6 +132,7 @@ Fact SligFalls(u32 sligId);               // the Slig is in the air
 Fact SligOnFloorOf(u32 sligId, Cell cell); // the Slig stands on the stretch of floor of that cell
 Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
 Fact ChantOver();                        // the chant has come to its end: he is free again, or a Slig is his
+Fact InBells(bool yes = true);           // he has taken over the bells of a lock
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens

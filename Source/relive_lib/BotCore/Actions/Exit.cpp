@@ -1,11 +1,25 @@
 #include "Exit.hpp"
+#include "../PortalWay.hpp"
 
 namespace BotCore {
 
-// Walking on through a path exit does it, the key of its side held until the path changes; a door the same with up
+// Walking on through a path exit does it, the key of its side held until the path changes; a door or a well the same with up; a bird portal is chanted open
+// and hopped into; a level loader needs him nowhere
 Lines Exit::Do(const View& view) const
 {
-    return {{Step::HoldUntil(mBits != 0 ? mBits : KeyTowards(view), Left(mExit))}};
+    const Bot::NavGraph& map = view.Map();
+    const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(mExit)];
+    switch (map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)].mKind)
+    {
+        case Bot::FeatureKind::ePortal:
+            return PortalWay::StepsOut(map, mExit);
+        case Bot::FeatureKind::eLevelLoader:
+            return {{Step::Until(Left(mExit))}};
+        case Bot::FeatureKind::ePathExit:
+            return {{Step::HoldUntil(KeyTowards(view), Left(mExit))}};
+        default:
+            return {{Step::HoldUntil(Bot::Btn::eUp, Left(mExit))}};
+    }
 }
 
 // The side the exit lies on from where he stands (it may be come at from both)
@@ -24,6 +38,26 @@ std::string Exit::Text() const
     return "Exit " + std::to_string(mExit);
 }
 
+// What its switch must be for it to lead where it is wanted to (switches 0 and 1 are the game's constants)
+static Facts OpenWhen(const Bot::NavFeature& way)
+{
+    if (way.mSwitch <= 1)
+    {
+        return {};
+    }
+    switch (way.mKind)
+    {
+        case Bot::FeatureKind::eDoor:
+            return {SwitchIs(way.mSwitch, way.mStartClosed ? 1 : 0)}; // (shut until it is on, or open until it is)
+        case Bot::FeatureKind::eWellExpress:
+            return way.mDestPath < 0 ? Facts{SwitchIs(way.mSwitch, 1)} : way.mOnDestPath < 0 ? Facts{SwitchIs(way.mSwitch, 0)} : Facts(); // (the side of its switch that leads out)
+        case Bot::FeatureKind::ePathExit:
+            return {};
+        default:
+            return {SwitchIs(way.mSwitch, 1)};
+    }
+}
+
 void Exit::Find(const View& view, Offers& offers)
 {
     const Bot::NavGraph& map = view.Map();
@@ -31,16 +65,12 @@ void Exit::Find(const View& view, Offers& offers)
     {
         const Bot::NavExit& exit = map.Exits()[i];
         const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
-        if (exit.mNode >= 0 && way.mKind == Bot::FeatureKind::ePathExit)
+        Facts needs = OpenWhen(way);
+        if (exit.mNode >= 0)
         {
-            offers.Add<Exit>(static_cast<s32>(i), 0, Facts());
+            needs.push_back(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(i)}));
         }
-        if (exit.mNode >= 0 && way.mKind == Bot::FeatureKind::eDoor && way.mDestPath >= 0)
-        {
-            // (a door on a switch: shut until it is on, or open until it is; switches 0 and 1 are the game's constants)
-            const Facts open = way.mSwitch > 1 ? Facts{SwitchIs(way.mSwitch, way.mStartClosed ? 1 : 0)} : Facts();
-            offers.Add<Exit>(static_cast<s32>(i), Bot::Btn::eUp, open);
-        }
+        offers.Add<Exit>(static_cast<s32>(i), needs);
     }
 }
 

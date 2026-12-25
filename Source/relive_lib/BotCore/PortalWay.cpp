@@ -99,6 +99,10 @@ static Cell FirstToHopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 
 Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
+    if (edge.mTo < 0)
+    {
+        return FirstToHopFrom(map, edge); // (EdgeOut: none of the map's own)
+    }
     return map.Once(eHopFrom, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FirstToHopFrom(map, edge); });
 }
 
@@ -153,6 +157,43 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
     }
     steps.push_back(Bot::LineStep::Until(live(out), kUntilCap, FactText(out)));
     return steps;
+}
+
+// The way out as an edge that ends nowhere
+static Bot::NavEdge EdgeOut(const Bot::NavGraph& map, s32 exitIndex)
+{
+    const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(exitIndex)];
+    Bot::NavEdge edge;
+    edge.mKind = Bot::EdgeKind::ePortal;
+    edge.mFrom = exit.mNode;
+    edge.mTo = -1;
+    edge.mFeature = exit.mFeature;
+    edge.mLeft = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)].mDir == 1;
+    return edge;
+}
+
+std::vector<Cell> PortalWay::CellsToLeaveFrom(const Bot::NavGraph& map, s32 exitIndex)
+{
+    const Bot::NavEdge edge = EdgeOut(map, exitIndex);
+    const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (n.mLine == from.mLine && n.mHalf == from.mHalf && !n.mRide && (edge.mLeft ? n.mX > x : n.mX < x) && HeardFrom(map, edge, static_cast<Cell>(i)))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+Lines PortalWay::StepsOut(const Bot::NavGraph& map, s32 exitIndex)
+{
+    const Bot::NavEdge edge = EdgeOut(map, exitIndex);
+    const Cell hop = HopFrom(map, edge);
+    return hop < 0 ? Lines() : Lines{{Step::HoldUntil(Bot::Btn::eChant, PortalOpen(PortalOf(map, edge).mId)), Step::MoveTo(hop, Bot::Gait::eRun), Step::Face(edge.mLeft), Step::HoldUntil(Bot::Btn::eHop, Left(exitIndex))}};
 }
 
 } // namespace BotCore

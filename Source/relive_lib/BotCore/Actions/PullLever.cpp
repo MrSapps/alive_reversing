@@ -15,9 +15,17 @@ Facts PullLever::Changes() const
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
 Lines PullLever::Do(const View& view) const
 {
-    if (mLever.mRing)
+    const Fact pulled = SwitchIs(mLever.mSwitch, mLever.mValueAfterPull);
+    switch (mLever.mKind)
     {
-        return {{Step::HoldUntil(Bot::Btn::eUp, SwitchIs(mLever.mSwitch, mLever.mValueAfterPull))}};
+        case Lever::Kind::eRing:
+            return {{Step::HoldUntil(Bot::Btn::eUp, pulled)}};
+        case Lever::Kind::eStone:
+            return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
+        case Lever::Kind::eBells:
+            return RingBells();
+        case Lever::Kind::eLever:
+            break;
     }
     const Cell here = view.CellOf(mWho);
     bool faceLeft = false;
@@ -28,12 +36,34 @@ Lines PullLever::Do(const View& view) const
             faceLeft = stand.mFaceLeft;
         }
     }
-    return {{Step::Face(faceLeft), Step::Press(Bot::Btn::eAction), Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull))}};
+    return {{Step::Face(faceLeft), Step::Press(Bot::Btn::eAction), Step::Until(pulled)}};
+}
+
+static const s32 kNoteHeld = 20;  // search: a press is one note however long it is; two of them wait their turn at most (ChimeLock::UpdateBall)
+static const s32 kBetweenTwo = 5; // search: the key is let go, or two of the same are one
+
+// Chant until he is in the bells, ring their song, and chant himself out again
+Lines PullLever::RingBells() const
+{
+    if (mLever.mNotes.empty())
+    {
+        return {}; // (the bells are made with their screen)
+    }
+    Line line = {Step::HoldUntil(Bot::Btn::eChant, InBells())};
+    for (const u32 note : mLever.mNotes)
+    {
+        line.push_back(Step::Hold(note, kNoteHeld));
+        line.push_back(Step::Hold(0, kBetweenTwo));
+    }
+    line.push_back(Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)));
+    line.push_back(Step::HoldUntil(Bot::Btn::eChant, InBells(false)));
+    return {line};
 }
 
 std::string PullLever::Text() const
 {
-    return (mLever.mRing ? "Pull ring#" : "Pull lever#") + std::to_string(mLever.mId);
+    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#"}; // (as Lever::Kind)
+    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId);
 }
 
 void PullLever::Find(const View& view, Offers& offers)
@@ -43,7 +73,7 @@ void PullLever::Find(const View& view, Offers& offers)
         offers.Add<PullLever>(Who::Abe(), lever);
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mDrivable && !lever.mRing)
+            if (slig.mDrivable && lever.mKind == Lever::Kind::eLever)
             {
                 offers.Add<PullLever>(Who::Slig(slig.mId), lever);
             }

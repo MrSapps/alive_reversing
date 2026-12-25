@@ -1,0 +1,73 @@
+#pragma once
+
+#include "Facts.hpp"
+#include "../data_conversion/guid.hpp"
+#include <vector>
+
+// The things an action works on, each typed by the game's enum, the TLV's own values (World::Entity has them raw: this is the one place
+// that reads those raw numbers, once, into names)
+namespace BotCore {
+
+struct Mudokon final
+{
+    u32 mId = 0;
+    std::vector<Cell> mTalkCells; // every cell from which the game has it answer a hello (MudokonListens), none picked
+    Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
+    bool mAlive = true;
+    bool mRescuedNow = false;
+};
+struct Portal final
+{
+    u32 mId = 0;
+    std::vector<Cell> mChantCells; // cells of its floor its doves do not mind (BirdPortal::ScaresDoves), nearest first
+    std::vector<Cell> mOffCells;   // cells on another screen than its own: its object is made anew when its screen is loaded again
+    std::vector<Cell> mFarChantCells; // cells of the other floors of its screen: the chant opens it from there too, and who stands by it runs in
+    s32 mX = 0;                    // where it is
+};
+struct Lever final
+{
+    u32 mId = 0;
+    s32 mSwitch = 0;
+    s32 mValueAfterPull = 0;
+    std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
+    s32 mX = 0; // where it hangs, to face it
+    struct Stand final
+    {
+        Cell mCell = -1;
+        bool mFaceLeft = false; // the side he must face there (Abe::LeverUseAt)
+    };
+    std::vector<Stand> mStands; // every cell inside its rectangle from which the game lets him pull it
+    enum class Kind : u8
+    {
+        eLever,
+        eRing,  // on a rope: he jumps up and hangs from it
+        eStone, // read with his hand on it: a song
+        eBells, // taken over with a chant from anywhere on their screen, and their song rung on them
+    };
+    Kind mKind = Kind::eLever;
+    Facts mNeeds;            // the song has to be learned first
+    std::vector<u32> mNotes; // the keys of the song, one after the other (read from the bells once they are there)
+};
+struct Sligger final
+{
+    u32 mId = 0;
+    Guid mGuid; // its TLV's own id: what the game's object of it is found by (SligBody::ObjectOf)
+    Cell mCell = -1;                  // where it stands now, on its feet (-1: not seen, or in the air)
+    bool mDrivable = false;           // held, or awake and alive: the plan may chain actions of it after a TakeOver
+    bool mHeld = false;               // Abe has taken it over and the pad is its
+    bool mAwake = true;
+    bool mAlive = true;
+    Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
+    u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
+    s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
+    std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
+};
+// A creature that runs after him on its floor and can not be driven: a Scrab, a Slog
+struct Hunter final
+{
+    u32 mId = 0;
+    Guid mGuid;      // its TLV's own id, by which a never names it
+    Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
+};
+
+} // namespace BotCore

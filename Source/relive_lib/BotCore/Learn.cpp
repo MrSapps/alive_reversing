@@ -236,7 +236,7 @@ std::string Runner::PlansText() const
 // The View is whole when its build set no fact twice with another value (a fact read two ways): else the Runner is stuck with a FAULT naming the keys
 bool Runner::ViewIsWhole(const View& view)
 {
-    if (!mFault && view.KilledCount() > mKilledAtBegin)
+    if (!mFault && mMindsMudokons && view.KilledCount() > mKilledAtBegin)
     {
         mFault = true;
         mWhy = "KILLED in the played game: a Mudokon died (kills " + std::to_string(mKilledAtBegin) + " at the start of the goal, " + std::to_string(view.KilledCount()) + " now); the last plans: " + PlansText();

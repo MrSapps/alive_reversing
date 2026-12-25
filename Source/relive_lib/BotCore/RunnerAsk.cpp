@@ -87,7 +87,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     }
     SetDrivenBody(ask, view, action);
     ask.mGoNow = then || mCloseUp < 0; // (a closer look goes by its starts only)
-    ask.mWatchMudokons = true;
+    ask.mWatchMudokons = mMindsMudokons;
     if (!then)
     {
         mLastLine = ask.mLine;

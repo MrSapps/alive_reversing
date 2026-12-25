@@ -706,6 +706,7 @@ struct World final
         bool mPossessed = false;
         std::vector<u32> mRing;
     };
+    std::vector<ChimeAt> mChimes;
     // A beast he rides (AO's Elum): where it is and on which path (it stays put on a path he has left), whether he
     // is on it, whether it can be got on now (stood still: not after honey, nor fighting off bees), and whether it
     // has been told to stay where it is. Without one mLive is false; mSwitch is then the switch that brings one (AO's

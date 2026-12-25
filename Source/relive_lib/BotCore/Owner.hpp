@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../Bot/Profile.hpp"
 #include "Runner.hpp"
 #include "Script.hpp"
 #include <memory>
@@ -9,18 +8,15 @@
 // The handover with the old bot. One owner per path, chosen at the path change from the profile's list (core=<level>/<path>[>dest]); the two
 // share only the game and the checkpoint (each reads the world afresh on entry). The old bot names the exit until a level is moved: the core
 // takes "everyone here, then that exit" as its goals. Nothing of one is seen by the other.
-// May know: Bot::Profile (the list), Runner.
+// May know: Runner.
 namespace BotCore {
 
 class Owner final
 {
 public:
     explicit Owner(AskPort& port, Runner::Finder find = FindAll) : mPort(port), mFind(find) {}
-    // Whether the core plays this path, and the path its exit leads to (-1: not named): from the profile's list
-    // An entry is <level>/<path>[>dest][+<mudokon id>]: with an id the goal is that one Mudokon alone (for measuring one action), no exit
-    static bool Takes(const Bot::Profile& profile, const std::string& levelName, s32 path, s32& destPath, u32& onlyMud);
-    // At the path change: the goals are everyone of the path, then the exit to destPath
-    void Enter(const View& view, s32 destPath, bool savesMudokons, u32 onlyMud);
+    // At the path change: the goals are everyone of the path, then the exit to that path of that level (-1: this one)
+    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud);
     // The goals favoured on this path, the first first (Order.hpp); before Enter
     void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path
@@ -50,6 +46,7 @@ private:
     bool Eligible(const Goal& goal, const View& view) const;
     static Facts WorldOf(const View& view);
     static Facts OpenMudokons(const View& view);
+    Facts Wanted(const View& view) const;
     bool NextExit(const View& view);
     bool GoOnFromStuck(const View& view);
     void Park(const Goal& goal, const std::string& reason, const View& view);
@@ -65,6 +62,7 @@ private:
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
+    bool mSaves = true;      // the Mudokons are wanted too, not only the way out
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
     std::vector<Parked> mParked;

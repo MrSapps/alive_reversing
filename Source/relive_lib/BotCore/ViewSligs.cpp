@@ -90,6 +90,8 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
 {
     switch (KindOf(fact))
     {
+        case FactKind::eInBells: // (his chant takes these over too)
+            return std::any_of(world.mChimes.begin(), world.mChimes.end(), [](const Bot::World::ChimeAt& bells) { return bells.mPossessed; }) == (fact.mValue != 0);
         case FactKind::eHolds:
         {
             // (the pad is the Slig's once it is up to it: the world lists a Slig only while it is alive, and Brain_Possessed gives it its health when it is)
