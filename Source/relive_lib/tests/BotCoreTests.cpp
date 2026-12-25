@@ -2460,3 +2460,22 @@ TEST(BotCoreTakeOver, IsAMatterOfWhen)
 {
     EXPECT_TRUE(BotCore::TakeOver(5, 0, {}).IsAMatterOfWhen());
 }
+
+// The Slig he takes over has to be his still when the frames after the line are over (another may shoot it at once); what is over by itself has not to stay
+TEST(BotCoreTakeOver, TheSligHasToStayHis)
+{
+    for (const BotCore::Fact& fact : {BotCore::Holds(5), BotCore::Rescued(7)})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&fact](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Do it", BotCore::Facts{}, BotCore::Facts{fact}, 5u); });
+        bool stays = false;
+        port.mRespond = [&stays](const Bot::Ask& ask, Bot::Answer&) { stays = static_cast<bool>(ask.mStays); };
+        const BotCore::View view(map);
+        runner.Begin(view, {fact});
+        runner.Step(view);
+        ASSERT_GE(port.mPuts, 1);
+        EXPECT_EQ(stays, fact == BotCore::Holds(5));
+    }
+}

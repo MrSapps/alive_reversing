@@ -244,7 +244,8 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     }
     if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel))
     {
-        EndTry(map, true, StopKind::eNone);
+        const bool stays = !mAsk.mStays || mAsk.mStays();
+        EndTry(map, stays, stays ? StopKind::eNone : StopKind::eGoalNotReached);
         return false;
     }
     stop = stop == StopKind::eNone && line.mTurns > mAsk.mHorizon ? StopKind::eHorizon : stop;

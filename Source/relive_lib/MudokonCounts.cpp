@@ -15,10 +15,14 @@ MudokonCounts MudokonCounts::Read()
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eMudokon && !pObj->GetDead())
+        if (!pObj || pObj->Type() != ReliveTypes::eMudokon)
         {
-            counts.mLive++;
+            continue;
         }
+        // (the game counts a killed one when its body goes, a while after it was hit)
+        const bool alive = pObj->mHealth > FP_FromInteger(0);
+        counts.mKilled += alive ? 0 : 1;
+        counts.mLive += alive && !pObj->GetDead() ? 1 : 0;
     }
     return counts;
 }

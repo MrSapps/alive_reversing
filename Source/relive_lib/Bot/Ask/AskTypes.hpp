@@ -159,6 +159,8 @@ struct Ask final
     // Frames a try may take from its start
     s32 mHorizon = 600;
     Goal mDone;
+    // What mDone brought that has to be true still when the frames after it are over (a Slig he has taken over: not shot at once by another)
+    std::function<bool()> mStays;
     // Whose body is driven (nil: Abe's), whether the line itself ends the possession (then the driven body's death after the line is over is
     // not a failure: in Oddysee a chant held 30 frames blows the Slig up, AliveLibAO/Slig.cpp:3380), and how its state is read (null: Abe's)
     Guid mDriven;

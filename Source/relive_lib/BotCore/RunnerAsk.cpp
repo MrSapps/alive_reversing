@@ -105,6 +105,10 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         if (IsObservable(fact))
         {
             done.push_back(LiveOf(view, fact));
+            if (KindOf(fact) == FactKind::eHolds && fact.mValue != 0)
+            {
+                ask.mStays = done.back();
+            }
         }
     }
     ask.mDone.mKind = Bot::Goal::Kind::eFact;
