@@ -99,6 +99,8 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             {
                 mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
             }
+            mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
+            mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
             mVerify = true;
             break;
         case Bot::Verdict::eCantAsk:
@@ -248,15 +250,6 @@ void Runner::AskFor(const View& view, const Action& action)
     {
         Put(view, action);
     }
-}
-
-// An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for
-void Runner::NoLine(const Action& action, const View& view)
-{
-    mNoLine[action.Text()] = mAtCell;
-    mAsk.Log("[core] no line for " + action.Text() + " from cell " + std::to_string(mAtCell) + " " + action.WhyNoLine(view));
-    mCount.mNoLines++;
-    mHavePlan = false;
 }
 
 Facts Runner::Observable(const Facts& facts)

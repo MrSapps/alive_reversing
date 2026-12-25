@@ -147,7 +147,11 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eBusy})
+    s32 x = 0;
+    s32 y = 0;
+    bool half = false;
+    mLies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1;
+    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy})
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
@@ -164,10 +168,9 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e), !e.mGone});
         }
-        const bool machine = e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size() && static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType == ReliveTypes::eBoomMachine;
-        if (machine)
+        if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {
-            mGivers.push_back({e.mId, GiverStands(mMap, e)});
+            mGivers.push_back({e.mId, GiverStands(mMap, e), static_cast<const relive::Path_TLV*>(world.mTlvs[i])->mTlvType != ReliveTypes::eBoomMachine});
         }
     }
     if (mGivers.empty() && mCarried == 0)

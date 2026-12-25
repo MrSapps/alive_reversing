@@ -9,6 +9,7 @@ namespace Bot {
 
 void Oracle::BeginRun(s32 fromOffset)
 {
+    BaseAliveGameObject::MudokonKilledBy() = {};
     mTry.mFromChain = fromOffset;
     mTry.mTurns = 0;
     mTry.mHaveLastFrame = false;
@@ -49,18 +50,12 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     {
         pVictim = FindObject(mAsk.mDriven);
     }
-    else if (kind == StopKind::eMudokonKilled)
+    const BaseAliveGameObject::HurtBy& killer = BaseAliveGameObject::MudokonKilledBy();
+    if (kind == StopKind::eMudokonKilled && killer.mSet)
     {
-        // the Mudokon hurt last since the try began
-        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
-        {
-            BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-            if (pObj && pObj->Type() == ReliveTypes::eMudokon && pObj->mHurtBy.mSet && pObj->mHurtBy.mFrame >= mBase.mFrame
-                && (!pVictim || pObj->mHurtBy.mFrame > pVictim->mHurtBy.mFrame))
-            {
-                pVictim = pObj;
-            }
-        }
+        stop.mBy = killer.mType;
+        stop.mById = killer.mId;
+        stop.mByTlv = killer.mTlvId;
     }
     if (kind == StopKind::eKeepBroken && keep >= 0 && mAsk.mKeeps[static_cast<std::size_t>(keep)].mWho)
     {

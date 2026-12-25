@@ -115,6 +115,9 @@ public:
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Giver>& Givers() const { return mGivers; }
+    // The cell in which something to throw lies (-1: nothing does)
+    Cell Lies() const { return mLies; }
+    void SetLies(Cell cell) { mLies = cell; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
     const std::vector<Target>& Targets() const { return mTargets; }
@@ -148,6 +151,8 @@ public:
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false) const;
+    // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
+    std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
@@ -251,7 +256,7 @@ private:
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
-    Bot::NavGraph::EdgeCost LineCost(bool byRun = false) const;
+    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);
@@ -275,6 +280,7 @@ private:
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
     std::vector<Giver> mGivers;
+    Cell mLies = -1;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;
     s32 mCarried = 0;

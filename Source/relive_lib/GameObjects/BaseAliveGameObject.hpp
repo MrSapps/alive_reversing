@@ -129,6 +129,8 @@ public:
         u32 mFrame = 0;
     };
     HurtBy mHurtBy;
+    // The same of the Mudokon killed last: a blast takes it out of the game in the frame it hits it. The bot's too: it empties it before each look ahead
+    static HurtBy& MudokonKilledBy();
 
     // Put on the first line of a VTakeDamage: when it returns with less health than it began with, the hurt is recorded. Only a write.
     class HurtGuard final

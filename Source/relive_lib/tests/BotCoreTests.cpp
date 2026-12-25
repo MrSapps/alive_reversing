@@ -2479,3 +2479,43 @@ TEST(BotCoreTakeOver, TheSligHasToStayHis)
         EXPECT_EQ(stays, fact == BotCore::Holds(5));
     }
 }
+
+// What was seen to pass from the end of a line is what he does there, also when a plan made anew would begin with something else
+TEST(BotCoreRunner, WhatWasSeenToPassIsDoneNext)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+    bool arrived = false;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Go there", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Seen to pass", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+        if (arrived)
+        {
+            o.Add<DoIt>(); // (cheaper)
+        }
+    });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        if (ask.mThen)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    runner.Step(view);
+    ASSERT_TRUE(Logged(port, "ask Go there"));
+    arrived = true;
+    view.SetTrue(there);
+    for (int i = 0; i < 4 && !Logged(port, "ask Seen to pass"); i++)
+    {
+        EXPECT_FALSE(Logged(port, "ask Do it"));
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "ask Seen to pass"));
+}

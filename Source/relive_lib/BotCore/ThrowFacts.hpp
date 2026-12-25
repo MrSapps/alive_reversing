@@ -13,6 +13,8 @@ public:
     static bool Now(Throwing what);
     // The game has an object made from that TLV now
     static bool HasObject(const Guid& tlv);
+    // Where one lies that he can pick up (false: none does)
+    static bool LiesAt(s32& x, s32& y, bool& half);
     // How many he has on him
     static s32 Carried();
 };

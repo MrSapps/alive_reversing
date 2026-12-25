@@ -6,11 +6,12 @@
 // The things the throwing actions work on, as the view lists them (View::Givers, View::Targets).
 namespace BotCore {
 
-// A boom machine: it drops what he throws beside it, only while none is out or on him (Thrown(eGiven))
+// A boom machine or a sack: it drops what he throws beside it, only while none is out or on him (Thrown(eGiven))
 struct Giver final
 {
     u32 mId = 0;
     std::vector<Cell> mStands;
+    bool mSack = false; // it hangs over the cells: he jumps up at it, there is no button
 };
 // A bomb he can turn on and off by hand (UXB), and the cells beside it from which he reaches it
 struct Bomb final

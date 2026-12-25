@@ -45,6 +45,21 @@ bool ThrowFacts::HasObject(const Guid& tlv)
     return AnyObject([&tlv](const BaseGameObject& obj) { return obj.VTlvId() == tlv; });
 }
 
+bool ThrowFacts::LiesAt(s32& x, s32& y, bool& half)
+{
+    return AnyObject([&](const BaseGameObject& obj) {
+        if (!Lies(obj))
+        {
+            return false;
+        }
+        const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(obj);
+        x = FP_GetExponent(thing.mXPos);
+        y = FP_GetExponent(thing.mYPos);
+        half = thing.GetSpriteScale() != FP_FromInteger(1);
+        return true;
+    });
+}
+
 s32 ThrowFacts::Carried()
 {
     return AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0;

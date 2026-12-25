@@ -763,3 +763,30 @@ TEST_F(BotCoreWays, ASligNotMadeYetStandsWhereTheGameWillPutIt)
     ASSERT_EQ(view.Sligs().size(), 1u);
     EXPECT_EQ(view.Sligs()[0].mFloorCell, map.NodeAt(300, 160, false));
 }
+
+// A mine lies before his portal: no way goes there and the mine is named; once it is gone the way is free
+TEST_F(BotCoreWays, AMineBeforeAPortalIsNamedAndTheWayIsFreeWhenItIsGone)
+{
+    NavInput in = WithAbesPortal();
+    NavFeature mine = Feature(FeatureKind::eHazard, 460, 240, 484, 262);
+    mine.mSwitch = World::HazardSwitch(2000);
+    in.mFeatures.push_back(mine);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity there = MakeEntity(EntityKind::eMine, 2000, 460, 240, 484, 262);
+    there.mSwitch = mine.mSwitch;
+    world.mEntities.push_back(there);
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const AbeState abe;
+    const BotCore::View barred(world, abe, map);
+    EXPECT_TRUE(barred.WayEdges(from, to).empty());
+    ASSERT_EQ(barred.ThingsBefore(from, {to}).size(), 1u);
+    world.mEntities[0].mGone = true;
+    const BotCore::View gone(world, abe, map);
+    EXPECT_TRUE(gone.ThingsBefore(from, {to}).empty());
+    EXPECT_FALSE(gone.WayEdges(from, to).empty());
+}

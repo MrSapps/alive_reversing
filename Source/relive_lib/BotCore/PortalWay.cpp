@@ -37,6 +37,8 @@ FP ScaleOf(bool half)
     return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
 }
 
+static const s32 kAtHisFeet = 30; // search: how far under or over his floor the lower edge of a thing that lies on it may be
+
 static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     return map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)];
@@ -45,6 +47,24 @@ static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavE
 static PortalSpot SpotOfFeature(const Bot::NavGraph& map, const Bot::NavFeature& portal)
 {
     return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf);
+}
+
+// A thing of the map (a mine) that lies on the floor between the cell he chants from and the portal, and is not gone; -1: none
+s32 PortalWay::ThingBefore(const Bot::NavGraph& map, const Bot::NavEdge& edge, const std::vector<s32>& gone)
+{
+    const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const Bot::NavNode& hop = map.Nodes()[static_cast<std::size_t>(std::max(0, HopFrom(map, edge)))];
+    const std::vector<Bot::NavFeature>& things = map.Input().mFeatures;
+    for (std::size_t i = 0; i < things.size(); i++)
+    {
+        const Bot::NavFeature& thing = things[i];
+        const bool between = thing.mX2 >= std::min(from.mX, hop.mX) && thing.mX1 <= std::max(from.mX, hop.mX) && std::abs(thing.mY2 - from.mY) <= kAtHisFeet;
+        if (thing.mKind == Bot::FeatureKind::eHazard && thing.mSwitch > 0 && thing.mHalf == from.mHalf && between && std::find(gone.begin(), gone.end(), static_cast<s32>(i)) == gone.end())
+        {
+            return static_cast<s32>(i);
+        }
+    }
+    return -1;
 }
 
 // The first cell on his way to the portal from which a hop takes him in (Abe::kCellsAHopIntoAPortal), on the floor he chants from; -1: none
@@ -59,7 +79,7 @@ Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     {
         const Bot::NavNode& n = map.Nodes()[i];
         const s32 before = edge.mLeft ? n.mX - x : x - n.mX;
-        if (n.mLine == from.mLine && n.mHalf == from.mHalf && !n.mHazard && !n.mRide && before >= 0 && before <= reach && before > farthest)
+        if (n.mLine == from.mLine && n.mHalf == from.mHalf && !n.mRide && before >= 0 && before <= reach && before > farthest)
         {
             farthest = before;
             best = static_cast<Cell>(i);

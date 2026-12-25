@@ -324,3 +324,46 @@ TEST(BotCoreThrow, AClawIsGoneForGoodAndAnOrbOnlyWhileHeStaysOnItsScreen)
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(17016)));
     EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
 }
+
+// A sack hangs over him: he jumps up at it, and then takes what lies there as he does by a machine
+TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(440, 100, false)));
+    for (const bool sack : {false, true})
+    {
+        const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {}, sack}).Do(view);
+        ASSERT_FALSE(lines.empty());
+        EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
+        EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
+    }
+}
+
+// A rock that lies there already is picked up, with no sack and no machine asked
+TEST(BotCoreThrow, WhatLiesOnTheFloorIsPickedUp)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(440, 100, false)));
+    const auto pickUps = [&view]() {
+        BotCore::Offers offers;
+        BotCore::TakeThrowable::Find(view, offers);
+        return offers.All().size();
+    };
+    EXPECT_EQ(pickUps(), 0u);
+    view.SetTrue(Thrown(Throwing::eGiven));
+    EXPECT_EQ(pickUps(), 1u); // (it falls still: each near cell is tried)
+    EXPECT_GT(BotCore::PickUp(-1).Do(view).size(), 1u);
+    const BotCore::Cell cell = map.NodeAt(540, 100, false);
+    ASSERT_GE(cell, 0);
+    view.SetLies(cell);
+    EXPECT_EQ(pickUps(), 1u);
+    const BotCore::Lines lines = BotCore::PickUp(cell).Do(view);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].back().mBits, static_cast<u32>(Bot::Btn::eUp));
+    view.SetTrue(Thrown(Throwing::eCarries));
+    EXPECT_EQ(pickUps(), 0u);
+}

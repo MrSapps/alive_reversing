@@ -38,6 +38,12 @@ BaseAliveGameObject::~BaseAliveGameObject()
     }
 }
 
+BaseAliveGameObject::HurtBy& BaseAliveGameObject::MudokonKilledBy()
+{
+    static HurtBy killed;
+    return killed;
+}
+
 BaseAliveGameObject::HurtGuard::HurtGuard(BaseAliveGameObject& victim, const BaseGameObject* pFrom, const BaseGameObject* pShooter)
     : mVictim(victim)
     , mBy(pFrom)
@@ -72,6 +78,10 @@ BaseAliveGameObject::HurtGuard::~HurtGuard()
             mVictim.mHurtBy.mType = pMaker->mType;
             mVictim.mHurtBy.mId = pMaker->mId;
             mVictim.mHurtBy.mTlvId = pMaker->mTlvId;
+        }
+        if (mVictim.Type() == ReliveTypes::eMudokon && !(mVictim.mHealth > FP_FromInteger(0)))
+        {
+            MudokonKilledBy() = mVictim.mHurtBy;
         }
     }
 }

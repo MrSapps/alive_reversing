@@ -126,4 +126,40 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     return ask;
 }
 
+// The map has a way there but for things that lie in it (a mine before a portal): they are what the never is about, and what blows them up ends it
+bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things)
+{
+    for (const s32 at : things)
+    {
+        const Bot::NavFeature& thing = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
+        Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eMine;
+        stopper.mGuid = thing.mGuid;
+        stopper.mTlv = thing.mGuid;
+        stopper.mSwitch = thing.mSwitch;
+        stopper.mKey = KeyOf(stopper);
+        stopper.mCount = 1;
+        mStoppers.push_back(stopper);
+    }
+    if (!things.empty())
+    {
+        SayNever(action, Bot::Answer(), false);
+    }
+    return !things.empty();
+}
+
+// An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for
+void Runner::NoLine(const Action& action, const View& view)
+{
+    Place place;
+    if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(mAtCell, view.CellsOf(place))))
+    {
+        return;
+    }
+    mNoLine[action.Text()] = mAtCell;
+    mAsk.Log("[core] no line for " + action.Text() + " from cell " + std::to_string(mAtCell) + " " + action.WhyNoLine(view));
+    mCount.mNoLines++;
+    mHavePlan = false;
+}
+
 } // namespace BotCore

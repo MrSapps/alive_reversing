@@ -59,7 +59,7 @@ static s32 CostOf(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun
     }
 }
 
-Bot::NavGraph::EdgeCost View::LineCost(bool byRun) const
+Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings) const
 {
     const Bot::NavGraph& map = mMap;
     std::set<std::pair<s32, s32>> walks;
@@ -70,10 +70,14 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun) const
             walks.insert({edge.mFrom, edge.mTo});
         }
     }
-    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, this](const Bot::NavEdge& edge) {
+    return [walks, &map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, this](const Bot::NavEdge& edge) {
         if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId))))
         {
             return kNoLine;
+        }
+        if (edge.mKind == Bot::EdgeKind::ePortal && PortalWay::ThingBefore(map, edge, gone) >= 0)
+        {
+            return overThings ? kThroughAThing : kNoLine;
         }
         if (edge.mKind == Bot::EdgeKind::eRoll && walks.count({edge.mFrom, edge.mTo}) != 0)
         {
@@ -94,6 +98,26 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun) const
 bool View::GoesThroughAThing(s32 frames)
 {
     return frames >= kThroughAThing;
+}
+
+std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) const
+{
+    std::vector<s32> edges;
+    std::vector<s32> things;
+    const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
+    if (from >= 0 && mMap.FindPath(from, there, LineCost(false, true), edges))
+    {
+        for (const s32 at : edges)
+        {
+            const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : -1;
+            if (thing >= 0)
+            {
+                things.push_back(thing);
+            }
+        }
+    }
+    return things;
 }
 
 s32 View::WalkFrames(Cell from, Cell to) const

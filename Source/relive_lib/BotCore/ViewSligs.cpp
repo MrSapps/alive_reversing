@@ -265,11 +265,19 @@ void View::NoteSligs(const Bot::World& world)
 // The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
 void View::NoteWhatIsGone(const Bot::World& world)
 {
+    const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
     for (const Bot::NavEdge& edge : mMap.Edges())
     {
-        if (edge.mClear >= 0 && world.Switch(mMap.Input().mFeatures[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
+        if (edge.mClear >= 0 && world.Switch(things[static_cast<std::size_t>(edge.mClear)].mSwitch) != 0)
         {
             mGoneFeatures.push_back(edge.mClear);
+        }
+    }
+    for (std::size_t i = 0; i < things.size(); i++)
+    {
+        if (things[i].mKind == Bot::FeatureKind::eHazard && things[i].mSwitch > 0 && world.Switch(things[i].mSwitch) != 0)
+        {
+            mGoneFeatures.push_back(static_cast<s32>(i));
         }
     }
 }

@@ -143,6 +143,7 @@ private:
     void GiveUpLine(const View& view, const Bot::Answer& answer);
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const View& view);
+    bool ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things);
     bool VerifyPassedLine(const View& view, Turn& turn);
     void GiveWhatIsLearned(const View& view) const;
     bool NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer);
@@ -261,6 +262,9 @@ private:
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
+
+    std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
+    s32 mProvenAt = 0;
 
     u32 mTicket = 0;
     bool mVerify = false;
