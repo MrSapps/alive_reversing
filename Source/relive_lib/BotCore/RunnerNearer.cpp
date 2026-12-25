@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Actions/Go.hpp"
 #include "Hang.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -219,6 +220,52 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     mStopsMade[action.Text()]++;
     NeedStop(action, answer, cells, "no start gets past");
     return true;
+}
+
+static const s32 kAround = 24; // search: the starts about that of the try that got farthest
+static const s32 kAroundCoarse = 8; // search: every 8th of them is tried first
+
+// Every start failed, but one of them got farther than the others: a stop short of where it ended, asked about from that start
+bool Runner::StopWhereOneGot(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    const std::vector<Cell> way = WayOf(action, view);
+    if (way.empty() || mHits.empty() || !mStoppedFar.insert(action.Text()).second)
+    {
+        return false;
+    }
+    const auto farther = [&](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return FarthestHit(view, way, {a}) < FarthestHit(view, way, {b}); };
+    const s32 start = std::max_element(mHits.begin(), mHits.end(), farther)->mStart;
+    mStopsMade.erase(action.Text());
+    if (!StopOnTheWay(action, view, answer))
+    {
+        return false;
+    }
+    mStartAbout[Go(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(mNearer.size() - 1)}).Text()] = start;
+    return true;
+}
+
+// The starts of an action's first ask, when it is known about when it works
+bool Runner::StartsAbout(const Action& action, Bot::Starts& starts) const
+{
+    const auto about = mStartAbout.find(action.Text());
+    if (about == mStartAbout.end())
+    {
+        return false;
+    }
+    starts = {std::max(0, about->second - kAround), about->second + kAround, 1, kAroundCoarse};
+    return true;
+}
+
+// Every start of every width failed, and no stop on the way is safe for a whole round: one that is safe for a while is better than none
+bool Runner::StopForAWhile(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    if (mStopsAreShort)
+    {
+        return false;
+    }
+    mStopsAreShort = true;
+    mStopsMade.erase(action.Text());
+    return StopOnTheWay(action, view, answer);
 }
 
 // There is no way to a stop: the action it was for does without, and goes on at the width it had come to

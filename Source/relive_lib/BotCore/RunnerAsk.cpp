@@ -57,7 +57,9 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
-    ask.mSafeAfter = action.WaitsThere() ? Widen::Stay() : Widen::Tail();
+    Place stop;
+    const bool waitsLong = action.Destination(stop) && !mStopsAreShort;
+    ask.mSafeAfter = !action.WaitsThere() ? Widen::Tail() : waitsLong ? Widen::LongStay() : Widen::Stay();
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && mLater > 0)
@@ -66,6 +68,10 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         ask.mStarts.mFirst += mLater;
         ask.mStarts.mLast += mLater;
         ask.mMaxTries = Widen::TriesOf(0);
+    }
+    if (!then && StartsAbout(action, ask.mStarts))
+    {
+        ask.mMaxTries = 2 * Widen::TriesOf(0);
     }
     if (!then && mCloseUp >= 0)
     {

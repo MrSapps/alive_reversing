@@ -14,6 +14,11 @@ static const s32 kCoarseLater = 16; // search: wide stages try fewer starts
 static const std::size_t kMinTriesForAFault = 3; // search: fewer starts say nothing of a delay that is the same for all
 static const s32 kRefineTries = 8;  // search: tries on top of the coarse ones, for the neighbours of a pass
 
+static s32 EndOf(s32 stage)
+{
+    return kFirstWidth << stage;
+}
+
 s32 Widen::Stages()
 {
     return kStages;
@@ -24,18 +29,23 @@ s32 Widen::Tail()
     return kFirstWidth;
 }
 
+s32 Widen::LongStay()
+{
+    return EndOf(kWidths - 1);
+}
+
 s32 Widen::Stay()
 {
     return kFirstWidth << (kStay - 1);
 }
 
-static s32 EndOf(s32 stage)
-{
-    return kFirstWidth << stage;
-}
-
 Bot::Starts Widen::StartsOf(s32 stage)
 {
+    if (stage >= kStages)
+    {
+        // (the long wait: where he is safe, two Sligs with rounds of their own are both away once in several rounds)
+        return {EndOf(kWidths - 1) + 1, EndOf(kWidths), 1, kCoarseLater};
+    }
     if (stage >= kWidths)
     {
         Bot::Starts redo = StartsOf(stage - kRedo);

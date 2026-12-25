@@ -46,6 +46,9 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mStopsAreShort = false;
+    mStoppedFar.clear();
+    mStartAbout.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here)
@@ -183,31 +186,6 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
             mWaitEnds = mWaitEnds < 0 ? stop.mFrame : std::min(mWaitEnds, stop.mFrame);
         }
     }
-}
-
-bool Runner::NoTimeToWait() const
-{
-    return mWaitEnds >= 0 && Widen::StartsOf(mStage).mFirst > mWaitEnds;
-}
-
-// The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
-bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
-{
-    // (what only a Slig that noticed him stopped is no fault of the cell: it is asked again without that wish)
-    if (mCalmBroke && OnlyKeepsStopped() && GiveUpTheWishes(action, view, true))
-    {
-        return true;
-    }
-    // (nor is what depends on the moment, before every moment was tried)
-    if (action.IsAMatterOfWhen() && mStage < Widen::Stages() && !NoTimeToWait())
-    {
-        return false;
-    }
-    if (action.WhatItTries() == Action::Tried::eFloor)
-    {
-        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
-    }
-    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
 }
 
 // Every stop of this step of the plan so far was a kept fact that broke

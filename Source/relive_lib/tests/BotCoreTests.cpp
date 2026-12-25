@@ -262,7 +262,7 @@ TEST(BotCoreRunner, ANeverBecomesANeedNothingMakesAndTheEndIsStuckNamingTheActio
     {
         scene.mRunner.Step(view); // a put, then its answer, in each stage
     }
-    EXPECT_EQ(scene.mPort.mPuts, BotCore::Widen::Stages());
+    EXPECT_EQ(scene.mPort.mPuts, BotCore::Widen::Stages() + 1); // (and the long wait: nothing harms him where he stands)
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eStuck);
     EXPECT_NE(scene.mRunner.Why().find("Do it"), std::string::npos);
@@ -350,9 +350,11 @@ TEST(BotCoreRunner, AStartTheGridNeverLooksAtGivesANeverOnlyAfterTheLastStage)
     Scene scene;
     scene.mPort.mPassAt = 420; // between the starts of the grid at 16 and at 8
     BotCore::View view(scene.mMap);
-    EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages());
+    EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages() + 1);
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
-    EXPECT_EQ(scene.mPort.mAsked.back().mCoarse, 8); // the last widths once more at every 8th start
+    ASSERT_GE(scene.mPort.mAsked.size(), 2u);
+    EXPECT_EQ(scene.mPort.mAsked[scene.mPort.mAsked.size() - 2].mCoarse, 8); // the last widths once more at every 8th start
+    EXPECT_EQ(scene.mPort.mAsked.back().mFirst, 641); // and the long wait
 }
 
 TEST(BotCoreRunner, EveryStartStoppedBeforeTheLineBeganIsTheActionsFaultAndWideningStops)

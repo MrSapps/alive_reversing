@@ -7,8 +7,6 @@
 // What the Runner does with a line that failed: the next gait, the next width, the next way, then a never.
 namespace BotCore {
 
-static const u64 kSwitchKeyFactor = 31; // search: a hash mix
-
 static const s32 kWidthsBeforeTheLever = 2; // search: the first two widths are asked before an action that changes a stopper is planned first
 
 static const s32 kWidthsForAStop = 4; // search: a stop on a way that is no nearer after these is let go
@@ -186,7 +184,11 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
 void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    ++mStage;
+    mStage += mStartAbout.erase(action.Text()) != 0 ? 0 : 1; // (the starts about another's were none of the widths)
+    if (mStage == 0)
+    {
+        return;
+    }
     // (he has to be gone from here before what comes: noticed or not)
     if (NoTimeToWait() && GiveUpTheWishes(action, view, true))
     {
@@ -224,7 +226,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         NoteTried(action);
     }
-    if (!early && (GiveUpTheWishes(action, view, true) || LooksCloser()))
+    if (!early && (GiveUpTheWishes(action, view, true) || WaitsLonger(action) || StopWhereOneGot(action, view, answer) || LooksCloser() || StopForAWhile(action, view, answer)))
     {
         return;
     }
@@ -256,15 +258,6 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
         }
         found->mCount++;
     }
-}
-
-// The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
-u64 Runner::KeyOf(const Never::Stopper& stopper) const
-{
-    // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
-    const u64 key = now != 0 ? now : stopper.mObject;
-    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
 }
 
 // The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)

@@ -10,13 +10,15 @@ namespace BotCore {
 
 struct Widen final
 {
-    static s32 Stages();
+    static s32 Stages(); // (the width after the last of them is the long wait: Runner::WaitsLonger)
     // The starts of a stage: the first stage 0..W, a later one from where the one before ended
     static Bot::Starts StartsOf(s32 stage);
     // The frames he must stay unhurt after the goal: the same in every stage
     static s32 Tail();
     // The frames he must stay unhurt where he stops on a way to wait: what he waits for may take as long
     static s32 Stay();
+    // The same where he waits out whoever walks by: as long as the latest start, longer than a Slig's round
+    static s32 LongStay();
     // Tries one ask of a stage may make
     static s32 TriesOf(s32 stage);
     // Every start tried stopped alike before the line began (he was hurt standing), by a kept fact in the first frame, or in the same step the same number of

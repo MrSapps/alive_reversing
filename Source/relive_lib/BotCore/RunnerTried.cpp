@@ -133,6 +133,48 @@ Bot::Starts Runner::CloseStarts() const
     return starts;
 }
 
+// Every width failed, and nothing harms him where he stands: there is one more, of later starts
+bool Runner::WaitsLonger(const Action& action) const
+{
+    return mStage == Widen::Stages() && mWaitEnds < 0 && !action.WaitsThere() && action.WhoDoes().mKind == Who::Kind::eAbe;
+}
+
+bool Runner::NoTimeToWait() const
+{
+    return mWaitEnds >= 0 && Widen::StartsOf(mStage).mFirst > mWaitEnds;
+}
+
+// The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
+bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    // (what only a Slig that noticed him stopped is no fault of the cell: it is asked again without that wish)
+    if (mCalmBroke && OnlyKeepsStopped() && GiveUpTheWishes(action, view, true))
+    {
+        return true;
+    }
+    // (nor is what depends on the moment, before every moment was tried)
+    if (action.IsAMatterOfWhen() && mStage < Widen::Stages() && !NoTimeToWait())
+    {
+        return false;
+    }
+    if (action.WhatItTries() == Action::Tried::eFloor)
+    {
+        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
+    }
+    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
+}
+
+static const u64 kSwitchKeyFactor = 31; // search: a hash mix
+
+// The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
+u64 Runner::KeyOf(const Never::Stopper& stopper) const
+{
+    // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
+    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+    const u64 key = now != 0 ? now : stopper.mObject;
+    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+}
+
 // The action has no line at any width: the never of it, kept under its stoppers
 void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
 {
