@@ -4,11 +4,24 @@
 namespace BotCore {
 
 static const std::size_t kCellsLookedAt = 7; // search: the cells of the floor nearest the machine, his own first
+static const s32 kComesToRest = 150;         // search: turns for what a sack he flew through dropped to lie still; a jump that missed it fails by then
 
 Lines TakeThrowable::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     Lines lines;
+    for (const s32 edge : mGiver.mThrough) // (a sack he flies through: what it gives is picked up on the floor he comes down on)
+    {
+        const Bot::NavEdge& through = view.Map().Edges()[static_cast<std::size_t>(edge)];
+        for (const Cell cell : through.mFrom == here ? Throw::CellsOfFloor(view, through.mTo, kCellsLookedAt) : std::vector<Cell>())
+        {
+            lines.push_back({Step::Edge(edge), Step::Until(Thrown(Throwing::eLies), kComesToRest), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+        }
+    }
+    if (!lines.empty())
+    {
+        return lines;
+    }
     for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsLookedAt))
     {
         Line line = {Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};

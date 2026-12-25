@@ -250,6 +250,31 @@ TEST(BotCoreView, PullingHimselfUpIsNotStandingYet)
     EXPECT_FALSE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
     abe.mPullsUp = false;
     EXPECT_TRUE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+    // (letting himself down to hang he stands there no more: nothing is planned from his feet then)
+    abe.mLetsDown = true;
+    EXPECT_FALSE(BotCore::View::Live(Bot::World(), abe, map, BotCore::OnFloorOf(cell)));
+    EXPECT_LT(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), 0);
+}
+
+// Standing still a step beyond the last cell of a floor (a screen's edge) he is in that cell for the plan, so that there is one; walking there he is in none
+TEST(BotCoreView, AStepBeyondTheLastCellIsThatCellForThePlan)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    s32 last = 0;
+    for (const Bot::NavNode& node : map.Nodes())
+    {
+        last = std::max(last, node.mX);
+    }
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mX = last + Bot::NavGraph::GridStep(false);
+    abe.mY = 100;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    EXPECT_EQ(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), map.NodeAt(last, 100, false));
+    abe.mMove = Bot::Move::eWalk;
+    EXPECT_LT(BotCore::View(Bot::World(), abe, map).CellOf(BotCore::Who::Abe()), 0);
 }
 
 // Hung from a ledge he is in the cell above it by his place, but he does not stand there: a step that ends with "he stands in the cell" goes on until he is up.
@@ -340,6 +365,27 @@ TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
         EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
         EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
     }
+}
+
+// A sack that hangs where he only flies through it: from the cell the map's drop begins in the line is that drop, and what fell is taken on the floor below
+TEST(BotCoreThrow, ASackOverAPitIsFlownThrough)
+{
+    Bot::NavInput in = Floor();
+    in.mLines[0].mX2 = 400;
+    in.mLines.push_back(Line(256, 200, 624, 200, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eFall; });
+    ASSERT_NE(fall, map.Edges().end());
+    const s32 edge = static_cast<s32>(fall - map.Edges().begin());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), fall->mFrom));
+    const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {fall->mFrom}, true, false, {edge}}).Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0][0].mKind, BotCore::Step::Kind::eEdge);
+    EXPECT_EQ(lines[0][0].mEdge, edge);
+    EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][2].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
 }
 
 // What lies there already is picked up from near it, with no sack and no button; it is out, so no other is asked for

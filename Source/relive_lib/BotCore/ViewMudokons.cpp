@@ -200,6 +200,14 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     }
     lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);
     lever.mBell = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& bell) { return bell.mKind == Bot::EntityKind::eMountBell && bell.mSwitch == e.mSwitch; });
+    for (const Bot::Entity& saw : world.mSwitchSaws)
+    {
+        const Cell under = saw.mSwitch == e.mSwitch && e.mSwitch > 1 ? map.NodeAt(saw.CentreX(), saw.mY1, saw.mHalf) : -1;
+        if (under >= 0)
+        {
+            lever.mSaws.push_back(under);
+        }
+    }
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;

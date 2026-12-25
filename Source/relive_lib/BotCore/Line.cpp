@@ -112,19 +112,22 @@ static u32 SpeakBits(Speak what)
     return what == Speak::eHello ? Bot::Btn::eSpeak1 : what == Speak::eFollowMe ? Bot::Btn::eSpeak2 : Bot::Btn::eSpeak3;
 }
 
-// A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor
+// A drop off the end of a floor or a running jump that he runs into and out of: the way and the run key stay held until he is on his feet on the far floor.
+// A jump that comes down short leaves him with his hands on the far ledge: up is held with them, which only a hanging Abe heeds (Abe::Motion_66_LedgeHang)
 static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridden, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
+    u32 keys = Bot::Btn::eRun | (edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight);
     if (edge.mKind == Bot::EdgeKind::eRunJump)
     {
         Bot::LineStep jump;
         jump.mPrim = RunJumpOf(edge, ridden);
         jump.mPrim.mRunOut = true;
         out.push_back(jump);
+        keys |= ridden ? 0 : Bot::Btn::eUp;
     }
     const Fact lands = OnFloorOf(edge.mTo);
-    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eRun | (edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight), live(lands), kUntilCap, FactText(lands)));
+    out.push_back(Bot::LineStep::HoldUntil(keys, live(lands), kUntilCap, FactText(lands)));
     return out;
 }
 

@@ -163,6 +163,7 @@ TEST(BotOracleJudge, TheStopsAreTypedAndDeathComesFirst)
     EXPECT_EQ(Oracle::Judge(true, false, 0, full, 0, 0), StopKind::eAbeDead);
     EXPECT_EQ(Oracle::Judge(false, false, full, full, 0, 0), StopKind::eAbeDead);
     EXPECT_EQ(Oracle::Judge(true, false, full, full, 3, 2), StopKind::eMudokonKilled);
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 3, 2, false), StopKind::eNone); // (the profile that saves nobody: it ends no try)
     // Killed before the try is not the try's
     EXPECT_EQ(Oracle::Judge(true, false, full, full, 2, 2), StopKind::eNone);
     // Dead and a Mudokon killed: dead is what is said

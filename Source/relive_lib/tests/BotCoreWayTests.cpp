@@ -383,6 +383,31 @@ TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
     EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
 }
 
+// A lever whose switch sets a saw going in the floor a Slig walks on is offered the same way; for a Slig of another floor it is not
+TEST(BotCoreDropOn, ASligIsCutUpByTheSawOfItsOwnFloor)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mSaws.push_back(map.NodeAt(325, 160, false));
+    view.Add(lever);
+    BotCore::Sligger slig;
+    slig.mId = 5;
+    slig.mFloorCell = map.NodeAt(375, 160, false);
+    view.Add(slig);
+    slig.mId = 6;
+    slig.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(slig);
+    BotCore::Offers offers;
+    BotCore::DropOn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
+}
+
 // The lever's trap door shuts by itself: he pulls and runs to the side of the door, with nothing in between, until he stands under it
 TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
 {
@@ -708,6 +733,22 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     ASSERT_EQ(up.size(), 2u);
     EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+}
+
+// A running jump he runs out of holds up with the way and the run key until he stands on the far floor: one that came down short hangs there and pulls up
+TEST_F(BotCoreWays, ARunThroughJumpThatFallsShortPullsUp)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    in.mLines.push_back(Line(470, 160, 610, 160, 0));
+    NavGraph map;
+    map.Build(in);
+    const auto jump = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && !e.mLeft; });
+    ASSERT_NE(jump, map.Edges().end());
+    const auto live = [](const BotCore::Fact&) { return []() { return true; }; };
+    const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(jump - map.Edges().begin()), true)}, map, live);
+    ASSERT_EQ(steps.size(), 2u);
+    EXPECT_EQ(steps[1].mUntilBits, static_cast<u32>(Btn::eRun | Btn::eRight | Btn::eUp));
 }
 
 // Down on a floor he goes on from where he landed: only when no walk comes next does he go to the edge's own cell first

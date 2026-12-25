@@ -8,9 +8,8 @@ static const std::size_t kCellsTried = 7;              // search: cells of his f
 static const std::size_t kEveryOther = 2;              // search: a blast is wider than a cell, so every other one of them
 static const s32 kBurns[] = {0, 24, 48, 59};           // search: turns a grenade is held before it is let go of (it ticks every 16: the last is after the fourth tick)
 
-std::vector<Cell> Throw::CellsOfHisFloor(const View& view, std::size_t most)
+std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t most)
 {
-    const Cell here = view.CellOf(Who::Abe());
     std::vector<std::pair<s32, Cell>> found;
     if (here < 0)
     {

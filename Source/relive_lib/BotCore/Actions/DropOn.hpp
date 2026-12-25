@@ -3,7 +3,7 @@
 #include "../Action.hpp"
 
 // Drop a Slig through a trap door: pull the lever of a trap door in the floor it walks on, and it is dead (Dead(id) is the proof: one that lands alive is a
-// failed try). When it is on the door is not reckoned: the ask's starts find it.
+// failed try). When it is on the door is not reckoned: the ask's starts find it. The same lever where its switch sets a saw going in that floor.
 // May know: the lever and the Slig (View), the trap doors of the map. About 60 lines (DropOn.cpp).
 namespace BotCore {
 

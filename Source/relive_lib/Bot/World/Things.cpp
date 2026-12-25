@@ -145,6 +145,7 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mAoSlogsAsleep.clear();
     world.mAoSlogAsleepTlvs.clear();
     world.mAoPlates.clear();
+    world.mSwitchSaws.clear();
     world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
     world.mGatesGone.clear();
@@ -723,6 +724,12 @@ void BuildEntities(BinaryPath& path, World& world)
             else if (e.mKind == EntityKind::eFootSwitch && GetGameType() == GameType::eAo)
             {
                 world.mAoPlates.push_back(e);
+            }
+            else if (tlv.mTlvType == ReliveTypes::eMeatSaw && GetGameType() == GameType::eAo)
+            {
+                e.mSwitch = static_cast<const relive::Path_MeatSaw&>(tlv).mSwitchId;
+                e.mY1 = tlv.mTopLeftY; // (its place in the floor, not the top of its stroke)
+                world.mSwitchSaws.push_back(e);
             }
         }
     }
