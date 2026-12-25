@@ -37,7 +37,7 @@ std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view)
     for (const s32 wanted : SwitchesOfTheHubDoors(map))
     {
         const auto turnsItOn = [wanted](const Lever& lever) {
-            return (lever.mSwitch == wanted && lever.mValueAfterPull == 1) || std::find(lever.mFollow.begin(), lever.mFollow.end(), wanted) != lever.mFollow.end();
+            return (lever.mSwitch == wanted && lever.mValueAfterPull == 1) || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(wanted, 1)) != lever.mFollow.end();
         };
         if (wanted > 1 && std::any_of(view.Levers().begin(), view.Levers().end(), turnsItOn)) // (0 and 1 are the game's constants)
         {
