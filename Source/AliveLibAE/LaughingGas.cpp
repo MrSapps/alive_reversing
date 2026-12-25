@@ -73,7 +73,7 @@ LaughingGas::LaughingGas(Layer layer, relive::Path_LaughingGas* pTlv, const Guid
     mWidthCount = (mW - mX) / 4;
     mHeightCount = (mH - mY + 2) / 2;
 
-    mpGasPixels = relive_new u16[mHeightCount * mWidthCount];
+    mpGasPixels = relive_new u16[mHeightCount * mWidthCount]();
 
     Init();
     VUpdate();

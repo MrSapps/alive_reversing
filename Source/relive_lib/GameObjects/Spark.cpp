@@ -46,7 +46,7 @@ Spark::Spark(FP xpos, FP ypos, FP scale, s32 count, s32 minAngle, s32 maxAngle, 
     mGreen = 31;
 
     mSparkAllocCount = mSparkCount;
-    mSparkRes = relive_new SparkRes[mSparkCount];
+    mSparkRes = relive_new SparkRes[mSparkCount]();
     if (mSparkRes)
     {
         for (s32 idx = 0; idx < mSparkCount; idx++)
@@ -162,7 +162,7 @@ void Spark::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& re
     pSpark->mSparkAllocCount = pState->mSparkAllocCount;
     pSpark->mTimer = pState->mTimer;
     pSpark->mSparkType = static_cast<SparkType>(pState->mSparkType);
-    pSpark->mSparkRes = relive_new SparkRes[pSpark->mSparkAllocCount];
+    pSpark->mSparkRes = relive_new SparkRes[pSpark->mSparkAllocCount]();
     for (s32 i = 0; i < pSpark->mSparkAllocCount && i < ALIVE_COUNTOF(pState->mSparks); i++)
     {
         pSpark->mSparkRes[i].mX0 = pState->mSparks[i].mX0;

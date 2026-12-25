@@ -19,7 +19,7 @@ Blood::Blood(FP xpos, FP ypos, FP xOff, FP yOff, FP scale, s32 count, ResourceMa
     : BaseAnimatedWithPhysicsGameObject(0, resMan, map),
     mTotalBloodCount(count),
     mCurrentBloodCount(count),
-    mBloodParticle(relive_new BloodParticle[count])
+    mBloodParticle(relive_new BloodParticle[count]())
 {
     SetSpriteScale(scale);
 

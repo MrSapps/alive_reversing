@@ -49,10 +49,11 @@ ZapLine::ZapLine(FP xPosSource, FP yPosSource, FP xPosDest, FP yPosDest, s32 ali
     mNumberOfSprites = mNumberOfSegments * mNumberOfPiecesPerSegment;
 
 
-    mSprites = relive_new ZapLineSprites[mNumberOfSprites];
-    mSpritePositions = relive_new PSX_Point[mNumberOfSprites];
-    mZapPoints = relive_new ZapPoint[mNumberOfPiecesPerSegment];
-    mSpriteSegmentPositions = relive_new FP_Point[mNumberOfSegments];
+    // (all zero to begin with: a quick save taken before the first update saves the points as they are)
+    mSprites = relive_new ZapLineSprites[mNumberOfSprites]();
+    mSpritePositions = relive_new PSX_Point[mNumberOfSprites]();
+    mZapPoints = relive_new ZapPoint[mNumberOfPiecesPerSegment]();
+    mSpriteSegmentPositions = relive_new FP_Point[mNumberOfSegments]();
 
     mMaxAliveTime = static_cast<s16>(aliveTime);
 

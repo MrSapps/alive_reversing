@@ -55,7 +55,7 @@ Water::Water(relive::Path_Water* pTlv, const Guid& tlvId, ResourceManager& resMa
 
     field_138_splash_time = 0;
 
-    field_F8_pWaterRes = relive_new Water_Res[field_124_tlv_data.mMaxDrops];
+    field_F8_pWaterRes = relive_new Water_Res[field_124_tlv_data.mMaxDrops]();
     if (field_F8_pWaterRes)
     {
         field_FC_state = static_cast<WaterState>(pTlv->mTlvSpecificMeaning);

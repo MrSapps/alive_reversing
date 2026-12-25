@@ -61,7 +61,7 @@ ParticleBurst::ParticleBurst(FP xpos, FP ypos, u32 particleCount, FP scale, Burs
 
     mFadeout = bFadeOut;
 
-    mParticleItems = relive_new ParticleBurst_Item[particleCount];
+    mParticleItems = relive_new ParticleBurst_Item[particleCount]();
     mType = type;
     switch (mType)
     {
