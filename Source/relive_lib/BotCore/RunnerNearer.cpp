@@ -1,5 +1,4 @@
 #include "Runner.hpp"
-#include "Actions/Go.hpp"
 #include "Hang.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -83,7 +82,7 @@ static s32 ScreenOf(const View& view, Cell cell)
 
 // The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it ends where he waits:
 // such a stop, which is not cut in two again, or what comes after him is meant to)
-static std::vector<Cell> WayOf(const Action& action, const View& view)
+std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
 {
     const Cell from = view.CellOf(Who::Abe());
     const Cell to = action.EndCell(view, 0);
@@ -100,7 +99,7 @@ static std::vector<Cell> WayOf(const Action& action, const View& view)
 }
 
 // How far along the way the farthest try came (a gait that is heard may end before the thing that matters)
-static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits)
+std::size_t Runner::FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits)
 {
     std::size_t hit = 0;
     for (const Bot::Answer::Stop& stop : hits)
@@ -219,40 +218,6 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     }
     mStopsMade[action.Text()]++;
     NeedStop(action, answer, cells, "no start gets past");
-    return true;
-}
-
-static const s32 kAround = 24; // search: the starts about that of the try that got farthest
-static const s32 kAroundCoarse = 8; // search: every 8th of them is tried first
-
-// Every start failed, but one of them got farther than the others: a stop short of where it ended, asked about from that start
-bool Runner::StopWhereOneGot(const Action& action, const View& view, const Bot::Answer& answer)
-{
-    const std::vector<Cell> way = WayOf(action, view);
-    if (way.empty() || mHits.empty() || !mStoppedFar.insert(action.Text()).second)
-    {
-        return false;
-    }
-    const auto farther = [&](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return FarthestHit(view, way, {a}) < FarthestHit(view, way, {b}); };
-    const s32 start = std::max_element(mHits.begin(), mHits.end(), farther)->mStart;
-    mStopsMade.erase(action.Text());
-    if (!StopOnTheWay(action, view, answer))
-    {
-        return false;
-    }
-    mStartAbout[Go(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(mNearer.size() - 1)}).Text()] = start;
-    return true;
-}
-
-// The starts of an action's first ask, when it is known about when it works
-bool Runner::StartsAbout(const Action& action, Bot::Starts& starts) const
-{
-    const auto about = mStartAbout.find(action.Text());
-    if (about == mStartAbout.end())
-    {
-        return false;
-    }
-    starts = {std::max(0, about->second - kAround), about->second + kAround, 1, kAroundCoarse};
     return true;
 }
 

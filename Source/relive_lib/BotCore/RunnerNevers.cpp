@@ -184,7 +184,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
 void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    mStage += mStartAbout.erase(action.Text()) != 0 ? 0 : 1; // (the starts about another's were none of the widths)
+    mStage += NextStartAbout(action) ? 0 : 1; // (the starts about another's were none of the widths)
     if (mStage == 0)
     {
         return;

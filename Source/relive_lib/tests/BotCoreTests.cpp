@@ -2353,3 +2353,59 @@ TEST(BotCoreRunner, WithNoTimeToWaitHeLeavesNoticedOrNot)
         EXPECT_LE(starts.mFirst, 80);
     }
 }
+
+// Every start dies at the first Slig but those about 700, which get past it and die at the second: the stop between them is asked about 700 first
+TEST(BotCoreRunner, TheTryThatGotFarthestSaysWhenToSetOutForAStop)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(275, 110, false);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        answer.mNever.mKey = 5;
+        const bool stops = ask.mSafeAfter > BotCore::Widen::Tail();
+        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            const bool past = std::abs(start - 700) <= 10;
+            if (stops && past)
+            {
+                answer.mVerdict = Bot::Verdict::ePass;
+                return;
+            }
+            Bot::Answer::Stop stop;
+            stop.mStart = start;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mPrim = 0;
+            stop.mX = past ? 560 : 350;
+            stop.mY = 110;
+            stop.mFrame = start + 40 + start % 7;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 400 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
+    EXPECT_TRUE(Logged(port, "the tries that got farthest began at"));
+    EXPECT_LE(std::abs(port.mAsked.back().mFirst - 700), 40);
+}

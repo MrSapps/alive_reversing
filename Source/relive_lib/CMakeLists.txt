@@ -973,6 +973,7 @@ SET(relive_lib_src
     BotCore/Order.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerNearer.cpp
+    BotCore/RunnerFar.cpp
     BotCore/RunnerWays.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp

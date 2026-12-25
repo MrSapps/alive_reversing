@@ -118,6 +118,10 @@ private:
     std::vector<s32> DearEdges() const;
     bool WaitsLonger(const Action& action) const;
     bool StopWhereOneGot(const Action& action, const View& view, const Bot::Answer& answer);
+    static std::vector<Cell> WayOf(const Action& action, const View& view);
+    static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
+    std::vector<s32> StartsThatGotFar(const View& view, const std::vector<Cell>& way) const;
+    bool NextStartAbout(const Action& action);
     bool StartsAbout(const Action& action, Bot::Starts& starts) const;
     bool StopForAWhile(const Action& action, const View& view, const Bot::Answer& answer);
     bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
@@ -232,7 +236,7 @@ private:
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
     std::set<std::string> mStoppedFar;        // the actions a stop was looked for where the farthest try of all widths ended (StopWhereOneGot)
-    std::map<std::string, s32> mStartAbout; // a stop -> the start of that try: its first ask is about it
+    std::map<std::string, std::vector<s32>> mStartAbout; // a stop -> the starts of those tries: its first asks are about them
     bool mStopsAreShort = false; // no way from a stop that is safe for a whole round, at any start: one that is safe for a while will do
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
