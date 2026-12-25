@@ -31,7 +31,7 @@ public:
     bool Loading(BaseMap& map, bool betweenFrames);
     void Clear() { mPassages.clear(); }
     s32 Taken() const { return mTaken; }
-    // The edge of the way from one cell to the other that has no way back to the first (-1: none; public for the unit tests)
+    // The last edge of the way from one cell to the other that no way leads back over (-1: none, or he can go back; public for the unit tests)
     static s32 PassageOf(const View& view, Cell before, Cell now);
 
 private:

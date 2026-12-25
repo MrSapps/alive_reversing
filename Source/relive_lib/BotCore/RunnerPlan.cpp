@@ -42,7 +42,7 @@ void Runner::Replan(const View& view)
     BeginStep();
     if (!mHavePlan)
     {
-        mWhyShort = "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, HoldingFrom(view, mNevers));
+        mWhyShort = mFaultyAction + "no plan: " + mPlan.mMiss + ExplainNeeds(view, mOffers, mGoal, HoldingFrom(view, mNevers));
         mWhy = mWhyShort + " | " + Explain(view, mOffers, mGoal, HoldingFrom(view, mNevers));
         for (const Never& never : mNevers)
         {

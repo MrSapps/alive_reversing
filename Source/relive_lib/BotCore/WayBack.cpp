@@ -1,28 +1,27 @@
 #include "WayBack.hpp"
 #include "View.hpp"
 #include "../Bot/NavGraph.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
 s32 WayBack::PassageOf(const View& view, Cell before, Cell now)
 {
-    const auto back = [&view, before](Cell cell) {
-        const s32 frames = cell == before ? 0 : view.WalkFrames(cell, before);
+    const auto goes = [&view](Cell from, Cell to) {
+        const s32 frames = from == to ? 0 : view.WalkFrames(from, to);
         return frames >= 0 && !View::GoesThroughAThing(frames);
     };
-    if (before < 0 || now < 0 || back(now))
+    if (before < 0 || now < 0 || goes(now, before))
     {
         return -1;
     }
-    for (const s32 at : view.WayEdges(before, now))
-    {
+    // (the last of the way: it is the one he is shut in by. On a floor he can always turn round)
+    const std::vector<s32> way = view.WayEdges(before, now);
+    const auto last = std::find_if(way.rbegin(), way.rend(), [&](s32 at) {
         const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
-        if (!back(edge.mTo))
-        {
-            return at;
-        }
-    }
-    return -1;
+        return edge.mKind != Bot::EdgeKind::eWalk && !goes(edge.mTo, edge.mFrom);
+    });
+    return last == way.rend() ? -1 : *last;
 }
 
 void WayBack::Note(const View& view, Cell before, Cell now, const std::function<Bot::Checkpoint()>& world)

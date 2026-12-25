@@ -272,6 +272,7 @@ private:
     Counts mCount;
     std::string mWhy;
     std::string mWhyShort;
+    std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
     // A try that got far: its way, its start, the steps of the line it had left and the frames it lived

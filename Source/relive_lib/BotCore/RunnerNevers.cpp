@@ -147,10 +147,12 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
         }
         return true;
     }
-    mWhy = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault)";
-    mAsk.Log("[core] " + mWhy);
+    // (it is the end of this action from here, not of the others; said aloud, and in the reason when there is no other)
+    mFaultyAction = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault); ";
+    mAsk.Log("[core] " + mFaultyAction);
     mCount.mFaults++;
-    mFault = true;
+    mNoLine[action.Text()] = view.CellOf(Who::Abe());
+    mHavePlan = false;
     return true;
 }
 
