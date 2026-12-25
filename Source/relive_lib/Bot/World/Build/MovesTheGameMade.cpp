@@ -15,11 +15,6 @@ static bool HangsOnAState(const NavEdge& edge, const std::vector<NavNode>& nodes
     return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || edge.mCrouched || moves(edge.mFrom) || moves(edge.mTo);
 }
 
-static bool IsAJumpOrAFall(EdgeKind kind)
-{
-    return kind == EdgeKind::eHop || kind == EdgeKind::eFall || kind == EdgeKind::eRunJump;
-}
-
 // The order he tries them in, not how long they take: a hop before a running jump, one that ends with his hands on a ledge after one that ends on his feet, and
 // one from hardly any run last of all
 static s32 CostOfAMove(const MadeMove& move, s32 cell)
@@ -102,23 +97,21 @@ bool NavGraph::RunUpIsFree(const NavEdge& jump, s32& clear) const
     return true;
 }
 
-// The hops, the falls and the running jumps of a path are those the game made there (MovesTable), in the place of the ones reckoned from its lines
+// The holes of the map: where the game made a hop, a fall or a running jump from one floor to another (MovesTable) and the map reckoned none of that kind to that side
 void NavGraph::TakeTheMovesTheGameMade(Making& making)
 {
     if (!mInput.mMeasured)
     {
         return;
     }
-    static const s32 kOnlyTheGameKnows = 300; // search: after the ways there were
+    static const s32 kOnlyTheGameKnows = 300; // search: after the ways the map has
     std::vector<NavEdge>& edges = making.mEdges;
-    // (what the map reckons is asked for the order only: a jump it would have made too comes before one only the game knows of)
     std::set<std::tuple<s32, s32, EdgeKind, bool>> reckoned;
     const auto jumpOf = [this](const NavEdge& e) { return std::make_tuple(mNodes[static_cast<std::size_t>(e.mFrom)].mLine, mNodes[static_cast<std::size_t>(e.mTo)].mLine, e.mKind, e.mLeft); };
     for (const NavEdge& edge : edges)
     {
         reckoned.insert(jumpOf(edge));
     }
-    edges.erase(std::remove_if(edges.begin(), edges.end(), [this](const NavEdge& edge) { return IsAJumpOrAFall(edge.mKind) && !HangsOnAState(edge, mNodes); }), edges.end());
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     std::map<std::tuple<s32, s32, EdgeKind, bool>, std::size_t> cheapest;
     for (const MadeMove& move : mInput.mMade)
@@ -141,12 +134,12 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
         NavEdge& edge = edges.back();
         edge.mX = kind == EdgeKind::eRunJump ? move.mTakeOff : 0;
         edge.mHung = kind == EdgeKind::eFall && move.mPullsUp;
-        if (HangsOnAState(edge, mNodes) || (kind == EdgeKind::eRunJump && !RunUpIsFree(edge, edge.mRunUpClear)))
+        if (reckoned.count(jumpOf(edge)) != 0 || HangsOnAState(edge, mNodes) || (kind == EdgeKind::eRunJump && !RunUpIsFree(edge, edge.mRunUpClear)))
         {
-            edges.pop_back(); // (as the path stood then: the map's own has its condition)
+            edges.pop_back(); // (the map has it, or it is as the path stood then)
             continue;
         }
-        edge.mCost += reckoned.count(jumpOf(edge)) != 0 ? 0 : kOnlyTheGameKnows;
+        edge.mCost += kOnlyTheGameKnows;
         // (of several from one cell to one floor the first in the order: the others are the same jump begun or ended a cell off)
         const auto best = cheapest.insert({std::make_tuple(from, b.mLine, kind, move.mLeft), before});
         if (!best.second)

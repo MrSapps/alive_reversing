@@ -958,6 +958,35 @@ TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
     EXPECT_FALSE(view.SligsWay(beside, down).empty());
 }
 
+// The game made a running jump the map reckons none of: it is the map's from then on, after the ways it has; where the map has one of that kind already the game's adds none
+TEST_F(BotCoreWays, AMoveOnlyTheGameKnowsFillsAHoleOfTheMap)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(1300, 40, 1600, 40, 0)); // (on another screen and far above: no jump the map reckons goes there)
+    NavGraph plain;
+    plain.Build(in);
+    const auto jumps = [](const NavGraph& map) { return std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump; }); };
+    const BotCore::Cell from = plain.NodeAt(575, 260, false);
+    const BotCore::Cell to = plain.NodeAt(1400, 40, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    MadeMove move;
+    move.mKind = MadeMove::Kind::eRunJump;
+    move.mX = plain.Nodes()[static_cast<std::size_t>(from)].mX;
+    move.mY = 260;
+    move.mToX = plain.Nodes()[static_cast<std::size_t>(to)].mX;
+    move.mToY = 40;
+    move.mTakeOff = move.mX + 25;
+    in.mMeasured = true;
+    in.mMade.push_back(move);
+    NavGraph filled;
+    filled.Build(in);
+    EXPECT_EQ(jumps(filled), jumps(plain) + 1);
+    const auto jump = std::find_if(filled.Edges().begin(), filled.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mFrom == from && e.mTo == to; });
+    ASSERT_NE(jump, filled.Edges().end());
+    EXPECT_EQ(jump->mX, move.mTakeOff);
+}
+
 // The key of a chant is let go and the chant goes on: the line is over when he is free again, or when the chant has given him a Slig
 TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
 {
