@@ -44,56 +44,68 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere()
     return std::make_unique<WayOn>(mAsk, wanted, *this);
 }
 
-// What is asked from the end of a line: the action a stop is for, else the next one of the plan, else (he is in danger there, or a switch is turned for good) any way on
-std::shared_ptr<Bot::Ask> Runner::Then(const Bot::Answer* answer, bool forGood, bool looksOn)
+// The next action of the plan, when it has one way: asked from the cell the line ends in
+std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
 {
-    if (mFrom.mAction)
+    const Cell end = action.EndCell(view, mVariant);
+    if (end < 0 || mAt + 1 >= mPlan.mSteps.size())
     {
-        if (std::shared_ptr<Bot::Ask> then = NextFromTheEnd(answer); then || answer || mFrom.mStop)
-        {
-            return then;
-        }
-        mFrom.mAction = nullptr; // (it has no one way from there: it is asked when he is there)
+        return nullptr;
     }
-    if (!answer)
+    const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
+    View there = view;
+    for (const Fact& change : action.Changes())
     {
-        mWayOn = looksOn && (forGood || SomebodyIsAfterHim()) ? WayOnFromHere() : nullptr;
+        there.SetTrue(change);
     }
-    return mWayOn ? mWayOn->Next(answer) : nullptr;
+    there.PretendAt(action.WhoDoes(), end);
+    const Lines lines = action.Do(view);
+    if (mVariant < lines.size() && !lines[mVariant].empty() && lines[mVariant].back().mHangs)
+    {
+        there.SetHangs();
+    }
+    if (next.Do(there).size() != 1 || AskLineOf(there, next, 0).empty())
+    {
+        return nullptr;
+    }
+    mChainAction = &next;
+    mChainCell = end;
+    Bot::Ask then = MakeAsk(there, next, 0, 0, true);
+    then.mStarts = Widen::WholeRound();
+    then.mMaxTries = Widen::TriesOf(then.mStarts);
+    then.mPlay = false;
+    return std::make_shared<Bot::Ask>(std::move(then));
 }
 
 void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
-    mFrom = {};
-    mWayOn.reset();
+    // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
+    mChainAction = nullptr;
+    mChainCell = -1;
     mChainWho = action.WhoDoes();
-    const Facts changes = action.Changes();
-    const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
     const Never* need = NeedOf(action);
+    ask.mThen = need ? nullptr : NextOfThePlan(view, action);
+    mWayOn.reset();
+    mFromStop = {};
     if (need && mFartherOnly == static_cast<s32>(mVariant))
     {
         ask.mSafeAfter = Widen::WholeRound().mLast;
-        mTicket = mAsk.Put(ask);
-        mCount.mAsks++;
-        return;
     }
-    if (need)
+    else if (need)
     {
-        const auto& all = mOffers.All();
-        const auto wanted = std::find_if(all.begin(), all.end(), [need](const std::unique_ptr<Action>& other) { return other->Text() == need->mAction; });
-        mFrom.mAction = wanted == all.end() ? nullptr : wanted->get();
-        mFrom.mStop = true;
-        mFrom.mCellsLeft = need->mCellsLeft;
+        ask.mMakeThen = OnFromTheStop(*need);
     }
-    else if (!leaves && mAt + 1 < mPlan.mSteps.size())
-    {
-        mFrom.mAction = mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])].get();
-    }
-    // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
     const bool forGood = TurnsASwitch(action);
-    const bool looksOn = !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves));
-    ask.mMakeThen = [this, forGood, looksOn](const Bot::Answer* answer) { return Then(answer, forGood, looksOn); };
+    const Facts changes = action.Changes();
+    const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
+    if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
+    {
+        ask.mMakeThen = [this, forGood](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : forGood || SomebodyIsAfterHim() ? WayOnFromHere() : nullptr;
+            return mWayOn ? mWayOn->Next(answer) : nullptr;
+        };
+    }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
 }
@@ -152,13 +164,13 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         WayOnFailed(then, view, start);
         return;
     }
-    if (mFrom.mStop)
+    if (mFromStop.mAction)
     {
         StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then);
         return;
     }
-    const Action& next = *mFrom.mAction;
-    mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mFrom.mCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    const Action& next = *mChainAction;
+    mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
     // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
     if (next.IsAMatterOfWhen() && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
     {
@@ -180,7 +192,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         SayNever(next, then, true);
         return;
     }
-    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mFrom.mCell)))
+    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mChainCell)))
     {
         SayNever(next, then, false);
     }

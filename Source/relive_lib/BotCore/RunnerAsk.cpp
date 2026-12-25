@@ -74,10 +74,10 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && mLater > 0)
     {
-        ask.mStarts = Widen::WholeRound(); // (every moment that is left of the round)
-        ask.mStarts.mFirst = mLater;
-        ask.mStarts.mLast = std::max(ask.mStarts.mLast, mLater + Widen::StartsOf(0).mLast);
-        ask.mMaxTries = Widen::TriesOf(ask.mStarts);
+        ask.mStarts = Widen::StartsOf(0);
+        ask.mStarts.mFirst += mLater;
+        ask.mStarts.mLast += mLater;
+        ask.mMaxTries = Widen::TriesOf(0);
     }
     SetOutAsTheBestDid(ask, then || stage != 1 ? nullptr : NeedOf(action));
     if (!then && mCloseUp >= 0)

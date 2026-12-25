@@ -1427,19 +1427,10 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
-    // (the look-ahead's world at the end of a line: he stands in the cell it goes to)
-    BotCore::Cell end = -1;
-    port.mLook = [&]() {
-        auto there = std::make_unique<BotCore::View>(map);
-        there->PretendAt(BotCore::Who::Abe(), end);
-        return there;
-    };
-    port.mRespond = [&end](const Bot::Ask& ask, Bot::Answer& answer) {
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
         answer.mVerdict = Bot::Verdict::ePass;
-        end = ask.mLine.size() == 2 ? 10 : 20;
-        const bool chained = ask.mMakeThen && ask.mMakeThen(nullptr);
-        if (end == 10 && chained) // the near cell: the next action dies from its end
+        if (ask.mLine.size() == 2 && ask.mThen) // the near cell: the next action dies from its end
         {
             auto then = std::make_shared<Bot::Answer>();
             then->mVerdict = Bot::Verdict::eNoWay;
@@ -1454,7 +1445,7 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
             then->mTried.push_back({0, false});
             answer.mThenAnswer = then;
         }
-        else if (chained)
+        else if (ask.mThen)
         {
             answer.mThenAnswer = std::make_shared<Bot::Answer>();
             answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
@@ -1504,15 +1495,10 @@ TEST(BotCoreRunner, AStepThatStaysWhereHeIsIsNotPlayedWhenTheNextOneFailsFromIts
         o.Add<FakeAction>("Hello", BotCore::Facts{switched}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
     bool chained = false;
-    port.mLook = [&map]() {
-        auto there = std::make_unique<BotCore::View>(map);
-        there->PretendAt(BotCore::Who::Abe(), 5);
-        return there;
-    };
     port.mRespond = [&chained](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
         answer.mVerdict = Bot::Verdict::ePass;
-        if (ask.mMakeThen && ask.mMakeThen(nullptr))
+        if (ask.mThen)
         {
             chained = true;
             answer.mThenAnswer = std::make_shared<Bot::Answer>();

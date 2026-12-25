@@ -132,9 +132,9 @@ private:
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
-    std::shared_ptr<Bot::Ask> NextFromTheEnd(const Bot::Answer* answer);
+    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Never& need);
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
-    std::shared_ptr<Bot::Ask> Then(const Bot::Answer* answer, bool forGood, bool looksOn);
+    std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     bool NoLaterMoment();
@@ -248,17 +248,17 @@ private:
     s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
     s32 mMoments = 0; // how often that was
     std::vector<Bot::LineStep> mLastLine;
+    const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
+    Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
-    struct FromTheEnd final
+    struct FromAStop final
     {
-        const Action* mAction = nullptr; // the next action of the plan, or what the stop is for
+        const Action* mAction = nullptr; // what the stop is for
         std::size_t mVariant = 0;
-        Cell mCell = -1;       // where the one who does it is at that end
-        bool mStop = false;
-        s32 mCellsLeft = -1;   // (a stop) of the way where the farthest try without the stop ended
-        bool mFarther = false; // (a stop) one from there got farther than that
+        s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
+        bool mFarther = false; // one from the stop got farther than that
     };
-    FromTheEnd mFrom; // what is asked from the end of the line whose ask is out
+    FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     s32 mFartherOnly = -1; // the variant of a stop from which he gets farther but not through: he has to be safe there for a whole round
     std::string mProven;   // the next action, seen to pass from the end of the line that is played
     s32 mProvenAt = 0;     // and the start it passed at

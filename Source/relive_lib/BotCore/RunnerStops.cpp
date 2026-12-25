@@ -25,42 +25,49 @@ s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<
     return way.empty() || hits.empty() ? -1 : static_cast<s32>(way.size() - 1 - FarthestHit(view, way, hits));
 }
 
-// The asks of that action from the end of a line, a way and gait each, at every moment of a round, until one passes. From a stop it is enough to get farther
-std::shared_ptr<Bot::Ask> Runner::NextFromTheEnd(const Bot::Answer* answer)
+// The asks from the end of a stop's line, a way and gait each, until one passes or gets farther
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheStop(const Never& need)
 {
-    const std::unique_ptr<View> there = mAsk.Look();
-    if (!there)
+    mFromStop = {};
+    const auto& all = mOffers.All();
+    const auto wanted = std::find_if(all.begin(), all.end(), [&need](const std::unique_ptr<Action>& action) { return action->Text() == need.mAction; });
+    if (wanted == all.end())
     {
         return nullptr;
     }
-    GiveWhatIsLearned(*there);
-    if (answer)
-    {
-        const s32 left = mFrom.mStop ? CellsLeft(*mFrom.mAction, *there, answer->mStops) : -1;
-        mFrom.mFarther = mFrom.mFarther || (left >= 0 && mFrom.mCellsLeft >= 0 && left + kFarther <= mFrom.mCellsLeft);
-        mFrom.mVariant++;
-    }
-    else
-    {
-        mFrom.mCell = there->CellOf(mFrom.mAction->WhoDoes());
-    }
-    const Lines lines = mFrom.mAction->Do(*there);
-    if (mFrom.mFarther || mFrom.mVariant >= lines.size() || (!mFrom.mStop && lines.size() != 1) || AskLineOf(*there, *mFrom.mAction, mFrom.mVariant).empty())
-    {
-        return nullptr;
-    }
-    Bot::Ask then = MakeAsk(*there, *mFrom.mAction, 0, mFrom.mVariant, true);
-    then.mStarts = Widen::WholeRound();
-    then.mMaxTries = Widen::TriesOf(then.mStarts);
-    then.mPlay = false;
-    return std::make_shared<Bot::Ask>(std::move(then));
+    mFromStop.mAction = wanted->get();
+    mFromStop.mCellsLeft = need.mCellsLeft;
+    return [this](const Bot::Answer* answer) -> std::shared_ptr<Bot::Ask> {
+        const std::unique_ptr<View> there = mAsk.Look();
+        if (!there)
+        {
+            return nullptr;
+        }
+        GiveWhatIsLearned(*there);
+        if (answer)
+        {
+            const s32 left = CellsLeft(*mFromStop.mAction, *there, answer->mStops);
+            mFromStop.mFarther = mFromStop.mFarther || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            mFromStop.mVariant++;
+        }
+        const Lines lines = mFromStop.mAction->Do(*there);
+        if (mFromStop.mFarther || mFromStop.mVariant >= lines.size())
+        {
+            return nullptr;
+        }
+        Bot::Ask then = MakeAsk(*there, *mFromStop.mAction, 0, mFromStop.mVariant, true);
+        then.mStarts = Widen::WholeRound();
+        then.mMaxTries = Widen::TriesOf(then.mStarts);
+        then.mPlay = false;
+        return std::make_shared<Bot::Ask>(std::move(then));
+    };
 }
 
 // Nothing from the stop got through: he goes there all the same when one got farther, else the cell is no use
 void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then)
 {
-    const std::string what = mFrom.mAction->Text();
-    if (mFrom.mFarther)
+    const std::string what = mFromStop.mAction->Text();
+    if (mFromStop.mFarther)
     {
         mFartherOnly = static_cast<s32>(mVariant);
         mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there if he is safe there");
