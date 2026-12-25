@@ -15,6 +15,8 @@ struct Mudokon final
     Cell mCell = -1;              // the cell it is in now (its place in the path's data while the game has not made it)
     bool mAlive = true;
     bool mRescuedNow = false;
+    s32 mRescueSwitch = 0;    // the switch the game sets when it is through a portal (0: none), and what hangs on that
+    std::vector<u32> mHangs;
 };
 struct Portal final
 {

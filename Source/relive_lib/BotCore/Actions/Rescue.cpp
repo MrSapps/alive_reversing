@@ -8,9 +8,19 @@ Facts Rescue::Needs() const
     return {In(Who::Abe(), mChant), BirdsAt(mPortal), StandsBy(mMud, mPortal)};
 }
 
+// It is through, and the game sets its switch: an electric wall goes off, a door opens
 Facts Rescue::Changes() const
 {
-    return {Rescued(mMud)};
+    Facts changes = {Rescued(mMud)};
+    if (mSwitch != 0)
+    {
+        changes.push_back(SwitchIs(mSwitch, 1));
+    }
+    for (const u32 thing : mHangs)
+    {
+        changes.push_back(Changed(thing));
+    }
+    return changes;
 }
 
 Lines Rescue::Do(const View&) const
@@ -46,8 +56,8 @@ void Rescue::Find(const View& view, Offers& offers)
         {
             if (mud.mAlive && !mud.mRescuedNow)
             {
-                offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChant, portal.mId});
-                offers.Add<Rescue>(mud.mId, Place{PlaceKind::eChantFar, portal.mId});
+                offers.Add<Rescue>(mud, Place{PlaceKind::eChant, portal.mId});
+                offers.Add<Rescue>(mud, Place{PlaceKind::eChantFar, portal.mId});
             }
         }
     }

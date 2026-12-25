@@ -117,6 +117,14 @@ void View::NoteSwitches(const Bot::World& world)
     {
         Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));
     }
+    // What hangs on a switch, whoever turns it (a lever, a Mudokon that is rescued, a zone he walks through): a thing that stopped him is another when it is turned
+    for (const Bot::NavFeature& thing : mMap.Input().mFeatures)
+    {
+        if (thing.mSwitch > 1 && thing.mSwitch < static_cast<s32>(std::size(world.mSwitches)))
+        {
+            mHangSwitch[NumberOfGuid(thing.mGuid)] = thing.mSwitch;
+        }
+    }
     std::set<s32> several; // (a door of a hub opens once all of its switches are on: World::DoorSwitch)
     for (const Bot::NavFeature& way : mMap.Input().mFeatures)
     {

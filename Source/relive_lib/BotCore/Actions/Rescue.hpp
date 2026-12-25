@@ -12,7 +12,7 @@ class Rescue final : public Action
 {
 public:
     // chant: where he chants from, the portal's own floor (eChant) or another one of its screen (eChantFar)
-    Rescue(u32 mudId, Place chant) : mMud(mudId), mPortal(chant.mId), mChant(chant) {}
+    Rescue(const Mudokon& mud, Place chant) : mMud(mud.mId), mPortal(chant.mId), mChant(chant), mSwitch(mud.mRescueSwitch), mHangs(mud.mHangs) {}
 
     Who WhoDoes() const override
     {
@@ -34,6 +34,8 @@ private:
     u32 mMud;
     u32 mPortal;
     Place mChant;
+    s32 mSwitch;
+    std::vector<u32> mHangs;
 };
 
 } // namespace BotCore

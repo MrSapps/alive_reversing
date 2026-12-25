@@ -79,6 +79,8 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mRescuedNow = e.mGone;
     mud.mTalkCells = HelloCells(map, world, e);
     mud.mCell = map.NodeAt(e.mLive ? e.mLiveX : e.CentreX(), e.mLive ? e.mLiveY : e.mY2, e.mHalf);
+    mud.mRescueSwitch = e.mSwitch > 1 ? e.mSwitch : 0;
+    mud.mHangs = HangingOn(world, map, mud.mRescueSwitch);
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
     Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
