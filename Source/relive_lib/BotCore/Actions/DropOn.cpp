@@ -26,10 +26,15 @@ std::string DropOn::Text() const
     return "Drop Slig#" + std::to_string(mSlig) + " by lever#" + std::to_string(mLever.mId);
 }
 
-// Whether a trap door of the switch is in the stretch of floor the cell is on
-static bool InItsFloor(const View& view, s32 switchId, Cell cell)
+// Whether a trap door of the lever's switch, or a saw it sets going, is in the stretch of floor the cell is on
+static bool InItsFloor(const View& view, const Lever& lever, Cell cell)
 {
     const auto& nodes = view.Map().Nodes();
+    const s32 switchId = lever.mSwitch;
+    if (std::any_of(lever.mSaws.begin(), lever.mSaws.end(), [&](Cell saw) { return view.StretchOf(saw) == view.StretchOf(cell); }))
+    {
+        return true;
+    }
     for (std::size_t i = 0; i < nodes.size(); i++)
     {
         const s32 door = nodes[i].mTrapDoor;
@@ -47,7 +52,7 @@ void DropOn::Find(const View& view, Offers& offers)
     {
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && InItsFloor(view, lever.mSwitch, slig.mFloorCell))
+            if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && InItsFloor(view, lever, slig.mFloorCell))
             {
                 offers.Add<DropOn>(lever, slig.mId, slig.StopperKey());
             }

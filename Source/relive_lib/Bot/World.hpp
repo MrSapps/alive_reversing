@@ -896,6 +896,9 @@ struct World final
     std::vector<Entity> mAoSlogsAsleep;
     // (their TLVs, for mGone: one killed has its TLV destroyed)
     std::vector<const void*> mAoSlogAsleepTlvs;
+    // AO: the meat saws that only a switch sets going, which aren't entities either (no harm until a lever is pulled; mSwitch is theirs): what a
+    // lever of that switch does to whoever walks their floor
+    std::vector<Entity> mSwitchSaws;
     // AO: the foot switches, which aren't entities either (Domain's PlateLures: one that drops a rock on what follows him)
     std::vector<Entity> mAoPlates;
     // For each of those: the path's own record of it (as mTlvs), and whether it is dead (the map marks it so)

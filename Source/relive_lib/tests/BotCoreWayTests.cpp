@@ -383,6 +383,31 @@ TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
     EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
 }
 
+// A lever whose switch sets a saw going in the floor a Slig walks on is offered the same way; for a Slig of another floor it is not
+TEST(BotCoreDropOn, ASligIsCutUpByTheSawOfItsOwnFloor)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mSaws.push_back(map.NodeAt(325, 160, false));
+    view.Add(lever);
+    BotCore::Sligger slig;
+    slig.mId = 5;
+    slig.mFloorCell = map.NodeAt(375, 160, false);
+    view.Add(slig);
+    slig.mId = 6;
+    slig.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(slig);
+    BotCore::Offers offers;
+    BotCore::DropOn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
+}
+
 // The lever's trap door shuts by itself: he pulls and runs to the side of the door, with nothing in between, until he stands under it
 TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
 {
