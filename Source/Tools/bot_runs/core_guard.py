@@ -51,6 +51,14 @@ for dirpath, _, files in os.walk(core):
                     bad.append('%s:%d: a function of %d lines (limit %d)' % (rel, n, n - start, MAX_FUNC))
                 start = 0  # (the next closing at this depth is a class's, not that function's)
             depth += opened - closed
+# A motion or a brain by its bare number: the same number is another motion in the other game. By the game's enum, or by a fact its reader makes
+RAW = r'\bm\w*(Motion|Brain)\w*(\(\))?\s*(==|!=|<=?|>=?)\s*\d'
+for part in ('BotCore', 'Bot/World/Read', 'Bot/World/ReadGame.cpp', 'Bot/Ask'):
+    at = os.path.join(root, 'relive_lib', part)
+    for p in [at] if os.path.isfile(at) else [os.path.join(d, f) for d, _, fs in os.walk(at) for f in fs if f.endswith(('.cpp', '.hpp'))]:
+        for n, l in enumerate(open(p, errors='replace').read().split('\n'), 1):
+            if re.search(RAW, l.split('//')[0]):
+                bad.append('%s:%d a motion or a brain by its number' % (os.path.relpath(p, root), n))
 if total > MAX_CORE:
     bad.append('the core has %d lines (limit %d)' % (total, MAX_CORE))
 for b in bad:

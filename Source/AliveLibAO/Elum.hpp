@@ -307,6 +307,7 @@ public:
     // Brains
     s16 Brain_0_WithoutAbe();
     s16 Brain_1_HoneyAddiction();
+    static constexpr s32 kHoneyBrain = 1; // mBrainIdx while Brain_1_HoneyAddiction runs
 
 private:
     void ToKnockback();

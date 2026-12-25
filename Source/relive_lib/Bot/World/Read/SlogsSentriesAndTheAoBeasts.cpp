@@ -128,9 +128,9 @@ void GameView::ReadAoElum(Reading& reading)
         world.mMount.mLevel = static_cast<s32>(pElum->mCurrentLevel);
         world.mMount.mPath = pElum->mCurrentPath;
         world.mMount.mFacingLeft = pElum->GetAnimation().GetFlipX();
-        // (Abe::TryMountElum: stood still, not after honey (brain 1), not fighting off bees)
+        // (Abe::TryMountElum: stood still, not after honey, not fighting off bees)
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
-        world.mMount.mEating = pElum->mBrainIdx == 1 && !pElum->mStrugglingWithBees;
+        world.mMount.mEating = pElum->mBrainIdx == AO::Elum::kHoneyBrain && !pElum->mStrugglingWithBees;
     }
 }
 
