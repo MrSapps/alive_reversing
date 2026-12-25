@@ -95,17 +95,8 @@ public:
     };
     // The tracks of a path's flying mines, one for each mine
     static std::vector<Track> Tracks(const NavInput& in);
-    // Whether a mine going round one of the tracks comes within reach of a standing Abe at x,y
-    static bool TrackReaches(const std::vector<Track>& tracks, bool half, s32 x, s32 y, s32 side = 32);
     // The tracks of the path `key`
     void SetTracks(s32 key, const std::vector<Track>& tracks);
-    // Each frame: whether the mine of the track (its NavFeature::mId) has gone off for good. AO: Scrabania's path 6, the
-    // one the ring blew up was still waited for on the beast under the fire of the Sligs in the background.
-    void SetGone(u32 id, bool gone);
-    bool HasTracks(s32 key) const
-    {
-        return mTrackKey == key;
-    }
 
     // The frames one has to keep still for to count as one that stays where it is
     static const s32 kStill = 40;
@@ -118,18 +109,8 @@ public:
     // lap (for one who has nowhere to stand and watch: on the beast, which can neither duck nor stop under them)
     void Observe(u32 frame, s32 key, const std::vector<Seen>& bombs, bool mapLaps = false);
 
-    // Each frame: whether a switch a mine waits for is on (the world's switches)
-    void SetSwitch(s32 sw, bool on);
-    // The switches mines still wait for (off), each once
-    std::vector<s32> Sleepers() const;
     // A mine that waited for its switch is on the move now (it has been set going and is not still)
     bool Chasing() const;
-    // A mine about is on a track with a stopper on it, worked out (Track::mStopAt): it waits there a random time, so
-    // nothing that is no time now is no time for good
-    bool Hovers() const;
-    // A mine that the switch sets going (off now) meets the box that many frames after it is set going, going from
-    // where it waits along its track of the map at the pace it has then
-    bool WokenHits(s32 sw, bool half, s32 frames, const Box& box) const;
     // The most frames ahead WokenHits knows of
     static const s32 kWokenFrames = 600;
 
@@ -145,27 +126,11 @@ public:
     }
     // Where it will be is known: its lap has been watched and it is at its pace, or it keeps still
     bool Known(u32 id) const;
-    // A mine is there and where each of them will be is known (Ready)
-    bool AllKnown() const;
-    // A mine whose track meets the box is being watched: where it will be isn't known yet
-    bool Watching(bool half, const Box& box) const;
-    // A track meets the box and no mine is on it now (its screen has yet to load, or it has blown up)
-    bool Missing(bool half, const Box& box) const;
-    // The frames a lap of it takes, x256 (0: not known, or it keeps still)
-    s32 Lap256(u32 id) const;
     // Its box that many frames from the last one seen. False if there is no such mine.
     // (as it is now, while its lap isn't known)
     bool At(u32 id, s32 frames, Box& box) const;
     // One of them at that scale meets the box that many frames from now
     bool Hits(bool half, s32 frames, const Box& box) const;
-    // The same with each stop of a mine with stoppers ahead of it waited any time it can be, not the least
-    bool HitsAnyWait(bool half, s32 frames, const Box& box, u32* who = nullptr, Box* where = nullptr) const;
-    // The same with the mine's own box as it was last seen (the rect its hit test uses), grown a pixel, no union over its animation or
-    // any slack of time: for a check of a move whose start and poses are known to the frame. A mine with stoppers ahead is as HitsAnyWait.
-    bool HitsExact(bool half, s32 frames, const Box& box, s32 grow = 0) const;
-    // A mine at that scale can meet the box at some time: its track goes there (one that is on no track of the
-    // map: its lap does, or while that isn't known it is within 150 pixels now)
-    bool Ever(bool half, const Box& box) const;
     // The frames from `from` on until the box is first met, up to `within` (-1: not within that)
     s32 Next(bool half, const Box& box, s32 from, s32 within) const;
 
@@ -218,33 +183,14 @@ private:
         double mHoverS = -1.0;
     };
 
-    static s32 Dist(const Pt& a, const Pt& b);
     void Watch(Bomb& bomb, const Seen& seen);
-    // The lap of one on a closed track of the map, gone round at `pace` (x256 a frame) from where it is now the way
-    // it went from `was`: false if it is on none
-    bool LapFromMap(Bomb& bomb, const Pt& was, const Pt& now, s32 pace);
-    // (and how far off the lap it is, in pixels)
-    static s32 Locate(Bomb& bomb);
     static Pt Place(const Bomb& bomb, s32 frames);
-    // Where it will be, gone round a track with stoppers as AO's MovingBomb goes: up to its pace half a pixel a frame
-    // faster each frame, slowing as much from a stopper on till it stops, there the least it waits, and on again
-    void Hover(Bomb& bomb, const Track& track) const;
-    static Box BoxAt(const Bomb& bomb, const Pt& at, s32 frames);
-    static void WatchBox(Bomb& bomb, const Seen& seen, bool fresh);
     const Bomb* Find(u32 id) const;
 
-    static bool Ready(const Bomb& bomb)
-    {
-        return bomb.mSeen && ((bomb.mLapped && bomb.mAtPace) || bomb.mStill >= kStill || !bomb.mFuture.empty());
-    }
-    // (loopOnly: only its round, from Track::mLoopFrom on)
-    bool TrackMeets(std::size_t track, bool half, const Box& box, bool loopOnly = false) const;
 
     std::vector<Bomb> mBombs;
     s32 mSeen = 0;
     std::vector<Track> mTracks;
-    // Whether a mine of this track, set going and not yet round it, is on the track itself within the box (its box about each place along the track)
-    bool OnTrackMeets(const Bomb& bomb, const Box& box) const;
     // Places along each track, a few pixels apart
     std::vector<std::vector<Pt>> mAlong;
     // Where in mAlong each track's round starts

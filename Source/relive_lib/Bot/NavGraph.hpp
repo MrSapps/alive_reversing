@@ -364,18 +364,9 @@ public:
     // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
     // first cell). Stopped at, the stop slides him over onto the other screen.
     bool AtScreenEdge(s32 node) const;
-    // Where world x is along a floor, for how far apart two points are as walked: AO's cameras are 1024 apart in the world
-    // but a floor's cells span only 400 of that (240..640 full size), and a walk off one screen's last cell goes on at the
-    // next one's first (StepX), so a beat over a screen's edge is 624 shorter than its ends' x apart. AE's x as it is.
-    s32 AlongX(s32 x, bool half) const;
     // AO: hung under the ledge of this cell he is where bats fly (the boxes of their track lines): a hoist up to it is
     // one they knock him off (Build's bat boxes)
     bool BatHung(s32 node) const;
-    // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
-    const std::vector<std::array<s32, 4>>& BatBoxes() const
-    {
-        return mBatBoxes;
-    }
     // Two lift stops of one shaft
     static bool SameShaft(const NavFeature& a, const NavFeature& b);
     // How far over its floor an invisible zone has to begin to hide him moving or stood still. AO, saving them: all of
@@ -396,56 +387,19 @@ public:
 
     // The cell at a world position standing on a floor near y, or -1
     s32 NodeAt(s32 x, s32 y, bool half, s32 yTolerance = 20) const;
-    // -1 or +1 where the floor of the cell `node` ends in that direction (no cell of its line a step along), else 0. Read-only.
-    static s32 FloorEndsBy(const NavGraph& nav, s32 node);
-    // Whether a wall stands between two places of a floor
-    bool Walled(s32 xa, s32 xb, s32 y, bool half) const
-    {
-        return WallBetween(xa, xb, y, half);
-    }
 
-    // Whether a wall stands between two places of a floor at his standing height only (one a roll goes under is not)
-    bool WalledStanding(s32 xa, s32 xb, s32 y, bool half) const
-    {
-        return WallBetween(xa, xb, y, half, half ? 25 : 50);
-    }
 
     // Edge cost in frames, or negative for one that can't be taken now
     using EdgeCost = std::function<s32(const NavEdge&)>;
     // The cheapest way from a node to any node isGoal accepts, as edge indices. False if there's none.
     bool FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
     bool FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
-    // Every node's cost from a node (negative: not reachable)
-    std::vector<s32> CostsFrom(s32 from, const EdgeCost& cost) const;
 
-    // Groups of cells Abe can move about in freely both ways, whatever the switches: region number per node.
-    // Getting from one region to another takes an edge that is one way or has a barrier.
-    // cut: more edges to take as barriers (Domain: a drop that lands by a Slig with no way past it)
-    // forGood: switches on for good (a hazard that is gone and can't come back): what they keep shut to 0 is no barrier
-    std::vector<s32> Regions(s32* count = nullptr, const std::function<bool(s32 edge)>& cut = nullptr, const std::function<bool(s32 sw)>& forGood = nullptr) const;
 
     // Whether an edge can only be taken while a switch has a value (through a slam door, an electric wall, a door
     // that starts shut): which switch, and the value that lets Abe through
     bool Condition(const NavEdge& edge, s32* switchId, s32* openValue) const;
-    // The electric wall that edge's condition is (its feature), or -1: through the wall, or out of a cell in it
-    s32 BeamOf(const NavEdge& edge) const;
 
-    // What doing an edge really led to: it goes there from now on
-    void LearnEdge(s32 edgeIdx, s32 actualTo);
-    // From now on a drop onto a trap door that is learnt to have gone on down through it is a drop through it: one that
-    // needs it open, not shut (AE, saving them, the Brewery's Zulag 9 shaft, see Tasks.cpp's GoToTask)
-    void LearnThroughTraps()
-    {
-        mThroughTraps = true;
-    }
-    // What has been learnt (edge, where it leads), and putting it back to that: a try taken back did not happen,
-    // and what it learnt is not to stay (Necrum's path 1, looking ahead: a Slurg in the way of a hoist in a try
-    // that failed made it a way to nowhere, and the well beyond it was out of reach for good)
-    const std::map<s32, s32>& Learnt() const
-    {
-        return mLearnt;
-    }
-    void PutLearnt(const std::map<s32, s32>& learnt);
 
     // The floor a point over it would land on: line index or -1, with the y there
     // fallDistance is how far the fall is (AO's cameras have gaps between them that a fall skips)
@@ -466,14 +420,10 @@ public:
     static const s32 kFarHop = 4000;
     static constexpr s32 kRunDownCost = 3400;
     s32 CameraOf(s32 x, s32 y) const;
-    // A shut-able gate (a solid barrier a switch works) stands on the floor of a cell, on its scale
-    bool GateOnFloorOf(const NavNode& at) const;
     // His box (from x + lo to x + hi, `tall` up from the floor at y) is wholly inside a Z cover
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 
     std::string Text() const;
-    // AE, saving them, Zulag 2: the take-off of the running jump begun from the run the one off at takeoff lands in, or 0
-    static s32 Zulag2NextTakeoff(s32 takeoff);
     // A hop off the end of a floor: how far down he is when `out` out from where he hopped (kHopDrop, measured)
     static s32 HopDropAt(s32 out, s32 scale);
     // AO: whether a hop off the end of the floor at x,y the way dir says keeps his feet over the top of a sweep's stroke all the way
@@ -490,11 +440,7 @@ public:
     // alone, and working them all out again at each plan was most of what the bot spent its time on. Copies of the
     // graph share them. (Defined in ThrowArc.cpp.)
     ThrowMemo& Throws() const;
-    // Lets go of the kept grenade flights (only memory: a flight is worked out again if asked for)
-    void DropGrenades() const;
 
-    // Whether a cell at x, y (his feet) is where bats fly, hung or stood
-    bool InBats(s32 x, s32 y) const;
 
 private:
     mutable std::shared_ptr<ThrowMemo> mThrows;

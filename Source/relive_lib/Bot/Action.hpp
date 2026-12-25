@@ -281,12 +281,5 @@ static const u32 kNoWindow = 1u << 10;            // AE: no window of the open p
 static const u32 kOtherMudNearer = 1u << 8;       // AO: another Mudokon is nearer to him wherever he can talk from (until it is gone)
 }
 
-// Why the bot is stuck (Bot::Stuck), by how its text begins
-enum class StuckWhy : u8
-{
-    eOther,
-    eNoPlan,     // "no_plan: ..." (nothing to do from here)
-    eLevelShut,  // "level shut: ..." (the way out of the level is shut on this visit)
-};
 
 } // namespace Bot

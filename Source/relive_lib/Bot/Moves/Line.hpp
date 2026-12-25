@@ -19,12 +19,6 @@ struct RestLine final
     bool mAskable = false;
     Goal mGoal;
 
-    // The stretch of path from edge `first` on
-    static RestLine ToNextRest(const WorldView& view, const std::vector<s32>& path, std::size_t first);
-    // Whether a line can hold an edge of this kind (none yet: a kind is turned on in RestLine.cpp, with the steps it sends)
-    static bool Askable(EdgeKind kind);
-    // Whether a threat can reach him on any cell of the stretch
-    bool ThreatenedOn(const WorldView& view) const;
 };
 
 } // namespace Bot

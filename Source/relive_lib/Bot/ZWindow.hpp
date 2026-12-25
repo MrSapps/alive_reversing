@@ -108,45 +108,11 @@ public:
     // The frames a Slig is taken to see him before the bot's timing says (its steps are estimates, a run's start is one frame)
     static const s32 kStartSlack = 1;
 
-    static Params ParamsFor()
-    {
-        return false ? Params{160, 9} : Params{150, 9};
-    }
-    // The game's motion number as a Phase. atEnd: it is by an end of its beat (a stand between is a walk that has not begun)
-    static Phase PhaseOf(bool ae, s32 motion, bool atEnd);
-    // A Slig the bot saw: stoodFor as in Slig. (AE: its timer is read.) atEnd is worked out from its beat.
-    static Slig From(const SligAt& s, bool ae, s32 stoodFor);
 
-    // x without the gaps (what a Slig walks), and back
-    static s32 ToU(s32 x, const Params& p);
-    static s32 ToX(s32 u, const Params& p);
     // The frames from now before this Slig can look at the leg: 0 when it looks (or may) now
     static s32 FramesCertain(const Slig& slig, const Leg& leg, const Params& p);
-    // W6: whether a burst of this Slig, begun at a frame it can first see him, can find him in the open. Its fastest schedule from what is
-    // seen (walk on to the end, stand the least, turn, walk back) is walked frame by frame; the state of frame t can come at any real frame
-    // from t to t + (29 for each pause begun by t whose length is not read) + 4 % of t + 2. At each frame it looks at him in the open (the
-    // pieces: where he is when) the burst is fired from that sight on: shots bullets, the first shootDelay + kBulletLag frames after and
-    // one every 2, each aimed as the game aims it (a piece with a track of his x: the bullet is a miss if it is more than kAimMargin from his
-    // box). The result is true when he is in the open on its screen at one of those frames and a bullet can find him. It is true at once for a Slig in its
-    // shoot motion with a piece begun, and when nothing of it is known. The pieces are all of the leg.
-    static bool MayHit(const Slig& slig, const std::vector<Piece>& pieces, const Params& p, s32 shootDelay, s32 shots);
     // The least over these (kForever for none)
     static s32 FramesCertain(const std::vector<Slig>& sligs, const Leg& leg, const Params& p);
-    // The leg of that many frames fits: it is over, with kMargin to spare, before any of them can look
-    static bool Fits(const std::vector<Slig>& sligs, const Leg& leg, const Params& p, s32 legFrames)
-    {
-        return FramesCertain(sligs, leg, p) >= legFrames + kMargin;
-    }
-    // Whether there is ANY state this Slig can be in (where on its beat, facing which way, walking or standing out its pause at an end, the
-    // pause just begun) from which the leg of legFrames is certain not to be looked at (Fits). Pure, from the ends of its beat and its pauses
-    // only (beat.mX, its facing and phase are not read). False when its beat is not known: nothing is certain of it then. Leading, a Mudokon
-    // beside him that no first sight may find, this is the question: where it is never, the Slig has to be gone first.
-    static bool EverFits(const Slig& beat, const Leg& leg, const Params& p, s32 legFrames);
-    // The least a wait for a leg can be counted from this: 0 (the Slig is void or looks), else the same
-    static bool Void(const Slig& slig)
-    {
-        return slig.mPhase == Phase::eOther;
-    }
 };
 
 } // namespace Bot

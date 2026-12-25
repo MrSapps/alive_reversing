@@ -51,11 +51,6 @@ public:
     {
         return static_cast<s32>(mSeen.size());
     }
-    // The period of one of them, 0 while it isn't known
-    s32 Period(s32 slig) const
-    {
-        return mPeriods[slig];
-    }
     // Every one's period is known
     bool Known() const;
     // The frames for which none of them can come to look at x, by what they were seen to do alone, period or none: one that
@@ -66,12 +61,6 @@ public:
     s32 AwayFor(s32 slig, s32 x) const;
     // One of them was seen to walk a beat, not only to turn where it stands
     bool Walks(s32 slig) const;
-    // Wary: one whose period isn't known is taken to look at a place from the frame it can have turned to it (AwayFor), not to
-    // stay for good as it was last seen
-    void SetWary(bool wary)
-    {
-        mWary = wary;
-    }
     // The screen they are watched on, as Observe was given it
     s32 Key() const
     {

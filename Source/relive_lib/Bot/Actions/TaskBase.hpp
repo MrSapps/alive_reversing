@@ -39,10 +39,6 @@ struct TaskStep final
         s.mPrim = prim;
         return s;
     }
-    static TaskStep Done()
-    {
-        return {};
-    }
     static TaskStep Failed(const std::string& why, FailWhy fail = FailWhy::eOther, u32 flags = 0)
     {
         TaskStep s;
@@ -78,19 +74,7 @@ public:
     virtual std::string Name() const = 0;
     // lastFailed: why the Prim it gave last failed, or empty
     virtual TaskStep Next(Bot& bot, const std::string& lastFailed) = 0;
-    // Asked every frame while a Prim of its is under way: true stops that Prim there and then, so that Next is asked
-    // again at once (something that won't wait for the walk to end)
-    virtual bool CutsIn(Bot& /*bot*/)
-    {
-        return false;
-    }
 
-    // True while the task is using up a power he has (the Shrykull's, the ring's) by chanting: the zap reflex does not start another
-    // chant then. `abeCell` is the cell he stands on.
-    virtual bool IsUsingUpAPower(s32 /*abeCell*/) const
-    {
-        return false;
-    }
 
     // The frame it was first asked for a step (Bot::kTaskFrames), once it has been
     bool mTimed = false;

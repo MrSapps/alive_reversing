@@ -54,8 +54,6 @@ public:
     // hundredths of a pixel.
     static u32 Steer(s32 x100, s32 y100, s32 velX100, s32 velY100, s32 tx, s32 ty);
 
-    // How far it still goes with nothing held, in hundredths of a pixel
-    static s32 Coast(s32 vel100);
 
     // Whether a blast with its middle at (x, y) hits a box
     static bool Hits(Point at, s32 x1, s32 y1, s32 x2, s32 y2);

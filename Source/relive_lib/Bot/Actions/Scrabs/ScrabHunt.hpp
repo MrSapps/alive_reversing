@@ -30,11 +30,6 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
-    // The Fleeches led to it left its floor before it got to one: they can be led to it again
-    bool Fled() const
-    {
-        return mFled;
-    }
     enum class Led : u8
     {
         eNear,

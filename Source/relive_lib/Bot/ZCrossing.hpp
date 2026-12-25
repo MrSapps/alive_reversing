@@ -50,14 +50,6 @@ public:
         // stop in one piece and the mine code of the task is not asked for it
         bool mMine = false;
     };
-    // The frames each kind of edge takes from the pilot's measurements: a walk 9 a cell and 3 to start, a roll 4 a cell, a hop, a fall and
-    // a hoist, a running jump at 6.24 px a frame and 4 more. The step over the gap between two screens costs one cell's time, not its
-    // pixels (a Slig or Abe walking into the side margin is put onto the next screen in the same frame): gaps are the ends of each
-    static s32 EdgeFrames(const NavEdge& e, const NavNode& from, const NavNode& to, const std::vector<std::pair<s32, s32>>& gaps);
-    // The pixels of an edge from x1 to x2 that count: those over the gaps between them, less one cell each, are not walked
-    // Where the pilot is sent for a leg on foot: the stop's cell, but a walk over the gap between screens counts the gap as one cell
-    static s32 AimOf(s32 fromX, s32 stopX, Gait gait, bool direct, const std::vector<std::pair<s32, s32>>& gaps);
-    static s32 WalkedPx(s32 x1, s32 x2, const std::vector<std::pair<s32, s32>>& gaps);
     // The cell's width in x, a run's stop (px a run needs to come to rest: measured 5454 to 5510) and the frames to be at rest after it
     static const s32 kCell = 25;
     static const s32 kRunStop = 56;
@@ -82,27 +74,7 @@ public:
         bool mDirect = false;
         s32 mFrames = 0;
     };
-    // Times the way path[0..end] (edge indices) at a gait and cuts it into pieces; work: frames he works where it ends, in the open
-    // (a UXB's slap; then the way back to where he began is the leg's too). False where the gait cannot be had (a run over under
-    // kRunStop + a cell, or a way that is not on foot on one floor)
-    static bool PlanLeg(const NavGraph& nav, const std::vector<s32>& path, std::size_t end, Gait gait, const std::vector<std::pair<s32, s32>>& gaps, s32 work, Plan& out);
-    // Leading: whether the way (edges, from where the pair begins) is a lead there is any certain leg for against this Slig of the background,
-    // at a walk: each stretch of it in the open on a screen its beat reaches must fit some state of the Slig (ZWindow::EverFits). A Mudokon
-    // with him is hit by any bullet of a burst begun at ABE, so nothing but "no first sight" passes. True where no stretch of it is watched
-    // A run to a cover's stop slides kRunStop on past it: it is no leg if that leaves the cover (Scrabanian Temple 1: the run to 5385 in 5338..5422 fell at 5460)
-    // The Sligs of the background that can shoot into the foreground (index: their places in sligs), whether a screen is one they reach, and the one test of a
-    // place to stand: a stop (his box in one cover that pins none of them, or a screen none of them reaches)
-    static std::vector<const SligAt*> Shooters(const NavGraph& nav, const std::vector<SligAt>& sligs, std::vector<std::size_t>* index);
     static bool Watched(const std::vector<const SligAt*>& shooters, s32 x, s32 camW);
-    static bool IsStop(const NavGraph& nav, const std::vector<const SligAt*>& shooters, const NavNode& n);
-    static bool RunSlideStaysCovered(const NavGraph& nav, const NavNode& stop, s32 dir);
-    static bool LeadEverFits(const NavGraph& nav, const std::vector<s32>& path, const SligAt& slig);
-    // Whether a stop is a place his whole box can be at rest in, wholly in one cover
-    static bool Covered(const NavGraph& nav, const NavNode& n);
-    // The same for a point of the floor: his standing box (22 left, 23 right, 52 tall in px of the game) wholly in one cover
-    static bool StandingCovered(const NavGraph& nav, s32 x, s32 y);
-    // ... or a box of this many px to each side (game px)
-    static bool BoxCovered(const NavGraph& nav, s32 x, s32 y, s32 left, s32 right);
     // The frames from the bot's go to his first step of a run, facing the way (traced: the go at 173142, the first step at 173144, Scrabanian Temple's
     // path 6; the plan's ten goes are first steps, by `bot_do move`, 12 after its command); the other
     // way first, kTurnFrames more
@@ -111,19 +83,8 @@ public:
     // before the stop he is sent to
     static const s32 kRunTall = 52;
     static const s32 kStandTall = 53;
-    // Whether a mine of the bombs' tracks can touch a standing box at x,y at any place of its lap (such a cell is no stop)
-    static bool MineTouchesStand(const BombCycle& bombs, bool half, s32 x, s32 y);
-    // ... or the box of a run to x from where it slows (kRunStop before it) on in the direction dir: the stop must be clear of that
-    static bool MineTouchesStop(const BombCycle& bombs, bool half, s32 x, s32 y, s32 dir);
-    // Whether a mine's track is over the way from x1 to x2 at his height
-    static bool MineOnWay(const BombCycle& bombs, bool half, s32 x1, s32 x2, s32 y);
-    // Whether a run commanded `delay` frames from now, from x,y to toX, is clear of every mine at each frame: the first step comes kFirstStep
-    // frames after the command, then 6.24 a frame, slowing over the last kRunStop, then standing at the stop
-    static bool RunClearOfMines(const BombCycle& bombs, bool half, s32 x, s32 y, s32 toX, s32 delay, s32 back = 22, s32 front = 23);
     // The laps a hold lasts before it gives up
     static const s32 kLaps = 4;
-    // The cells of the screens' floors, the gaps between them: where the floor of one screen ends and the next begins (x ascending)
-    static std::vector<std::pair<s32, s32>> Gaps(const NavGraph& nav);
 
     // Asked every frame the way is looked at, with the path the GoTo has for its goal from cur. A Go's answer comes with the stop.
     // work: the frames the task works at the way's end if that is in the open (its dwell)
@@ -142,26 +103,6 @@ public:
         s32 mAim = 0;
         Gait mGait = Gait::eWalk;
     };
-    Leg Carry() const
-    {
-        Leg leg;
-        if (mCarry && mStop >= 0)
-        {
-            leg = Leg{mStop, mLegStart, mLegFromX, mLegFrames, mDirect, mAim, mGait};
-        }
-        return leg;
-    }
-    void Adopt(const Leg& leg)
-    {
-        mStop = leg.mStop;
-        mLegStart = leg.mStart;
-        mLegFromX = leg.mFromX;
-        mLegFrames = leg.mFrames;
-        mDirect = leg.mDirect;
-        mAim = leg.mAim;
-        mGait = leg.mGait;
-        mCarry = true;
-    }
     bool Active() const
     {
         return mStop >= 0;
@@ -170,17 +111,6 @@ public:
     {
         return mStop;
     }
-    void Reset()
-    {
-        mStop = -1;
-        mCarry = false;
-        mMineLeg = false;
-        mHoldSince = -1;
-        mHeldWay.clear();
-        mSaid.clear();
-    }
-    // The least stand seen of this Slig, from the first frame of motion 0 to the turn (0 until one has been seen)
-    s32 LeastStand(const SligAt& s, s32 index) const;
 private:
     struct Watch final
     {
@@ -193,8 +123,6 @@ private:
         s32 mZeroFrames = 0;
         s32 mLeast = -1;
     };
-    void Note(const std::vector<SligAt>& sligs, s32 frame);
-    s32 StoodFor(const SligAt& s, s32 index, s32 frame) const;
 
     std::map<s32, Watch> mWatch;
     // Per shooter (its key): the last frame he stood in the open on a screen it reaches. Its burst of that sight is pending until that frame + its delay + 6 +

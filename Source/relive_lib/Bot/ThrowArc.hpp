@@ -67,33 +67,12 @@ public:
     // graph is built again or NavGraph::DropGrenades is called.
     static const Flight& Grenade(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
 
-    // AO: the mines (each its x and y as the game has it) a rock thrown from a cell (its middle, its floor) sets off, by
-    // their place in mines, in the order it meets them: as AO's Rock flies once thrown (Rock::InTheAir in its bouncing
-    // state: off a floor at half the speed if it comes down at 5 or more, else on down through it; off a wall at half the
-    // speed) and comes back off each mine it meets (Rock::OnCollision: back along if it came from beside it, else back up,
-    // at half the speed), which sets that one off. The mines blink between two shapes, four frames each, all together
-    // (AO's Mine): phase is where in that eight-frame round the throw starts.
-    static std::vector<s32> RockMines(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines, s32 phase);
-    // The mines it sets off whatever the phase (worked out once per path for each set of mines: NavGraph::Throws)
-    static std::vector<s32> RockMinesSure(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
-    // Of 16 tries (each phase, with the mines in their order and the other way round), how many set off each mine. Of two
-    // mines the rock meets at once the game sets off the one first in its list of things (Rock::OnCollision), and that
-    // list's order is not the map's: it is the order things were made in, shuffled as others die. (Memoized as
-    // RockMinesSure is.)
-    static std::vector<s32> RockMinesCounts(const NavGraph& nav, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const std::vector<Point>& mines);
 
-    // Whether a rock there sets off a mine at (x, floor y): sure is on any frame of the mine's light, not sure is
-    // on some
-    static bool SetsOff(const Point& rock, s32 mineX, s32 mineY, bool half, bool sure);
 
-    // The frame of a flight on which another mine would go off, or -1
-    static s32 HitFrame(const Flight& flight, s32 mineX, s32 mineY, bool half, bool sure);
 
     // Whether the rock's box is on the mine's: it bounces off as the mine goes off
     static bool Touches(const Point& rock, s32 mineX, s32 mineY, bool half, bool sure);
 
-    // Whether the mine's own look-out finds the rock: within its sides and not far over or under its floor
-    static bool Sees(const Point& rock, s32 mineX, s32 mineY, bool half, bool sure);
 
     // How near a mine's blast kills: along its floor, and up and down from it (full scale). The game's box is
     // 113 by 50 about the mine, and it is where Abe stands that has to be in it.
@@ -111,7 +90,6 @@ public:
     static const s32 kGrenadeKillDown = 95;
 
 private:
-    static Flight Fly(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, bool sure);
     static Flight FlyGrenade(const NavInput& in, s32 x, s32 y, bool half, bool left, ThrowSpot::Kind kind, const Point* mine, s32 fuse = kFuse, const std::vector<Box>* off = nullptr, bool skipVoid = true);
 };
 

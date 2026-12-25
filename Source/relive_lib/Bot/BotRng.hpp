@@ -40,27 +40,13 @@ public:
         return count == 0 ? 0 : static_cast<u32>((Next() >> 16) % count);
     }
 
-    // lo .. hi, both included
-    s32 Range(s32 lo, s32 hi)
-    {
-        return hi <= lo ? lo : lo + static_cast<s32>(Below(static_cast<u32>(hi - lo + 1)));
-    }
 
-    // True percent times in a hundred
-    bool Chance(u32 percent)
-    {
-        return Below(100) < percent;
-    }
 
     u64 State() const
     {
         return mState;
     }
 
-    void SetState(u64 state)
-    {
-        mState = state;
-    }
 
 private:
     u64 mState = 0;

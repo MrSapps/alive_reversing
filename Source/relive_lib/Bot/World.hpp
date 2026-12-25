@@ -14,15 +14,6 @@ namespace Bot {
 
 class NavGraph;
 
-// An empty list to loop over instead of the real one, as an lvalue: `for (const T& x : cond ? list : NoneOf<T>())` loops over
-// `list` itself. Written `cond ? list : std::vector<T>{}`, the conditional copies `list` into a temporary that dies with the
-// loop, so any pointer kept to an element dangles (three bugs on 2026-12-06: z4q, sy39, AlarmSpawners).
-template <typename T>
-const std::vector<T>& NoneOf()
-{
-    static const std::vector<T> sNone;
-    return sNone;
-}
 
 enum class EntityKind : u8
 {
@@ -595,24 +586,6 @@ struct BeamArea final
     bool mHalf = false;
 };
 
-// Something that goes to and fro and kills what it meets on the way (a drill), as it is now. It is parked at one
-// end for a while, goes out to the other and comes straight back.
-// A drill's kill box seen on a frame (Bot::SweepsSeen), and whether it was on a stroke then
-struct SweepSeen final
-{
-    s32 mFrame = 0;
-    s32 mX1 = 0;
-    s32 mY1 = 0;
-    s32 mX2 = 0;
-    s32 mY2 = 0;
-    bool mMoving = false;
-    // How it goes as its switch is then (SweepAt::Mode): a stroke seen before that changed is no clock for after it
-    s32 mMode = 0;
-    bool Same(const SweepSeen& o) const
-    {
-        return mX1 == o.mX1 && mY1 == o.mY1 && mX2 == o.mX2 && mY2 == o.mY2 && mMoving == o.mMoving && mMode == o.mMode;
-    }
-};
 
 struct SweepAt final
 {
@@ -658,15 +631,6 @@ struct SweepAt final
     // kills": he falls through.
     std::vector<u8> mShutAt;
 
-    // What sets how it goes from its next start on, as one number (SweepSeen::mMode)
-    s32 Mode() const
-    {
-        const bool parked = mPhase == 0;
-        const s32 speed = parked || mNextSpeed < 0 ? mSpeed : mNextSpeed;
-        const s32 rest = parked || mNextRest < 0 ? mRest : mNextRest;
-        const bool start = parked || mNextWillStart < 0 ? mWillStart : mNextWillStart != 0;
-        return (speed * 1000 + rest) * 2 + (start ? 1 : 0);
-    }
 
     // Where it kills t frames from now, starting as soon as it may. False if it is parked then.
     bool At(s32 t, s32& x1, s32& y1, s32& x2, s32& y2) const
@@ -826,11 +790,6 @@ struct ParamiteAt final
     // 8 following a possessed one) and the state of it
     s32 mBrain = 0;
     s32 mSub = 0;
-    // Up its web still: not there to be met or taken over
-    bool Hidden() const
-    {
-        return mBrain == 3 || mBrain == 9;
-    }
 };
 
 // A Slurg: where it is, its box's sides, and which way it crawls (0: not seen to move yet)
@@ -911,56 +870,6 @@ struct World final
     static const s32 kRingReach = 200;
     // How far off a moving bomb has to go up for its blast to miss him (AirExplosion's 60 either way of it, and his width)
     static const s32 kBombClear = 100;
-    // Whether this switch is the hazard switch of one that has gone and can't come back: an AO moving bomb blown up. (Its
-    // floor is then one with what is beside it: Scrabania's path 2, the cell past the screen's edge at 2288,700 he
-    // can't stop in, and the one he stops in instead, in the bomb's way by the lever of 58.)
-    bool GoneForGood(s32 sw) const
-    {
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && e.mGone)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // The switch that sets going the moving bomb whose hazard switch this is, one that waits where it is put (0: none)
-    s32 GoingFrom(s32 sw) const
-    {
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && !e.mGone && e.mInputs[0] > 1)
-            {
-                return e.mInputs[0];
-            }
-        }
-        return 0;
-    }
-    // Whether the floor this switch keeps him off is a moving bomb's that the ring in his hand gets rid of as it
-    // comes (Domain's ringed crossing)
-    bool RingClears(s32 sw, s32 value) const
-    {
-        if (!mRing || value != 1)
-        {
-            return false;
-        }
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eMovingBomb && e.mSwitch == sw && !e.mGone)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // AE: whether a Mudokon follows him: the game's follow flag stays set when a blind worker has gone back to its chiselling (brain 1) at a
-    // Slig's word, and that one is not following; it must be told again. The Mines' path 5: #10005 at 2923 in brain 1 with the flag set, "already
-    // following" for 9 rounds of leading it that said only "wait".
-    static bool FollowsAbe(bool followFlag, s32 brainState)
-    {
-        return followFlag && brainState != 1;
-    }
     static s32 HazardSwitch(u32 id)
     {
         return 1000 + static_cast<s32>(id);
@@ -1050,267 +959,6 @@ struct World final
     std::vector<Box> mSligBounds;
     // Half a beam's width (as seen, 14 to 20 wide)
     static constexpr s32 kBeamHalfWidth = 10;
-    // Whether Abe can make a move without a motion detector's beam coming over him before it is done: he is at
-    // x, y, the move takes him up to travel on in dir (-1, 0, 1) and lasts so many frames
-    bool BeamClear(s32 x, s32 y, bool half, s32 dir, s32 travel, s32 frames) const
-    {
-        for (const BeamAt& b : mBeams)
-        {
-            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60))
-            {
-                continue;
-            }
-            // (one that does not move, and is carried by nothing, is not waited for: it will be there as long as
-            // he waits, and the way is through it. Bonewerkz' Executive Office: "stepping through the red sensor
-            // drops the slamdoor behind you and lets out the Slogs". Sixty thousand frames kept still in front
-            // of it.)
-            if (b.mVel256 == 0 && b.mDrift256 == 0)
-            {
-                continue;
-            }
-            // Frame by frame: where he is by then against where the beam is, turning round at its ends
-            // (the beam has to be 8 inside his box to count)
-            const s32 pad = half ? 5 : 10;
-            s32 at256 = b.mX1 * 256;
-            s32 vel = b.mVel256;
-            const s32 width = b.mX2 - b.mX1;
-            s32 pause = b.mPause;
-            for (s32 t = 0; t <= frames; t++)
-            {
-                const s32 ax = x + (frames > 0 ? dir * travel * t / frames : 0);
-                const s32 bx = at256 / 256;
-                const s32 drift = b.mDrift256 * t / 256;
-                if (bx - drift <= ax + pad && bx + width + drift >= ax - pad)
-                {
-                    return false;
-                }
-                if (pause > 0)
-                {
-                    pause--;
-                    continue;
-                }
-                at256 += vel;
-                // (it is the beam's middle that goes from end to end)
-                const s32 mid = at256 / 256 + width / 2;
-                if ((vel > 0 && mid >= b.mMaxX) || (vel < 0 && mid <= b.mMinX))
-                {
-                    vel = -vel;
-                    pause = b.mEndPause;
-                }
-            }
-        }
-        return true;
-    }
-    // Whether Abe, along a piece of way that is timed as a whole, is clear of every moving beam in every frame from the first of `at` to the
-    // last: `at` are (frame from now, x) in ascending frame order, his x between them going on in a straight line, y the floor he is on.
-    // (The beam runs on from now whatever he does. Written out as BeamClear is, for a path that is not one straight move.)
-    bool BeamClearAlong(s32 y, bool half, const std::vector<std::pair<s32, s32>>& at) const
-    {
-        if (at.empty())
-        {
-            return true;
-        }
-        const s32 t0 = at.front().first;
-        const s32 t1 = at.back().first;
-        for (const BeamAt& b : mBeams)
-        {
-            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
-            {
-                continue;
-            }
-            const s32 pad = half ? 5 : 10;
-            s32 at256 = b.mX1 * 256;
-            s32 vel = b.mVel256;
-            const s32 width = b.mX2 - b.mX1;
-            s32 pause = b.mPause;
-            std::size_t seg = 1;
-            for (s32 t = 0; t <= t1; t++)
-            {
-                if (t >= t0)
-                {
-                    while (seg + 1 < at.size() && at[seg].first < t)
-                    {
-                        seg++;
-                    }
-                    const std::pair<s32, s32>& a = at[seg - 1 < at.size() ? seg - 1 : 0];
-                    const std::pair<s32, s32>& c = at[seg < at.size() ? seg : at.size() - 1];
-                    const s32 span = c.first - a.first;
-                    const s32 ax = span > 0 ? a.second + (c.second - a.second) * std::min(std::max(t - a.first, 0), span) / span : c.second;
-                    const s32 bx = at256 / 256;
-                    const s32 drift = b.mDrift256 * t / 256;
-                    if (bx - drift <= ax + pad && bx + width + drift >= ax - pad)
-                    {
-                        return false;
-                    }
-                }
-                if (pause > 0)
-                {
-                    pause--;
-                    continue;
-                }
-                at256 += vel;
-                const s32 mid = at256 / 256 + width / 2;
-                if ((vel > 0 && mid >= b.mMaxX) || (vel < 0 && mid <= b.mMinX))
-                {
-                    vel = -vel;
-                    pause = b.mEndPause;
-                }
-            }
-        }
-        return true;
-    }
-    // One unit of a piece that cannot be broken off once begun: its frames, and (frame within it, x) in ascending order where he must be clear
-    // of every moving beam (his x between them going on in a straight line)
-    struct BeamUnit final
-    {
-        s32 mDur = 0;
-        std::vector<std::pair<s32, s32>> mAt;
-    };
-    // The units of a piece in order, each begun when the beam's clock lets it (the beam runs on from now whatever he does): the frames stood before
-    // each (mStands), one that no stand of at most cap frames lets go is -1 and ends it. Returns false when there is one. Cheaper than
-    // BeamClearAlong over every start: the beams' places are worked out once.
-    bool BeamStands(s32 y, bool half, const std::vector<BeamUnit>& units, s32 cap, std::vector<s32>& stands) const
-    {
-        stands.assign(units.size(), 0);
-        s32 total = 0;
-        for (const BeamUnit& u : units)
-        {
-            total += u.mDur + cap;
-        }
-        struct Track
-        {
-            std::vector<s32> mX;
-            s32 mWidth = 0;
-            s32 mDrift256 = 0;
-        };
-        std::vector<Track> tracks;
-        for (const BeamAt& b : mBeams)
-        {
-            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
-            {
-                continue;
-            }
-            Track tr;
-            tr.mWidth = b.mX2 - b.mX1;
-            tr.mDrift256 = b.mDrift256;
-            s32 at256 = b.mX1 * 256;
-            s32 vel = b.mVel256;
-            s32 pause = b.mPause;
-            for (s32 t = 0; t <= total; t++)
-            {
-                tr.mX.push_back(at256 / 256);
-                if (pause > 0)
-                {
-                    pause--;
-                    continue;
-                }
-                at256 += vel;
-                const s32 mid = at256 / 256 + tr.mWidth / 2;
-                if ((vel > 0 && mid >= b.mMaxX) || (vel < 0 && mid <= b.mMinX))
-                {
-                    vel = -vel;
-                    pause = b.mEndPause;
-                }
-            }
-            tracks.push_back(std::move(tr));
-        }
-        const s32 pad = half ? 5 : 10;
-        auto clear = [&](const BeamUnit& u, s32 shift)
-        {
-            for (std::size_t i = 0; i + 1 < u.mAt.size() || (i == 0 && !u.mAt.empty()); i++)
-            {
-                const std::pair<s32, s32>& a = u.mAt[i];
-                const std::pair<s32, s32>& c = u.mAt[std::min(i + 1, u.mAt.size() - 1)];
-                const s32 span = c.first - a.first;
-                for (s32 f = a.first; f <= c.first; f++)
-                {
-                    const s32 ax = span > 0 ? a.second + (c.second - a.second) * (f - a.first) / span : c.second;
-                    const s32 t = f + shift;
-                    for (const Track& tr : tracks)
-                    {
-                        const s32 bx = tr.mX[static_cast<std::size_t>(t)];
-                        const s32 drift = tr.mDrift256 * t / 256;
-                        if (bx - drift <= ax + pad && bx + tr.mWidth + drift >= ax - pad)
-                        {
-                            return false;
-                        }
-                    }
-                }
-            }
-            return true;
-        };
-        s32 now = 0;
-        for (std::size_t i = 0; i < units.size(); i++)
-        {
-            s32 w = 0;
-            while (w <= cap && !clear(units[i], now + w))
-            {
-                w++;
-            }
-            if (w > cap)
-            {
-                stands[i] = -1;
-                return false;
-            }
-            stands[i] = w;
-            now += w + units[i].mDur;
-        }
-        return true;
-    }
-    // Whether Abe at x, y may be in a moving beam's way somewhere along its sweep (the ends its middle goes between,
-    // half its width and his box either side): only a step at a time in there, timed by BeamClear
-    bool BeamSwept(s32 x, s32 y, bool half) const
-    {
-        for (const BeamAt& b : mBeams)
-        {
-            if (b.mHalf != half || b.mY1 > y || b.mY2 < y - (half ? 30 : 60) || (b.mVel256 == 0 && b.mDrift256 == 0))
-            {
-                continue;
-            }
-            const s32 reach = (b.mX2 - b.mX1) / 2 + (half ? 5 : 10);
-            if (x >= b.mMinX - reach && x <= b.mMaxX + reach)
-            {
-                return true;
-            }
-        }
-        // (and where the map has one whose screen isn't loaded yet: a run planned from the screen before went on
-        // into its sweep and could only stop in it. AO's Stock Yards' path 6, come into from Rupture Farms.)
-        for (const BeamArea& a : mBeamAreas)
-        {
-            if (a.mHalf != half || a.mY1 > y || a.mY2 < y - (half ? 30 : 60) || Switch(a.mDisable, true) != 0)
-            {
-                continue;
-            }
-            const s32 reach = (kBeamHalfWidth + 10) / (half ? 2 : 1);
-            if (x >= a.mX1 - reach && x <= a.mX2 + reach)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // Whether a security orb that is still there watches a screen (as NavGraph::CameraOf numbers them)
-    bool OrbOnScreen(const NavGraph& nav, s32 camera) const;
-    // Where the Paramite of that id is now, as the game has it (null: not seen)
-    const ParamiteAt* ParamiteNow(u32 id) const
-    {
-        const ParamiteAt* found = nullptr;
-        for (const ParamiteAt& live : mParamites)
-        {
-            if (live.mId == id)
-            {
-                found = &live;
-            }
-        }
-        return found;
-    }
-    // A drill that runs as the switches are now, on the floor of a scale, whose box reaches over the stretch from x1 to x2 and
-    // from a body's height above the floor at y down to it
-    bool DrillRunsAt(const Entity& drill, bool half, s32 x1, s32 x2, s32 y) const
-    {
-        return drill.mKind == EntityKind::eDrill && drill.mHalf == half && SweepRuns(drill) && drill.mX2 >= x1 && drill.mX1 <= x2 &&
-               drill.mY2 >= y - (half ? 30 : 60) && drill.mY1 <= y;
-    }
     // Whether a drill runs as the switches are now: known from its TLV, so for one that isn't about too
     bool SweepRuns(const Entity& drill) const
     {
@@ -1344,12 +992,6 @@ struct World final
         }
         return nullptr;
     }
-    // Whether a drill is moving or will be: as its switch is, or still on its last stroke
-    bool SweepLive(const Entity& drill) const
-    {
-        const SweepAt* live = SweepOf(drill.mId);
-        return SweepRuns(drill) || (live && live->mPhase != 0);
-    }
     const SweepAt* SweepOf(u32 id) const
     {
         for (const SweepAt& s : mSweeps)
@@ -1360,95 +1002,6 @@ struct World final
             }
         }
         return nullptr;
-    }
-    // Frames of quiet left for talking at (x, y): none while a Slig that walks that floor is on Abe's screen (it
-    // turns to a sound it hears there) or faces that way (it shoots at what a Mudokon says, from any distance);
-    // else until it gets to the end of its beat and turns. 0 as well when its beat isn't known yet; a big
-    // number with no Slig about. screenX1..screenX2: the screen Abe is on.
-    static s32 QuietFrames(const std::vector<SligAt>& sligs, const std::vector<SligBeat>& beats, s32 x, s32 y, bool half, s32 screenX1, s32 screenX2)
-    {
-        s32 quiet = 100000;
-        for (const SligAt& slig : sligs)
-        {
-            const s32 dy = slig.mY - y;
-            const s32 dx = slig.mX - x;
-            if (slig.mAsleep || slig.mPossessed || slig.mHalf != half || dy > 45 || dy < -45 || dx > 1500 || dx < -1500)
-            {
-                continue;
-            }
-            if (dx == 0 || slig.mFacingLeft == (dx > 0) || (slig.mX >= screenX1 && slig.mX < screenX2))
-            {
-                return 0;
-            }
-            s32 left = 0;
-            for (const SligBeat& beat : beats)
-            {
-                const s32 by = beat.mY - slig.mY;
-                if (beat.mHalf == slig.mHalf && by <= 45 && by >= -45 && slig.mX >= beat.mMinX - 30 && slig.mX <= beat.mMaxX + 30 && beat.mMaxX - beat.mMinX >= 150)
-                {
-                    // (measured: a beat of 550 pixels takes it 330 frames, so two pixels a frame is on the safe side)
-                    left = (slig.mFacingLeft ? slig.mX - beat.mMinX : beat.mMaxX - slig.mX) / 2;
-                }
-            }
-            quiet = left < quiet ? left : quiet;
-        }
-        return quiet;
-    }
-    // AE: the frames before any awake Slig of that floor (one that is on it, within 45 of y) has its own point on the screen shown, which
-    // is when it sees and hears (Slig.cpp 3455..3769): 0 when one is there now. By its real speed (counted at 3 px a frame, a little
-    // fast), its stand timer where it stands out a pause, 8 frames for a turn, and the ends of its beat. A Slig whose beat is not known
-    // and that walks away from the screen counts as 0. A word is an act with a length (hello 20, follow me 67, then the Mudokon's first
-    // step at 85): it is said only when this is at least that long. The Mines' path 5.
-    static s32 QuietForWord(const std::vector<SligAt>& sligs, const std::vector<SligBeat>& beats, s32 y, bool half, s32 screenX1, s32 screenX2)
-    {
-        s32 quiet = 100000;
-        for (const SligAt& slig : sligs)
-        {
-            const s32 dy = slig.mY - y;
-            if (slig.mAsleep || slig.mPossessed || slig.mHalf != half || dy > 45 || dy < -45)
-            {
-                continue;
-            }
-            if (slig.mX >= screenX1 && slig.mX < screenX2)
-            {
-                return 0;
-            }
-            // (on the east side of the screen it comes in walking west)
-            const bool east = slig.mX >= screenX2;
-            const s32 edge = east ? screenX2 : screenX1;
-            const bool toward = slig.mFacingLeft == east;
-            s32 t = 0;
-            if (toward)
-            {
-                t = std::abs(slig.mX - edge) / 3;
-            }
-            else
-            {
-                s32 lo = slig.mBeatMin;
-                s32 hi = slig.mBeatMax;
-                if (hi <= lo)
-                {
-                    for (const SligBeat& beat : beats)
-                    {
-                        const s32 by = beat.mY - slig.mY;
-                        if (beat.mHalf == slig.mHalf && by <= 45 && by >= -45 && slig.mX >= beat.mMinX - 30 && slig.mX <= beat.mMaxX + 30 && beat.mMaxX - beat.mMinX >= 150)
-                        {
-                            lo = beat.mMinX;
-                            hi = beat.mMaxX;
-                        }
-                    }
-                }
-                if (hi <= lo)
-                {
-                    return 0;
-                }
-                const s32 end = east ? hi : lo;
-                const s32 pause = slig.mPauseLeftNow > 0 ? slig.mPauseLeftNow : (east ? slig.mPauseRight : slig.mPauseLeft);
-                t = std::abs(end - slig.mX) / 3 + pause + kSligTurnFaces + std::abs(end - edge) / 3;
-            }
-            quiet = std::min(quiet, t);
-        }
-        return quiet;
     }
     std::vector<SlogAt> mSlogs;
     // The sentries about (EntityKind::eSentry): where, whether one listens for the password now, and the password as
@@ -1531,25 +1084,6 @@ struct World final
     // sick Mudokon. Until then a sick one hears nothing he says and can't be saved (Entity::mSick, CantCure). It is used
     // up by the chant that cures (Abe.cpp: the healing ring, then mHaveHealing false).
     bool mHealing = false;
-    // A sick Mudokon (by its TLV) while he has no power to cure it, and not seen cured: nothing can be done with it yet.
-    // (Necrum's path 3, the five by the wheels: the walkthrough's "after the trials ... chant to cure your friends". The
-    // one chant cures all five and takes the power: from then on they are seen well.)
-    bool CantCure(const Entity& e) const
-    {
-        return e.mKind == EntityKind::eMudokon && e.mSick && !mHealing && !(e.mLive && e.mMood != MudMood::eSick) && !RingGiverHere();
-    }
-    // A ring giver in the path (only the Brewery has them), for the healing ring (Domain's BreweryHealRings)
-    bool RingGiverHere() const
-    {
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eMudokon && e.mRingGiver && !e.mGone)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
     // The frames of it that are left (0 when he is not): what is left on its timer and the 140 he takes to come
     // back into sight after (measured: the timer out at f=1727, seen again at 1869)
     s32 mInvisLeft = 0;
@@ -1580,35 +1114,6 @@ struct World final
     // the same round, so one seen on it again is known at once (paramonia_temple path 3: back on the screen of the UXB of
     // 2477, the bat's round was not known yet, and it had him while he waited crouched)
     std::vector<std::vector<std::array<s32, 2>>> mBatTracks;
-    // Where bat i will be that many frames from now, from its last round: false while its round is not known
-    bool BatAhead(std::size_t i, s32 ahead, s32* x, s32* y) const
-    {
-        if (i < mBatLaps.size() && mBatLaps[i].mPeriod <= 0 && mBatLaps[i].mTrack >= 0 && mBatLaps[i].mTrack < static_cast<s32>(mBatTracks.size()) && ahead >= 0)
-        {
-            const std::vector<std::array<s32, 2>>& track = mBatTracks[static_cast<std::size_t>(mBatLaps[i].mTrack)];
-            if (track.empty() || ahead > static_cast<s32>(track.size()))
-            {
-                return false;
-            }
-            const std::array<s32, 2>& at = track[static_cast<std::size_t>((mBatLaps[i].mTrackAt + ahead) % static_cast<s32>(track.size()))];
-            *x = at[0];
-            *y = at[1];
-            return true;
-        }
-        if (i >= mBatLaps.size() || mBatLaps[i].mPeriod <= 0 || ahead < 0 || ahead > mBatLaps[i].mPeriod)
-        {
-            return false;
-        }
-        const BatLap& lap = mBatLaps[i];
-        const s32 at = static_cast<s32>(lap.mSeen.size()) - 1 - lap.mPeriod + ahead;
-        if (at < 0 || at >= static_cast<s32>(lap.mSeen.size()))
-        {
-            return false;
-        }
-        *x = lap.mSeen[static_cast<std::size_t>(at)][0];
-        *y = lap.mSeen[static_cast<std::size_t>(at)][1];
-        return true;
-    }
     // AO's swinging balls (ZBall): x and y as the game has them (its TLV's left and top), the frame of its swing, the frames
     // left on it, frames a swing frame lasts, frames in the swing. It hits what is in its box as it comes to swing frame 5 or
     // 21 (the frame points of every Swinging_Ball animation: x -7..15, y -77..-20 and x -5..17, y -80..-26 of x, y), when it
@@ -1622,41 +1127,9 @@ struct World final
         s32 mDelay = 1;
         s32 mFrames = 1;
         bool mHalf = false;
-        // Frames from now to each time it comes to a frame it hits on, up to within: into hits
-        void HitsWithin(s32 within, std::vector<s32>& hits) const
-        {
-            hits.clear();
-            const s32 delay = std::max(1, mDelay);
-            const s32 frames = std::max(1, mFrames);
-            for (s32 k : {5, 21})
-            {
-                if (k >= frames)
-                {
-                    continue;
-                }
-                const s32 d = (k - mFrame + frames) % frames;
-                // (into frame k: the rest of this one, then a whole one for each between)
-                for (s32 t = d == 0 ? (frames - 1) * delay + std::max(1, mCounter) : (d - 1) * delay + std::max(1, mCounter); t <= within; t += frames * delay)
-                {
-                    hits.push_back(t);
-                }
-            }
-        }
     };
     std::vector<ZBallAt> mZBalls;
     std::vector<ParamiteAt> mParamites;
-    // The live Scrab an entity stands for, or null
-    const ScrabAt* ScrabOf(u32 id) const
-    {
-        for (const ScrabAt& scrab : mScrabs)
-        {
-            if (scrab.mId == id && id != 0)
-            {
-                return &scrab;
-            }
-        }
-        return nullptr;
-    }
     // Slap locks (their entities) slapped in this path: the switch follows when the ghost gets to its tomb
     // Slap locks that are about and have not been slapped (as the game has it: a slap can land on something else)
     std::set<u32> mLocksIntact;
@@ -1736,42 +1209,6 @@ struct World final
     std::vector<SlurgAt> mSlurgs;
     // AE: the flying mines there are now (see BombCycle)
     std::vector<BombCycle::Seen> mBombs;
-    // Whether a hop or a drop that ends at x (on a floor at y, facing left or not) in so many frames comes down
-    // on one: his feet land nine behind and six ahead of where he ends (measured from the game's footstep
-    // points), a Slurg's box is where the game says it is, and it crawls on half a pixel a frame meanwhile
-    bool SlurgWhereHeLands(s32 x, s32 y, bool half, bool left, s32 frames) const
-    {
-        const s32 lo = x - (left ? 6 : 9) - 3;
-        const s32 hi = x + (left ? 9 : 6) + 3;
-        for (const SlurgAt& slurg : mSlurgs)
-        {
-            if (slurg.mHalf != half || std::abs(slurg.mY - y) * (half ? 2 : 1) > 14)
-            {
-                continue;
-            }
-            // (one whose way is not known yet may go either)
-            const s32 back = slurg.mDir > 0 ? 0 : frames / 2 + 1;
-            const s32 on = slurg.mDir < 0 ? 0 : frames / 2 + 1;
-            if (slurg.mX1 - back <= hi && slurg.mX2 + on >= lo)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // Whether a foot put down at x on a floor at y may come down on a Slurg (its box is up to 21 either side of
-    // it, the feet land up to 10 from where he is)
-    bool SlurgBy(s32 x, s32 y, bool half) const
-    {
-        for (const SlurgAt& slurg : mSlurgs)
-        {
-            if (slurg.mHalf == half && std::abs(slurg.mY - y) * (half ? 2 : 1) <= 14 && std::abs(slurg.mX - x) * (half ? 2 : 1) < 34)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
     // Fleeches that are awake (asleep or hanging they are no danger until a noise or their switch wakes them)
     std::vector<RockAt> mFleechesAwake;
     // And the ones asleep: a noise within 150 of one (a footstep that is not a sneaking one) angers it, and two
@@ -1802,21 +1239,6 @@ struct World final
     // AO: the lift point TLVs of the path: the one a lift stands at has its mTlvSpecificMeaning's 2 set (LiftPoint::StayOnFloor),
     // which is where the game puts it again when its screen is next loaded (Factory's LiftPoint)
     std::vector<const void*> mLiftTlvs;
-    // Whether a lift is at one of its stops (a floor at y that x is on). One that isn't about, its screen not
-    // being loaded, is where it was last seen, or failing that where it starts.
-    // Whether what he carries and throws on this path is meat, not rocks: its sacks are meat sacks (eRockSack, mInputs[1]). Not whether he has any in
-    // hand: that is mRocks > 0.
-    bool ThrowablesAreMeat() const
-    {
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eRockSack && e.mInputs[1] == 1)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
     // x1, x2: the stop's ends. The lift of that shaft is the one that is over the same stretch: another whose
     // shaft only partly overlaps it, higher up or lower down, is not it (the Barracks' path 5: the lift at
     // 3900..3976 and the one at 3850..3926 under it)
@@ -1931,24 +1353,6 @@ struct World final
     // mX, mY where each starts, mEvery its wait, mFallIn -1 while its switch is off, its box's sides as measured
     // (it is 9 wide at half scale). The ones in mFallers are the ones on the screen shown, with where they are now.
     std::vector<RockAt> mFallersAt;
-    // All of them: the ones there now, and the map's for the rest
-    std::vector<RockAt> FallersKnown() const
-    {
-        std::vector<RockAt> all = mFallers;
-        for (const RockAt& at : mFallersAt)
-        {
-            bool live = false;
-            for (const RockAt& r : mFallers)
-            {
-                live = live || (r.mHalf == at.mHalf && std::abs(r.mX - at.mX) <= 3);
-            }
-            if (!live)
-            {
-                all.push_back(at);
-            }
-        }
-        return all;
-    }
     // AO: the end of the floor of Paramite id (side 0 its left, 1 its right) that it is cornered at, and strikes from:
     // GameView's MarkParamiteCorners. On while nothing is to be feared there (see Switch()). Side 2: on while it is busy
     // (after meat, stung) or dead, wherever it is
@@ -1967,22 +1371,6 @@ struct World final
         for (const RockAt& bone : mBones)
         {
             if (bone.mShown && bone.mHalf == half && bone.mY <= floorY + 10 && bone.mY >= floorY - 140)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    bool SlogFed(const SlogAt& slog) const
-    {
-        if (slog.mChasing && BoneShownOn(slog.mY, false))
-        {
-            return true;
-        }
-        for (const Entity& e : mEntities)
-        {
-            if (e.mKind == EntityKind::eSlog && !e.mGone && e.mInputs[3] > e.mInputs[2] && slog.mX >= e.mInputs[2] - 5 && slog.mX <= e.mInputs[3] + 5 && slog.mY >= e.mInputs[4] - 60 && slog.mY <= e.mInputs[4] + 10 &&
-                Switch(e.mSwitch) != 0)
             {
                 return true;
             }

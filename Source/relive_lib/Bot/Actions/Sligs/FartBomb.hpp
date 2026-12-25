@@ -9,11 +9,6 @@ namespace Bot {
 class FartBombTask final : public Task
 {
 public:
-    // The second failed walk to the perch ends the task
-    static bool FailedWalkEnds(s32 fails)
-    {
-        return fails >= 2;
-    }
     // brew 0: with the Brew he has in him, from the cell "from"
     // brew kFlyFrom: flown from the cell from with the Brew he has (Domain's fart from anywhere at a Slig)
     static constexpr u32 kFlyFrom = 0xFFFFFFFFu;

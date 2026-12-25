@@ -33,17 +33,6 @@ public:
         task->mAmbush = true;
         return task;
     }
-    // A Slig on the floor a flying mine comes down to: chant where he stands (out of reach of the blast), and
-    // walk it into the mine. Both are gone. (The walkthrough's way with the Barracks' workers' campus: "possess
-    // the sleeping Slig. Use him to blow up the Flying Mine.")
-    // (AE, saving them: backNode >= 0, there first, out of the blast's reach and off the Slig's floor, and still there)
-    static std::unique_ptr<ClearSligTask> IntoMine(u32 mine, s32 backNode = -1)
-    {
-        std::unique_ptr<ClearSligTask> task = Ambush();
-        task->mMine = mine;
-        task->mBackNode = backNode;
-        return task;
-    }
     // Which side of a lever what it lets out comes from: -1 left only, 1 right only, 0 none or both (AO, rule 19: the end a possessed Slig pulls from)
     static s32 KennelSide(const World& world, const Entity& lever);
     static s32 KennelStand(const NavGraph& nav, const Entity& lever, s32 at, bool half, s32 kennelSide, const std::function<bool(s32)>& reaches);
@@ -220,25 +209,6 @@ public:
     // of its call (or none: the one it was to set is dead)
     static bool SlogAbout(const World& world, const SligAt& me);
     static constexpr s32 kNoSlogFrames = 60;
-    // The lever (its entity + 1) the Slig he takes over is walked to and made to pull first (Domain's take-over with a
-    // lever), then as an ambush
-    void PullFirst(u32 leverPlusOne)
-    {
-        mLever = leverPlusOne;
-    }
-    // AO: a second lever (+ 1) it is walked to and made to pull after that one, its Slogs shot first (Domain's take-over with
-    // two kennel levers)
-    void PullNext(u32 leverPlusOne)
-    {
-        mLever2 = leverPlusOne;
-    }
-    // The Slig (its entity + 1) it is walked to and made to shoot first (Domain's take-over with a Slig to shoot)
-    // The frames with no way on to the Slig it is to shoot after which that is given up: a few steps' worth, a lift on its way
-    // or a door that opens is there by then
-    static bool NoWayOnIsTheEnd(s32 frames)
-    {
-        return frames > 150;
-    }
     void ShootFirst(u32 sligPlusOne)
     {
         mShootSlig = sligPlusOne;
@@ -247,51 +217,6 @@ public:
     // (shotToo) the Slig to shoot not dead yet. Dead is the game's dead state (Entity::mGone, World::mFleechKilled): one
     // off the screen is still about.
     std::string Undone(const World& world, bool shotToo) const;
-    // AO: and then this one (+ 1), walked on to from there, after any given before
-    void ShootNext(u32 sligPlusOne)
-    {
-        if (sligPlusOne != 0)
-        {
-            mShootNext.push_back(sligPlusOne);
-        }
-    }
-    // AO: the Slog (+ 1) to call with "Here boy" and set on that Slig with "Get 'em", not shot till then
-    void SetSlog(u32 slogPlusOne)
-    {
-        mSetSlog = slogPlusOne;
-    }
-    // AO: the Slig lock (+ 1) it says the code of first, which lets that Slog out
-    void LockFirst(u32 lockPlusOne)
-    {
-        mLockFirst = lockPlusOne;
-    }
-    // AE: the mine (its entity + 1) the Slig he takes over is walked onto first, which blows up the two of them (Domain's
-    // take-over onto a mine)
-    void WalkOnto(u32 minePlusOne)
-    {
-        mOnto = minePlusOne;
-    }
-    // The Slig to take over: chanted at even asleep
-    void Taking(u32 slig)
-    {
-        mTaking = slig;
-    }
-    // AO: the Slig to take over comes to his screen by itself (a lever's spawner Slig walking off its own): waited for while it is
-    // about, as AE's that runs off and back (ClearSligTask::Next)
-    void ComesTo(bool on)
-    {
-        mComesTo = on;
-    }
-    // AO, saving them: chanted at from a shadow on the Slig's own floor, begun only with its back to him (Domain's "hidden on its floor")
-    void OwnFloor(bool on)
-    {
-        mOwnFloor = on;
-    }
-    // AO, saving them: the Slig shoots every Slig of the floor it comes to, one after the other (Domain's shoot of the whole floor)
-    void AllOfFloor(bool on)
-    {
-        mAllOfFloor = on;
-    }
     // AO, saving them: the lever pulled again as each Slig over the self-closing trap door it opens comes onto it, those it
     // drops shot as they land (Domain::AoLeverDropsAlive)
     // (ids: the Sligs it is to drop, waited on while one is about off its screen)
@@ -308,23 +233,6 @@ public:
     {
         mZoneCell = cellPlusOne;
         mZoneKennels = std::move(kennels);
-    }
-    // AO: a Slig at x over a trap door of doorX1..doorX2 on its level, facing left or not, is where a press of the lever now
-    // drops it: where it will be the moment the door opens, lead pixels on from x the way it faces (the walk while the
-    // pull goes on; 0 for one that stands), is on the door, or a little short of it. The lever's noise as it is pulled
-    // stops a Slig walking there (AO Lever::VUpdate, the suspicious noise; Slig::Brain_Walking, Brain_GetAlertedTurn):
-    // on the door then, it falls; short of it, it stands there or turns back and the door shuts again for nothing. The
-    // Rupture Farms return's path 12: pulled for the Slig at 1452 four cells off, it stopped at 1514 short of the door
-    // of 1552..1576 and went back, 22 times.
-    static bool DropPullNow(s32 x, bool facingLeft, s32 doorX1, s32 doorX2, s32 lead)
-    {
-        const s32 at = facingLeft ? x - lead : x + lead;
-        return facingLeft ? at >= doorX1 + 2 && at <= doorX2 + 4 : at >= doorX1 - 4 && at <= doorX2 - 2;
-    }
-    // AO: the pixels a Slig walks in that many frames (BeatWay's walk: 2.75 a frame)
-    static s32 SligWalkPixels(s32 frames)
-    {
-        return frames * 275 / 100;
     }
 private:
     friend struct BotTestAccess;

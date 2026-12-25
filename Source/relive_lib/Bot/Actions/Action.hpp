@@ -142,12 +142,6 @@ public:
     {
         return false;
     }
-    // True when what the action waits for has come, so that the move he is in the middle of is stopped there and then and Next is asked
-    // again at once (a bomb coming at him that is to be chanted at). Not for a wait: that is what the action does about it.
-    virtual bool WantsTheMoveInProgressStopped(const WorldView& /*world*/)
-    {
-        return false;
-    }
 };
 
 // An action that is: be there, do one thing, see the change. Each says its preconditions, expected result and the input to perform.

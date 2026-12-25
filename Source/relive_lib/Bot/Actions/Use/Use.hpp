@@ -43,38 +43,6 @@ public:
         bool mPullFacingLeft = false;
     };
     static s32 SideByFrames(const SideWay& left, const SideWay& right, s32 asked);
-    // The side to use it from, whatever side he comes from
-    void FixSide(s32 side)
-    {
-        mSide = side;
-        mSideChosen = true;
-    }
-    // Not waiting for the lift it sends for to be there (AO: it brings a Slig, chanted at as it comes)
-    void NoLiftWait()
-    {
-        mNoLiftWait = true;
-    }
-    // What to hold as he lands, where using it drops him (a lock that opens the trap door he stands on)
-    void SetAfter(u32 bits)
-    {
-        mAfter = bits;
-    }
-    // A ring: pulled facing this way (-1 left, 1 right), with that way and run held as he comes down, so that he lands into
-    // a run (TimedDoorTask: through a trap door it opens that shuts by itself)
-    void SetLandRun(s32 way)
-    {
-        mLandRun = way;
-    }
-    // A lever pulled only once this says now, stood at it and facing it (a thing it drops timed to land on a Slig)
-    // (and when it is to be used that many frames from now, for a way to it timed to that: SetWhenAhead)
-    void SetWhenAhead(std::function<bool(const Bot& bot, s32 ahead)> when)
-    {
-        mWhenAhead = when;
-    }
-    void SetWhen(std::function<bool(const Bot& bot)> when)
-    {
-        mWhen = std::move(when);
-    }
     // Whether the thing lever drops lands on Slig sligId if the lever is pulled now (Domain's eSmashSlig)
     // (ahead: as it will be if pulled that many frames from now)
     static bool DropLandsOn(const Bot& bot, u32 lever, u32 sligId, s32 ahead = 0);

@@ -19,11 +19,6 @@ public:
         eCantAsk, // the game cannot be asked: the older rules decide
         eGo,      // the line was played: he is where it ends
     };
-    Reply Poll(Bot& bot, const RestLine& line, s32 abeCell);
-    const std::string& Stops() const
-    {
-        return mStops;
-    }
 
 private:
     Ask Build(const RestLine& line) const;

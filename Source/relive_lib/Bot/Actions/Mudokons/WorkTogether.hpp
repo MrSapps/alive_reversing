@@ -44,11 +44,6 @@ private:
     s32 mPlaceWaits = 0;
     s32 mLastMudX = 0;
 public:
-    // Planned from below (Team::mBelow): it keeps him out of the flying Sligs' sight itself
-    bool MindsFliers() const
-    {
-        return mPlanned && mTeam.mBelow;
-    }
 
 private:
     // From below (Team::mBelow): the Mudokons dropped onto the wheels' floor one at a time, and each sent to a wheel

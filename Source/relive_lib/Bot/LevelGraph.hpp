@@ -54,25 +54,6 @@ struct PathSummary final
     std::map<s32, std::set<s32>> mExitScreens;
     // The cameras of each path its ways out lead into that they come in on there (the transition's camera)
     std::map<s32, std::set<s32>> mEntryCameras;
-    // Whether coming in from path from, a ring giver stands on the screen he comes in on: the ring and the way back are
-    // known before he sets out (Bot's ring fetches)
-    bool RingByTheWayIn(s32 from) const
-    {
-        const auto in = mExitScreens.find(from);
-        for (const s32 screen : in != mExitScreens.end() ? in->second : std::set<s32>{})
-        {
-            if (mRingGiverScreens.count(screen) != 0)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    // AO: whether a ring is worth bringing in: it has mines and no giver of its own (Bot's leave, "Get the ring before leaving")
-    bool WantsRingBrought() const
-    {
-        return mMines > 0 && mRingGivers == 0;
-    }
 };
 
 // The paths of a level and how they lead to each other
@@ -84,10 +65,6 @@ class LevelGraph final
 public:
     // been: the levels Abe has been in already. A way back to one of them is no way out of this one.
     void Build(s32 level, const std::vector<PathSummary>& paths, const std::set<s32>& been = {});
-    s32 Level() const
-    {
-        return mLevel;
-    }
     // How many paths away the way out of the level is: 0 for a path with an exit to another level, -1 if there's
     // no way from it
     s32 Distance(s32 path) const;
