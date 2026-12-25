@@ -5,6 +5,8 @@
 
 namespace BotCore {
 
+static const std::size_t kKept = 8; // search: the worlds kept, each some megabytes
+
 s32 WayBack::PassageOf(const View& view, Cell before, Cell now)
 {
     const auto goes = [&view](Cell from, Cell to) {
@@ -30,6 +32,10 @@ void WayBack::Note(const View& view, Cell before, Cell now, const std::function<
     if (edge >= 0)
     {
         mPassages.push_back({edge, world()});
+        if (mPassages.size() > kKept)
+        {
+            mPassages.erase(mPassages.begin()); // (the way he came long ago)
+        }
     }
 }
 
