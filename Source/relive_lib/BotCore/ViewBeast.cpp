@@ -13,19 +13,30 @@ static const s32 kOnTheSpot = 2; // the game: he gets on within two pixels of it
 static Cell CellOfBeast(const Bot::World& world, const Bot::NavGraph& map)
 {
     const Bot::World::MountAt& beast = world.mMount;
-    return beast.mLive && beast.mPath == map.Input().mPath ? map.NodeAt(beast.mX, beast.mY, false) : -1;
+    if (!beast.mLive || beast.mPath != map.Input().mPath)
+    {
+        return -1;
+    }
+    // (a step beyond the last cell of a floor, at a screen's edge where a bell's making or the way in leaves it, it is in that cell: it comes when called)
+    Cell cell = map.NodeAt(beast.mX, beast.mY, false);
+    for (const s32 side : {-1, 1})
+    {
+        cell = cell >= 0 ? cell : map.NodeAt(beast.mX + side * Bot::NavGraph::GridStep(false), beast.mY, false);
+    }
+    return cell;
 }
 
-static bool InThisPath(const Bot::World& world, const Bot::NavGraph& map)
+// It has come when it is where a way can find it: on it, or with it in a cell of the map (a bell makes it off his screen, and it comes down from there)
+static bool HasCome(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map)
 {
-    return world.mMount.mLive && world.mMount.mPath == map.Input().mPath;
+    return world.mMount.mLive && world.mMount.mPath == map.Input().mPath && (abe.mRiding || CellOfBeast(world, map) >= 0);
 }
 
 // Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)
 void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 {
     mBeast.mCell = abe.mRiding ? -1 : CellOfBeast(world, mMap);
-    Put(BeastCame().mKey, InThisPath(world, mMap) ? 1 : 0);
+    Put(BeastCame().mKey, HasCome(world, abe, mMap) ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)
     {
         if (e.mKind == Bot::EntityKind::eMountBell && !world.mMount.mLive)
@@ -40,7 +51,7 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
 {
     if (fact == BeastCame())
     {
-        return InThisPath(world, map);
+        return HasCome(world, abe, map);
     }
     // (on it, he gets off when it stands: the down key is taken in its idle only, Abe::Motion_103_ElumIdle)
     if (fact == RidesStill())
