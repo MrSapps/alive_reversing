@@ -193,7 +193,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eSay:
                 if (step.mHasListener)
                 {
-                    out.push_back(Bot::LineStep::Until(live(WaitsForAWord(step.mListener)), kUntilCap));
+                    out.push_back(Bot::LineStep::Until(live(WaitsForAWord(step.mListener)), kUntilCap, FactText(WaitsForAWord(step.mListener))));
                 }
                 ask.mPrim = Bot::Prim::Press(SpeakBits(step.mSpeak));
                 break;
@@ -212,7 +212,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
                 }
                 continue;
             case Step::Kind::eUntil:
-                out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames));
+                out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
                 continue;
             case Step::Kind::eEdge:
             {

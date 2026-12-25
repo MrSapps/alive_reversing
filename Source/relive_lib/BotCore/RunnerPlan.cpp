@@ -144,6 +144,7 @@ void Runner::BeginStep()
     mTraceShown = false;
     mOverBudget = false;
     mBadVariants.clear();
+    mFailedLines.clear();
     mWishes = true;
     mCalmWishes = true;
     mNeedBroke = false;

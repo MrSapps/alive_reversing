@@ -176,7 +176,13 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
         return;
     }
     // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
-    if (!NextVariant(mVariant + 1, variants))
+    NoteFailedLine(answer);
+    bool another = NextVariant(mVariant + 1, variants);
+    while (another && BeginsAsAFailedOne(view, action, mVariant))
+    {
+        another = NextVariant(mVariant + 1, variants);
+    }
+    if (!another)
     {
         NextVariant(0, variants);
         GiveUpWidth(action, view, answer);

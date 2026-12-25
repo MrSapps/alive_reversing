@@ -64,6 +64,7 @@ void Counts::Add(const Counts& other)
     mAsks += other.mAsks;
     mNevers += other.mNevers;
     mNoLines += other.mNoLines;
+    mSame += other.mSame;
     mCantAsk += other.mCantAsk;
     mPredictionDiffs = other.mPredictionDiffs; // (the Oracle counts them over the whole game)
     mBudgets += other.mBudgets;
@@ -78,7 +79,7 @@ void Counts::Add(const Counts& other)
 std::string Counts::Text() const
 {
     return "budgets " + std::to_string(mBudgets) + " faults " + std::to_string(mFaults) + " steps " + std::to_string(mSteps) + " asks " + std::to_string(mAsks) + " tries " + std::to_string(mTries) + " frames " + std::to_string(mFrames) +
-           " nevers " + std::to_string(mNevers) + " no_lines " + std::to_string(mNoLines) + " cant_ask " + std::to_string(mCantAsk) + " prediction_diffs " + std::to_string(mPredictionDiffs) + " plans " + std::to_string(mPlans) +
+           " nevers " + std::to_string(mNevers) + " no_lines " + std::to_string(mNoLines) + " same " + std::to_string(mSame) + " cant_ask " + std::to_string(mCantAsk) + " prediction_diffs " + std::to_string(mPredictionDiffs) + " plans " + std::to_string(mPlans) +
            " ask_s " + std::to_string(static_cast<double>(mAskMicros) / kMicrosPerSecond) + " plan_ms " + std::to_string(mPlanMicros / kMicrosPerMilli);
 }
 

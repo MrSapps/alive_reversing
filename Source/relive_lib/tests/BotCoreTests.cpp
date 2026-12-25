@@ -2519,3 +2519,49 @@ TEST(BotCoreRunner, WhatWasSeenToPassIsDoneNext)
     }
     EXPECT_TRUE(Logged(port, "ask Seen to pass"));
 }
+
+// Two variants with the same steps, and one with other ones: when the first fails in its first step, the second is not asked (it would fail alike), the third is
+class ThreeWays final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override
+    {
+        const BotCore::Step chant = BotCore::Step::Press(Bot::Btn::eChant);
+        const BotCore::Step hop = BotCore::Step::Press(Bot::Btn::eHop);
+        return {{chant, chant, hop}, {chant, chant, chant}, {hop, chant}};
+    }
+    s32 Cost(const Bot::NavGraph&) const override { return 10; }
+    std::string Text() const override { return "Three ways"; }
+};
+
+TEST(BotCoreRunner, AVariantThatBeginsAsAFailedOneIsNotAsked)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<ThreeWays>(); });
+    port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    port.mAnswer.mNever.mKey = 5;
+    for (int i = 0; i < 4; i++)
+    {
+        Bot::Answer::Stop stop;
+        stop.mStart = i * 8;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eSlig;
+        stop.mPrim = 0;
+        stop.mFrame = 40 + i * i * 20;
+        port.mAnswer.mStops.push_back(stop);
+        port.mAnswer.mTried.push_back({i * 8, false});
+    }
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    runner.Step(view);
+    runner.Step(view);
+    ASSERT_GE(port.mLineLens.size(), 2u);
+    EXPECT_EQ(port.mLineLens[0], 3u);
+    EXPECT_EQ(port.mLineLens[1], 2u); // (the third: the second is as good as asked)
+    EXPECT_EQ(runner.Count().mSame, 1);
+}
