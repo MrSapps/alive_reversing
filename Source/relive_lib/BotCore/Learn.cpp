@@ -46,9 +46,6 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
-    mStopsAreShort = false;
-    mStoppedFar.clear();
-    mStartAbout.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here)

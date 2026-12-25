@@ -29,11 +29,6 @@ s32 Widen::Tail()
     return kFirstWidth;
 }
 
-s32 Widen::LongStay()
-{
-    return EndOf(kWidths - 1);
-}
-
 s32 Widen::Stay()
 {
     return kFirstWidth << (kStay - 1);
@@ -41,11 +36,6 @@ s32 Widen::Stay()
 
 Bot::Starts Widen::StartsOf(s32 stage)
 {
-    if (stage >= kStages)
-    {
-        // (the long wait: where he is safe, two Sligs with rounds of their own are both away once in several rounds)
-        return {EndOf(kWidths - 1) + 1, EndOf(kWidths), 1, kCoarseLater};
-    }
     if (stage >= kWidths)
     {
         Bot::Starts redo = StartsOf(stage - kRedo);

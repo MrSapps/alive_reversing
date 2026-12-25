@@ -70,6 +70,11 @@ public:
         }
         return ++mTicket;
     }
+    std::unique_ptr<BotCore::View> Look() override
+    {
+        return mLook ? mLook() : nullptr;
+    }
+    std::function<std::unique_ptr<BotCore::View>()> mLook; // (the look-ahead's world, for the tests that need one)
     std::function<void(const Bot::Ask&, Bot::Answer&)> mRespond; // (the answer to an ask made from the ask itself)
     const Bot::Answer* Get(u32) override
     {
@@ -262,7 +267,7 @@ TEST(BotCoreRunner, ANeverBecomesANeedNothingMakesAndTheEndIsStuckNamingTheActio
     {
         scene.mRunner.Step(view); // a put, then its answer, in each stage
     }
-    EXPECT_EQ(scene.mPort.mPuts, BotCore::Widen::Stages() + 1); // (and the long wait: nothing harms him where he stands)
+    EXPECT_EQ(scene.mPort.mPuts, BotCore::Widen::Stages());
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eStuck);
     EXPECT_NE(scene.mRunner.Why().find("Do it"), std::string::npos);
@@ -350,11 +355,9 @@ TEST(BotCoreRunner, AStartTheGridNeverLooksAtGivesANeverOnlyAfterTheLastStage)
     Scene scene;
     scene.mPort.mPassAt = 420; // between the starts of the grid at 16 and at 8
     BotCore::View view(scene.mMap);
-    EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages() + 1);
+    EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages());
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
-    ASSERT_GE(scene.mPort.mAsked.size(), 2u);
-    EXPECT_EQ(scene.mPort.mAsked[scene.mPort.mAsked.size() - 2].mCoarse, 8); // the last widths once more at every 8th start
-    EXPECT_EQ(scene.mPort.mAsked.back().mFirst, 641); // and the long wait
+    EXPECT_EQ(scene.mPort.mAsked.back().mCoarse, 8); // the last widths once more at every 8th start
 }
 
 TEST(BotCoreRunner, EveryStartStoppedBeforeTheLineBeganIsTheActionsFaultAndWideningStops)
@@ -2354,8 +2357,8 @@ TEST(BotCoreRunner, WithNoTimeToWaitHeLeavesNoticedOrNot)
     }
 }
 
-// Every start dies at the first Slig but those about 700, which get past it and die at the second: the stop between them is asked about 700 first
-TEST(BotCoreRunner, TheTryThatGotFarthestSaysWhenToSetOutForAStop)
+// A stop passes by itself, but from it he gets no farther than without it: he does not go there. From one that leads on he goes
+TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
 {
     Bot::NavInput in;
     in.mLines.push_back(Line(250, 110, 610, 110, 0));
@@ -2363,49 +2366,90 @@ TEST(BotCoreRunner, TheTryThatGotFarthestSaysWhenToSetOutForAStop)
     map.Build(in);
     const BotCore::Cell from = map.NodeAt(275, 110, false);
     const BotCore::Cell to = map.NodeAt(600, 110, false);
-    TablePort port;
-    BotCore::Offers offers;
-    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    BotCore::View view(map);
-    BotCore::Mudokon mud;
-    mud.mId = 7;
-    mud.mCell = to;
-    mud.mTalkCells = {to};
-    view.Add(mud);
-    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
-    view.Refresh();
-    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
-        answer = {};
-        answer.mVerdict = Bot::Verdict::eNoWay;
-        answer.mNever.mKey = 5;
-        const bool stops = ask.mSafeAfter > BotCore::Widen::Tail();
-        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
-        {
-            const bool past = std::abs(start - 700) <= 10;
-            if (stops && past)
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    for (const bool leads : {false, true})
+    {
+        SCOPED_TRACE(leads);
+        TablePort port;
+        port.mLook = [&]() {
+            // (the look-ahead's world at the end of the stop: he stands a little further on)
+            auto there = std::make_unique<BotCore::View>(map);
+            BotCore::Mudokon mud;
+            mud.mId = 7;
+            mud.mCell = to;
+            mud.mTalkCells = {to};
+            there->Add(mud);
+            there->PretendAt(BotCore::Who::Abe(), map.NodeAt(350, 110, false));
+            return there;
+        };
+        BotCore::Offers offers;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+        BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = to;
+        mud.mTalkCells = {to};
+        view.Add(mud);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+        view.Refresh();
+        const auto dies = [](const Bot::Ask& ask, s32 x) {
+            Bot::Answer answer;
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            answer.mNever.mKey = 5;
+            for (int i = 0; i < 3; i++)
             {
-                answer.mVerdict = Bot::Verdict::ePass;
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eAbeDead;
+                stop.mBy = ReliveTypes::eSlig;
+                stop.mPrim = 0;
+                stop.mX = x;
+                stop.mY = 110;
+                stop.mFrame = 40 + i * i * 20;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+            return answer;
+        };
+        int played = 0;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            if (ask.mSafeAfter <= BotCore::Widen::Tail())
+            {
+                answer = dies(ask, 450);
                 return;
             }
-            Bot::Answer::Stop stop;
-            stop.mStart = start;
-            stop.mKind = Bot::StopKind::eAbeDead;
-            stop.mBy = ReliveTypes::eSlig;
-            stop.mPrim = 0;
-            stop.mX = past ? 560 : 350;
-            stop.mY = 110;
-            stop.mFrame = start + 40 + start % 7;
-            answer.mStops.push_back(stop);
-            answer.mTried.push_back({start, false});
+            // (a stop: it is safe there; what it was for is asked from its end)
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            if (!ask.mMakeThen)
+            {
+                played++;
+                return;
+            }
+            std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+            ASSERT_TRUE(then);
+            for (int asks = 0; then; asks++)
+            {
+                ASSERT_LT(asks, 100);
+                answer.mThenAnswer = std::make_shared<Bot::Answer>(dies(*then, leads ? 590 : 450));
+                then = ask.mMakeThen(answer.mThenAnswer.get());
+            }
+        };
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        for (int i = 0; i < 120 && played == 0; i++)
+        {
+            runner.Step(view);
         }
-    };
-    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
-    for (int i = 0; i < 400 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
-    {
-        runner.Step(view);
+        std::string all;
+        for (const std::string& line : port.mLogs)
+        {
+            all += line.substr(0, 200) + "\n";
+        }
+        SCOPED_TRACE(all);
+        EXPECT_EQ(played > 0, leads);
+        EXPECT_EQ(Logged(port, "gets farther: he goes there"), leads);
+        EXPECT_EQ(Logged(port, "gets no farther: not there"), !leads);
     }
-    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
-    EXPECT_TRUE(Logged(port, "the tries that got farthest began at"));
-    EXPECT_LE(std::abs(port.mAsked.back().mFirst - 700), 40);
 }

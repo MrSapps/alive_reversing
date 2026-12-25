@@ -122,11 +122,12 @@ std::size_t Runner::FarthestHit(const View& view, const std::vector<Cell>& way, 
 }
 
 // From now on the action needs him to stand in one of the cells first (in the place of an older stop of it, which he has passed)
-void Runner::NeedStop(const Action& action, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
+void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
 {
     mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&action](const Never& never) { return never.mNearer >= 0 && never.mAction == action.Text(); }), mNevers.end());
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
+    need.mCellsLeft = CellsLeft(action, view, mHits);
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);
     mNevers.push_back(need);
@@ -159,7 +160,7 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
     {
         return false;
     }
-    NeedStop(action, answer, cells, "hit the same time after every start, its clock begins as he comes");
+    NeedStop(action, view, answer, cells, "hit the same time after every start, its clock begins as he comes");
     return true;
 }
 
@@ -217,20 +218,8 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
         return false;
     }
     mStopsMade[action.Text()]++;
-    NeedStop(action, answer, cells, "no start gets past");
+    NeedStop(action, view, answer, cells, "no start gets past");
     return true;
-}
-
-// Every start of every width failed, and no stop on the way is safe for a whole round: one that is safe for a while is better than none
-bool Runner::StopForAWhile(const Action& action, const View& view, const Bot::Answer& answer)
-{
-    if (mStopsAreShort)
-    {
-        return false;
-    }
-    mStopsAreShort = true;
-    mStopsMade.erase(action.Text());
-    return StopOnTheWay(action, view, answer);
 }
 
 // There is no way to a stop: the action it was for does without, and goes on at the width it had come to

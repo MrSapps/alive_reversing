@@ -184,11 +184,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
 void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    mStage += NextStartAbout(action) ? 0 : 1; // (the starts about another's were none of the widths)
-    if (mStage == 0)
-    {
-        return;
-    }
+    ++mStage;
     // (he has to be gone from here before what comes: noticed or not)
     if (NoTimeToWait() && GiveUpTheWishes(action, view, true))
     {
@@ -226,7 +222,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         NoteTried(action);
     }
-    if (!early && (GiveUpTheWishes(action, view, true) || WaitsLonger(action) || StopWhereOneGot(action, view, answer) || LooksCloser() || StopForAWhile(action, view, answer)))
+    if (!early && (GiveUpTheWishes(action, view, true) || LooksCloser()))
     {
         return;
     }

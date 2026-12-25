@@ -133,12 +133,6 @@ Bot::Starts Runner::CloseStarts() const
     return starts;
 }
 
-// Every width failed, and nothing harms him where he stands: there is one more, of later starts
-bool Runner::WaitsLonger(const Action& action) const
-{
-    return mStage == Widen::Stages() && mWaitEnds < 0 && !action.WaitsThere() && action.WhoDoes().mKind == Who::Kind::eAbe;
-}
-
 bool Runner::NoTimeToWait() const
 {
     return mWaitEnds >= 0 && Widen::StartsOf(mStage).mFirst > mWaitEnds;

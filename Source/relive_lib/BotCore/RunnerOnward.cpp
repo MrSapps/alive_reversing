@@ -91,8 +91,14 @@ void Runner::Put(const View& view, const Action& action)
     mChainAction = nullptr;
     mChainCell = -1;
     mChainWho = action.WhoDoes();
-    ask.mThen = NextOfThePlan(view, action);
+    const Never* need = NeedOf(action);
+    ask.mThen = need ? nullptr : NextOfThePlan(view, action);
     mWayOn.reset();
+    mFromStop = {};
+    if (need && !mNoWayOnAsked)
+    {
+        ask.mMakeThen = OnFromTheStop(*need);
+    }
     const bool forGood = TurnsASwitch(action);
     const Facts changes = action.Changes();
     const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
@@ -159,6 +165,11 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     if (mWayOn)
     {
         WayOnFailed(then, view, start);
+        return;
+    }
+    if (mFromStop.mAction)
+    {
+        StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then);
         return;
     }
     const Action& next = *mChainAction;

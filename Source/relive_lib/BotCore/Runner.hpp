@@ -116,17 +116,11 @@ private:
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
     bool AnotherWay(const Action& action, const View& view);
     std::vector<s32> DearEdges() const;
-    bool WaitsLonger(const Action& action) const;
-    bool StopWhereOneGot(const Action& action, const View& view, const Bot::Answer& answer);
     static std::vector<Cell> WayOf(const Action& action, const View& view);
     static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
-    std::vector<s32> StartsThatGotFar(const View& view, const std::vector<Cell>& way) const;
-    bool NextStartAbout(const Action& action);
-    bool StartsAbout(const Action& action, Bot::Starts& starts) const;
-    bool StopForAWhile(const Action& action, const View& view, const Bot::Answer& answer);
     bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
     bool StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer);
-    void NeedStop(const Action& action, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
+    void NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
     bool DropStop(const Action& action, s32 stage);
     static bool StopsAreOfThisCell(const Bot::Answer& answer);
     void Replan(const View& view);
@@ -136,6 +130,10 @@ private:
     std::unique_ptr<WayOn> WayOnFromHere();
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
     bool SomebodyIsAfterHim() const;
+    const Never* NeedOf(const Action& stop) const;
+    static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
+    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Never& need);
+    void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
@@ -235,9 +233,6 @@ private:
     std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
     std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
-    std::set<std::string> mStoppedFar;        // the actions a stop was looked for where the farthest try of all widths ended (StopWhereOneGot)
-    std::map<std::string, std::vector<s32>> mStartAbout; // a stop -> the starts of those tries: its first asks are about them
-    bool mStopsAreShort = false; // no way from a stop that is safe for a whole round, at any start: one that is safe for a while will do
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
     s32 mWaitEnds = -1; // the frame something kills him in where he stands and waits to begin (-1: he can wait): no start after it is worth a try
@@ -254,6 +249,14 @@ private:
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
+    struct FromAStop final
+    {
+        const Action* mAction = nullptr; // what the stop is for
+        std::size_t mVariant = 0;
+        s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
+        bool mFarther = false; // one from the stop got farther than that
+    };
+    FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;

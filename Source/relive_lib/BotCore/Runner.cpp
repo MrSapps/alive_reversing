@@ -90,7 +90,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
-            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn))
+            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn || mFromStop.mAction))
             {
                 ChainFailed(*answer.mThenAnswer, view, answer.mStart);
                 break;

@@ -1,0 +1,90 @@
+#include "Runner.hpp"
+#include <algorithm>
+
+// A stop is worth making when the way it is on goes on from it: what it was made for is asked from there, in the look-ahead, before he goes. It need not get through (there
+// may be more to stop for behind it), but it has to get farther than it did without the stop.
+namespace BotCore {
+
+static const s32 kFarther = 4;      // search: cells
+static const s32 kLatest = 640;     // search: the starts from the stop
+static const s32 kStartsApart = 16; // search: every so many of them is tried
+
+const Never* Runner::NeedOf(const Action& stop) const
+{
+    Place place;
+    if (!stop.Destination(place) || place.mKind != PlaceKind::eNearer)
+    {
+        return nullptr;
+    }
+    const auto need = std::find_if(mNevers.begin(), mNevers.end(), [&place](const Never& never) { return never.mNearer == static_cast<s32>(place.mId); });
+    return need == mNevers.end() ? nullptr : &*need;
+}
+
+s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits)
+{
+    const std::vector<Cell> way = WayOf(action, view);
+    return way.empty() || hits.empty() ? -1 : static_cast<s32>(way.size() - 1 - FarthestHit(view, way, hits));
+}
+
+// The asks from the end of a stop's line, a way and gait each, until one passes or gets farther
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheStop(const Never& need)
+{
+    mFromStop = {};
+    const auto& all = mOffers.All();
+    const auto wanted = std::find_if(all.begin(), all.end(), [&need](const std::unique_ptr<Action>& action) { return action->Text() == need.mAction; });
+    if (wanted == all.end())
+    {
+        return nullptr;
+    }
+    mFromStop.mAction = wanted->get();
+    mFromStop.mCellsLeft = need.mCellsLeft;
+    return [this](const Bot::Answer* answer) -> std::shared_ptr<Bot::Ask> {
+        const std::unique_ptr<View> there = mAsk.Look();
+        if (!there)
+        {
+            return nullptr;
+        }
+        GiveWhatIsLearned(*there);
+        if (answer)
+        {
+            const s32 left = CellsLeft(*mFromStop.mAction, *there, answer->mStops);
+            mFromStop.mFarther = mFromStop.mFarther || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            mFromStop.mVariant++;
+        }
+        const Lines lines = mFromStop.mAction->Do(*there);
+        if (mFromStop.mFarther || mFromStop.mVariant >= lines.size())
+        {
+            return nullptr;
+        }
+        Bot::Ask then = MakeAsk(*there, *mFromStop.mAction, 0, mFromStop.mVariant, true);
+        then.mStarts = {0, kLatest, 1, kStartsApart};
+        then.mMaxTries = kLatest / kStartsApart + 1;
+        then.mPlay = false;
+        return std::make_shared<Bot::Ask>(std::move(then));
+    };
+}
+
+// Nothing from the stop got through: he goes there all the same when one got farther, else the cell is no use
+void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then)
+{
+    const std::string what = mFromStop.mAction->Text();
+    if (mFromStop.mFarther)
+    {
+        mNoWayOnAsked = true;
+        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there");
+        return;
+    }
+    const Cell end = stop.EndCell(view, mVariant);
+    mAsk.Log("[core] from the end of " + stop.Text() + " (cell " + std::to_string(end) + ") " + what + " gets no farther: not there");
+    Place place;
+    stop.Destination(place);
+    if (end < 0 || view.CellsOf(place).size() < 2)
+    {
+        SayNever(stop, then, false); // (it was the last: what it was for does without)
+        return;
+    }
+    mBarred.push_back({stop.Text(), place, end});
+    mHavePlan = false;
+}
+
+} // namespace BotCore
