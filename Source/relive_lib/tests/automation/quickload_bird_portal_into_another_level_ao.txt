@@ -1,0 +1,22 @@
+# AO: Abe leaves the Monsaic Lines through a bird portal that takes him to another level (the stockyards). A quick save made as he comes out
+# is the world a quick load gives back: the portal he came out of was lost by the load.
+timeout 250
+start monsaic_lines 6 7 4500 318 half
+wait_frames 45
+hold chant 100
+hold right+run 36
+hold right+run+hop 8
+wait_frames 40
+hold confirm 5
+wait_frames 20
+hold confirm 5
+wait_until camera stock_yards_return 4 7
+wait_frames 3
+expect_objects eBirdPortal 1
+quicksave
+wait_frames 2
+quickload
+expect_objects eBirdPortal 1
+wait_frames 60
+expect_objects eAbe 1
+quit

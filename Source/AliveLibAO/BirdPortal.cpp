@@ -813,6 +813,11 @@ void BirdPortal::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMana
     {
         // Abe has left through it: it's at its exit
         pPortal = relive_new BirdPortal(pSaveState->mBase, pSaveState->mTlvInfo, resMan, map);
+        if (pSaveState->mBase.mFullState)
+        {
+            pPortal->SetBaseState(pSaveState->mBase); // (its terminators and clippers have saves of their own)
+            return;
+        }
     }
     else
     {
