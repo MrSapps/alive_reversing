@@ -91,7 +91,6 @@ private:
         Facts mWorld;
     };
     void NoteWorth(const View& view);
-    void NoteThoseOnHisWay(const View& view);
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
