@@ -118,10 +118,10 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             {
                 if (View::SligNumber(world.mSligs[i], i) == IdOf(fact))
                 {
-                    return !world.mSligs[i].mKnowsOfAbe;
+                    return world.mSligs[i].mKnowsOfAbe == (fact.mValue == 0);
                 }
             }
-            return true;
+            return fact.mValue != 0;
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
@@ -247,6 +247,7 @@ void View::NoteSligs(const Bot::World& world)
         slig.mAlive = !DeadForGood(e);
         const Bot::SligAt* now = SligNow(world, e.mId);
         slig.mAwake = !now || !now->mAsleep;
+        slig.mChases = e.mInputs[1] != 0;
         slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : StartsOn(mMap, e);
         slig.mCamera = ScreenOf(mMap, e, now);
         mSligs.push_back(slig);

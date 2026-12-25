@@ -5,6 +5,8 @@
 // Draw a hunter (a Scrab, a Slog) to where it is no trouble: he goes to its screen until it is after him, runs back to a floor it does not follow him on to, and
 // waits there until it has lost him or is dead. What it does then is another state of it, so a never that names it is over (Changed): a line that ran into it is
 // tried again from there. Which floor is safe, and when to go, the game says.
+// A Slig that comes after whom it has seen (its data says so) is drawn the same way, off its screen: he goes on to its screen, runs back and rests until it
+// stands on the screen he is on. There his chant takes it (what stops a chant on its own screen is not there), so it is another thing too.
 // May know: the hunter and the floors (View). About 70 lines (Lure.cpp).
 namespace BotCore {
 
@@ -13,24 +15,29 @@ class Lure final : public Action
 public:
     // rest: the cell he runs back to and waits in; place: how near that floor is among the others (0: the nearest)
     Lure(const Hunter& hunter, Cell rest, s32 place) : mHunter(hunter), mRest(rest), mPlace(place) {}
+    Lure(const Sligger& slig, Cell rest, s32 place) : mHunter{slig.mId, slig.mGuid, slig.mFloorCell, false}, mRest(rest), mPlace(place), mSlig(true) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
+    u32 TakesSlig() const override { return mSlig ? mHunter.mId : 0; }
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool WaitsThere() const override { return true; }
     s32 Cost(const Bot::NavGraph&) const override;
-    std::string Text() const override { return "Lure hunter#" + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest); }
+    std::string Text() const override { return (mSlig ? "Lure Slig#" : "Lure hunter#") + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest); }
     static void Find(const View& view, Offers& offers); // each hunter there is, with each of the nearest floors to rest on
 
 private:
     static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
     Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;
-    static std::vector<Cell> Rests(const View& view, const Hunter& hunter, Cell in);
+    static std::vector<Cell> Rests(const View& view, const Hunter& hunter, Cell in, bool offItsScreen);
+    // It is where the line was to have it (it has lost him, or the Slig is on his screen)
+    Fact Over() const { return mSlig ? In(Who::Abe(), {PlaceKind::eSligScreen, mHunter.mId}) : Hunts(mHunter.mId, false); }
     Hunter mHunter;
     Cell mRest;
     s32 mPlace;
+    bool mSlig = false; // it is a Slig
 };
 
 } // namespace BotCore

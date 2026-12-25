@@ -664,6 +664,49 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
 }
 
+// A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,
+// and rests until the Slig stands on the screen he is on; its own calm is not kept, and it is another thing then
+TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    floors.mCamW = 375; // (two screens: the Slig is on the second)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 8002, 550, 240, 574, 260);
+    slig.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(slig);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    BotCore::Offers offers;
+    BotCore::Lure::Find(BotCore::View(world, abe, map), offers);
+    EXPECT_TRUE(offers.All().empty()); // (its data does not say that it comes after whom it has seen)
+    world.mEntities[0].mInputs[1] = 1;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Sligs().size(), 1u);
+    BotCore::Lure::Find(view, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const BotCore::Action& lure = *offers.All()[0];
+    const BotCore::Fact onItsScreen = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 8002});
+    EXPECT_EQ(lure.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig.mGuid))});
+    EXPECT_EQ(lure.TakesSlig(), 8002u);
+    const BotCore::Lines lines = lure.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0].back().mFact, onItsScreen);
+    for (const auto& offer : offers.All())
+    {
+        const NavNode& rest = map.Nodes()[static_cast<std::size_t>(offer->EndCell(view, 0))];
+        EXPECT_EQ(rest.mY, 160);
+        EXPECT_NE(map.CameraOf(rest.mX, rest.mY), map.CameraOf(550, 260));
+    }
+}
+
 // A Slog that waits beyond the last cell of its floor (the edge of a screen) is in the nearest cell of it: it can be drawn off like any other
 TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
 {
