@@ -3,6 +3,7 @@
 #include "../GameObjects/Mine.hpp"
 #include "../GameObjects/ThrowableArray.hpp"
 #include "../../AliveLibAO/Abe.hpp"
+#include "../../AliveLibAO/Paramite.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -38,6 +39,22 @@ static bool Busy(const BaseGameObject& obj)
 {
     const bool mine = obj.Type() == ReliveTypes::eMine && static_cast<const Mine&>(obj).mDetonating;
     return mine || (Throwable(obj.Type()) && !obj.GetInteractive()) || obj.Type() == ReliveTypes::eAirExplosion || obj.Type() == ReliveTypes::eGroundExplosion;
+}
+
+std::string ThrowFacts::Food()
+{
+    std::string out;
+    AnyObject([&out](const BaseGameObject& obj) {
+        if (obj.Type() == ReliveTypes::eParamite || obj.Type() == ReliveTypes::eMeat)
+        {
+            const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(obj);
+            const std::string at = std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos));
+            const auto brain = [&obj](AO::Paramite::TParamiteBrain which) { return static_cast<const AO::Paramite&>(obj).BrainIs(which); };
+            out += obj.Type() == ReliveTypes::eMeat ? " meat " + at + (obj.GetInteractive() ? " lies" : " flies") : " paramite " + at + (brain(&AO::Paramite::Brain_4_ChasingAbe) ? " hunts" : brain(&AO::Paramite::Brain_5_SpottedMeat) ? " eats" : "");
+        }
+        return false;
+    });
+    return out;
 }
 
 bool ThrowFacts::HasObject(const Guid& tlv)
