@@ -459,9 +459,10 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
             afterCamera.push_back([state]() { MusicTrigger::RestoreFromSaveState(state); });
             continue;
         }
-        if (pSaveStateBase->mType == ReliveTypes::eBirdPortal && pSaveData.mObjectsStateData.PeekTmpPtr<BirdPortalSaveState>()->mBase.mFullState)
+        if (pSaveStateBase->mType == ReliveTypes::eBirdPortal && pSaveData.mObjectsStateData.PeekTmpPtr<BirdPortalSaveState>()->mBase.mFullState
+            && map.TLV_From_Offset_Lvl_Cam(pSaveData.mObjectsStateData.PeekTmpPtr<BirdPortalSaveState>()->mTlvInfo).GetTlv())
         {
-            // Made by the camera (from its TLV), so it is put back once that has
+            // Made by the camera (from its TLV), so it is put back once that has. One Abe has left through into another path has no TLV there: it is made below
             const BirdPortalSaveState state = *pSaveData.mObjectsStateData.ReadTmpPtr<BirdPortalSaveState>();
             afterCamera.push_back([state]() { BirdPortal::RestoreFromSaveState(state); });
             continue;

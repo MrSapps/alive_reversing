@@ -7,6 +7,13 @@
 
 namespace Bot {
 
+// RELIVE_ORACLE_PARTS=1: every frame of a line that is recorded keeps its parts, so that a play that goes another way says what is different (slow: for looking for a fault)
+static bool NamesDifferences()
+{
+    static const bool on = std::getenv("RELIVE_ORACLE_PARTS") != nullptr;
+    return on;
+}
+
 void Oracle::BeginRun(s32 fromOffset)
 {
     BaseAliveGameObject::MudokonKilledBy() = {};
@@ -225,7 +232,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         {
             mChain.mCheckpoint.Save(map);
             mChain.mStart = mTry.mStart;
-            mChain.mParts = StateHash::Compute(map, false); // (once for every start: the parts, which name a difference, are the base's and the line's end's)
+            mChain.mParts = StateHash::Compute(map, NamesDifferences()); // (once for every start: the parts, which name a difference, are the base's and the line's end's)
             mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
         }
         mTry.mPlayer.Begin(mAsk.mLine);
@@ -288,13 +295,6 @@ void Oracle::NoteTrace(const AbeState& abe)
     row.mStep = step;
     row.mNote = note;
     mTry.mTrace.push_back(row);
-}
-
-// RELIVE_ORACLE_PARTS=1: every frame of a line that is recorded keeps its parts, so that a play that goes another way says what is different (slow: for looking for a fault)
-static bool NamesDifferences()
-{
-    static const bool on = std::getenv("RELIVE_ORACLE_PARTS") != nullptr;
-    return on;
 }
 
 static const std::size_t kHashedEvery = 8; // search: a hash costs more than a frame of the game

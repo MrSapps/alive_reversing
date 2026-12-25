@@ -8,7 +8,7 @@
 
 namespace Bot {
 
-static const std::size_t kFaultTextShown = 600; // search: the part of the difference text shown in the fault (the first objects)
+static const std::size_t kFaultTextShown = 4000; // search: the part of the difference text shown in the fault (the first objects)
 
 std::string Oracle::ReportLine() const
 {
