@@ -131,6 +131,7 @@ Fact BirdsAt(u32 portalId);              // the portal's birds are not scared aw
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
+Fact Eats(u32 hunterId);                 // a Paramite is after meat, or eats it: he is nothing to it
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him

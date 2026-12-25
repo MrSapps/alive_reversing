@@ -1,7 +1,12 @@
 #include "Facts.hpp"
 
-// A fact as the log names it
+// What is to be said about a fact, apart from how it is packed: whether the game shows it, and as the log names it
 namespace BotCore {
+
+bool IsObservable(const Fact& fact)
+{
+    return KindOf(fact) != FactKind::eChanged;
+}
 
 std::string FactText(const Fact& fact)
 {

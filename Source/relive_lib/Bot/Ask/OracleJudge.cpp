@@ -142,7 +142,8 @@ StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtS
     {
         return StopKind::eAbeDead;
     }
-    if (healthNow < healthAtStart)
+    // (on the way to the end of the game alone a sting or two is nothing: he lives)
+    if (mindsMudokons && healthNow < healthAtStart)
     {
         return StopKind::eAbeHurt;
     }

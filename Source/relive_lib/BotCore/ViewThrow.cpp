@@ -127,14 +127,22 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     return {};
 }
 
-// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place)
-static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine)
+static const s32 kJumpsUpTo = 100; // search: how far over his floor a sack may hang for him to jump up at it; whether he touches it the game says
+static const s32 kBesideASack = 20; // search: not quite a cell: the one it hangs over
+
+static bool HangsOver(const Bot::Entity& sack, const Bot::NavNode& n)
+{
+    return std::abs(n.mX - sack.CentreX()) <= kBesideASack && n.mY >= sack.mY2 && n.mY - sack.mY2 <= kJumpsUpTo;
+}
+
+// Where the game has him press a boom machine's button: he stands in its TLV (Abe's action key looks for the TLV at his place); under a sack he jumps up at it
+static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity& machine, bool sack)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && Inside(machine, n))
+        if (!n.mRide && !n.mLow && n.mHalf == machine.mHalf && (Inside(machine, n) || (sack && HangsOver(machine, n))))
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -146,7 +154,7 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
 // it hangs. Which of them touch it the game says
 static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
 {
-    Giver giver{e.mId, GiverStands(map, e), sack, false, {}};
+    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}};
     for (std::size_t i = 0; sack && i < map.Edges().size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[i];
@@ -256,6 +264,16 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
             mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
+        }
+    }
+    for (const Hunter& hunter : mHunters)
+    {
+        if (hunter.mEatsMeat && hunter.mCell >= 0)
+        {
+            const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)];
+            Target target{hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid)};
+            target.mEats = true;
+            mTargets.push_back(target);
         }
     }
 }

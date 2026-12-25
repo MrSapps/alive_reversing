@@ -581,6 +581,8 @@ struct ScrabAt final
 // another on the screen they come for him (Paramite.cpp).
 struct ParamiteAt final
 {
+        bool mChasing = false;   // after him, by its brain
+        bool mAfterMeat = false; // it has seen meat: on its way to it, or eating
     // The entity it is (0: not one of the path's)
     u32 mId = 0;
     s32 mX = 0;

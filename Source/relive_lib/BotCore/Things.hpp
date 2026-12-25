@@ -75,6 +75,7 @@ struct Hunter final
     u32 mId = 0;
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
+    bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
 };
 
 } // namespace BotCore
