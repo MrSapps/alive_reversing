@@ -8,6 +8,7 @@
 #include "Bot/AbeState.hpp"
 #include "Bot/World.hpp"
 #include "data_conversion/relive_tlvs.hpp"
+#include "Collisions.hpp"
 
 // Throwing (BotCore/Actions/TakeThrowable, Throw): what is offered, in which order it is planned, and what the lines hold.
 
@@ -353,4 +354,30 @@ TEST(BotCoreThrow, WhatLiesOnTheFloorIsPickedUp)
     const BotCore::Lines lines = pickUp.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eLies));
+}
+
+// Under a low ceiling he crouches already: the key for it does nothing there, and he can throw no other way
+TEST(BotCoreThrow, UnderALowCeilingHeThrowsAsHeCrouches)
+{
+    for (const bool low : {false, true})
+    {
+        Bot::NavInput in = Floor();
+        if (low)
+        {
+            in.mLines.push_back(Line(256, 60, 624, 60, static_cast<s32>(eLineTypes::eCeiling_3)));
+        }
+        Bot::NavGraph map;
+        map.Build(in);
+        const BotCore::Cell here = map.NodeAt(440, 100, false);
+        ASSERT_GE(here, 0);
+        ASSERT_EQ(map.Nodes()[static_cast<std::size_t>(here)].mLow, low);
+        BotCore::View view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+        BotCore::Target target = Bomb(4001);
+        target.mX = 600;
+        const BotCore::Lines lines = BotCore::Throw(target, true).Do(view);
+        ASSERT_FALSE(lines.empty());
+        const auto crouches = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::ePress && s.mBits == static_cast<u32>(Bot::Btn::eDown); }); };
+        EXPECT_EQ(std::any_of(lines.begin(), lines.end(), crouches), !low);
+    }
 }

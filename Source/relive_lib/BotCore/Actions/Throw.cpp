@@ -89,7 +89,10 @@ Lines Throw::Do(const View& view) const
                 }
             }
             Line crouched = begin;
-            crouched.push_back(Step::Press(Bot::Btn::eDown));
+            if (!node.mLow) // (under a low ceiling he crouches already)
+            {
+                crouched.push_back(Step::Press(Bot::Btn::eDown));
+            }
             add(crouched, ahead, node.mLow ? Line() : Line{Step::Press(Bot::Btn::eUp)});
         }
     }
