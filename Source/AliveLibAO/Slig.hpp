@@ -179,6 +179,7 @@ struct SligSaveState final : public SaveStateBase
     // The positions it patrols between (the first is where it was made, which a restore can't tell)
     PSX_Point mPoints[10] = {};
     s16 mPointsCount = 0;
+    s16 mPreventDepossession = 0;
 };
 
 class Slig final : public ::BaseAliveGameObject

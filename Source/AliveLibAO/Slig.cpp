@@ -5521,6 +5521,7 @@ void Slig::VGetSaveState(SerializedObjectData& pSaveBuffer)
     }
 
     data.mbMotionChanged = mbMotionChanged;
+    data.mPreventDepossession = mPreventDepossession;
     for (s32 i = 0; i < ALIVE_COUNTOF(field_1CC_points); i++)
     {
         data.mPoints[i] = field_1CC_points[i];
@@ -5581,6 +5582,7 @@ void Slig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& r
 
         pSlig->mCurrentMotion = pState->mCurrentMotion;
         pSlig->mbMotionChanged = pState->mbMotionChanged;
+        pSlig->mPreventDepossession = pState->mPreventDepossession;
         for (s32 i = 0; i < ALIVE_COUNTOF(pSlig->field_1CC_points); i++)
         {
             pSlig->field_1CC_points[i] = pState->mPoints[i];
