@@ -102,7 +102,8 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     for (const Fact& fact : action.Changes())
     {
         ask.mMayLeavePath = ask.mMayLeavePath || KindOf(fact) == FactKind::eLeft;
-        if (IsObservable(fact))
+        // (who is the next one a chant takes is only what the plan goes on with: a Slig let go on another screen than Abe's leaves none to be seen)
+        if (IsObservable(fact) && KindOf(fact) != FactKind::eFirst)
         {
             done.push_back(LiveOf(view, fact));
             if (KindOf(fact) == FactKind::eHolds && fact.mValue != 0)

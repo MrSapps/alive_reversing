@@ -178,13 +178,18 @@ Turn Owner::StepGoals(const View& view)
         {
             TurnBackFor(*NearerNow(view));
         }
+        if (mExitGoal && mLookedAside && !mSubGoal)
+        {
+            Begin(view, Left(mExit), mFind, true); // (what the Slig he held was worth is done: on to the way out)
+            mLookedAside = false;
+        }
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
         {
             return Turn::eDone; // only parked goals are left (the report lists them)
         }
         const Turn turn = mRunner->Step(view);
         NoteWorth(view);
-        if (turn == Turn::eDone && mExitGoal)
+        if (turn == Turn::eDone && mExitGoal && !mSubGoal)
         {
             return Turn::eDone;
         }

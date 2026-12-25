@@ -31,11 +31,20 @@ void Owner::AddWorth(const Fact& fact)
 
 void Owner::NoteWorth(const View& view)
 {
-    // Every other living Slig of the path is worth a shot while one is held (the game says whether it can be done): the user's rule, no stopper needed
+    // (a lock opens to a Slig's voice only: the one he holds may be the last)
+    for (const Lever& lever : view.Levers())
+    {
+        if (lever.mKind == Lever::Kind::eLock)
+        {
+            AddWorth(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
+        }
+    }
+    // Every other living Slig of the path is worth a shot while one is held (the game says whether it can be done): the user's rule, no stopper needed.
+    // On the way out alone only those that stood in it
     for (const Sligger& slig : view.Sligs())
     {
         // (one whose screen is not loaded yet counts too: its floor is known from the path's data)
-        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
+        if (mSaves && slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
         {
             AddWorth(Dead(slig.mId));
         }
@@ -60,7 +69,7 @@ void Owner::NoteWorth(const View& view)
 // The Runner is at a boundary with a Slig held and the list not looked at: it waits one turn (no next action begins) for the owner to look
 bool Owner::PauseForWorth(const View& view) const
 {
-    return mCheckWorth && !mSubGoal && !mExitGoal && HeldId(view) != 0;
+    return mCheckWorth && !mSubGoal && !OnTheWayOut() && HeldId(view) != 0;
 }
 
 // At each turn: a Slig newly held (or a goal of the list done with it still held) is the time to look at the list, where nothing is asked or played
@@ -71,7 +80,7 @@ void Owner::LookAtHeld(const View& view)
         mHeld = HeldId(view);
         mCheckWorth = mHeld != 0;
     }
-    if (mCheckWorth && !mExitGoal && !mSubGoal && mRunner && mRunner->AtBoundary())
+    if (mCheckWorth && !OnTheWayOut() && !mSubGoal && mRunner && mRunner->AtBoundary())
     {
         mCheckWorth = false;
         TakeWorth(view);
@@ -123,6 +132,7 @@ bool Owner::TakeWorth(const View& view)
     mPort.Log("[core] with the held Slig: " + FactText(mSubFact) + " first, cost " + std::to_string(best));
     Begin(view, mSubFact, keepsIt, true);
     mSubGoal = true;
+    mLookedAside = true;
     mCurrent.reset();
     return true;
 }

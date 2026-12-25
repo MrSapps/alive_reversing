@@ -47,6 +47,7 @@ private:
     static Facts WorldOf(const View& view);
     static Facts OpenMudokons(const View& view);
     Facts Wanted(const View& view) const;
+    bool OnTheWayOut() const { return mExitGoal && mSaves; } // everyone is saved or left behind: a Slig he holds is worth nothing more
     bool NextExit(const View& view);
     bool GoOnFromStuck(const View& view);
     void Park(const Goal& goal, const std::string& reason, const View& view);
@@ -93,6 +94,7 @@ private:
     u32 mHeld = 0;          // the Slig held at the last look
     bool mCheckWorth = false;
     s32 mExit = -1;         // the way out in hand
+    bool mLookedAside = false; // a goal of a held Slig came before the one in hand
     bool mSubGoal = false;  // the goal in hand is one of mWorth
     Fact mSubFact;
 };
