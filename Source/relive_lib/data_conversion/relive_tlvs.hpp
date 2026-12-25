@@ -66,6 +66,9 @@ enum class QuiksaveAttribute
     eDoNothing_0 = 0,
     eClearTlvFlags_1 = 1,
     eKeepTlvFlags_2 = 2,
+    // As 2, for those the original game forgot (its own save has no flags for them: a sentry that has heard its password is back after a load). Written after
+    // all the others, so that a save made without them still reads
+    eKeepTlvFlagsLast_3 = 3,
 };
 
 // TODO: Base type
@@ -1625,6 +1628,7 @@ struct Path_SlingMudokon final : public Path_TLV
     Path_SlingMudokon()
     {
         mTlvType = ReliveTypes::SlingMud;
+        mAttribute = QuiksaveAttribute::eKeepTlvFlagsLast_3;
     }
     reliveScale mScale =  reliveScale::eFull;
     bool mDontWhistlePassword = true;
@@ -1705,6 +1709,7 @@ struct Path_BackgroundGlukkon final : public Path_TLV
     Path_BackgroundGlukkon()
     {
         mTlvType = ReliveTypes::eBackgroundGlukkon;
+        mAttribute = QuiksaveAttribute::eKeepTlvFlagsLast_3;
     }
     s16 mScalePercent = 0;
     u16 mPalId = 0;

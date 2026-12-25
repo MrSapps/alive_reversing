@@ -43,10 +43,12 @@ struct Lever final
         eRing,  // on a rope: he jumps up and hangs from it
         eStone, // read with his hand on it: a song
         eBells, // taken over with a chant from anywhere on their screen, and their song rung on them
+        eSentry, // a Mudokon with a sling that wants to hear its code, from anywhere on its screen: then it is gone
+        eLock,  // a door's lock that wants to hear a Slig say its code
     };
     Kind mKind = Kind::eLever;
     Facts mNeeds;            // the song has to be learned first
-    std::vector<u32> mNotes; // the keys of the song, one after the other (read from the bells once they are there)
+    std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };
 struct Sligger final
 {

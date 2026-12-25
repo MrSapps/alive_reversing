@@ -38,6 +38,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eCalm:
         case FactKind::eHolds:
         case FactKind::eInBells:
+        case FactKind::eTalk:
             return LiveSlig(world, map, fact);
         case FactKind::eBirdsAt:
         {
@@ -142,7 +143,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
-        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock)
+        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
         {
             NoteLever(world, map, e);
         }

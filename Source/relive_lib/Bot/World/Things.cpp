@@ -40,6 +40,38 @@ std::set<s32> CyclingTrapSwitches(BinaryPath& path)
 // The switches a Glukkon's call for help sets go on through timers (TimerTrigger) to what they set: the spawners of
 // those come at the call as well. FeeCo's Executive Offices: Aslik's help switch 18 goes to 27 and 28, the two
 // spawners over the floor of the lever of 17, "Call "Help" to get a Slig, then put him next to the lever".
+static u32 KeyOfAWord(AO::GameSpeakEvents word)
+{
+    using W = AO::GameSpeakEvents;
+    switch (word)
+    {
+        case W::eAbe_WhistleHigh:
+        case W::eSlig_BS:
+            return Btn::eSpeak6;
+        case W::eAbe_WhistleLow:
+        case W::eSlig_BS2:
+            return Btn::eSpeak5;
+        case W::eAbe_Fart:
+        case W::eSlig_LookOut:
+            return Btn::eSpeak7;
+        default: // (a laugh, his or a Slig's)
+            return Btn::eSpeak8;
+    }
+}
+
+// A code as the game takes it apart (Code_Convert, Code_LookUp), in the keys that say its words
+static std::vector<u32> SayInKeys(s32 code1, s32 code2)
+{
+    const u32 code = static_cast<u32>(AO::Code_Convert(static_cast<u16>(code1), static_cast<u16>(code2)));
+    const u16 length = static_cast<u16>(AO::Code_Length(code));
+    std::vector<u32> keys;
+    for (u16 i = 0; i < length; i++)
+    {
+        keys.push_back(KeyOfAWord(AO::Code_LookUp(code, i, length)));
+    }
+    return keys;
+}
+
 static void MarkGlukkonHelp(World& world)
 {
     for (std::size_t done = 0; done < world.mGlukkonHelp.size(); done++)
@@ -379,6 +411,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mKind = EntityKind::eSentry;
                     e.mHalf = static_cast<const relive::Path_SlingMudokon&>(tlv).mScale == relive::reliveScale::eHalf;
                     e.mSwitch = World::HazardSwitch(e.mId);
+                    e.mSay = SayInKeys(static_cast<const relive::Path_SlingMudokon&>(tlv).mCode1, static_cast<const relive::Path_SlingMudokon&>(tlv).mCode2);
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
@@ -644,33 +677,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     keep = true;
                     e.mHalf = t.mScale == relive::reliveScale::eHalf;
                     e.mSwitch = t.mSwitchId;
-                    // Its code, as the game reads it (GameSpeak.cpp), in the buttons a Slig says each part with
-                    // (Slig::GetNextMotionIncGameSpeak)
-                    const u32 code = static_cast<u32>(Code_Convert(static_cast<u16>(t.mCode1), static_cast<u16>(t.mCode2)));
-                    const s16 length = Code_Length(code);
-                    std::vector<s32> buttons;
-                    // (AO: each digit is AO's own GameSpeakEvents (AliveLibAO/GameSpeak.hpp), which its SecurityDoor says
-                    // only 5..8 of: 5 BS, 6 "look out", 7 BS2, 8 laugh; said with the buttons AE's Slig uses for them
-                    // (AO's Slig::GetNextMotionIncGameSpeak). Zulag 2's voice print machine of 406..506, code 7557.)
-                    for (s16 k = 0; k < length; k++)
-                    {
-                        u32 digit = code;
-                        for (s16 j = 0; j < length - 1 - k; j++)
-                        {
-                            digit /= 10;
-                        }
-                        switch (digit % 10)
-                        {
-                            case 5: buttons.push_back(6); break;
-                            case 6: buttons.push_back(7); break;
-                            case 7: buttons.push_back(5); break;
-                            case 8: buttons.push_back(8); break;
-                            default: keep = false; break;
-                        }
-                    }
-                    if (keep)
-                    {
-                    }
+                    e.mSay = SayInKeys(t.mCode1, t.mCode2);
                     break;
                 }
                 case ReliveTypes::eTrapDoor:

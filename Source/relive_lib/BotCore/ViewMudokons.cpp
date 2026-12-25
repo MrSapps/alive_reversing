@@ -116,12 +116,18 @@ static std::vector<Lever::Stand> RingStands(const Bot::NavGraph& map, const Bot:
     return StandsWhere(map, [&ring](const Bot::NavNode& n) { return n.mHalf == ring.mHalf && std::abs(n.mX - ring.CentreX()) <= kUnderARing && n.mY > ring.mY1 && n.mY - ring.mY1 <= kReachOfHisJump; });
 }
 
+static std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing)
+{
+    const s32 camera = map.CameraOf(thing.CentreX(), thing.mY1);
+    return StandsWhere(map, [&](const Bot::NavNode& n) { return map.CameraOf(n.mX, n.mY - 5) == camera; }); // packing: on the floor, not under it
+}
+
 // The bells of a lock hear his chant from anywhere on their screen (Abe::FindObjectToPossess); without the song (its stone's switch) they count no note (ChimeLock::DoNote)
 static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& bells, Lever& lever)
 {
     const s32 camera = map.CameraOf(bells.CentreX(), bells.mY1);
     lever.mKind = Lever::Kind::eBells;
-    lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return map.CameraOf(n.mX, n.mY - 5) == camera; }); // packing: on the floor, not under it
+    lever.mStands = OnTheScreenOf(map, bells);
     lever.mNeeds = {SwitchIs(bells.mInputs[0], 1)};
     for (const Bot::World::ChimeAt& there : world.mChimes)
     {
@@ -177,11 +183,22 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
         case Bot::EntityKind::eChimeLock:
             NoteBells(world, map, e, lever);
             break;
+        case Bot::EntityKind::eSentry:
+            lever.mKind = Lever::Kind::eSentry;
+            lever.mSwitch = 0; // (none of the game's: it is gone, that is all)
+            lever.mStands = OnTheScreenOf(map, e);
+            lever.mNotes = e.mSay;
+            break;
+        case Bot::EntityKind::eSligLock:
+            lever.mKind = Lever::Kind::eLock;
+            lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return Inside(e, n); });
+            lever.mNotes = e.mSay;
+            break;
         default:
             lever.mStands = LeverStands(map, e);
             break;
     }
-    lever.mHangs = HangingOn(world, map, e.mSwitch);
+    lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;

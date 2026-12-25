@@ -22,6 +22,7 @@ void Oracle::BeginRun(s32 fromOffset)
     if (mRec.mOn)
     {
         mRec.mHashes.clear();
+        mRec.mParts.clear();
     }
     mPhase = Phase::eRun;
 }
@@ -278,6 +279,13 @@ void Oracle::NoteTrace(const AbeState& abe)
     mTry.mTrace.push_back(row);
 }
 
+// RELIVE_ORACLE_PARTS=1: every frame of a line that is recorded keeps its parts, so that a play that goes another way says what is different (slow: for looking for a fault)
+static bool NamesDifferences()
+{
+    static const bool on = std::getenv("RELIVE_ORACLE_PARTS") != nullptr;
+    return on;
+}
+
 static const std::size_t kHashedEvery = 8; // search: a hash costs more than a frame of the game
 
 void Oracle::RunTurn(BaseMap& map)
@@ -292,7 +300,15 @@ void Oracle::RunTurn(BaseMap& map)
     if (mRec.mOn)
     {
         // (the hash alone: the text of each part costs more than the frame, and only a difference needs it. Every so many frames: a game that is another once stays one)
-        mRec.mHashes.push_back(mRec.mHashes.size() % kHashedEvery == 0 ? StateHash::Compute(map, false).mTotalNoAnimOrder : kNotHashed);
+        if (NamesDifferences())
+        {
+            mRec.mParts.push_back(StateHash::Compute(map, true));
+            mRec.mHashes.push_back(mRec.mParts.back().mTotalNoAnimOrder);
+        }
+        else
+        {
+            mRec.mHashes.push_back(mRec.mHashes.size() % kHashedEvery == 0 ? StateHash::Compute(map, false).mTotalNoAnimOrder : kNotHashed);
+        }
     }
     NoteTrace(abe);
     if (StopsFor(map, abe))

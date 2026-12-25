@@ -1,4 +1,5 @@
 #include "View.hpp"
+#include "TalkFacts.hpp"
 #include "SligBody.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
@@ -90,6 +91,11 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
 {
     switch (KindOf(fact))
     {
+        case FactKind::eTalk:
+        {
+            const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock) && e.mId == IdOf(fact); });
+            return by != world.mEntities.end() && static_cast<s32>(TalkFacts::Now(by->mGuid)) == fact.mValue;
+        }
         case FactKind::eInBells: // (his chant takes these over too)
             return std::any_of(world.mChimes.begin(), world.mChimes.end(), [](const Bot::World::ChimeAt& bells) { return bells.mPossessed; }) == (fact.mValue != 0);
         case FactKind::eHolds:

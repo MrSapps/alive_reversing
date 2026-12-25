@@ -187,6 +187,11 @@ Fact ChantOver()
     return {Key(FactKind::eChantOver, 0), 1};
 }
 
+Fact Talk(u32 id, Talking how)
+{
+    return {Key(FactKind::eTalk, id), static_cast<s32>(how)};
+}
+
 Fact InBells(bool yes)
 {
     return {Key(FactKind::eInBells, 0), yes ? 1 : 0};
@@ -255,7 +260,7 @@ bool AsAt(const Fact& fact, Who& who, Cell& cell)
 
 std::string FactText(const Fact& fact)
 {
-    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "Through", "WaitsAt", "ComesUpOn", "ComesBy", "WaitsBy", "Hunts", "ChantOver", "HangsBy", "InBells"};
+    static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "Through", "WaitsAt", "ComesUpOn", "ComesBy", "WaitsBy", "Hunts", "ChantOver", "HangsBy", "Talk", "InBells"};
     static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
     const u32 kind = fact.mKey >> kKindShift;
     const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";

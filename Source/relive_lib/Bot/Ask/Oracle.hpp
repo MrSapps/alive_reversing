@@ -205,6 +205,7 @@ private:
     {
         bool mOn = false;
         std::vector<u64> mHashes;
+        std::vector<StateHash> mParts; // (NamesDifferences only)
     };
     // The chosen start played for real: the frame it is at, and the buttons of the last
     struct Play final

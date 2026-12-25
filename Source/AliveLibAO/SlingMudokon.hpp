@@ -182,6 +182,11 @@ public:
         AnimId::Mudokon_Sling_ShootEnd,
         AnimId::Mudokon_Sling_AngryToIdle};
 
+    const Guid& VTlvId() const override
+    {
+        return mTlvId;
+    }
+
     SlingMudokon(relive::Path_SlingMudokon* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~SlingMudokon();
 

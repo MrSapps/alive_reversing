@@ -43,6 +43,7 @@ enum class FactKind : u32
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so
     eChantOver, // Abe chants no more, or the chant has given him a Slig
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
+    eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
     eInBells, // his chant has taken over the bells of a lock: the pad rings them
     eCount, // (the last: how many there are)
 };
@@ -54,6 +55,14 @@ enum class Throwing : u8
     eLies,    // one lies where it can be picked up
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
+};
+// How far a talk is with a sentry or a door's lock, read from the game now (TalkFacts)
+enum class Talking : u8
+{
+    eGone, // it is not there (any more)
+    eNot,  // it says something itself, or nothing
+    eWantsHello,
+    eWantsCode, // its own words are said: what is said now is held up against its code
 };
 // The way something is done, where the order of a path says it (Order.hpp): by a throw, through a trap door, by taking a Slig over
 enum class How : u8
@@ -132,6 +141,7 @@ Fact SligFalls(u32 sligId);               // the Slig is in the air
 Fact SligOnFloorOf(u32 sligId, Cell cell); // the Slig stands on the stretch of floor of that cell
 Fact ComesUpOn(Cell cell);                // the same, or he pulls himself up on to it (no key is needed any more)
 Fact ChantOver();                        // the chant has come to its end: he is free again, or a Slig is his
+Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell

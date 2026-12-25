@@ -220,6 +220,7 @@ struct Entity final
     s32 mOp = 0;
     // (eight for the doors of a hub, AO's hub door and AE's tasks door; a Slig keeps its panic timeout and whether it shoots a possessed Slig in [8] and [9], and its TLV's first pause, least left pause and least right pause in [10] to [12])
     s32 mInputs[13] = {};
+    std::vector<u32> mSay; // the keys of the code it wants to hear: a sentry, the lock a Slig talks to
     // A Slig's start state in its TLV: what a Slig not made yet can do depends on it (Slig::Init's brain for it)
     SligStart mSligStart = SligStart::ePatrol;
     // A wheel that only counts while it is being turned

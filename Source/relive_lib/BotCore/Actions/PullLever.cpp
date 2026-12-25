@@ -4,7 +4,11 @@ namespace BotCore {
 
 Facts PullLever::Changes() const
 {
-    Facts changes = {SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)};
+    Facts changes;
+    if (mLever.mSwitch > 1)
+    {
+        changes.push_back(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull));
+    }
     for (const u32 thing : mLever.mHangs)
     {
         changes.push_back(Changed(thing));
@@ -24,6 +28,10 @@ Lines PullLever::Do(const View& view) const
             return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
         case Lever::Kind::eBells:
             return RingBells();
+        case Lever::Kind::eSentry:
+            return SayTheCode({}, Talk(mLever.mId, Talking::eGone));
+        case Lever::Kind::eLock:
+            return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
         case Lever::Kind::eLever:
             break;
     }
@@ -37,6 +45,18 @@ Lines PullLever::Do(const View& view) const
         }
     }
     return {{Step::Face(faceLeft), Step::Press(Bot::Btn::eAction), Step::Until(pulled)}};
+}
+
+// Said back word for word once it has said its own
+Lines PullLever::SayTheCode(Line line, const Fact& done) const
+{
+    line.push_back(Step::Until(Talk(mLever.mId, Talking::eWantsCode)));
+    for (const u32 word : mLever.mNotes)
+    {
+        line.push_back(Step::Press(word));
+    }
+    line.push_back(Step::Until(done));
+    return {line};
 }
 
 static const s32 kNoteHeld = 20;  // search: a press is one note however long it is; two of them wait their turn at most (ChimeLock::UpdateBall)
@@ -62,7 +82,7 @@ Lines PullLever::RingBells() const
 
 std::string PullLever::Text() const
 {
-    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#"}; // (as Lever::Kind)
+    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#"}; // (as Lever::Kind)
     return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId);
 }
 
@@ -70,10 +90,13 @@ void PullLever::Find(const View& view, Offers& offers)
 {
     for (const Lever& lever : view.Levers())
     {
-        offers.Add<PullLever>(Who::Abe(), lever);
+        if (lever.mKind != Lever::Kind::eLock)
+        {
+            offers.Add<PullLever>(Who::Abe(), lever);
+        }
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mDrivable && lever.mKind == Lever::Kind::eLever)
+            if (slig.mDrivable && (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eLock))
             {
                 offers.Add<PullLever>(Who::Slig(slig.mId), lever);
             }
