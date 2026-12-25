@@ -2469,7 +2469,7 @@ void Paramite::SetBrain(Paramite::TParamiteBrain fn)
     mBrainState = fn;
 }
 
-bool Paramite::BrainIs(Paramite::TParamiteBrain fn)
+bool Paramite::BrainIs(Paramite::TParamiteBrain fn) const
 {
     return mBrainState == fn;
 }

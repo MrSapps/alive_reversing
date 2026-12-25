@@ -5,7 +5,7 @@
 namespace BotCore {
 
 static const std::size_t kCellsTried = 7;              // search: cells of his floor a throw is asked from, the nearest first
-static const std::size_t kEveryOther = 2;              // search: a blast is wider than a cell, so every other one of them
+static const std::size_t kEveryOther = 2;              // search: every other one of them
 static const s32 kBurns[] = {0, 24, 48, 59};           // search: turns a grenade is held before it is let go of (it ticks every 16: the last is after the fourth tick)
 
 std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t most)
@@ -39,13 +39,31 @@ std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t m
 
 Facts Throw::Changes() const
 {
-    Facts changes = {mTarget.mEats ? Eats(mTarget.mId) : Dead(mTarget.mId), Changed(mTarget.mStopKey)};
+    // (that it eats is the end of the line: it is at the meat then, wherever that lies, and he is nothing to it for a while)
+    Facts changes = mTarget.mEats ? Facts{Changed(mTarget.mStopKey)} : Facts{Dead(mTarget.mId), Changed(mTarget.mStopKey)};
     if (mLast)
     {
         changes.push_back(Thrown(Throwing::eCarries, false));
+    }
+    if (mLast && !mTarget.mEats) // (meat lies there until it is eaten)
+    {
         changes.push_back(Thrown(Throwing::eGiven, false));
     }
     return changes;
+}
+
+// Every other cell (a blast is wider than one), and whether he throws away from the thing there: meat is thrown the other way too, it draws who eats it to where it lies
+static std::vector<std::pair<Cell, bool>> ThrownFrom(const std::vector<Cell>& cells, const Target& target)
+{
+    std::vector<std::pair<Cell, bool>> from;
+    for (const bool away : {false, true})
+    {
+        for (std::size_t i = 0; (!away || target.mEats) && i < (target.mLive ? cells.size() : std::min<std::size_t>(cells.size(), 1)); i += kEveryOther)
+        {
+            from.push_back({cells[i], away});
+        }
+    }
+    return from;
 }
 
 Lines Throw::Do(const View& view) const
@@ -55,16 +73,16 @@ Lines Throw::Do(const View& view) const
     const std::vector<Cell> cells = CellsOfHisFloor(view, kCellsTried);
     for (const s32 burn : kBurns)
     {
-        if (burn > 0 && (!view.ThrowsBurn() || !mTarget.mLive))
+        if (burn > 0 && (!view.ThrowsBurn() || !mTarget.mLive || mTarget.mEats))
         {
             break;
         }
         // (with no object of it nothing can hit it now: his own cell is asked, for the game to say no, and the plan goes on to a cell of another floor)
-        for (std::size_t i = 0; i < (mTarget.mLive ? cells.size() : std::min<std::size_t>(cells.size(), 1)); i += kEveryOther)
+        for (const std::pair<Cell, bool>& from : ThrownFrom(cells, mTarget))
         {
-            const Cell cell = cells[i];
+            const Cell cell = from.first;
             const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
-            const bool left = mTarget.mX < node.mX;
+            const bool left = (mTarget.mX < node.mX) != from.second;
             const u32 ahead = left ? Bot::Btn::eLeft : Bot::Btn::eRight;
             const u32 back = left ? Bot::Btn::eRight : Bot::Btn::eLeft;
             Line begin;

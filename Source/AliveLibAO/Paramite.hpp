@@ -191,7 +191,7 @@ public:
 
     void SetBrain(TParamiteBrain fn);
 
-    bool BrainIs(TParamiteBrain fn);
+    bool BrainIs(TParamiteBrain fn) const;
 
     enum class DirToCheck
     {

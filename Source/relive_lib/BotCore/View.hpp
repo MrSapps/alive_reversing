@@ -70,6 +70,7 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
+    s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it

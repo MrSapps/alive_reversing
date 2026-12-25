@@ -25,6 +25,10 @@ public:
     {
         return *mRunner;
     }
+    // What a way back left owed (WayBack): every Runner of the path has it as a never; before Enter
+    void Owe(const std::vector<Never>& owed) { mOwed = owed; }
+    // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too
+    std::vector<Never::Stopper> StoppedBy(const View& view);
     // What became of the path: everything it cost, every line of the script, what is left
     std::string Report(s32 rescued, s32 killed) const;
 
@@ -66,6 +70,8 @@ private:
     // Where he has stood on this path, the last one last, and where no plan was left (OwnerElsewhere.cpp)
     void NoteWhereHeStands(const View& view);
     bool StandElsewhere(const View& view);
+    std::vector<Never> mOwed;
+    std::vector<Never::Stopper> mStoppedBy;
     std::vector<Cell> mStood;
     std::vector<Cell> mUsedUp; // no plan was left there, or he has been sent back to it already
     bool mElsewhere = false; // he is on his way back to one of them
@@ -85,7 +91,6 @@ private:
         Facts mWorld;
     };
     void NoteWorth(const View& view);
-    void NoteThoseOnHisWay(const View& view);
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);

@@ -24,6 +24,7 @@ struct Never final
         u64 mKey = 0; // its state when it was said (Bot::Ask): a changed key asks again
         s32 mCount = 0;
         s32 mHurts = 0; // of them, the stops that took his health (the others: it noticed him, and a kept fact broke)
+        s32 mScreen = -1; // owed from beyond a passage (WayBack): the screen it was on then. Only another screen ends that, or its death: a state of the moment is long over there
     };
     std::vector<Stopper> mStoppers;
     u32 mStopperId = 0;  // the number of the set of the stoppers' Guids (27 bits): what Changed(id) is about; 0 when the answers named none

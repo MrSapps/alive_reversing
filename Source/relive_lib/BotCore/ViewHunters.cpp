@@ -56,7 +56,7 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
     if (fact == Eats(IdOf(fact)))
     {
         const Bot::ParamiteAt* paramite = ParamiteNow(world, IdOf(fact));
-        return paramite && paramite->mAfterMeat;
+        return paramite && paramite->mEating;
     }
     const Bot::Entity* hunter = nullptr;
     for (const Bot::EntityKind kind : {Bot::EntityKind::eScrab, Bot::EntityKind::eSlog, Bot::EntityKind::eParamite})
@@ -64,6 +64,18 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
         hunter = hunter ? hunter : EntityOf(world, kind, IdOf(fact));
     }
     return (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
+}
+
+s32 View::ScreenOfCreature(const Guid& creature) const
+{
+    const auto slig = std::find_if(mSligs.begin(), mSligs.end(), [&creature](const Sligger& s) { return s.mAlive && s.mGuid == creature; });
+    const auto hunter = std::find_if(mHunters.begin(), mHunters.end(), [&creature](const Hunter& h) { return h.mCell >= 0 && h.mGuid == creature; });
+    if (hunter == mHunters.end())
+    {
+        return slig == mSligs.end() ? -1 : slig->mCamera;
+    }
+    const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter->mCell)];
+    return mMap.CameraOf(at.mX, at.mY);
 }
 
 void View::NoteHunters(const Bot::World& world)

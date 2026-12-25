@@ -82,28 +82,6 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     return true;
 }
 
-// It was done to change what stands in the way of another action, and that is as it was (a Scrab drawn from its place and back in it): from here it is of no use
-void Runner::NoteOfNoUse(const Action& done, const View& view)
-{
-    const Facts changes = done.Changes();
-    const auto changesIt = [&changes](const Never::Stopper& stopper) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end(); };
-    bool wanted = false;
-    bool changed = false;
-    for (const Never& never : mNevers)
-    {
-        for (const Never::Stopper& stopper : never.mStoppers)
-        {
-            wanted = wanted || changesIt(stopper);
-            changed = changed || (changesIt(stopper) && KeyOf(stopper) != stopper.mKey);
-        }
-    }
-    if (wanted && !changed && Observable(changes).empty())
-    {
-        mNoLine[done.Text()] = view.CellOf(Who::Abe());
-        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here");
-    }
-}
-
 // Every stop of the answer is either one no creature named (a wait ran out, the goal was not reached) or his death in the first step of the line: that is
 // what this cell does to him, not what a saw or a Slig does from every cell
 bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
