@@ -94,7 +94,9 @@ void Runner::Put(const View& view, const Action& action)
     ask.mThen = NextOfThePlan(view, action);
     mWayOn.reset();
     const bool forGood = TurnsASwitch(action);
-    if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere())))
+    const Facts changes = action.Changes();
+    const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
+    if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
         ask.mMakeThen = [this, forGood](const Bot::Answer* answer) {
             mWayOn = answer ? std::move(mWayOn) : forGood || SomebodyIsAfterHim() ? WayOnFromHere() : nullptr;
