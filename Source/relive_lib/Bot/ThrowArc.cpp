@@ -233,8 +233,6 @@ ThrowArc::Flight ThrowArc::FlyGrenade(const NavInput& in, s32 x, s32 y, bool hal
                     py = AoVoidSkipY(py, velY);
                 }
             }
-            const double py0 = py;
-            double landY = 0.0;
             // (AE's comes back down off a floor it flies up under, as fast along; AO's goes through it)
             // (going up from a floor it has just come back off, it is not under that floor)
             const NavLine* line = velY > 0.0 ? FirstCrossed(in, fromX, fromY, px, py, floorType, floorType, &hitX, &hitY) : nullptr;

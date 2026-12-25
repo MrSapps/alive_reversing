@@ -868,8 +868,6 @@ SET(relive_lib_src
     Bot/World/Build/KeepAwayFromWhereBatsFly.cpp
     Bot/World/Build/MakeTheCellsOfEveryFloor.cpp
     Bot/World/Build/MakeWaysWaitForMinesAndFlyingSligs.cpp
-    Bot/World/Build/Rolls.cpp
-    Bot/World/Build/RunningJumps.cpp
     Bot/World/Build/Start.cpp
     Bot/World/Build/TrapDoors.cpp
     Bot/World/Build/Walks.cpp
@@ -979,18 +977,15 @@ SET(relive_lib_src
     Bot/LevelGraph.cpp
     Bot/NavGraph.hpp
     Bot/FartFlight.hpp
-    Bot/FartFlight.cpp
     Bot/FollowBelow.hpp
     Bot/Pilot.hpp
     Bot/SligCycle.hpp
     Bot/ZWindow.hpp
-    Bot/ZWindow.cpp
     Bot/ZCrossing.hpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
     Bot/Lookahead.hpp
     Bot/FlierFlight.hpp
-    Bot/FlierFlight.cpp
     Bot/Pilot.cpp
     Bot/Effect.hpp
     Bot/Effect.cpp

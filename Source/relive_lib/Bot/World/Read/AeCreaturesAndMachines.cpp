@@ -12,27 +12,6 @@ void GameView::ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading)
     world.mLocksIntact.clear();
 }
 
-// AE: where each Glukkon is and what it is doing.
-void GameView::ReadAeGlukkons(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
-// AE: how many bottles each brew machine has left; with none left it is as good as gone.
-void GameView::ReadAeBrewMachines(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
-// Clears the crawling Sligs and whether Abe is one.
-void GameView::ForgetTheCrawlingSligsOfTheLastRead(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
 // AO: the box of the security claw as it swings.
 void GameView::ReadAoSecurityClaws(Reading& reading)
 {
@@ -58,19 +37,6 @@ void GameView::ReadAoSecurityClaws(Reading& reading)
             }
         }
     }
-}
-
-// AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
-void GameView::ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-// AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
-void GameView::ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading)
-{
-    World& world = reading.mWorld;
-
 }
 
 } // namespace Bot

@@ -23,7 +23,6 @@ void NavGraph::CheckTheWayOverTheGapIsClear(Making& making)
     // (and a last row for a fall the game lets him live through however long, mFallForgive: the drift has
     // stopped by then)
     const auto& kDrop = kHopDrop;
-    static const std::size_t kDropFloor = 9;
     const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
     const s32 scale = n.mHalf ? 2 : 1;
     making.mClear = !WallBetween(n.mX, n.mX + dir * step * 4, n.mY, n.mHalf, mInput.mHopHighWallRay ? 50 / scale : 0);
@@ -38,7 +37,6 @@ void NavGraph::CheckTheWayOverTheGapIsClear(Making& making)
     {
         s32 gy = 0;
         const s32 line = FloorNear(n.mX + dir * k * step, n.mY, n.mHalf, 12, &gy);
-        const NavLine* scrap = line >= 0 ? &mInput.mLines[line] : nullptr;
         clear = line < 0;
         flewOver = flewOver || line >= 0;
     }
@@ -68,28 +66,8 @@ void NavGraph::CheckTheWayOverTheGapIsClear(Making& making)
 // there.
 void NavGraph::AddAeHopsThatDriftIntoAWell(Making& making)
 {
-    std::vector<NavEdge>& edges = making.mEdges;
-    const NavNode& n = *making.mCell;
-    s32& from = making.mFrom;
-    s32& dir = making.mDir;
-    bool& left = making.mLeft;
-    bool& clear = making.mClear;
-    bool& met = making.mMet;
     const auto& kDrop = kHopDrop;
     const std::size_t rows = sizeof(kDrop) / sizeof(kDrop[0]) - (mInput.mFallForgive > 0 ? 0 : 1);
-    const s32 scale = n.mHalf ? 2 : 1;
-}
-
-// AE, a run that saves Mudokons: a running jump off the end with a run-up, down past a well the hop off the end comes
-// down in.
-void NavGraph::AddAeRunningJumpsPastAWellTheHopFallsIn(Making& making)
-{
-    std::vector<NavEdge>& edges = making.mEdges;
-    const NavNode& n = *making.mCell;
-    s32& step = making.mStep;
-    s32& dir = making.mDir;
-    bool& left = making.mLeft;
-    bool& clear = making.mClear;
 }
 
 // A hop off the end of the floor down to a floor that is lower: three cells out level, then down, drifting on.
@@ -112,7 +90,6 @@ void NavGraph::AddHopsOffTheEndOfTheFloorDown(Making& making)
         making.mMet = false;
         AddHopsThatMeetAFloorOnTheWayDown(making);
         AddAeHopsThatDriftIntoAWell(making);
-        AddAeRunningJumpsPastAWellTheHopFallsIn(making);
     }
 }
 

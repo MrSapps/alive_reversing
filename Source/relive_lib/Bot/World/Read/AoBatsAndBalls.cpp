@@ -23,7 +23,6 @@ void GameView::ReadAoBats(Reading& reading)
 // AO: where each of the glowing balls that hunt is.
 void GameView::ReadAoZBalls(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {

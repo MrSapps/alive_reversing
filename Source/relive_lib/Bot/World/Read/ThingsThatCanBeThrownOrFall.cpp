@@ -25,7 +25,6 @@ void GameView::ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading)
 // AO: the rocks that lie on the ground.
 void GameView::ReadAoLooseRocks(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
@@ -45,7 +44,6 @@ void GameView::ReadAoLooseRocks(Reading& reading)
 void GameView::ReadFallingItemsAndThrownThings(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     world.mRocksDown.clear();
     world.mBones.clear();

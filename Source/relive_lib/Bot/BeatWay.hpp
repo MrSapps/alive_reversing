@@ -33,11 +33,6 @@ public:
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
 
 
-    // AO, saving them: the hang a greeting follows from (Bot::ErrandHangOf), or -1: hung at it, the crossing is done and `then` takes over
-    void ErrandHang(s32 node)
-    {
-    }
-
 
 private:
     friend struct BotTestAccess;

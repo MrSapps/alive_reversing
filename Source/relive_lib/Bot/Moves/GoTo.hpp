@@ -27,8 +27,6 @@ public:
     };
     // The frames a walk (or run) from one cell to another along its floor takes, about
     static s32 WalkFrames(const NavGraph& nav, s32 from, s32 to, bool run = false);
-    // The drill that reaches a cell and runs as things are, or null
-    static const Entity* SweepOver(const NavGraph& nav, const World& world, s32 node);
     GoToTask(std::string name, std::function<bool(s32 node)> isGoal);
     // Got to the cell, or to the one beside it on its screen for a cell by a screen's edge (NavGraph::AtScreenEdge).
     // regions: the plan's (Domain::mRegions), when the cell is a crossing's end: the one beside it only in the same one
@@ -41,10 +39,6 @@ public:
     }
     TaskStep Next(Bot& bot, const std::string& lastFailed) override;
     static std::function<bool(s32 node)> PortalLandingGoal(const NavGraph& nav, s32 edge, s32 next, std::function<bool(s32 node)> goal, bool watched = false);
-    // AO, saving them: hung at this node he is done, whatever the holds for a hang (a greeting follows that times the climb itself)
-    void ErrandHang(s32 node)
-    {
-    }
 
 private:
 
@@ -56,7 +50,6 @@ private:
     std::string mName;
     std::function<bool(s32)> mIsGoal;
     s32 mSteps = 0;
-    bool ZMove(Bot& bot, const NavGraph& nav, const std::vector<s32>& path, s32 cur, std::size_t far, TaskStep& step);
 public:
     // AE: what a thing that falls over and over (FallingItem) says of the way ahead from the cell cur: go, wait
     // where he is, or walk to the cell beside where it comes down and wait there. His box's sides, whether he

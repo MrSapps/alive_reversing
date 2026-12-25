@@ -110,18 +110,8 @@ private:
     // Clears what the last read had of the Paramites, Slurgs, Fleeches, slap locks and Glukkons (and keeps the
     // Slurgs, to tell which way each goes).
     static void ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading);
-    // AE: where each Glukkon is and what it is doing.
-    static void ReadAeGlukkons(Reading& reading);
-    // AE: how many bottles each brew machine has left; with none left it is as good as gone.
-    static void ReadAeBrewMachines(Reading& reading);
-    // Clears the crawling Sligs and whether Abe is one.
-    static void ForgetTheCrawlingSligsOfTheLastRead(Reading& reading);
     // AO: the box of the security claw as it swings.
     static void ReadAoSecurityClaws(Reading& reading);
-    // AE: the box of the security orb, and where each crawling Slig is (or that Abe is one).
-    static void ReadAeSecurityOrbsAndCrawlingSligs(Reading& reading);
-    // AE: which slap locks are still shut, and where each Scrab, Paramite, Slurg and Fleech is and what it is doing.
-    static void ReadAeSlapLocksScrabsParamitesSlurgsAndFleeches(Reading& reading);
     // AoCreatures: AO: the Scrabs and Paramites
     // AO: where each Scrab is, which of the path's it is, and whether it is fighting or chasing.
     static void ReadAoScrabs(Reading& reading);
@@ -132,12 +122,6 @@ private:
     static void ReadTheBirdPortals(Reading& reading);
     // AE: the flying Slig Abe is flying, if he is.
     static void ReadTheFlyingSligAbeFlies(Reading& reading);
-    // AE: where each flying Slig that nobody flies is, and what it is doing.
-    static void ReadTheFlyingSligsThatHuntHim(Reading& reading);
-    // AE: where each mine car is and whether Abe rides it.
-    static void ReadAeMineCars(Reading& reading);
-    // AE: where each Greeter is, which way it goes and whether it is after Abe.
-    static void ReadAeGreeters(Reading& reading);
     // ThingsThatCanBeThrownOrFall: the rocks, bones and grenades, and the things that fall
     // Where Abe is, how many things he can throw, how many are out, and for how long.
     static void ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading);
@@ -150,16 +134,12 @@ private:
     static void ReadTheUxbs(Reading& reading);
     // Every Slig lock is at rest until it is seen to do something.
     static void ForgetWhatTheSligLocksWereDoing(Reading& reading);
-    // AE: what each Slig lock (security door) is doing: saying hi, waiting for the password...
-    static void ReadAeSligLocks(Reading& reading);
     // AO: what each Slig lock is doing; it has fewer states than AE's.
     static void ReadAoSligLocks(Reading& reading);
     // Where each motion detector's beam is now.
     static void ReadTheMotionDetectorBeams(Reading& reading);
     // Where each flying mine that is moving, or about to, is.
     static void ReadTheFlyingMinesThatGo(Reading& reading);
-    // AE: where each drill is in its stroke.
-    static void ReadAeDrills(Reading& reading);
     // AO: where each meat saw is in its stroke.
     static void ReadAoMeatSaws(Reading& reading);
     // AO: the trap doors that take turns to open, as floors that sweep.

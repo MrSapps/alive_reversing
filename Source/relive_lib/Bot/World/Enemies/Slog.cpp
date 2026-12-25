@@ -55,7 +55,6 @@ std::vector<Domain::SlogMine> Domain::SlogMines(const World& world)
         }
         SlogMine at;
         at.mSlog = slog.mId;
-        at.mMine = best->mId;
         at.mDir = best->CentreX() > sx ? 1 : -1;
         at.mFloorY = sy;
         at.mHalf = slog.mHalf;

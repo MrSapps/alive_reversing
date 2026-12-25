@@ -18,7 +18,6 @@ class NavGraph;
 // reach him now, on this line"). Empty means: no need to ask.
 struct Threats final
 {
-    bool Any() const;
 };
 
 // Which way to run from the Slogs the zone of switch `switchId` sets on him as he stands at x,y (-1 left, 1 right), 0 if it sets none on him.

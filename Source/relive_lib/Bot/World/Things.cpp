@@ -156,13 +156,6 @@ void BuildEntities(BinaryPath& path, World& world)
             const relive::Path_TLV& tlv = *upTlv;
             if (tlv.mTlvType == ReliveTypes::eMotionDetector && static_cast<const relive::Path_MotionDetector&>(tlv).mSpeedx256 != 0)
             {
-                const auto& detector = static_cast<const relive::Path_MotionDetector&>(tlv);
-                BeamArea area;
-                area.mX1 = tlv.mTopLeftX;
-                area.mY1 = tlv.mTopLeftY;
-                area.mX2 = tlv.mBottomRightX;
-                area.mY2 = tlv.mBottomRightY;
-                area.mHalf = detector.mScale == relive::reliveScale::eHalf;
             }
             if (tlv.mTlvType == ReliveTypes::eGlukkon && static_cast<const relive::Path_Glukkon&>(tlv).mHelpSwitchId > 1)
             {
@@ -170,11 +163,6 @@ void BuildEntities(BinaryPath& path, World& world)
             }
             if (tlv.mTlvType == ReliveTypes::eGlukkon && static_cast<const relive::Path_Glukkon&>(tlv).mSpawnSwitchId > 1)
             {
-                GlukkonSpawn spawn;
-                spawn.mSwitch = static_cast<const relive::Path_Glukkon&>(tlv).mSpawnSwitchId;
-                spawn.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
-                spawn.mY = tlv.mBottomRightY;
-                spawn.mHalf = static_cast<const relive::Path_Glukkon&>(tlv).mScale == relive::reliveScale::eHalf;
             }
             if (tlv.mTlvType == ReliveTypes::eLiftPoint && GetGameType() == GameType::eAo)
             {
@@ -182,9 +170,6 @@ void BuildEntities(BinaryPath& path, World& world)
             }
             if (tlv.mTlvType == ReliveTypes::eSligGetWings)
             {
-                RockAt locker;
-                locker.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
-                locker.mY = tlv.mBottomRightY;
             }
             Entity e;
             e.mId = static_cast<u32>(camera) * 1000 + idx++;
@@ -331,37 +316,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     }
                     break;
                 }
-                case ReliveTypes::eMineCar:
-                    e.mKind = EntityKind::eMineCar;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_MineCar&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eFlyingSlig:
-                    e.mKind = EntityKind::eFlier;
-                    e.mSwitch = World::HazardSwitch(e.mId);
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_FlyingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eFlyingSligSpawner:
-                    e.mKind = EntityKind::eFlierSpawner;
-                    e.mSwitch = static_cast<const relive::Path_FlyingSligSpawner&>(tlv).mSpawnerSwitchId;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_FlyingSligSpawner&>(tlv).mScale == relive::reliveScale::eHalf;
-                    break;
-                case ReliveTypes::eBrewMachine:
-                    e.mKind = EntityKind::eBrew;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mInputs[0] = static_cast<const relive::Path_BrewMachine&>(tlv).mBrewCount;
-                    // (what it has left: its count until it is seen, then what it says)
-                    e.mState = e.mInputs[0];
-                    break;
-                case ReliveTypes::eMovieHandStone:
-                    // (a stone that shows a film: looked into it sets its switch like the other kind)
-                    e.mKind = EntityKind::eHandStone;
-                    keep = GetGameType() == GameType::eAe && static_cast<const relive::Path_MovieStone&>(tlv).mTriggerSwitchId > 1;
-                    e.mHalf = static_cast<const relive::Path_MovieStone&>(tlv).mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = static_cast<const relive::Path_MovieStone&>(tlv).mTriggerSwitchId;
-                    break;
                 case ReliveTypes::eBoomMachine:
                     // AO's gives grenades as a sack gives rocks: up at it, and what drops out of its pipe is
                     // picked up. To the bot a grenade is a rock that goes off: it sets off the mine it touches
@@ -403,15 +357,6 @@ void BuildEntities(BinaryPath& path, World& world)
                         e.mInputs[0] = t.mFallInterval;
                         keep = keep && t.mSwitchId > 1;
                     }
-                    break;
-                case ReliveTypes::eBoneBag:
-                    // (a sack like the other: what it gives is bones, which are thrown as rocks are, set off
-                    // what a rock sets off, and are what a Slog goes for before it goes for him)
-                    e.mKind = EntityKind::eRockSack;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = static_cast<const relive::Path_BoneBag&>(tlv).mScale == relive::reliveScale::eHalf;
-                    e.mInputs[0] = static_cast<const relive::Path_BoneBag&>(tlv).mBoneAmount;
-                    e.mInputs[1] = 3;
                     break;
                 case ReliveTypes::eBellSongStone:
                     // (AO's: read as a hand stone is, up in front of it, and it sets its switch as it is: the song
@@ -687,43 +632,6 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mHalf = static_cast<const relive::Path_HandStone&>(tlv).mScale == relive::reliveScale::eHalf;
                     e.mSwitch = static_cast<const relive::Path_HandStone&>(tlv).mTriggerSwitchId;
                     break;
-                case ReliveTypes::eCrawlingSlig:
-                {
-                    const auto& t = static_cast<const relive::Path_CrawlingSlig&>(tlv);
-                    e.mKind = EntityKind::eCrawler;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mInputs[0] = t.mPanicSwitchId;
-                    break;
-                }
-                case ReliveTypes::eGlukkonSwitch:
-                {
-                    const auto& t = static_cast<const relive::Path_GlukkonSwitch&>(tlv);
-                    e.mKind = EntityKind::eVoiceLock;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mOkSwitchId;
-                    break;
-                }
-                case ReliveTypes::eCrawlingSligButton:
-                {
-                    const auto& t = static_cast<const relive::Path_CrawlingSligButton&>(tlv);
-                    e.mKind = EntityKind::eSligButton;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = t.mSwitchId;
-                    e.mOp = OpOf(t.mAction);
-                    break;
-                }
-                case ReliveTypes::eSligGetPants:
-                {
-                    const auto& t = static_cast<const relive::Path_SligGetPants&>(tlv);
-                    e.mKind = EntityKind::ePantsLocker;
-                    keep = GetGameType() == GameType::eAe;
-                    e.mHalf = t.mScale == relive::reliveScale::eHalf;
-                    e.mSwitch = World::HazardSwitch(e.mId);
-                    break;
-                }
                 case ReliveTypes::eSlig:
                 {
                     const auto& t = static_cast<const relive::Path_Slig&>(tlv);
@@ -903,87 +811,7 @@ void BuildEntities(BinaryPath& path, World& world)
     LinkRollingBalls(path, world);
 }
 
-// The floor by a locker for guns that naked Sligs crawl to: nothing is crossed onto it while one that is awake
-// can get there, or an armed one is about by it (World::Switch of the locker's switch). Which locker each naked
-// Slig goes to, and what is shut between them, is put on the Slig. (The Barracks' Slig bunks: the four he wakes
-// on his way to the first wheel come back along the floor at 980 with guns, and what clears it is the Slig he
-// calls for the first lock.)
-// For each locker the gate nearest it on its floor to either side (mInputs 0 to 2 for the left one: where it is,
-// its switch, whether it starts shut; 3 to 5 for the right one): see World::Switch, the Sligs that count for a
-// locker
-void MarkLockerGates(const NavInput& in, World& world)
-{
-    for (Entity& self : world.mEntities)
-    {
-        if (self.mKind != EntityKind::ePantsLocker)
-        {
-            continue;
-        }
-        for (const NavFeature& gate : in.mFeatures)
-        {
-            if (gate.mKind != FeatureKind::eBarrier || gate.mSwitch <= 1 || gate.mHalf != self.mHalf || gate.mY1 > self.mY2 + 4 || gate.mY2 < self.mY2 - 40)
-            {
-                continue;
-            }
-            const s32 gx = (gate.mX1 + gate.mX2) / 2;
-            const s32 side = gx < self.CentreX() ? 0 : 3;
-            if (self.mInputs[side] == 0 || std::abs(gx - self.CentreX()) < std::abs(self.mInputs[side] - self.CentreX()))
-            {
-                self.mInputs[side] = gx;
-                self.mInputs[side + 1] = gate.mSwitch;
-                self.mInputs[side + 2] = gate.mStartClosed ? 1 : 0;
-            }
-        }
-    }
-}
 
-void MarkLockers(NavInput& in, World& world)
-{
-    MarkLockerGates(in, world);
-    for (const Entity& locker : world.mEntities)
-    {
-        if (locker.mKind != EntityKind::ePantsLocker)
-        {
-            continue;
-        }
-        bool any = false;
-        for (Entity& crawler : world.mEntities)
-        {
-            if (crawler.mKind != EntityKind::eCrawler || crawler.mHalf != locker.mHalf || std::abs(crawler.mY2 - locker.mY2) > 30)
-            {
-                continue;
-            }
-            any = true;
-            crawler.mInputs[1] = static_cast<s32>(locker.mId);
-            const s32 lo = std::min(crawler.CentreX(), locker.CentreX());
-            const s32 hi = std::max(crawler.CentreX(), locker.CentreX());
-            for (const NavFeature& f : in.mFeatures)
-            {
-                if (f.mKind == FeatureKind::eBarrier && f.mSwitch > 1 && f.mHalf == locker.mHalf && f.mX1 < hi && f.mX2 > lo && f.mY1 <= locker.mY2 + 4 && f.mY2 >= locker.mY2 - 40)
-                {
-                    crawler.mInputs[2] = f.mSwitch;
-                    crawler.mInputs[3] = f.mStartClosed ? 1 : 0;
-                    break;
-                }
-            }
-        }
-        if (!any)
-        {
-            continue;
-        }
-        NavFeature f;
-        f.mKind = FeatureKind::eDanger;
-        f.mX1 = locker.CentreX() - World::kLockerReach;
-        f.mX2 = locker.CentreX() + World::kLockerReach;
-        f.mY1 = locker.mY2 - 60;
-        f.mY2 = locker.mY2 + 6;
-        f.mHalf = locker.mHalf;
-        f.mA = 1;
-        f.mId = locker.mId;
-        f.mSwitch = locker.mSwitch;
-        in.mFeatures.push_back(f);
-    }
-}
 
 // AO: the way the swarms of a bee hole go up along its track (BeeSwarmHole's follow_path kind: one every so often
 // along the track lines from the hole, BeeSwarm setting upon whatever it passes): nothing above the hole's own floor

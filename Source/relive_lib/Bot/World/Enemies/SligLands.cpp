@@ -27,7 +27,6 @@ std::vector<Domain::SleeperMine> Domain::SleeperMines(const World& world)
             }
             SleeperMine at;
             at.mSlig = slig.mId;
-            at.mMine = mine.mId;
             at.mBlastKills = std::abs(mine.CentreX() - slig.CentreX()) * scale <= ThrowArc::kBlastX;
             at.mFloorY = slig.mY2;
             at.mX1 = slig.CentreX() - wake;

@@ -129,34 +129,6 @@ struct Domain final
     std::vector<DomainStep> mSteps;
     Goap::State mStart;
 
-    // edgeUsable: false for edges that turned out not to work. abeNode: where Abe is.
-    // kills: with the actions that kill a Mudokon
-    // A Slig that a flying Slig Abe has taken over can throw a grenade at: one he can't take over himself (a
-    // security orb on its screen), with a place in the air off its level to throw from that can be flown to
-    // from where the flying Slig is made. Where it stands and its floor, and those places, the likeliest first.
-    struct FlierTarget final
-    {
-        u32 mSlig = 0;
-        s32 mX = 0;
-        s32 mFloorY = 0;
-        // It is a mine, not a Slig: nothing of its floor is kept off for it
-        bool mMine = false;
-        // The places to throw from that can be flown to as things are
-        std::vector<FlierFlight::Shot> mShots;
-        // With none: the switches (and what each has to be) that open the way to one
-        std::vector<std::pair<s32, s32>> mNeeds;
-    };
-    // (mineReach: how far from the spawner its mines are looked for, 0 for kFlierReach)
-    static std::vector<FlierTarget> FlierTargets(const NavInput& in, const World& world, const Entity& spawner, s32 mineReach = 0);
-    static bool AtScreenEdge(s32 x, s32 fromX, s32 camW)
-    {
-        if (x / camW == fromX / camW)
-        {
-            return false;
-        }
-        const s32 in = x % camW;
-        return fromX < x ? in < 16 : in >= camW - 16;
-    }
     // AE save_all, the Brewery's path 3: the Slogs about on the bottom floor (World::mSlogs), as stretches (their middle and
     // floor); a flying Slig is burst over each (Builder::Fliers), Key::PenSlogs by its place in this list
     static std::vector<std::pair<s32, s32>> PenSlogs(const World& world);
@@ -246,7 +218,6 @@ struct Domain final
     struct SleeperMine final
     {
         u32 mSlig = 0;
-        u32 mMine = 0;
         // Whether the mine's blast reaches it
         bool mBlastKills = false;
         s32 mFloorY = 0;
@@ -263,7 +234,6 @@ struct Domain final
     struct SlogMine final
     {
         u32 mSlog = 0;
-        u32 mMine = 0;
         // Which way the mine is from it
         s32 mDir = 0;
         s32 mFloorY = 0;
@@ -300,14 +270,6 @@ struct Domain final
     static const s32 kGrenadeSure = 60;
     // How far up or down from such a Slig's floor a cell counts as on it
     static const s32 kGrenadeFloorY = 30;
-    // A way through the air for a flying Slig (FartFlight::Route) that keeps to the screens the path has:
-    // those with something of its floors and walls in them. Past the last screen there is nothing to stop a
-    // way on the grid, and nothing to fly in either.
-    // (world: where the lifts are, whose platforms are in the way at their stops; without it no lift stop is)
-    static bool FlierWay(const NavInput& in, bool half, s32 fromX, s32 fromY, s32 toX, s32 toY, const std::vector<NavLine>* shut, std::vector<std::pair<s32, s32>>& corners, const World* world = nullptr);
-    // How near such a Slig, along its floor and up or down from it, a cell is one it shoots him in
-    static const s32 kFlierTargetX = 250;
-    static const s32 kFlierTargetY = 30;
 
     static Domain Build(const NavGraph& nav, const World& world, s32 abeNode, const std::function<bool(s32 edge)>& edgeUsable, bool kills = false, bool saves = false);
     // Build's working (Domain.cpp)
@@ -315,17 +277,10 @@ struct Domain final
     static const Entity* DrillAt(const NavGraph& nav, const World& world, s32 node, bool high);
     // Whether a wall stands on the floor at y between x1 and x2
     static bool WallBetween(const NavGraph& nav, s32 x1, s32 x2, s32 y, bool half);
-    // SligAt::FramesUntilSees with the ways measured along its floor (NavGraph::AlongX): in AO a beat over a screen's edge
-    // is 624 shorter a screen than its ends' x apart, and a Slig coming back over it is that much sooner on his screen
-    static s32 FramesUntilSees(const NavGraph& nav, const SligAt& slig, s32 x, s32 camX1, s32 camX2);
     static s32 ParamiteFloor(const NavGraph& nav, const World& world, s32 x, s32 y, bool half, s32 tolerance = 8);
     // The floor (its line) an awake Slig of the map walks that the cell is on (one not gone, not asleep, not a
     // spawner's), or -1
     static s32 SligBeat(const NavGraph& nav, const World& world, s32 node);
-    // The box a flying Slig's track is in: the track lines joined end to end that go by (fx, fy), where the map puts it.
-    // ends: the two ends of that track. False with no track there.
-    // (join: how far apart the ends of two stretches may be and still be one track)
-    static bool FlierTrack(const NavInput& in, s32 fx, s32 fy, s32& x1, s32& y1, s32& x2, s32& y2, std::vector<std::pair<s32, s32>>* ends = nullptr, std::vector<NavLine>* lines = nullptr, s32 join = 2);
     // StrandsSaves with the others reached by the actions without the grenade errands (what Bot asks for the save goals)
     static bool StrandsSavesWithoutErrands(const Goap::State& start, const Goap::Plan& plan, const std::vector<Goap::Action>& actions, const std::vector<DomainStep>& steps,
                                            const std::vector<std::vector<Goap::Fact>>& others);

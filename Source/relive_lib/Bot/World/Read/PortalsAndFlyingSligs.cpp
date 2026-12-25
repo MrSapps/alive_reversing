@@ -46,26 +46,4 @@ void GameView::ReadTheFlyingSligAbeFlies(Reading& reading)
     world.mFlown = FlownAt();
 }
 
-// AE: where each flying Slig that nobody flies is, and what it is doing.
-void GameView::ReadTheFlyingSligsThatHuntHim(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
-// AE: where each mine car is and whether Abe rides it.
-void GameView::ReadAeMineCars(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-}
-
-// AE: where each Greeter is, which way it goes and whether it is after Abe.
-void GameView::ReadAeGreeters(Reading& reading)
-{
-    World& world = reading.mWorld;
-
-
-}
-
 } // namespace Bot

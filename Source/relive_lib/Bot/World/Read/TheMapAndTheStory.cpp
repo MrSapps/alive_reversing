@@ -13,16 +13,9 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
     if (world.mPath != pPath)
     {
         BuildEntities(*pPath, world);
-        bool fliers = false;
-        for (const Entity& e : world.mEntities)
-        {
-            fliers = fliers || e.mKind == EntityKind::eFlier;
-        }
-        bool lockers = false;
         bool slogs = false;
         for (const Entity& e : world.mEntities)
         {
-            lockers = lockers || e.mKind == EntityKind::ePantsLocker;
             slogs = slogs || e.mKind == EntityKind::eSlog;
         }
         // (the Sligs over a pull ring's trap doors, marked as the nav graph's input has them)
@@ -45,25 +38,11 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
             MarkParamiteCorners(&scratch, world);
             MarkBeeHoles(scratch, world);
         }
-        if (slogs && !fliers && !lockers)
+        if (slogs)
         {
             NavInput in = BuildNavInput(map);
             NavInput scratch = in;
             MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
-        }
-        if (fliers || lockers)
-        {
-            const NavInput in = BuildNavInput(map);
-            if (slogs)
-            {
-                NavInput scratch = in;
-                MarkSlogPens(&scratch, world, GetGameType() == GameType::eAe && map.mThrowable == PathThrowable::eBone);
-            }
-            if (fliers)
-            {
-                MarkFliers(in, world);
-            }
-            MarkLockerGates(in, world);
         }
     }
 }
@@ -117,7 +96,6 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
 void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
     // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).

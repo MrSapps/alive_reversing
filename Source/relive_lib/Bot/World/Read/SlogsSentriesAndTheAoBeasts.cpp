@@ -6,7 +6,6 @@ namespace Bot {
 void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 {
     World& world = reading.mWorld;
-    BaseMap& map = reading.mMap;
 
     world.mSlogs.clear();
     // The switch that where Abe stands is about to set (an invisible switch sets its own a few frames after he
@@ -46,7 +45,6 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
 // AO: where each sentry is and the words it wants said.
 void GameView::ReadAoSentries(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     // AO's sentries, and what to say to them (Abe.cpp: speak 6 a high whistle, 5 a low one, 7 a fart, 8 a laugh)
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -96,7 +94,6 @@ void GameView::ReadAoHoneySacks(Reading& reading)
 // AO: where each swarm of bees that chases Abe is.
 void GameView::ReadAoBeesAfterAbe(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     for (s32 i = 0; AO::gAbe && i < gBaseGameObjects->Size(); i++)
     {

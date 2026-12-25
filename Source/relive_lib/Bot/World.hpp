@@ -49,23 +49,12 @@ enum class EntityKind : u8
     // takes the switch (0 not at all, 1 runs while it is active, 2 one stroke each time it is), whether it starts
     // on, whether it still runs (slower) when off
     eDrill,
-    // A mine car: Abe gets in with up, and it runs along its own lines (floors, walls, ceilings) over whatever
-    // is in the way. mLiveX, mLiveY: where it is now. mState: 1 while Abe is in it
-    eMineCar,
     // A Paramite where the map puts it. mInputs: how it comes (0 walks its floor, 1 and 2 down a web when its
     // switch comes on), that switch, whether it hisses before it goes for him
     eParamite,
-    // A SoulStorm Brew machine: up at it and he drinks one, and the next fart is one that goes off (and can be
-    // flown, FartFlight). mInputs: how many Brews it has to start with
-    eBrew,
-    // A flying Slig where the map puts it (FlierAt is one that is about)
-    eFlier,
     // AE's Greeter where the map puts it: it patrols its floor with a motion detector's beam, and one that sees him
     // moving in it comes and zaps him
     eGreeter,
-    // What makes a flying Slig while its switch mSwitch is on, and another once that one is dead and the switch
-    // has come on again
-    eFlierSpawner,
     // A lock that opens for a Slig that says its code back to it (AE's security door). mSwitch is what it sets.
     // World::mLockCodes has the code. mState, while it is about: 0 idle, 1 waits for "Hi", 2 says its code,
     // 3 waits for the code, 4 open, 5 said no
@@ -73,20 +62,6 @@ enum class EntityKind : u8
     // AE's UXB: a slap while its light is green turns it off, and then it is floor. mSwitch is the switch the
     // world gives as on once it is off (or has gone off); mGone says that
     eUxb,
-    // AE's naked Slig that crawls to a locker for a gun (or wings) once its panic switch mInputs[0] is on (1:
-    // from the start). mInputs[1]: the locker for guns on its floor (its entity), mInputs[2] and [3]: a switch
-    // that has to be at that value for nothing to be shut between them (0: nothing is)
-    eCrawler,
-    // A locker a naked Slig comes by a gun at. mSwitch: the switch the world gives as on while no naked Slig
-    // that is awake can get to it and no armed one is about by it: until then nothing is crossed onto the
-    // floor by it (GameView's MarkLockers)
-    ePantsLocker,
-    // AE's button for naked Sligs (CrawlingSligButton): one of them that is taken over presses it. mSwitch,
-    // mOp as a lever's.
-    eSligButton,
-    // AE's voice lock for Glukkons (GlukkonSwitch): one of them that is taken over stands in its box, says "Hey"
-    // to its "Hey" and "Do it" to its "What?", and it toggles mSwitch
-    eVoiceLock,
     eSlog, // a Slog the level puts there. In a level whose sacks give bones: mInputs[2..4] the stretch of floor
            // it has (x1, x2, the floor's y), kept off until a bone lies on it (GameView's MarkSlogPens)
     // AO's Mudokon sentry with a sling (SlingMudokon): says a password, and shoots him if he comes near without it
@@ -375,29 +350,6 @@ struct SligAt final
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;
-    // The frames at least until it could shoot at something at x on its floor, with the screen that is on going from
-    // camX1 to camX2: it has to be on that screen and face that way. 0 when its beat isn't known or x is on it.
-    s32 FramesUntilSees(s32 x, s32 camX1, s32 camX2) const
-    {
-        if (mBeatMax <= mBeatMin || (x >= mBeatMin && x <= mBeatMax))
-        {
-            return 0;
-        }
-        const bool right = x > mBeatMax;
-        // Where it first is on that screen, walking that way
-        const s32 from = right ? std::max(camX1, mBeatMin) : std::min(camX2, mBeatMax);
-        s32 walk = 0;
-        if (right)
-        {
-            walk = mFacingLeft ? (mX - mBeatMin) + std::max(0, from - mBeatMin) : std::max(0, from - mX);
-        }
-        else
-        {
-            walk = !mFacingLeft ? (mBeatMax - mX) + std::max(0, mBeatMax - from) : std::max(0, mX - from);
-        }
-        // (measured at half size: 232 pixels in 202 frames)
-        return (mHalf ? walk * 10 / 12 : walk * 10 / 24) + mSightDelay;
-    }
 };
 
 
@@ -593,22 +545,6 @@ struct SweepAt final
         y2 = mY2 + (mVertical ? shift : 0);
         return phase != 0;
     }
-    // Whether it could kill in a box at any time from frame t1 to t2
-    bool Hits(s32 t1, s32 t2, s32 x1, s32 y1, s32 x2, s32 y2) const
-    {
-        for (s32 t = t1 < 0 ? 0 : t1; t <= t2; t++)
-        {
-            s32 ax = 0;
-            s32 ay = 0;
-            s32 bx = 0;
-            s32 by = 0;
-            if (At(t, ax, ay, bx, by) && ax <= x2 && bx >= x1 && ay <= y2 && by >= y1)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 };
 
 // A rock lying on the floor, to be picked up
@@ -633,14 +569,6 @@ struct RockAt final
 };
 
 
-// A Glukkon of the path that a switch calls in, and where it comes
-struct GlukkonSpawn final
-{
-    s32 mSwitch = 0;
-    s32 mX = 0;
-    s32 mY = 0;
-    bool mHalf = false;
-};
 
 // A Scrab that is about
 struct ScrabAt final
@@ -709,9 +637,6 @@ struct World final
     // The rocks that fall over and over where the level drops them (FallingItem): where each is now, mChasing
     // while it is coming down
     std::vector<RockAt> mFallers;
-    // The switch that stands for the hazard with this id (a mine's TLV) being gone: above the game's own 256
-    // How far to either side of a locker for guns its floor is kept off (an armed Slig shoots from that far)
-    static const s32 kLockerReach = 380;
     static s32 HazardSwitch(u32 id)
     {
         return 1000 + static_cast<s32>(id);
@@ -763,7 +688,6 @@ struct World final
     // seen to cover as it swings: a grenade comes back off it (Grenade::OnCollision_BounceOff, the claw can be blown up). As
     // read in the Rupture Farms return's path 5, over a few of its swings.
     s32 mClawBox[4] = {-22, -35, 19, 9};
-    std::vector<SweepAt> mSweeps;
     // A Slig that waits at least this many frames before it shoots at what it has seen can be run from
     static constexpr s32 kOutrunDelay = 45;
     // The boxes of the path's Slig bounds (a flying Slig's patrol pauses at the end of a line one is near)
@@ -774,50 +698,6 @@ struct World final
         s32 mX2 = 0;
         s32 mY2 = 0;
     };
-    // Whether a drill runs as the switches are now: known from its TLV, so for one that isn't about too
-    bool SweepRuns(const Entity& drill) const
-    {
-        if (drill.mInputs[0] == 0)
-        {
-            return true;
-        }
-        const bool active = (Switch(drill.mSwitch) != 0) != (drill.mInputs[1] != 0);
-        return active || (drill.mInputs[0] == 1 && drill.mInputs[2] != 0);
-    }
-    // The drill that reaches Abe standing at a place and runs as things are (or is still on its last stroke), or
-    // null. Its width is not in the path's data: 20 either side of its rectangle covers what was measured.
-    // crouched: as he is under a low ceiling or a drill that goes over his head
-    const Entity* SweepOver(s32 x, s32 y, bool half, bool crouched = false) const
-    {
-        const s32 tall = (half ? 30 : 60) / (crouched ? 2 : 1);
-        for (const Entity& e : mEntities)
-        {
-            // (11, not 12: the middle of the cell beside a drill's is 12 from its box, and that cell is no part of
-            // it. With 12 the hoist a cell from the last drill of the brewery's third Zulag was under it.)
-            const s32 reach = e.mX2 - e.mX1 > e.mY2 - e.mY1 ? 20 : 11;
-            if (e.mKind != EntityKind::eDrill || e.mHalf != half || x < e.mX1 - reach || x > e.mX2 + reach || y - tall > e.mY2 || y < e.mY1)
-            {
-                continue;
-            }
-            const SweepAt* live = SweepOf(e.mId);
-            if (SweepRuns(e) || (live && live->mPhase != 0))
-            {
-                return &e;
-            }
-        }
-        return nullptr;
-    }
-    const SweepAt* SweepOf(u32 id) const
-    {
-        for (const SweepAt& s : mSweeps)
-        {
-            if (s.mId == id)
-            {
-                return &s;
-            }
-        }
-        return nullptr;
-    }
     std::vector<SlogAt> mSlogs;
     // The sentries about (EntityKind::eSentry): where, whether one listens for the password now, and the password as
     // the buttons that say it
@@ -962,34 +842,6 @@ struct World final
     // AO: the lift point TLVs of the path: the one a lift stands at has its mTlvSpecificMeaning's 2 set (LiftPoint::StayOnFloor),
     // which is where the game puts it again when its screen is next loaded (Factory's LiftPoint)
     std::vector<const void*> mLiftTlvs;
-    // x1, x2: the stop's ends. The lift of that shaft is the one that is over the same stretch: another whose
-    // shaft only partly overlaps it, higher up or lower down, is not it (the Barracks' path 5: the lift at
-    // 3900..3976 and the one at 3850..3926 under it)
-    bool LiftAtStop(s32 x1, s32 x2, s32 y, bool startsHere) const
-    {
-        // (any lift of that column at the stop: one shaft may be over another's in it. Zulag 7, 1412: the lift
-        // of 460..620 was taken for that of 980..1140, which stood at 980 the while he waited for it.)
-        for (const std::vector<LiftAt>* lifts : {&mLifts, &mLiftsSeen})
-        {
-            bool column = false;
-            for (const LiftAt& lift : *lifts)
-            {
-                if (std::abs(lift.mX1 + lift.mX2 - x1 - x2) <= 24)
-                {
-                    if (std::abs(lift.mY - y) <= 4)
-                    {
-                        return true;
-                    }
-                    column = true;
-                }
-            }
-            if (column)
-            {
-                return false;
-            }
-        }
-        return startsHere;
-    }
     std::vector<SligAt> mSligs;
     std::vector<Entity> mEntities;
     // The TLV of each entity, for the reader of the game only
@@ -1295,41 +1147,6 @@ struct World final
                     // previous screen. Throw another bone and roll through the tunnel".)
                     return SlogsOut(e) && BoneShownOn(e.mInputs[4], e.mHalf) ? 1 : 0;
                 }
-                if (e.mKind == EntityKind::ePantsLocker && e.mSwitch == id)
-                {
-                    for (const Entity& c : mEntities)
-                    {
-                        if (c.mKind != EntityKind::eCrawler || c.mGone || c.mInputs[1] != static_cast<s32>(e.mId))
-                        {
-                            continue;
-                        }
-                        const bool awake = c.mInputs[0] <= 1 ? c.mInputs[0] == 1 : Switch(c.mInputs[0], true) != 0;
-                        const bool open = c.mInputs[2] <= 1 || (Switch(c.mInputs[2], true) != 0) == (c.mInputs[3] != 0);
-                        if (awake && open)
-                        {
-                            return 0;
-                        }
-                    }
-                    for (const SligAt& s : mSligs)
-                    {
-                        // (not one past a gate that is shut and that its beat ends short of: that is another
-                        // stretch of the floor, with its own locker. The Barracks' war room: the one of the locker
-                        // at 1337,981 walks 1262 to 1437, and the locker at 1663 is past the gate at 1537.)
-                        bool elsewhere = false;
-                        for (s32 side = 0; side <= 3; side += 3)
-                        {
-                            const s32 gx = e.mInputs[side];
-                            const bool between = gx != 0 && (gx < e.CentreX()) == (s.mX < gx) && (gx > e.CentreX()) == (s.mX > gx);
-                            const bool shut = gx != 0 && (Switch(e.mInputs[side + 1], true) != 0) != (e.mInputs[side + 2] != 0);
-                            elsewhere = elsewhere || (between && shut && s.mBeatMax > s.mBeatMin && (gx < s.mBeatMin || gx > s.mBeatMax));
-                        }
-                        if (!s.mPossessed && !s.mAsleep && !elsewhere && s.mHalf == e.mHalf && std::abs(s.mY - e.mY2) <= 30 && std::abs(s.mX - e.CentreX()) <= kLockerReach)
-                        {
-                            return 0;
-                        }
-                    }
-                    return 1;
-                }
                 // (a Slig that a flying Slig is to get rid of: Domain::FlierTargets)
                 // (the Sligs over a pull ring's trap doors, GameView's MarkRingSligs: once they are all down)
                 if (e.mKind == EntityKind::ePullRing && HazardSwitch(e.mId) == id)
@@ -1352,11 +1169,6 @@ struct World final
                 {
                     // (the beast at it, eating)
                     return mMount.mLive && mMount.mEating && std::abs(mMount.mX - e.CentreX()) <= 150 && std::abs(mMount.mY - e.mY2) <= 40 ? 0 : 1;
-                }
-                if (e.mKind == EntityKind::eFlier && e.mSwitch == id)
-                {
-                    // (mInputs[0] 0: one that is not to be got rid of, see FeatureKind::eDanger)
-                    return e.mGone || mFleechKilled.count(e.mId) != 0 || e.mInputs[0] == 0 ? 1 : 0;
                 }
                 if (e.mKind == EntityKind::eSwitchLogic && e.mSwitch == id)
                 {

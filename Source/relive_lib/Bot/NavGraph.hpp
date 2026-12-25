@@ -142,7 +142,6 @@ struct NavRouteMemo final
     {
         bool mFound = false;
         s32 mLength = 0;
-        std::vector<std::array<s32, 2>> mCorners;
     };
     NavRouteMemo() = default;
     NavRouteMemo(const NavRouteMemo&)
@@ -150,10 +149,8 @@ struct NavRouteMemo final
     }
     NavRouteMemo& operator=(const NavRouteMemo&)
     {
-        mResults.clear();
         return *this;
     }
-    mutable std::map<std::vector<s32>, Result> mResults;
 };
 
 struct NavInput final
@@ -199,8 +196,6 @@ struct NavInput final
     s32 mCamH = 260;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
-    // FartFlight::Route's answers for this input
-    NavRouteMemo mRouteMemo;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one
     bool mBrew = false;
 };
@@ -343,9 +338,6 @@ public:
         return mInput;
     }
 
-    // A cell by a screen's edge where the floor goes on far off (AO: a walk from it leads over to the next screen's
-    // first cell). Stopped at, the stop slides him over onto the other screen.
-    bool AtScreenEdge(s32 node) const;
     // AO: hung under the ledge of this cell he is where bats fly (the boxes of their track lines): a hoist up to it is
     // one they knock him off (Build's bat boxes)
     bool BatHung(s32 node) const;
@@ -558,16 +550,8 @@ private:
     // The cells Abe can stand in along every floor, and what each is under: a mine, a drill, a shadow, a cover, a
     // lift stop, a trap door.
     void MakeTheCellsOfEveryFloor(Making& making);
-    // AE, a run that saves Mudokons: from under a low ceiling, a roll out that comes up into a run and a running jump
-    // at once, caught by a ledge.
-    void AddARollOutFromUnderALowCeilingIntoARunningJump(Making& making);
     // Over a screen's edge, where the floor goes on far off: the floor the game puts him on.
     void LookForTheFloorFurtherOffWhereTheScreenEnds(Making& making);
-    // AE, a run that saves Mudokons: the running jumps over the lever's mines that the generic ones miss.
-    void AddRunningJumpsOverTheMinesOfTheSecondZulag(Making& making);
-    // AE, a run that saves Mudokons: the same running jumps from a cell on into the run-up, where that cell is a
-    // cover from the Sligs.
-    void AddRunningJumpsFromACoverBackIntoTheRunUp(Making& making);
     // A hop over a gap, two to four cells, to a ledge on its far side: he catches it as he passes or drops.
     void AddHopsOverAGapToALedgeOnTheFarSide(Making& making);
     // Whether a wall, or a floor in the way, stops the hop before it drops; a ledge at his own height four cells off
@@ -579,9 +563,6 @@ private:
     // AE, a run that saves Mudokons: no floor met on the way, he drifts on to the drop's last reach and into a well
     // there.
     void AddAeHopsThatDriftIntoAWell(Making& making);
-    // AE, a run that saves Mudokons: a running jump off the end with a run-up, down past a well the hop off the end
-    // comes down in.
-    void AddAeRunningJumpsPastAWellTheHopFallsIn(Making& making);
     // A hop off the end of the floor down to a floor that is lower: three cells out level, then down, drifting on.
     void AddHopsOffTheEndOfTheFloorDown(Making& making);
     // A hop where walking can't do it: over a hazard or a gap, onto the floor on its far side.
@@ -601,9 +582,6 @@ private:
     void AddRollsOffTheEndThatCatchALedge(Making& making);
     // Rolled off over a gap he clears it, where a floor two cells further out is under him.
     void AddRollsOffTheEndAcrossAGap(Making& making);
-    // AE, a run that saves Mudokons: rolled off from crouched onto a floor a little lower, a cell out over a narrow
-    // gap, which a walk off misses.
-    void AddRollsOffTheEndOntoAFloorALittleLower(Making& making);
     // A well on the floor he comes down on, or in the air on the way, swallows him however far he fell.
     void AddFallsIntoWells(Making& making);
     // A death drop under him, or a fall longer than the game lets him live through, with no soft landing: he dies.

@@ -1,18 +1,10 @@
 #pragma once
 #include <array>
 #include "../GameView.hpp"
-#include "../BombCycle.hpp"
 #include "../TrapCycle.hpp"
 #include "../../GameObjects/TrapDoor.hpp"
 #include "../Domain.hpp"
 #include "../../GameObjects/IBirdPortal.hpp"
-#include "../../BaseMap.hpp"
-#include "../../BinaryPath.hpp"
-#include "../../Collisions.hpp"
-#include "../../data_conversion/relive_tlvs.hpp"
-#include "../../Engine.hpp"
-#include "../../GameType.hpp"
-#include "../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../data_conversion/EnumSerialization.hpp"
 #include "../../../AliveLibAE/Abe.hpp"
 #include "../../../AliveLibAE/BrewMachine.hpp"
@@ -82,15 +74,7 @@ void SpawnerBeat(BinaryPath& path, s32 boundId, s32 sligX, s32 tlvY, s32& beatMi
 
 void BuildEntities(BinaryPath& path, World& world);
 
-void MarkFliers(const NavInput& in, World& world);
-
-void MarkFlierTargets(NavInput& in, const World& world);
-
 void MarkRingSligs(NavInput& in, World& world);
-
-void MarkLockerGates(const NavInput& in, World& world);
-
-void MarkLockers(NavInput& in, World& world);
 
 void MarkSlogPens(NavInput* in, World& world, bool bones);
 

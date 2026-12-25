@@ -100,11 +100,6 @@ public:
     // A mine that waited for its switch is on the move now (it has been set going and is not still)
     bool Chasing() const;
 
-    // Whether there is anything to keep clear of in the path
-    bool Any() const
-    {
-        return mSeen > 0 || (mTrackKey == mKey && !mTracks.empty());
-    }
     // The mines there are now
     s32 Count() const
     {
@@ -115,8 +110,6 @@ public:
     // Its box that many frames from the last one seen. False if there is no such mine.
     // (as it is now, while its lap isn't known)
     bool At(u32 id, s32 frames, Box& box) const;
-    // One of them at that scale meets the box that many frames from now
-    bool Hits(bool half, s32 frames, const Box& box) const;
     // The frames from `from` on until the box is first met, up to `within` (-1: not within that)
     s32 Next(bool half, const Box& box, s32 from, s32 within) const;
 
@@ -150,10 +143,8 @@ private:
 
     std::vector<Bomb> mBombs;
     s32 mSeen = 0;
-    std::vector<Track> mTracks;
     // Places along each track, a few pixels apart
     std::vector<std::vector<Pt>> mAlong;
-    s32 mTrackKey = -1;
     u32 mFrame = 0;
     s32 mKey = -1;
     bool mMapLaps = false;

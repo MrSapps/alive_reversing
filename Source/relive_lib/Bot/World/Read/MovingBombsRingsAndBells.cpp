@@ -5,7 +5,6 @@ namespace Bot {
 // AO: where each moving bomb is.
 void GameView::ReadAoMovingBombs(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     // AO's moving bombs, where they are now
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -25,7 +24,6 @@ void GameView::ReadAoMovingBombs(Reading& reading)
 // AE: where each moving bomb is.
 void GameView::ReadAeMovingBombs(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     // AE's, the same way (MovingBomb.cpp: eTimedMine_or_MovingBomb)
 }
@@ -62,7 +60,6 @@ void GameView::ReadAoRingMudokonsAndTheRingsPower(Reading& reading)
 // AO: where each bell lock is and the buttons that ring its song.
 void GameView::ReadAoChimeLocks(Reading& reading)
 {
-    World& world = reading.mWorld;
 
     // AO's bells, and the buttons that ring each note (ChimeLock.cpp, taken over: left the big bell, up the middle,
     // right the small one)

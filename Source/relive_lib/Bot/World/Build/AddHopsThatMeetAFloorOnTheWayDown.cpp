@@ -19,7 +19,6 @@ void NavGraph::AddHopsThatMeetAFloorOnTheWayDown(Making& making)
     bool& left = making.mLeft;
     bool& offLift = making.mOffLift;
     bool& clear = making.mClear;
-    bool& flewOver = making.mFlewOver;
     bool& met = making.mMet;
     const auto& kDrop = kHopDrop;
     static const std::size_t kDropFloor = 9;
