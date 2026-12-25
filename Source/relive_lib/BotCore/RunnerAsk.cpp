@@ -8,8 +8,6 @@
 // before it is played (the chained ask).
 namespace BotCore {
 
-static const s32 kAround = 24; // search: the starts to each side of the one the best try had
-static const s32 kEvery = 8;   // search: every so many of them is tried
 static const s32 kHorizonFrames = 1500; // search: a try longer than this is a no way
 
 // A Slig he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
@@ -53,16 +51,6 @@ void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, boo
     }
 }
 
-// A stop on a way that the best tries set out on late: its second width is around then
-static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
-{
-    if (need && need->mSetOut > ask.mStarts.mLast)
-    {
-        ask.mStarts = {need->mSetOut - kAround, need->mSetOut + kAround, 1, kEvery};
-        ask.mMaxTries = Widen::TriesOf(ask.mStarts);
-    }
-}
-
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
 Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then)
 {
@@ -79,7 +67,6 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         ask.mStarts.mLast += mLater;
         ask.mMaxTries = Widen::TriesOf(0);
     }
-    SetOutAsTheBestDid(ask, then || stage != 1 ? nullptr : NeedOf(action));
     if (!then && mCloseUp >= 0)
     {
         ask.mStarts = CloseStarts();

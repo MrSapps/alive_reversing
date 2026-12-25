@@ -7,6 +7,8 @@
 // Slig he holds), and after a switch is turned, which is for good, whether there is any way on at all.
 namespace BotCore {
 
+static const s32 kWidthsOfTheNextAsk = 2;  // search: the next action is asked at the first two widths
+
 std::unique_ptr<View> AskPort::Look()
 {
     return nullptr;
@@ -64,15 +66,20 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     {
         there.SetHangs();
     }
-    if (next.Do(there).size() != 1 || AskLineOf(there, next, 0).empty())
+    if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
+    {
+        return nullptr;
+    }
+    if (AskLineOf(there, next, 0).empty())
     {
         return nullptr;
     }
     mChainAction = &next;
     mChainCell = end;
     Bot::Ask then = MakeAsk(there, next, 0, 0, true);
-    then.mStarts = Widen::WholeRound();
-    then.mMaxTries = Widen::TriesOf(then.mStarts);
+    then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
+    then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
+    then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
     return std::make_shared<Bot::Ask>(std::move(then));
 }
@@ -88,11 +95,7 @@ void Runner::Put(const View& view, const Action& action)
     ask.mThen = need ? nullptr : NextOfThePlan(view, action);
     mWayOn.reset();
     mFromStop = {};
-    if (need && mFartherOnly == static_cast<s32>(mVariant))
-    {
-        ask.mSafeAfter = Widen::WholeRound().mLast;
-    }
-    else if (need)
+    if (need && !mNoWayOnAsked)
     {
         ask.mMakeThen = OnFromTheStop(*need);
     }
@@ -171,6 +174,8 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     }
     const Action& next = *mChainAction;
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    // (no harm came to him there: he goes, and every width is asked from there)
+    const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead; });
     // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
     if (next.IsAMatterOfWhen() && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
     {
@@ -179,6 +184,11 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         return;
     }
     mLater = 0;
+    if (!harmed && next.WhoDoes() == mChainWho)
+    {
+        mSafeEnds.insert({next.Text(), mChainCell});
+        return;
+    }
     NoteStoppers(then, view);
     const Facts changes = next.Changes();
     bool changesItself = false;

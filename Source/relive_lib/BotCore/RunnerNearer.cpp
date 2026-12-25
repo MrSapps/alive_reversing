@@ -128,7 +128,6 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
     need.mCellsLeft = CellsLeft(action, view, mHits);
-    need.mSetOut = mNearest.empty() ? 0 : mNearest[0].mStart;
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);
     mNevers.push_back(need);
@@ -140,11 +139,6 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
 {
     const std::vector<Cell> way = WayOf(action, view);
     if (way.empty() || !mAlike || mAlikeHits.empty())
-    {
-        return false;
-    }
-    // (a thing the game has now already was there before he came: its clock is its own)
-    if (std::any_of(mAlikeHits.begin(), mAlikeHits.end(), [this](const Bot::Answer::Stop& hit) { return mAsk.StopperKey(hit.mBy, hit.mById) != 0; }))
     {
         return false;
     }

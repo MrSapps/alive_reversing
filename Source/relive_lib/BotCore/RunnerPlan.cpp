@@ -64,7 +64,7 @@ bool Runner::LongerThanToWait(const View& view) const
     }
     holding.erase(early, holding.end());
     const Bot::Goap::Plan straight = Plan().Make(view, mGoal, mOffers, holding);
-    return straight.mFound && mPlan.mCost > straight.mCost + Widen::WholeRound().mLast;
+    return straight.mFound && mPlan.mCost > straight.mCost + Widen::StartsOf(Widen::Stages() - 1).mLast;
 }
 
 bool Runner::LiftEarlyNevers()
@@ -172,7 +172,6 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
-    mFartherOnly = -1;
     mNearest.clear();
     mCloseUp = -1;
     mKinds.clear();

@@ -27,8 +27,6 @@ void Runner::GiveWhatIsLearned(const View& view) const
     view.SetDearEdges(DearEdges());
 }
 
-static const s32 kFramesOff = 16; // search: he is a few frames later there than the look-ahead was
-
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not
 bool Runner::VerifyPassedLine(const View& view, Turn& turn)
 {
@@ -51,17 +49,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     mNoStopAt.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);
-    // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here; but what was seen to
-    // pass from here is done)
-    mAt++;
-    mHavePlan = !mProven.empty() && mAt < mPlan.mSteps.size() && mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() == mProven;
-    if (mHavePlan)
-    {
-        mNothingToChange.insert(mProven);
-        BeginStep();
-        mLater = std::max(0, mProvenAt - kFramesOff);
-    }
-    mProven.clear();
+    // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here)
+    mHavePlan = false;
     return true;
 }
 
