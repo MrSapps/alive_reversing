@@ -2173,6 +2173,93 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     EXPECT_GT(x(stops[0]), x(stops[1]));
 }
 
+// A row of mines on one floor behind a bomb that is off: the jump he dies in takes off too late. That is no word about the jump that takes off before the
+// bomb, on the same floor (there is no gap they both cross): the next way is that one
+TEST(BotCoreRunner, AJumpOnOneFloorThatFailedLeavesTheOtherTakeOffsToTry)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::World world;
+    for (int i = 0; i < 3; i++)
+    {
+        Bot::NavFeature mine = Feature(Bot::FeatureKind::eHazard, 400 + 25 * i, 90, 424 + 25 * i, 114);
+        mine.mSwitch = Bot::World::HazardSwitch(static_cast<u32>(2000 + i));
+        in.mFeatures.push_back(mine);
+        Bot::Entity there = MakeEntity(Bot::EntityKind::eMine, static_cast<u32>(2000 + i), 400 + 25 * i, 90, 424 + 25 * i, 114);
+        there.mSwitch = mine.mSwitch;
+        there.mGone = i == 0; // (the first is the bomb he has turned off)
+        world.mEntities.push_back(there);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    ASSERT_GE(to, 0);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 275;
+    abe.mY = 110;
+    BotCore::View view(world, abe, map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.Refresh();
+    std::set<s32> takeOffs;
+    s32 first = -1;
+    const Guid mineId = Guid::NewGuid();
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        // (he gets past only by a running jump that takes off elsewhere than the first one asked; every other line ends on the first mine)
+        answer = {};
+        s32 jump = static_cast<s32>(ask.mLine.size()) - 1;
+        for (std::size_t i = 0; i < ask.mLine.size(); i++)
+        {
+            if (ask.mLine[i].mPrim.mKind == Bot::Prim::Kind::eRunJump && !ask.mLine[i].mUntil)
+            {
+                jump = static_cast<s32>(i);
+                takeOffs.insert(ask.mLine[i].mPrim.mX);
+                first = first < 0 ? ask.mLine[i].mPrim.mX : first;
+                answer.mVerdict = ask.mLine[i].mPrim.mX != first ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+                break;
+            }
+        }
+        for (int n = 0; n < 3 && answer.mVerdict != Bot::Verdict::ePass; n++)
+        {
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMine;
+            stop.mById = mineId;
+            stop.mByTlv = mineId;
+            stop.mPrim = jump;
+            stop.mX = 396;
+            stop.mY = 110;
+            stop.mFrame = 40 + n * n * 20; // (another time after each start: no clock that begins as he comes)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 200 && takeOffs.size() < 2; i++)
+    {
+        runner.Step(view);
+    }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 200) + "\n";
+    }
+    SCOPED_TRACE(all);
+    ASSERT_GE(first, 0);
+    EXPECT_GE(takeOffs.size(), 2u);
+}
+
 // The same with a shadow a little further on: that is where he tries to get to first
 TEST(BotCoreRunner, AShadowOnTheWayIsTheFirstPlaceToStopIn)
 {
