@@ -62,6 +62,14 @@ void Owner::NoteWorth(const View& view)
                     mPort.Log("[core] worth doing with a held Slig: " + FactText(dead));
                 }
             }
+            // (and the hunters that did: a Slog falls to a shot)
+            for (const Hunter& hunter : view.Hunters())
+            {
+                if (!hunter.mEatsMeat && NumberOfGuid(stopper.mTlv) == NumberOfGuid(hunter.mGuid))
+                {
+                    AddWorth(Dead(hunter.mId));
+                }
+            }
         }
     }
 }

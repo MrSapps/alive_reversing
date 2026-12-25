@@ -243,6 +243,7 @@ void View::NotePlaces()
             note(PlaceKind::eShootFrom, slig.mId);
         }
     }
+    std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {
         if (mDrops[i].mEdge >= 0)

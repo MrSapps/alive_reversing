@@ -144,7 +144,8 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     std::vector<std::pair<s32, Cell>> ways;
     for (const Cell cell : view.CellsOf(mPlace))
     {
-        const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
+        const bool slig = mWho.mKind == Who::Kind::eSlig;
+        const s32 frames = cell == from ? 0 : slig && view.SligsWay(from, cell).empty() ? -1 : view.WalkFrames(from, cell);
         if (frames >= 0)
         {
             ways.push_back({frames, cell});
@@ -221,7 +222,7 @@ Lines Go::Do(const View& view) const
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
             const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
-            lines.push_back(WayLine(view.Map(), toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
+            lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;

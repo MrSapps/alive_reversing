@@ -71,7 +71,12 @@ void View::NoteHunters(const Bot::World& world)
     for (const Bot::Entity& e : world.mEntities)
     {
         const bool eatsMeat = e.mKind == Bot::EntityKind::eParamite;
-        if ((e.mKind != Bot::EntityKind::eScrab && e.mKind != Bot::EntityKind::eSlog && !eatsMeat) || e.mGone)
+        if (e.mKind != Bot::EntityKind::eScrab && e.mKind != Bot::EntityKind::eSlog && !eatsMeat)
+        {
+            continue;
+        }
+        Put(Dead(e.mId).mKey, e.mGone ? 1 : 0); // (a shot's proof)
+        if (e.mGone)
         {
             continue;
         }
@@ -79,7 +84,7 @@ void View::NoteHunters(const Bot::World& world)
         Hunter hunter;
         hunter.mId = e.mId;
         hunter.mGuid = e.mGuid;
-        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : CellOfHunter(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellOfHunter(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellOfHunter(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
         if (const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr)
         {
             hunter.mCell = CellOfHunter(mMap, paramite->mX, paramite->mY, paramite->mHalf);

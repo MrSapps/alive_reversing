@@ -27,11 +27,18 @@ std::vector<u32> Shoot::Between(const View& view, Cell from, Cell to) const
 Lines Shoot::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Slig(mSligId));
+    std::vector<std::pair<u32, Cell>> targets; // (the cell it stands in, or while it walks or its screen is not loaded the one of its floor)
     for (const Sligger& slig : view.Sligs())
     {
-        // (the cell it stands in, or while it walks or its screen is not loaded the one of its floor)
-        const Cell there = slig.mCell >= 0 ? slig.mCell : slig.mFloorCell;
-        if (slig.mId == mTarget && there >= 0 && here >= 0)
+        targets.push_back({slig.mId, slig.mCell >= 0 ? slig.mCell : slig.mFloorCell});
+    }
+    for (const Hunter& hunter : view.Hunters())
+    {
+        targets.push_back({hunter.mId, hunter.mCell});
+    }
+    for (const auto& [id, there] : targets)
+    {
+        if (id == mTarget && there >= 0 && here >= 0)
         {
             const bool left = view.Map().Nodes()[static_cast<std::size_t>(there)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
             const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))};
@@ -55,7 +62,7 @@ Lines Shoot::Do(const View& view) const
 
 std::string Shoot::Text() const
 {
-    return "Shoot Slig#" + std::to_string(mTarget) + " with Slig#" + std::to_string(mSligId);
+    return (mHunter ? "Shoot hunter#" : "Shoot Slig#") + std::to_string(mTarget) + " with Slig#" + std::to_string(mSligId);
 }
 
 void Shoot::Find(const View& view, Offers& offers)
@@ -71,6 +78,13 @@ void Shoot::Find(const View& view, Offers& offers)
             if (target.mId != held.mId && target.mAlive && target.mFloorCell >= 0)
             {
                 offers.Add<Shoot>(held.mId, target.mId, target.StopperKey());
+            }
+        }
+        for (const Hunter& hunter : view.Hunters())
+        {
+            if (!hunter.mEatsMeat && hunter.mCell >= 0)
+            {
+                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true);
             }
         }
     }

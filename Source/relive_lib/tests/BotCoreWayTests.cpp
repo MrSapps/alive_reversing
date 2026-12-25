@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/Action.hpp"
+#include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
@@ -892,6 +893,69 @@ TEST_F(BotCoreWays, ANoComesWithHimToWhatEndsIt)
     const std::vector<BotCore::Never> holding = BotCore::Runner::HoldingFrom(view, nevers);
     ASSERT_EQ(holding.size(), 1u);
     EXPECT_EQ(holding[0].mAction, never.mAction);
+}
+
+// A Slog is shot by the Slig he holds from the floor the Slog is on NOW (the game's place of it, not its TLV's); its death is the proof, and a dead one is no target
+TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5, 300, 240, 324, 260));
+    SligAt held;
+    held.mId = 5;
+    held.mX = 300;
+    held.mY = 260;
+    held.mPossessed = true;
+    world.mSligs.push_back(held);
+    Entity slog = MakeEntity(EntityKind::eSlog, 9, 300, 140, 324, 160); // (its TLV: on the upper floor)
+    slog.mGuid = Guid::NewGuid();
+    slog.mLive = true;
+    slog.mLiveX = 500;
+    slog.mLiveY = 260;
+    world.mEntities.push_back(slog);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Hunters().size(), 1u);
+    EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(500, 260, false));
+    EXPECT_FALSE(view.IsTrue(BotCore::Dead(9)));
+    const std::vector<BotCore::Cell> from = view.CellsOf({BotCore::PlaceKind::eShootFrom, 9});
+    ASSERT_FALSE(from.empty());
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(from[0])].mY, 260);
+    BotCore::Offers offers;
+    BotCore::Shoot::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& shoot = *offers.All()[0];
+    EXPECT_EQ(shoot.Text(), "Shoot hunter#9 with Slig#5");
+    EXPECT_EQ(shoot.Changes(), (BotCore::Facts{BotCore::Dead(9), BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))}));
+    const BotCore::Lines lines = shoot.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_FALSE(lines[0][0].mLeft); // (it faces where the Slog is)
+    EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(9));
+    world.mEntities.back().mGone = true;
+    const BotCore::View after(world, abe, map);
+    EXPECT_TRUE(after.IsTrue(BotCore::Dead(9)));
+    BotCore::Offers none;
+    BotCore::Shoot::Find(after, none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// The way of a Slig he holds has only walks in it: where his own way drops or hops there is none for it
+TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const BotCore::View view(map);
+    const BotCore::Cell up = map.NodeAt(325, 160, false);
+    const BotCore::Cell down = map.NodeAt(500, 260, false);
+    const BotCore::Cell beside = map.NodeAt(300, 260, false);
+    ASSERT_FALSE(view.WayEdges(up, down).empty());
+    EXPECT_TRUE(view.SligsWay(up, down).empty());
+    EXPECT_FALSE(view.SligsWay(beside, down).empty());
 }
 
 // The key of a chant is let go and the chant goes on: the line is over when he is free again, or when the chant has given him a Slig
