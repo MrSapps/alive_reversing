@@ -341,29 +341,16 @@ TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
     }
 }
 
-// A rock that lies there already is picked up, with no sack and no machine asked
+// What lies there already is picked up from near it, with no sack and no button; it is out, so no other is asked for
 TEST(BotCoreThrow, WhatLiesOnTheFloorIsPickedUp)
 {
     Bot::NavGraph map;
     map.Build(Floor());
     BotCore::View view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(440, 100, false)));
-    const auto pickUps = [&view]() {
-        BotCore::Offers offers;
-        BotCore::TakeThrowable::Find(view, offers);
-        return offers.All().size();
-    };
-    EXPECT_EQ(pickUps(), 0u);
-    view.SetTrue(Thrown(Throwing::eGiven));
-    EXPECT_EQ(pickUps(), 1u); // (it falls still: each near cell is tried)
-    EXPECT_GT(BotCore::PickUp(-1).Do(view).size(), 1u);
-    const BotCore::Cell cell = map.NodeAt(540, 100, false);
-    ASSERT_GE(cell, 0);
-    view.SetLies(cell);
-    EXPECT_EQ(pickUps(), 1u);
-    const BotCore::Lines lines = BotCore::PickUp(cell).Do(view);
-    ASSERT_EQ(lines.size(), 1u);
-    EXPECT_EQ(lines[0].back().mBits, static_cast<u32>(Bot::Btn::eUp));
-    view.SetTrue(Thrown(Throwing::eCarries));
-    EXPECT_EQ(pickUps(), 0u);
+    const BotCore::TakeThrowable pickUp(BotCore::Giver{0, {map.NodeAt(540, 100, false)}, false, true});
+    EXPECT_EQ(pickUp.Needs()[1], Thrown(Throwing::eGiven, true));
+    const BotCore::Lines lines = pickUp.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eLies));
 }

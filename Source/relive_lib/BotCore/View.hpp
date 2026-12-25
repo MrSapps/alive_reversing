@@ -115,9 +115,6 @@ public:
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Giver>& Givers() const { return mGivers; }
-    // The cell in which something to throw lies (-1: nothing does)
-    Cell Lies() const { return mLies; }
-    void SetLies(Cell cell) { mLies = cell; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
     const std::vector<Target>& Targets() const { return mTargets; }
@@ -280,7 +277,6 @@ private:
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
     std::vector<Giver> mGivers;
-    Cell mLies = -1;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;
     s32 mCarried = 0;

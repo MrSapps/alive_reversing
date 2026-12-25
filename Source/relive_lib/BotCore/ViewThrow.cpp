@@ -120,6 +120,23 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
     return cells;
 }
 
+static const s32 kNear = 75; // search: three cells, a step or two from where it lies
+
+static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; cell >= 0 && i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+        if (!n.mRide && !n.mHazard && n.mLine == at.mLine && n.mHalf == at.mHalf && std::abs(n.mX - at.mX) <= kNear)
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
 static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
 
 static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb)
@@ -147,15 +164,19 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    s32 x = 0;
-    s32 y = 0;
-    bool half = false;
-    mLies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1;
     for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy})
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
     mCarried = ThrowFacts::Carried();
+    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0)
+    {
+        s32 x = 0;
+        s32 y = 0;
+        bool half = false;
+        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
+        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true});
+    }
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {

@@ -12,6 +12,7 @@ struct Giver final
     u32 mId = 0;
     std::vector<Cell> mStands;
     bool mSack = false; // it hangs over the cells: he jumps up at it, there is no button
+    bool mLies = false; // no giver any more: what one gave lies there, or falls to there (a sack gives as soon as he runs into it, on his way or not)
 };
 // A bomb he can turn on and off by hand (UXB), and the cells beside it from which he reaches it
 struct Bomb final
