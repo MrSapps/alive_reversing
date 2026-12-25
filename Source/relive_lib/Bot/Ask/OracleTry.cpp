@@ -159,7 +159,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     mTry.mAbeY = abe.mY;
     mTry.mAbeHalf = abe.mHalfScale;
     const MudokonCounts counts = MudokonCounts::Read();
-    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, abe.mHealthFp, mBase.mHealth, counts.mKilled, mBase.mKilled);
+    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, abe.mHealthFp, mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {
         EndTry(map, false, kind);

@@ -136,7 +136,7 @@ bool Oracle::MudokonsLost(bool sameScreen, s32 liveNow, s32 rescuedSince, s32 li
     return sameScreen && liveNow + rescuedSince < liveAtStart;
 }
 
-StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart)
+StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart, bool mindsMudokons)
 {
     if (!abeValid || abeDead || healthNow <= 0)
     {
@@ -146,7 +146,8 @@ StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtS
     {
         return StopKind::eAbeHurt;
     }
-    return killedNow > killedAtStart ? StopKind::eMudokonKilled : StopKind::eNone;
+    // (where nobody has to be saved a Mudokon killed ends no try: only what happens to him does)
+    return mindsMudokons && killedNow > killedAtStart ? StopKind::eMudokonKilled : StopKind::eNone;
 }
 
 // Whether Abe stands in the cells of the goal (a range of them, or the one)

@@ -99,7 +99,7 @@ public:
     }
     std::string ReportLine() const;
     // The frame a try's verdict is judged by: Abe hurt (his health under what it was), dead, a Mudokon killed. A pure function so it can be tested.
-    static StopKind Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart);
+    static StopKind Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart, bool mindsMudokons = true);
     // What a never (Answer::mNever) holds under: the stopper's type and id, whether it is gone, and the screen it is on (200 px wide steps of its
     // x) and whether it is the one the player controls. A moving or a woken stopper is not the same key; 0 when it is not in the world.
     static u64 KeyOfStopper(ReliveTypes type, const Guid& id, const char* how = "");
