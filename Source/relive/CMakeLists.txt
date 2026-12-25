@@ -320,7 +320,7 @@ foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwa
 endforeach()
 
 # Faults of the game that were mended: each script says at its top what went wrong, and fails if it does again
-foreach(scenario quickload_nothing_saved_ao quickload_from_another_level_ao bird_portal_closed_before_it_opened_ao bullet_shooter_gone_ao quickload_meat_on_the_ground_ao)
+foreach(scenario quickload_nothing_saved_ao quickload_from_another_level_ao bird_portal_closed_before_it_opened_ao bullet_shooter_gone_ao quickload_meat_on_the_ground_ao quickload_in_bird_portal_jump_ao)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO

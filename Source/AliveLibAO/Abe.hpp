@@ -319,14 +319,9 @@ struct SaveData;
 // AO has no mood system, invisibility potion, work wheel, evil fart or
 // healing power, so those are simply absent here rather than stubbed.
 //
-// Not saved: the live mHandStone/mMovieStone/mBellsongStone/field_1A0_portal
-// pointers (mid-handstone-cutscene or mid-bird-portal-transition state).
-// Those point at TLV data that would need Guid round-tripping like the
-// other object references below, and saving/loading mid-cutscene is a rare
-// enough edge case that it isn't worth the added risk without being able to
-// test it. The related state enums (mHandStoneType, field_19E_portal_sub_state)
-// are still saved for self-consistency; on restore the object pointer is
-// simply left null, same as it is for a freshly spawned Abe.
+// Not saved: the live mHandStone/mMovieStone/mBellsongStone pointers (mid-handstone-cutscene state). The related state
+// enum (mHandStoneType) is still saved for self-consistency; on restore the pointer is simply left null, same as it is
+// for a freshly spawned Abe.
 struct AbeSaveState final : public SaveStateBase
 {
     AbeSaveState()
@@ -435,6 +430,9 @@ struct AbeSaveState final : public SaveStateBase
 
     bool mShadowEnabled;
     bool mShadowAtBottom;
+
+    // The bird portal he is going into or coming out of, by its TLV id
+    Guid mPortalId;
 };
 
 // The numbers of Abe's own moves in Oddysee, named here so that Abe.cpp and the bot (Bot/Facts/Oddysee/AbeMoves) read the same ones. Pixels, and pixels
@@ -944,6 +942,8 @@ public:
     s8 mThrowDirection = 0;
     PortalSubStates field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
     IBirdPortal* field_1A0_portal = nullptr;
+    // Between a restore and its VPostRestoreFromTlv: the TLV id of the portal field_1A0_portal is
+    Guid mPortalLinkId = Guid{};
     bool mReturnToPreviousMotion = false;
     bool mWalkToRun = false;
     bool mSnapAbe = false;

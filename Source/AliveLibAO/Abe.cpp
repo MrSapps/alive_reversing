@@ -684,7 +684,7 @@ void Abe::VPostRestore()
     BaseGameObject::ResolveLink(mOrbWhirlWindId, this, "mOrbWhirlWindId");
     BaseGameObject::ResolveLink(field_18C_pObjToPossess, this, "field_18C_pObjToPossess");
     BaseGameObject::ResolveLink(mThrowable, this, "mThrowable");
-
+    BaseGameObject::ResolveLink(mPortalLinkId, this, "mPortalLinkId");
 
     // Only holds the line type between a save and its restore (it is 0 in a running game). The line of a platform
     // (a lift) is looked for again once the camera has made the platform
@@ -711,6 +711,13 @@ void Abe::VPostRestoreFromTlv()
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
     }
     BaseAliveGameObjectCollisionLineType = 0;
+
+    // The bird portal he is jumping into or coming out of
+    if (mPortalLinkId.IsValid())
+    {
+        field_1A0_portal = dynamic_cast<IBirdPortal*>(sObjectIds.Find_Impl(mPortalLinkId));
+        mPortalLinkId = Guid{};
+    }
 }
 
 void Abe::VUpdate()
@@ -2802,6 +2809,11 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
 
     pSaveState.mShadowEnabled = GetShadow()->mEnabled;
     pSaveState.mShadowAtBottom = GetShadow()->mShadowAtBottom;
+    pSaveState.mPortalId = Guid{};
+    if (field_1A0_portal)
+    {
+        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectTlvInfo;
+    }
 }
 
 void Abe::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
@@ -2942,6 +2954,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
 
     gAbe->GetShadow()->mEnabled = pData.mShadowEnabled;
     gAbe->GetShadow()->mShadowAtBottom = pData.mShadowAtBottom;
+    gAbe->mPortalLinkId = pData.mPortalId;
 }
 
 bool Abe::VTakeDamage(BaseGameObject* pFrom)
