@@ -231,6 +231,24 @@ TEST(BotCoreRide, ItComesToHimOnItsOwnScreenOnly)
     EXPECT_FALSE(beast.ComesTo(map, map.NodeAt(1500, 260, false)));
 }
 
+// On a background floor he only gets off, and not past the screen's edge (x 256), where he can not stand: a cell on from there
+TEST(BotCoreRide, OnABackgroundFloorHeGetsOffOnTheScreen)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.clear();
+    in.mLines.push_back(Line(240, 260, 330, 260, 4));
+    NavGraph map;
+    map.Build(in);
+    AbeState abe = AbeAt(246, 260);
+    abe.mHalfScale = true;
+    abe.mRiding = true;
+    const BotCore::Cell riding = BotCore::Ride::CellOf(map, abe);
+    ASSERT_GE(riding, 0);
+    const NavEdge* off = EdgeOf(map, EdgeKind::eDismount, riding);
+    ASSERT_NE(off, nullptr);
+    EXPECT_GE(map.Nodes()[static_cast<std::size_t>(off->mTo)].mX, 256);
+}
+
 // By a sneak the way is his own: off the beast where he is, and on on foot
 TEST(BotCoreRide, ASneakIsOnFoot)
 {

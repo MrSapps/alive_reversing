@@ -88,6 +88,11 @@ inline const s32 kAoFirstCellXHalf = 245;
 
 inline const s32 kAoLastCellXHalf = 622;
 
+// What of a camera is on the screen: past it he is on the next screen (as Pilot::StepMoveTo has it)
+inline const s32 kAoShownFrom = 256;
+
+inline const s32 kAoShownTo = 624;
+
 inline const s32 kAoTopY = 120;
 
 inline const s32 kAoBottomY = 360;

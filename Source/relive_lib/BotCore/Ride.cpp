@@ -4,12 +4,15 @@ namespace BotCore {
 
 Cell Ride::Under(const Bot::NavGraph& map, s32 x, s32 y, bool half)
 {
-    Cell cell = map.NodeAt(x, y, half);
-    for (const s32 side : {-1, 1})
+    for (const s32 side : {0, -1, 1})
     {
-        cell = cell >= 0 ? cell : map.NodeAt(x + side * Bot::NavGraph::GridStep(half), y, half);
+        const Cell cell = map.NodeAt(x + side * Bot::NavGraph::GridStep(half), y, half);
+        if (cell >= 0 && map.Nodes()[static_cast<std::size_t>(cell)].mTwin >= 0)
+        {
+            return cell;
+        }
     }
-    return cell;
+    return map.NodeAt(x, y, half);
 }
 
 Cell Ride::CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe)

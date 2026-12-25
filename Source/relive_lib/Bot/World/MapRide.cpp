@@ -429,6 +429,12 @@ void NavGraph::AddRideLayer(std::vector<NavEdge>& edges)
             {
                 continue;
             }
+            // (not past the screen's edge: there he can not stand, the game has him on the next screen)
+            const s32 onScreen = Mod(n.mX, kAoCamW);
+            if (onScreen < kAoShownFrom || onScreen > kAoShownTo)
+            {
+                continue;
+            }
             NavNode r;
             r.mX = n.mX;
             r.mY = n.mY;
