@@ -16,6 +16,7 @@ struct Drop final
     bool mLeft = false; // the side the floor ends on
     s32 mFrom = 0;      // the stretch (Drops::Stretches) it leaves and the one it lands on
     s32 mTo = 0;
+    Cell mLands = -1;   // the cell under its end
 };
 
 class Drops final
@@ -37,6 +38,8 @@ public:
     static std::vector<Cell> Beyond(const Bot::NavGraph& map, const Drop& drop);
     // Those of the drops that bring a Mudokon on one of the stretches nearer to one of the others (any number of drops in a row); the rest are null (mEdge < 0),
     // so that a drop keeps its number
+    // From one stretch down to another, over each drop that leaves the first: the fewest drops from there on
+    static std::vector<std::vector<Drop>> WaysDown(const std::vector<Drop>& drops, s32 from, s32 to);
     static std::vector<Drop> OnTheWay(std::vector<Drop> drops, const std::vector<s32>& from, const std::vector<s32>& to);
 };
 

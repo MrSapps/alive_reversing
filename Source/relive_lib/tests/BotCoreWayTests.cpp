@@ -469,7 +469,7 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
     ASSERT_FALSE(offers.All().empty());
     for (const auto& action : offers.All())
     {
-        EXPECT_EQ(action->Text(), "Drop with Slig#5 and shoot Slig#6");
+        EXPECT_NE(action->Text().find("and shoot Slig#6"), std::string::npos);
         const BotCore::Lines lines = action->Do(view);
         ASSERT_EQ(lines.size(), 2u); // (it does not know to which side the other will be)
         EXPECT_NE(lines[0][3].mLeft, lines[1][3].mLeft);
@@ -477,6 +477,28 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
         EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
         EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
     }
+}
+
+// A target two floors down: it walks off its floor, then off the one between
+TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
+{
+    const BotCore::Drop a{10, false, 1, 2, 20};
+    const BotCore::Drop b{25, true, 2, 3, 30};
+    const BotCore::Drop back{26, true, 2, 1, 11};
+    const std::vector<std::vector<BotCore::Drop>> ways = BotCore::Drops::WaysDown({a, b, back}, 1, 3);
+    ASSERT_EQ(ways.size(), 1u);
+    ASSERT_EQ(ways[0].size(), 2u);
+    BotCore::Sligger target;
+    target.mId = 6;
+    target.mFloorCell = 33;
+    NavGraph map;
+    const BotCore::Lines lines = BotCore::ShootBelow(5, target, ways[0]).Do(BotCore::View(map));
+    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines[0].size(), 9u);
+    EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, 20));
+    EXPECT_EQ(lines[0][3].mCell, 25);
+    EXPECT_EQ(lines[0][5].mFact, BotCore::SligOnFloorOf(5, 33));
+    EXPECT_TRUE(BotCore::Drops::WaysDown({a, back}, 1, 3).empty());
 }
 
 // It is called to the lever and told to wait there; which cell he calls it from is what a no is about

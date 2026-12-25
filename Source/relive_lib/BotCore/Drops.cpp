@@ -132,7 +132,7 @@ std::vector<Drop> Drops::Find(const Bot::NavGraph& map)
             const Cell to = Below(map, x, node);
             if (to >= 0 && stretches[static_cast<std::size_t>(to)] != stretches[i])
             {
-                drops.push_back({static_cast<Cell>(i), left, stretches[i], stretches[static_cast<std::size_t>(to)]});
+                drops.push_back({static_cast<Cell>(i), left, stretches[i], stretches[static_cast<std::size_t>(to)], to});
             }
         }
     }
@@ -156,6 +156,38 @@ std::vector<Cell> Drops::Beyond(const Bot::NavGraph& map, const Drop& drop)
         }
     }
     return cells;
+}
+
+std::vector<std::vector<Drop>> Drops::WaysDown(const std::vector<Drop>& drops, s32 from, s32 to)
+{
+    std::vector<std::vector<Drop>> ways;
+    for (const Drop& first : drops)
+    {
+        std::vector<std::vector<Drop>> open;
+        if (first.mFrom == from)
+        {
+            open.push_back({first});
+        }
+        std::set<s32> seen = {from, first.mTo};
+        for (std::size_t i = 0; i < open.size(); i++)
+        {
+            const std::vector<Drop> way = open[i];
+            if (way.back().mTo == to)
+            {
+                ways.push_back(way);
+                break;
+            }
+            for (const Drop& next : drops)
+            {
+                if (next.mFrom == way.back().mTo && seen.insert(next.mTo).second)
+                {
+                    open.push_back(way);
+                    open.back().push_back(next);
+                }
+            }
+        }
+    }
+    return ways;
 }
 
 std::vector<Drop> Drops::OnTheWay(std::vector<Drop> drops, const std::vector<s32>& from, const std::vector<s32>& to)
