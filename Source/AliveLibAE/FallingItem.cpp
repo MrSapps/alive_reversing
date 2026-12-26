@@ -97,7 +97,8 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
      mResetSwitchIdAfterUse(static_cast<bool>(bResetIdAfterUse)),
      mTlvXPos(FP_FromInteger(xpos)),
      mTlvYPos(FP_FromInteger(ypos)),
-     mStartYPos(FP_FromInteger(ypos))
+     mStartYPos(FP_FromInteger(ypos)),
+     mTheme(theme)
 {
     SetType(ReliveTypes::eRockSpawner);
 
@@ -462,6 +463,8 @@ void FallingItem::VGetSaveState(SerializedObjectData& pSaveBuffer)
     // The sound channels it plays on are the sound output's, so not kept (a restored one doesn't play its air stream)
     data.mAirStreamSndChannels = 0;
     data.mCreatedGnFrame = mCreatedGnFrame;
+    data.mFromAnExplosionSet = !mTlvId.IsValid();
+    std::strncpy(data.mTheme, mTheme.c_str(), sizeof(data.mTheme) - 1);
     pSaveBuffer.Write(data);
 }
 
@@ -472,20 +475,30 @@ void FallingItem::RestoreFromSaveState(const FallingItemSaveState& state)
     {
         return;
     }
-    FallingItem* p = static_cast<FallingItem*>(pObj);
-    p->SetAnimatedState(state.mObject);
-    p->mHealth = state.mHealth;
-    p->mState = static_cast<State>(state.mState);
-    p->mSwitchId = state.mSwitchId;
-    p->mFallInterval = state.mFallInterval;
-    p->mMaxFallingItems = state.mMaxFallingItems;
-    p->mRemainingFallingItems = state.mRemainingFallingItems;
-    p->mResetSwitchIdAfterUse = state.mResetSwitchIdAfterUse;
-    p->mTlvXPos = state.mTlvXPos;
-    p->mTlvYPos = state.mTlvYPos;
-    p->mStartYPos = state.mStartYPos;
-    p->mFallIntervalTimer = state.mFallIntervalTimer;
-    p->mDoAirStreamSound = state.mDoAirStreamSound;
-    p->mHitDrillOrMineCar = state.mHitDrillOrMineCar;
-    p->mCreatedGnFrame = state.mCreatedGnFrame;
+    static_cast<FallingItem*>(pObj)->SetFromSaveState(state);
+}
+
+void FallingItem::CreateFromSaveState(const FallingItemSaveState& state, ResourceManager& resMan, BaseMap& map)
+{
+    auto pItem = relive_new FallingItem(FP_GetExponent(state.mTlvXPos), FP_GetExponent(state.mTlvYPos), 0, state.mSwitchId, state.mFallInterval, state.mMaxFallingItems, state.mResetSwitchIdAfterUse, state.mTheme, resMan, map);
+    pItem->SetFromSaveState(state);
+}
+
+void FallingItem::SetFromSaveState(const FallingItemSaveState& state)
+{
+    SetAnimatedState(state.mObject);
+    mHealth = state.mHealth;
+    mState = static_cast<State>(state.mState);
+    mSwitchId = state.mSwitchId;
+    mFallInterval = state.mFallInterval;
+    mMaxFallingItems = state.mMaxFallingItems;
+    mRemainingFallingItems = state.mRemainingFallingItems;
+    mResetSwitchIdAfterUse = state.mResetSwitchIdAfterUse;
+    mTlvXPos = state.mTlvXPos;
+    mTlvYPos = state.mTlvYPos;
+    mStartYPos = state.mStartYPos;
+    mFallIntervalTimer = state.mFallIntervalTimer;
+    mDoAirStreamSound = state.mDoAirStreamSound;
+    mHitDrillOrMineCar = state.mHitDrillOrMineCar;
+    mCreatedGnFrame = state.mCreatedGnFrame;
 }
