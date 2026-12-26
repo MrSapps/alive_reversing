@@ -1,31 +1,18 @@
 #include "Owner.hpp"
+#include "LeadsOn.hpp"
 #include <algorithm>
 
 namespace BotCore {
 
-// The exits of the map that lead to that path (level -1: of the same level, or the only one of that number) (the same way out on two floors is two of them)
-static std::vector<s32> ExitsTo(const Bot::NavGraph& map, s32 level, s32 path)
-{
-    std::vector<s32> exits;
-    for (std::size_t i = 0; i < map.Exits().size(); i++)
-    {
-        const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(map.Exits()[i].mFeature)];
-        if ((way.mDestPath == path && (level < 0 || way.mDestLevel == level)) || (way.mOnDestPath == path && (level < 0 || way.mOnDestLevel == level)))
-        {
-            exits.push_back(static_cast<s32>(i));
-        }
-    }
-    return exits;
-}
-
-void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud)
+void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order)
 {
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mSaves = savesMudokons;
     if (onlyMud == 0)
     {
         mOneAtATime = true;
-        mExits = mWaysOut = ExitsTo(view.Map(), destLevel, destPath);
+        mWaysOut = LeadsOn::ExitsTo(view.Map(), destLevel, destPath);
+        mExits = mWaysOut = order ? order(mWaysOut) : mWaysOut;
         mTotal = static_cast<s32>(Wanted(view).size());
         mOpen = mTotal;
         mKilledAtStart = view.KilledCount();

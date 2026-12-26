@@ -7,6 +7,7 @@
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/HubDoors.hpp"
 #include "BotCore/Order.hpp"
+#include "BotCore/LeadsOn.hpp"
 #include "BotCore/Route.hpp"
 #include "BotCore/Owner.hpp"
 #include "Bot/World.hpp"
@@ -4971,6 +4972,7 @@ TEST(BotCoreRoute, GoesOnToTheNextOfThePathsHeComesThroughTwice)
     BotCore::Route route;
     route.Set({}, {"a/1", "a/8", "a/2", "a/8", "b/3"});
     EXPECT_EQ(route.In("a", 1).mNextPath, 8);
+    EXPECT_EQ(route.In("a", 1).mAfterPath, 2);
     EXPECT_EQ(route.In("a", 8).mNextPath, 2);
     EXPECT_EQ(route.In("a", 8).mNextPath, 2) << "asked again on the same path";
     EXPECT_EQ(route.In("a", 2).mNextPath, 8);
@@ -4980,6 +4982,36 @@ TEST(BotCoreRoute, GoesOnToTheNextOfThePathsHeComesThroughTwice)
     EXPECT_TRUE(route.In("b", 3).mPlays);
     EXPECT_EQ(route.In("b", 3).mNextPath, -1) << "the last one";
     EXPECT_FALSE(route.In("c", 1).mPlays);
+}
+
+// The next path is two floors with no way between them, each with a door he comes in by, and only the upper one has the way out the route goes on by
+TEST(BotCoreRoute, TheExitThatComesInWhereTheNextPathGoesOnIsTheOneToTake)
+{
+    const auto door = [](s32 x, s32 floor, s32 id) {
+        Bot::NavFeature f = Feature(Bot::FeatureKind::eDoor, x - 12, floor - 40, x + 12, floor);
+        f.mA = id;
+        f.mCamera = 3;
+        return f;
+    };
+    Bot::NavInput in;
+    in.mPath = 9;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    in.mLines.push_back(Line(250, 900, 610, 900, 0));
+    in.mFeatures = {door(300, 110, 1), door(300, 900, 2), door(550, 110, 5)};
+    in.mFeatures[2].mDestLevel = 6;
+    in.mFeatures[2].mDestPath = 4;
+    Bot::NavGraph next;
+    next.Build(in);
+    ASSERT_EQ(BotCore::LeadsOn::ExitsTo(next, 6, 4).size(), 1u);
+    Bot::NavFeature out = Feature(Bot::FeatureKind::eDoor, 0, 0, 24, 40);
+    out.mDestPath = 9;
+    out.mDestCamera = 3;
+    out.mB = 1;
+    EXPECT_TRUE(BotCore::LeadsOn::By(out, next, 6, 4));
+    out.mB = 2;
+    EXPECT_FALSE(BotCore::LeadsOn::By(out, next, 6, 4));
+    out.mB = 7;
+    EXPECT_TRUE(BotCore::LeadsOn::By(out, next, 6, 4)) << "a door the map does not have: nothing says no";
 }
 
 // A torch was left out: from the hall the way leads through the same door again, a few times at most, and then on

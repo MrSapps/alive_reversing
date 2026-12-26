@@ -1,5 +1,6 @@
 #include "Host.hpp"
 #include "GamePort.hpp"
+#include "LeadsOn.hpp"
 #include "Owner.hpp"
 #include "View.hpp"
 #include "../Bot/Checkpoint.hpp"
@@ -130,7 +131,8 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     }
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
-    mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
+    mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud,
+                  [&](const std::vector<s32>& exits) { return LeadsOn::Sorted(map, view.Map(), exits, stop); });
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
     {

@@ -1021,6 +1021,7 @@ SET(relive_lib_src
     BotCore/ViewExits.cpp
     BotCore/TalkFacts.cpp
     BotCore/Route.cpp
+    BotCore/LeadsOn.cpp
     BotCore/Maps.cpp
     BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
