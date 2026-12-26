@@ -466,3 +466,41 @@ TEST(BotCoreLever, NoStandUnderALowCeiling)
         EXPECT_EQ(BotCore::LeverStands(map, lever).empty(), low);
     }
 }
+
+// Two givers of the same thing: the plan takes the one with the shorter way from where he stands, whichever the level lists first; and what was said no
+// to about a thing that lay on one screen is no word about what lies on another
+TEST(BotCoreThrow, OfTwoGiversTheNearerOneIsPlannedAndANoToWhatLayThereIsOfItsScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 3824, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 3500;
+    abe.mY = 100;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    Bot::Entity far;
+    far.mKind = Bot::EntityKind::eRockSack;
+    far.mId = 2004;
+    far.mX1 = 340;
+    far.mX2 = 390;
+    far.mY1 = 60;
+    far.mY2 = 110;
+    Bot::Entity near = far;
+    near.mId = 2009;
+    near.mX1 = 3340;
+    near.mX2 = 3390;
+    Bot::World world;
+    world.mEntities = {far, near};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Givers().size(), 2u);
+    EXPECT_EQ(PlanFor(view, BotCore::Thrown(BotCore::Throwing::eCarries)), "Go to place 8#2009;Take what machine#2009 gives;");
+    EXPECT_GT(BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).Far(view), BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2009}).Far(view));
+    EXPECT_LT(5 * BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).Far(view), BotCore::kRoughCost); // (it only breaks ties)
+    EXPECT_TRUE(BotCore::TakeThrowable(BotCore::Giver{0, {}, false, true}).IsOfHisScreen());
+    EXPECT_FALSE(BotCore::TakeThrowable(view.Givers()[0]).IsOfHisScreen());
+}

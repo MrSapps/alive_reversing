@@ -8,7 +8,7 @@ namespace BotCore {
 
 bool Runner::NeverIsOver(const Never& never, const View& view) const
 {
-    return std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey; });
+    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey; });
 }
 
 std::string Runner::InHand() const

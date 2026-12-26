@@ -44,6 +44,7 @@ public:
     {
         return mPortal != 0 ? 0 : kRoughCost;
     }
+    s32 Far(const View& view) const override;
     std::string Text() const override;
 
     // One for each place the view has

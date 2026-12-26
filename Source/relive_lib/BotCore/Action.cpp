@@ -49,7 +49,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
-        a.mCost = action->Cost(view.Map()) << times;
+        a.mCost = (action->Cost(view.Map()) << times) + action->Far(view);
         for (const Never& never : nevers)
         {
             if (never.mAction == a.mName)

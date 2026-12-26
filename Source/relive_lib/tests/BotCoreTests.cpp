@@ -297,6 +297,57 @@ TEST(BotCoreRunner, ANeverIsOverWhenTheStoppersKeyHasChanged)
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
 }
 
+// Waits for nothing to be out before it does its thing
+class WaitsForNoneOut final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Until(BotCore::Thrown(BotCore::Throwing::eGiven, false), 5), BotCore::Step::Press(Bot::Btn::eChant)}}; }
+    s32 Cost(const Bot::NavGraph&) const override { return 100; }
+    std::string Text() const override { return "Take it"; }
+};
+
+// A never that nothing earned but a wait for a fact (no creature is named) is over when that fact holds: until then nothing is asked, then the action is
+// asked again. One that a creature earned does not hang on the wait
+TEST(BotCoreRunner, ANeverEarnedByAWaitIsOverWhenTheFactItWaitedForHolds)
+{
+    for (const bool byACreature : {false, true})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eFactNotTrue;
+        if (byACreature)
+        {
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eParamite;
+        }
+        port.mAnswer.mStops = {stop};
+        port.mAnswer.mNever.mKey = port.mKey; // (what is named as its stopper does not change)
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<WaitsForNoneOut>(); });
+        BotCore::View view(map);
+        view.SetTrue(BotCore::Thrown(BotCore::Throwing::eGiven)); // (a piece is out)
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (int i = 0; i < 60 && runner.Count().mNevers == 0; i++)
+        {
+            runner.Step(view);
+        }
+        ASSERT_EQ(runner.Count().mNevers, 1);
+        int before = port.mPuts;
+        runner.Step(view);
+        EXPECT_EQ(port.mPuts, before); // (it holds while the piece is out)
+        view.SetFalse(BotCore::Thrown(BotCore::Throwing::eGiven));
+        before = port.mPuts;
+        runner.Step(view);
+        runner.Step(view);
+        EXPECT_EQ(port.mPuts > before, !byACreature);
+    }
+}
+
 // Feeds or draws off a creature, which is alive and at large after it
 class TurnsItAway final : public BotCore::Action
 {

@@ -194,6 +194,16 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     return chosen;
 }
 
+static const s32 kFramesOfAFar = 100; // search: the frames of a way that make one hundredth of an action's price
+static const s32 kFarMost = 19;       // search: the most a way adds: five of them stay under the price of one action
+
+s32 Go::Far(const View& view) const
+{
+    const Cell from = view.CellOf(mWho);
+    const s32 frames = from < 0 ? -1 : view.WalkFrames(from, view.CellsOf(mPlace));
+    return frames < 0 ? kFarMost : std::min(frames / kFramesOfAFar, kFarMost);
+}
+
 Cell Go::EndCell(const View& view, std::size_t variant) const
 {
     const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);

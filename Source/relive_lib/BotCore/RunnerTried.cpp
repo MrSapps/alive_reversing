@@ -181,8 +181,10 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;
+    // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
+    never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();
     Place place;
-    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) ? mAtCell : -1;
+    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && (action.Destination(place) || action.IsOfHisScreen()) ? mAtCell : -1;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
     mNevers.push_back(never);

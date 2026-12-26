@@ -268,7 +268,6 @@ private:
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
-
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
 
@@ -293,6 +292,7 @@ private:
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
+    Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
     std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
 };
 
