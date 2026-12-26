@@ -467,9 +467,8 @@ TEST(BotCoreLever, NoStandUnderALowCeiling)
     }
 }
 
-// Two givers of the same thing: the plan takes the one with the shorter way from where he stands, whichever the level lists first; and what was said no
-// to about a thing that lay on one screen is no word about what lies on another
-TEST(BotCoreThrow, OfTwoGiversTheNearerOneIsPlannedAndANoToWhatLayThereIsOfItsScreen)
+// What was said no to about a thing that lay on one screen is no word about what lies on another; a no to a giver is of that giver
+TEST(BotCoreThrow, ANoToWhatLayThereIsOfItsScreen)
 {
     Bot::NavGraph map;
     Bot::NavInput in = Floor();
@@ -498,9 +497,6 @@ TEST(BotCoreThrow, OfTwoGiversTheNearerOneIsPlannedAndANoToWhatLayThereIsOfItsSc
     world.mTlvs = {&machineTlv, &machineTlv};
     const BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Givers().size(), 2u);
-    EXPECT_EQ(PlanFor(view, BotCore::Thrown(BotCore::Throwing::eCarries)), "Go to place 8#2009;Take what machine#2009 gives;");
-    EXPECT_GT(BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).Far(view), BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2009}).Far(view));
-    EXPECT_LT(5 * BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 2004}).Far(view), BotCore::kRoughCost); // (it only breaks ties)
     EXPECT_TRUE(BotCore::TakeThrowable(BotCore::Giver{0, {}, false, true}).IsOfHisScreen());
     EXPECT_FALSE(BotCore::TakeThrowable(view.Givers()[0]).IsOfHisScreen());
 }

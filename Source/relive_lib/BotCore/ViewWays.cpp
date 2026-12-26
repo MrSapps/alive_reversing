@@ -166,13 +166,6 @@ s32 View::WalkFrames(Cell from, Cell to) const
     return mMap.FindPath(from, to, LineCost(), edges, &total) && total < kNoLine ? total : -1;
 }
 
-s32 View::WalkFrames(Cell from, const std::vector<Cell>& to) const
-{
-    s32 total = 0;
-    std::vector<s32> edges;
-    return mMap.FindPath(from, [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); }, LineCost(), edges, &total) && total < kNoLine ? total : -1;
-}
-
 std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) const
 {
     std::vector<s32> edges;

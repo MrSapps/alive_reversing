@@ -101,12 +101,6 @@ public:
     {
         return false;
     }
-    // The frames of the map's way from where he stands to where it is done, in hundredths of an action's price and capped: among plans of the same
-    // number of steps the nearer one wins, and no more (0: not known, or done where he is)
-    virtual s32 Far(const View& /*view*/) const
-    {
-        return 0;
-    }
     // The creature (the number its nevers name it by) it only turns away, alive and at large (fed, drawn off): each time on a path makes that dearer (0: none)
     virtual u32 TurnsAway() const
     {

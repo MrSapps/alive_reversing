@@ -108,7 +108,6 @@ public:
     std::vector<Cell> CellsOf(Place place) const;
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
-    s32 WalkFrames(Cell from, const std::vector<Cell>& to) const; // to the nearest of them
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
