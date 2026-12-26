@@ -58,6 +58,8 @@ struct Prim final
     s32 mRunOff = 0;
     // (and done as he is caught hung from an edge he goes past: GoToTask::HangGap)
     bool mToHang = false;
+    // A roll that has to end crouched where he is there already and stands: what comes next goes on under a ceiling too low to stand
+    bool mEndsLow = false;
     // A roll that ends in a run: the run button again once he is past the last cell of it, so that the roll
     // comes up into the run at its end, and done as he runs (no stop to crouch and stand up)
     bool mRunOut = false;
