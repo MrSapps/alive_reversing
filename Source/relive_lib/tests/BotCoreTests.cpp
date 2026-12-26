@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/Runner.hpp"
+#include "BotCore/WayBack.hpp"
 #include "BotCore/WayOn.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
@@ -2885,6 +2886,34 @@ TEST(BotCoreRunner, ASwitchThatIsHisEndFromOneCellIsTriedFromTheOthers)
     EXPECT_FALSE(Logged(port, "never: Pull"));
     EXPECT_FALSE(Logged(port, "STRANDED"));
     EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
+}
+
+// Put back from his end by a thing that is on no screen (a rock out of its spawner): the never holds under the thing's state and its switch's in the world he was put back
+// to, once and for all, and is over when either has changed
+TEST(BotCoreRunner, WhatIsOwedToAThingOnNoScreenHoldsUnderItsStateInTheWorldHeWasPutBackTo)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    port.mKey = 77;
+    const BotCore::View view(map);
+    BotCore::WayBack back;
+    Bot::Answer::Stop by;
+    by.mBy = ReliveTypes::eRockSpawner;
+    by.mById = Guid::NewGuid();
+    by.mByTlv = Guid::NewGuid();
+    std::string what;
+    back.Keep(Bot::Checkpoint(), "Pull lever#5001", -1);
+    ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
+    ASSERT_LT(back.Owed(view)[0].mStoppers[0].mScreen, 0);
+    back.KeyTheThings(port);
+    const BotCore::Never::Stopper owed = back.Owed(view)[0].mStoppers[0];
+    EXPECT_EQ(port.mKeyTlv, by.mByTlv);
+    EXPECT_EQ(owed.mObject, 77u);
+    EXPECT_EQ(owed.mKey, BotCore::Runner::KeyOf(port, owed));
+    port.mKey = 78;
+    EXPECT_NE(owed.mKey, BotCore::Runner::KeyOf(port, owed));
+    back.KeyTheThings(port); // (he comes into the path again: the debt is as old as it was)
+    EXPECT_EQ(back.Owed(view)[0].mStoppers[0].mKey, owed.mKey);
 }
 
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said

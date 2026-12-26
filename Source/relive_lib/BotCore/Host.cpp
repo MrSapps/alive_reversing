@@ -113,7 +113,7 @@ std::string Host::Report(const Owner& owner) const
 // A path of the list begins: its owner, what is wanted there and what there is
 void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
 {
-    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn);
+    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn, map, view.Map());
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
