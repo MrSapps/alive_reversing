@@ -1,0 +1,16 @@
+# AO: dying with something to throw in hand made a second array of what he has, which nobody ever took away. After a later save and load that one
+# counted, with all he had thrown still in it, and rock sacks and grenade machines gave him nothing.
+timeout 120
+start rupture_farms 15 1
+draw 0
+wait_until in_game
+wait_frames 30
+give_throwables 3 grenade
+expect_objects eThrowableArray 1
+checkpoint
+wait_frames 10
+electrocute
+wait_frames 500
+wait_until in_game
+expect_objects eThrowableArray 1
+quit

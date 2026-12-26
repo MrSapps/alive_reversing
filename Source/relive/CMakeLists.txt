@@ -639,3 +639,10 @@ add_test(NAME automation_bird_portal_closed_before_it_opened_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
         "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: what Abe has to throw is there once after a death
+add_test(NAME automation_respawn_with_throwables_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/respawn_with_throwables_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
