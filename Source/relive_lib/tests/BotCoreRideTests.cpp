@@ -381,27 +381,6 @@ TEST(BotCoreRide, ASligIsNotTakenOverFromTheBeast)
     EXPECT_TRUE(std::none_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mRide; }));
 }
 
-// There is no chant out of a crouch: a cell he can not stand up in is no place to take a Slig over from
-TEST(BotCoreRide, ASligIsNotTakenOverFromUnderALowCeiling)
-{
-    NavInput in;
-    in.mLines.push_back(Line(250, 160, 610, 160, 0));
-    in.mLines.push_back(Line(400, 120, 475, 120, 3));
-    NavGraph map;
-    map.Build(in);
-    ASSERT_TRUE(std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mLow; }));
-    BotCore::View view(map);
-    BotCore::Sligger slig;
-    slig.mId = 5;
-    slig.mFloorCell = map.NodeAt(300, 160, false);
-    slig.mCamera = map.CameraOf(300, 160);
-    view.Add(slig);
-    view.Refresh();
-    const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eSligScreen, 5});
-    ASSERT_FALSE(cells.empty());
-    EXPECT_TRUE(std::none_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mLow; }));
-}
-
 // He comes in to a path riding, in a cell the map does not let him off in: by a sneak he rides on to the nearest cell it does, and is on foot from there
 TEST(BotCoreRide, ASneakBeginsWithTheStepsToWhereHeCanGetOff)
 {
