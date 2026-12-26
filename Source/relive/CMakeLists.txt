@@ -631,3 +631,11 @@ add_test(NAME automation_quickload_slig_putting_on_trousers_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slig_putting_on_trousers_ae.txt
         "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=3
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a bird portal that is told to close before it has opened does not crash, and Abe stops his chant
+add_test(NAME automation_bird_portal_closed_before_it_opened_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
+        "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

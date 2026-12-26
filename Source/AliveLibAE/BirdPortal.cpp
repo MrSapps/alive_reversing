@@ -617,7 +617,18 @@ void BirdPortal::VGiveShrykull(s16 bPlaySound)
         }
         else
         {
-            mState = PortalStates::CollapseTerminators_10;
+            if (sObjectIds.Find_Impl(mTerminatorId1) && sObjectIds.Find_Impl(mTerminatorId2))
+            {
+                mState = PortalStates::CollapseTerminators_10;
+            }
+            else
+            {
+                // It is not open yet, or has closed already (a Mudokon on its way in was stopped or killed): there is nothing to close, and
+                // closing uses both terminators. Abe, who held his chant for that Mudokon, is still let go below.
+                LOG_WARNING("Bird portal told to close in state %d, its terminators are not there", static_cast<s32>(mState));
+                bPlaySound = false;
+            }
+
             if ((mPortalType == relive::Path_BirdPortal::PortalType::eWorker || mPortalType == relive::Path_BirdPortal::PortalType::eShrykull) && gAbe->mCurrentMotion == eAbeMotions::Motion_112_Chant)
             {
                 gAbe->ChangeChantState(0);
