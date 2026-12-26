@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 // A stop is worth making when the way it is on goes on from it: what it was made for is asked from there, in the look-ahead, before he goes. It need not get through (there
@@ -7,7 +8,6 @@ namespace BotCore {
 
 static const s32 kFarther = 4;      // search: cells
 static const s32 kLatest = 640;     // search: the starts from the stop
-static const s32 kLatestBelow = 160; // search: the same from where he waits for a hunter to go
 static const s32 kStartsApart = 17; // search: every so many of them is tried (odd: a mine that comes round every 128 turns stood in the same eight places at every start 16 apart)
 
 const Never* Runner::NeedOf(const Action& stop) const
@@ -39,17 +39,25 @@ bool Runner::IsPast(const Never& need, const Action& action, const View& view, c
     });
 }
 
-// What a stop is for; and of a hunter drawn off to where he waits, the next action of the plan: it may stand right below him there, for good
-const Action* Runner::WaitedFor(const Action& action, const Never* need) const
+// What a stop is for
+const Action* Runner::WaitedFor(const Never* need) const
 {
     const auto& all = mOffers.All();
-    if (!need)
-    {
-        const bool draws = action.WaitsThere() && action.TurnsAway() != 0 && mNothingToChange.count(action.Text()) == 0;
-        return draws && mAt + 1 < mPlan.mSteps.size() ? all[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])].get() : nullptr;
-    }
-    const auto wanted = std::find_if(all.begin(), all.end(), [need](const std::unique_ptr<Action>& a) { return a->Text() == need->mAction; });
+    const auto wanted = std::find_if(all.begin(), all.end(), [need](const std::unique_ptr<Action>& a) { return need && a->Text() == need->mAction; });
     return wanted == all.end() ? nullptr : wanted->get();
+}
+
+void Runner::NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops)
+{
+    for (const Bot::Answer::Stop& stop : stops)
+    {
+        const Near near{mFromStop.mVariant, stop.mStart, -stop.mPrim, stop.mFrame - stop.mStart};
+        const Near& best = mFromStop.mNearest;
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && (best.mLived == 0 || near.mStepsLeft < best.mStepsLeft || (near.mStepsLeft == best.mStepsLeft && near.mLived > best.mLived)))
+        {
+            mFromStop.mNearest = near;
+        }
+    }
 }
 
 // The asks from the end of a stop's line, a way and gait each, until one passes or gets farther
@@ -73,44 +81,40 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
         {
             const s32 left = CellsLeft(*mFromStop.mAction, *there, answer->mStops);
             const Never* need = NeedOf(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]);
-            mFromStop.mFarther = mFromStop.mFarther || (need && IsPast(*need, *mFromStop.mAction, *there, answer->mStops)) || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            mFromStop.mFarther = mFromStop.mFarther || (need && !mFromStop.mLooksClose && IsPast(*need, *mFromStop.mAction, *there, answer->mStops)) || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            NoteNearestFromTheStop(answer->mStops);
             mFromStop.mVariant++;
         }
         const Lines lines = mFromStop.mAction->Do(*there);
-        if (mFromStop.mFarther || mFromStop.mVariant >= lines.size())
+        // (before the last word every start around the try that got furthest: a gap between two mines may be open for less than the turns between the starts)
+        const bool closer = !mFromStop.mFarther && !mFromStop.mLooksClose && mFromStop.mVariant >= lines.size() && mFromStop.mNearest.mLived > 0;
+        mFromStop.mVariant = closer ? mFromStop.mNearest.mVariant : mFromStop.mVariant;
+        if (mFromStop.mFarther || mFromStop.mLooksClose || mFromStop.mVariant >= lines.size())
         {
             return nullptr;
         }
+        mFromStop.mLooksClose = closer;
         Bot::Ask then = MakeAsk(*there, *mFromStop.mAction, 0, mFromStop.mVariant, true);
-        // (a hunter that is off his screen does not stir: a few starts from there say as much as many)
-        const s32 latest = mFromStop.mCellsLeft < 0 ? kLatestBelow : kLatest;
-        then.mStarts = {0, latest, 1, kStartsApart};
-        then.mMaxTries = latest / kStartsApart + 1;
+        then.mStarts = {0, kLatest, 1, kStartsApart};
+        then.mMaxTries = kLatest / kStartsApart + 1;
+        if (closer)
+        {
+            const s32 start = mFromStop.mNearest.mStart;
+            then.mStarts = {std::max(0, start - kStartsApart / 2), start + kStartsApart / 2, 1, 1};
+        }
         then.mPlay = false;
         return std::make_shared<Bot::Ask>(std::move(then));
     };
 }
 
 // Nothing from the stop got through: he goes there all the same when one got farther, else the cell is no use
-void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then, s32 start)
+void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then)
 {
     const std::string what = mFromStop.mAction->Text();
     if (mFromStop.mFarther)
     {
         mNoWayOnAsked = true;
         mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there");
-        return;
-    }
-    if (stop.TurnsAway() != 0)
-    {
-        mLater = NextMoment(start);
-        if (mLater > 0)
-        {
-            return; // (drawn at another moment it stands elsewhere below him)
-        }
-        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " has no way: another place first");
-        NoteStoppers(then, view);
-        SayNever(stop, then, true); // (let go when nothing else is left)
         return;
     }
     const Cell end = stop.EndCell(view, mVariant);
@@ -124,6 +128,7 @@ void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Ans
     }
     mBarred.push_back({stop.Text(), place, end});
     mHavePlan = false;
+    mReplans--; // (the next cell of the same stop is no new plan: thirty of them left none for what else could be done from here)
 }
 
 } // namespace BotCore
