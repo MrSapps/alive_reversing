@@ -30,7 +30,7 @@ public:
     std::function<bool()> Live(const Fact& fact) override;
     std::function<s32()> AbeCell() override;
     std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& fact) override;
-    u64 StopperKey(ReliveTypes type, const Guid& id) override;
+    u64 StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv) override;
     u64 HunterKey(const Guid& id) const;
     u64 LiftKey(const Guid& stop);
     s32 PredictionDiffs() const override;
@@ -52,7 +52,6 @@ private:
     const Bot::NavGraph* mNav = nullptr;
     std::unique_ptr<Bot::World> mWorld;
     const u64& mTurn;
-    std::map<Guid, Guid> mTlvOf; // the object that stopped a try -> its TLV, by which it is known once the object is gone
 };
 
 } // namespace BotCore

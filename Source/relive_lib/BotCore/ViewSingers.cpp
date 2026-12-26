@@ -55,24 +55,14 @@ void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const B
     mLevers.push_back(singer);
 }
 
-// What takes its end from the ring of a chant (the game's VTakeDamage of each: Mine, UXB, MovingBomb, SecurityClaw)
-bool GoesOffByARing(const Bot::Entity& thing)
-{
-    return CanBeBlownUp(thing) || thing.mKind == Bot::EntityKind::eMovingBomb;
-}
-
 // Those that are there still, by the screen each is on (in the order of the screens)
 void View::NoteRingTargets(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (GoesOffByARing(e) && !e.mGone)
+        if (CanBeBlownUp(e) && !e.mGone) // (the game's VTakeDamage of each: Mine, UXB, MovingBomb, SecurityClaw)
         {
             mRingTargets.push_back({e.mId, NumberOfGuid(e.mGuid), static_cast<u32>(mMap.CameraOf(e.CentreX(), e.mY1))});
-        }
-        if (e.mKind == Bot::EntityKind::eMovingBomb)
-        {
-            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
         }
     }
     std::stable_sort(mRingTargets.begin(), mRingTargets.end(), [](const RingTarget& a, const RingTarget& b) { return a.mScreen < b.mScreen; });

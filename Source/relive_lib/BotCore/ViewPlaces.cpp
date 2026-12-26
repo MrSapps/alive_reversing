@@ -218,7 +218,7 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
 bool CanBeBlownUp(const Bot::Entity& thing)
 {
     const bool claw = thing.mKind == Bot::EntityKind::eSecurityOrb && thing.mInputs[1] == 1; // (the world marks the claw so)
-    return claw || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb;
+    return claw || thing.mKind == Bot::EntityKind::eMine || thing.mKind == Bot::EntityKind::eUxb || thing.mKind == Bot::EntityKind::eMovingBomb;
 }
 
 // A security orb that is no claw is made anew whenever its screen is: blown up it is gone only for as long as he stays there

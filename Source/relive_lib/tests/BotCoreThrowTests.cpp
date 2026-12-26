@@ -217,6 +217,53 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     EXPECT_TRUE(view.Conflict().empty());
 }
 
+// A flying bomb goes off by what is thrown at it, as a mine does (the game's VTakeDamage of each): he who carries something has it to throw at
+TEST(BotCoreThrow, AFlyingBombIsSomethingToThrowAt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    Bot::Entity bomb;
+    bomb.mKind = Bot::EntityKind::eMovingBomb;
+    bomb.mId = 1008;
+    bomb.mX1 = 480;
+    bomb.mX2 = 500;
+    bomb.mY1 = 80;
+    bomb.mY2 = 100;
+    EXPECT_TRUE(BotCore::CanBeBlownUp(bomb));
+    Bot::World world;
+    world.mEntities = {bomb};
+    world.mTlvs = {nullptr};
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(1008)));
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(1008)));
+}
+
+// What a timer turns when a lever has started it hangs on that lever too: the lever's switch goes into the timer, the thing has the timer's
+TEST(BotCoreLever, WhatATimerTurnsHangsOnTheLeverThatStartsIt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    Bot::Entity timer;
+    timer.mKind = Bot::EntityKind::eSwitchLogic;
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 5;
+    timer.mSwitch = 7;
+    Bot::Entity wall;
+    wall.mKind = Bot::EntityKind::eDrill;
+    wall.mGuid = Guid::NewGuid();
+    wall.mSwitch = 7;
+    Bot::Entity other = wall;
+    other.mGuid = Guid::NewGuid();
+    other.mSwitch = 8;
+    Bot::World world;
+    world.mEntities = {timer, wall, other};
+    const std::vector<u32> hangs = BotCore::HangingOn(world, map, 5);
+    EXPECT_NE(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(wall.mGuid)), hangs.end());
+    EXPECT_EQ(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(other.mGuid)), hangs.end());
+    EXPECT_EQ(BotCore::HangingOn(world, map, 5), BotCore::HangingOn(world, map, 7));
+}
+
 // A blinking bomb is turned off by hand from beside it, with nothing to throw; one that is off is offered no more
 TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
 {
@@ -408,6 +455,32 @@ TEST(BotCoreThrow, ASackOverAPitIsFlownThrough)
     EXPECT_EQ(lines[0][1].mEdge, edge);
     EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][3].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
+}
+
+// What lies where he can not crouch down anew (he is crouched there already, under a low ceiling) is taken from the cell beside it: crouched,
+// turned to it, with the action key (the game takes what lies one cell ahead of a crouched one)
+TEST(BotCoreThrow, WhatLiesThereIsAlsoTakenCrouchedFromBesideIt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    const BotCore::Cell at = map.NodeAt(540, 100, false);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), at));
+    BotCore::Giver lies{0, {at}, false, true};
+    const std::size_t without = BotCore::TakeThrowable(lies).Do(view).size();
+    lies.mAt = at;
+    const BotCore::Lines lines = BotCore::TakeThrowable(lies).Do(view);
+    ASSERT_EQ(lines.size(), without + 2); // (from the left of it and from the right)
+    for (std::size_t i = without; i < lines.size(); i++)
+    {
+        const BotCore::Line& line = lines[i];
+        ASSERT_EQ(line.size(), 7u);
+        EXPECT_NE(line[1].mCell, at);
+        EXPECT_EQ(line[2].mKind, BotCore::Step::Kind::eFace);
+        EXPECT_EQ(line[2].mLeft, map.Nodes()[static_cast<std::size_t>(at)].mX < map.Nodes()[static_cast<std::size_t>(line[1].mCell)].mX);
+        EXPECT_EQ(line[3].mBits, static_cast<u32>(Bot::Btn::eDown));
+        EXPECT_EQ(line[4].mBits, static_cast<u32>(Bot::Btn::eAction));
+    }
 }
 
 // What lies there already is picked up from near it, with no sack and no button; it is out, so no other is asked for

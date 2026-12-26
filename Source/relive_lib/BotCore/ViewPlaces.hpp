@@ -41,7 +41,6 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
 // What a blast does away with for good, besides a Slig: a mine, a UXB, the claw that watches for a chant (the game deletes its TLV:
 // SecurityClaw::VTakeDamage; the other orb, SecurityOrb, is made again with its screen and is no target)
 bool CanBeBlownUp(const Bot::Entity& thing);
-bool GoesOffByARing(const Bot::Entity& thing); // those, and a flying mine (ViewSingers.cpp)
 bool IsOrb(const Bot::Entity& thing);
 bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb); // now: blown up, and he has not left its screen
 

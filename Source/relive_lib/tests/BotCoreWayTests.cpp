@@ -511,6 +511,31 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
     }
 }
 
+// (the way to the end of its floor is the one its Go walks: with a wall across the floor between it and that end there is no drop to offer)
+TEST(BotCoreShootBelow, NoDropIsOfferedBeyondAWallTheSligCanNotPass)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(350, 100, 350, 170, 1));
+    in.mLines.push_back(Line(350, 100, 350, 170, 2));
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    BotCore::Sligger other;
+    other.mId = 6;
+    other.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(other);
+    BotCore::Offers offers;
+    BotCore::ShootBelow::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+}
+
 // A Slog on a floor the held Slig does not walk to is called ("here boy") and shot as it comes, the shot held on either side; one on its own floor needs
 // a cell to shoot from as before
 TEST(BotCoreShoot, AHunterOfAnotherFloorIsCalledAndShotAsItComes)
