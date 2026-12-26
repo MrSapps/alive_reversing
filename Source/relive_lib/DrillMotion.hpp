@@ -82,12 +82,19 @@ public:
     {
         return mState;
     }
-    // Restoring a save (the speed and the "off speed stroke" flag are not part of it)
-    void Restore(State state, s32 offTimer, s32 offsetRaw)
+    // Whether the stroke it is in (or the last one, when parked) is one at the off speed, which the off pause follows
+    bool StrokeOnOffSpeed() const
+    {
+        return mSpeedChange;
+    }
+    // Restoring a save
+    void Restore(State state, s32 offTimer, s32 offsetRaw, bool strokeOnOffSpeed)
     {
         mState = state;
         mOffTimer = offTimer;
         mOffsetRaw = offsetRaw;
+        mSpeedChange = strokeOnOffSpeed;
+        mCurrentSpeedRaw = strokeOnOffSpeed ? mOffSpeedRaw : mInitialSpeedRaw;
     }
     // The distance still to go out: 16.16, from the distance (just started out) to 0 (at the wall)
     s32 OffsetRaw() const

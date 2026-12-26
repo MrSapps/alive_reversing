@@ -24,6 +24,7 @@ struct DrillSaveState final : public SaveStateBase
     // Made from the switch the moment it was loaded; false for a save without it
     bool mToggleStartStateSaved = false;
     bool mToggleStartState_StartOn = false;
+    bool mStrokeOnOffSpeed = false;
 };
 
 class Drill final : public ::BaseAnimatedWithPhysicsGameObject

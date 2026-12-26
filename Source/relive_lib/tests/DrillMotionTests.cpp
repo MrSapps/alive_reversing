@@ -99,6 +99,41 @@ TEST(DrillMotion, ADrillThatTogglesItsOwnSwitchSaysSoWhenItParks)
     EXPECT_TRUE(set);
 }
 
+TEST(DrillMotion, ARestoredDrillGoesOnWithItsStrokeAtTheSpeedItHad)
+{
+    DrillMotion::Params p = Down(40);
+    p.mUseSwitch = true;
+    p.mOnSpeed = 5;
+    p.mOffSpeed = 1;
+    p.mOffMinPause = 30;
+    p.mOffMaxPause = 30;
+    // It starts on: with its switch on it is slowed
+    DrillMotion drill(p, true);
+    for (s32 frame = 1; frame <= 3; frame++)
+    {
+        const DrillMotion::Events e = drill.Step(frame, true);
+        EXPECT_EQ(e.mStartedOnOffSpeed, frame == 1);
+    }
+    ASSERT_TRUE(drill.Moving());
+
+    DrillMotion restored(p, true);
+    restored.Restore(drill.GetState(), drill.OffTimer(), drill.OffsetRaw(), drill.StrokeOnOffSpeed());
+    for (s32 frame = 4; frame <= 300; frame++)
+    {
+        const DrillMotion::Events e = drill.Step(frame, true);
+        const DrillMotion::Events r = restored.Step(frame, true);
+        ASSERT_EQ(restored.OffsetRaw(), drill.OffsetRaw()) << "frame " << frame;
+        ASSERT_EQ(r.mParked, e.mParked) << "frame " << frame;
+        if (e.mParked)
+        {
+            EXPECT_EQ(e.mPauseMin, 30);
+            ASSERT_EQ(r.mPauseMin, e.mPauseMin);
+            drill.SetOffTimer(frame + e.mPauseMin);
+            restored.SetOffTimer(frame + r.mPauseMin);
+        }
+    }
+}
+
 TEST(DrillMotion, SpeedsAre16Point16AndTheOriginalsHackForTwoTenthsIsKept)
 {
     EXPECT_EQ(DrillMotion::SpeedRaw(4), 4 << 16);
