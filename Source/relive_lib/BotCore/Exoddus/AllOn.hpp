@@ -3,14 +3,16 @@
 #include "../Action.hpp"
 
 // Several switches are on, one after the other, and with the last of them comes the one they set between them (a syncer of levers, a door with several
-// locks): nothing is pressed, he waits until it has come. What turns each of them is another action's.
+// locks): nothing is pressed, he waits until it has come; for a door out of the path in front of it, not where he slapped the last lock. What turns each of
+// them is another action's.
 // May know: the switches (View).
 namespace BotCore {
 
 class AllOn final : public Action
 {
 public:
-    explicit AllOn(const Works& works) : mWorks(works) {}
+    // exit: the way out of the path that hangs on it (-1: none)
+    AllOn(const Works& works, s32 exit) : mWorks(works), mExit(exit) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override;
     Facts Changes() const override;
@@ -21,6 +23,7 @@ public:
 
 private:
     Works mWorks;
+    s32 mExit;
 };
 
 } // namespace BotCore
