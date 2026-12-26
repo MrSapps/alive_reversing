@@ -105,6 +105,9 @@ bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
     mBadVariants.clear();
     mVariant = 0;
     mStage = 0;
+    // (another way was taken while some gaits of the first broke the wish: without it they may do, so the first way is asked again before that one)
+    std::for_each(mDearEdges.begin(), mDearEdges.end(), [](DearEdge& dear) { dear.mInForce = false; });
+    view.SetDearEdges(DearEdges());
     mAsk.Log("[core] " + action.Text() + ": no way keeps what " + (calm ? "a Slig that does not know of him" : "the next action needs") + " : asked again without it (the plan makes it again after)");
     return true;
 }
