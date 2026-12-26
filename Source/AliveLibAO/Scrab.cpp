@@ -1961,7 +1961,8 @@ s16 Scrab::Brain_Fighting()
     }
 
     auto pFighter = sObjectIds.Find<Scrab>(mScrabTargetId, ReliveTypes::eScrab);
-    if (pFighter && (pFighter->GetDead() || !VOnSameYLevel(pFighter)))
+    // (none: it is gone from the world, or was not in the save that was loaded)
+    if (!pFighter || pFighter->GetDead() || !VOnSameYLevel(pFighter))
     {
         SetFightTarget(nullptr);
         field_188_flags &= ~1u;
@@ -3841,8 +3842,8 @@ void Scrab::SetFightTarget(Scrab* pTarget)
         if (pScrab)
         {
             pScrab->mChaseCounter--;
-            mScrabTargetId = Guid{};
         }
+        mScrabTargetId = Guid{};
     }
     else
     {
