@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "AskTypes.hpp"
+#include "KeptTries.hpp"
 #include "LinePlayer.hpp"
 #include "StartSearch.hpp"
 #include "../Checkpoint.hpp"
@@ -65,6 +66,9 @@ public:
         u32 mInferredFails = 0;
         // A try or a restore that went on far too long was let go
         u32 mWatchdog = 0;
+        // Tries answered from memory (KeptTries); with RELIVE_ORACLE_COMPARE they are played too, and those that came out differently counted
+        u32 mKept = 0;
+        u32 mKeptDiffs = 0;
         // Microseconds: the restores (from the load until the world is back), the hash that checks each, the asks as a whole
         u64 mRestoreUs = 0;
         u64 mRestoreHashUs = 0;
@@ -186,6 +190,8 @@ private:
     {
         Checkpoint mCheckpoint;
         s32 mStart = -1;
+        // The start it would stand at had every try been played (some are answered from memory): the tries go on from there, and are counted so
+        s32 mAsIf = -1;
         StateHash mParts;
         u64 mHash = 0;
     };
@@ -203,6 +209,8 @@ private:
     struct Try final
     {
         s32 mStart = 0;
+        s32 mFrom = 0; // it goes on from this start (Chain::mAsIf): when the world is put back at an earlier one the frames up to it are only stood through
+        std::shared_ptr<const KeptTries::Try> mExpected; // (RELIVE_ORACLE_COMPARE: what is kept of it)
         s32 mFromChain = 0;
         s32 mTurns = 0;
         u32 mLastFrame = 0;
@@ -267,7 +275,12 @@ private:
     bool mSkipKey = false;
     void BeginRun(s32 fromOffset);
     void EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep = -1);
-    void NoteStop(StopKind kind, s32 keep = -1);
+    Answer::Stop StopOf(StopKind kind, s32 keep = -1) const;
+    // KeptTries.cpp
+    bool WantsTrace(const Answer::Stop& stop) const;
+    void NoteFailed(const Answer::Stop& stop, const std::vector<Answer::TraceRow>& trace);
+    bool TakeKept();
+    void KeepTry(bool pass, bool traced);
     void EndRecording(BaseMap& map, bool pass, StopKind kind);
     // The turn of the line itself: false when the try ended in it
     bool LineTurn(BaseMap& map, const AbeState& abe, u32& bits);
@@ -282,6 +295,7 @@ private:
     bool Watchdog(BaseMap& map);
     void StepTryStart(BaseMap& map, bool betweenFrames);
     void StepRestoring(BaseMap& map, bool betweenFrames);
+    void StepPhase(BaseMap& map, bool betweenFrames);
     // The ask is made from the world as it is: its base is saved and the first start is tried (Begin, and the ask of Ask::mThen)
     void BeginSearch(BaseMap& map);
     // The world at the end of the line that passed is where the next ask (Ask::mThen) begins; its end puts the first base back and answers
@@ -306,6 +320,8 @@ private:
     Play mPlay;
     AskState mState;
     Watch mWatch;
+    KeptTries mKept;
+    bool mGoesOn = false; // the world is as the next phase wants it: it is taken in the same turn
     // An ask that came before while its next ask (Ask::mThen) is asked: its base, its answer, the ask itself. The first of the chain first: a next ask may have
     // a next ask of its own (kChainDeep at most), and each begins in the world the one before ended in
     struct Link final
