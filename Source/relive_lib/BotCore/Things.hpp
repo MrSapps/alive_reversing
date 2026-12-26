@@ -93,6 +93,13 @@ struct Hunter final
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
+// A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off
+struct FloorMine final
+{
+    u32 mId = 0;
+    Guid mGuid; // its TLV's own id, by which a never names it
+    Cell mCell = -1;
+};
 // A kennel: it makes Slogs once its switch is on (the game's Slog spawner, while its screen is loaded), so many and no more
 struct Kennel final
 {

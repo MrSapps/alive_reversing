@@ -16,6 +16,7 @@
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Ambush.hpp"
+#include "BotCore/Actions/DrawOver.hpp"
 #include "BotCore/Actions/Defuse.hpp"
 #include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/Fry.hpp"
@@ -1109,6 +1110,58 @@ TEST_F(BotCoreWays, AHunterIsBlownUpByTheTimedBombOfItsFloor)
     BotCore::Offers none;
     BotCore::Ambush::FindTimed(BotCore::View(world, abe, map), none);
     EXPECT_TRUE(none.All().empty());
+}
+
+// A Slog asleep, two mines on its floor and a wall between it and them: it is drawn over the nearer mine only, once the wall is off. He wakes it from the other
+// floor, shows himself beyond the mines and goes up again, all in one line that ends when that mine is gone
+TEST_F(BotCoreWays, AHunterIsDrawnOverTheFirstMineOfItsFloor)
+{
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 276, 160, 300, 260);
+    hoist.mDir = 2;
+    NavFeature wall = Feature(FeatureKind::eBarrier, 500, 230, 524, 260);
+    wall.mSwitch = 26;
+    floors.mFeatures = {hoist, wall};
+    World world;
+    for (const s32 at : {425, 450})
+    {
+        NavFeature mine = Feature(FeatureKind::eHazard, at, 240, at + 24, 264);
+        mine.mSwitch = World::HazardSwitch(static_cast<u32>(at));
+        floors.mFeatures.push_back(mine);
+        world.mEntities.push_back(MakeEntity(EntityKind::eMine, static_cast<u32>(at), at, 240, at + 24, 264));
+        world.mEntities.back().mSwitch = mine.mSwitch;
+        world.mEntities.back().mGuid = Guid::NewGuid();
+    }
+    NavGraph map;
+    map.Build(floors);
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+    slog.mGuid = Guid::NewGuid();
+    slog.mAsleep = true;
+    world.mEntities.push_back(slog);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 350;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::DrawOver::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& drawn = *offers.All()[0];
+    EXPECT_EQ(drawn.Text(), "Draw hunter#8000 over mine#450");
+    ASSERT_EQ(drawn.Needs().size(), 1u);
+    EXPECT_EQ(drawn.Needs()[0].mKey, BotCore::SwitchIs(26, 0).mKey);
+    const BotCore::Lines lines = drawn.Do(view);
+    ASSERT_FALSE(lines.empty());
+    for (const BotCore::Line& line : lines)
+    {
+        const auto calls = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil && step.mBits == Btn::eChant; });
+        ASSERT_NE(calls, line.end());
+        const auto shows = std::find_if(calls, line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::Hunts(8000); });
+        ASSERT_NE(shows, line.end());
+        EXPECT_GT(line.end() - shows, 2); // (up again after it)
+        EXPECT_EQ(line.back().mFact, BotCore::Dead(450));
+    }
 }
 
 // A lever three screens along a floor: the Slig and the Slog on the screens between stand on the way to it, the Slig on a screen above does not
