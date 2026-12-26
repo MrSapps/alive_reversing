@@ -143,11 +143,14 @@ TEST(QuickSave, TheDeadThatIsStillChasedIsSavedAndIsDeadAgain)
 // A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain
 TEST(QuickSave, ALinkToWhatIsGoneIsNotSaved)
 {
-    const Guid made = Guid::NewGuid();
-    const Guid ofATlv = Guid::FromTlvId(Guid::FromString("{12-0-0-0}"));
+    Guid made = Guid::NewGuid();
+    Guid ofATlv = Guid::FromTlvId(Guid::FromString("{12-0-0-0}"));
+    Guid none;
     EXPECT_TRUE(BaseGameObject::LinkToSave(made) == Guid{});
+    EXPECT_TRUE(made == Guid{}); // (who had it forgets it)
     EXPECT_TRUE(BaseGameObject::LinkToSave(ofATlv) == ofATlv);
-    EXPECT_TRUE(BaseGameObject::LinkToSave(Guid{}) == Guid{});
+    EXPECT_TRUE(ofATlv.IsFirstOfTlv());
+    EXPECT_TRUE(BaseGameObject::LinkToSave(none) == Guid{});
 }
 
 TEST(BotOracleSearch, EveryEighthStartFirstThenTheNeighboursOfTheFirstPassThenTheMiddleOfTheLongestRun)

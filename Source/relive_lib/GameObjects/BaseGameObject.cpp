@@ -341,10 +341,14 @@ struct PendingLink final
 };
 static std::vector<PendingLink> sPendingLinks;
 
-Guid BaseGameObject::LinkToSave(const Guid& link)
+Guid BaseGameObject::LinkToSave(Guid& link)
 {
     const BaseGameObject* pObj = sObjectIds.Find_Impl(link);
-    return pObj ? pObj->mBaseGameObjectTlvInfo : link.IsFromCounterAtOrAfter(0) ? Guid{} : link;
+    if (!pObj && link.IsFromCounterAtOrAfter(0))
+    {
+        link = Guid{};
+    }
+    return pObj ? pObj->mBaseGameObjectTlvInfo : link;
 }
 
 void BaseGameObject::ResolveLink(Guid& link, const BaseGameObject* owner, const char* member)
