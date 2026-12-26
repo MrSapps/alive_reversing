@@ -126,12 +126,13 @@ void Runner::Put(const View& view, const Action& action)
 static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
 static const s32 kMomentStep = 24;   // search: turns between those beginnings
 
-// No line gets past from a later moment on: it is asked from the first on again, and what comes after it then is asked from where he stands. False when it was no later one
+// No line gets past from a later moment: the next one is asked (what stops it comes and goes); after the last it is asked from the first on again, and what comes
+// after it then is asked from where he stands. False when it was no later one
 bool Runner::NoLaterMoment()
 {
     const bool later = mLater > 0;
-    mMoments = later ? kMomentsTried : mMoments;
-    mLater = 0;
+    mMoments += later ? 1 : 0;
+    mLater = later && mMoments < kMomentsTried ? mLater + kMomentStep : 0;
     return later;
 }
 

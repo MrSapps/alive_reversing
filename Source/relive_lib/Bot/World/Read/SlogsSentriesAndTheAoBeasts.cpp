@@ -32,7 +32,7 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 Entity& e = world.mEntities[k];
-                if (e.mKind == EntityKind::eSlog && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
+                if (e.mKind == EntityKind::eSlog && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->VTlvId())
                 {
                     e.mLive = true;
                     e.mLiveX = slog.mX;

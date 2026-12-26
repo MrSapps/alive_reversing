@@ -2418,6 +2418,82 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
 }
 
+// The same lever, and what ends him beyond it comes and goes: the way there does not pass at all from the second moment, and from the third there is a way on.
+// The moment that failed is not the last one asked: he sets out at the third
+TEST(BotCoreRunner, AMomentTheLineFailsAtIsNotTheLastOneAsked)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    std::vector<s32> moments;
+    port.mRespond = [&moments](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        if (!ask.mThen)
+        {
+            answer.mVerdict = Bot::Verdict::ePass;
+            return;
+        }
+        moments.push_back(ask.mStarts.mFirst);
+        answer.mStart = ask.mStarts.mFirst;
+        if (moments.size() == 2)
+        {
+            answer.mStops.push_back(dead); // (the way there itself: no start of this moment gets past)
+            answer.mTried.push_back({ask.mStarts.mFirst, false});
+            return;
+        }
+        answer.mVerdict = Bot::Verdict::ePass;
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        auto on = std::make_shared<Bot::Answer>();
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        if (moments.size() >= 3)
+        {
+            on->mVerdict = Bot::Verdict::ePass;
+        }
+        else
+        {
+            on->mStops.push_back(dead);
+            on->mTried.push_back({0, false});
+            for (int asks = 0; then; asks++)
+            {
+                ASSERT_LT(asks, 100);
+                then = ask.mThen->mMakeThen(on.get());
+            }
+        }
+        pull->mThenAnswer = on;
+        answer.mThenAnswer = pull;
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !Logged(port, "the line is played") && !Logged(port, "never: Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_GE(moments.size(), 3u);
+    EXPECT_EQ(moments[0], 0);
+    EXPECT_EQ(moments[1], 24);
+    EXPECT_EQ(moments[2], 48);
+    EXPECT_TRUE(Logged(port, "the line is played"));
+    EXPECT_FALSE(Logged(port, "never: Pull"));
+}
+
 // What ends him at the end of a way is nothing of the path's data (a swarm out of its hole: its own id is all it is known by): it is not there for ever,
 // so he sets out later; a thing of the path that is no hunter is there for good, and he does not
 TEST(BotCoreRunner, WhatWasMadeOnTheWayAndEndsHimAtTheEndOfAWayIsAMatterOfTheMoment)

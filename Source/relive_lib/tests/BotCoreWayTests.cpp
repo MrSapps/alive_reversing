@@ -996,6 +996,51 @@ TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
     EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(last, 260, false));
 }
 
+// A hunter whose own floor has a well: the first rest offered is where the well throws him, on its own level. He calls it by a chant from where he meets it,
+// runs to the well and through it, and the line ends where the well puts him down. With no well a rest is a floor of another level, and here none has a way
+TEST_F(BotCoreWays, AHunterIsCalledAndLostThroughAWellOfItsFloor)
+{
+    for (const bool withWell : {false, true})
+    {
+        NavInput in = TwoFloors();
+        NavFeature well = Feature(FeatureKind::eWellLocal, 275, 236, 299, 260);
+        well.mC = 400;
+        well.mD = 250;
+        in.mFeatures.insert(in.mFeatures.end(), withWell ? 1 : 0, well);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity slog = MakeEntity(EntityKind::eSlog, 8001, 560, 240, 584, 260);
+        slog.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(slog);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 350;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        ASSERT_EQ(offers.All().empty(), !withWell); // (the floor above has no way up to it)
+        if (!withWell)
+        {
+            continue;
+        }
+        const BotCore::Action& first = *offers.All()[0];
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(first.EndCell(view, 0))].mY, 260);
+        const BotCore::Lines lines = first.Do(view);
+        ASSERT_EQ(lines.size(), 1u);
+        const BotCore::Line& line = lines[0];
+        EXPECT_EQ(line.front().mKind, BotCore::Step::Kind::eHoldUntil);
+        EXPECT_EQ(line.front().mBits, static_cast<u32>(Btn::eChant));
+        EXPECT_EQ(line.front().mFact, BotCore::Hunts(8001));
+        const auto isWell = [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eWell; };
+        EXPECT_EQ(std::count_if(line.begin(), line.end(), isWell), 1);
+        EXPECT_TRUE(isWell(line.back()) || line.back().mKind == BotCore::Step::Kind::eMoveTo); // (no wait for it at the end)
+        EXPECT_FALSE(first.WaitsThere());
+    }
+}
+
 // A run goes on into a running jump without a stop at the cell it takes off from; a walk stops there
 TEST_F(BotCoreWays, ARunGoesOnIntoTheJump)
 {
