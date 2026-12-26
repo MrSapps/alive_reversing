@@ -87,6 +87,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
+        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();
     return true;
@@ -233,14 +235,7 @@ bool Runner::OnlyKeepsStopped() const
 // lost, a Slig that noticed him) is the game's doing, whatever the starts.
 bool Runner::AnswerIsFault(const Bot::Answer& answer) const
 {
-    for (const Bot::Answer::Stop& stop : answer.mStops)
-    {
-        if (stop.mKind == Bot::StopKind::eKeepBroken)
-        {
-            return false;
-        }
-    }
-    return Widen::IsFault(answer);
+    return std::none_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken; }) && Widen::IsFault(answer);
 }
 
 std::string Runner::PlansText() const

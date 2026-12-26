@@ -98,8 +98,7 @@ private:
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
     std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false, bool whenHunted = false);
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted = false);
-    bool TriesInOneBreath(const Action& action, const Bot::Answer& answer);
-    void NotInOneBreath(const View& view, s32 start, bool again = true);
+    Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
@@ -198,9 +197,9 @@ private:
     std::size_t mAt = 0;
     std::size_t mVariant = 0;
     std::unique_ptr<Bot::Answer> mStood; // the stop in hand could not be stayed in on his feet (the answer that said so): its way is asked once more with a duck at its end
-    std::unique_ptr<Bot::Answer> mBreath; // the step in hand is asked in one breath with the next: its own answer, that he can not stay where it ends
-    bool mBreathTried = false;            // that was asked once
-    bool mPlaysAll = false;               // the chain under way is played to its end when it passes, not only its first line
+    s32 mSeenAt = -1;           // the start the step in hand was seen to pass at from the end of the line before (-1: it was not, or that is looked for no more)
+    bool mFrameByFrame = false; // every start around it is asked
+    bool mPlaysAll = false;     // the chain under way is played to its end when it passes, not only its first line
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
