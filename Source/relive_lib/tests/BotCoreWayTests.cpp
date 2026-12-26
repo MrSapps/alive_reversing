@@ -5,6 +5,8 @@
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
+#include "BotCore/Owner.hpp"
+#include "Bot/World/GameSide.hpp"
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
@@ -504,11 +506,112 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
         EXPECT_NE(lines[0][3].mLeft, lines[1][3].mLeft);
         EXPECT_EQ(lines[0][1].mFact, BotCore::SligFalls(5));
         EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
-        EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false))); // (the line ends when it stands again: in its shot it is in no cell)
     }
 }
 
-// A target two floors down: it walks off its floor, then off the one between
+// (the way to the end of its floor is the one its Go walks: with a wall across the floor between it and that end there is no drop to offer)
+TEST(BotCoreShootBelow, NoDropIsOfferedBeyondAWallTheSligCanNotPass)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(350, 100, 350, 170, 1));
+    in.mLines.push_back(Line(350, 100, 350, 170, 2));
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    BotCore::Sligger other;
+    other.mId = 6;
+    other.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(other);
+    BotCore::Offers offers;
+    BotCore::ShootBelow::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+}
+
+// A Slog on a floor the held Slig does not walk to is called ("here boy") and shot as it comes, the shot held on either side; one on its own floor needs
+// a cell to shoot from as before
+TEST(BotCoreShoot, AHunterOfAnotherFloorIsCalledAndShotAsItComes)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    view.Add(BotCore::Hunter{8, {}, map.NodeAt(500, 260, false), false});
+    view.Add(BotCore::Hunter{9, {}, map.NodeAt(325, 160, false), false});
+    view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::Shoot::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    const BotCore::Action& called = *offers.All()[0];
+    EXPECT_EQ(called.Needs(), BotCore::Facts{BotCore::Holds(5)});
+    const BotCore::Lines lines = called.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(Btn::eSpeak2));
+    EXPECT_NE(lines[0][1].mLeft, lines[1][1].mLeft);
+    EXPECT_EQ(lines[0][2].mBits, static_cast<u32>(Btn::eThrow));
+    EXPECT_EQ(lines[0][2].mFact, BotCore::Dead(8));
+    EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, held.mFloorCell)); // (and stands again before anything else is planned with it)
+    EXPECT_EQ(offers.All()[1]->Needs().size(), 2u); // (the one on its floor: Holds and a cell to shoot from)
+    const BotCore::Lines near = offers.All()[1]->Do(view); // (the shot, and where that does not reach it, behind a wall, the call)
+    ASSERT_EQ(near.size(), 3u);
+    EXPECT_EQ(near[0][1].mBits, static_cast<u32>(Btn::eThrow));
+    EXPECT_EQ(near[1][0].mBits, static_cast<u32>(Btn::eSpeak2));
+}
+
+// Where the shot does not reach a Slig, a Slog that hears the held one is set on it; with no Slog about there is the shot alone
+TEST(BotCoreShoot, ASlogIsSetOnTheSligTheShotDoesNotReach)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    for (const bool slog : {false, true})
+    {
+        BotCore::View view(map);
+        view.NoteDrops();
+        BotCore::Sligger held;
+        held.mId = 5;
+        held.mDrivable = true;
+        held.mHeld = true;
+        held.mFloorCell = map.NodeAt(300, 160, false);
+        view.Add(held);
+        BotCore::Sligger target;
+        target.mId = 6;
+        target.mAlive = true;
+        target.mCell = target.mFloorCell = map.NodeAt(375, 160, false);
+        view.Add(target);
+        if (slog)
+        {
+            view.Add(BotCore::Hunter{9, {}, map.NodeAt(325, 160, false), false});
+        }
+        view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
+        view.Refresh();
+        const BotCore::Lines lines = BotCore::Shoot(5, 6, 0).Do(view);
+        ASSERT_EQ(lines.size(), slog ? 2u : 1u);
+        EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(Btn::eThrow));
+        if (slog)
+        {
+            EXPECT_EQ(lines[1][0].mBits, static_cast<u32>(Btn::eSpeak2));
+            EXPECT_EQ(lines[1][2].mFact, BotCore::Heels(9)); // (a word said before it has come finds nobody to go for)
+            EXPECT_EQ(lines[1][3].mBits, GameSide::Now().SligGetHimKey());
+            EXPECT_EQ(lines[1][4].mFact, BotCore::Dead(6));
+        }
+    }
+}
+
 TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
 {
     const BotCore::Drop a{10, false, 1, 2, 20};
@@ -523,7 +626,7 @@ TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
     NavGraph map;
     const BotCore::Lines lines = BotCore::ShootBelow(5, target, ways[0]).Do(BotCore::View(map));
     ASSERT_EQ(lines.size(), 2u);
-    ASSERT_EQ(lines[0].size(), 9u);
+    ASSERT_EQ(lines[0].size(), 10u); // (the last: it stands again)
     EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, 20));
     EXPECT_EQ(lines[0][3].mCell, 25);
     EXPECT_EQ(lines[0][5].mFact, BotCore::SligOnFloorOf(5, 33));
@@ -781,6 +884,73 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mFact, BotCore::Hunts(8000, false));
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
+}
+
+// A Slog that sleeps is not drawn off (to go to it is to wake it); awake it is. With a machine that gives grenades either is a thing to throw at and is not fed;
+// where the path's throwable is a rock it is none
+TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eRockSack, 2004, 300, 110, 350, 160)};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    for (const bool asleep : {false, true})
+    {
+        world.mEntities[0].mAsleep = asleep;
+        world.mRealRocks = false;
+        const BotCore::View view(world, abe, map);
+        ASSERT_EQ(view.Hunters().size(), 1u);
+        EXPECT_EQ(view.Hunters()[0].mAsleep, asleep);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        EXPECT_EQ(offers.All().empty(), asleep);
+        ASSERT_EQ(view.Targets().size(), 1u);
+        EXPECT_EQ(view.Targets()[0].mId, 8000u);
+        EXPECT_FALSE(view.Targets()[0].mEats);
+        world.mRealRocks = true;
+        EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+    }
+}
+
+// A lever three screens along a floor: the Slig and the Slog on the screens between stand on the way to it, the Slig on a screen above does not
+TEST_F(BotCoreWays, WhoStandsOnTheScreensOfTheWayToAPlaceIsNamed)
+{
+    NavInput in = TwoFloors();
+    in.mCamW = 100;
+    in.mCamH = 120;
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260), MakeEntity(EntityKind::eSlig, 8001, 440, 240, 464, 260), MakeEntity(EntityKind::eSlig, 8002, 300, 140, 324, 160),
+                       MakeEntity(EntityKind::eSlog, 8003, 510, 240, 534, 260)};
+    world.mEntities[0].mSwitch = 26;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 575;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Sligs().size(), 2u);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    ASSERT_FALSE(view.CellsOf({BotCore::PlaceKind::eLeverStand, 9}).empty());
+    ASSERT_GE(view.CellOf(BotCore::Who::Abe()), 0);
+    ASSERT_FALSE(view.WayEdges(view.CellOf(BotCore::Who::Abe()), view.CellsOf({BotCore::PlaceKind::eLeverStand, 9})[0]).empty());
+    ASSERT_GE(view.Sligs()[0].mFloorCell, 0);
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, {BotCore::PlaceKind::eLeverStand, 9}), (BotCore::Facts{BotCore::Dead(8001), BotCore::Dead(8003)}));
 }
 
 // A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
@@ -1243,7 +1413,7 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     const BotCore::Lines lines = shoot.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_FALSE(lines[0][0].mLeft); // (it faces where the Slog is)
-    EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(9));
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(9));
     world.mEntities.back().mGone = true;
     const BotCore::View after(world, abe, map);
     EXPECT_TRUE(after.IsTrue(BotCore::Dead(9)));

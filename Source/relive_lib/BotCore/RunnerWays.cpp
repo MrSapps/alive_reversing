@@ -60,7 +60,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 dear.mStopper.mGuid = stop.mById;
                 dear.mStopper.mTlv = stop.mByTlv;
                 dear.mStopper.mSwitch = stop.mBy == ReliveTypes::eNone ? -1 : view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById);
+                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById, stop.mByTlv);
                 dear.mStopper.mKey = stop.mBy == ReliveTypes::eNone ? 0 : KeyOf(dear.mStopper);
                 mDearEdges.push_back(dear);
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)

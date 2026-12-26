@@ -164,6 +164,7 @@ public:
         }
     }
     void Add(const Works& works) { mWorks.push_back(works); }
+    void Add(const Hunter& hunter) { mHunters.push_back(hunter); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }

@@ -46,7 +46,7 @@ Lines ShootBelow::Do(const View& view) const
         {
             line.push_back(Step::Until(Ducks(mud)));
         }
-        line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
+        line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget)), Step::Until(SligOnFloorOf(mSligId, mTargetCell))}); // (and it stands again)
         lines.push_back(line);
     }
     return lines;
@@ -70,7 +70,17 @@ void ShootBelow::Find(const View& view, Offers& offers)
             }
             for (const std::vector<Drop>& way : Drops::WaysDown(drops, view.StretchOf(held.mFloorCell), view.StretchOf(target.mFloorCell)))
             {
-                offers.Add<ShootBelow>(held.mId, target, way);
+                // (it walks to each end it steps off, as its Go does: a wall it can not pass on the floor between is no way of it)
+                bool walks = true;
+                for (std::size_t i = 0; i < way.size(); i++)
+                {
+                    const Cell from = i == 0 ? held.mFloorCell : way[i - 1].mLands;
+                    walks = walks && (from == way[i].mEdge || !view.SligsWay(from, way[i].mEdge).empty());
+                }
+                if (walks)
+                {
+                    offers.Add<ShootBelow>(held.mId, target, way);
+                }
             }
         }
     }

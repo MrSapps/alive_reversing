@@ -1,4 +1,5 @@
 #include "View.hpp"
+#include "ViewPlaces.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
@@ -63,6 +64,43 @@ bool View::LiftIsAway(const Bot::NavEdge& edge) const
     const s32 stop = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop;
     const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
+}
+
+// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
+std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
+{
+    std::vector<u32> hangs;
+    if (switchId < 2)
+    {
+        return hangs;
+    }
+    // (with the switches that follow it by a timer: what hangs on those hangs on it)
+    std::vector<s32> switches = {switchId};
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == Bot::EntityKind::eSwitchLogic && e.mHoldOnly && e.mInputs[0] == switchId && e.mSwitch > 1)
+        {
+            switches.push_back(e.mSwitch);
+        }
+    }
+    const auto on = [&switches](s32 id) { return std::find(switches.begin(), switches.end(), id) != switches.end(); };
+    for (const Bot::NavFeature& f : map.Input().mFeatures)
+    {
+        if (on(f.mSwitch))
+        {
+            hangs.push_back(NumberOfGuid(f.mGuid));
+        }
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        // (and a moving bomb that stands until the switch sets it going: MovingBomb::VUpdate, its mStartMovingSwitchId)
+        const bool setGoing = e.mKind == Bot::EntityKind::eMovingBomb && on(e.mInputs[0]);
+        if ((on(e.mSwitch) || setGoing) && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
+        {
+            hangs.push_back(NumberOfGuid(e.mGuid));
+        }
+    }
+    return hangs;
 }
 
 bool View::SetsALiftGoing(const Lever& lever) const

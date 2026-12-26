@@ -59,6 +59,11 @@ std::string AoSide::ProbeText() const
             const s32 hunger = pObj->Type() == ReliveTypes::eParamite ? ParamiteHunger(static_cast<BaseAliveGameObject&>(*pObj)) : 0;
             out += (pObj->Type() == ReliveTypes::eParamite ? " paramite " : " meat ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos)) + (hunger == 1 ? " hunts" : hunger == 2 ? " after meat" : pObj->GetInteractive() ? " lies" : "");
         }
+        if (pObj && (pObj->Type() == ReliveTypes::eTimedMine || pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock))
+        {
+            const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(*pObj);
+            out += (pObj->Type() == ReliveTypes::eTimedMine ? " bomb " : " thrown ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos));
+        }
         if (pObj && pObj->Type() == ReliveTypes::eMeatSaw)
         {
             const AO::MeatSaw::BotView saw = static_cast<AO::MeatSaw*>(pObj)->ForBot();

@@ -70,7 +70,7 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
     {
         hunter = hunter ? hunter : EntityOf(world, kind, IdOf(fact));
     }
-    return (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
+    return fact == Heels(IdOf(fact)) ? hunter && hunter->mHeels : (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
 }
 
 // Where the game has it now is a cell of the platform of the lift at that stop
@@ -145,6 +145,7 @@ void View::NoteHunters(const Bot::World& world)
             hunter.mCell = CellOfHunter(mMap, paramite->mX, paramite->mY, paramite->mHalf);
         }
         hunter.mEatsMeat = eatsMeat;
+        hunter.mAsleep = e.mAsleep;
         mHunters.push_back(hunter);
         Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);
     }

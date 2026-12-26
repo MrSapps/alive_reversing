@@ -49,7 +49,7 @@ void Runner::Replan(const View& view)
         for (Never::Stopper& stopper : never.mStoppers)
         {
             // (said while the game had no object of it, its screen not loaded, and it has one now: that is no change of it but its state from here on)
-            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid) : 0;
+            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv) : 0;
             const u64 unseen = stopper.mSwitch < 0 ? 0 : static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
             if (now > AskPort::kGoneForGood && stopper.mKey == unseen)
             {

@@ -226,8 +226,8 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     {
         s32 x = 0, y = 0;
         bool half = false;
-        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
-        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true, {}});
+        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1; // (in the air still: it comes down near him)
+        mGivers.push_back({0, NearOnItsFloor(mMap, lies >= 0 ? lies : CellOf(Who::Abe())), false, true, {}, lies});
     }
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
@@ -267,11 +267,11 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     }
     for (const Hunter& hunter : mHunters)
     {
-        if (hunter.mEatsMeat && hunter.mCell >= 0)
+        if (hunter.mCell >= 0 && (hunter.mEatsMeat || mThrowsBurn)) // (meat for the one that eats it; at another only what blasts: a rock is nothing to it)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)];
             Target target{hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid)};
-            target.mEats = true;
+            target.mEats = hunter.mEatsMeat;
             mTargets.push_back(target);
         }
     }

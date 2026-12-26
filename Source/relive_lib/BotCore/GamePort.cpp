@@ -43,15 +43,7 @@ u32 GamePort::Put(const Bot::Ask& ask)
 
 const Bot::Answer* GamePort::Get(u32 ticket)
 {
-    const Bot::Answer* answer = mDesk.AskAnswer(ticket);
-    for (std::size_t i = 0; answer && i < answer->mStops.size(); i++)
-    {
-        if (answer->mStops[i].mBy != ReliveTypes::eNone)
-        {
-            mTlvOf[answer->mStops[i].mById] = answer->mStops[i].mByTlv;
-        }
-    }
-    return answer;
+    return mDesk.AskAnswer(ticket);
 }
 
 bool GamePort::CanAsk() const
@@ -144,7 +136,7 @@ u64 GamePort::LiftKey(const Guid& stop)
     return 0;
 }
 
-u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
+u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
 {
     const u64 lift = type == ReliveTypes::eLiftPoint && mNav ? LiftKey(id) : 0;
     if (lift != 0)
@@ -154,16 +146,15 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
     static const u64 kHunterFactor = 1009; // packing: more than three times the screens of any path
     const u64 object = Bot::AskDesk::StopperKey(type, id);
     const u64 key = object != 0 && RunsAbout(type) ? object * kHunterFactor + HunterKey(id) : object;
-    const auto tlv = mTlvOf.find(id);
-    // (a bomb turned off by hand is there still)
-    if ((key != 0 && type != ReliveTypes::eUXB) || tlv == mTlvOf.end() || !mMap)
+    if (!mMap)
     {
         return key;
     }
-    // The game has no object of it: its screen is not loaded, or it is gone for good, which its TLV says (Entity::mGone: a mine blown up, a dead Slig)
+    // It is gone for good when its TLV says so (Entity::mGone: a mine blown up, a dead Slig), whether the game has an object of it or not: its screen may not
+    // be loaded, a bomb turned off by hand is there still, and so is, for a while, the body of a Slig that was blown up
     Read();
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
-    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : key;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : key;
 }
 
 s32 GamePort::PredictionDiffs() const

@@ -143,33 +143,6 @@ static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const B
     }
 }
 
-// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
-std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
-{
-    std::vector<u32> hangs;
-    if (switchId < 2)
-    {
-        return hangs;
-    }
-    for (const Bot::NavFeature& f : map.Input().mFeatures)
-    {
-        if (f.mSwitch == switchId)
-        {
-            hangs.push_back(NumberOfGuid(f.mGuid));
-        }
-    }
-    for (const Bot::Entity& e : world.mEntities)
-    {
-        // (and a moving bomb that stands until the switch sets it going: MovingBomb::VUpdate, its mStartMovingSwitchId)
-        const bool setGoing = e.mKind == Bot::EntityKind::eMovingBomb && e.mInputs[0] == switchId;
-        if ((e.mSwitch == switchId || setGoing) && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
-        {
-            hangs.push_back(NumberOfGuid(e.mGuid));
-        }
-    }
-    return hangs;
-}
-
 void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever lever;
@@ -223,7 +196,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     {
         mHangSwitch[thing] = e.mSwitch;
     }
-    lever.mFollow = FollowsBy(world, map, e.mSwitch, lever.mHangs);
+    lever.mFollow = FollowsBy(world, e.mSwitch);
     mLevers.push_back(lever);
 }
 

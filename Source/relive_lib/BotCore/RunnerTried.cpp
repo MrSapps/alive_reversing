@@ -166,7 +166,7 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 u64 Runner::KeyOf(const Never::Stopper& stopper) const
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
 }
@@ -209,7 +209,7 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
             stopper.mGuid = stop.mById;
             stopper.mTlv = stop.mByTlv;
             stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
             stopper.mKey = KeyOf(stopper);
             mStoppers.push_back(stopper);
             found = mStoppers.end() - 1;

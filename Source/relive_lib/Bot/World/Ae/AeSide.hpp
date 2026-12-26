@@ -49,6 +49,7 @@ public:
     std::string ProbeText() const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
+    u32 SligGetHimKey() const override { return Btn::eSpeak4; }
     Talk TalkOf(const Guid& tlvGuid) const override;
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;

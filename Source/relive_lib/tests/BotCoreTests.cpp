@@ -94,8 +94,9 @@ public:
     {
         return []() { return -1; };
     }
-    u64 StopperKey(ReliveTypes, const Guid&) override
+    u64 StopperKey(ReliveTypes, const Guid&, const Guid& tlv) override
     {
+        mKeyTlv = tlv;
         return mKey;
     }
     s32 PredictionDiffs() const override
@@ -134,6 +135,7 @@ public:
     u32 mTicket = 0;
     bool mCanAsk = true;
     u64 mKey = 5;
+    Guid mKeyTlv; // the TLV the last stopper's key was asked with
     Bot::Answer mAnswer;
 };
 
@@ -333,6 +335,17 @@ TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
     scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
     scene.mPort.mAnswer.mNever.mKey = 0;
     scene.mPort.mKey = 0;
+// (the game's object of a Slig that was blown up is gone: only its TLV says that it is dead, so the key is asked with it, whichever answer named the stopper)
+TEST(BotCoreRunner, AStoppersKeyIsAskedWithItsTlv)
+{
+    Scene scene;
+    Bot::Answer::Stop stop;
+    stop.mKind = Bot::StopKind::eAbeDead;
+    stop.mBy = ReliveTypes::eSlig;
+    stop.mById = Guid::NewGuid();
+    stop.mByTlv = Guid::NewGuid();
+    scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    scene.mPort.mAnswer.mStops = {stop};
     const BotCore::View view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
@@ -345,6 +358,8 @@ TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
     scene.mPort.mKey = 7; // and now it has changed
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
+    EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
+    EXPECT_EQ(scene.mPort.mKeyTlv, stop.mByTlv);
 }
 
 TEST(BotCoreRunner, WithNoPlanTheSentenceWalksBackFromTheGoalToWhatNothingMakes)

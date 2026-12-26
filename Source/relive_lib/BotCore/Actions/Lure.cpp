@@ -168,9 +168,9 @@ void Lure::Find(const View& view, Offers& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {
-        if (hunter.mEatsMeat)
+        if (hunter.mEatsMeat || hunter.mAsleep)
         {
-            continue; // (Throw feeds it)
+            continue; // (Throw feeds it; one that sleeps is left asleep)
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;

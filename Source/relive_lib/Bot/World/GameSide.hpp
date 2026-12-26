@@ -134,6 +134,8 @@ public:
     virtual std::string ProbeText() const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;
     virtual SligSays SligSaysOf(s16 motion) const = 0;
+    // The key of a held Slig's "get him" (the third word in Oddysee, the fourth in Exoddus)
+    virtual u32 SligGetHimKey() const = 0;
     virtual Talk TalkOf(const Guid& tlvGuid) const = 0;
     // What he carries to throw, whether his hand lets go of it this frame, and whether he has the Shrykull's power
     virtual s32 Carried() const = 0;
