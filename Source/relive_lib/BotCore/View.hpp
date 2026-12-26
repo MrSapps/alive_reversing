@@ -178,7 +178,7 @@ public:
     void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
     void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
-    void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
+    void Add(Bomb bomb);
     void Add(const Target& target) { mTargets.push_back(target); }
     void Add(const RingTarget& thing) { mRingTargets.push_back(thing); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played

@@ -25,6 +25,10 @@ public:
     static Line PullUp(const View& view, Who who);
     // The way to a cell that ends with his hands on its ledge (empty: no jump does). The map's cheapest way may clear the gap in one running jump
     static std::vector<s32> WayTo(const View& view, Cell from, Cell to, bool byRun);
+    // The cells a man on his feet can be in on the screen of a point
+    static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, s32 x, s32 y);
+    // Where he is out of a bomb's blast: the ledges he can hang from on its screen, but those of its own floor; where there is none, the cells of its other floors nearest to it
+    static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb);
     // The cells of a way that have such a ledge, as far as the given one, the farthest first
     static std::vector<Cell> LedgesOf(const View& view, const std::vector<Cell>& way, std::size_t upTo);
 };
