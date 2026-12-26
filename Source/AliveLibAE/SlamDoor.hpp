@@ -15,6 +15,11 @@ struct SlamDoorSaveState final : public SaveStateBase
     { }
     Guid mTlvInfo;
     AnimationSaveState mAnim;
+    // (a save from before these has them false: the door is then as its switch makes it)
+    bool mStateSaved = false;
+    bool mClosed = false;
+    bool mLastFrame = false;
+    bool mShutInPlay = false;
 };
 
 class SlamDoor final : public BaseAliveGameObject
@@ -35,12 +40,16 @@ public:
     static void CreateFromSaveState(SerializedObjectData&, ResourceManager& resMan, BaseMap& map);
 
 private:
+    // The two walls of a shut door. One that shuts in play has them the other way round than one that was shut when it was made (as in the original game)
+    void MakeWalls(bool inPlay);
+    void TakeWallsAway();
     void ClearInsideSlamDoor(BaseAliveGameObject* pObj, s16 xPosition, s16 width);
 
 private:
     bool mClosed = false;
     bool mOpen = false;
     bool mLastFrame = false;
+    bool mShutInPlay = false;
     bool mSlamDoorFlipY = false;
     bool mDelete = false;
     PathLine* mCollisionLine1 = nullptr;
