@@ -53,16 +53,19 @@ void View::NoteRopes()
             rope.mStands = {{ride.mFrom, false}};
             rope.mHangs = {NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(to)].mGuid)};
             rope.mRide = static_cast<s32>(i);
-            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them)
-            for (Cell at = ride.mTo, before = ride.mFrom, next = -1; at >= 0; before = at, at = next, next = -1)
+            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them. Each once: a stop can have a ride to
+            // every other of its shaft, and they lead round)
+            std::vector<Cell> reached = {ride.mTo};
+            for (std::size_t k = 0; k < reached.size(); k++)
             {
                 for (const Bot::NavEdge& on : mMap.Edges())
                 {
-                    const s32 beyond = mMap.Nodes()[static_cast<std::size_t>(on.mTo)].mLiftStop;
-                    if (on.mKind == Bot::EdgeKind::eLift && on.mFrom == at && on.mTo != before && beyond >= 0 && away(beyond))
+                    const s32 beyond = on.mKind == Bot::EdgeKind::eLift && on.mFrom == reached[k] ? mMap.Nodes()[static_cast<std::size_t>(on.mTo)].mLiftStop : -1;
+                    const u32 stop = beyond < 0 ? 0 : NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid);
+                    if (beyond >= 0 && away(beyond) && std::find(rope.mHangs.begin(), rope.mHangs.end(), stop) == rope.mHangs.end())
                     {
-                        rope.mHangs.push_back(NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid));
-                        next = on.mTo;
+                        rope.mHangs.push_back(stop);
+                        reached.push_back(on.mTo);
                     }
                 }
             }
