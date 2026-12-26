@@ -13,7 +13,6 @@
 #include "SpawnDump.hpp"
 #include "StateHash.hpp"
 #include "Bot/Checkpoint.hpp"
-#include "Bot/GameView.hpp"
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
 #include "ResourceManager.hpp"
@@ -2813,15 +2812,9 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     return true;
 }
 
-// He stands, crouches, hangs or holds a rope (or sits still on what he rides): the next button is his
-static bool CanBeSteered(BaseMap& map)
-{
-    const Bot::AbeState abe = Bot::GameView::ReadAbe(map);
-    return abe.mValid && !abe.mTransition && (abe.mMove == Bot::Move::eIdle || abe.mMove == Bot::Move::eCrouch || abe.mMove == Bot::Move::eHang || abe.mMove == Bot::Move::eLiftIdle);
-}
-
-// save_paths: a save at each path's entry, written as <dir>/<level>_<path>_f<frame>.json: <settle> frames in, or while the bot plays in the first frame he can be
-// steered (it sets out then: later is in the middle of the path), and none when that has not come after <settle> frames. The game's own quicksave is put back as it
+// save_paths: a save at each path's entry, written as <dir>/<level>_<path>_f<frame>.json: <settle> frames in, or while the bot plays in the first frame the world
+// can be saved in (it asks its first question then, whatever he is doing, and plays on from there: later is in the middle of the path), and none when that has not
+// come after <settle> frames. The game's own quicksave is put back as it
 // was (as the bot's checkpoints do), so a death still goes back to the game's own last save.
 void Automation::SavePathEntry(BaseMap& map)
 {
@@ -2846,17 +2839,18 @@ void Automation::SavePathEntry(BaseMap& map)
     {
         return;
     }
-    if (plays && mFrames <= mSavePathsLast && (!Bot::Checkpoint::CanSave(map) || !CanBeSteered(map)))
+    if (plays && mFrames <= mSavePathsLast && !Bot::Checkpoint::CanSave(map))
     {
         return;
     }
     mSavePathsDue = 0;
     if (plays && mFrames > mSavePathsLast)
     {
-        LOG_WARNING("[save_paths] %s %d: he could not be steered in the first %u frames: no save", LevelName(map.mCurrentLevel).c_str(), static_cast<s32>(map.mCurrentPath), mSavePathsSettle);
+        LOG_WARNING("[save_paths] %s %d: the world could not be saved in the first %u frames: no save", LevelName(map.mCurrentLevel).c_str(), static_cast<s32>(map.mCurrentPath), mSavePathsSettle);
         return;
     }
     const std::string file = mSavePathsDir + "/" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_f" + std::to_string(mFrames) + ".json";
+    LOG_INFO("[save_paths] %s: he is %s", file.c_str(), mBot ? mBot->Abe().mMove.c_str() : "nobody's to say");
     if (GetGameType() != GameType::eAe)
     {
         if (!mSavePathsWorld)

@@ -133,7 +133,7 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     // (two games that come in with the same world are one game from here on)
-    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder));
+    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder) + " | he is " + Bot::MoveName(mAbe->mMove) + (mAbe->mThrough == Bot::Through::eDoor ? " in a door" : ""));
     for (const Bot::Entity& e : mWorld->mEntities)
     {
         Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
