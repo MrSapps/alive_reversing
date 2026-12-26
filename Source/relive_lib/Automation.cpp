@@ -936,7 +936,7 @@ Automation::~Automation()
     }
     if (mBot && !mBotLogPath.empty())
     {
-        SaveText(mBotLogPath, mBot->LogText());
+        SaveBotLog();
     }
     mBot.reset();
     FlushHashLog();
@@ -984,10 +984,11 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     if (mBot && !mRestoring)
     {
         mBot->Turn(map, betweenFrames);
-        static const u32 kLogEvery = 20000; // how often the growing log is written (the whole of it: every 100 turns it was most of the run)
+        gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
+        static const u32 kLogEvery = 20000; // how often what the log has grown by is written
         if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
         {
-            SaveText(mBotLogPath, mBot->LogText());
+            SaveBotLog();
         }
     }
 
@@ -2242,6 +2243,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
     if (name == "bot_log")
     {
         mBotLogPath = command.mArgs[0];
+        mBotLogSaved = 0;
         TheBot();
         return true;
     }
@@ -3046,6 +3048,20 @@ void Automation::FlushHashLog()
     }
     mHashLogPath.clear();
     FlushFrameRecord();
+}
+
+// What the bot's log has grown by goes on the end of its file (the first time the file is made anew)
+void Automation::SaveBotLog()
+{
+    const std::string& log = mBot->LogText();
+    AutoFILE file = mFs.OpenFile(mBotLogPath.c_str(), mBotLogSaved == 0 ? "wb" : "ab");
+    if (!file.GetFile())
+    {
+        Fail(mCommands[mNextCommand], "couldn't save " + mBotLogPath);
+        return;
+    }
+    file.Write(reinterpret_cast<const u8*>(log.data()) + mBotLogSaved, static_cast<u32>(log.size() - mBotLogSaved));
+    mBotLogSaved = log.size();
 }
 
 bool Automation::SaveText(const std::string& path, const std::string& text)

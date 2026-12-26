@@ -280,6 +280,7 @@ public:
 
 private:
     bool SaveText(const std::string& path, const std::string& text);
+    void SaveBotLog();
     void LogHash(BaseMap& map);
     void FlushHashLog();
     std::string StateJson(BaseMap& map) const;
@@ -363,6 +364,7 @@ private:
     std::unique_ptr<IBotDriver> mBot;
     std::string mBotTracePath;
     std::string mBotLogPath;
+    std::size_t mBotLogSaved = 0; // how much of the log is in its file
     u32 mBotLogTurns = 0; // the log is saved as it grows, every so many turns, so a run that is cut off still tells what it did
     // replay's buttons and how far it is through them
     std::vector<u32> mReplay;

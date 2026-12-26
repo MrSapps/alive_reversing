@@ -6,9 +6,11 @@
 #include "../Bot/GameView.hpp"
 #include "../Bot/NavGraph.hpp"
 #include "../Bot/World.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Bot/World/MoveProbe.hpp"
 #include "../BaseMap.hpp"
 #include "../logger.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -99,6 +101,7 @@ void Host::LeavePath(BaseMap& map)
             Log("[core] a door of the hub still wants something of path " + std::to_string(mOwnerPath) + ": there again");
         }
         mWayBack.Clear();
+        mMaps.OpenAgain(mOwnerLevel, mOwnerPath);
         mCellBefore = -1;
         mOwner.reset();
         mPort.reset();
@@ -118,8 +121,13 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
     std::vector<Order::Wish> wishes = mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves());
-    const std::vector<Order::Wish> forTheHub = mHubDoors.WantedHere(map, view);
-    wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
+    // (the last path of the route: nothing comes after it, or what is named is nowhere any way out leads to)
+    const bool last = stop.mNextLevel.empty() ? stop.mNextPath < 0 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel) < 0;
+    for (const Order::Wish& wish : mHubDoors.WantedHere(map, view, last ? Bot::GameSide::Now().SwitchOfTheEnd() : -1))
+    {
+        const bool there = std::any_of(wishes.begin(), wishes.end(), [&wish](const Order::Wish& w) { return w.mGoal == wish.mGoal; });
+        wishes.insert(wishes.end(), there ? 0 : 1, wish);
+    }
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
@@ -227,7 +235,7 @@ std::string Host::ReportWithOracle()
     return Report() + ReportLine() + "\n";
 }
 
-std::string Host::LogText()
+const std::string& Host::LogText()
 {
     return mLog;
 }

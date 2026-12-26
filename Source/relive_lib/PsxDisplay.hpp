@@ -61,6 +61,8 @@ public:
     bool mSkipDraw = false;
     // (automation "render 0": the objects' VRender isn't called at all, for runs nobody watches; their CantKill is still set)
     bool mSkipRender = false;
+    // The frames are a try of the bot's look-ahead: the world is put back after it, and what is only seen or heard of it is left out (the automation says so each turn)
+    bool mTrying = false;
 
 	s16 mWidth = 0;
 	s16 mHeight = 0;

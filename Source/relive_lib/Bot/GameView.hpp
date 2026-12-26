@@ -141,7 +141,6 @@ private:
     // AO: what each Slig lock is doing; it has fewer states than AE's.
     static void ReadAoSligLocks(Reading& reading);
     // Where each motion detector's beam is now.
-    static void ReadTheMotionDetectorBeams(Reading& reading);
     // Where each flying mine that is moving, or about to, is.
     static void ReadTheFlyingMinesThatGo(Reading& reading);
     // AO: where each meat saw is in its stroke.

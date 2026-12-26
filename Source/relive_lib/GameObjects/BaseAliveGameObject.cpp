@@ -494,7 +494,7 @@ Guid BaseAliveGameObject::GetPathTlvId()
 
 void BaseAliveGameObject::SetPathTlvFromId(const Guid& tlvId)
 {
-    BaseAliveGameObjectPathTLV = tlvId.IsValid() ? mMap.TLV_From_Offset_Lvl_Cam(tlvId) : TlvIterator::Invalid();
+    BaseAliveGameObjectPathTLV = tlvId.IsValid() ? mMap.TlvOfAnyLoadedPath(tlvId) : TlvIterator::Invalid();
 }
 
 BaseAliveGameObject::BaseAliveGameObject(s16 resourceArraySize, ResourceManager& resMan, BaseMap& map)

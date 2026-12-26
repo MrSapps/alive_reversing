@@ -38,6 +38,8 @@ public:
     static void SetNextGuidCounter(u32 value);
     static Guid FromString(const std::string& str);
     std::string ToString() const;
+    // The first seven digits of it: enough to tell the things of a path apart in a log
+    s32 FirstPart() const { return static_cast<s32>(mGuid.mTlvInfoOrData1.mData >> 4); }
     bool IsValid() const;
     TlvOffsetLevelIdPathId GetTlvInfo() const;
     bool operator<(const Guid& rhs) const;

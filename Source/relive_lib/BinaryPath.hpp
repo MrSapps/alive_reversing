@@ -6,8 +6,9 @@
 #include "FatalError.hpp"
 #include "PathData.hpp"
 #include "PathInfoTypes.hpp"
+#include "data_conversion/guid.hpp"
+#include <map>
 
-class Guid;
 enum class ReliveTypes : s16;
 
 namespace relive
@@ -197,6 +198,8 @@ public:
     }
 
     TlvIterator TlvById(const Guid& id);
+    // The TLV whose first object has this id (Guid::FromTlvId), null when none has
+    relive::Path_TLV* TlvOfFirstObject(const Guid& objectId);
 
     // Makes every TLV spawnable again, as when the path was freshly loaded: objects that removed
     // themselves for good (a slam door that opened) leave theirs flagged as spawned
@@ -257,6 +260,7 @@ public:
 private:
     std::string mJsonFileName;
     std::vector<std::unique_ptr<CamEntry>> mCameras;
+    std::map<Guid, relive::Path_TLV*> mByFirstObject; // made when it is first asked for
     std::vector<PathLine> mCollisions;
 
     // TODO: Don't make this a ptr, just done for now because SND_Load_VABS keeps a ptr to it

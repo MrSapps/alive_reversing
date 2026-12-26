@@ -1,6 +1,7 @@
 #include "../stdafx.h"
 #include "SDLSoundSystem.hpp"
 #include "../Sys.hpp"
+#include "../PsxDisplay.hpp"
 #include <algorithm>
 #include <functional>
 
@@ -223,7 +224,8 @@ void SDLSoundSystem::WaitUntilTicks(u32 ticks)
 
 void SDLSoundSystem::GameFrame()
 {
-    if (sInstance && sInstance->mPs1Sound->Silent())
+    // (a try of the look-ahead is heard by nobody, and no rewind puts the sound back)
+    if (sInstance && sInstance->mPs1Sound->Silent() && !gPsxDisplay.mTrying)
     {
         static constexpr u32 kGameFps = 30;
         sInstance->mPs1Sound->TickGameFrame(kGameFps);

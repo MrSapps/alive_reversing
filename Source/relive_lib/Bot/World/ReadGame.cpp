@@ -94,10 +94,11 @@ AbeState GameView::ReadAbe(BaseMap& map)
     s.mVelYFp = pAbe->mVelY.fpValue;
     s.mFacingLeft = pAbe->GetAnimation().GetFlipX();
     s.mHalfScale = pAbe->GetSpriteScale() != FP_FromInteger(1);
-    s.mTop = pAbe->VGetBoundingRect().y;
-    s.mBoxX1 = pAbe->VGetBoundingRect().x;
-    s.mBoxX2 = pAbe->VGetBoundingRect().w;
-    s.mBoxBottom = pAbe->VGetBoundingRect().h;
+    const PSX_RECT box = pAbe->VGetBoundingRect();
+    s.mTop = box.y;
+    s.mBoxX1 = box.x;
+    s.mBoxX2 = box.w;
+    s.mBoxBottom = box.h;
     s.mMotion = pAbe->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pAbe->GetAnimation().GetCurrentFrame());
     s.mMove = ClassifyMotion(s.mMotion);
