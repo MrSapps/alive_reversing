@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "QuikSave.hpp"
+#include "GameEnderController.hpp"
 #include "../relive_lib/Movie.hpp"
 #include <optional>
 #include "Abe.hpp"
@@ -845,6 +846,10 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
 
             case ReliveTypes::eClaw:
                 Claw::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
+                break;
+
+            case ReliveTypes::eGameEnderController:
+                GameEnderController::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
                 break;
 
             default:

@@ -1,0 +1,18 @@
+# AO: what ends the game waits 50 frames after the last lever (switch 70). A quicksave taken in that wait has it: loaded without it, the lever was
+# pulled, nobody made another, and the game never ended.
+timeout 120
+start board_room 6 8
+draw 0
+wait_until in_game
+invincible
+wait_frames 30
+switch 70 1
+wait_frames 30
+expect_objects eGameEnderController 1
+quicksave
+wait_frames 5
+quickload
+expect_objects eGameEnderController 1
+restore_check 5
+expect_restore_checks
+quit

@@ -104,7 +104,7 @@ add_test(NAME automation_old_save_ao_world
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
 
 # Faults of the save that were mended: each script says at its top what went wrong, and fails if it does again
-foreach(scenario quickload_mudokon_waits_for_his_password_ao respawn_with_throwables_ao bird_portal_closed_before_it_opened_ao quickload_film_that_just_begins_ao quickload_honey_on_another_screen_ao quickload_claw_and_its_detectors_ao)
+foreach(scenario quicksave_before_the_ending_ao quickload_mudokon_waits_for_his_password_ao respawn_with_throwables_ao bird_portal_closed_before_it_opened_ao quickload_film_that_just_begins_ao quickload_honey_on_another_screen_ao quickload_claw_and_its_detectors_ao)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
