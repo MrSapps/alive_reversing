@@ -1418,6 +1418,52 @@ TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
     }
 }
 
+// A Paramite that is after him and on another screen looks for no meat and does nothing: he goes to a floor of another level and waits there until it has lost him, or
+// goes as far as its screen first. One that is not after him, or is with him on his screen, is left to be fed
+TEST_F(BotCoreWays, AParamiteThatIsAfterHimIsLostFromAnotherLevel)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    floors.mCamW = 375; // (two screens: it is on the second)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    World world;
+    Entity paramite = MakeEntity(EntityKind::eParamite, 8003, 550, 240, 574, 260);
+    paramite.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(paramite);
+    ParamiteAt at;
+    at.mId = 8003;
+    at.mX = 562;
+    at.mY = 260;
+    world.mParamites.push_back(at);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mY = 260;
+    for (const auto& [after, x] : std::vector<std::pair<bool, s32>>{{false, 325}, {true, 500}, {true, 325}})
+    {
+        const bool far = after && x < floors.mCamW;
+        world.mParamites[0].mChasing = after;
+        abe.mX = x;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        ASSERT_EQ(offers.All().empty(), !far);
+        for (const auto& offer : offers.All())
+        {
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offer->EndCell(view, 0))].mY, 160);
+            EXPECT_GT(offer->Do(view).size(), 2u); // (at once, and by way of its screen)
+            for (const BotCore::Line& line : offer->Do(view))
+            {
+                EXPECT_EQ(line.back().mFact, BotCore::Hunts(8003, false));
+                EXPECT_TRUE(std::none_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Hunts(8003); })); // (it need not be woken first)
+            }
+        }
+    }
+}
+
 // A Slog that waits beyond the last cell of its floor (the edge of a screen) is in the nearest cell of it: it can be drawn off like any other
 TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
 {

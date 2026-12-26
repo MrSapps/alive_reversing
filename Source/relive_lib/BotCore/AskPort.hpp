@@ -43,6 +43,8 @@ public:
     }
     // The picture of the game as it is now, in the middle of a try too (null: a port with no game)
     virtual std::unique_ptr<View> Look();
+    // Nothing is played of what is asked here: one line that passes is only to say that there is a way on (WayOn)
+    virtual bool OnlyLooks() const { return false; }
     // The game's own state of what an ask is about, for the log (bird portals: their state and whether their doves exist)
     virtual std::string Probe() = 0;
     // A switch of the path as it is now (the value its levers set), read from the game

@@ -9,6 +9,7 @@
 // stands on the screen he is on. There his chant takes it (what stops a chant on its own screen is not there), so it is another thing too.
 // Where its own floor has a well, the rest may be where the well throws him: it loses him while he is in it. He calls it from the first cell of its screen by a
 // chant (one that hears comes, and he has the whole screen's start of it), runs to the well and is out of it where the game puts him.
+// A Paramite that is after him and on another screen is fetched: he goes as near as it takes, and rests on such a floor until it has lost him (then it eats again).
 // May know: the hunter and the floors (View). About 70 lines (Lure.cpp).
 namespace BotCore {
 
@@ -35,6 +36,7 @@ private:
     Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;
     Line CalledThroughAWell(const View& view) const;
+    Lines Fetched(const View& view) const;
     static std::vector<s32> WellsBack(const View& view, const Hunter& hunter, Cell in);
     // It is where the line was to have it (it has lost him, or the Slig is on his screen)
     Fact Over() const { return mSlig ? In(Who::Abe(), {PlaceKind::eSligScreen, mHunter.mId}) : Hunts(mHunter.mId, false); }

@@ -70,10 +70,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
-    const std::string& Why() const
-    {
-        return mWhy;
-    }
+    const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)
     const std::string& WhyShort() const
     {
@@ -85,11 +82,9 @@ public:
         std::string mAction;
         Place mPlace;
         Cell mCell = -1;
+        bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
-    const std::vector<Bar>& Barred() const
-    {
-        return mBarred;
-    }
+    const std::vector<Bar>& Barred() const { return mBarred; }
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view, Cell from = -1);
@@ -110,7 +105,7 @@ private:
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
-    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false);
+    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false, bool whenHunted = false);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
     bool SomebodyIsAfterHim() const;
@@ -194,6 +189,7 @@ private:
     static Facts Observable(const Facts& facts);
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
     bool NeverIsOver(const Never& never, const View& view) const;
+    bool OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const;
     AskPort& mAsk;
     Offers& mOffers;
     Finder mFind;
@@ -208,6 +204,7 @@ private:
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
+    std::set<std::string> mNoOtherLevel; // actions whose place has no way to a cell on another level (Bar::mGuess), until a line is played
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
     std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
@@ -252,6 +249,7 @@ private:
     Facts mSpared;
     s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
     s32 mMoments = 0; // how often that was
+    std::vector<Bot::Answer::Stop> mWayOnEnds; // how the last question of the way on ended at the moment before
     std::vector<Bot::LineStep> mLastLine;
     std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in

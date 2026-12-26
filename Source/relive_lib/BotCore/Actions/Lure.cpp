@@ -7,7 +7,9 @@
 namespace BotCore {
 
 static const s32 kTimesAWalk = 4;       // search: dearer than any way round it
+static const s32 kTimesAMeal = 12;      // search: for one that eats: dearer than any plan with a meal for it (that keeps it busy while he does what he came for)
 static const std::size_t kRestsTried = 8; // search: the nearest floors to run back to (a portal that stands open brings some near that are far)
+static const std::size_t kRestsFromOneThatEats = 2; // search: the same for a Paramite: each is asked with every way of fetching it
 
 // The cells of his way to it, as far as the first of its floor on its screen: from another floor it may never see him (none: he has no way there)
 std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait gait)
@@ -108,12 +110,39 @@ Line Lure::CalledThroughAWell(const View& view) const
 
 static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eWalk}; // (from a walk he turns at once, a run slides on)
 
+// It is after him already, where it stands: far from him it does nothing at all, not even lose him. So he waits for that on the rest, or goes first as far as one of the
+// screens on the way to it, until it comes, and back. How far is enough the game says
+Lines Lure::Fetched(const View& view) const
+{
+    Lines lines;
+    for (const Bot::Gait gait : kGaitsIn)
+    {
+        const std::vector<Cell> in = WayIn(view, mHunter, gait);
+        for (std::size_t i = 0; i < in.size(); i++)
+        {
+            if (i == 0 || view.ScreenOfCell(in[i]) != view.ScreenOfCell(in[i - 1]))
+            {
+                Line line = WayLine(view.Map(), view.WayEdges(in[0], in[i], gait == Bot::Gait::eRun), gait);
+                const Line back = WayLine(view.Map(), view.WayEdges(in[i], mRest, true), Bot::Gait::eRun);
+                line.insert(line.end(), back.begin(), back.end());
+                line.push_back(Step::Until(Over()));
+                lines.push_back(line);
+            }
+        }
+    }
+    return lines;
+}
+
 Lines Lure::Do(const View& view) const
 {
     if (mThrough >= 0)
     {
         const Line called = CalledThroughAWell(view);
         return called.empty() ? Lines() : Lines{called};
+    }
+    if (mHunter.mEatsMeat)
+    {
+        return Fetched(view);
     }
     Lines lines;
     for (const Bot::Gait gait : kGaitsIn)
@@ -132,24 +161,26 @@ Lines Lure::Do(const View& view) const
 
 s32 Lure::Cost(const Bot::NavGraph&) const
 {
-    return kTimesAWalk * kRoughCost + mPlace;
+    return (mHunter.mEatsMeat ? kTimesAMeal : kTimesAWalk) * kRoughCost + mPlace;
 }
 
 void Lure::Find(const View& view, Offers& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {
-        if (hunter.mEatsMeat || hunter.mAsleep)
+        // (one that sleeps is left asleep; Throw feeds the one that eats, but not one that is after him and far off: it looks for no meat then, it only stands so)
+        const bool farOff = view.IsTrue(Hunts(hunter.mId)) && view.ScreenOfCell(hunter.mCell) != view.ScreenOfCell(view.CellOf(Who::Abe()));
+        if (hunter.mAsleep || (hunter.mEatsMeat && !farOff))
         {
-            continue; // (Throw feeds it; one that sleeps is left asleep)
+            continue;
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
-        for (const s32 well : in.empty() ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
+        for (const s32 well : in.empty() || hunter.mEatsMeat ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
         {
             offers.Add<Lure>(hunter, view.Map().Edges()[static_cast<std::size_t>(well)].mTo, place++, well);
         }
-        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, kRestsTried))
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, hunter.mEatsMeat ? kRestsFromOneThatEats : kRestsTried))
         {
             offers.Add<Lure>(hunter, rest, place++);
         }

@@ -153,6 +153,11 @@ void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
            std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
     mAsk.Log("[core] " + spent);
     mCount.mBudgets++;
+    // (what tries a whole floor has had the no of this one: the place may have others)
+    if (action.WhatItTries() == Action::Tried::eFloor && StopsAreOfThisCell(answer) && BarThisFloor(action, view))
+    {
+        return;
+    }
     // (it is this action that is given up, not the goal: the plan goes on without it)
     mOverBudget = true;
     SayNever(action, answer, false);
