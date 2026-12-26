@@ -1,0 +1,10 @@
+# Oddysee: he stands on a floor plate that has turned its switch on as he stepped on it (the thing it lets fall turns it off again), and the world is saved to a file.
+timeout 180
+start paramonia_temple 5 2 2579 1290
+wait_until in_game
+wait_frames 10
+expect_switch 8 1
+wait_frames 100
+expect_switch 8 0
+save_world %WORLD%
+quit

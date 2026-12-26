@@ -162,7 +162,7 @@ bool MovingBomb::VTakeDamage(BaseGameObject* pFrom)
         case ReliveTypes::eShrykull:
         {
             mHealth = FP_FromInteger(0);
-            relive_new AirExplosion(mXPos, mYPos, GetSpriteScale(), 0, mResMan, mMap);
+            relive_new AirExplosion(mXPos, mYPos, GetSpriteScale(), 0, mResMan, mMap, this);
 
             relive_new Gibs(GibType::eMetal, mXPos, mYPos, FP_FromInteger(0), FP_FromInteger(5), GetSpriteScale(), 0, mResMan, mMap);
 
@@ -387,7 +387,7 @@ void MovingBomb::VUpdate()
                     mXPos,
                     mYPos,
                     GetSpriteScale(),
-                    0, mResMan, mMap);
+                    0, mResMan, mMap, this);
 
                 relive_new Gibs(
                     GibType::eMetal,

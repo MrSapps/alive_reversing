@@ -69,6 +69,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
+    void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)
     const std::string& WhyShort() const { return mWhyShort.empty() ? mWhy : mWhyShort; }

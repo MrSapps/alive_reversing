@@ -74,7 +74,8 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         {
             return slig && SligBody::DoingOf(static_cast<s16>(slig->mMotion)) == SligBody::Doing::eAir;
         }
-        return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
+        const Cell at = slig ? map.NodeAt(slig->mX, slig->mY, slig->mHalf) : HunterAt(world, map, IdOf(fact)); // (a Scrab or a Fleech too)
+        return (!slig || Standing(*slig)) && at >= 0 && Drops::Joined(map, at, fact.mValue - 1);
     }
     const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
     if (KindOf(fact) == FactKind::eHangsBy && fact.mValue == 0)
@@ -129,7 +130,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || CanBeBlownUp(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || e.mKind == Bot::EntityKind::eHoneySack || CanBeBlownUp(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }

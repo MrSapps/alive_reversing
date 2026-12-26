@@ -14,6 +14,7 @@
 class BaseMap;
 
 class BaseAliveGameObject;
+struct StateHash;
 
 namespace Bot {
 
@@ -238,6 +239,7 @@ struct Answer final
     s32 mStart = -1;
     // The hash (without the animation list's order) of the world before each frame of the chosen try, from the frame of the ask
     std::vector<u64> mHashes;
+    std::shared_ptr<std::vector<StateHash>> mParts; // the same with what each is made of (RELIVE_ORACLE_PARTS only: it names a difference)
     // The buttons of each frame of it (zero while it stands)
     std::vector<u32> mButtons;
     // The same as far as the world its next ask began in (empty: it had none)
@@ -262,6 +264,7 @@ struct Answer final
         s32 mX = 0;
         s32 mY = 0;
         bool mHalf = false;
+        bool mHangs = false; // his hands were on a ledge
         // The line was done and its goal true before it (a stop in the tail)
         bool mInTail = false;
         // eFactNotTrue: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to

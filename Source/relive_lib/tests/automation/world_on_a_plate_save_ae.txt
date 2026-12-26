@@ -1,0 +1,8 @@
+# Exoddus: he stands on a floor plate that has turned its switch (off: it was on) as he stepped on it, and the world is saved to a file.
+timeout 180
+start bonewerkz 2 14 2713 439
+wait_until in_game
+wait_frames 60
+expect_switch 110 0
+save_world %WORLD%
+quit

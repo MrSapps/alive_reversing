@@ -116,6 +116,8 @@ void View::NoteSwitches(const Bot::World& world)
     Put(HasRing().mKey, world.mRing ? 1 : 0);
     Put(CanVanish().mKey, world.mInvisCharge ? 1 : 0);
     Put(Unseen().mKey, world.mInvisible ? 1 : 0);
+    Put(HasBrew().mKey, world.mBrew ? 1 : 0);
+    Put(Heals().mKey, world.mHeals ? 1 : 0);
     for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
     {
         const bool comes = std::find(world.mSpiritsUnderWay.begin(), world.mSpiritsUnderWay.end(), static_cast<s32>(sw)) != world.mSpiritsUnderWay.end();

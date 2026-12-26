@@ -15,12 +15,21 @@
 #include "Actions/DropOn.hpp"
 #include "Exoddus/AllOn.hpp"
 #include "Exoddus/BeastErrand.hpp"
+#include "Exoddus/HangAside.hpp"
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/GoUnseen.hpp"
 #include "Exoddus/Vanish.hpp"
 #include "Exoddus/WalkIn.hpp"
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
+#include "Exoddus/Fly.hpp"
+#include "Exoddus/Drink.hpp"
+#include "Exoddus/Soothe.hpp"
+#include "Exoddus/Heal.hpp"
+#include "Exoddus/TakeGlukkon.hpp"
+#include "Exoddus/Answer.hpp"
+#include "Exoddus/Order.hpp"
+#include "Exoddus/NakedButton.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
@@ -138,9 +147,18 @@ void FindAll(const View& view, Offers& offers)
     AllOn::Find(view, offers);
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
+    HangAside::Find(view, offers);
     GoUnseen::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
+    Fly::Find(view, offers);
+    Drink::Find(view, offers);
+    Soothe::Find(view, offers);
+    Heal::Find(view, offers);
+    TakeGlukkon::Find(view, offers);
+    Answer::Find(view, offers);
+    Order::Find(view, offers);
+    NakedButton::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

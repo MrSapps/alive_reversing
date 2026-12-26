@@ -84,7 +84,8 @@ void AeSide::ReadWhereAbeIsAndWhatHeHas(Reading& reading)
     world.mAbeY = ::gAbe ? FP_GetExponent(::gAbe->mYPos) : 0;
     world.mRealRocks = reading.mMap.mThrowable == PathThrowable::eRock;
     world.mThrowablesOut = gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
-    world.mBrew = false;
+    world.mBrew = ::gAbe && ::gAbe->HasEvilFart();
+    world.mHeals = ::gAbe && ::gAbe->mHaveHealing && ::gAbe->mRingPulseTimer;
     world.mShrykull = false;
     world.mInvisible = ::gAbe && ::gAbe->GetInvisible();
     world.mInvisCharge = ::gAbe && ::gAbe->mHaveInvisibility && ::gAbe->mRingPulseTimer;

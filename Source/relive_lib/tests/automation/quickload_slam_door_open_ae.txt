@@ -1,0 +1,16 @@
+# Exoddus: a quicksave between the flip of a slam door's switch and the door's own next update: after the load the door is still to open, as in the saved
+# game. It was made anew from its switch, and was open already without ever having opened.
+timeout 180
+start mines 10 19
+wait_until in_game
+wait_frames 40
+switch 221 1
+quicksave
+hash_mark saved
+wait_frames 40
+hash_mark later
+quickload
+expect_hash saved
+wait_frames 40
+expect_hash later
+quit

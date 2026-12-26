@@ -31,6 +31,7 @@ struct LiftPointSaveState final : public SaveStateBase
     s16 mPlatformBaseYOffset;
     s16 mPlatformBaseHeightOffset;
     s32 mPlatformBaseCount;
+    bool mIgnoreLiftMover = false;
 };
 
 class LiftPoint final : public PlatformBase

@@ -60,6 +60,7 @@ public:
     bool Hunts(BaseAliveGameObject& creature) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
+    const BaseGameObject* WhatHoldsTheMount() const override;
     void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
@@ -76,9 +77,17 @@ public:
     // (a Slog spawner is a hunter; what else Oddysee has is all in the reader's own list, Things.cpp)
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
     Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const override;
+    bool AStoneIsLeftByAKey() const override
+    {
+        return false;
+    }
     bool JumpsOutOfARoll() const override
     {
         return true;
+    }
+    bool SlidesIntoAWell() const override
+    {
+        return false; // (measured in the Scrabanian Temple's path 9: the way that ended in one was lost)
     }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {

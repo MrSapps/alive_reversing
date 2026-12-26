@@ -102,10 +102,7 @@ public:
     {
         return mRescued;
     }
-    s32 KilledCount() const
-    {
-        return mKilled;
-    }
+    s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
     // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
@@ -124,6 +121,7 @@ public:
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
+    bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
     s32 WallThatIsOn(const Bot::NavEdge& edge) const; // what its switch has shut now: an electric wall, or a trap door he would fall through (its thing of the map, -1: none)
     bool GateIsShut(const Bot::NavEdge& edge, bool trapDoors = false) const; // a solid barrier (a slam door) its switch keeps shut
     bool IsGone(s32 feature) const { return std::find(mGoneFeatures.begin(), mGoneFeatures.end(), feature) != mGoneFeatures.end(); }
@@ -180,7 +178,7 @@ public:
     void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
     void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
-    void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
+    void Add(Bomb bomb);
     void Add(const Target& target) { mTargets.push_back(target); }
     void Add(const RingTarget& thing) { mRingTargets.push_back(thing); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played

@@ -25,6 +25,12 @@ class BeeSwarm;
 class BeeNest final : public ::BaseGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot names a stopper by it)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
+
     BeeNest(relive::Path_BeeNest* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~BeeNest();
 

@@ -3,6 +3,7 @@
 #include "../../../GameObjects/ThrowableArray.hpp"
 #include "../../../GameObjects/RollingBallStopper.hpp"
 #include "../../../SwitchStates.hpp"
+#include "../../../../AliveLibAO/Elum.hpp"
 #include "../../../../AliveLibAO/MeatSaw.hpp"
 #include "../../../../AliveLibAO/Paramite.hpp"
 #include "../../../../AliveLibAO/SecurityDoor.hpp"
@@ -25,6 +26,24 @@ s32 AoSide::ParamiteHunger(BaseAliveGameObject& creature) const
 const BaseAliveGameObject* AoSide::WhomAChantTakes() const
 {
     return AO::Abe::FindObjectToPossess();
+}
+
+const BaseGameObject* AoSide::WhatHoldsTheMount() const
+{
+    if (!AO::gElum || AO::gElum->GetDead() || AO::gElum->mBrainIdx != AO::Elum::kHoneyBrain || AO::gElum->mStrugglingWithBees)
+    {
+        return nullptr;
+    }
+    // (it smells honey on the screen he is on only, where the game has the objects: Elum::FindHoney)
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eHoneySack || pObj->Type() == ReliveTypes::eBeeNest))
+        {
+            return pObj;
+        }
+    }
+    return nullptr;
 }
 
 void AoSide::Probe(GameNote& note) const

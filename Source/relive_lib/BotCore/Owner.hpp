@@ -21,6 +21,7 @@ public:
     void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path
     Turn Step(const View& view);
+    void ForgetNoLines() { mRunner ? mRunner->ForgetNoLines() : void(); }
     const Runner& TheRunner() const
     {
         return *mRunner;

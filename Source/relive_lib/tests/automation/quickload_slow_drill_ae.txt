@@ -1,0 +1,16 @@
+# Exoddus: drills slowed by their lever, each in a stroke at that slow speed, saved and loaded: they go on at it, with the long pause after it
+timeout 180
+start brewery 12 2
+wait_until in_game
+wait_frames 20
+switch 104 1
+wait_frames 60
+quicksave
+hash_mark saved
+wait_frames 60
+hash_mark later
+quickload
+expect_hash saved
+wait_frames 60
+expect_hash later
+quit

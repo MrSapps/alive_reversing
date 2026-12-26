@@ -330,6 +330,7 @@ struct AbeSaveState final : public SaveStateBase
     Guid mInvisibleEffectId;
     // Not in a save from before it was kept (false)
     bool mMotionChanged = false;
+    char mFmvName[48] = {}; // the film of the stone or the TV he reads
 };
 
 class Bullet;

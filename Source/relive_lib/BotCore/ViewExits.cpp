@@ -83,6 +83,14 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
     return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
+// A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
+bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mKind == Bot::EdgeKind::ePortal && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+}
+
 // On the floor he goes along, or in the way of the jump: it stands from the floor up, so nobody jumps over it
 s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
 {

@@ -1,0 +1,10 @@
+# Oddysee: loaded in another run of the game he is the one who stands on the plate, so it does not turn its switch on again.
+timeout 180
+start paramonia_temple 5 2
+wait_until in_game
+wait_frames 20
+load_world %WORLD%
+wait_frames 10
+expect_switch 8 0
+expect_abe_near 2589 1293 5
+quit

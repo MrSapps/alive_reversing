@@ -110,17 +110,25 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
         const auto cellOf = [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends ? map.NodeAt(stop.mX, stop.mY, stop.mHalf) : -1; };
         const Cell first = step.mEdge < 0 || answer.mStops.size() < 2 ? -1 : cellOf(answer.mStops.front());
         const Cell stands = std::all_of(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return cellOf(stop) == first; }) ? first : -1;
+        if (stands < 0 && step.mEdge >= 0 && answer.mStops.size() > 1 && answer.mStops.front().mKind == Bot::StopKind::eFactNotTrue && begins <= answer.mStops.front().mPrim && answer.mStops.front().mPrim < ends)
+        {
+            const Bot::Answer::Stop& stop = answer.mStops.front();
+            mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + (stop.mHalf ? " half" : "") + (stop.mHangs ? " hung" : ""));
+        }
         if (stands >= 0)
         {
             Bot::NavEdge edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
             const bool sameLevel = std::abs(map.Nodes()[static_cast<std::size_t>(stands)].mY - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY) <= kSameLevel;
             const bool rolled = step.mKind == BotCore::Step::Kind::eHoldUntil;
             const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
-            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel))
+            // (off a floor he can only roll along every drop is a roll's)
+            const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow;
+            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel || low))
             {
                 edge.mTo = stands;
-                edge.mKind = rolled ? Bot::EdgeKind::eRoll : edge.mKind;
+                edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
                 edge.mFeature = rolled ? -1 : edge.mFeature;
+                edge.mHung = answer.mStops.front().mHangs;
                 found.push_back(edge);
                 DearEdge dear;
                 dear.mEdge = step.mEdge;

@@ -109,50 +109,7 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     if (mClosed)
     {
-        PathLine* pPathLine = nullptr;
-
-        if (GetSpriteScale() == FP_FromDouble(1.0))
-        {
-            const FP lineHeight = FP_FromDouble(80.0);
-
-            mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(
-                mCollisionX,
-                FP_GetExponent(FP_FromInteger(mCollisionY) - lineHeight),
-                mCollisionX,
-                mCollisionY,
-                eLineTypes::eWallRight_2);
-            const FP x2 = FP_FromInteger(mCollisionX) + ScaleToGridSize(GetSpriteScale());
-            const FP y1 = FP_FromInteger(mCollisionY)
-                        - (GetSpriteScale() * FP_FromDouble(80.0));
-            const FP x1 = ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX);
-            pPathLine = gCollisions->Add_Dynamic_Collision_Line(
-                FP_GetExponent(x1),
-                FP_GetExponent(y1),
-                FP_GetExponent(x2),
-                mCollisionY,
-                eLineTypes::eWallLeft_1);
-        }
-        else
-        {
-            const FP lineHeight = GetSpriteScale() * FP_FromDouble(80.0);
-
-            mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(
-                mCollisionX,
-                FP_GetExponent(FP_FromInteger(mCollisionY) - lineHeight),
-                mCollisionX,
-                mCollisionY,
-                eLineTypes::eBackgroundWallRight_6);
-            const FP x2 = FP_FromInteger(mCollisionX) + ScaleToGridSize(GetSpriteScale());
-            const FP y1 = FP_FromInteger(mCollisionY) - (GetSpriteScale() * FP_FromDouble(80.0));
-            const FP x1 = ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX);
-            pPathLine = gCollisions->Add_Dynamic_Collision_Line(
-                FP_GetExponent(x1),
-                FP_GetExponent(y1),
-                FP_GetExponent(x2),
-                mCollisionY,
-                eLineTypes::eBackgroundWallLeft_5);
-        }
-        mCollisionLine2 = pPathLine;
+        MakeWalls(false);
 
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closed));
     }
@@ -174,14 +131,30 @@ SlamDoor::~SlamDoor()
         mMap.TLV_Reset(mTlvInfo);
     }
 
-    if (mCollisionLine1)
-    {
-        Rect_Clear(&mCollisionLine1->mRect);
-    }
+    TakeWallsAway();
+}
 
-    if (mCollisionLine2)
+void SlamDoor::MakeWalls(bool inPlay)
+{
+    const bool full = GetSpriteScale() == FP_FromInteger(1);
+    const eLineTypes left = full ? eLineTypes::eWallLeft_1 : eLineTypes::eBackgroundWallLeft_5;
+    const eLineTypes right = full ? eLineTypes::eWallRight_2 : eLineTypes::eBackgroundWallRight_6;
+    const s32 top = FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale()));
+    const s32 farX = FP_GetExponent(ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX));
+    mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(mCollisionX, top, mCollisionX, mCollisionY, inPlay ? left : right);
+    mCollisionLine2 = gCollisions->Add_Dynamic_Collision_Line(farX, top, farX, mCollisionY, inPlay ? right : left);
+    mShutInPlay = inPlay;
+}
+
+void SlamDoor::TakeWallsAway()
+{
+    for (PathLine** pLine : {&mCollisionLine1, &mCollisionLine2})
     {
-        Rect_Clear(&mCollisionLine2->mRect);
+        if (*pLine)
+        {
+            Rect_Clear(&(*pLine)->mRect);
+            *pLine = nullptr;
+        }
     }
 }
 
@@ -236,36 +209,7 @@ void SlamDoor::VUpdate()
 
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Opening));
 
-            if (GetSpriteScale() == FP_FromInteger(1))
-            {
-                mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(
-                    mCollisionX,
-                    FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * FP_FromInteger(1))),
-                    mCollisionX,
-                    mCollisionY,
-                    eLineTypes::eWallLeft_1);
-                mCollisionLine2 = gCollisions->Add_Dynamic_Collision_Line(
-                    FP_GetExponent(ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX)),
-                    FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale())),
-                    FP_GetExponent(FP_FromInteger(mCollisionX) + ScaleToGridSize(GetSpriteScale())),
-                    mCollisionY,
-                    eLineTypes::eWallRight_2);
-            }
-            else
-            {
-                mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(
-                    mCollisionX,
-                    FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale())),
-                    mCollisionX,
-                    mCollisionY,
-                    eLineTypes::eBackgroundWallLeft_5);
-                mCollisionLine2 = gCollisions->Add_Dynamic_Collision_Line(
-                    FP_GetExponent(ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX)),
-                    FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale())),
-                    FP_GetExponent(FP_FromInteger(mCollisionX) + ScaleToGridSize(GetSpriteScale())),
-                    mCollisionY,
-                    eLineTypes::eBackgroundWallRight_6);
-            }
+            MakeWalls(true);
 
             PSX_RECT bRect = VGetBoundingRect();
 
@@ -302,11 +246,7 @@ void SlamDoor::VUpdate()
         else
         {
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closing));
-            Rect_Clear(&mCollisionLine1->mRect);
-            mCollisionLine1 = nullptr;
-
-            Rect_Clear(&mCollisionLine2->mRect);
-            mCollisionLine2 = nullptr;
+            TakeWallsAway();
         }
     }
 
@@ -356,6 +296,10 @@ void SlamDoor::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mType = ReliveTypes::eSlamDoor;
     data.mTlvInfo = mTlvInfo;
     data.mAnim = GetAnimation().GetSaveState();
+    data.mStateSaved = true;
+    data.mClosed = mClosed;
+    data.mLastFrame = mLastFrame;
+    data.mShutInPlay = mShutInPlay;
 
     pSaveBuffer.Write(data);
 }
@@ -389,4 +333,16 @@ void SlamDoor::CreateFromSaveState(SerializedObjectData& pData, ResourceManager&
 
     auto pSlamDoor = relive_new SlamDoor(static_cast<relive::Path_SlamDoor*>(map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvInfo).GetTlv()), pSaveState->mTlvInfo, resMan, map);
     pSlamDoor->GetAnimation().RestoreSaveState(pSaveState->mAnim);
+    if (pSaveState->mStateSaved)
+    {
+        // (its switch may have turned since its last update: it is still to shut or to open)
+        pSlamDoor->TakeWallsAway();
+        pSlamDoor->mClosed = pSaveState->mClosed;
+        pSlamDoor->mLastFrame = pSaveState->mLastFrame;
+        pSlamDoor->mShutInPlay = pSaveState->mShutInPlay;
+        if (pSaveState->mClosed)
+        {
+            pSlamDoor->MakeWalls(pSaveState->mShutInPlay);
+        }
+    }
 }

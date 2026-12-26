@@ -254,7 +254,6 @@ void BuildEntities(BinaryPath& path, World& world)
                         e.mInputs[0] = bombTlv.mStartSpeed == 0 || waits ? static_cast<s32>(bombTlv.mStartMovingSwitchId) : 0;
                     }
                     e.mSwitch = World::HazardSwitch(e.mId);
-                    keep = GetGameType() == GameType::eAo;
                     break;
                 case ReliveTypes::eHoney:
                     e.mKind = EntityKind::eHoney;

@@ -524,6 +524,37 @@ TEST(BotCoreThrow, AClawIsGoneForGoodAndAnOrbOnlyWhileHeStaysOnItsScreen)
     EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
 }
 
+// A sack of honey over what his beast eats: hit it falls, the bees drive the beast off, and the way on that the honey was the end of is asked again
+TEST(BotCoreThrow, ASackOfHoneyIsThrownAtUntilItIsDown)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    Bot::Entity machine;
+    machine.mKind = Bot::EntityKind::eRockSack;
+    machine.mId = 17003;
+    Bot::Entity honey;
+    honey.mKind = Bot::EntityKind::eHoneySack;
+    honey.mId = 4003;
+    honey.mGuid = Guid::FromTlvId(Guid::FromString("{40-0-0-0}"));
+    Bot::World world;
+    world.mEntities = {machine, honey};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Targets().size(), 1u);
+    EXPECT_TRUE(view.Targets()[0].mFalls);
+    const BotCore::Throw at(view.Targets()[0], true);
+    const BotCore::Facts changes = at.Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))), changes.end()); // (what the never of the ride names)
+    EXPECT_EQ(at.Text(), "Throw at honey sack#4003");
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(4003)));
+    world.mEntities[1].mGone = true; // (it lies)
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(4003)));
+    EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+}
+
 // A sack hangs over him: he jumps up at it, and then takes what lies there as he does by a machine
 TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
 {

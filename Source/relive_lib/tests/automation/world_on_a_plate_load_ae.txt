@@ -1,0 +1,10 @@
+# Exoddus: loaded in another run of the game he is the one who stands on the plate, so it does not turn its switch again.
+timeout 180
+start bonewerkz 2 14
+wait_until in_game
+wait_frames 20
+load_world %WORLD%
+wait_frames 30
+expect_switch 110 0
+expect_abe_near 2712 440 3
+quit

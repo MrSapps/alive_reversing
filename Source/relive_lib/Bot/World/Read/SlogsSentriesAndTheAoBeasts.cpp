@@ -77,6 +77,12 @@ void GameView::ReadAoHoneySacks(Reading& reading)
 {
     World& world = reading.mWorld;
 
+    // (the game keeps in its TLV how far it fell: HoneySack's destructor)
+    for (std::size_t k = 0; k < world.mEntities.size() && k < world.mTlvs.size(); k++)
+    {
+        Entity& e = world.mEntities[k];
+        e.mGone = e.mGone || (e.mKind == EntityKind::eHoneySack && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvSpecificMeaning != 0);
+    }
     // AO's honey sacks: one that lies well under where it hung has been knocked down (HoneySack's eFallOnGround_2 on)
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {

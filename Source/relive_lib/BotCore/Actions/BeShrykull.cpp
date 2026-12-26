@@ -27,9 +27,9 @@ void BeShrykull::Find(const View& view, Offers& offers)
     std::map<s32, std::pair<u32, std::vector<u32>>> screens;
     for (const Target& target : view.Targets())
     {
-        if (target.mEats)
+        if (target.mEats || target.mFalls)
         {
-            continue; // (a Paramite is none of those it zaps: Shrykull::CanKill)
+            continue; // (a Paramite is none of those it zaps, nor is a sack of honey: Shrykull::CanKill)
         }
         auto& [first, things] = screens.insert({view.Map().CameraOf(target.mX, target.mY), {target.mId, {}}}).first->second;
         things.push_back(target.mStopKey);

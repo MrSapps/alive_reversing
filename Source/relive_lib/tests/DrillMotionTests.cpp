@@ -119,3 +119,38 @@ TEST(DrillMotion, AHorizontalDrillMovesAlongXFromItsEdge)
     EXPECT_EQ(drill.PosXRaw(), (188 << 16) - (200 << 16));
     EXPECT_EQ(drill.PosYRaw(), 50 << 16);
 }
+
+// One saved in a stroke at the off speed and made anew goes on as the first does: at that speed, with the off pause after it
+TEST(DrillMotion, ARestoredDrillGoesOnInItsStrokeAtTheOffSpeed)
+{
+    DrillMotion::Params params = Down(40);
+    params.mUseSwitch = true;
+    params.mOnSpeed = 5;
+    params.mOffSpeed = 1;
+    params.mOffMinPause = 30;
+    params.mOffMaxPause = 30;
+    DrillMotion drill(params, true);
+    s32 frame = 1;
+    for (; frame <= 4; frame++)
+    {
+        drill.Step(frame, true); // (on is with the switch off)
+    }
+    ASSERT_TRUE(drill.Moving());
+    ASSERT_TRUE(drill.OnOffSpeed());
+    DrillMotion again(params, true);
+    again.Restore(drill.GetState(), drill.OffTimer(), drill.OffsetRaw());
+    again.RestoreStroke(drill.CurrentSpeedRaw(), drill.OnOffSpeed());
+    for (; frame <= 200; frame++)
+    {
+        const DrillMotion::Events was = drill.Step(frame, true);
+        const DrillMotion::Events is = again.Step(frame, true);
+        ASSERT_EQ(was.mParked, is.mParked) << "frame " << frame;
+        ASSERT_EQ(was.mPauseMin, is.mPauseMin) << "frame " << frame;
+        if (was.mParked)
+        {
+            drill.SetOffTimer(frame + was.mPauseMin);
+            again.SetOffTimer(frame + is.mPauseMin);
+        }
+        ASSERT_EQ(drill.OffsetRaw(), again.OffsetRaw()) << "frame " << frame;
+    }
+}

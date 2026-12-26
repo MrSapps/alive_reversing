@@ -29,7 +29,7 @@ enum class FactKind : u32
     eIn,
     eCalm, // a Slig that does not know of him (the game's own test, GameSide::SligKnowsOfAbe); the id is the number of its object's Guid
     eFirst, // the Slig is the first of its screen in the game's object list: the one a chant on that screen takes (Abe::FindObjectToPossess)
-    eDucks, // the Mudokon is down in its duck, so that a shot goes over it
+    eDucks, // the Mudokon is down in its duck, so that a shot goes over it; with the other body's bit: it is at ease
     ePortalOpen, // the bird portal is open now: a hop takes him in (IBirdPortal::IsActivePortalState)
     eThrown, // what the game says of the things he throws; the id says which question (Throwing)
     eRidesWith, // the Mudokon stands on the lift he stands on
@@ -67,7 +67,17 @@ enum class His : u8
     eInWell, // a well has him: it takes him in, carries him or throws him out
     eCanVanish, // the next chant makes him unseen for a while (a lock with a spirit in it gave him that)
     eUnseen,    // he is unseen now: no creature minds him, those that were after him lose him
+    eBrew,  // he has a brew in him: his fart is one he can steer (Exoddus)
+    eHeals, // his next chant heals the sick on his screen (a ring gave him that)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
+};
+// The facts of the beast he rides, which share a kind
+enum class OfTheBeast : u8
+{
+    eBy,
+    eIn,
+    eCame,
+    eRidesStill,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -149,6 +159,7 @@ inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnA
 Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats it: he is nothing to it
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
+Fact AtEase(u32 mudId, bool yes = true); // the Mudokon is itself: neither sad, angry nor sick, so that it does what it is told
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
 inline Fact CarriesSoMany(u32 number) { return Thrown(static_cast<Throwing>(static_cast<u32>(Throwing::eSoMany) + number)); } // that many to throw on him, or more
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
@@ -166,16 +177,19 @@ inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the r
 inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
 inline Fact CanVanish() { return OfHim(His::eCanVanish); }
 inline Fact Unseen() { return OfHim(His::eUnseen); }
+inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
+inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
 Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor (-1: from any ledge)
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
-Fact BeastBy();                           // the beast stands still on his screen: it hears a word
-Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)
-Fact RidesStill();                        // he sits on the beast and it stands: the down key gets him off
-Fact BeastIn(Cell cell);                  // the beast stands still where he stands, in that cell: the up key gets him on
+Fact OfBeast(OfTheBeast what, s32 value = 1);
+inline Fact BeastBy() { return OfBeast(OfTheBeast::eBy); }                      // the beast stands still on his screen: it hears a word
+inline Fact BeastCame() { return OfBeast(OfTheBeast::eCame); } // the beast is alive in this path (its bell has brought it, or it came along)
+inline Fact RidesStill() { return OfBeast(OfTheBeast::eRidesStill); } // he sits on the beast and it stands: the down key gets him off
+inline Fact BeastIn(Cell cell) { return OfBeast(OfTheBeast::eIn, cell + 1); } // the beast stands still where he stands, in that cell: the up key gets him on
 // He is on what he rides and it stands on that spot of the world (RidesStill's own value is 1: wherever)
 inline Fact RidesStillAt(s32 x, s32 y)
 {
@@ -183,6 +197,8 @@ inline Fact RidesStillAt(s32 x, s32 y)
 }
 // He has taken over that Paramite or Scrab, and it is up to a key (it stands); 0: he holds none, he is himself again
 inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cast<s32>(hunterId)}; }
+inline Fact HeReaches(s32 x, bool left) { return {RidesStill().mKey + 3, x * 2 + (left ? 1 : 0)}; } // packing: Abe himself has come to x, going that way
+inline Fact HeStands() { return {RidesStill().mKey + 4, 1}; } // packing: Abe himself is idle, he neither walks nor slides
 // The one he holds has come to x, going that way
 inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens

@@ -67,9 +67,14 @@ bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const 
 
 bool NavGraph::Learn(const NavEdge& edge) const
 {
-    if (std::any_of(mEdges.begin(), mEdges.end(), [&edge](const NavEdge& e) { return e.mFrom == edge.mFrom && e.mTo == edge.mTo && e.mKind == edge.mKind && e.mX == edge.mX; }))
+    const auto known = std::find_if(mEdges.begin(), mEdges.end(), [&edge](const NavEdge& e) { return e.mFrom == edge.mFrom && e.mTo == edge.mTo && e.mKind == edge.mKind && e.mX == edge.mX; });
+    mShown.resize(std::max(mShown.size(), mEdges.size() + 1), false);
+    const std::size_t at = static_cast<std::size_t>(known - mEdges.begin());
+    const bool isNews = !mShown[at];
+    mShown[at] = true;
+    if (known != mEdges.end())
     {
-        return false;
+        return isNews;
     }
     mLearned[edge.mFrom].push_back(static_cast<s32>(mEdges.size()));
     mEdges.push_back(edge);

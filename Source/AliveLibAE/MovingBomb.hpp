@@ -41,6 +41,10 @@ public:
     {
         return mTlvId;
     }
+    const Guid& VTlvId() const override
+    {
+        return mTlvId;
+    }
 
 private:
     void BlowUp();
