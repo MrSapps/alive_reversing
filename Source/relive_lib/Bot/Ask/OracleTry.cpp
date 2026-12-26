@@ -242,6 +242,15 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     return false;
 }
 
+// The frames he is to stay unhurt after the goal are over
+bool Oracle::StaysUnhurt(s32 turns)
+{
+    const bool held = mAsk.mHoldLoose > 0 && turns >= mAsk.mSafeAfter;
+    const bool over = TailIsOver(mAsk, turns, mBase.mLoose, held ? GameSide::Now().LooseAfterHim() : std::vector<Guid>());
+    mCount.mOutlasted += held && over && turns >= mAsk.mSafeAfter + mAsk.mHoldLoose ? 1 : 0;
+    return over;
+}
+
 // One turn of the line, from the start on: its buttons. False when the try ended in it.
 bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
 {
@@ -281,7 +290,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     {
         stop = StopKind::eGoalNotReached;
     }
-    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel || abe.mGameEnds))
+    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (StaysUnhurt(line.mTurns - line.mGoalTurn) || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel || abe.mGameEnds))
     {
         const bool stays = !mAsk.mStays || mAsk.mStays();
         EndTry(map, stays, stays ? StopKind::eNone : StopKind::eGoalNotReached);

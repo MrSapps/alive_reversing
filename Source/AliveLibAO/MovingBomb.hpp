@@ -61,6 +61,12 @@ public:
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 
+    // It flies its round (or goes off now): neither waits for its switch or the alarm nor is over
+    bool IsUnderWay() const
+    {
+        return mState != States::eTriggeredByAlarm_0 && mState != States::eTriggeredBySwitch_1 && mState != States::eKillMovingBomb_7;
+    }
+
     void FollowLine();
     s16 HitObject();
 

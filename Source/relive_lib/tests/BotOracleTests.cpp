@@ -476,6 +476,28 @@ TEST(BotOracleJudge, HurtInTheLineIsANeverAndHurtInTheTailIsACantStay)
     EXPECT_EQ(Oracle::NoStartVerdict(true, true), Verdict::eOverBudget);
 }
 
+// What a pull let loose has him later than the frames he is always watched for: he is held until it is done with him
+TEST(BotOracleJudge, HeIsHeldAsLongAsSomethingTheTryLetLooseIsAfterHim)
+{
+    Ask ask;
+    ask.mSafeAfter = 40;
+    ask.mHoldLoose = 600;
+    std::vector<Guid> two = {Guid::NewGuid(), Guid::NewGuid()};
+    std::sort(two.begin(), two.end());
+    const std::vector<Guid> one = {two[1]};
+    EXPECT_FALSE(Oracle::TailIsOver(ask, 39, {}, {}));
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 40, {}, {}));
+    EXPECT_FALSE(Oracle::TailIsOver(ask, 40, {}, one)); // (bees: the try roused them)
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 40, one, one)); // (they were after him when it began)
+    EXPECT_FALSE(Oracle::TailIsOver(ask, 40, one, two));
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 40, two, one));
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 70, {}, {})); // (it has let go)
+    EXPECT_FALSE(Oracle::TailIsOver(ask, 639, {}, one));
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 640, {}, one)); // (it never does: a bomb that flies round and round)
+    ask.mHoldLoose = 0;
+    EXPECT_TRUE(Oracle::TailIsOver(ask, 40, {}, one));
+}
+
 TEST(BotOracleSearch, GoNowTakesTheFirstStartAtOnceWhenItPasses)
 {
     ::Bot::StartSearch search;

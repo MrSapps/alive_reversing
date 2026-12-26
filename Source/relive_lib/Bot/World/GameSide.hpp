@@ -6,6 +6,7 @@
 #include "../../BotCore/Who.hpp"
 #include "ScreenGrid.hpp"
 #include <string>
+#include <vector>
 #include "../../FixedPoint.hpp"
 #include "../../ObjectInit/Placement.hpp"
 enum class ReliveTypes : s16;
@@ -166,6 +167,10 @@ public:
 
     // A Scrab or a Slog is after him, by its own brain
     virtual bool Hunts(BaseAliveGameObject& creature) const = 0;
+    // What is loose after Abe, by the game's own state of it: who hunts him, a Slig that knows of him, bees that chase him, a bomb that flies, a grenade that will go off
+    virtual bool IsLooseAfterHim(BaseGameObject& object) const = 0;
+    // All of them, by their ids, sorted
+    std::vector<Guid> LooseAfterHim() const;
     // A Paramite: 1 after him, 2 after meat, 0 neither
     virtual s32 ParamiteHunger(BaseAliveGameObject& paramite) const = 0;
     // Whom his chant would take over now (null: nobody)

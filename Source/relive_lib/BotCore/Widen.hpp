@@ -18,6 +18,8 @@ struct Widen final
     static s32 Tail();
     // The frames he must stay unhurt where he stops on a way to wait: what he waits for may take as long
     static s32 Stay();
+    // The frames he is held at most for what a line let loose after him
+    static s32 Hold();
     // Tries one ask of a stage may make
     static s32 TriesOf(s32 stage);
     // Every start tried stopped alike before the line began (he was hurt standing), by a kept fact in the first frame, or in the same step the same number of

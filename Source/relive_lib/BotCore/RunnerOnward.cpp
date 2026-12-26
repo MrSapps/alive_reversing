@@ -56,6 +56,7 @@ static void WithoutTheWait(Bot::Ask& ask)
 {
     ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
     ask.mSafeAfter = 0;
+    ask.mHoldLoose = 0;
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in

@@ -1,8 +1,10 @@
 #include "AeSide.hpp"
 #include "../../../GameObjects/BaseAliveGameObject.hpp"
+#include "../../../GameObjects/Grenade.hpp"
 #include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/Fleech.hpp"
 #include "../../../../AliveLibAE/FlyingSlig.hpp"
+#include "../../../../AliveLibAE/MovingBomb.hpp"
 #include "../../../../AliveLibAE/Mudokon.hpp"
 #include "../../../../AliveLibAE/Paramite.hpp"
 #include "../../../../AliveLibAE/Scrab.hpp"
@@ -26,6 +28,22 @@ bool AeSide::Hunts(BaseAliveGameObject& creature) const
         case ReliveTypes::eScrab: return static_cast<::Scrab&>(creature).BrainIs(&::Scrab::Brain_1_ChasingEnemy);
         case ReliveTypes::eParamite: return ParamiteHunger(creature) == 1;
         case ReliveTypes::eFleech: return static_cast<::Fleech&>(creature).IsChasingAbe();
+        default: return false;
+    }
+}
+
+bool AeSide::IsLooseAfterHim(BaseGameObject& object) const
+{
+    switch (object.Type())
+    {
+        case ReliveTypes::eScrab:
+        case ReliveTypes::eSlog:
+        case ReliveTypes::eParamite:
+        case ReliveTypes::eFleech:
+        case ReliveTypes::eFlyingSlig: return Hunts(static_cast<BaseAliveGameObject&>(object));
+        case ReliveTypes::eSlig: return SligKnowsOfAbe(static_cast<BaseAliveGameObject&>(object));
+        case ReliveTypes::eMovingBomb: return static_cast<::MovingBomb&>(object).IsUnderWay();
+        case ReliveTypes::eGrenade: return static_cast<::Grenade&>(object).WillGoOff();
         default: return false;
     }
 }

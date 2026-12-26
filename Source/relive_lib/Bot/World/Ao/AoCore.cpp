@@ -2,7 +2,10 @@
 #include "../../../Events.hpp"
 #include "../../../GameObjects/ThrowableArray.hpp"
 #include "../../../GameObjects/RollingBallStopper.hpp"
+#include "../../../GameObjects/Grenade.hpp"
 #include "../../../SwitchStates.hpp"
+#include "../../../../AliveLibAO/BeeSwarm.hpp"
+#include "../../../../AliveLibAO/MovingBomb.hpp"
 #include "../../../../AliveLibAO/Elum.hpp"
 #include "../../../../AliveLibAO/MeatSaw.hpp"
 #include "../../../../AliveLibAO/Paramite.hpp"
@@ -21,6 +24,21 @@ s32 AoSide::ParamiteHunger(BaseAliveGameObject& creature) const
 {
     AO::Paramite& paramite = static_cast<AO::Paramite&>(creature);
     return paramite.BrainIs(&AO::Paramite::Brain_5_SpottedMeat) ? 2 : paramite.BrainIs(&AO::Paramite::Brain_4_ChasingAbe) ? 1 : 0; // packing
+}
+
+bool AoSide::IsLooseAfterHim(BaseGameObject& object) const
+{
+    switch (object.Type())
+    {
+        case ReliveTypes::eScrab:
+        case ReliveTypes::eSlog: return Hunts(static_cast<BaseAliveGameObject&>(object));
+        case ReliveTypes::eParamite: return ParamiteHunger(static_cast<BaseAliveGameObject&>(object)) == 1;
+        case ReliveTypes::eSlig: return SligKnowsOfAbe(static_cast<BaseAliveGameObject&>(object));
+        case ReliveTypes::eBeeSwarm: return AO::gAbe && static_cast<AO::BeeSwarm&>(object).Chases(AO::gAbe->mBaseGameObjectId);
+        case ReliveTypes::eMovingBomb: return static_cast<AO::MovingBomb&>(object).IsUnderWay();
+        case ReliveTypes::eGrenade: return static_cast<::Grenade&>(object).WillGoOff();
+        default: return false;
+    }
 }
 
 const BaseAliveGameObject* AoSide::WhomAChantTakes() const

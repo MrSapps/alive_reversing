@@ -92,6 +92,11 @@ public:
 
     void FollowLine(PathLine* pLine, FP target_x, FP target_y, FP speed);
     void Chase(::BaseAliveGameObject* pChaseTarget);
+    // It is after that one
+    bool Chases(const Guid& who) const
+    {
+        return mSwarmState == BeeSwarmStates::eAttackChase_1 && mChaseTarget == who;
+    }
     void ToFlyAwayAndDie();
 
     BeeSwarmParticles field_E4_bees = {};
