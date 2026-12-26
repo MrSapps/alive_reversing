@@ -104,6 +104,10 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 case ReliveTypes::eInvisibleSwitch:
                     setters.insert(static_cast<const relive::Path_InvisibleSwitch&>(tlv).mSwitchId);
                     break;
+                // (a Mudokon's rescue sets its switch: Factory's lift mover hangs on it as on a lever's)
+                case ReliveTypes::eMudokon:
+                    setters.insert(static_cast<const relive::Path_Mudokon&>(tlv).mRescueSwitchId);
+                    break;
                 case ReliveTypes::eTimerTrigger:
                 {
                     const auto& t = static_cast<const relive::Path_TimerTrigger&>(tlv);

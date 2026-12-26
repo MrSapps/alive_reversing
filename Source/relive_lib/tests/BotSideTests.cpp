@@ -66,6 +66,17 @@ TEST(BotSide, TheSameNumberIsAnotherMotionOfAbeInTheOtherGame)
     EXPECT_EQ(GameSide::Now().ClassifyMotion(aoRun), Move::eBusy);
 }
 
+// What the reader does with a Slog asleep is each side's answer, asked by name (Things.cpp asks no game)
+TEST(BotSide, SleepingSlogsAreKeptByTheirNoiseInExoddusOnly)
+{
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_FALSE(GameSide::Now().SleepingSlogsAreKeptByTheirNoise());
+    }
+    const SideOf game(GameType::eAe);
+    EXPECT_TRUE(GameSide::Now().SleepingSlogsAreKeptByTheirNoise());
+}
+
 TEST(BotSide, EachGamesOwnMotionsAreClassedAlike)
 {
     {

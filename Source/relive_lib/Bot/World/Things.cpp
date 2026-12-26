@@ -439,9 +439,9 @@ void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    // (one asleep is a hunter in waiting: it wakes as he passes. In Exoddus only one that a switch sets on him for now, Slog's own anger switch)
-                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || GetGameType() != GameType::eAe || static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1;
-                    if (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
+                    // (one asleep is a hunter in waiting: it wakes as he passes. Where they are kept by their noise only one that a switch sets on him, Slog's own anger switch)
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || !GameSide::Now().SleepingSlogsAreKeptByTheirNoise() || static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1;
+                    if (GameSide::Now().SleepingSlogsAreKeptByTheirNoise() && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
                         at.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
@@ -743,7 +743,7 @@ void BuildEntities(BinaryPath& path, World& world)
                 world.mEntities.push_back(e);
                 world.mTlvs.push_back(&tlv);
             }
-            else if (e.mKind == EntityKind::eSlog && GetGameType() == GameType::eAo)
+            else if (e.mKind == EntityKind::eSlog && !GameSide::Now().SleepingSlogsAreKeptByTheirNoise())
             {
                 world.mAoSlogsAsleep.push_back(e);
                 world.mAoSlogAsleepTlvs.push_back(&tlv);

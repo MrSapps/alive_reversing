@@ -73,4 +73,15 @@ bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::siz
     return same;
 }
 
+// What begins in a place of its own (it needs him there) begins there wherever he comes from: its no is no way's, and holds from every screen
+bool Runner::BeginsInItsOwnPlace(const Action& action)
+{
+    const Facts needs = action.Needs();
+    return std::any_of(needs.begin(), needs.end(), [](const Fact& need) {
+        Who who;
+        Place begins;
+        return AsIn(need, who, begins) && who.mKind == Who::Kind::eAbe;
+    });
+}
+
 } // namespace BotCore

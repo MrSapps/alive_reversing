@@ -29,6 +29,9 @@ struct FallingItemSaveState final : public SaveStateBase
     bool mHitDrillOrMineCar;
     s32 mAirStreamSndChannels;
     s32 mCreatedGnFrame;
+    // One that falls out of an explosion set, not out of the map: no camera makes it again, so it is made from this (its theme too)
+    bool mFromAnExplosionSet = false;
+    char mTheme[48] = {};
 };
 
 class FallingItem final : public BaseAliveGameObject
@@ -41,6 +44,7 @@ public:
     }
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void RestoreFromSaveState(const FallingItemSaveState& state);
+    static void CreateFromSaveState(const FallingItemSaveState& state, ResourceManager& resMan, BaseMap& map);
 
     FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     FallingItem(s32 xpos, s32 ypos, s32 scale, s32 id, s32 fallInterval, s32 numItems, s32 bResetIdAfterUse, const std::string& theme, ResourceManager& resMan, BaseMap& map);
@@ -56,6 +60,7 @@ public:
     }
 
 private:
+    void SetFromSaveState(const FallingItemSaveState& state);
     void DamageHitItems();
 
 private:
@@ -82,6 +87,7 @@ public:
     s32 mFallIntervalTimer = 0;
     bool mDoAirStreamSound = true;
     bool mHitDrillOrMineCar = false; // AE
+    std::string mTheme; // of one an explosion set made
     bool mSmashDebris = false; // the theme says it breaks into sticks and an explosion
     s32 mAirStreamSndChannels = 0;
     s32 mCreatedGnFrame = 0;

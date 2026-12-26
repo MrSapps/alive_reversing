@@ -173,7 +173,7 @@ bool Host::PlayPath(BaseMap& map)
         mWayBack.Note(view, mCellBefore, here, mOwner->TheRunner().InHand(), [this]() { return TakeWorldBefore(); });
         mCellBefore = here;
     }
-    BotCore::Turn turn = mOwner->Step(view);
+    BotCore::Turn turn = mSurvey.Step(view, *mPort, mOwner->TheRunner().AtBoundary()) ? BotCore::Turn::eAsking : mOwner->Step(view); // (the rails are asked about first)
     if (abe.mGameEnds && turn != BotCore::Turn::eDone)
     {
         Log("[core] the game ends: what was still wanted here is wanted no more");

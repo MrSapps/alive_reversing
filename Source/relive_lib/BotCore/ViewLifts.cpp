@@ -4,7 +4,7 @@
 #include "../Bot/World.hpp"
 #include <algorithm>
 
-// Where the lifts stand now, as the game has them: the platform of a lift is a floor only at the stop the lift is at.
+// Where the lifts stand now, as the game has them: the platform of a lift is a floor only at the stop the lift is at. And what hangs on a switch.
 namespace BotCore {
 
 void View::NoteLifts(const Bot::World& world)
@@ -74,6 +74,20 @@ void View::NoteRopes()
     }
 }
 
+static const s32 kSlideCells = 2; // the game: a running jump comes down in a slide of 50 (the map's measure, MapRunJumps.cpp)
+
+// The lift stop an edge needs its lift at (-1: none): the one it leads on to, or the one the slide after a running jump ends on
+s32 View::LiftStopOf(const Bot::NavEdge& edge) const
+{
+    const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    if (to.mLiftStop >= 0 || edge.mKind != Bot::EdgeKind::eRunJump)
+    {
+        return to.mLiftStop;
+    }
+    const Cell slide = mMap.NodeAt(to.mX + (edge.mLeft ? -kSlideCells : kSlideCells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
+    return slide < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(slide)].mLiftStop;
+}
+
 // (from a cell of the same platform he is on it, and a ride ends on it. Down a shaft or over it is the other way round: only while the lift is away from the stop)
 bool View::LiftIsAway(const Bot::NavEdge& edge) const
 {
@@ -81,7 +95,7 @@ bool View::LiftIsAway(const Bot::NavEdge& edge) const
     {
         return true;
     }
-    const s32 stop = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop;
+    const s32 stop = LiftStopOf(edge);
     const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
 }
@@ -118,6 +132,21 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
         if ((on(e.mSwitch) || setGoing) && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
         {
             hangs.push_back(NumberOfGuid(e.mGuid));
+        }
+    }
+    // (and what hangs on a switch that is set once this one and its fellows are on: a door two levers open between them. One step, no further)
+    for (const Bot::Entity& all : world.mEntities)
+    {
+        const bool feeds = std::find(std::begin(all.mInputs), std::end(all.mInputs), switchId) != std::end(all.mInputs);
+        if (all.mKind == Bot::EntityKind::eSwitchLogic && !all.mHoldOnly && feeds && all.mSwitch > 1)
+        {
+            for (const Bot::NavFeature& f : map.Input().mFeatures)
+            {
+                if (f.mSwitch == all.mSwitch)
+                {
+                    hangs.push_back(NumberOfGuid(f.mGuid));
+                }
+            }
         }
     }
     return hangs;

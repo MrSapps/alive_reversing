@@ -161,17 +161,21 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
 }
 
 // A sack gives when his body is in its own (RockSack::VUpdate), jumped up at or flown through: the jumps and drops off a floor level with it (his feet no more
-// than a cell under its box) that pass where it hangs. Which of them touch it the game says
+// under its box than the room he stands in) that pass where it hangs. Which of them touch it the game says
 static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
 {
     Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}, -1, std::min(e.mInputs[0], kMostGiven)}; // packing: how many, as the reader keeps it
+    // (a mine in the cell under it: he can not jump up at it there, and the jumps over the mine along that floor pass it too)
+    const auto mined = std::find_if(giver.mStands.begin(), giver.mStands.end(), [&map](Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mHazard; });
+    const s32 minedFloor = sack && mined != giver.mStands.end() ? map.Nodes()[static_cast<std::size_t>(*mined)].mLine : -1;
     for (std::size_t i = 0; sack && i < map.Edges().size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[i];
         const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
         const s32 toX = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX;
         const bool flies = edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eFall;
-        if (flies && from.mHalf == e.mHalf && from.mY >= e.mY1 && from.mY <= e.mY2 + Bot::NavGraph::GridStep(e.mHalf) && std::min(from.mX, toX) <= e.mX2 && std::max(from.mX, toX) >= e.mX1)
+        const bool level = from.mY <= e.mY2 + map.Input().mStandRoom / (e.mHalf ? 2 : 1) || (from.mLine == minedFloor && edge.mKind != Bot::EdgeKind::eFall);
+        if (flies && from.mHalf == e.mHalf && from.mY >= e.mY1 && level && std::min(from.mX, toX) <= e.mX2 && std::max(from.mX, toX) >= e.mX1)
         {
             giver.mThrough.push_back(static_cast<s32>(i));
             if (std::find(giver.mStands.begin(), giver.mStands.end(), edge.mFrom) == giver.mStands.end())

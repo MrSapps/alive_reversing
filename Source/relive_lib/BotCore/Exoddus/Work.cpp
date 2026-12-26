@@ -1,5 +1,5 @@
 #include "Work.hpp"
-#include "Lead.hpp"
+#include "../Actions/Lead.hpp"
 #include "../../Bot/World/GameSide.hpp"
 
 namespace BotCore {

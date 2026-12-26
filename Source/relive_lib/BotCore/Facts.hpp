@@ -108,6 +108,7 @@ enum class PlaceKind : u8
     eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
     eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
+    eMount, // the cell what he rides stands in, where it goes on rails and comes to no call: he gets in there
     eCount, // (the last: how many there are)
 };
 
@@ -171,6 +172,11 @@ Fact BeastBy();                           // the beast stands still on his scree
 Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)
 Fact RidesStill();                        // he sits on the beast and it stands: the down key gets him off
 Fact BeastIn(Cell cell);                  // the beast stands still where he stands, in that cell: the up key gets him on
+// He is on what he rides and it stands on that spot of the world (RidesStill's own value is 1: wherever)
+inline Fact RidesStillAt(s32 x, s32 y)
+{
+    return {RidesStill().mKey, 2 + y * 65536 + x}; // packing
+}
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody

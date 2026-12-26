@@ -4,6 +4,7 @@
 #include "World/MovesTable.hpp"
 #include "../Types.hpp"
 #include "../data_conversion/guid.hpp"
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <map>
@@ -325,6 +326,16 @@ struct NavExit final
 // ThrowArc's flights in one path (ThrowArc.cpp)
 struct ThrowMemo;
 
+// One ride of what goes on rails (Exoddus' mine car), measured in the game: from the spot it stood on, with these keys held, it stood again on that one
+struct NavRide final
+{
+    s32 mFromX = 0;
+    s32 mFromY = 0;
+    u32 mKeys = 0;
+    s32 mToX = 0;
+    s32 mToY = 0;
+};
+
 // Where Abe can stand in a path and how he gets from one place to the next. Built from the lines and features alone:
 // it is a guess at what the game allows, which the bot corrects by doing (see Bot::LearnEdge).
 class NavGraph final
@@ -352,6 +363,30 @@ public:
     }
     // No way takes this edge any more, nor another of the same passage (the same portal, the same drop between two floors)
     void Shut(s32 edge);
+    // The rides measured from a spot (BotCore/Exoddus/TrackSurvey): what the game answered, kept with the map of the path
+    const std::vector<NavRide>& Rides() const
+    {
+        return mRides;
+    }
+    bool RidesKnownFrom(s32 x, s32 y) const
+    {
+        return std::find(mRideSpots.begin(), mRideSpots.end(), std::make_pair(x, y)) != mRideSpots.end();
+    }
+    void NoteRides(s32 x, s32 y, const std::vector<NavRide>& from) const
+    {
+        mRideSpots.push_back({x, y});
+        mRides.insert(mRides.end(), from.begin(), from.end());
+    }
+    // The rides hold only while the same switches keep their gates shut on the rails: with others they are asked again
+    void RidesHoldWhileShut(const std::vector<s32>& switches) const
+    {
+        if (mRideGates != switches)
+        {
+            mRideGates = switches;
+            mRideSpots.clear();
+            mRides.clear();
+        }
+    }
     const std::vector<NavExit>& Exits() const
     {
         return mExits;
@@ -440,6 +475,9 @@ public:
 
 private:
     mutable std::map<std::pair<s32, s32>, s32> mOnce;
+    mutable std::vector<NavRide> mRides;
+    mutable std::vector<s32> mRideGates;
+    mutable std::vector<std::pair<s32, s32>> mRideSpots;
     mutable std::shared_ptr<ThrowMemo> mThrows;
     bool IsFloor(const NavLine& line, bool half) const;
     // height: how far above the floor to look (0: at standing and at crouching height)

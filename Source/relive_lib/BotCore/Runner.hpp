@@ -32,6 +32,7 @@ class Runner final
 public:
     // Which of the nevers hold from where he stands
     static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
+    static bool BeginsInItsOwnPlace(const Action& action); // (its never holds from every screen: RunnerTried.cpp)
     // The nevers that one of these changes would end go on holding from this cell: he came here to do just that
     static void KeepWhatHeCameFor(std::vector<Never>& nevers, const Facts& toCome, Cell here);
     // find: what the level offers (FindAll); a test gives its own
