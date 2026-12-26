@@ -143,7 +143,7 @@ private:
     struct FailedLine final
     {
         std::string mHow;
-        std::vector<std::string> mSteps; // as far as it came
+        std::vector<u64> mSteps; // as far as it came (LineStep::Key)
     };
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
@@ -190,6 +190,7 @@ private:
     Never MakeNever(const Action& action, const Bot::Answer& answer) const;
     void AskFor(const View& view, const Action& action);
     std::function<bool()> LiveOf(const View& view, const Fact& fact);
+    static u64 KeyOfLive(const View& view, const Fact& fact);
     static std::string NeverText(const Never& never);
     static Facts Observable(const Facts& facts);
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)

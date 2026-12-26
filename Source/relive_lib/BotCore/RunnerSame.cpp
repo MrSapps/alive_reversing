@@ -6,24 +6,19 @@
 // that has failed at these starts, and goes its own way only behind the spot, is not asked. Nothing is judged here: it is the answer the game has given already.
 namespace BotCore {
 
-// All that a step does (empty: it can not be told from another, so it is like none)
-static std::string TextOf(const Bot::LineStep& step)
+// What tells a fact as LiveOf reads it from another in the same world (Bot::KeptTries): a place is read by its cells, and those change with what the core learns
+u64 Runner::KeyOfLive(const View& view, const Fact& fact)
 {
-    if (step.mDrive || (step.mUntil && step.mUntilName.empty()))
+    Bot::Mix key(fact.mKey);
+    key.Add(static_cast<u32>(fact.mValue)).Add(static_cast<u32>(view.RescuedCount()));
+    Who who;
+    Place place;
+    if (AsIn(fact, who, place))
     {
-        return "";
+        const std::vector<Cell> cells = place.mKind == PlaceKind::eSligScreen ? view.BarredIn(place) : view.CellsOf(place);
+        std::for_each(cells.begin(), cells.end(), [&key](Cell cell) { key.Add(static_cast<u32>(cell)); });
     }
-    if (step.mUntil)
-    {
-        return "until " + step.mUntilName + " " + std::to_string(step.mUntilBits) + " " + std::to_string(step.mUntilMax);
-    }
-    const Bot::Prim& p = step.mPrim;
-    std::string text = step.mHold ? "hold" : "do";
-    for (const s32 value : {static_cast<s32>(p.mKind), p.mX, static_cast<s32>(p.mGait), static_cast<s32>(p.mFaceLeft), static_cast<s32>(p.mBits), p.mFrames, p.mRunUp, static_cast<s32>(p.mSlide), static_cast<s32>(p.mKeen), static_cast<s32>(p.mAfter), p.mRepeat, p.mRunOff, static_cast<s32>(p.mToHang), static_cast<s32>(p.mRunOut), p.mX2, p.mX3, p.mX4, static_cast<s32>(p.mWalkIn), static_cast<s32>(p.mIdleOffLine), p.mWalkMax})
-    {
-        text += " " + std::to_string(value);
-    }
-    return text;
+    return key.Value();
 }
 
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
@@ -60,9 +55,9 @@ void Runner::NoteFailedLine(const Bot::Answer& answer)
     // (one step more than it came to: a try ends in the turn after)
     for (std::size_t i = 0; i < std::min(mLastLine.size(), static_cast<std::size_t>(last + 2)); i++)
     {
-        failed.mSteps.push_back(TextOf(mLastLine[i]));
+        failed.mSteps.push_back(mLastLine[i].Key());
     }
-    if (std::none_of(failed.mSteps.begin(), failed.mSteps.end(), [](const std::string& step) { return step.empty(); }))
+    if (std::find(failed.mSteps.begin(), failed.mSteps.end(), 0u) == failed.mSteps.end()) // (a step that can not be told from another)
     {
         mFailedLines.push_back(failed);
     }
@@ -75,10 +70,10 @@ bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::siz
     {
         return false;
     }
-    std::vector<std::string> steps;
+    std::vector<u64> steps;
     for (const Bot::LineStep& step : AskLineOf(view, action, variant))
     {
-        steps.push_back(TextOf(step));
+        steps.push_back(step.Key());
     }
     const bool same = std::any_of(mFailedLines.begin(), mFailedLines.end(), [&](const FailedLine& failed) {
         return failed.mHow == how && failed.mSteps.size() <= steps.size() && std::equal(failed.mSteps.begin(), failed.mSteps.end(), steps.begin());
