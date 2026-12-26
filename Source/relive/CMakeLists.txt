@@ -305,6 +305,14 @@ add_test(NAME bot_goto_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AE: a bird portal that is told to close before it has opened does not crash, and Abe stops his chant
+add_test(NAME automation_bird_portal_closed_before_it_opened_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
+        "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # ...in AO too, which needs its own data: set RELIVE_AO_DATA_DIR, otherwise the test passes without running
 set(RELIVE_AO_DATA_DIR "$ENV{RELIVE_AO_DATA_DIR}" CACHE PATH "AO game data directory for the automation tests")
 add_test(NAME bot_goto_ao

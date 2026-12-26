@@ -1,0 +1,16 @@
+# AE: the only Mudokon on its way to a bird portal that is still opening is blown up. It tells the portal to close, and closing moves the portal's
+# two ends towards each other: they are not there yet, and the game crashed. Abe, who holds his chant for that Mudokon, must be let go as well.
+# (The test also counts the log's "told to close" line: without it the Mudokon was killed too early or too late, and nothing was tested.)
+timeout 200
+start mines 4 7 1500 1375
+wait_until in_game
+wait_frames 40
+hold chant 8
+take_damage eMudokon eGroundExplosion
+wait_frames 150
+expect_controlled eAbe
+# He can walk
+hold right 30
+wait_frames 20
+expect_abe_near 1590 1380 50
+quit
