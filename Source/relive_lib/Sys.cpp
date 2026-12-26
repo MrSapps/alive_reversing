@@ -675,12 +675,14 @@ Sys::PumpResult Sys::PumpEvents(BaseMap* pMap)
 
     // Even if playing back we still need to pump events for things to actually work, but we ignore
     // inputs. Any attempt to quit while playing back is an instant quit to avoid desyncs.
-    while (SDL_PollEvent(&event))
+    // A script plays thousands of frames a second and has no use for input: asking the system every frame took a sixth of its time.
+    const bool ask = !mIsScripted || mPumps++ % kScriptedPumpInterval == 0;
+    while (ask && SDL_PollEvent(&event))
     {
 #if AUTO_SWITCH_CONTROLLER // OG Change - Automatically switches active controller (gamepad/keyboard)
         // Auto switch off during recording or playback as reading the ini
         // file at random times will desync.
-        const bool allowAutoSwitch = !isRecording && !isPlaying && !mIgnoreJoystickHotplug;
+        const bool allowAutoSwitch = !isRecording && !isPlaying && !mIsScripted;
         if (allowAutoSwitch)
         {
             if (event.type == SDL_EVENT_JOYSTICK_ADDED)
