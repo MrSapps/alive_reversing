@@ -71,9 +71,11 @@ void Runner::Replan(const View& view)
     MakePlan(view);
     // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
     // that changes it) it is let go and its action goes on at the next width, not from the start
+    const std::vector<Never> guessed = mNevers;
     if (!mPlan.mFound && LiftEarlyNevers())
     {
         MakePlan(view);
+        mNevers = mPlan.mFound ? mNevers : guessed; // (it was not they that left no plan: they hold for whoever plans next, a goal beside this one)
     }
     mHavePlan = mPlan.mFound;
     mAt = 0;
@@ -202,6 +204,7 @@ void Runner::BeginStep()
     // (where a Scrab or a Slog had him on a way was a matter of where it was then: another step, another time)
     mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mStopper.mType == ReliveTypes::eScrab || dear.mStopper.mType == ReliveTypes::eSlog; }), mDearEdges.end());
     mVariant = 0;
+    mStood.reset();
     mStage = 0;
     mLater = 0;
     mMoments = 0;

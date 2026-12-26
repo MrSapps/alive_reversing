@@ -3,6 +3,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/Owner.hpp"
@@ -146,6 +147,33 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
         portal = portal || map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::ePortal;
     }
     EXPECT_TRUE(portal);
+}
+
+// A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
+// screen is loaded again: the exit by it needs them, and the cells off its screen are a place to go to
+TEST_F(BotCoreWays, TheExitByAPortalNeedsItsBirdsAndTheCellsOffItsScreenAreAPlace)
+{
+    NavInput in = WithAbesPortal();
+    in.mFeatures[0].mDestPath = 20; // (it leads out of the path)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    const BotCore::View view(world, AbeState(), map);
+    BotCore::Offers offers;
+    BotCore::Exit::Find(view, offers);
+    s32 byThePortal = 0;
+    for (const auto& offer : offers.All())
+    {
+        const BotCore::Facts needs = offer->Needs();
+        byThePortal += std::find(needs.begin(), needs.end(), BotCore::BirdsAt(kPortal)) != needs.end() ? 1 : 0;
+    }
+    EXPECT_GT(byThePortal, 0);
+    EXPECT_EQ(byThePortal, static_cast<s32>(map.Exits().size())); // (each way out of this map is by the portal)
+    const std::vector<BotCore::Cell> off = view.CellsOf({BotCore::PlaceKind::eOffScreen, BotCore::OffScreenId(kPortal, true)});
+    ASSERT_FALSE(off.empty());
+    EXPECT_GT(X(map, off[0]), 1024);
+    EXPECT_TRUE(view.CellsOf({BotCore::PlaceKind::eChant, kPortal}).empty()); // (no Mudokon is led to it)
 }
 
 TEST_F(BotCoreWays, APortalIsOpenWhenTheGameSaysSoOfThatPortal)
@@ -1196,6 +1224,48 @@ TEST_F(BotCoreWays, AtHalfScaleARunningJumpOffALedgesEndComesDownOnTheFloorUnder
     }
 }
 
+// A shaft of three stops with the lift at the top: the rope there brings the lift to the middle stop, and the bottom one hangs on that ride too
+// (a way that waits for the lift at the bottom is answered by the first of the two rides: the rope of the second is there once he stands in the middle)
+TEST_F(BotCoreWays, ARopeAlsoStandsForTheStopsBeyondTheNextOne)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 720;
+    for (const s32 y : {100, 300, 500})
+    {
+        in.mLines.push_back(Line(250, y, 450, y, 0));
+        NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+        stop.mA = y == 100 ? 1 : 0;
+        stop.mGuid = Guid::NewGuid();
+        in.mFeatures.push_back(stop);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 100;
+    const BotCore::View view(world, abe, map);
+    std::vector<BotCore::Lever> ropes;
+    for (const BotCore::Lever& lever : view.Levers())
+    {
+        if (lever.mKind == BotCore::Lever::Kind::eRope)
+        {
+            ropes.push_back(lever);
+        }
+    }
+    ASSERT_FALSE(ropes.empty());
+    std::vector<u32> both = {BotCore::NumberOfGuid(in.mFeatures[1].mGuid), BotCore::NumberOfGuid(in.mFeatures[2].mGuid)};
+    std::sort(both.begin(), both.end());
+    for (BotCore::Lever& rope : ropes)
+    {
+        std::sort(rope.mHangs.begin(), rope.mHangs.end());
+        EXPECT_EQ(rope.mHangs, both);
+    }
+}
+
 // A lever whose switch moves the lift that lies between him and a Scrab: the Scrab can be sent off with the lift. He goes over the platform, comes back to the
 // lever, and pulls when the game says it stands on the platform; it is done when the lift rests again and the Scrab has lost him. A lever that moves no lift is none
 TEST_F(BotCoreWays, AHunterOnALiftIsSentOffByTheLeverThatMovesIt)
@@ -1446,6 +1516,30 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     ASSERT_EQ(up.size(), 2u);
     EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+}
+
+// He waits ducked where he could stand: what he does next begins by getting up. Under a low ceiling the crouch is not his choice, and nothing is pressed
+TEST(BotCoreLine, FromADuckHeGetsUpFirstButNotUnderALowCeiling)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    const auto low = std::find_if(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mLow; });
+    ASSERT_NE(low, map.Nodes().end());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
+    view.SetDucks();
+    const BotCore::Line up = BotCore::Hang::PullUp(view, BotCore::Who::Abe());
+    ASSERT_EQ(up.size(), 1u);
+    EXPECT_EQ(up[0].mKind, BotCore::Step::Kind::ePress);
+    EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+    view.PretendAt(BotCore::Who::Abe(), static_cast<BotCore::Cell>(low - map.Nodes().begin()));
+    view.SetDucks();
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
 }
 
 // A running jump he runs out of holds up with the way and the run key until he stands on the far floor: one that came down short hangs there and pulls up

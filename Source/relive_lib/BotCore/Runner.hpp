@@ -27,7 +27,6 @@ enum class Turn : u8
 };
 
 class WayOn;
-
 class Runner final
 {
 public:
@@ -93,7 +92,7 @@ public:
     }
 private:
     bool BarThisCell(const Action& action, const View& view);
-    bool BarThisFloor(const Action& action, const View& view);
+    bool BarThisFloor(const Action& action, const View& view, Cell from = -1);
     bool BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteAlike(const Bot::Answer& answer);
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
@@ -205,6 +204,7 @@ private:
     bool mHavePlan = false;
     std::size_t mAt = 0;
     std::size_t mVariant = 0;
+    std::unique_ptr<Bot::Answer> mStood; // the stop in hand could not be stayed in on his feet (the answer that said so): its way is asked once more with a duck at its end
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands

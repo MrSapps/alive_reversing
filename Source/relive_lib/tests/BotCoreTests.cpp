@@ -3019,6 +3019,71 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
     }
 }
 
+// He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a
+// duck at its end, and only when he can not stay there ducked either is the next way asked
+TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    std::vector<Bot::Prim> last;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        last.push_back(ask.mLine.back().mPrim);
+        answer = {};
+        const bool ducked = last.back().mKind == Bot::Prim::Kind::ePress && last.back().mBits == static_cast<u32>(Bot::Btn::eDown);
+        answer.mVerdict = ducked ? Bot::Verdict::eNoWay : Bot::Verdict::eCantStay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eMovingBomb;
+        stop.mInTail = !ducked; // (ducked he is dead before the line begins, alike at every start: by itself that would be the line's own fault)
+        answer.mStops.push_back(stop);
+        answer.mTried.push_back({0, false});
+    };
+    runner.BeginToStandIn(view, map.NodeAt(500, 110, false));
+    for (int i = 0; i < 6 && last.size() < 3; i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_EQ(last.size(), 3u);
+    ASSERT_EQ(port.mLineLens[1], port.mLineLens[0] + 1);
+    EXPECT_EQ(last[1].mKind, Bot::Prim::Kind::ePress);
+    EXPECT_EQ(last[1].mBits, static_cast<u32>(Bot::Btn::eDown));
+    EXPECT_FALSE(last[2].mKind == Bot::Prim::Kind::ePress && last[2].mBits == static_cast<u32>(Bot::Btn::eDown)); // (the next gait, on his feet again)
+    EXPECT_FALSE(Logged(port, "drops out")); // (the ducked ask that failed too leaves no trace: the stand's answer is the one dealt with)
+}
+
+// A goal nothing makes true has no plan with the early nevers and none without them: it was not they that left no plan, so they are kept for whoever plans next
+// (a goal beside the plan that failed took them from the goal in hand, which then went on as if the bomb of the lever were no matter)
+TEST(BotCoreRunner, EarlyNeversLetGoThatLeftNoPlanEitherAreKept)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    runner.Begin(view, {BotCore::Dead(77)});
+    BotCore::Never guess;
+    guess.mAction = "Go to place 3#1";
+    guess.mEarly = true;
+    runner.Owe({guess});
+    EXPECT_EQ(runner.Step(view), BotCore::Turn::eStuck);
+    EXPECT_TRUE(Logged(port, "leaves no plan"));
+    ASSERT_EQ(runner.Nevers().size(), 1u);
+    EXPECT_TRUE(runner.Nevers()[0].mEarly);
+}
+
 // A row of mines on one floor behind a bomb that is off: the jump he dies in takes off too late. That is no word about the jump that takes off before the
 // bomb, on the same floor (there is no gap they both cross): the next way is that one
 TEST(BotCoreRunner, AJumpOnOneFloorThatFailedLeavesTheOtherTakeOffsToTry)

@@ -58,6 +58,8 @@ public:
     Cell CellOf(Who who) const;
     bool Hangs() const { return mHangs; } // he hangs from a ledge: his cell is the one he would pull himself up to
     void SetHangs() { mHangs = true; }
+    bool Ducks() const { return mDucks; } // he is down in a crouch
+    void SetDucks() { mDucks = true; }
     const Beast& TheBeast() const { return mBeast; }
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
@@ -177,6 +179,7 @@ public:
     {
         mState.Set(At(who, 0).mKey, cell + 1);
         mHangs = mHangs && who.mKind != Who::Kind::eAbe;
+        mDucks = mDucks && who.mKind != Who::Kind::eAbe;
         Refresh();
     }
     // After the Adds: the places and where Abe is in them
@@ -220,6 +223,7 @@ public:
 
 private:
     bool mHangs = false;
+    bool mDucks = false;
     Beast mBeast;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
@@ -264,6 +268,7 @@ private:
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
+    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
