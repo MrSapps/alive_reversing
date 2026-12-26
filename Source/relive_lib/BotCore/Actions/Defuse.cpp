@@ -18,7 +18,7 @@ void Defuse::Find(const View& view, Offers& offers)
 {
     for (const Bomb& bomb : view.Bombs())
     {
-        if (bomb.mOn)
+        if (bomb.mOn && !bomb.mTimed)
         {
             offers.Add<Defuse>(bomb);
         }

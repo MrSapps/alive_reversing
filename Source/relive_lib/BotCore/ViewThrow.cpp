@@ -96,13 +96,9 @@ static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
     floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
     std::vector<Cell> ledges;
     std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&map](Cell cell) { return Hang::HasALedge(map, cell); });
-    if (!ledges.empty())
-    {
-        return ledges;
-    }
     std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
     floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
-    return floors;
+    return ledges.empty() ? floors : ledges;
 }
 
 std::vector<Cell> View::CellsToThrow(Place place) const
@@ -210,14 +206,16 @@ static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
 
 static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
 
-static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb)
+// (a cell another bomb lay in is one of them once that bomb is off)
+static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb, const std::vector<s32>& gone)
 {
     std::vector<Cell> cells;
     const s32 reach = bomb.mHalf ? kReachOfHisHand / 2 : kReachOfHisHand;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && !n.mHazard && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
+        const bool free = !n.mHazard || std::find(gone.begin(), gone.end(), n.mClear) != gone.end();
+        if (!n.mRide && !n.mLow && free && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -256,9 +254,9 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
         }
-        if (e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
+        if (e.mKind == Bot::EntityKind::eTimedMine ? !e.mGone : e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {
-            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e), !e.mGone});
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
         }
         if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {

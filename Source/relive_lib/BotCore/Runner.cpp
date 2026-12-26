@@ -125,6 +125,12 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             mCount.mCantAsk++;
             break;
         default:
+            if (!mEndsBeforeTheWait && DiedInTheLastWait(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], answer, mLastLine))
+            {
+                mEndsBeforeTheWait = true;
+                mAsk.Log("[core] " + InHand() + ": the wait at the end of its line is the end of him: asked without it, and the way on from that moment is played on with it");
+                break;
+            }
             GiveUpLine(view, answer);
             CheckBudget(answer, view);
             break;

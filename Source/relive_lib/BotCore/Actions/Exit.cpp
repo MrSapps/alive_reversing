@@ -70,6 +70,10 @@ void Exit::Find(const View& view, Offers& offers)
         {
             needs.push_back(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(i)}));
         }
+        if (way.mKind == Bot::FeatureKind::ePortal)
+        {
+            needs.push_back(BirdsAt(way.mId)); // (a blast or a shot on its screen scatters them: BirdPortal's idle state)
+        }
         offers.Add<Exit>(static_cast<s32>(i), needs);
     }
 }

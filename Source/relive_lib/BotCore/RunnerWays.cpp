@@ -8,13 +8,19 @@ namespace BotCore {
 
 static const std::size_t kNamesShown = 60; // packing: enough of the edges for the log
 
-// He came to his end in the edge itself, not on the run-up to it (a jump's own step begins where he stands, which may be screens away)
+// He came to his end in the edge itself, not on the run-up to it (a jump's own step begins where he stands, which may be screens away). A jump that comes down
+// short or long ends past its far cell: the side the run-up is not on is open
 static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot::Answer::Stop& stop)
 {
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
     const s32 step = Bot::NavGraph::GridStep(from.mHalf);
-    return edge.mKind != Bot::EdgeKind::eRunJump || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
+    if (edge.mKind != Bot::EdgeKind::eRunJump)
+    {
+        return true;
+    }
+    const bool past = edge.mLeft ? stop.mX < from.mX - step : stop.mX > from.mX + step;
+    return past || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
 }
 
 // The same jump: over the same gap from the same floor to the same, whatever cell of it he begins from or comes down in (the map has one for each).

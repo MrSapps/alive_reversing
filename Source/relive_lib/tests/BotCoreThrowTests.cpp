@@ -264,6 +264,37 @@ TEST(BotCoreLever, WhatATimerTurnsHangsOnTheLeverThatStartsIt)
     EXPECT_EQ(BotCore::HangingOn(world, map, 5), BotCore::HangingOn(world, map, 7));
 }
 
+// Two bombs side by side: the cell the first lies in is nowhere to stand while it blinks; once it is off, it is a stand to turn the second off from
+TEST(BotCoreDefuse, TheCellOfABombThatIsOffIsAStandForTheNextBomb)
+{
+    Bot::NavInput in = Floor();
+    relive::Path_UXB tlvs[2];
+    Bot::World world;
+    for (int i = 0; i < 2; i++)
+    {
+        Bot::NavFeature there = Feature(Bot::FeatureKind::eHazard, 475 + 25 * i, 80, 499 + 25 * i, 104);
+        there.mSwitch = Bot::World::HazardSwitch(static_cast<u32>(6001 + i));
+        in.mFeatures.push_back(there);
+        Bot::Entity uxb = MakeEntity(Bot::EntityKind::eUxb, static_cast<u32>(6001 + i), 475 + 25 * i, 80, 499 + 25 * i, 100);
+        uxb.mSwitch = there.mSwitch;
+        world.mEntities.push_back(uxb);
+        tlvs[i].mTlvType = ReliveTypes::eUXB;
+        world.mTlvs.push_back(&tlvs[i]);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    const Bot::AbeState abe;
+    const auto standsInTheFirst = [&map](const BotCore::View& view) {
+        const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eBesideBomb, 6002});
+        return std::any_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mClear == 0; });
+    };
+    const bool hasCell = std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& n) { return n.mHazard && n.mClear == 0; });
+    ASSERT_TRUE(hasCell);
+    EXPECT_FALSE(standsInTheFirst(BotCore::View(world, abe, map)));
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(standsInTheFirst(BotCore::View(world, abe, map)));
+}
+
 // A blinking bomb is turned off by hand from beside it, with nothing to throw; one that is off is offered no more
 TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
 {

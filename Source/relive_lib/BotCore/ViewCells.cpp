@@ -199,8 +199,9 @@ std::vector<Place> View::PlacesApartFrom(const Place& place) const
 std::vector<Cell> View::CellsOfAll(Place place) const
 {
     const auto portalOf = [this](u32 id) -> const Portal* {
-        const auto it = std::find_if(mPortals.begin(), mPortals.end(), [id](const Portal& p) { return p.mId == id; });
-        return it == mPortals.end() ? nullptr : &*it;
+        const auto is = [id](const Portal& p) { return p.mId == id; };
+        const auto it = std::find_if(mPortals.begin(), mPortals.end(), is), way = std::find_if(mWayPortals.begin(), mWayPortals.end(), is);
+        return it != mPortals.end() ? &*it : way != mWayPortals.end() ? &*way : nullptr;
     };
     const auto sligOf = [this](u32 id) -> const Sligger* {
         const auto it = std::find_if(mSligs.begin(), mSligs.end(), [id](const Sligger& s) { return s.mId == id; });

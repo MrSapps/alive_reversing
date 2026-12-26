@@ -48,8 +48,9 @@ void Runner::Replan(const View& view)
     {
         for (Never::Stopper& stopper : never.mStoppers)
         {
-            // (said while the game had no object of it, its screen not loaded, and it has one now: that is no change of it but its state from here on)
-            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv) : 0;
+            // (said while the game had no object of it, its screen not loaded, and it has one now: that is no change of it but its state from here on. Not of a
+            // never that came of a look at what would follow, from a few cells far off: with it in sight that is looked at again)
+            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 && never.mFirstTried >= 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv) : 0;
             const u64 unseen = stopper.mSwitch < 0 ? 0 : static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
             if (now > AskPort::kGoneForGood && stopper.mKey == unseen)
             {
@@ -224,6 +225,7 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
+    mEndsBeforeTheWait = false;
     mNearest.clear();
     mCloseUp = -1;
     mKinds.clear();

@@ -16,6 +16,10 @@ public:
     static bool HasALedge(const Bot::NavGraph& map, Cell cell); // some jump into the cell is one
     // The edge as far as the ledge: he hangs there and presses nothing
     static std::vector<Bot::LineStep> Steps(const Bot::NavEdge& edge, const LiveFact& live);
+    // A hop that ends hanging from a ledge over a floor well below it, which he lets go of to land on (the map's edge leads to that floor)
+    static bool LetsGo(const Bot::NavGraph& map, const Bot::NavEdge& edge);
+    // The hop, the wait for his hands to be on the ledge, then down held until he stands below
+    static std::vector<Bot::LineStep> LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live);
     // Up from where he hangs, on to the floor of the cell he counts as being in (nothing when he does not hang)
     static Line PullUp(const View& view, Who who);
     // The way to a cell that ends with his hands on its ledge (empty: no jump does). The map's cheapest way may clear the gap in one running jump

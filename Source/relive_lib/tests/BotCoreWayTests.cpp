@@ -3,6 +3,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/Owner.hpp"
@@ -13,6 +14,8 @@
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/Ambush.hpp"
+#include "BotCore/Actions/Defuse.hpp"
 #include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
@@ -146,6 +149,33 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
     EXPECT_TRUE(portal);
 }
 
+// A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
+// screen is loaded again: the exit by it needs them, and the cells off its screen are a place to go to
+TEST_F(BotCoreWays, TheExitByAPortalNeedsItsBirdsAndTheCellsOffItsScreenAreAPlace)
+{
+    NavInput in = WithAbesPortal();
+    in.mFeatures[0].mDestPath = 20; // (it leads out of the path)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    const BotCore::View view(world, AbeState(), map);
+    BotCore::Offers offers;
+    BotCore::Exit::Find(view, offers);
+    s32 byThePortal = 0;
+    for (const auto& offer : offers.All())
+    {
+        const BotCore::Facts needs = offer->Needs();
+        byThePortal += std::find(needs.begin(), needs.end(), BotCore::BirdsAt(kPortal)) != needs.end() ? 1 : 0;
+    }
+    EXPECT_GT(byThePortal, 0);
+    EXPECT_EQ(byThePortal, static_cast<s32>(map.Exits().size())); // (each way out of this map is by the portal)
+    const std::vector<BotCore::Cell> off = view.CellsOf({BotCore::PlaceKind::eOffScreen, BotCore::OffScreenId(kPortal, true)});
+    ASSERT_FALSE(off.empty());
+    EXPECT_GT(X(map, off[0]), 1024);
+    EXPECT_TRUE(view.CellsOf({BotCore::PlaceKind::eChant, kPortal}).empty()); // (no Mudokon is led to it)
+}
+
 TEST_F(BotCoreWays, APortalIsOpenWhenTheGameSaysSoOfThatPortal)
 {
     World world = WithWorker(250);
@@ -271,6 +301,30 @@ TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
     EXPECT_EQ(steps[steps.size() - 2].mPrim.mX, 5360);
     EXPECT_EQ(steps[steps.size() - 3].mUntilBits, 0u); // (he stands on that floor)
     EXPECT_EQ(steps[steps.size() - 4].mUntilBits, static_cast<u32>(Btn::eUp)); // (it may end with his hands on a ledge: up is held until he pulls himself up)
+}
+
+TEST_F(BotCoreWays, AHopThatEndsHangingOverALowerFloorLetsGoWithDownHeld)
+{
+    NavInput in;
+    in.mLines = {Line(0, 100, 400, 100, 0), Line(500, 240, 900, 240, 0)};
+    NavGraph map;
+    map.Build(in);
+    NavEdge hop;
+    hop.mKind = EdgeKind::eHop;
+    hop.mHung = true;
+    hop.mFeature = -1;
+    hop.mFrom = map.NodeAt(300, 100, false);
+    hop.mTo = map.NodeAt(600, 240, false);
+    ASSERT_GE(hop.mFrom, 0);
+    ASSERT_GE(hop.mTo, 0);
+    EXPECT_TRUE(BotCore::Hang::LetsGo(map, hop));
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<LineStep> steps = BotCore::Hang::LetGoSteps(hop, live);
+    ASSERT_EQ(steps.size(), 4u);
+    EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::ePress);
+    EXPECT_EQ(steps[3].mUntilBits, static_cast<u32>(Btn::eDown));
+    hop.mTo = map.NodeAt(300, 100, false);
+    EXPECT_FALSE(BotCore::Hang::LetsGo(map, hop)); // (a ledge level with it is pulled up on to)
 }
 
 TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
@@ -924,6 +978,45 @@ TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
         world.mRealRocks = true;
         EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
     }
+}
+
+// A Slog with a timed bomb on its floor is blown up with it: he turns the bomb on and goes off along the floor, away from the Slog. A timed bomb is nothing to
+// turn off, and a Slog on another floor is not its matter
+TEST_F(BotCoreWays, AHunterIsBlownUpByTheTimedBombOfItsFloor)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 260, 240, 284, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eTimedMine, 4002, 388, 240, 412, 260)};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 450;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::Defuse::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+    BotCore::Ambush::FindTimed(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Blow up hunter#8000 by timed bomb#4002");
+    EXPECT_TRUE(offers.All()[0]->Needs().empty());
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    for (const BotCore::Line& line : lines)
+    {
+        // (the last move before the wait is to a cell beyond the bomb, seen from the Slog)
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_EQ(line[line.size() - 2].mKind, BotCore::Step::Kind::eMoveTo);
+        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(line[line.size() - 2].mCell)].mX, 450);
+    }
+    world.mEntities[0] = MakeEntity(EntityKind::eSlog, 8000, 260, 140, 284, 160);
+    world.mEntities[0].mGuid = Guid::NewGuid();
+    BotCore::Offers none;
+    BotCore::Ambush::FindTimed(BotCore::View(world, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // A lever three screens along a floor: the Slig and the Slog on the screens between stand on the way to it, the Slig on a screen above does not
