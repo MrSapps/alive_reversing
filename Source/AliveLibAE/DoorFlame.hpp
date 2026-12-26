@@ -36,6 +36,12 @@ struct DoorFlameSaveState final : public SaveStateBase
         AnimationSaveState mAnim;
     };
     Spark mSparks[6];
+    // The glow behind a flame that burns (the object with the id above), and where it is drawn this frame.
+    bool mHasGlow;
+    FP mGlowXPos;
+    FP mGlowYPos;
+    FP mGlowXOff;
+    FP mGlowYOff;
 };
 
 class DoorFlame final : public BaseAnimatedWithPhysicsGameObject

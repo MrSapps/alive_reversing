@@ -5127,7 +5127,9 @@ void Paramite::VPostRestore()
     BaseGameObject::ResolveLink(mTargetGuid, this, "mTargetGuid");
     BaseGameObject::ResolveLink(mPullRingRopeGuid, this, "mPullRingRopeGuid");
 
-    if (mWebGuid != Guid{})
+    // The web it hangs on is an object of the save itself; only a save from the original game's has none, and it is made here
+    mWebGuid = BaseGameObject::RefreshId(mWebGuid);
+    if (mWebGuid != Guid{} && !sObjectIds.Find_Impl(mWebGuid))
     {
         auto pWeb = relive_new ParamiteWeb(mXPos,
                                         FP_GetExponent(mYPos) - 20,

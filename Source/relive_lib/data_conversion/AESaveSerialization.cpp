@@ -728,6 +728,7 @@ nlohmann::json WithTheFieldsOfVersion1(nlohmann::json j)
         {"slam_door", "last_frame", false},
         {"slam_door", "shut_in_play", false},
         {"abe", "film_name", ""},
+        {"door_flame", "has_glow", false},
     };
     const auto addTo = [](nlohmann::json& state)
     {

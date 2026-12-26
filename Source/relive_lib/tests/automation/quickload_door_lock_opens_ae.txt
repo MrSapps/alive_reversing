@@ -1,0 +1,19 @@
+# Exoddus: the lock on a door, saved while it opens (its switch is on, and it is there until it has played that): it is there after the load too, as far
+# as it had come. It was gone: made again with its switch on it takes itself for one that opened long ago.
+timeout 180
+start mudanchee_vault 1 4
+wait_until in_game
+wait_frames 40
+switch 105 1
+switch 106 1
+wait_frames 2
+expect_objects eDoorLock 1
+quicksave
+hash_mark saved
+wait_frames 40
+hash_mark later
+quickload
+expect_hash saved
+wait_frames 40
+expect_hash later
+quit
