@@ -90,7 +90,7 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
 
 std::vector<Cell> View::CellsOf(Place place) const
 {
-    std::vector<Cell> cells = CellsOfAll(place);
+    std::vector<Cell> cells = place.mKind == PlaceKind::eMount ? mBeast.Stands() : CellsOfAll(place);
     for (const auto& bar : mBarred)
     {
         if (bar.first.mKind == place.mKind && bar.first.mId == place.mId)
@@ -250,6 +250,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             return place.mId < mDrops.size() ? Drops::Beyond(mMap, mDrops[place.mId]) : std::vector<Cell>();
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
+        case PlaceKind::eMount: // (CellsOf: the beast's own)
         case PlaceKind::eCount:
             break;
         case PlaceKind::eExit:

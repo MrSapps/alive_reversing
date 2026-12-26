@@ -10,6 +10,10 @@ namespace BotCore {
 struct Beast final
 {
     Cell mCell = -1; // the cell it stands in with nobody on it (-1: none in this path, or he is on it)
+    bool mOnRails = false; // it comes to no call: he walks to it (the place PlaceKind::eMount), and it stands on that spot
+    s32 mX = 0;
+    s32 mY = 0;
+    std::vector<Cell> Stands() const { return mOnRails && mCell >= 0 ? std::vector<Cell>{mCell} : std::vector<Cell>(); }
     // Whether it comes to a cell by itself when he calls it: along the floor it stands on and down off its ends (a lift it rides only with him on the platform)
     bool ComesTo(const Bot::NavGraph& map, Cell cell) const;
     mutable std::vector<bool> mComes; // by cell, worked out once for where it stands

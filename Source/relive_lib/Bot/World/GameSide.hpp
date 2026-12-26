@@ -87,6 +87,11 @@ public:
     virtual bool LetsDownMotion(s16 motion) const = 0;
     // The beast the pad drives with him on it (null: he is on foot)
     virtual BaseAliveGameObject* Mount() const = 0;
+    // What he rides stands still with him on it, and where (false: he rides nothing that stands; asked of the game as it is now)
+    virtual bool MountStands(s32& /*x*/, s32& /*y*/) const
+    {
+        return false;
+    }
     // Stands him idle where he was put (the move probe stands him in a cell)
     virtual void StandAbeIdle() const = 0;
     // How he died when nothing did it, by his motion ("pit", "fall", "gas"; "" when the motion says nothing)

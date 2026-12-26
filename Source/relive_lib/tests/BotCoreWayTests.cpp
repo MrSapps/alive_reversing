@@ -349,7 +349,8 @@ TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
     for (u32 kind = 0; kind < static_cast<u32>(BotCore::PlaceKind::eCount); kind++)
     {
         const std::string text = BotCore::FactText(BotCore::In(BotCore::Who::Abe(), {static_cast<BotCore::PlaceKind>(kind), 3}));
-        EXPECT_NE(text.find("#3)=1"), std::string::npos) << text;
+        // (the mount's place is one: it has no id of its own)
+        EXPECT_NE(text.find(static_cast<BotCore::PlaceKind>(kind) == BotCore::PlaceKind::eMount ? "#0)=1" : "#3)=1"), std::string::npos) << text;
     }
 }
 

@@ -432,7 +432,14 @@ void Map::FinishLoadCamera()
             {
                 // A restored platform has the count it was saved with, which has Abe in it
                 PlatformBase::SetRestoring(mCameraSwapIsRestore);
+                const FP savedY = gAbe->mYPos;
                 gAbe->VCheckCollisionLineStillValid(10);
+                if (mCameraSwapIsRestore)
+                {
+                    // Where he was saved is kept: a mine car he has just left put him at its own height, a part of a
+                    // pixel off his floor, until his next update
+                    gAbe->mYPos = savedY;
+                }
                 PlatformBase::SetRestoring(false);
             }
         }
