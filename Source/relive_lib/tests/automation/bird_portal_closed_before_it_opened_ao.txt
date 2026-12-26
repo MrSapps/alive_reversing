@@ -9,4 +9,8 @@ expect_objects eMudokon 1
 take_damage eMudokon eGroundExplosion
 wait_frames 150
 expect_objects eAbe 1
+# Abe held his chant for that Mudokon: he is let go, and can walk
+hold right 30
+wait_frames 20
+expect_abe_near 8480 1274 50
 quit
