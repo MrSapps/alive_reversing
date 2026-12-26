@@ -1089,6 +1089,36 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
     EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
 }
 
+// A roll that ends a cell before a running jump: in Oddysee he comes up out of it and jumps, in Exoddus he gets up first (the game: he misses it otherwise)
+TEST(BotCoreLine, AJumpRightAfterARollIsRunUpToFromAStandInExoddus)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell cell = map.NodeAt(400, 160, false);
+    std::vector<NavEdge> edges(2);
+    edges[0].mKind = EdgeKind::eRoll;
+    edges[1].mKind = EdgeKind::eRunJump;
+    for (NavEdge& edge : edges)
+    {
+        edge.mFrom = cell;
+        edge.mTo = cell + 1;
+        edge.mLeft = false;
+    }
+    const_cast<std::vector<NavEdge>&>(map.Edges()) = edges; // (the test's own map: only the two)
+    const GameType was = GetGameType();
+    for (const GameType game : {GameType::eAo, GameType::eAe})
+    {
+        SetGameType(game);
+        const BotCore::Line line = BotCore::WayLine(map, {0, 1}, Gait::eRun);
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_EQ(line[0].mRunsOn, game == GameType::eAo);
+        EXPECT_EQ(line[1].mKind, game == GameType::eAo ? BotCore::Step::Kind::eEdge : BotCore::Step::Kind::ePress);
+    }
+    SetGameType(was);
+}
+
 // A run that comes to a low ceiling goes down into the roll with no stop; walked there, he stops and rolls from a stand
 TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
 {
