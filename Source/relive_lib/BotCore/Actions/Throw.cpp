@@ -41,6 +41,36 @@ std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t m
     return cells;
 }
 
+// The cells too low to stand in that he rolls to along such a floor, on the thing's side of him, the nearest first: what he throws crouched comes down a
+// few cells ahead of him, so in a tunnel he has to be that near, and how near is the game's answer
+std::vector<Cell> Throw::CrawledTo(const View& view, Cell here, s32 towardsX, std::size_t most)
+{
+    std::vector<std::pair<s32, Cell>> found;
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const auto rollOrWalk = [&view](s32 edge) {
+        const Bot::EdgeKind kind = view.Map().Edges()[static_cast<std::size_t>(edge)].mKind;
+        return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eRoll;
+    };
+    for (std::size_t i = 0; here >= 0 && nodes[static_cast<std::size_t>(here)].mLow && i < nodes.size(); i++)
+    {
+        const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
+        const Bot::NavNode& node = nodes[i];
+        const bool ahead = node.mLow && !node.mRide && node.mLine == at.mLine && node.mHalf == at.mHalf && (node.mX < at.mX) == (towardsX < at.mX) && node.mX != at.mX;
+        const std::vector<s32> way = ahead ? view.WayEdges(here, static_cast<Cell>(i)) : std::vector<s32>();
+        if (!way.empty() && std::all_of(way.begin(), way.end(), rollOrWalk))
+        {
+            found.push_back({std::abs(node.mX - at.mX), static_cast<Cell>(i)});
+        }
+    }
+    std::sort(found.begin(), found.end());
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < found.size() && i < most; i++)
+    {
+        cells.push_back(found[i].second);
+    }
+    return cells;
+}
+
 Facts Throw::Changes() const
 {
     // (that it eats is the end of the line: it is at the meat then, wherever that lies, and he is nothing to it for a while)
@@ -76,6 +106,7 @@ Lines Throw::Do(const View& view) const
     // (the cells a roll away after all the others: what is asked from those he walks to stays as it was)
     AddFrom(view, CellsOfHisFloor(view, kCellsTried), lines);
     AddFrom(view, CellsOfFloor(view, view.CellOf(Who::Abe()), kCellsTried, true), lines);
+    AddFrom(view, CrawledTo(view, view.CellOf(Who::Abe()), mTarget.mX, kCellsTried), lines);
     return lines;
 }
 

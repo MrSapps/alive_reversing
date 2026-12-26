@@ -12,6 +12,7 @@ Facts Lead::Needs() const
     {
         needs.push_back(StandsOn(mMud, mStretch));
     }
+    needs.insert(needs.end(), mGates.begin(), mGates.end());
     return needs;
 }
 
@@ -155,10 +156,11 @@ void Lead::Find(const View& view, Offers& offers)
             {
                 stretches.insert(mud.mCell < 0 ? 0 : view.StretchOf(cell));
             }
+            const Facts gates = view.ShutGatesOn(mud.mCell, portal.mChantCells);
             for (const s32 stretch : stretches.empty() ? std::set<s32>{0} : stretches)
             {
-                offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch);
-                offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch);
+                offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch, gates);
+                offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch, gates);
             }
         }
     }

@@ -97,7 +97,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         {
             return overThings ? kThroughAThing : kNoLine;
         }
-        if (GoesElsewhereNow(edge) || LiftIsAway(edge) || DoorIsShut(edge))
+        if (GoesElsewhereNow(edge) || LiftIsAway(edge) || DoorIsShut(edge) || GateIsShut(edge))
         {
             return overThings ? kThroughAThing : kNoLine;
         }
@@ -133,6 +133,46 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
     return edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
+// The solid barriers (a slam door: it kills nobody and stops who walks into it, so no try names it; the map does) that their switches keep shut on the
+// map's way from a cell to the nearest of others: for each the switch fact that opens it
+Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
+{
+    Facts open;
+    std::vector<s32> edges;
+    const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
+    // (the way of one that follows: it walks, falls off a floor's end and rides; it jumps nothing, so no jump over the gate is its way round it)
+    const Bot::NavGraph::EdgeCost any = LineCost(false, true);
+    const auto follows = [&any](const Bot::NavEdge& edge) {
+        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eRoll || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift;
+        return goes ? any(edge) : kNoLine;
+    };
+    s32 total = 0;
+    if (from < 0 || !mMap.FindPath(from, there, follows, edges, &total) || total >= kNoLine)
+    {
+        return open;
+    }
+    for (const s32 at : edges)
+    {
+        const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
+        s32 switchId = 0;
+        s32 value = 0;
+        if (GateIsShut(edge) && BarrierOf(edge, switchId, value))
+        {
+            open.push_back(SwitchIs(switchId, value));
+        }
+    }
+    return open;
+}
+
+// A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
+bool View::GateIsShut(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    const bool solid = edge.mClear < 0 && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid;
+    return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
+}
+
 bool View::GoesThroughAThing(s32 frames)
 {
     return frames >= kThroughAThing;
@@ -148,7 +188,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : DoorIsShut(edge) ? edge.mFeature : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

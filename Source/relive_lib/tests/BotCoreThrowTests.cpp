@@ -209,6 +209,52 @@ TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
     EXPECT_TRUE(view.Conflict().empty());
 }
 
+// A sack that hangs over a mine (Exoddus' Mines, Tunnel 4): he can not jump up at it from the mine's cell, and the jumps over the mine along that floor pass
+// through it: they are ways to take what it gives, their take-offs are stands. With no mine under it a jump from a floor that far below is none
+TEST(BotCoreThrow, ASackOverAMineIsTakenByTheJumpsOverTheMine)
+{
+    for (const bool mined : {false, true})
+    {
+        Bot::NavInput in = Floor();
+        if (mined)
+        {
+            Bot::NavFeature mine;
+            mine.mKind = Bot::FeatureKind::eHazard;
+            mine.mX1 = 425;
+            mine.mY1 = 80;
+            mine.mX2 = 449;
+            mine.mY2 = 104;
+            in.mFeatures.push_back(mine);
+        }
+        Bot::NavGraph map;
+        map.Build(in);
+        relive::Path_RockSack sackTlv;
+        sackTlv.mTlvType = ReliveTypes::eRockSack;
+        Bot::World world;
+        Bot::Entity sack;
+        sack.mKind = Bot::EntityKind::eRockSack;
+        sack.mId = 2004;
+        sack.mX1 = 425;
+        sack.mX2 = 449;
+        sack.mY1 = 0;
+        sack.mY2 = 24;
+        world.mEntities.push_back(sack);
+        world.mTlvs.push_back(&sackTlv);
+        const BotCore::View view(world, Bot::AbeState(), map);
+        ASSERT_EQ(view.Givers().size(), 1u);
+        const BotCore::Giver& giver = view.Givers()[0];
+        EXPECT_EQ(giver.mThrough.empty(), !mined);
+        for (const s32 edge : giver.mThrough)
+        {
+            const Bot::NavEdge& over = map.Edges()[static_cast<std::size_t>(edge)];
+            const s32 fromX = map.Nodes()[static_cast<std::size_t>(over.mFrom)].mX;
+            const s32 toX = map.Nodes()[static_cast<std::size_t>(over.mTo)].mX;
+            EXPECT_TRUE(std::min(fromX, toX) < 437 && std::max(fromX, toX) > 437);
+            EXPECT_NE(std::find(giver.mStands.begin(), giver.mStands.end(), over.mFrom), giver.mStands.end());
+        }
+    }
+}
+
 // A blinking bomb is turned off by hand from beside it, with nothing to throw; one that is off is offered no more
 TEST(BotCoreDefuse, ABlinkingBombIsTurnedOffFromBesideIt)
 {
@@ -477,6 +523,46 @@ TEST(BotCoreThrow, FromALowTunnelTheStandingCellsBeyondItAreAskedByARoll)
             EXPECT_TRUE(!rolledToStand || (line[i + 1].mKind == BotCore::Step::Kind::ePress && line[i + 1].mBits == static_cast<u32>(Bot::Btn::eUp)));
         }
     }
+}
+
+// In a tunnel too low to stand in a crouched throw is asked from the low cells nearer the thing too, rolled to, after all the others: thrown crouched a
+// rock comes down a few cells ahead of him (Exoddus' Mines, Tunnel 4: the mine is hit from five and six cells away, from four he dies, from seven it falls short)
+TEST(BotCoreThrow, InALowTunnelTheCellsNearerTheThingAreAskedCrouched)
+{
+    Bot::NavInput in = Floor();
+    in.mLines.push_back(Line(256, 60, 624, 60, static_cast<s32>(eLineTypes::eCeiling_3)));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell here = map.NodeAt(440, 100, false);
+    ASSERT_GE(here, 0);
+    ASSERT_TRUE(map.Nodes()[static_cast<std::size_t>(here)].mLow);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    const s32 x = map.Nodes()[static_cast<std::size_t>(here)].mX;
+    const std::vector<BotCore::Cell> right = BotCore::Throw::CrawledTo(view, here, 600, 3);
+    ASSERT_EQ(right.size(), 3u);
+    for (std::size_t i = 0; i < right.size(); i++)
+    {
+        EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(right[i])].mLow);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(right[i])].mX, x + static_cast<s32>(i + 1) * Bot::NavGraph::GridStep(false));
+    }
+    const std::vector<BotCore::Cell> left = BotCore::Throw::CrawledTo(view, here, 300, 3);
+    ASSERT_FALSE(left.empty());
+    EXPECT_LT(map.Nodes()[static_cast<std::size_t>(left[0])].mX, x);
+    BotCore::Target target = Bomb(4001);
+    target.mX = 600;
+    const BotCore::Lines lines = BotCore::Throw(target, true).Do(view);
+    // (his own cell first, as before; the last lines roll nearer and throw crouched: no aim but ahead, and he is not told to get up)
+    ASSERT_GE(lines.size(), 2u);
+    EXPECT_NE(lines.front()[0].mKind, BotCore::Step::Kind::eMoveTo);
+    const BotCore::Line& last = lines.back();
+    EXPECT_TRUE((last[0].mKind == BotCore::Step::Kind::eMoveTo && last[0].mGait == Bot::Gait::eRoll) || (last[0].mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(last[0].mEdge)].mKind == Bot::EdgeKind::eRoll));
+    EXPECT_TRUE(std::none_of(last.begin(), last.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::ePress; }));
+    // (from a cell he stands in there are none)
+    Bot::NavGraph open;
+    open.Build(Floor());
+    BotCore::View openView(open);
+    EXPECT_TRUE(BotCore::Throw::CrawledTo(openView, open.NodeAt(440, 100, false), 600, 3).empty());
 }
 
 // A lever is pulled on his feet (Abe::HandleDoAction is asked from the idle stand): a cell with no room to stand is none of its stands

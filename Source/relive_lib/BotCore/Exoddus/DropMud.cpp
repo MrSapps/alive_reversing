@@ -27,6 +27,10 @@ Lines DropMud::Do(const View& view) const
     {
         line.pop_back();
         line.push_back(Step::Until(StandsOn(mMud, mTo), kFallsWithin));
+        if (!mBy.empty()) // (it is on that floor's cells before it has landed: by the portal it is when it has)
+        {
+            line.push_back(Step::Until(StandsBy(mMud, mBy.front()), kFallsWithin));
+        }
     }
     return lines;
 }

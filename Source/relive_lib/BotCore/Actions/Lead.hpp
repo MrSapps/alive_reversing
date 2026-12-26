@@ -12,7 +12,8 @@ class Lead final : public Action
 {
 public:
     // stretch: the floor of the portal, where the Mudokon has to be to follow him to it (0: not known)
-    Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost, s32 stretch = 0) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost), mStretch(stretch) {}
+    // gates: the switch facts that open what is shut on the Mudokon's way to the portal and kills nobody (a slam door)
+    Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost, s32 stretch = 0, const Facts& gates = {}) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost), mStretch(stretch), mGates(gates) {}
 
     Who WhoDoes() const override
     {
@@ -50,6 +51,7 @@ private:
     bool mHello; // else it follows him already: no hello
     s32 mCost;
     s32 mStretch;
+    Facts mGates;
 };
 
 } // namespace BotCore

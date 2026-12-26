@@ -501,6 +501,11 @@ TEST(BotCoreDropMud, AMudokonThatWalksOnIsDroppedThroughTheTrapDoorOfItsFloor)
     EXPECT_EQ(offers.All()[1]->Needs()[1], BotCore::Following(7));
     EXPECT_EQ(offers.All()[1]->Do(view)[0].back().mFact, BotCore::StandsOn(7, below));
     EXPECT_TRUE(offers.All()[1]->IsAMatterOfWhen());
+    // (with a portal of the floor below in the game's reach of where it lands, the line waits until it stands by it: it is on that floor's cells before it has landed)
+    const std::vector<u32> by = {31};
+    const BotCore::DropMud toAPortal(lever, 7, BotCore::Drops::StretchOf(map, mud.mCell), below, by);
+    EXPECT_EQ(toAPortal.Do(view)[0].back().mFact, BotCore::StandsBy(7, 31));
+    EXPECT_EQ(toAPortal.Changes(), (BotCore::Facts{BotCore::StandsOn(7, below), BotCore::StandsBy(7, 31)}));
 }
 
 // A lever whose switch sets a saw going in the floor a Slig walks on is offered the same way; for a Slig of another floor it is not
@@ -784,6 +789,49 @@ TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
     const s32 open = view.WalkFrames(from, to);
     view.SetTrue(BotCore::SwitchIs(26, off == 0 ? 1 : 0));
     EXPECT_GT(view.WalkFrames(from, to), open + 1000);
+}
+
+// A slam door that its switch keeps shut between a Mudokon and the portal: it kills nobody, so no try would name it. The map does: the switch that opens it
+// is a need of the Lead. Open, or an electric wall (that one kills, and the try names it), it is none
+TEST(BotCoreWay, AShutSlamDoorOnAMudokonsWayIsANeedOfItsLead)
+{
+    for (const bool solid : {true, false})
+    {
+        NavInput in = TwoFloors();
+        NavFeature gate = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
+        gate.mSwitch = 26;
+        gate.mSolid = solid;
+        in.mFeatures.push_back(gate);
+        NavGraph map;
+        map.Build(in);
+        const s32 from = map.NodeAt(300, 260, false);
+        const s32 to = map.NodeAt(550, 260, false);
+        s32 open = -1;
+        for (const s32 edge : BotCore::View(map).WayEdges(from, to))
+        {
+            s32 id = 0;
+            s32 value = 0;
+            open = map.Condition(map.Edges()[static_cast<std::size_t>(edge)], &id, &value) && id == 26 ? value : open;
+        }
+        ASSERT_GE(open, 0);
+        BotCore::View view(map);
+        view.SetTrue(BotCore::SwitchIs(26, open == 0 ? 1 : 0));
+        const BotCore::Facts shut = view.ShutGatesOn(from, {to});
+        ASSERT_EQ(shut.size(), solid ? 1u : 0u);
+        EXPECT_TRUE(view.ShutGatesOn(to, {map.NodeAt(575, 260, false)}).empty());
+        if (solid)
+        {
+            EXPECT_EQ(shut[0], BotCore::SwitchIs(26, open));
+            EXPECT_EQ(BotCore::Lead(7, 9, true, 1, 0, shut).Needs().back(), shut[0]);
+            // (and for him it is no way: the map names the gate before any try walks into it)
+            EXPECT_LT(view.WalkFrames(from, to), 0);
+            EXPECT_EQ(view.ThingsBefore(from, {to}).size(), 1u);
+            view.SetTrue(shut[0]);
+            EXPECT_TRUE(view.ShutGatesOn(from, {to}).empty());
+            EXPECT_GE(view.WalkFrames(from, to), 0);
+            EXPECT_TRUE(view.ThingsBefore(from, {to}).empty());
+        }
+    }
 }
 
 // A roll ends crouched: he gets up before what comes next
