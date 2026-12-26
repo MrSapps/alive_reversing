@@ -1785,6 +1785,10 @@ TEST_F(BotCoreWays, AHunterIsDrawnUnderTheRocksOfAFootSwitch)
     map.Build(floors);
     Guid paramite;
     World world = WithAPlateAndAParamite(paramite);
+    Entity mate = world.mEntities.back();
+    mate.mId = 8001;
+    mate.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(mate); // (two of them hunt; one alone only follows, below)
     const BotCore::View view(world, AbeAt(262, 260), map);
     ASSERT_EQ(view.Plates().size(), 1u);
     const BotCore::Plate plate = view.Plates()[0];
@@ -1793,11 +1797,13 @@ TEST_F(BotCoreWays, AHunterIsDrawnUnderTheRocksOfAFootSwitch)
     EXPECT_LT(map.Nodes()[static_cast<std::size_t>(plate.mBeyond)].mX, 300);
     BotCore::Offers offers;
     BotCore::Crush::Find(view, offers);
-    ASSERT_EQ(offers.All().size(), 1u);
+    ASSERT_EQ(offers.All().size(), 2u);
     const BotCore::Action& crush = *offers.All()[0];
     EXPECT_EQ(crush.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(paramite))}));
-    const BotCore::Lines lines = crush.Do(view);
-    ASSERT_FALSE(lines.empty());
+    BotCore::Lines lines = crush.Do(view);
+    ASSERT_GT(lines.size(), 1u);
+    EXPECT_EQ(lines.back()[0].mCell, plate.mOn); // (the last way: from where he stands beyond it, the step on to it alone)
+    lines.pop_back();
     bool waitsForTheHunt = false;
     bool runsOn = false;
     for (const BotCore::Line& line : lines)
@@ -1815,6 +1821,17 @@ TEST_F(BotCoreWays, AHunterIsDrawnUnderTheRocksOfAFootSwitch)
     }
     EXPECT_TRUE(waitsForTheHunt);
     EXPECT_TRUE(runsOn);
+    // (one alone: he walks back, on beyond the switch, and waits for nobody to be after him)
+    world.mEntities.pop_back();
+    const BotCore::View alone(world, AbeAt(262, 260), map);
+    BotCore::Offers one;
+    BotCore::Crush::Find(alone, one);
+    ASSERT_EQ(one.All().size(), 1u);
+    const BotCore::Line led = one.All()[0]->Do(alone)[0];
+    ASSERT_GE(led.size(), 3u);
+    EXPECT_EQ(led[led.size() - 2].mGait, Gait::eWalk);
+    EXPECT_LE(map.Nodes()[static_cast<std::size_t>(led[led.size() - 2].mCell)].mX, map.Nodes()[static_cast<std::size_t>(plate.mBeyond)].mX);
+    EXPECT_EQ(led.back().mFact, BotCore::Dead(8000));
     // (the rock on the other side: it would come down on him, not on what follows him)
     world.mEntities[0] = MakeEntity(EntityKind::eDropper, 3001, 240, 60, 260, 80);
     world.mEntities[0].mSwitch = 9;

@@ -5,6 +5,7 @@
 // Have a hunter crushed by the rocks of a foot switch. He goes on to its screen and runs back over the switch with it behind him: the rocks come down where
 // it is then. How far he goes in, and whether he stands near the edge of its screen until it is after him first, are variants: the game says which of them
 // has it (Dead(id)). One that is after him already while he stands beyond the switch gets the step on to it alone, and the ask's start is the wait.
+// One alone that eats is after nobody: it follows who walks away from it, at a distance. He walks back over the switch and on; or a step on to it from beyond does it.
 // A switch that lets a ball go is not stepped on by him: one that eats is drawn over it by meat. From a floor of another level (a place he goes to first) he runs to a cell of its screen beyond the switch, throws
 // it towards the ball and runs back; the line ends when the game says the hunter is dead and the ball lies still. Then the bee hole it ends in is stopped up.
 // May know: the hunter and the switch (View), the map's ways.
@@ -25,7 +26,10 @@ public:
     static void Find(const View& view, Offers& offers); // each hunter with each switch whose rocks are on its side, the nearest first
 
 private:
-    Line Drawn(const View& view, Cell in, bool chased) const;
+    // How he comes back: at once; from near the edge of its screen, when it is after him; at a walk, and on beyond the switch
+    enum class Back : u8 { eAtOnce, eChased, eWalked };
+    Line Drawn(const View& view, Cell in, Back how) const;
+    bool OnlyFollows(const View& view) const;
     Lines Fed(const View& view) const;
     Hunter mHunter;
     Plate mPlate;

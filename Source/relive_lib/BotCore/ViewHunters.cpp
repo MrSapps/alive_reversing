@@ -138,7 +138,7 @@ void View::NotePlates(const Bot::World& world)
         if (oneSide && side != 0 && found.mBefore >= 0 && found.mOn >= 0 && found.mBeyond >= 0)
         {
             const Bot::NavNode& on = mMap.Nodes()[static_cast<std::size_t>(found.mOn)];
-            for (std::size_t i = 0; found.mBall != 0 && i < mMap.Nodes().size(); i++)
+            for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
             {
                 const Bot::NavNode& n = mMap.Nodes()[i];
                 if (n.mLine == on.mLine && n.mHalf == on.mHalf && (n.mX - on.mX) * side < 0 && ScreenOfCell(static_cast<Cell>(i)) == ScreenOfCell(found.mOn))

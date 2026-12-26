@@ -102,7 +102,7 @@ struct Plate final
     Cell mBeyond = -1; // the cell beside it on the other side
     u32 mBall = 0;     // the ball it lets go (Dead(id): it rolls no more), 0: rocks
     u32 mPlugs = 0;    // the number of the Guid of the bee hole the ball's own data has it end in: no swarm comes out of it then
-    std::vector<Cell> mFrom; // (a ball's) the cells of its screen beyond it: meat is thrown from there. He sets out from a floor of another level (the place eThrowFrom of the ball)
+    std::vector<Cell> mFrom; // the cells of its screen beyond it: to a ball's side meat is thrown from there, and he sets out from a floor of another level (the place eThrowFrom of the ball)
 };
 
 } // namespace BotCore
