@@ -163,12 +163,12 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
 static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 
 // The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
-u64 Runner::KeyOf(const Never::Stopper& stopper) const
+u64 Runner::KeyOf(AskPort& game, const Never::Stopper& stopper)
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
+    const u64 now = game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
-    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(game.SwitchValue(stopper.mSwitch) + 1);
 }
 
 // The action has no line at any width: the never of it, kept under its stoppers

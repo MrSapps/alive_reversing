@@ -13,8 +13,7 @@
 // its line he stands unhurt and none dies for W frames, W = the span of starts the next ask may use (Starts::mLast); the next ask is put in
 // the turn the line ends. Changes already true before an ask: the action is skipped (one chant can take two). A never nothing offered can
 // change: the action's other lines, the other way, the goal last; then eStuck with a sentence naming the stopper. Never wait-and-ask-again.
-// No wait, no margin, no retry counter, no flee: the played frames are the tried ones.
-// The Runner never rewrites or joins lines.
+// No wait, no margin, no retry counter, no flee: the played frames are the tried ones. The Runner never rewrites or joins lines.
 // May know: Action, AskPort, View, Plan. About 330 lines (Runner.cpp), the one place that has a state machine.
 namespace BotCore {
 
@@ -31,6 +30,7 @@ class Runner final
 {
 public:
     // Which of the nevers hold from where he stands
+    static u64 KeyOf(AskPort& game, const Never::Stopper& stopper);
     static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
     // The nevers that one of these changes would end go on holding from this cell: he came here to do just that
     static void KeepWhatHeCameFor(std::vector<Never>& nevers, const Facts& toCome, Cell here);
@@ -175,7 +175,7 @@ private:
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
-    u64 KeyOf(const Never::Stopper& stopper) const;
+    u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
     void NoteTried(const Action& action);

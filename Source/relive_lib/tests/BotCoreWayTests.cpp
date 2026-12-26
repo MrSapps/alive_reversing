@@ -2428,6 +2428,46 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     EXPECT_TRUE(back.Owed(view).empty());
 }
 
+// He is dead at the end of a line that was played: that line is a never from where he stood, under who ended him, whether it took him through a passage or not;
+// nothing is put back that was not kept, and not for ever
+TEST_F(BotCoreWays, TheLineThatWasHisEndIsANeverFromWhereHeStoodUnderWhoEndedHim)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    const World world = WithAPlateAndAParamite(paramite);
+    const BotCore::View view(world, AbeAt(300, 260), map);
+    BotCore::WayBack back;
+    std::string what;
+    Bot::Answer::Stop by;
+    by.mBy = ReliveTypes::eParamite;
+    by.mById = paramite;
+    by.mByTlv = paramite;
+    EXPECT_FALSE(back.ChooseAfterHisEnd(view, by, what)); // (nothing was played yet)
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    back.Keep(Bot::Checkpoint(), "Pull lever#4000", from);
+    ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
+    EXPECT_NE(what.find("eParamite"), std::string::npos);
+    EXPECT_NE(what.find("Pull lever#4000"), std::string::npos);
+    const std::vector<BotCore::Never> owed = back.Owed(view);
+    ASSERT_EQ(owed.size(), 1u);
+    EXPECT_EQ(owed[0].mAction, "Pull lever#4000");
+    EXPECT_EQ(owed[0].mWayFrom, from);
+    EXPECT_EQ(owed[0].mStoppers[0].mScreen, view.ScreenOfCreature(paramite));
+    EXPECT_FALSE(back.ChooseAfterHisEnd(view, by, what)); // (the same line is not taken back twice)
+    s32 times = 1;
+    for (; times < 100; times++)
+    {
+        back.Keep(Bot::Checkpoint(), "Pull lever#4000", from);
+        if (!back.ChooseAfterHisEnd(view, Bot::Answer::Stop(), what))
+        {
+            break;
+        }
+    }
+    EXPECT_LT(times, 10);
+    EXPECT_TRUE(back.Owed(view).back().mStoppers.empty()); // (nobody the game names: the never has nothing that ends it)
+}
+
 // A lever whose switch a timer passes on to another one, and a well that hangs on that other: the pull changes the well, so that a way the well stopped
 // is planned through the lever
 TEST_F(BotCoreWays, WhatHangsOnASwitchATimerTurnsAfterALeversIsChangedByItsPull)

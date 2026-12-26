@@ -317,6 +317,50 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOn
     EXPECT_EQ(asks[2].mLine.size(), asks[1].mLine.size());
 }
 
+// (he can not stay at the lever, and nothing that is wanted has a way from there: that is no "he only has no plan yet". Nothing is played, and who ends him is named)
+TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsNotTurnedWhenNothingHasAWayFromThatMoment)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    port.mLook = [&map]() { return std::make_unique<BotCore::View>(map); };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAndWaits>(); });
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::SwitchIs(30, 1)});
+    s32 played = 0;
+    port.mRespond = [&played](const Bot::Ask& ask, Bot::Answer& answer) {
+        if (!ask.mThenAtGoal)
+        {
+            Bot::Answer::Stop died;
+            died.mKind = Bot::StopKind::eAbeDead;
+            died.mBy = ReliveTypes::eRockSpawner;
+            died.mPrim = static_cast<s32>(ask.mLine.size()) - 1;
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            answer.mStops = {died};
+            return;
+        }
+        // (as the Oracle has it: the line passes, and there is nothing to ask from its end)
+        answer.mVerdict = Bot::Verdict::ePass;
+        const bool then = ask.mMakeThen && ask.mMakeThen(nullptr);
+        if (!then && ask.mOnlyWithThen)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+        }
+        played += !then && !ask.mOnlyWithThen ? 1 : 0;
+    };
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (s32 i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_EQ(played, 0);
+    ASSERT_EQ(runner.Nevers().size(), 1u);
+    ASSERT_FALSE(runner.Nevers()[0].mStoppers.empty());
+    EXPECT_EQ(runner.Nevers()[0].mStoppers[0].mType, ReliveTypes::eRockSpawner);
+}
+
 // A ring: the switch is turned by the one key that is held, and the line has no wait after it
 class TurnsAtOnce final : public BotCore::Action
 {
