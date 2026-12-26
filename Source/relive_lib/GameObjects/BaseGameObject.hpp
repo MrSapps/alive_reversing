@@ -159,6 +159,8 @@ public:
     bool GetUpdatable() const { return mUpdatable; }
     void SetUpdatable(bool val) { mUpdatable = val; }
     bool GetDead() const { return mDead; }
+    // A save has it: it lives, or it is dead and still there because something is after it (mChaseCounter), which lets go of it once it sees that
+    bool IsSaved() const { return !mDead || mChaseCounter != 0; }
     void SetDead(bool val) { mDead = val; }
     bool GetDrawable() const { return mDrawable; }
     void SetDrawable(bool val) { mDrawable = val; }
