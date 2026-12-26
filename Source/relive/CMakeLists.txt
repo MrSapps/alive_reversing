@@ -674,3 +674,22 @@ add_test(NAME automation_orb_whose_target_is_gone_ae
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/orb_whose_target_is_gone_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a creature whose floor is not found after a load does not crash the game
+add_test(NAME automation_mudokon_without_floor_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/mudokon_without_floor_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/mudokon_without_floor_load_ae.txt
+        "-DOLD=\"ypos\":{\"fp_value\":132382720}" "-DNEW=\"ypos\":{\"fp_value\":127991808}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/mudokon_without_floor_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+add_test(NAME automation_glukkon_without_floor_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/glukkon_without_floor_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/glukkon_without_floor_load_ae.txt
+        "-DOLD=\"ypos\":{\"fp_value\":23642112}" "-DNEW=\"ypos\":{\"fp_value\":19251200}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/glukkon_without_floor_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)

@@ -2032,7 +2032,7 @@ void Glukkon::VPostRestore()
             &restoreHitY,
             CollisionMask(static_cast<eLineTypes>(BaseAliveGameObjectCollisionLineType)));
 
-        if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
+        if (BaseAliveGameObjectCollisionLine && (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eDynamicCollision_32 || BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36))
         {
             const PSX_RECT bRect = VGetBoundingRect();
 

@@ -1,0 +1,9 @@
+# Exoddus: a world with one Glukkon, who the test then lifts 67 above his floor: as if the level was changed since.
+timeout 200
+start barracks 11 4
+wait_until in_game
+invincible
+wait_frames 20
+expect_objects eGlukkon 1
+save_world %WORLD%
+quit

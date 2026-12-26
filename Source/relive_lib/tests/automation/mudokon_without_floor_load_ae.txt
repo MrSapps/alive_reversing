@@ -1,0 +1,9 @@
+# Exoddus: no floor is found under him after the load, which crashed the game.
+timeout 200
+start mines 1 6
+wait_until in_game
+wait_frames 10
+load_world %WORLD%
+expect_objects eMudokon 1
+wait_frames 20
+quit
