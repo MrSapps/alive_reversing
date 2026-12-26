@@ -621,6 +621,43 @@ TEST(BotCoreWay, AWellThatThrowsHimToALedgesEdgeIsAHungWayByTheGamesRule)
     }
 }
 
+// A well that shoots him up past the top of its screen: the game puts him low on the screen above only where the path has one (it changes the screen then,
+// and sets his height for it). With none he flies on as he is and comes down on the ledge under him; with one he comes down on the floor of the screen above
+TEST(BotCoreWay, AWellsThrowIsPutOnTheScreenAboveOnlyWhereThePathHasOne)
+{
+    for (const bool screenAbove : {false, true})
+    {
+        NavInput in;
+        in.mCamW = in.mGrid.mW;
+        in.mCamH = in.mGrid.mH;
+        in.mLines.push_back(Line(1100, 700, 1600, 700, 0));
+        in.mLines.push_back(Line(1300, 640, 1480, 640, 0));
+        in.mLines.push_back(Line(1300, 330, 1500, 330, 0));
+        NavFeature well = Feature(FeatureKind::eWellLocal, 1500, 676, 1524, 700);
+        well.mThrowSpeed = true;
+        well.mC = -300;
+        well.mD = -3000;
+        in.mFeatures.push_back(well);
+        in.mScreens = {1 + 256};
+        if (screenAbove)
+        {
+            in.mScreens.push_back(1);
+        }
+        NavGraph map;
+        map.Build(in);
+        int out = 0;
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mKind == EdgeKind::eWell)
+            {
+                EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(e.mTo)].mY, screenAbove ? 330 : 640);
+                out++;
+            }
+        }
+        EXPECT_GT(out, 0);
+    }
+}
+
 // A fall that ends with his hands on a ledge is not run through: the run's keys do nothing for a hanging Abe, up does (the fall's own steps hold it)
 TEST(BotCoreWay, AHungFallIsNotRunThrough)
 {

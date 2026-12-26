@@ -207,6 +207,8 @@ struct NavInput final
     s32 mCamH = 260;
     // How the screens and the cells lie in the world (the game's own, GameSide::Rules)
     ScreenGrid mGrid;
+    // The screens the path has, as NavGraph::CameraOf numbers them (empty: not said). The game moves him to another screen only where there is one
+    std::vector<s32> mScreens;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one
