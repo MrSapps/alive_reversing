@@ -1170,6 +1170,51 @@ TEST(BotCoreLine, ARollFromAStandCrouchesByItsOwnKeyInOddysee)
     SetGameType(was);
 }
 
+// A fall has put him down on his feet in the cell a roll was to bring him to: he is done, but where he has to go on crouched under a low ceiling
+TEST(BotCoreLine, ARollToWhereHeStandsEndsCrouchedWhereItHasTo)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    for (const bool low : {false, true})
+    {
+        Prim roll = Prim::MoveTo(300, Gait::eRoll);
+        roll.mEndsLow = low;
+        Pilot pilot;
+        u32 bits = 0;
+        pilot.Start(roll, abe);
+        EXPECT_EQ(pilot.Step(abe, bits), low ? PilotStatus::eRunning : PilotStatus::eDone);
+        EXPECT_EQ(bits != 0, low);
+    }
+}
+
+// In Exoddus who crouches on a ledge climbs down from it: with the roll's first cell a step away he walks there; in Oddysee he crouches where he is
+TEST(BotCoreLine, ARollWithARunUpOfOneCellIsWalkedToInExoddus)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    Prim roll = Prim::MoveTo(500, Gait::eRoll);
+    roll.mRunUp = 325;
+    const GameType was = GetGameType();
+    for (const GameType game : {GameType::eAo, GameType::eAe})
+    {
+        SetGameType(game);
+        Pilot pilot;
+        u32 bits = 0;
+        pilot.Start(roll, abe);
+        pilot.Step(abe, bits);
+        EXPECT_EQ(bits, static_cast<u32>(game == GameType::eAo ? Btn::eFartOrRoll : Btn::eRight));
+    }
+    SetGameType(was);
+}
+
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
 // name is another thing then
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
@@ -2930,6 +2975,9 @@ TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
     EXPECT_EQ(over->mBits, static_cast<u32>(Btn::eLeft));
     EXPECT_EQ(over->mFact, BotCore::OnFloorOf(map.Edges()[static_cast<std::size_t>(*fall)].mTo));
     EXPECT_EQ((over - 1)->mGait, Gait::eRoll);
+    EXPECT_TRUE((over - 1)->mEndsLow);
+    ASSERT_NE(over + 1, line.end());
+    EXPECT_EQ((over + 1)->mCell, map.NodeAt(300, 260, false)); // (on from where he comes down, with no walk to the map's cell)
     EXPECT_TRUE(std::none_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge; })); // (the drop is in it)
     // (by a run with a run-up to it as well: down into the roll, over the end, and on from where he comes down with no walk to the map's cell between)
     in.mLines[2] = Line(390, 120, 480, 120, 3);
