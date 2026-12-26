@@ -39,7 +39,7 @@ public:
     s32 RescuedCount() override;
     std::function<s32()> HeldCell() override;
     std::unique_ptr<View> Look() override;
-    std::string Probe() override;
+    void Probe(Bot::GameNote& note) override;
     s32 SwitchValue(s32 switchId) override;
     void Log(const std::string& text) override;
 

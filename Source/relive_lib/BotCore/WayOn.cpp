@@ -39,7 +39,7 @@ public:
     s32 PredictionDiffs() const override { return mGame.PredictionDiffs(); }
     std::string Costs() const override { return mGame.Costs(); }
     s32 RescuedCount() override { return mGame.RescuedCount(); }
-    std::string Probe() override { return mGame.Probe(); }
+    void Probe(Bot::GameNote& note) override { mGame.Probe(note); }
     s32 SwitchValue(s32 switchId) override { return mGame.SwitchValue(switchId); }
     std::unique_ptr<View> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)

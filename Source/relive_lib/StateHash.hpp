@@ -42,7 +42,7 @@ struct StateHash final
     static std::string RawMemoryDump();
 
     // The object's C++ class name (Slig, Dove...), for logs: many objects have no ReliveTypes
-    static std::string ClassName(const BaseGameObject& obj);
+    static const std::string& ClassName(const BaseGameObject& obj);
 
     // What differs from other as text, or empty if they match. The objects are compared in any order,
     // leaving out those whose class is in ignoreClasses. Both have to be Compute'd with perPart.

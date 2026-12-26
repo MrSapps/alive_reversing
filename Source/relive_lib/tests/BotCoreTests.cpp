@@ -116,9 +116,8 @@ public:
     {
         return mRescuedCount;
     }
-    std::string Probe() override
+    void Probe(Bot::GameNote&) override
     {
-        return "";
     }
     s32 SwitchValue(s32 switchId) override
     {

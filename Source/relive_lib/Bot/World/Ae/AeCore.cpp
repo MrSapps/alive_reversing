@@ -54,9 +54,8 @@ static const char* FlierIsAt(::FlyingSlig& flier)
                                                                                                 : "other";
 }
 
-std::string AeSide::ProbeText() const
+void AeSide::Probe(GameNote& note) const
 {
-    std::string out;
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -64,27 +63,30 @@ std::string AeSide::ProbeText() const
         {
             continue;
         }
-        const std::string at = std::to_string(FP_GetExponent(pObj->mXPos)) + "," + std::to_string(FP_GetExponent(pObj->mYPos));
+        const s32 x = FP_GetExponent(pObj->mXPos);
+        const s32 y = FP_GetExponent(pObj->mYPos);
         if (pObj->Type() == ReliveTypes::eSlig)
         {
-            out += " slig " + at + " motion " + std::to_string(pObj->VGetMotion(eMotionType::eCurrentMotion)) + (static_cast<::Slig*>(pObj)->KnowsOfAbe() ? " knows" : "");
+            note.Add(" slig #,# motion #", {x, y, pObj->VGetMotion(eMotionType::eCurrentMotion)});
+            note.AddIf(static_cast<::Slig*>(pObj)->KnowsOfAbe(), " knows");
         }
         if (pObj->Type() == ReliveTypes::eFlyingSlig)
         {
-            out += std::string(" flier ") + FlierIsAt(static_cast<::FlyingSlig&>(*pObj));
+            note.Add(" flier ");
+            note.Add(FlierIsAt(static_cast<::FlyingSlig&>(*pObj)));
         }
         if (pObj->Type() == ReliveTypes::eSlog)
         {
-            out += " slog " + at + (Hunts(*pObj) ? " hunts" : "");
+            note.Add(" slog #,#", {x, y});
+            note.AddIf(Hunts(*pObj), " hunts");
         }
         if (pObj->Type() == ReliveTypes::eMudokon)
         {
             const ::Mudokon* pMud = static_cast<const ::Mudokon*>(pObj);
-            out += " mud " + pObj->VTlvId().ToString().substr(0, 8) + " " + at + " brain " + std::to_string(pMud->BrainState()) + "/" + std::to_string(pMud->BrainSubState()) + " motion " +
-                   std::to_string(pObj->VGetMotion(eMotionType::eCurrentMotion)) + " mood " + std::to_string(static_cast<s32>(pMud->Emotion())) + (pMud->IsFollowingAbe() ? " follows" : ""); // packing: the first characters of an id
+            note.Add(" mud @ #,# brain #/# motion # mood #", {pObj->VTlvId().FirstPart(), x, y, static_cast<s32>(pMud->BrainState()), static_cast<s32>(pMud->BrainSubState()), pObj->VGetMotion(eMotionType::eCurrentMotion), static_cast<s32>(pMud->Emotion())});
+            note.AddIf(pMud->IsFollowingAbe(), " follows");
         }
     }
-    return out;
 }
 
 SligDoing AeSide::SligDoingOf(s16 motion) const

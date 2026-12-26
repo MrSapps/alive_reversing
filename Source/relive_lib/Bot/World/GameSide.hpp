@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Ask/GameNote.hpp"
 #include "../AbeState.hpp"
 #include "../World.hpp"
 #include "ScreenGrid.hpp"
@@ -138,7 +139,7 @@ public:
     // Whom his chant would take over now (null: nobody)
     virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
-    virtual std::string ProbeText() const = 0;
+    virtual void Probe(GameNote& note) const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;
     virtual SligSays SligSaysOf(s16 motion) const = 0;
     // The key of a held Slig's "get him" (the third word in Oddysee, the fourth in Exoddus)

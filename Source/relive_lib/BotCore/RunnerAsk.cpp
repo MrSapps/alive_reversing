@@ -132,7 +132,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     ask.mGoNow = then || mCloseUp < 0; // (a closer look goes by its starts only)
     ask.mWatchMudokons = mMindsMudokons;
     ask.mTrace = true; // (the action that is to follow as well: what stops it is seen as it happens)
-    ask.mTraceNote = [this]() { return mAsk.Probe(); };
+    ask.mTraceNote = [this](Bot::GameNote& note) { mAsk.Probe(note); };
     if (!then)
     {
         mLastLine = ask.mLine;

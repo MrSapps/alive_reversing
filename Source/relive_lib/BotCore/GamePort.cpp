@@ -198,23 +198,25 @@ std::unique_ptr<View> GamePort::Look()
     return std::make_unique<View>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
 }
 
-std::string GamePort::Probe()
+void GamePort::Probe(Bot::GameNote& note)
 {
-    std::string out;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eBirdPortal)
         {
             const IBirdPortal* pPortal = static_cast<const IBirdPortal*>(pObj);
-            out += " portal " + pObj->VTlvId().ToString().substr(0, 8) + " state " + std::to_string(static_cast<s32>(pPortal->mState)) + " doves " + (pPortal->DovesExist() ? "yes" : "no") + (pObj->GetDead() ? " dead" : "") + " x " + std::to_string(FP_GetExponent(pPortal->mXPos)) + " hit " + std::to_string(FP_GetExponent(pPortal->mHitY)); // packing: the first characters of an id, for the trace
+            note.Add(" portal @ state # doves ", {pObj->VTlvId().FirstPart(), static_cast<s32>(pPortal->mState)});
+            note.Add(pPortal->DovesExist() ? "yes" : "no");
+            note.AddIf(pObj->GetDead(), " dead");
+            note.Add(" x # hit #", {FP_GetExponent(pPortal->mXPos), FP_GetExponent(pPortal->mHitY)});
         }
     }
-    out = out.empty() ? "no portal object" : out;
+    note.AddIf(note.Empty(), "no portal object");
     // (what the game does to the doves: shots, and who stands near the portal)
-    out += EventGet(Event::kEventShooting) ? " SHOOTING" : "";
-    out += Bot::GameSide::Now().ProbeText();
-    return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));
+    note.AddIf(EventGet(Event::kEventShooting) != nullptr, " SHOOTING");
+    Bot::GameSide::Now().Probe(note);
+    note.Add(" | cam # camstate #", {mMap->mCurrentCamera, static_cast<s32>(mMap->mCamState)});
 }
 
 s32 GamePort::SwitchValue(s32 switchId)
