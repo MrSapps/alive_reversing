@@ -44,7 +44,7 @@ Lines LeadOn::Do(const View& view) const
         for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk})
         {
             Line line = Lead::WithHim(view, mMud, cell, gait, true);
-            line.push_back(Step::Until(WaitsForAWord(mMud))); // (it has come to a stop by him)
+            line.push_back(Step::Until(WaitsOnScreen(mMud, view.ScreenOfCell(mDrop.mEdge)))); // (it has come to a stop by him, not where it was called)
             lines.push_back(line);
         }
     }

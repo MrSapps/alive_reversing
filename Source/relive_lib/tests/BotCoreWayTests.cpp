@@ -615,11 +615,25 @@ TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeI
         const BotCore::Lines lines = offers.All().empty() ? BotCore::Lines() : offers.All().back()->Do(view);
         EXPECT_FALSE(lines.empty());
         EXPECT_EQ(offers.All().back()->Changes().back(), BotCore::Following(7));
+        EXPECT_TRUE(mudX > 1024 || lines[0].back().mFact == BotCore::WaitsOnScreen(7, map.CameraOf(1350, 110)));
         return texts;
     };
     ASSERT_NE(map.CameraOf(300, 110), map.CameraOf(1350, 110));
     ASSERT_EQ(BotCore::Drops::StretchOf(map, map.NodeAt(300, 110, false)), BotCore::Drops::StretchOf(map, map.NodeAt(1350, 110, false)));
     EXPECT_EQ(offered(300), "Call Mudokon following|Lead Mudokon|");
+    // (it is there when it waits for a word on that screen, not where it was called)
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 7, 290, 90, 310, 110));
+    Entity& mud = world.mEntities.back();
+    mud.mLive = true;
+    mud.mWaitsForAWord = true;
+    mud.mLiveY = 110;
+    for (const s32 x : {300, 1350})
+    {
+        mud.mLiveX = x;
+        EXPECT_TRUE(BotCore::View::LiveMudokon(world, map, BotCore::WaitsForAWord(7)));
+        EXPECT_EQ(BotCore::View::LiveMudokon(world, map, BotCore::WaitsOnScreen(7, map.CameraOf(1350, 110))), x == 1350);
+    }
     EXPECT_EQ(offered(1300), "Call Mudokon|Call Mudokon following|");
 }
 

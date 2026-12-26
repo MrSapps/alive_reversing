@@ -46,7 +46,10 @@ bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
         case FactKind::eAnswered:
             return mud->mAlerted;
         case FactKind::eWaitsForAWord:
-            return mud->mWaitsForAWord;
+        {
+            const Cell cell = fact.mValue > 1 ? map.NodeAt(mud->mLiveX, mud->mLiveY, mud->mHalf) : -1;
+            return mud->mWaitsForAWord && (fact.mValue <= 1 || (cell >= 0 && map.CameraOf(map.Nodes()[static_cast<std::size_t>(cell)].mX, map.Nodes()[static_cast<std::size_t>(cell)].mY) == fact.mValue - 2));
+        }
         case FactKind::eDucks:
             return mud->mDucks;
         case FactKind::eRidesWith:
