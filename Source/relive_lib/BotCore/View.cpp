@@ -79,7 +79,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eDead:
         {
             const Bot::Entity* orb = EntityOf(world, Bot::EntityKind::eSecurityOrb, IdOf(fact));
-            return orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
+            const Bot::Entity* ball = EntityOf(world, Bot::EntityKind::eRollingBall, IdOf(fact));
+            return ball ? BallLies(world, *ball) == (fact.mValue != 0) : orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
         }
         case FactKind::eHunts:
             return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);

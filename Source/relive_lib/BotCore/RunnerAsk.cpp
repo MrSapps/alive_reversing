@@ -126,6 +126,9 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     if (!then)
     {
         mLastLine = ask.mLine;
+        const Line line = action.Do(view)[variant];
+        const auto wait = std::find_if(line.begin(), line.end(), [&view](const auto& step) { return step.mKind == BotCore::Step::Kind::eUntil && !view.IsTrue(step.mFact); });
+        mFirstWait = wait == line.end() ? Fact() : wait->mFact;
         LogAsk(view, action);
         ask.mPlay = true;
     }

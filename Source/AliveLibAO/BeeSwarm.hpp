@@ -82,6 +82,10 @@ public:
     virtual std::vector<NotStateMemory> VNotStateMemory() override;
     static void CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map);
 
+    // The id of the hole it came out of (the hole's TLV where it was made), its own where there is none: the bot names a stopper by it
+    const Guid& VTlvId() const override;
+    mutable Guid mHoleTlvId; // (found again each time from where it was made, so a load needs none of it)
+
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
     virtual void VRender(OrderingTable& ot) override;

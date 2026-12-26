@@ -75,7 +75,7 @@ void ShootBelow::Find(const View& view, Offers& offers)
                 for (std::size_t i = 0; i < way.size(); i++)
                 {
                     const Cell from = i == 0 ? held.mFloorCell : way[i - 1].mLands;
-                    walks = walks && (from == way[i].mEdge || !view.SligsWay(from, way[i].mEdge).empty());
+                    walks = walks && view.ByWalksAlone(from, way[i].mEdge);
                 }
                 if (walks)
                 {

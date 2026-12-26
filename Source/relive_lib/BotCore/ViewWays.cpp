@@ -198,6 +198,12 @@ std::vector<s32> View::SligsWay(Cell from, Cell to) const
     return mMap.FindPath(from, to, LineCost(false, false, Beast::Way::eSligs), edges, &total) && total < kNoLine ? edges : std::vector<s32>();
 }
 
+bool View::ByWalksAlone(Cell from, Cell to) const
+{
+    const std::vector<s32> way = SligsWay(from, to);
+    return from == to || (!way.empty() && std::all_of(way.begin(), way.end(), [this](s32 at) { return mMap.Edges()[static_cast<std::size_t>(at)].mKind == Bot::EdgeKind::eWalk; }));
+}
+
 bool View::WalksTo(const Sligger& slig, Place place) const
 {
     const std::vector<Cell> cells = CellsOf(place);

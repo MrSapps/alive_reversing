@@ -139,7 +139,7 @@ Fact BirdsAt(u32 portalId);              // the portal's birds are not scared aw
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
-static const s32 kOnALift = 3; // packing: the values of eHunts from the fourth on
+static const s32 kOnALift = 4; // packing: the values of eHunts from the fifth on (0 to 3: it has lost him, is after him, eats, came to heel)
 inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)
 Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats it: he is nothing to it
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word

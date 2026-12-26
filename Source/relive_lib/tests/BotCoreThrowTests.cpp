@@ -539,3 +539,80 @@ TEST(BotCoreLever, NoStandUnderALowCeiling)
         EXPECT_EQ(BotCore::LeverStands(map, lever).empty(), low);
     }
 }
+
+// What was said no to about a thing that lay on one screen is no word about what lies on another; a no to a giver is of that giver
+TEST(BotCoreThrow, ANoToWhatLayThereIsOfItsScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 3824, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 3500;
+    abe.mY = 100;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    Bot::Entity far;
+    far.mKind = Bot::EntityKind::eRockSack;
+    far.mId = 2004;
+    far.mX1 = 340;
+    far.mX2 = 390;
+    far.mY1 = 60;
+    far.mY2 = 110;
+    Bot::Entity near = far;
+    near.mId = 2009;
+    near.mX1 = 3340;
+    near.mX2 = 3390;
+    Bot::World world;
+    world.mEntities = {far, near};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Givers().size(), 2u);
+    EXPECT_TRUE(BotCore::TakeThrowable(BotCore::Giver{0, {}, false, true}).IsOfHisScreen());
+    EXPECT_FALSE(BotCore::TakeThrowable(view.Givers()[0]).IsOfHisScreen());
+}
+
+// The cells to throw from come in another order for what eats than for what blows up: a bomb is thrown at from its own screen first, meat from the nearest
+// cell by the way, which is the farthest from the eater (it comes to the meat, and he is not in its reach yet)
+TEST(BotCoreThrow, MeatIsThrownFromTheNearestCellAndABombFromItsOwnScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 1960, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 1500;
+    abe.mY = 100;
+    const auto firstCellFor = [&](bool eats) {
+        const Bot::World world;
+        BotCore::View view(world, abe, map);
+        BotCore::Target target = Bomb(4001);
+        target.mX = 400;
+        target.mY = 100;
+        target.mEats = eats;
+        view.Add(target);
+        view.Refresh();
+        const BotCore::Cell first = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 4001}).EndCell(view, 0);
+        EXPECT_GE(first, 0) << "he is in cell " << view.CellOf(BotCore::Who::Abe()) << ", the place has " << view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).size() << " cells";
+        return first < 0 ? -1 : map.Nodes()[static_cast<std::size_t>(first)].mX;
+    };
+    EXPECT_LT(firstCellFor(false), 1024);
+    EXPECT_GT(firstCellFor(true), 1024);
+}
+
+// What a hunter does is one fact with several values: no two of them may be the same one
+TEST(BotCoreFacts, WhatAHunterDoesHasAValueOfItsOwnForEach)
+{
+    const std::vector<BotCore::Fact> all = {BotCore::Hunts(7, false), BotCore::Hunts(7), BotCore::Eats(7), BotCore::Heels(7), BotCore::OnALift(7, 0), BotCore::OnALift(7, 1)};
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+        for (std::size_t j = i + 1; j < all.size(); j++)
+        {
+            EXPECT_FALSE(all[i] == all[j]) << i << " and " << j;
+        }
+    }
+}

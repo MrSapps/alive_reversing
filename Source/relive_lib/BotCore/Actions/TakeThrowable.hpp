@@ -18,6 +18,7 @@ public:
     Facts Changes() const override { return {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)}; }
     Lines Do(const View& view) const override; // {Press(action), Until(one lies there), MoveTo(cell), crouch, Until(carries), stand up}
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    bool IsOfHisScreen() const override { return mGiver.mLies; }
     std::string Text() const override;
     static void Find(const View& view, Offers& offers);
 

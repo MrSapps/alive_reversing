@@ -39,6 +39,7 @@ public:
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    static bool BallLies(const Bot::World& world, const Bot::Entity& ball);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
     static bool HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
@@ -74,6 +75,8 @@ public:
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Plate>& Plates() const { return mPlates; }
+    // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
+    std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
@@ -111,7 +114,8 @@ public:
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
-    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds (none: empty)
+    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds: by lifts and off the ends of floors too (none: empty)
+    bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
