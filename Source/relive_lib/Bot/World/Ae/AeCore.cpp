@@ -1,6 +1,7 @@
 #include "AeSide.hpp"
 #include "../../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../../AliveLibAE/Abe.hpp"
+#include "../../../../AliveLibAE/FlyingSlig.hpp"
 #include "../../../../AliveLibAE/Mudokon.hpp"
 #include "../../../../AliveLibAE/Slig.hpp"
 #include "../../../../AliveLibAE/Slog.hpp"
@@ -25,6 +26,19 @@ const BaseAliveGameObject* AeSide::WhomAChantTakes() const
     return ::gAbe ? ::gAbe->ObjectAChantTakes() : nullptr;
 }
 
+// What a flying Slig is at, by its own brain, for the log (no place: it moves every frame, and a trace has a row for each change)
+static const char* FlierIsAt(::FlyingSlig& flier)
+{
+    using F = ::FlyingSlig;
+    return flier.BrainIs(&F::Brain_2_Moving) || flier.BrainIs(&F::Brain_5_Idle)                 ? "on its round"
+         : flier.BrainIs(&F::Brain_3_GetAlerted)                                                ? "heard him"
+         : flier.BrainIs(&F::Brain_9_SpottedEnemy)                                              ? "saw him"
+         : flier.BrainIs(&F::Brain_4_ChasingEnemy)                                              ? "after him"
+         : flier.BrainIs(&F::Brain_10_LaunchingGrenade)                                         ? "throws"
+         : flier.BrainIs(&F::Brain_7_PanicMoving) || flier.BrainIs(&F::Brain_8_PanicIdle)       ? "panics"
+                                                                                                : "other";
+}
+
 std::string AeSide::ProbeText() const
 {
     std::string out;
@@ -39,6 +53,10 @@ std::string AeSide::ProbeText() const
         if (pObj->Type() == ReliveTypes::eSlig)
         {
             out += " slig " + at + " motion " + std::to_string(pObj->VGetMotion(eMotionType::eCurrentMotion)) + (static_cast<::Slig*>(pObj)->KnowsOfAbe() ? " knows" : "");
+        }
+        if (pObj->Type() == ReliveTypes::eFlyingSlig)
+        {
+            out += std::string(" flier ") + FlierIsAt(static_cast<::FlyingSlig&>(*pObj));
         }
         if (pObj->Type() == ReliveTypes::eSlog)
         {

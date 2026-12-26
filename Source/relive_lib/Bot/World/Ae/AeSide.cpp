@@ -167,6 +167,7 @@ MapRules AeSide::Rules() const
     rules.mGrid.mH = 260;
     rules.mZBodyScale = 100;
     rules.mStandRoom = 45;
+    rules.mThrownAtALedgeHeHangs = true;
     return rules;
 }
 

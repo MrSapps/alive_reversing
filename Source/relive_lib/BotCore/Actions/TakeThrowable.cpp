@@ -36,6 +36,16 @@ Lines TakeThrowable::Do(const View& view) const
         }
         lines.push_back(line);
     }
+    // (the game: he who crouches down takes what lies where he is, he who is crouched what lies one cell ahead of him. Where he can not stand,
+    // under a low ceiling, it is taken so, from the cell beside it)
+    for (const Cell cell : mGiver.mAt >= 0 ? Throw::CellsOfHisFloor(view, kCellsLookedAt) : std::vector<Cell>())
+    {
+        if (cell != mGiver.mAt && view.WayEdges(cell, mGiver.mAt).size() == 1)
+        {
+            const bool left = view.Map().Nodes()[static_cast<std::size_t>(mGiver.mAt)].mX < view.Map().Nodes()[static_cast<std::size_t>(cell)].mX;
+            lines.push_back({Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Face(left), Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+        }
+    }
     return lines;
 }
 

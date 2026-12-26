@@ -94,8 +94,9 @@ public:
     {
         return []() { return -1; };
     }
-    u64 StopperKey(ReliveTypes, const Guid&) override
+    u64 StopperKey(ReliveTypes, const Guid&, const Guid& tlv) override
     {
+        mKeyTlv = tlv;
         return mKey;
     }
     s32 PredictionDiffs() const override
@@ -134,6 +135,7 @@ public:
     u32 mTicket = 0;
     bool mCanAsk = true;
     u64 mKey = 5;
+    Guid mKeyTlv; // the TLV the last stopper's key was asked with
     Bot::Answer mAnswer;
 };
 
@@ -234,6 +236,34 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
+// The first failed try's trace is in the log, and the first of each other kind of stop and of thing that did it too (he died in a later try: what he did there is
+// seen), each once a step of the plan
+TEST(BotCoreRunner, TheFirstTryOfEachKindOfStopIsTracedOnce)
+{
+    Scene scene;
+    Bot::Answer& answer = scene.mPort.mAnswer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    Bot::Answer::TraceRow waited;
+    waited.mX = 100;
+    Bot::Answer::TraceRow died;
+    died.mX = 200;
+    died.mStart = 8;
+    answer.mTrace = {waited};
+    answer.mKindTraces = {{Bot::StopKind::eFactNotTrue, ReliveTypes::eNone, {waited}}, {Bot::StopKind::eAbeDead, ReliveTypes::eNone, {died}}, {Bot::StopKind::eAbeDead, ReliveTypes::eFlyingSlig, {died}}};
+    const BotCore::View view(scene.mMap);
+    scene.mRunner.Step(view); // put
+    scene.mRunner.Step(view); // the answer
+    scene.mRunner.Step(view); // put
+    scene.mRunner.Step(view); // the same answer once more
+    const auto count = [&scene](const std::string& text) {
+        return std::count_if(scene.mPort.mLogs.begin(), scene.mPort.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
+    };
+    EXPECT_EQ(count("[core] try trace start 0 "), 1);
+    EXPECT_EQ(count("[core] kind try (Abe dead) trace start 8 "), 1);
+    EXPECT_EQ(count("[core] kind try (Abe dead by eFlyingSlig) trace start 8 "), 1); // (what killed him is another kind of stop)
+    EXPECT_EQ(count("kind try (a wait ran out)"), 0); // (the first failed try itself)
+}
+
 TEST(BotCoreRunner, APassedLineIsDoneOnceTheGameShowsItsChanges)
 {
     Scene scene;
@@ -295,6 +325,48 @@ TEST(BotCoreRunner, ANeverIsOverWhenTheStoppersKeyHasChanged)
     scene.mPort.mKey = 6; // the stopper moved
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
+}
+
+// A stopper named while its screen was not loaded has no object (key 0); the object the game makes of it when he comes there is no change of it
+TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
+{
+    Scene scene;
+    scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
+    scene.mPort.mAnswer.mNever.mKey = 0;
+    scene.mPort.mKey = 0;
+    const BotCore::View view(scene.mMap);
+    for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
+    {
+        scene.mRunner.Step(view);
+    }
+    const int before = scene.mPort.mPuts;
+    scene.mPort.mKey = 6; // its screen is loaded: there it is
+    EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eStuck);
+    EXPECT_EQ(scene.mPort.mPuts, before);
+    scene.mPort.mKey = 7; // and now it has changed
+    EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
+    EXPECT_EQ(scene.mPort.mPuts, before + 1);
+}
+
+// (the game's object of a Slig that was blown up is gone: only its TLV says that it is dead, so the key is asked with it, whichever answer named the stopper)
+TEST(BotCoreRunner, AStoppersKeyIsAskedWithItsTlv)
+{
+    Scene scene;
+    Bot::Answer::Stop stop;
+    stop.mKind = Bot::StopKind::eAbeDead;
+    stop.mBy = ReliveTypes::eSlig;
+    stop.mById = Guid::NewGuid();
+    stop.mByTlv = Guid::NewGuid();
+    scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    scene.mPort.mAnswer.mStops = {stop};
+    const BotCore::View view(scene.mMap);
+    for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
+    {
+        scene.mRunner.Step(view);
+    }
+    EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
+    EXPECT_EQ(scene.mPort.mKeyTlv, stop.mByTlv);
 }
 
 // Feeds one creature (a turning away), and what ends something: both stopped by that creature
@@ -797,6 +869,21 @@ TEST(BotCoreLine, AHoistUpHoldsUpOnlyUntilHePullsHimselfUp)
     EXPECT_EQ(steps[1].mUntilBits, 0u); // (up held any longer would begin the hoist above this one)
 }
 
+// A well that throws him to a ledge's edge leaves him with his hands on it (the map's hung way): up is held again until he pulls himself up. One that puts
+// him on his feet has no such step
+TEST(BotCoreLine, AWellThatThrowsHimAtALedgeHasHimPullUp)
+{
+    const auto upSteps = [](bool hung) {
+        Bot::NavEdge edge;
+        edge.mKind = Bot::EdgeKind::eWell;
+        edge.mHung = hung;
+        const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [](const BotCore::Fact&) { return std::function<bool()>([]() { return false; }); });
+        return std::count_if(steps.begin(), steps.end(), [](const Bot::LineStep& step) { return step.mUntilBits == static_cast<u32>(Bot::Btn::eUp); });
+    };
+    EXPECT_EQ(upSteps(false), 1);
+    EXPECT_EQ(upSteps(true), 2);
+}
+
 // A well may put him down on the very floor he went in from: that he stands on it is not that he has been through
 TEST(BotCoreLine, AWellIsWaitedForUntilItHasHimAndThenUntilHeIsOut)
 {
@@ -1173,6 +1260,58 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
     EXPECT_EQ(view.CellsOf(place).size(), 2u);
     EXPECT_FALSE(view.AreTrue({inPlace}));
     EXPECT_EQ(port.mLineLens.back(), 2u); // the Go is asked, not the Hello again
+}
+
+// Two lures of one hunter, each ending where the other begins, and neither changes it: each is of no use from where it ended AND from where it began, so
+// he does not go from the one to the other without end
+TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid scrab = Guid::NewGuid();
+    const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(scrab));
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Lure one", BotCore::Facts{}, BotCore::Facts{changed}, 3u);
+        o.Add<FakeAction>("Lure two", BotCore::Facts{}, BotCore::Facts{changed}, 4u);
+    });
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = ask.mLine.size() == 2 ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = scrab;
+        stop.mByTlv = scrab;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; ask.mLine.size() == 2 && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    const auto lures = [&port]() { return std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("] ask Lure") != std::string::npos; }); };
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    auto seen = lures();
+    for (int i = 0; i < 600 && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = runner.Step(view);
+        if (lures() != seen)
+        {
+            seen = lures();
+            view.PretendAt(BotCore::Who::Abe(), seen % 2 == 1 ? 6 : 5); // (each lure ends in the other cell)
+        }
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_GE(seen, 2);
+    EXPECT_LE(seen, 4);
 }
 
 // The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
@@ -2142,6 +2281,98 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
+// The same two ways down, and by the nearer a wait runs out the same number of turns after every start (the fall ends somewhere else than the map has it):
+// that is a fault of the way, not of the action: before its never the other way is asked
+TEST(BotCoreRunner, AWayThatFailsAlikeAtEveryStartGivesWayToTheOtherOneBeforeTheNever)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(325, 110, 500, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(450, 110, false);
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    const auto fallsLeft = [&]() {
+        const std::vector<s32> way = view.WayEdges(from, to);
+        return std::any_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk && map.Edges()[static_cast<std::size_t>(edge)].mLeft; });
+    };
+    ASSERT_FALSE(fallsLeft());
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 4; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eFactNotTrue;
+            stop.mPrim = 2; // (after the walk to the edge: in the fall)
+            stop.mFrame = stop.mStart + 600;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && !fallsLeft(); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(fallsLeft());
+    EXPECT_EQ(runner.Count().mNevers, 0);
+    EXPECT_EQ(runner.Count().mFaults, 0);
+}
+
+// A lever pulled from the trap door its own switch opens: he falls with the pull, so the ask has no tail to stay in (what comes after is asked as the way on);
+// pulled from beside the door the tail is as ever
+TEST(BotCoreRunner, APullThatOpensTheTrapDoorUnderHimIsNotAskedToStayThere)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 160, 300, 160, 0)); // (the door's own floor goes on from there)
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    Bot::NavFeature door = Feature(Bot::FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell onIt = map.NodeAt(325, 160, false);
+    const BotCore::Cell beside = map.NodeAt(275, 160, false);
+    ASSERT_GE(map.Nodes()[static_cast<std::size_t>(onIt)].mTrapDoor, 0);
+    ASSERT_LT(map.Nodes()[static_cast<std::size_t>(beside)].mTrapDoor, 0);
+    for (const BotCore::Cell stand : {onIt, beside})
+    {
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Lever lever;
+        lever.mId = 1;
+        lever.mSwitch = 15;
+        lever.mValueAfterPull = 1;
+        lever.mStands.push_back({stand, true});
+        BotCore::Runner runner(port, offers, [&lever](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::PullLever>(BotCore::Who::Abe(), lever); });
+        BotCore::View view(map);
+        view.Add(lever);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), stand));
+        view.Refresh();
+        s32 safeAfter = -2;
+        port.mRespond = [&safeAfter](const Bot::Ask& ask, Bot::Answer&) { safeAfter = ask.mSafeAfter; };
+        runner.Begin(view, {BotCore::SwitchIs(15, 1)});
+        runner.Step(view);
+        ASSERT_NE(safeAfter, -2);
+        EXPECT_EQ(safeAfter == 0, stand == onIt);
+    }
+}
+
 // He lands a cell short of where the map puts the jump: he stands on that floor, which is enough to walk the rest; on another floor it is not
 TEST(BotCoreView, OnTheFloorOfACellIsAnywhereOnItsStretch)
 {
@@ -2398,6 +2629,82 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     EXPECT_TRUE(Logged(port, "never: Pull"));
     EXPECT_FALSE(Logged(port, "STRANDED"));
     EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
+}
+
+// The same lever, and what ends him beyond it comes and goes: the way there does not pass at all from the second moment, and from the third there is a way on.
+// The moment that failed is not the last one asked: he sets out at the third
+TEST(BotCoreRunner, AMomentTheLineFailsAtIsNotTheLastOneAsked)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    std::vector<s32> moments;
+    port.mRespond = [&moments](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        if (!ask.mThen)
+        {
+            answer.mVerdict = Bot::Verdict::ePass;
+            return;
+        }
+        moments.push_back(ask.mStarts.mFirst);
+        answer.mStart = ask.mStarts.mFirst;
+        if (moments.size() == 2)
+        {
+            answer.mStops.push_back(dead); // (the way there itself: no start of this moment gets past)
+            answer.mTried.push_back({ask.mStarts.mFirst, false});
+            return;
+        }
+        answer.mVerdict = Bot::Verdict::ePass;
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        auto on = std::make_shared<Bot::Answer>();
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        if (moments.size() >= 3)
+        {
+            on->mVerdict = Bot::Verdict::ePass;
+        }
+        else
+        {
+            on->mStops.push_back(dead);
+            on->mTried.push_back({0, false});
+            for (int asks = 0; then; asks++)
+            {
+                ASSERT_LT(asks, 100);
+                then = ask.mThen->mMakeThen(on.get());
+            }
+        }
+        pull->mThenAnswer = on;
+        answer.mThenAnswer = pull;
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !Logged(port, "the line is played") && !Logged(port, "never: Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_GE(moments.size(), 3u);
+    EXPECT_EQ(moments[0], 0);
+    EXPECT_EQ(moments[1], 24);
+    EXPECT_EQ(moments[2], 48);
+    EXPECT_TRUE(Logged(port, "the line is played"));
+    EXPECT_FALSE(Logged(port, "never: Pull"));
 }
 
 // What ends him at the end of a way is nothing of the path's data (a swarm out of its hole: its own id is all it is known by): it is not there for ever,

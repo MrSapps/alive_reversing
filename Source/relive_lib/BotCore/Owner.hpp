@@ -94,8 +94,10 @@ private:
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
+    static Facts OnTheWayTo(const View& view, Place place);
 private:
     void LookAtHeld(const View& view);
+    void NoteWorthOnTheWay(const View& view);
     bool PauseForWorth(const View& view) const;
     // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
     const Parked* NearerNow(const View& view) const;

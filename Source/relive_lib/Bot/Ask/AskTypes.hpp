@@ -194,6 +194,10 @@ struct Ask final
     std::function<std::shared_ptr<Ask>(const struct Answer*)> mMakeThen;
     // The asks of mMakeThen begin where the goal is first true, as the one of mThen does, and not after the tail: he is as good as dead if he stands there that long
     bool mThenAtGoal = false;
+    // As a next ask with a next ask of its own: once the whole chain has passed, its chosen try is played on with the line before it, button for button as
+    // the look-ahead saw it, and is not asked again in hand (a moment that is a matter of frames is gone by the time he could ask). Only for what leaves him
+    // where he stands
+    bool mPlayOn = false;
 };
 
 struct Answer final
@@ -209,6 +213,8 @@ struct Answer final
     std::vector<u64> mHashes;
     // The buttons of each frame of it (zero while it stands)
     std::vector<u32> mButtons;
+    // The same as far as the world its next ask began in (empty: it had none)
+    std::vector<u32> mToTheNextAsk;
     // Why a start did not pass, typed. mBy/mById is the object the GAME says took the health (BaseAliveGameObject::mHurtBy, written by the
     // victim's VTakeDamage: a bullet's shooter, a mine, a saw, a Scrab itself). Where the game has none: mHow names it ("fall", "pit", "gas"),
     // else both are empty. Nothing is guessed from what stands near him.
@@ -248,6 +254,15 @@ struct Answer final
         std::string mNote;
     };
     std::vector<TraceRow> mTrace;
+    // The same of the first try of each kind of stop and each kind of thing that did it (the first failed one may have ended otherwise: then what killed him,
+    // or where a wait ran out, was never seen)
+    struct KindTrace final
+    {
+        StopKind mKind = StopKind::eNone;
+        ReliveTypes mBy = ReliveTypes::eNone;
+        std::vector<TraceRow> mRows;
+    };
+    std::vector<KindTrace> mKindTraces;
     // The frames of the line: the buttons and hashes of a pass end there (start + the line's turns), not with the tail it was judged by
     s32 mLineLen = 0;
     // Starts whose line was done and goal true, and then failed in the tail

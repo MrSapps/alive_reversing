@@ -23,14 +23,14 @@ static bool Dash(Line& line, const Bot::NavGraph& map, const Bot::NavEdge& walk,
     return true;
 }
 
-// A drop off a floor's end or a running jump (not one that ends with his hands on a ledge) with more floor to run on beyond it, the same way
+// A drop off a floor's end or a running jump (neither one that ends with his hands on a ledge: there up is wanted, not the run) with more floor to run on beyond it, the same way
 static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i)
 {
     const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
     const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
     // (the beast goes off a floor at a walk: the map's fall is worked out for that, and by a run it comes down far beyond, NavGraphHelpers' kRideWalk)
     const bool ridden = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
-    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
+    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden && !edge.mHung) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
     return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
 }
 
@@ -56,6 +56,7 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
     Line line;
+    Cell runUp = -1;
     for (std::size_t i = 0; i < edges.size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
@@ -85,11 +86,20 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         {
             continue; // (both begin with a run from where he stands)
         }
+        // (a run that comes to where he can only roll goes down into the roll with no stop: whoever is behind him has him at a stop)
+        const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
+        if (gait == Bot::Gait::eRun && by == gait && next && next->mKind == Bot::EdgeKind::eRoll && next->mLeft == edge.mLeft)
+        {
+            runUp = next->mFrom;
+            continue;
+        }
         if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)
         {
             line.back().mWalksOn = true;
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
+        line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
+        runUp = -1;
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
         {
@@ -155,6 +165,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eWell:
             // (what it throws him out with is the game's: he comes down a cell or so from where the map puts it. It may be on the floor he went in from: first it has him)
             out.push_back(holdUntil(Bot::Btn::eUp, InWell()));
+            out.insert(out.end(), edge.mHung ? 1 : 0, pulledUp); // (one that throws him to a ledge's edge: his hands are on it)
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
@@ -174,6 +185,14 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     }
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), edge.mTo)), kUntilCap, FactText(At(Who::Abe(), edge.mTo))));
     return out;
+}
+
+// The step onto the cell where he left the floor, from the side he came along it: with a hunter that had him on that floor the same way off it is
+// come to from the floor's other side (over a ledge the hunter does not reach), which a dear way off it alone does not say
+bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood)
+{
+    const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    return stood >= 0 && walk.mKind == Bot::EdgeKind::eWalk && walk.mTo == off.mFrom && (x(walk.mFrom) < x(off.mFrom)) == (x(stood) < x(off.mFrom)) && stood != off.mFrom;
 }
 
 } // namespace BotCore

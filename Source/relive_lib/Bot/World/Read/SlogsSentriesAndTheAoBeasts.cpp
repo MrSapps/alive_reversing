@@ -40,6 +40,7 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
                     e.mState = slog.mChasing ? 1 : 0;
                     e.mAfterHim = slog.mChasing;
                     e.mAsleep = slog.mAsleep;
+                    e.mHeels = static_cast<AO::Slog*>(pObj)->WaitsByItsSlig();
                 }
             }
         }

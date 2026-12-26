@@ -83,7 +83,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return ball ? BallLies(world, *ball) == (fact.mValue != 0) : orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
         }
         case FactKind::eHunts:
-            return LiveHunter(world, fact);
+            return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);
         case FactKind::eChantOver:
             return LiveOfHim(world, abe, map, fact);
         default:
@@ -257,12 +257,6 @@ void View::NotePlaces()
 Cell View::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;
-}
-
-bool View::WalksTo(const Sligger& slig, Place place) const
-{
-    const std::vector<Cell> cells = CellsOf(place);
-    return slig.mFloorCell >= 0 && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return StretchOf(cell) == StretchOf(slig.mFloorCell); });
 }
 
 bool View::OnScreenOf(const Sligger& slig) const

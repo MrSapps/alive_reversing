@@ -139,8 +139,7 @@ s32 Crush::Cost(const Bot::NavGraph&) const
 // that floor. Nobody once the ball has rolled
 static bool ComesOver(const View& view, const Hunter& hunter, const Plate& plate)
 {
-    const auto walksTo = [&](Cell beside) { return hunter.mCell == beside || !view.SligsWay(hunter.mCell, beside).empty(); };
-    return hunter.mEatsMeat && (walksTo(plate.mBefore) || walksTo(plate.mBeyond)) && !view.IsTrue(Dead(plate.mBall));
+    return hunter.mEatsMeat && (view.ByWalksAlone(hunter.mCell, plate.mBefore) || view.ByWalksAlone(hunter.mCell, plate.mBeyond)) && !view.IsTrue(Dead(plate.mBall));
 }
 
 void Crush::Find(const View& view, Offers& offers)

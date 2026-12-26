@@ -41,9 +41,12 @@ public:
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool BallLies(const Bot::World& world, const Bot::Entity& ball);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // Whether a pull of it sets a lift going: a stop the lift is away from hangs on it
     bool SetsALiftGoing(const Lever& lever) const;
+    // The stop a pull of it sends the lift to on whose platform the cell is: that stop of the shaft hangs on its switch, or on one that follows it (-1: none)
+    s32 SendsTheLiftOf(const Lever& lever, Cell cell) const;
     static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
@@ -87,7 +90,7 @@ public:
     // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
     const std::vector<Drop>& DropsOfPath() const { return mDrops; }
     // The stretch of floor of a cell (0: none)
-    // A Slig only walks: the place has a cell on the stretch of floor it is on
+    // A Slig's way (SligsWay) leads from its floor to a cell of the place
     bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
@@ -111,7 +114,8 @@ public:
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
-    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds (none: empty)
+    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds: by lifts and off the ends of floors too (none: empty)
+    bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought

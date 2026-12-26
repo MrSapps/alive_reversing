@@ -127,6 +127,24 @@ void NavGraph::DropWalksOntoATrapDoorThatItsZoneOpens(Making& making)
                     edges.end());
 }
 
+// Thrown out of a well to a cell at a ledge's edge that can be caught (its TLV says so, at his scale), he ends with his hands on it: the game looks for an
+// edge as he comes down and asks no key (the rule of the game's side, NavInput::mThrownAtALedgeHeHangs)
+void NavGraph::MakeWaysThrownAtALedgeHang(Making& making)
+{
+    static const s32 kAtItsTop = 12; // search: the floor of a ledge is at the top of its edge's box
+    for (NavEdge& e : making.mEdges)
+    {
+        if (!mInput.mThrownAtALedgeHeHangs || e.mWell < 0 || e.mHung)
+        {
+            continue;
+        }
+        const NavNode& to = mNodes[static_cast<std::size_t>(e.mTo)];
+        e.mHung = std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&to](const NavFeature& f) {
+            return f.mKind == FeatureKind::eEdge && f.mA == 1 && f.mHalf == to.mHalf && to.mX >= f.mX1 && to.mX <= f.mX2 && std::abs(to.mY - f.mY1) <= kAtItsTop;
+        });
+    }
+}
+
 // A fall that ends hung from a ledge does so however he went off: the other falls between the same two cells too.
 void NavGraph::MakeEveryFallBetweenTwoCellsHangIfOneDoes(Making& making)
 {

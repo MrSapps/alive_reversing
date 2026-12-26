@@ -92,24 +92,23 @@ void Runner::LogAsk(const View& view, const Action& action)
              "' stage " + std::to_string(mStage) + " starts " + std::to_string(starts.mFirst) + ".." + std::to_string(starts.mLast) + " every " + std::to_string(starts.mCoarse) + " at cell " + std::to_string(view.CellOf(Who::Abe())) + (mVariant == 0 && mStage == 0 ? " | " + action.WhyNoLine(view) : std::string()));
 }
 
-// The first failed try of each action step, one line a change of step, move or motion: how far a try got, and what he did there
-void Runner::LogTrace(const Bot::Answer& answer)
+// The first failed try of each action step, and the first of each kind of stop and of thing that did it: one line a change of step, move or motion: how far a try got, and what he did there
+void Runner::LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what)
 {
-    if (mTraceShown || answer.mTrace.empty())
+    if (trace.empty() || !mTracesShown.insert(what).second)
     {
         return;
     }
-    mTraceShown = true;
     std::string steps;
     for (std::size_t i = 0; i < mLastLine.size(); i++)
     {
         const Bot::LineStep& step = mLastLine[i];
         steps += " | " + std::to_string(i) + " " + (step.mUntil ? "until " + step.mUntilName : step.mPrim.Text());
     }
-    mAsk.Log("[core] try line" + steps);
-    for (const Bot::Answer::TraceRow& row : answer.mTrace)
+    mAsk.Log("[core] " + what + " line" + steps);
+    for (const Bot::Answer::TraceRow& row : trace)
     {
-        mAsk.Log("[core] try trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + row.mMove + " motion " + std::to_string(row.mMotion) + " | " + row.mNote);
+        mAsk.Log("[core] " + what + " trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + row.mMove + " motion " + std::to_string(row.mMotion) + " | " + row.mNote);
     }
 }
 
@@ -127,9 +126,27 @@ void Runner::LogAnswer(const Bot::Answer& answer)
                      (stop.mFact.empty() ? std::string() : " (" + stop.mFact + ")") + " at " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + "]";
         }
     }
-    LogTrace(answer);
+    const bool first = mTracesShown.empty();
+    LogTrace(answer.mTrace, "try");
     mAsk.Log("[core] answer verdict " + std::to_string(static_cast<s32>(answer.mVerdict)) + " tried " + std::to_string(answer.mTried.size()) + " stops " + std::to_string(answer.mStops.size()) +
              stops);
+    LogKindTraces(answer, first);
+}
+
+// The first try of each kind of stop, and of each killer, once per plan: what did it is in the log, not only how the first failed try went
+void Runner::LogKindTraces(const Bot::Answer& answer, bool firstIsShown)
+{
+    for (std::size_t i = 0; i < answer.mKindTraces.size(); i++)
+    {
+        const Bot::Answer::KindTrace& of = answer.mKindTraces[i];
+        const std::string what = std::string("kind try (") + StopKindName(of.mKind) + (of.mBy == ReliveTypes::eNone ? "" : std::string(" by ") + ReliveTypeName(of.mBy)) + ")";
+        if (firstIsShown && i == 0)
+        {
+            mTracesShown.insert(what); // (the first failed try itself, in the log above)
+            continue;
+        }
+        LogTrace(of.mRows, what);
+    }
 }
 
 } // namespace BotCore

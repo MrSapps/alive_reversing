@@ -94,7 +94,6 @@ public:
     {
         return mBarred;
     }
-
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view);
@@ -173,7 +172,8 @@ private:
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
     void LogAnswer(const Bot::Answer& answer);
-    void LogTrace(const Bot::Answer& answer);
+    void LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what);
+    void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const View& view, const Action& action) const;
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
@@ -211,12 +211,13 @@ private:
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
+    std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
-    bool mTraceShown = false; // the trace of the first failed try of this step of the plan is in the log
+    std::set<std::string> mTracesShown; // the traces of this step of the plan that are in the log: of its first failed try, and of the first of each kind of stop
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
     std::vector<std::vector<Cell>> mNearer; // the places eNearer made so far (NeedStop)
@@ -270,7 +271,6 @@ private:
     Who mChainWho;
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
-
     u32 mTicket = 0;
     bool mVerify = false;
     std::vector<Never> mNevers;
@@ -293,7 +293,7 @@ private:
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
-    std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
+    std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
 } // namespace BotCore

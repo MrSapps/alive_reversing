@@ -1220,6 +1220,7 @@ void Mudokon::VPossessed()
 
 bool Mudokon::VTakeDamage(BaseGameObject* pFrom)
 {
+    const HurtGuard hurtGuard(*this, pFrom, pFrom && pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr);
     switch (pFrom->Type())
     {
         case ReliveTypes::eBullet:

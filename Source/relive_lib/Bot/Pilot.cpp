@@ -631,13 +631,13 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
         return PilotStatus::eDone;
     }
 
-    // No progress while trying: a wall, a closed door, the end of the floor. (AO: not while he can't move at all, a door
+    // No progress while trying: a wall, a closed door, the end of the floor. (Not while he can't move at all, a door
     // he comes out of playing out: the walk on from Zulag 2's door of 1439 from path 18 was banned so, and he went back
     // and forth through it.)
     if (abe.mX == mLastX)
     {
         // (a while at most: one that is busy for good, a chant that never ends, is stuck all the same)
-        if (!(GetGameType() == GameType::eAo && abe.mMove == Move::eBusy && ++mBusy <= 120))
+        if (!(abe.mMove == Move::eBusy && ++mBusy <= 120))
         {
             mStuck++;
         }

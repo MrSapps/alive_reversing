@@ -54,10 +54,67 @@ Line Lure::DownAndOn(const View& view, Cell down, Bot::Gait gait) const
     return WayLine(view.Map(), edges, gait);
 }
 
+static const s32 kCallAtMost = 60;       // search: one that hears a chant is after him in about ten turns
+static const std::size_t kWellsTried = 2; // search: the nearest wells of its floor
+static const std::size_t kCellsIn = 2;    // search: how far inside its screen he calls from
+
+// The edges through a well that he can take now from a cell of its level with a way from where he meets it, the nearest first
+std::vector<s32> Lure::WellsBack(const View& view, const Hunter& hunter, Cell in)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    std::vector<std::pair<s32, s32>> found; // the frames there, the edge
+    for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+    {
+        const Bot::NavEdge& edge = view.Map().Edges()[i];
+        const Bot::NavNode& from = nodes[static_cast<std::size_t>(edge.mFrom)];
+        const bool itsLevel = from.mHalf == nodes[static_cast<std::size_t>(hunter.mCell)].mHalf && std::abs(from.mY - nodes[static_cast<std::size_t>(hunter.mCell)].mY) < Bot::NavGraph::GridStep(from.mHalf);
+        const s32 frames = edge.mKind == Bot::EdgeKind::eWell && itsLevel && !from.mRide && !view.GoesElsewhereNow(edge) ? view.WalkFrames(in, edge.mFrom) : -1;
+        if (frames >= 0 && !View::GoesThroughAThing(frames))
+        {
+            found.push_back({frames, static_cast<s32>(i)});
+        }
+    }
+    std::sort(found.begin(), found.end());
+    std::vector<s32> wells;
+    for (std::size_t i = 0; i < std::min(found.size(), kWellsTried); i++)
+    {
+        wells.push_back(found[i].second);
+    }
+    return wells;
+}
+
+Line Lure::CalledThroughAWell(const View& view) const
+{
+    const std::vector<Cell> in = WayIn(view, mHunter, Bot::Gait::eRun);
+    if (in.empty())
+    {
+        return {};
+    }
+    // (not from the first cell of its screen: at the seam the game may have him on the screen before, where it does not hear him)
+    Cell call = in.back();
+    const std::vector<s32> on = in.size() > 1 ? view.WayEdges(call, mHunter.mCell, true) : std::vector<s32>();
+    for (std::size_t i = 0; i < std::min(on.size(), kCellsIn) && view.Map().Edges()[static_cast<std::size_t>(on[i])].mKind == Bot::EdgeKind::eWalk; i++)
+    {
+        call = view.Map().Edges()[static_cast<std::size_t>(on[i])].mTo;
+    }
+    Line line = WayLine(view.Map(), view.WayEdges(in[0], call, true), Bot::Gait::eRun);
+    line.push_back(Step::HoldUntil(Bot::Btn::eChant, Hunts(mHunter.mId), kCallAtMost));
+    std::vector<s32> back = view.WayEdges(call, view.Map().Edges()[static_cast<std::size_t>(mThrough)].mFrom, true);
+    back.push_back(mThrough);
+    const Line out = WayLine(view.Map(), back, Bot::Gait::eRun);
+    line.insert(line.end(), out.begin(), out.end()); // (it runs on past the well and about: he does not wait there for it to stop, what comes next is asked from where he is put down)
+    return line;
+}
+
 static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eWalk}; // (from a walk he turns at once, a run slides on)
 
 Lines Lure::Do(const View& view) const
 {
+    if (mThrough >= 0)
+    {
+        const Line called = CalledThroughAWell(view);
+        return called.empty() ? Lines() : Lines{called};
+    }
     Lines lines;
     for (const Bot::Gait gait : kGaitsIn)
     {
@@ -88,6 +145,10 @@ void Lure::Find(const View& view, Offers& offers)
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
+        for (const s32 well : in.empty() ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
+        {
+            offers.Add<Lure>(hunter, view.Map().Edges()[static_cast<std::size_t>(well)].mTo, place++, well);
+        }
         for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, kRestsTried))
         {
             offers.Add<Lure>(hunter, rest, place++);

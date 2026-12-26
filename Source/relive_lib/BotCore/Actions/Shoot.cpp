@@ -1,4 +1,5 @@
 #include "Shoot.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -41,11 +42,28 @@ Lines Shoot::Do(const View& view) const
         if (id == mTarget && there >= 0 && here >= 0)
         {
             const bool left = view.Map().Nodes()[static_cast<std::size_t>(there)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
-            const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))};
+            // (every line ends when it stands again: in its shot it is in no cell, and nothing is planned from there)
+            const Step stands = Step::Until(SligOnFloorOf(mSligId, here));
+            const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget)), stands};
+            const auto calledAndShot = [&](bool side) { return Line{Step::Press(Bot::Btn::eSpeak2), Step::Face(side), Step::HoldUntil(Bot::Btn::eThrow, Dead(mTarget)), stands}; };
+            if (mCalled)
+            {
+                return {calledAndShot(left), calledAndShot(!left)};
+            }
             const std::vector<u32> inTheWay = Between(view, here, there);
             if (inTheWay.empty())
             {
-                return {shot};
+                // (where the shot does not reach, a hunter that hears the Slig is set on it: "here boy", and once it is there "get him"; whether it comes and kills the game says)
+                // (a hunter the shot does not reach on its own floor, behind a wall, is called out as one of another floor is)
+                Lines lines = mHunter ? Lines{shot, calledAndShot(left), calledAndShot(!left)} : Lines{shot};
+                for (const Hunter& h : view.Hunters())
+                {
+                    if (!mHunter && !h.mEatsMeat && !h.mAsleep && h.mCell >= 0)
+                    {
+                        lines.push_back({Step::Press(Bot::Btn::eSpeak2), Step::Face(left), Step::Until(Heels(h.mId)), Step::Press(Bot::GameSide::Now().SligGetHimKey()), Step::Until(Dead(mTarget)), stands});
+                    }
+                }
+                return lines;
             }
             // "look out" (the Slig's word for it), each of them seen to duck, the shot
             Line warned = {Step::Face(left), Step::Press(Bot::Btn::eSpeak7)};
@@ -84,7 +102,10 @@ void Shoot::Find(const View& view, Offers& offers)
         {
             if (!hunter.mEatsMeat && hunter.mCell >= 0)
             {
-                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true);
+                // (one on a floor it does not walk to is called to it, whatever lift or drop would bring the Slig there)
+                const std::vector<Cell> from = view.CellsOf({PlaceKind::eShootFrom, hunter.mId});
+                const bool walks = held.mFloorCell >= 0 && std::any_of(from.begin(), from.end(), [&](Cell cell) { return view.ByWalksAlone(held.mFloorCell, cell); });
+                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true, !walks);
             }
         }
     }

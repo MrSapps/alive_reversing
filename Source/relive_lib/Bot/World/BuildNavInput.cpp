@@ -52,6 +52,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
     in.mStandRoom = rules.mStandRoom;
     in.mFallForgive = rules.mFallForgive;
     in.mWalkedOffDrifts = rules.mWalkedOffDrifts;
+    in.mThrownAtALedgeHeHangs = rules.mThrownAtALedgeHeHangs;
     in.mCamW = rules.mCamW;
     in.mGrid = rules.mGrid;
     in.mCamH = rules.mCamH;
@@ -85,6 +86,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
             continue;
         }
         const s32 camera = std::atoi(cam->mName.c_str());
+        in.mScreens.push_back(cam->mX + cam->mY * 256);
         u32 idx = 0;
         for (auto& upTlv : cam->mTlvs.mTlvs)
         {

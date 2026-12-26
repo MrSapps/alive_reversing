@@ -59,6 +59,8 @@ public:
     {
         return false;
     }
+    // What it starts may be the end of the Slig that does it (a lever that sets a bomb going where it stands): that Slig dying in it is no failure, the change is the proof
+    virtual bool MayBeItsEnd() const { return EndsPossession(); }
     // The way of doing it an order may ask for (How::eAny: none of them, it goes with each)
     virtual How DoneBy() const
     {

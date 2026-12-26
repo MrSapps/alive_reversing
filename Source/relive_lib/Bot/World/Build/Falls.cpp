@@ -141,7 +141,12 @@ void NavGraph::AddFallsIntoWells(Making& making)
         const s32 hi = std::max(nx, nx + dir * drift) + step / 2;
         if (wx >= lo && wx <= hi)
         {
+            const std::size_t before = edges.size();
             AddEdge(edges, from, WellLanding(f), EdgeKind::eFall, 20 + height / 4 + kWellCost, -1, left);
+            if (edges.size() > before)
+            {
+                edges.back().mWell = static_cast<s32>(&f - mInput.mFeatures.data()); // (it says which well, as the fall through one in the air does)
+            }
             intoWell = true;
         }
     }

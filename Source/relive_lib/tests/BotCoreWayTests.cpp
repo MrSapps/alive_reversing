@@ -5,6 +5,8 @@
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
+#include "BotCore/Owner.hpp"
+#include "Bot/World/GameSide.hpp"
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
@@ -14,6 +16,7 @@
 #include "BotCore/Actions/Ambush.hpp"
 #include "BotCore/Actions/Defuse.hpp"
 #include "BotCore/Actions/Lure.hpp"
+#include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -505,11 +508,112 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
         EXPECT_NE(lines[0][3].mLeft, lines[1][3].mLeft);
         EXPECT_EQ(lines[0][1].mFact, BotCore::SligFalls(5));
         EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
-        EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false))); // (the line ends when it stands again: in its shot it is in no cell)
     }
 }
 
-// A target two floors down: it walks off its floor, then off the one between
+// (the way to the end of its floor is the one its Go walks: with a wall across the floor between it and that end there is no drop to offer)
+TEST(BotCoreShootBelow, NoDropIsOfferedBeyondAWallTheSligCanNotPass)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(350, 100, 350, 170, 1));
+    in.mLines.push_back(Line(350, 100, 350, 170, 2));
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    BotCore::Sligger other;
+    other.mId = 6;
+    other.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(other);
+    BotCore::Offers offers;
+    BotCore::ShootBelow::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+}
+
+// A Slog on a floor the held Slig does not walk to is called ("here boy") and shot as it comes, the shot held on either side; one on its own floor needs
+// a cell to shoot from as before
+TEST(BotCoreShoot, AHunterOfAnotherFloorIsCalledAndShotAsItComes)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    view.Add(BotCore::Hunter{8, {}, map.NodeAt(500, 260, false), false});
+    view.Add(BotCore::Hunter{9, {}, map.NodeAt(325, 160, false), false});
+    view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::Shoot::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    const BotCore::Action& called = *offers.All()[0];
+    EXPECT_EQ(called.Needs(), BotCore::Facts{BotCore::Holds(5)});
+    const BotCore::Lines lines = called.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(Btn::eSpeak2));
+    EXPECT_NE(lines[0][1].mLeft, lines[1][1].mLeft);
+    EXPECT_EQ(lines[0][2].mBits, static_cast<u32>(Btn::eThrow));
+    EXPECT_EQ(lines[0][2].mFact, BotCore::Dead(8));
+    EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, held.mFloorCell)); // (and stands again before anything else is planned with it)
+    EXPECT_EQ(offers.All()[1]->Needs().size(), 2u); // (the one on its floor: Holds and a cell to shoot from)
+    const BotCore::Lines near = offers.All()[1]->Do(view); // (the shot, and where that does not reach it, behind a wall, the call)
+    ASSERT_EQ(near.size(), 3u);
+    EXPECT_EQ(near[0][1].mBits, static_cast<u32>(Btn::eThrow));
+    EXPECT_EQ(near[1][0].mBits, static_cast<u32>(Btn::eSpeak2));
+}
+
+// Where the shot does not reach a Slig, a Slog that hears the held one is set on it; with no Slog about there is the shot alone
+TEST(BotCoreShoot, ASlogIsSetOnTheSligTheShotDoesNotReach)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    for (const bool slog : {false, true})
+    {
+        BotCore::View view(map);
+        view.NoteDrops();
+        BotCore::Sligger held;
+        held.mId = 5;
+        held.mDrivable = true;
+        held.mHeld = true;
+        held.mFloorCell = map.NodeAt(300, 160, false);
+        view.Add(held);
+        BotCore::Sligger target;
+        target.mId = 6;
+        target.mAlive = true;
+        target.mCell = target.mFloorCell = map.NodeAt(375, 160, false);
+        view.Add(target);
+        if (slog)
+        {
+            view.Add(BotCore::Hunter{9, {}, map.NodeAt(325, 160, false), false});
+        }
+        view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
+        view.Refresh();
+        const BotCore::Lines lines = BotCore::Shoot(5, 6, 0).Do(view);
+        ASSERT_EQ(lines.size(), slog ? 2u : 1u);
+        EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(Btn::eThrow));
+        if (slog)
+        {
+            EXPECT_EQ(lines[1][0].mBits, static_cast<u32>(Btn::eSpeak2));
+            EXPECT_EQ(lines[1][2].mFact, BotCore::Heels(9)); // (a word said before it has come finds nobody to go for)
+            EXPECT_EQ(lines[1][3].mBits, GameSide::Now().SligGetHimKey());
+            EXPECT_EQ(lines[1][4].mFact, BotCore::Dead(6));
+        }
+    }
+}
+
 TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
 {
     const BotCore::Drop a{10, false, 1, 2, 20};
@@ -524,7 +628,7 @@ TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
     NavGraph map;
     const BotCore::Lines lines = BotCore::ShootBelow(5, target, ways[0]).Do(BotCore::View(map));
     ASSERT_EQ(lines.size(), 2u);
-    ASSERT_EQ(lines[0].size(), 9u);
+    ASSERT_EQ(lines[0].size(), 10u); // (the last: it stands again)
     EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, 20));
     EXPECT_EQ(lines[0][3].mCell, 25);
     EXPECT_EQ(lines[0][5].mFact, BotCore::SligOnFloorOf(5, 33));
@@ -586,6 +690,94 @@ TEST(BotCoreBring, AMudokonIsCalledToALeverAndToldToWait)
     }
 }
 
+// A well on the lower floor that throws him up to the end of the upper one, where a ledge's edge can be caught
+static NavInput WithAWellThatThrowsToTheLedge(bool hangsThere)
+{
+    NavInput in = TwoFloors();
+    in.mThrownAtALedgeHeHangs = hangsThere;
+    NavFeature well = Feature(FeatureKind::eWellLocal, 500, 236, 524, 260);
+    well.mC = 387;
+    well.mD = 156;
+    in.mFeatures.push_back(well);
+    NavFeature edge = Feature(FeatureKind::eEdge, 376, 160, 400, 180);
+    edge.mA = 1;
+    in.mFeatures.push_back(edge);
+    return in;
+}
+
+// Thrown out of a well to a ledge's edge he ends with his hands on it where the game's side says so (Exoddus): the way through the well is a hung one.
+// Where it does not (Oddysee, not measured) the map is as it was
+TEST(BotCoreWay, AWellThatThrowsHimToALedgesEdgeIsAHungWayByTheGamesRule)
+{
+    for (const bool hangsThere : {false, true})
+    {
+        NavGraph map;
+        map.Build(WithAWellThatThrowsToTheLedge(hangsThere));
+        int through = 0;
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mWell >= 0 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mY == 160)
+            {
+                through++;
+                EXPECT_EQ(e.mHung, hangsThere);
+            }
+        }
+        EXPECT_GT(through, 0);
+    }
+}
+
+// A well that shoots him up past the top of its screen: the game puts him low on the screen above only where the path has one (it changes the screen then,
+// and sets his height for it). With none he flies on as he is and comes down on the ledge under him; with one he comes down on the floor of the screen above
+TEST(BotCoreWay, AWellsThrowIsPutOnTheScreenAboveOnlyWhereThePathHasOne)
+{
+    for (const bool screenAbove : {false, true})
+    {
+        NavInput in;
+        in.mCamW = in.mGrid.mW;
+        in.mCamH = in.mGrid.mH;
+        in.mLines.push_back(Line(1100, 700, 1600, 700, 0));
+        in.mLines.push_back(Line(1300, 640, 1480, 640, 0));
+        in.mLines.push_back(Line(1300, 330, 1500, 330, 0));
+        NavFeature well = Feature(FeatureKind::eWellLocal, 1500, 676, 1524, 700);
+        well.mThrowSpeed = true;
+        well.mC = -300;
+        well.mD = -3000;
+        in.mFeatures.push_back(well);
+        in.mScreens = {1 + 256};
+        if (screenAbove)
+        {
+            in.mScreens.push_back(1);
+        }
+        NavGraph map;
+        map.Build(in);
+        int out = 0;
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mKind == EdgeKind::eWell)
+            {
+                EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(e.mTo)].mY, screenAbove ? 330 : 640);
+                out++;
+            }
+        }
+        EXPECT_GT(out, 0);
+    }
+}
+
+// A fall that ends with his hands on a ledge is not run through: the run's keys do nothing for a hanging Abe, up does (the fall's own steps hold it)
+TEST(BotCoreWay, AHungFallIsNotRunThrough)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall; });
+    ASSERT_NE(fall, map.Edges().end());
+    const auto on = std::find_if(map.Edges().begin(), map.Edges().end(), [&fall](const NavEdge& e) { return e.mKind == EdgeKind::eWalk && e.mFrom == fall->mTo && e.mLeft == fall->mLeft; });
+    ASSERT_NE(on, map.Edges().end());
+    const std::vector<s32> way = {static_cast<s32>(fall - map.Edges().begin()), static_cast<s32>(on - map.Edges().begin())};
+    EXPECT_TRUE(BotCore::WayLine(map, way, Gait::eRun)[0].mRunsOn);
+    const_cast<NavEdge&>(*fall).mHung = true; // (the test's own map: the same fall, were it caught by a ledge)
+    EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eRun)[0].mRunsOn);
+}
+
 // A way through an electric wall that is on comes after every other one; with its switch the other way it is a floor like any
 TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
 {
@@ -633,6 +825,34 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
     EXPECT_EQ(roll.back().mKind, BotCore::Step::Kind::ePress);
     EXPECT_EQ(roll.back().mBits, static_cast<u32>(Btn::eUp));
     EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
+}
+
+// A run that comes to a low ceiling goes down into the roll with no stop; walked there, he stops and rolls from a stand
+TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    std::vector<s32> edges;
+    ASSERT_TRUE(map.FindPath(map.NodeAt(300, 160, false), map.NodeAt(550, 160, false), nullptr, edges));
+    s32 firstRoll = -1;
+    for (const s32 edge : edges)
+    {
+        firstRoll = firstRoll < 0 && map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRoll ? edge : firstRoll;
+    }
+    ASSERT_GE(firstRoll, 0);
+    const BotCore::Line run = BotCore::WayLine(map, edges, Gait::eRun);
+    ASSERT_FALSE(run.empty());
+    EXPECT_EQ(run[0].mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_EQ(run[0].mGait, Gait::eRoll);
+    EXPECT_EQ(run[0].mRunUp, map.Edges()[static_cast<std::size_t>(firstRoll)].mFrom);
+    const BotCore::Line walk = BotCore::WayLine(map, edges, Gait::eWalk);
+    ASSERT_GE(walk.size(), 2u);
+    EXPECT_EQ(walk[0].mGait, Gait::eWalk);
+    EXPECT_EQ(walk[1].mGait, Gait::eRoll);
+    EXPECT_EQ(walk[1].mRunUp, -1);
 }
 
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
@@ -747,6 +967,226 @@ TEST_F(BotCoreWays, AHunterIsBlownUpByTheTimedBombOfItsFloor)
     EXPECT_TRUE(none.All().empty());
 }
 
+// A lever three screens along a floor: the Slig and the Slog on the screens between stand on the way to it, the Slig on a screen above does not
+TEST_F(BotCoreWays, WhoStandsOnTheScreensOfTheWayToAPlaceIsNamed)
+{
+    NavInput in = TwoFloors();
+    in.mCamW = 100;
+    in.mCamH = 120;
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260), MakeEntity(EntityKind::eSlig, 8001, 440, 240, 464, 260), MakeEntity(EntityKind::eSlig, 8002, 300, 140, 324, 160),
+                       MakeEntity(EntityKind::eSlog, 8003, 510, 240, 534, 260)};
+    world.mEntities[0].mSwitch = 26;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 575;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Sligs().size(), 2u);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    ASSERT_FALSE(view.CellsOf({BotCore::PlaceKind::eLeverStand, 9}).empty());
+    ASSERT_GE(view.CellOf(BotCore::Who::Abe()), 0);
+    ASSERT_FALSE(view.WayEdges(view.CellOf(BotCore::Who::Abe()), view.CellsOf({BotCore::PlaceKind::eLeverStand, 9})[0]).empty());
+    ASSERT_GE(view.Sligs()[0].mFloorCell, 0);
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, {BotCore::PlaceKind::eLeverStand, 9}), (BotCore::Facts{BotCore::Dead(8001), BotCore::Dead(8003)}));
+}
+
+// One the held Slig gets to only by a lift is not worth it, though it stands on his way: the lift would stay down there, and it is his way too. With no Slig held,
+// or with one that is down there already, it is named
+TEST_F(BotCoreWays, WhoWouldCostHimTheLiftIsNotWorthTheHeldSlig)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 450, 260, 0));
+    in.mLines.push_back(Line(524, 440, 640, 440, 0));
+    NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+    here.mA = 1;
+    NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+    in.mFeatures = {here, below};
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 300;
+    abe.mY = 260;
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eLever, 9, 565, 416, 615, 440)};
+    world.mEntities[0].mSwitch = 26;
+    BotCore::View view(world, abe, map);
+    BotCore::Sligger below1;
+    below1.mId = 8001;
+    below1.mFloorCell = map.NodeAt(540, 440, false);
+    view.Add(below1);
+    view.Refresh();
+    const BotCore::Place lever = {BotCore::PlaceKind::eLeverStand, 9};
+    ASSERT_FALSE(view.CellsOf(lever).empty());
+    ASSERT_FALSE(view.WayEdges(view.CellOf(BotCore::Who::Abe()), view.CellsOf(lever)[0]).empty());
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, lever), BotCore::Facts{BotCore::Dead(8001)});
+    BotCore::Sligger held;
+    held.mId = 8002;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(350, 260, false);
+    view.Add(held);
+    view.Refresh();
+    EXPECT_TRUE(BotCore::Owner::OnTheWayTo(view, lever).empty());
+    BotCore::View down(world, abe, map);
+    down.Add(below1);
+    held.mFloorCell = map.NodeAt(615, 440, false);
+    down.Add(held);
+    down.Refresh();
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(down, lever), BotCore::Facts{BotCore::Dead(8001)});
+}
+
+// A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
+// that the pull puts off is no trap
+TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
+{
+    for (const bool onAtFirst : {false, true})
+    {
+        NavInput in = TwoFloors();
+        NavFeature wall = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+        wall.mSwitch = 26;
+        wall.mBeam = true;
+        wall.mStartClosed = onAtFirst;
+        in.mFeatures.push_back(wall);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = 26;
+        world.mEntities.push_back(lever);
+        Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+        slog.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(slog);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), onAtFirst ? 0u : 1u);
+        if (!onAtFirst)
+        {
+            const BotCore::Action& fry = *offers.All()[0];
+            EXPECT_EQ(fry.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))}));
+            const BotCore::Lines lines = fry.Do(view);
+            ASSERT_FALSE(lines.empty());
+            EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(8000));
+            EXPECT_EQ(lines[0][lines[0].size() - 2].mKind, BotCore::Step::Kind::ePress); // (the pull, and at once the wait for its death)
+            // (pulled from the stand nearest the beam, wherever he set out from)
+            s32 nearest = 0;
+            for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
+            {
+                nearest = std::max(nearest, map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX);
+            }
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(fry.EndCell(view, 0))].mX, nearest);
+        }
+    }
+}
+
+// Half scale: off the end of a ledge at a run he jumps down on to the floor 50 under it, five cells on (measured in the Scrabanian Temple's path 9); no such
+// jump is known for a floor that lies deeper
+TEST_F(BotCoreWays, AtHalfScaleARunningJumpOffALedgesEndComesDownOnTheFloorUnderIt)
+{
+    for (const s32 drop : {50, 80})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(1419, 716, 1522, 716, 4));
+        in.mLines.push_back(Line(1300, 716 + drop, 1650, 716 + drop, 4));
+        NavGraph map;
+        map.Build(in);
+        s32 down = 0;
+        for (const NavEdge& edge : map.Edges())
+        {
+            const NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            const NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+            if (edge.mKind == EdgeKind::eRunJump && from.mY == 716 && to.mY == 716 + drop)
+            {
+                down++;
+                EXPECT_LE(std::abs(std::abs(to.mX - edge.mX) - 63), 3); // (five cells from the take-off)
+            }
+        }
+        EXPECT_EQ(down > 0, drop == 50);
+    }
+}
+
+// A lever whose switch moves the lift that lies between him and a Scrab: the Scrab can be sent off with the lift. He goes over the platform, comes back to the
+// lever, and pulls when the game says it stands on the platform; it is done when the lift rests again and the Scrab has lost him. A lever that moves no lift is none
+TEST_F(BotCoreWays, AHunterOnALiftIsSentOffByTheLeverThatMovesIt)
+{
+    for (const s32 leverSwitch : {27, 26})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 260, 450, 260, 0));
+        in.mLines.push_back(Line(524, 260, 700, 260, 0));
+        NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+        here.mA = 1;
+        NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+        below.mSwitch = 27;
+        in.mFeatures.push_back(here);
+        in.mFeatures.push_back(below);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = leverSwitch;
+        world.mEntities.push_back(lever);
+        Entity scrab = MakeEntity(EntityKind::eScrab, 8000, 635, 240, 659, 260);
+        scrab.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(scrab);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), leverSwitch == 27 ? 1u : 0u);
+        if (leverSwitch == 27)
+        {
+            const BotCore::Action& send = *offers.All()[0];
+            EXPECT_EQ(send.Text(), "Send hunter#8000 off by the lift of lever#9");
+            EXPECT_EQ(send.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))});
+            const BotCore::Lines lines = send.Do(view);
+            ASSERT_FALSE(lines.empty());
+            const BotCore::Line& line = lines[0];
+            EXPECT_EQ(line.back().mFact, BotCore::LiftsRest());
+            const auto press = std::find_if(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::ePress && s.mBits == static_cast<u32>(Btn::eAction); });
+            ASSERT_NE(press, line.end());
+            const s32 stop = map.Nodes()[static_cast<std::size_t>(map.NodeAt(487, 260, false))].mLiftStop;
+            ASSERT_GE(stop, 0);
+            EXPECT_EQ((press - 1)->mFact, BotCore::OnALift(8000, stop)); // (the pull waits for it to stand on the platform of that lift)
+            EXPECT_EQ((press + 1)->mFact, BotCore::LiftsRest(false));
+            const s32 below = map.Nodes()[static_cast<std::size_t>(map.NodeAt(487, 440, false))].mLiftStop;
+            EXPECT_EQ((press + 2)->mFact, BotCore::OnALift(8000, below)); // (it has gone with the lift: it stands on the platform down there)
+            EXPECT_EQ(send.EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
+            // (the game's word: on the platform's cell it is on the lift, on the floor beside it not)
+            World there = world;
+            Bot::ScrabAt at;
+            at.mId = 8000;
+            at.mX = 487;
+            at.mY = 260;
+            there.mScrabs.push_back(at);
+            EXPECT_TRUE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop)));
+            EXPECT_FALSE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop + 1))); // (another lift's)
+            there.mScrabs[0].mX = 635;
+            EXPECT_FALSE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop)));
+        }
+    }
+}
+
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,
 // and rests until the Slig stands on the screen he is on; its own calm is not kept, and it is another thing then
 TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
@@ -813,6 +1253,51 @@ TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
     ASSERT_EQ(view.Hunters().size(), 1u);
     ASSERT_LT(map.NodeAt(last + 60, 260, false), 0);
     EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(last, 260, false));
+}
+
+// A hunter whose own floor has a well: the first rest offered is where the well throws him, on its own level. He calls it by a chant from where he meets it,
+// runs to the well and through it, and the line ends where the well puts him down. With no well a rest is a floor of another level, and here none has a way
+TEST_F(BotCoreWays, AHunterIsCalledAndLostThroughAWellOfItsFloor)
+{
+    for (const bool withWell : {false, true})
+    {
+        NavInput in = TwoFloors();
+        NavFeature well = Feature(FeatureKind::eWellLocal, 275, 236, 299, 260);
+        well.mC = 400;
+        well.mD = 250;
+        in.mFeatures.insert(in.mFeatures.end(), withWell ? 1 : 0, well);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity slog = MakeEntity(EntityKind::eSlog, 8001, 560, 240, 584, 260);
+        slog.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(slog);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 350;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        ASSERT_EQ(offers.All().empty(), !withWell); // (the floor above has no way up to it)
+        if (!withWell)
+        {
+            continue;
+        }
+        const BotCore::Action& first = *offers.All()[0];
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(first.EndCell(view, 0))].mY, 260);
+        const BotCore::Lines lines = first.Do(view);
+        ASSERT_EQ(lines.size(), 1u);
+        const BotCore::Line& line = lines[0];
+        EXPECT_EQ(line.front().mKind, BotCore::Step::Kind::eHoldUntil);
+        EXPECT_EQ(line.front().mBits, static_cast<u32>(Btn::eChant));
+        EXPECT_EQ(line.front().mFact, BotCore::Hunts(8001));
+        const auto isWell = [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eWell; };
+        EXPECT_EQ(std::count_if(line.begin(), line.end(), isWell), 1);
+        EXPECT_TRUE(isWell(line.back()) || line.back().mKind == BotCore::Step::Kind::eMoveTo); // (no wait for it at the end)
+        EXPECT_FALSE(first.WaitsThere());
+    }
 }
 
 // A run goes on into a running jump without a stop at the cell it takes off from; a walk stops there
@@ -1017,7 +1502,7 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     const BotCore::Lines lines = shoot.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_FALSE(lines[0][0].mLeft); // (it faces where the Slog is)
-    EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(9));
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(9));
     world.mEntities.back().mGone = true;
     const BotCore::View after(world, abe, map);
     EXPECT_TRUE(after.IsTrue(BotCore::Dead(9)));
@@ -1026,8 +1511,8 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     EXPECT_TRUE(none.All().empty());
 }
 
-// The way of a Slig he holds has only walks in it: where his own way drops or hops there is none for it
-TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
+// The way of a Slig he holds: it walks and drops off a floor's end (and rides a lift), it neither hops nor climbs
+TEST_F(BotCoreWays, ASligsWayWalksAndDropsButDoesNotClimb)
 {
     NavGraph map;
     map.Build(TwoFloors());
@@ -1035,9 +1520,15 @@ TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
     const BotCore::Cell up = map.NodeAt(325, 160, false);
     const BotCore::Cell down = map.NodeAt(500, 260, false);
     const BotCore::Cell beside = map.NodeAt(300, 260, false);
-    ASSERT_FALSE(view.WayEdges(up, down).empty());
-    EXPECT_TRUE(view.SligsWay(up, down).empty());
+    EXPECT_TRUE(view.SligsWay(down, up).empty());
     EXPECT_FALSE(view.SligsWay(beside, down).empty());
+    const std::vector<s32> drops = view.SligsWay(up, down);
+    ASSERT_FALSE(drops.empty());
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    // (the drop is a step of its own pilot, and a walk to the cell the map lands it in)
+    const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Slig(1), BotCore::WayLine(map, drops, Bot::Gait::eWalk), map, live);
+    ASSERT_FALSE(steps.empty());
+    EXPECT_TRUE(std::all_of(steps.begin(), steps.end(), [](const Bot::LineStep& step) { return step.mDrive != nullptr; }));
 }
 
 // The game made a running jump the map reckons none of: it is the map's from then on, after the ways it has; where the map has one of that kind already the game's adds none
@@ -1087,22 +1578,29 @@ TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
     EXPECT_EQ(steps.size(), 2u);
 }
 
-// A held Slig only walks: it is not sent to a place on a floor it does not stand on (else he goes and takes over one that is no use to him)
-TEST_F(BotCoreWays, AHeldSligIsSentOnlyWhereItCanWalk)
+// A held Slig is sent only where its way leads: down to a floor below it, not up to one above (else he goes and takes over one that is no use to him)
+TEST_F(BotCoreWays, AHeldSligIsSentOnlyWhereItsWayLeads)
 {
     NavGraph map;
     map.Build(TwoFloors());
     BotCore::View view(map);
     view.NoteDrops();
     BotCore::Sligger held;
-    held.mFloorCell = map.NodeAt(300, 160, false);
+    held.mFloorCell = map.NodeAt(300, 260, false);
     BotCore::Sligger other;
     other.mId = 6;
-    other.mFloorCell = map.NodeAt(500, 260, false);
+    other.mFloorCell = map.NodeAt(300, 160, false);
     view.Add(other);
+    view.Refresh();
     EXPECT_FALSE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
-    held.mFloorCell = map.NodeAt(300, 260, false);
+    held.mFloorCell = map.NodeAt(300, 160, false);
     EXPECT_TRUE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
+    BotCore::Sligger below;
+    below.mId = 7;
+    below.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(below);
+    view.Refresh();
+    EXPECT_TRUE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 7}));
 }
 
 // The floor of a Slig whose screen is not loaded is the one the game will stand it on, under the top left of its rectangle, not the one its lower edge is near
@@ -1324,6 +1822,137 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     EXPECT_FALSE(back.Choose(map, {stopper}, what));
     back.Clear();
     EXPECT_TRUE(back.Owed(view).empty());
+}
+
+// A lever whose switch a timer passes on to another one, and a well that hangs on that other: the pull changes the well, so that a way the well stopped
+// is planned through the lever
+TEST_F(BotCoreWays, WhatHangsOnASwitchATimerTurnsAfterALeversIsChangedByItsPull)
+{
+    NavInput in = TwoFloors();
+    NavFeature well = Feature(FeatureKind::eWellLocal, 500, 236, 524, 260);
+    well.mSwitch = 35;
+    well.mGuid = Guid::NewGuid();
+    in.mFeatures.push_back(well);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+    lever.mSwitch = 37;
+    world.mEntities.push_back(lever);
+    Entity timer = MakeEntity(EntityKind::eSwitchLogic, 10, 400, 100, 424, 124);
+    timer.mSwitch = 35;
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 37;
+    world.mEntities.push_back(timer);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const BotCore::Facts changes = BotCore::PullLever(BotCore::Who::Abe(), view.Levers()[0]).Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::SwitchIs(35, 1)), changes.end());
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(well.mGuid))), changes.end());
+}
+
+// A lever may set going what ends the Slig that pulled it (a bomb let loose where it stands): its death in that line is no failure. A rope is not so
+TEST(BotCorePullLever, APulledLeverMayBeTheEndOfTheSligThatPullsIt)
+{
+    BotCore::Lever lever;
+    EXPECT_TRUE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
+    lever.mKind = BotCore::Lever::Kind::eRope;
+    EXPECT_FALSE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
+}
+
+// He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way
+// off it; the step on to it from the other side is not
+TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffIt)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    const auto edgeOf = [&map](EdgeKind kind, s32 fromX, s32 toX) {
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mKind == kind && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY == 260 && X(map, e.mFrom) == fromX && (toX < 0 || X(map, e.mTo) == toX))
+            {
+                return e;
+            }
+        }
+        ADD_FAILURE() << "no such edge from " << fromX;
+        return NavEdge();
+    };
+    const NavEdge up = edgeOf(EdgeKind::eHoistUp, 390, -1);
+    const NavEdge fromTheRight = edgeOf(EdgeKind::eWalk, 415, 390);
+    const NavEdge fromTheLeft = edgeOf(EdgeKind::eWalk, 365, 390);
+    const BotCore::Cell stoodRight = map.NodeAt(540, 260, false);
+    EXPECT_TRUE(BotCore::CameAlong(map, fromTheRight, up, stoodRight));
+    EXPECT_FALSE(BotCore::CameAlong(map, fromTheLeft, up, stoodRight));
+    EXPECT_FALSE(BotCore::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
+    EXPECT_FALSE(BotCore::CameAlong(map, up, up, stoodRight));
+}
+
+// A moving bomb that stands in a gap until a switch sets it going hangs on the lever of that switch: pulled, the bomb that stopped him is another
+TEST_F(BotCoreWays, ALeverChangesTheMovingBombItsSwitchSetsGoing)
+{
+    NavInput in;
+    in.mLines.push_back(Line(240, 260, 610, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+    lever.mSwitch = 34;
+    world.mEntities.push_back(lever);
+    Entity bomb = MakeEntity(EntityKind::eMovingBomb, 10, 500, 236, 524, 260);
+    bomb.mGuid = Guid::NewGuid();
+    bomb.mSwitch = World::HazardSwitch(bomb.mId);
+    bomb.mInputs[0] = 34;
+    world.mEntities.push_back(bomb);
+    Entity going = bomb; // (one that goes round from the start waits for no switch)
+    going.mId = 11;
+    going.mGuid = Guid::NewGuid();
+    going.mInputs[0] = 0;
+    world.mEntities.push_back(going);
+    const BotCore::View view(world, AbeState(), map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    EXPECT_EQ(view.Levers()[0].mHangs, std::vector<u32>{BotCore::NumberOfGuid(bomb.mGuid)});
+    EXPECT_EQ(view.SwitchOfThing(BotCore::NumberOfGuid(bomb.mGuid)), 34);
+}
+
+// A well's throw that comes down through the box of another well, in the air beside or over the floor, is thrown on by that one: the game asks the box on
+// every frame of the fall. The way through the first well ends where the second puts him
+TEST(BotCoreWay, AThrowThatFallsThroughAnotherWellsBoxIsThrownOn)
+{
+    NavInput in;
+    in.mCamW = in.mGrid.mW;
+    in.mCamH = in.mGrid.mH;
+    in.mLines.push_back(Line(1100, 700, 1600, 700, 0));
+    NavFeature well = Feature(FeatureKind::eWellLocal, 1500, 676, 1524, 700);
+    well.mThrowSpeed = true;
+    well.mC = -300;
+    well.mD = -1500;
+    in.mFeatures.push_back(well);
+    NavFeature inTheAir = Feature(FeatureKind::eWellLocal, 1440, 640, 1480, 670);
+    inTheAir.mC = 1200;
+    inTheAir.mD = 690;
+    in.mFeatures.push_back(inTheAir);
+    in.mScreens = {1 + 256};
+    NavGraph map;
+    map.Build(in);
+    int out = 0;
+    for (const NavEdge& e : map.Edges())
+    {
+        if (e.mKind == EdgeKind::eWell && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX > 1490)
+        {
+            EXPECT_LT(map.Nodes()[static_cast<std::size_t>(e.mTo)].mX, 1300);
+            out++;
+        }
+    }
+    EXPECT_GT(out, 0);
 }
 
 // A foot switch that lets a ball go that lies beyond it: he does not step on it. One that eats is drawn over it by meat: from a floor of another level (the place he

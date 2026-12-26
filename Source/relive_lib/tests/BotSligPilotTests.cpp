@@ -96,3 +96,42 @@ TEST(BotSligBody, TheMotionsAreClassedByTheGamesEnum)
     EXPECT_EQ(BotCore::SligBody::DoingOf(AO::eSligMotions::Motion_2_Walking), D::eWalking);
     EXPECT_EQ(BotCore::SligBody::DoingOf(AO::eSligMotions::Motion_6_Shoot), D::eShooting);
 }
+
+static Bot::AbeState BodyAt(s32 y, AO::eSligMotions motion)
+{
+    Bot::AbeState s = Body(100, motion);
+    s.mY = y;
+    return s;
+}
+
+TEST(BotSligPilot, OffAFloorsEndItHoldsTheSideUntilItIsInTheAirAndIsDoneStanding)
+{
+    Bot::NavEdge fall;
+    fall.mKind = Bot::EdgeKind::eFall;
+    auto drive = BotCore::SligPilot::OffOrLift(fall, 500);
+    u32 bits = 0;
+    drive->Start(BodyAt(400, AO::eSligMotions::Motion_0_StandIdle));
+    EXPECT_EQ(drive->Step(BodyAt(400, AO::eSligMotions::Motion_0_StandIdle), bits), Bot::PilotStatus::eRunning); // (standing where it began is not done)
+    EXPECT_EQ(bits, static_cast<u32>(Bot::Btn::eRight));
+    EXPECT_EQ(drive->Step(BodyAt(450, AO::eSligMotions::Motion_7_Falling), bits), Bot::PilotStatus::eRunning);
+    EXPECT_EQ(bits, 0u);
+    EXPECT_EQ(drive->Step(BodyAt(500, AO::eSligMotions::Motion_0_StandIdle), bits), Bot::PilotStatus::eDone);
+}
+
+TEST(BotSligPilot, OnALiftItHoldsTheWayOfTheStopAndLetsGoNearIt)
+{
+    Bot::NavEdge lift;
+    lift.mKind = Bot::EdgeKind::eLift;
+    auto drive = BotCore::SligPilot::OffOrLift(lift, 500);
+    u32 bits = 0;
+    drive->Start(BodyAt(100, AO::eSligMotions::Motion_0_StandIdle));
+    EXPECT_EQ(drive->Step(BodyAt(100, AO::eSligMotions::Motion_0_StandIdle), bits), Bot::PilotStatus::eRunning);
+    EXPECT_EQ(bits, static_cast<u32>(Bot::Btn::eDown));
+    drive->Step(BodyAt(490, AO::eSligMotions::Motion_0_StandIdle), bits);
+    EXPECT_EQ(bits, 0u);
+    auto up = BotCore::SligPilot::OffOrLift(lift, 100);
+    up->Start(BodyAt(500, AO::eSligMotions::Motion_0_StandIdle));
+    up->Step(BodyAt(500, AO::eSligMotions::Motion_0_StandIdle), bits);
+    EXPECT_EQ(bits, static_cast<u32>(Bot::Btn::eUp));
+    EXPECT_EQ(up->Step(BodyAt(300, AO::eSligMotions::Motion_7_Falling), bits), Bot::PilotStatus::eFailed); // (off the platform)
+}

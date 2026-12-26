@@ -241,8 +241,8 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     {
         s32 x = 0, y = 0;
         bool half = false;
-        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
-        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true, {}});
+        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1; // (in the air still: it comes down near him)
+        mGivers.push_back({0, NearOnItsFloor(mMap, lies >= 0 ? lies : CellOf(Who::Abe())), false, true, {}, lies});
     }
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)

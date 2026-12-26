@@ -19,6 +19,7 @@
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Lure.hpp"
+#include "Actions/Fry.hpp"
 #include "Actions/OpenPortal.hpp"
 #include "Actions/Shoot.hpp"
 #include "Actions/ShootBelow.hpp"
@@ -104,6 +105,7 @@ void FindAll(const View& view, Offers& offers)
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);
     Ambush::FindTimed(view, offers);
+    Fry::Find(view, offers);
     Crush::Find(view, offers);
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);

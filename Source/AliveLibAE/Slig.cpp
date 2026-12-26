@@ -6282,6 +6282,7 @@ bool Slig::VTakeDamage(BaseGameObject* pFrom)
     {
         return false;
     }
+    const HurtGuard hurtGuard(*this, pFrom, pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr); // (who shot it, as Abe's notes it: only a write)
 
     switch (pFrom->Type())
     {

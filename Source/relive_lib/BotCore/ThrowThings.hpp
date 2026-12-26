@@ -14,6 +14,7 @@ struct Giver final
     bool mSack = false; // it hangs over the cells: he jumps up at it, there is no button
     bool mLies = false; // no giver any more: what one gave lies there, or falls to there (a sack gives as soon as he runs into it, on his way or not)
     std::vector<s32> mThrough; // a sack: the map's jumps and drops that carry him through where it hangs (their first cells are stands too)
+    Cell mAt = -1;             // mLies: the cell it lies in (-1: in the air still)
 };
 // A bomb he can turn on and off by hand (UXB), and the cells beside it from which he reaches it
 struct Bomb final

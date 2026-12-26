@@ -166,7 +166,7 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 u64 Runner::KeyOf(const Never::Stopper& stopper) const
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
 }
@@ -181,6 +181,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;
+    never.mHits = early ? mHits : never.mHits;
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
     never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();
     Place place;
@@ -210,7 +211,7 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
             stopper.mGuid = stop.mById;
             stopper.mTlv = stop.mByTlv;
             stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
             stopper.mKey = KeyOf(stopper);
             mStoppers.push_back(stopper);
             found = mStoppers.end() - 1;

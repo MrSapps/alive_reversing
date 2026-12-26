@@ -307,3 +307,36 @@ TEST(BotCoreRide, AJumpOfTwoIsOneRun)
     // (on foot he stops where he comes down)
     EXPECT_EQ(BotCore::RunJumpOf(jump, false).mX2, 0);
 }
+
+// A way that would get off the beast and then hop a gap on his own feet rides over it instead: he gets off beyond it
+TEST(BotCoreRide, HeDoesNotGetOffTheBeastToJumpWhatItJumps)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mPath = 3;
+    in.mRide = true;
+    in.mLines.push_back(Line(250, 260, 400, 260, 0));
+    in.mLines.push_back(Line(475, 260, 610, 260, 0)); // (beyond a gap both jump)
+    NavGraph map;
+    map.Build(in);
+    AbeState abe = AbeAt(290, 260);
+    abe.mRiding = true;
+    World world;
+    world.mMount = BeastAt(290, 260);
+    const BotCore::View view(world, abe, map);
+    const BotCore::Cell from = view.CellOf(BotCore::Who::Abe());
+    const BotCore::Cell to = map.NodeAt(590, 260, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const std::vector<s32> way = view.WayEdges(from, to);
+    ASSERT_FALSE(way.empty());
+    bool off = false;
+    for (const s32 at : way)
+    {
+        const EdgeKind kind = map.Edges()[static_cast<std::size_t>(at)].mKind;
+        EXPECT_FALSE(off && (kind == EdgeKind::eRunJump || kind == EdgeKind::eHop));
+        off = off || kind == EdgeKind::eDismount;
+    }
+    EXPECT_TRUE(off);
+}

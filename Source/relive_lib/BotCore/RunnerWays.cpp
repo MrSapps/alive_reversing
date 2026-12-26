@@ -42,6 +42,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
     s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), none).size());
+    Cell stood = view.CellOf(action.WhoDoes()); // the cell that floor began in for him
     s32 floor = begins; // where the floor before this jump or climb began: a hunter that has him on it has him on the way to that, and another leaves the floor elsewhere
     for (const BotCore::Step& step : lines[mVariant])
     {
@@ -59,12 +60,13 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 dear.mStopper.mGuid = stop.mById;
                 dear.mStopper.mTlv = stop.mByTlv;
                 dear.mStopper.mSwitch = stop.mBy == ReliveTypes::eNone ? -1 : view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById);
+                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById, stop.mByTlv);
                 dear.mStopper.mKey = stop.mBy == ReliveTypes::eNone ? 0 : KeyOf(dear.mStopper);
                 mDearEdges.push_back(dear);
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
                 {
-                    if (static_cast<s32>(i) != step.mEdge && SameJump(view.Map(), view.Map().Edges()[i], view.Map().Edges()[static_cast<std::size_t>(step.mEdge)]))
+                    const Bot::NavEdge& off = view.Map().Edges()[static_cast<std::size_t>(step.mEdge)];
+                    if (static_cast<s32>(i) != step.mEdge && (SameJump(view.Map(), view.Map().Edges()[i], off) || (onTheFloor && CameAlong(view.Map(), view.Map().Edges()[i], off, stood))))
                     {
                         dear.mEdge = static_cast<s32>(i);
                         mDearEdges.push_back(dear);
@@ -73,6 +75,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
             }
         }
         floor = edge ? ends : floor;
+        stood = edge ? view.Map().Edges()[static_cast<std::size_t>(step.mEdge)].mTo : stood;
         begins = ends;
     }
 }

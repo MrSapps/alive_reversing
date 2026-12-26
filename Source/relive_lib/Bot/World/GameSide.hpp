@@ -34,6 +34,7 @@ struct MapRules final
     s32 mStandRoom = 0;
     s32 mFallForgive = 0;
     bool mWalkedOffDrifts = false;   // walked off a floor's end he lands out from under it, by the walk's speed
+    bool mThrownAtALedgeHeHangs = false; // a well that throws him to a ledge's edge leaves him with his hands on it: no key is asked
     bool mLedgesAtAnyScale = false;  // a hoist or an edge is taken at either scale
     bool mWellsThrowBySpeed = false; // a well's numbers are speeds (a hundred times over), not a place
     bool mHubDoorsAtAnyScale = false; // a temple's trial and hub doors are gone through at either scale
@@ -133,6 +134,8 @@ public:
     virtual std::string ProbeText() const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;
     virtual SligSays SligSaysOf(s16 motion) const = 0;
+    // The key of a held Slig's "get him" (the third word in Oddysee, the fourth in Exoddus)
+    virtual u32 SligGetHimKey() const = 0;
     virtual Talk TalkOf(const Guid& tlvGuid) const = 0;
     // What he carries to throw, whether his hand lets go of it this frame, and whether he has the Shrykull's power
     virtual s32 Carried() const = 0;

@@ -277,6 +277,8 @@ struct Entity final
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
+    // A Slog: it has come to the Slig it listens to and waits for its word
+    bool mHeels = false;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)

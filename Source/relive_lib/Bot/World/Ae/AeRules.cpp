@@ -1,4 +1,5 @@
 #include "AeSide.hpp"
+#include <cstdlib>
 #include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/BirdPortal.hpp"
 
@@ -32,11 +33,14 @@ bool AeSide::MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const
     return inCurrentCamera && !deaf;
 }
 
-// NOT DONE: Exoddus pulls the lever whose object's box holds the point a cell ahead of him (Abe::HandleDoAction_455BD0): that box is the object's, not
-// the TLV's. Until it is read from the lever's object no lever is offered.
-bool AeSide::PullsALeverFrom(s32, s32, s32, const FP&, bool) const
+// Exoddus pulls the lever whose object's box holds the point a cell ahead of him (Abe::HandleDoAction_455BD0), from inside its TLV. The object stands at the
+// middle of the TLV (LeverInit) and is not there before its screen is: so the cell ahead of him is the one the middle is in. Whether its box is met there the
+// try in the game says (the pull's own Until).
+bool AeSide::PullsALeverFrom(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridStep, bool facingLeft) const
 {
-    return false;
+    const s32 step = FP_GetExponent(gridStep);
+    const s32 ahead = x + (facingLeft ? -step : step);
+    return std::abs(2 * ahead - (tlvLeft + tlvRight)) < step;
 }
 
 Placement::Game AeSide::PlacementRules() const

@@ -140,10 +140,19 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         if (ny > py)
         {
             s32 fy = 0;
-            if (FloorBelow(nx / 256, py / 256, well.mHalf, &fy) >= 0 && fy <= ny / 256)
+            const bool lands = FloorBelow(nx / 256, py / 256, well.mHalf, &fy) >= 0 && fy <= ny / 256;
+            // (as he falls the game asks on every frame whether he is in a well's box, before it looks at the floor he came down on, and has
+            // him jump into it: AO Abe::Motion_3_Fall. Scrabania's path 9: out of the well at 1530,1192 he comes down through the box of the
+            // one of 1557..1580 at 782..827 beside the floor of 793, and is thrown on by it)
+            const s32 atY = lands ? fy - 1 : ny / 256;
+            const bool inAWell = std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& f) {
+                const bool isWell = f.mKind == FeatureKind::eWellLocal || f.mKind == FeatureKind::eWellExpress;
+                return isWell && &f != &well && f.mHalf == well.mHalf && nx / 256 >= f.mX1 && nx / 256 <= f.mX2 && atY >= f.mY1 && atY <= f.mY2;
+            });
+            if (lands || inAWell)
             {
                 x = nx / 256;
-                y = fy - 1;
+                y = atY;
                 return;
             }
         }
@@ -170,7 +179,11 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         // (AO: up past the top of a screen's band he is put low on the screen above, as high off its bottom as he is
         // tall: BaseAliveGameObject::VSetYSpawn, camera top + 356 + his frame's height, 66 at full size. Measured in
         // Scrabania's path 1, the well at 3600,785: from 579 to 422, and out onto the floor of the bell at 317.)
-        if (vy < 0 && Mod(py / 256, mInput.mGrid.mH) < mInput.mGrid.mTopY && py / 256 >= mInput.mGrid.mH)
+        // (only where the path has a screen above, BaseAliveGameObject::SetActiveCameraDelayedFromDir: with none he flies on as he is. Seen in the
+        // Scrabanian Temple's path 9: the well at 1568,767, its switch on, takes him up to 400 with no jump and down onto the ledge at 1386,665.)
+        const std::vector<s32>& screens = mInput.mScreens;
+        const bool above = screens.empty() || std::find(screens.begin(), screens.end(), CameraOf(px / 256, py / 256 - mInput.mCamH)) != screens.end();
+        if (above && vy < 0 && Mod(py / 256, mInput.mGrid.mH) < mInput.mGrid.mTopY && py / 256 >= mInput.mGrid.mH)
         {
             py = ((py / 256) / mInput.mGrid.mH * mInput.mGrid.mH - mInput.mGrid.mH + 356 + 66 * scale / 2) * 256;
         }
