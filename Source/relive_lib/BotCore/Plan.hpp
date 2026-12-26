@@ -35,7 +35,7 @@ struct Never final
     std::vector<Bot::Answer::Stop> mHits; // (said early) where the tries that had begun ended: a stop on the way is short of that
     s32 mSetOut = 0;     // (a need) when the try that got farthest began: the stop on that way is tried around then
     s32 mCellsLeft = -1; // (a need) how many cells of the way were left where the farthest try ended (-1: not known)
-    s32 mMostLeft = -1;  // (a need) and where the first of them ended
+    std::vector<Guid> mComesAndGoes; // (a need) what ended some starts of one way much sooner than others: whoever is past it is rid of it
     s32 mNearer = -1; // not a never at all but a need: to stand in the place eNearer of this number first (Runner::ComeNearer)
     Cell mWayFrom = -1; // a never of a way of his: where he stood when it was said. From another screen it is another way (-1: it holds from everywhere)
     Fact mWaited; // nothing stopped the tries but a wait that ran out: the fact it waited for. The never is over once that holds (key 0: none)

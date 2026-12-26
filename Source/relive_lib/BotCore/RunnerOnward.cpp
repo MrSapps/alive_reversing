@@ -68,7 +68,7 @@ static void WithoutTheWait(Bot::Ask& ask)
 std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
 {
     const Cell end = action.EndCell(view, mVariant);
-    if (end < 0 || mAt + 1 >= mPlan.mSteps.size())
+    if (end < 0 || mAt + 1 >= mPlan.mSteps.size() || !action.LeadsToTheNext(view, mVariant))
     {
         return nullptr;
     }

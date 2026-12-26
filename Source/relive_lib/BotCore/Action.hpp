@@ -98,6 +98,8 @@ public:
     {
         return view.CellOf(WhoDoes());
     }
+    // The plan holds from the end of this line, so that its next action can be asked from there (not where the line leaves open what has come of it)
+    virtual bool LeadsToTheNext(const View&, std::size_t /*variant*/) const { return true; }
     // It ends where he waits for what comes: he has to be able to stay there (Widen::Stay)
     virtual bool WaitsThere() const
     {
