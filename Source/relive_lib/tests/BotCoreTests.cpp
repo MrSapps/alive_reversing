@@ -10,6 +10,7 @@
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Exoddus/WalkIn.hpp"
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/View.hpp"
 #include <map>
@@ -833,6 +834,14 @@ private:
     BotCore::Facts mChanges;
     std::size_t mLength;
 };
+
+// A Lead begins by the Mudokon wherever he came from: its no holds on every screen. A Go begins where he stands
+TEST(BotCoreRunner, TheNoOfAnActionThatBeginsInItsOwnPlaceIsNotOfAWay)
+{
+    const BotCore::Fact atHello = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    EXPECT_TRUE(BotCore::Runner::BeginsInItsOwnPlace(FakeAction("Lead", BotCore::Facts{atHello, BotCore::BirdsAt(9)}, BotCore::Facts{}, 1)));
+    EXPECT_FALSE(BotCore::Runner::BeginsInItsOwnPlace(FakeAction("Go", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{atHello}, 1)));
+}
 
 TEST(BotCoreRunner, WhenAStepScaredTheBirdsOffTheNextStepsNeedIsMissingAndTheSearchIsMadeAgainWithTheRestoringAction)
 {
@@ -2088,6 +2097,58 @@ TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
     ASSERT_LT(at, line.size());
     ASSERT_GT(at, 0u);
     EXPECT_EQ(line[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
+    // (one that can not see walks on off the lift: it is told to wait, and he rides when it does)
+    const BotCore::Line walked = BotCore::WalkIn::WithWaitsOnLifts(line, 7);
+    ASSERT_EQ(walked.size(), line.size() + 2);
+    EXPECT_EQ(walked[at - 1].mFact.mKey, BotCore::RidesWith(7).mKey);
+    EXPECT_EQ(walked[at].mKind, BotCore::Step::Kind::eSay);
+    EXPECT_EQ(walked[at + 1].mFact.mKey, BotCore::WaitsForAWord(7).mKey);
+    EXPECT_EQ(walked[at + 2].mKind, BotCore::Step::Kind::eEdge);
+}
+
+// One that can not see is never led to a portal and left there (it walks on): the lead and the chant are one action for it
+TEST(BotCoreLead, OneThatWalksOnIsWalkedIntoThePortalInOneLine)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(240, 100, 600, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Mudokon blind;
+    blind.mId = 7;
+    blind.mCell = map.NodeAt(300, 100, false);
+    blind.mWalksOn = true;
+    blind.mRescueSwitch = 12;
+    view.Add(blind);
+    BotCore::Mudokon seeing = blind;
+    seeing.mId = 8;
+    seeing.mWalksOn = false;
+    view.Add(seeing);
+    BotCore::Portal portal;
+    portal.mId = 9;
+    portal.mChantCells = {map.NodeAt(500, 100, false)};
+    view.Add(portal);
+    BotCore::Offers leads;
+    BotCore::Lead::Find(view, leads);
+    for (const auto& lead : leads.All())
+    {
+        EXPECT_EQ(lead->Text().find("Mudokon#7"), std::string::npos) << lead->Text();
+    }
+    EXPECT_FALSE(leads.All().empty());
+    BotCore::Offers walks;
+    BotCore::WalkIn::Find(view, walks);
+    ASSERT_EQ(walks.All().size(), 1u);
+    const BotCore::Action& walk = *walks.All()[0];
+    EXPECT_EQ(walk.Text(), "Walk Mudokon#7 into portal#9");
+    const BotCore::Facts changes = walk.Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Rescued(7)), changes.end());
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::SwitchIs(12, 1)), changes.end());
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), blind.mCell));
+    const BotCore::Lines lines = walk.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0].back().mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(lines[0].back().mFact.mKey, BotCore::Rescued(7).mKey);
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact.mKey, BotCore::StandsBy(7, 9).mKey);
 }
 
 // A port that can look at a game: he stands in cell 5 of it

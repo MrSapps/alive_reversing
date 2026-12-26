@@ -111,6 +111,7 @@ public:
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
+    s32 LiftStopOf(const Bot::NavEdge& edge) const;
     bool DoorIsShut(const Bot::NavEdge& edge) const; // a door of the path its switch keeps shut
     bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them

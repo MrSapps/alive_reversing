@@ -8,6 +8,7 @@
 #include "Actions/CallOff.hpp"
 #include "Actions/DropOn.hpp"
 #include "Exoddus/DropMud.hpp"
+#include "Exoddus/WalkIn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
@@ -85,6 +86,7 @@ void FindAll(const View& view, Offers& offers)
     PullLever::Find(view, offers);
     DropOn::Find(view, offers);
     DropMud::Find(view, offers);
+    WalkIn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);

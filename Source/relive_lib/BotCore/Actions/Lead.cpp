@@ -143,7 +143,7 @@ void Lead::Find(const View& view, Offers& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {
-        if (!mud.mAlive || mud.mRescuedNow)
+        if (!mud.mAlive || mud.mRescuedNow || mud.mWalksOn) // (one that walks on is never left standing by a portal: WalkIn)
         {
             continue;
         }

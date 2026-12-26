@@ -188,7 +188,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? LiftStopOf(edge) : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

@@ -148,13 +148,8 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
     for (const s32 at : things)
     {
         const Bot::NavFeature& thing = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
-        Never::Stopper stopper;
-        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : thing.mKind == Bot::FeatureKind::eDoor ? ReliveTypes::eDoor : ReliveTypes::eMine;
-        stopper.mGuid = thing.mGuid;
-        stopper.mTlv = thing.mGuid;
-        stopper.mSwitch = thing.mSwitch;
+        Never::Stopper stopper = Never::OfThing(thing);
         stopper.mKey = KeyOf(stopper);
-        stopper.mCount = 1;
         mStoppers.push_back(stopper);
     }
     if (!things.empty())
@@ -184,6 +179,19 @@ bool Runner::ABellBringsIt(const Action& action, const View& view, const std::ve
     }
     SayNever(action, Bot::Answer(), false);
     return true;
+}
+
+// What a way back left owed; a thing of the map among it (WayBack::WithWhatBars) is over when its switch is another than now
+void Runner::Owe(const std::vector<Never>& owed)
+{
+    for (Never never : owed)
+    {
+        for (Never::Stopper& stopper : never.mStoppers)
+        {
+            stopper.mKey = stopper.mKey == 0 && stopper.mScreen < 0 ? KeyOf(stopper) : stopper.mKey;
+        }
+        mNevers.push_back(never);
+    }
 }
 
 // An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for

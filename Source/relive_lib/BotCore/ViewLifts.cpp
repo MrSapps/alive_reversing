@@ -85,10 +85,24 @@ void View::NoteRopes()
     }
 }
 
+static const s32 kSlideCells = 2; // the game: a running jump comes down in a slide of 50 (the map's measure, MapRunJumps.cpp)
+
+// The lift stop an edge needs its lift at (-1: none): the one it leads on to, or the one the slide after a running jump ends on
+s32 View::LiftStopOf(const Bot::NavEdge& edge) const
+{
+    const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    if (to.mLiftStop >= 0 || edge.mKind != Bot::EdgeKind::eRunJump)
+    {
+        return to.mLiftStop;
+    }
+    const Cell slide = mMap.NodeAt(to.mX + (edge.mLeft ? -kSlideCells : kSlideCells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
+    return slide < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(slide)].mLiftStop;
+}
+
 // (from a cell of the same platform he is on it, and a ride ends on it)
 bool View::LiftIsAway(const Bot::NavEdge& edge) const
 {
-    const s32 stop = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop;
+    const s32 stop = LiftStopOf(edge);
     const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
 }

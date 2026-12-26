@@ -171,6 +171,17 @@ u64 Runner::KeyOf(const Never::Stopper& stopper) const
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
 }
 
+// What begins in a place of its own (it needs him there) begins there wherever he comes from: its no is no way's, and holds from every screen
+bool Runner::BeginsInItsOwnPlace(const Action& action)
+{
+    const Facts needs = action.Needs();
+    return std::any_of(needs.begin(), needs.end(), [](const Fact& need) {
+        Who who;
+        Place begins;
+        return AsIn(need, who, begins) && who.mKind == Who::Kind::eAbe;
+    });
+}
+
 // The action has no line at any width: the never of it, kept under its stoppers
 void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
 {
@@ -182,7 +193,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     never.mEarly = early;
     never.mAtStage = mStage;
     Place place;
-    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) ? mAtCell : -1;
+    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && !BeginsInItsOwnPlace(action) ? mAtCell : -1;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
     mNevers.push_back(never);

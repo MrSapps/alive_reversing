@@ -88,6 +88,11 @@ bool Oracle::InTail(bool goalDone, bool lineOver)
     return goalDone && lineOver;
 }
 
+bool Oracle::NamedByTheKilled(StopKind kind, bool keepNamesWho, bool killed)
+{
+    return killed && (kind == StopKind::eMudokonKilled || (kind == StopKind::eKeepBroken && !keepNamesWho));
+}
+
 Verdict Oracle::NoStartVerdict(bool overBudget, bool anyReachedTheGoal)
 {
     return overBudget ? Verdict::eOverBudget : (anyReachedTheGoal ? Verdict::eCantStay : Verdict::eNoWay);
