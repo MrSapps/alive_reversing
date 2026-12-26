@@ -24,6 +24,13 @@ const char_type* SaveFile::Message(Problem problem)
     return "";
 }
 
+std::string SaveFile::ShownName(const std::string& name)
+{
+    // What the menus let him type fits as it is
+    constexpr std::size_t kMaxShown = 20;
+    return name.size() > kMaxShown ? name.substr(0, kMaxShown - 3) + "..." : name;
+}
+
 void SaveFile::AddHeader(nlohmann::json& j, const char_type* format)
 {
     j["format"] = format;

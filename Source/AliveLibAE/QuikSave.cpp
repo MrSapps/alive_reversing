@@ -139,7 +139,7 @@
 extern u8 sRandomSeed; // Math.cpp
 
 Quicksave QuikSave::gActiveQuicksaveData;
-SaveFileRec QuikSave::gSaveFileRecords[128];
+std::vector<SaveFileRec> QuikSave::gSaveFileRecords;
 s32 QuikSave::gSavedGameToLoadIdx;
 s32 QuikSave::gTotalSaveFilesCount;
 
@@ -1629,50 +1629,22 @@ void QuikSave::SaveWorldInfo(Quicksave_WorldInfo* pInfo, BaseMap& map)
     pInfo->mControlledCharAtFullScale = sControlledCharacter->GetSpriteScale() == FP_FromDouble(1.0);
 }
 
-static s32 Sort_comparitor_4D42C0(const void* pSaveRecLeft, const void* pSaveRecRight)
-{
-    const s32 leftTime = reinterpret_cast<const SaveFileRec*>(pSaveRecLeft)->mLastWriteTimeStamp;
-    const s32 rightTime = reinterpret_cast<const SaveFileRec*>(pSaveRecRight)->mLastWriteTimeStamp;
-
-    if (leftTime <= rightTime)
-    {
-        return leftTime < rightTime;
-    }
-    else
-    {
-        return -1;
-    }
-}
-
 void QuikSave::FindSaves(FileSystem& fs)
 {
-    gTotalSaveFilesCount = 0;
-
+    gSaveFileRecords.clear();
     fs.EnumerateDirectory("*.json", [](const char_type* fileName, u32 lastWriteTime)
                           {
-                              if (gTotalSaveFilesCount < 128)
+                              const std::string name(fileName, strlen(fileName) - strlen(".json"));
+                              if (!name.empty())
                               {
-                                  size_t fileNameLen = strlen(fileName) - 5; // remove .json
-                                  if (fileNameLen > 0)
-                                  {
-                                      // Limit length to prevent buffer overflow
-                                      if (fileNameLen > 20)
-                                      {
-                                          fileNameLen = 20;
-                                      }
-
-                                      SaveFileRec* pRec = &gSaveFileRecords[gTotalSaveFilesCount];
-                                      memcpy(pRec->mFileName, fileName, fileNameLen);
-                                      pRec->mFileName[fileNameLen] = 0;
-
-                                      pRec->mLastWriteTimeStamp = lastWriteTime;
-                                      gTotalSaveFilesCount++;
-                                  }
+                                  gSaveFileRecords.push_back({name, lastWriteTime});
                               }
                           });
+    gTotalSaveFilesCount = static_cast<s32>(gSaveFileRecords.size());
 
     // Sort all we've found by time stamp, users probably want to load their last save first
-    qsort(gSaveFileRecords, gTotalSaveFilesCount, sizeof(SaveFileRec), Sort_comparitor_4D42C0);
+    std::sort(gSaveFileRecords.begin(), gSaveFileRecords.end(), [](const SaveFileRec& a, const SaveFileRec& b)
+              { return a.mLastWriteTimeStamp != b.mLastWriteTimeStamp ? a.mLastWriteTimeStamp > b.mLastWriteTimeStamp : a.mFileName < b.mFileName; });
 
     // Underflow
     if (gSavedGameToLoadIdx < 0)

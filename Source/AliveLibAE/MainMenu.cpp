@@ -1060,7 +1060,8 @@ static void RenderScrollableTextEntries(
         s32 v9 = entryPicker + i;
         if (v9 >= 0 && v9 < totalItemsCount)
         {
-            field_234_pStr = stringList[v9].mFileName;
+            const std::string shownName = SaveFile::ShownName(stringList[v9].mFileName);
+            field_234_pStr = shownName.c_str();
             s32 currEntryWidth = field_120_font.MeasureScaledTextWidth(field_234_pStr, FP_FromInteger(1));
 
             //Entry X alignment (of questionable quality) for long words
@@ -1367,7 +1368,7 @@ void MainMenuController::tLoadGame_Render_4D44D0(OrderingTable& ot)
     s32 polyOffset = 0;
     RenderScrollableTextEntries(
         ot, QuikSave::gSavedGameToLoadIdx, sSelectedSavedGameIdx_BB43E8, QuikSave::gTotalSaveFilesCount,
-        sTextYPos_BB43F0, dword_BB43E4, field_234_pStr, QuikSave::gSaveFileRecords, field_120_font, polyOffset);
+        sTextYPos_BB43F0, dword_BB43E4, field_234_pStr, QuikSave::gSaveFileRecords.data(), field_120_font, polyOffset);
 
     if (QuikSave::gTotalSaveFilesCount <= 0) // max save files count
     {
@@ -2052,12 +2053,9 @@ MainMenuNextCam MainMenuController::tLoadGame_Input_4D3EF0(u32 input)
         }
 
         // Load selected save
-        char_type filename[40] = {};
-        strcpy(filename, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-        strcat(filename, ".json");
-
-        LOG_INFO("Save file: %s", filename);
-        mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(filename), SaveFile::Unversioned::eRefuse, GetResMan());
+        const std::string filename = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+        LOG_INFO("Save file: %s", filename.c_str());
+        mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(filename.c_str()), SaveFile::Unversioned::eRefuse, GetResMan());
         if (mLoadProblem != SaveFile::Problem::eNone)
         {
             SfxPlayMono(relive::SoundEffects::ElectricZap, 0);

@@ -41,6 +41,9 @@ public:
         eAllow,
     };
 
+    // A file's name as a menu's list shows it: a long one is cut for the eye only
+    static std::string ShownName(const std::string& name);
+
     // Writes the format and the version into a save's json
     static void AddHeader(nlohmann::json& j, const char_type* format);
 

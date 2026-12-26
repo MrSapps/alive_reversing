@@ -432,3 +432,19 @@ add_test(NAME automation_load_menu_refuses_bad_saves_ao
         "-DEXPECT_PATTERN=Save file: it is" -DEXPECT_COUNT=5
         -DWORK_DIR=${CMAKE_BINARY_DIR}/load_menu_refuses_bad_saves_ao
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# The save the pause menu makes under the name it offers is the one the load menu loads
+add_test(NAME automation_save_long_name_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_long_name_ao.txt
+        "-DREMOVE=Scrabanian Temple 10.json" "-DEXPECT_FILES=Scrabanian Temple 10.json" "-DEXPECT_CAMERA=scrabania_temple 10 1"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_long_name_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_save_and_load_menus_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_and_load_menus_ae.txt
+        -DREMOVE=MIP01C04.json -DEXPECT_FILES=MIP01C04.json "-DEXPECT_CAMERA=mines 1 4"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_and_load_menus_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)

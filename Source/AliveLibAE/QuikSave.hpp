@@ -41,7 +41,7 @@ struct Quicksave final : PendingObjectRestoreData
 
 struct SaveFileRec final
 {
-    char_type mFileName[32];
+    std::string mFileName; // without the .json
     u32 mLastWriteTimeStamp;
 };
 
@@ -70,7 +70,7 @@ public:
     static void RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManager& resMan, BaseMap& map);
 
 public:
-    static SaveFileRec gSaveFileRecords[128];
+    static std::vector<SaveFileRec> gSaveFileRecords;
     static Quicksave gActiveQuicksaveData;
     static s32 gSavedGameToLoadIdx;
     static s32 gTotalSaveFilesCount;

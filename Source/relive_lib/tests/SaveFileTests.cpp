@@ -2,12 +2,18 @@
 // folder can be picked, so whatever is in it has to come back as a reason, with nothing of the running game changed.
 
 #include "data_conversion/SaveFile.hpp"
+#include "data_conversion/file_system.hpp"
 #include "data_conversion/AEQuicksaveJson.hpp"
 #include "data_conversion/AOSaveSerialization.hpp"
 #include "../AliveLibAE/QuikSave.hpp"
+#include "../AliveLibAO/MainMenu.hpp"
 #include "../AliveLibAO/SaveGame.hpp"
 
+#include "ScratchDir.hpp"
+
 #include <gtest/gtest.h>
+#include <chrono>
+#include <fstream>
 #include <memory>
 
 static nlohmann::json AeSave()
@@ -160,4 +166,38 @@ TEST(SaveFile, AnObjectThatIsNoneIsDamage)
     // More parts than a Gibs has room for: they were read past the end
     const nlohmann::json gibs = {{"type", "gibs"}, {"parts_used_count", 500}};
     EXPECT_EQ(ReadAe(With(ae, "/object_states", nlohmann::json::array({gibs}))), SaveFile::Problem::eDamaged);
+}
+
+// The lists had room for 128 files, taken in the order the disk gave them, and 19 or 20 letters of a name, which was then the file that was opened
+TEST(SaveFile, TheMenusListEverySaveByItsWholeName)
+{
+    ScratchDir dir;
+    const ScopedCurrentDir current(dir.Path());
+    const std::string longName = "Scrabanian Temple 10, from a friend";
+    for (s32 i = 0; i < 200; i++)
+    {
+        const std::string name = std::to_string(i) + ".json";
+        std::ofstream(name) << "{}";
+        std::filesystem::last_write_time(name, std::filesystem::file_time_type::clock::now() - std::chrono::hours(300 - i));
+    }
+    std::ofstream(longName + ".json") << "{}";
+    std::ofstream("Scrabanian Temple 1.json") << "{}";
+    std::filesystem::last_write_time("Scrabanian Temple 1.json", std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    std::ofstream("no save.txt") << "{}";
+
+    FileSystem fs;
+    QuikSave::FindSaves(fs);
+    ASSERT_EQ(QuikSave::gTotalSaveFilesCount, 202);
+    // The newest first
+    EXPECT_EQ(QuikSave::gSaveFileRecords[0].mFileName, longName);
+    EXPECT_EQ(QuikSave::gSaveFileRecords[1].mFileName, "Scrabanian Temple 1");
+    EXPECT_EQ(QuikSave::gSaveFileRecords[2].mFileName, "199");
+    EXPECT_EQ(QuikSave::gSaveFileRecords[201].mFileName, "0");
+
+    // By name
+    const std::vector<std::string> ao = AO::Menu::FindSaves(fs);
+    ASSERT_EQ(ao.size(), 202u);
+    EXPECT_EQ(ao[0], "0");
+    EXPECT_EQ(ao[200], "Scrabanian Temple 1");
+    EXPECT_EQ(ao[201], longName);
 }

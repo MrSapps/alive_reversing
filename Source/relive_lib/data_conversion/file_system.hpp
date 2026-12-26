@@ -8,7 +8,7 @@
 class FileSystem final
 {
 public:
-    using TEnumCallBack = void(const char_type*, u32);
+    using TEnumCallBack = std::function<void(const char_type*, u32)>;
 
     class Path final
     {
@@ -51,14 +51,11 @@ public:
     AutoFILE OpenFile(const char_type* path, const char_type* mode, bool autoFlushFile = false);
 
     bool DirectoryExists(const char_type* pDirName);
-    void EnumerateDirectory(const char_type* fileName, TEnumCallBack cb);
+    void EnumerateDirectory(const char_type* fileName, const TEnumCallBack& cb);
 
     // Lists the immediate subdirectories of dirPath (an actual directory path, not a wildcard
     // filter like EnumerateDirectory's fileName - "." and ".." are skipped). EnumerateDirectory
     // only ever reports files (see its implementation), so this is a separate function rather
-    // than an overload of it. Takes std::function rather than reusing TEnumCallBack's raw
-    // function-pointer type so callers can pass a capturing lambda (e.g. to accumulate results
-    // into a local container) - EnumerateDirectory's existing callers all use non-capturing
-    // lambdas today so that type was never a problem there, but this one's first caller needs to.
-    void EnumerateSubDirectories(const char_type* dirPath, const std::function<void(const char_type*, u32)>& cb);
+    // than an overload of it.
+    void EnumerateSubDirectories(const char_type* dirPath, const TEnumCallBack& cb);
 };

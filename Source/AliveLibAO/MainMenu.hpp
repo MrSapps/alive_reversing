@@ -200,7 +200,8 @@ public:
     void Load_Update();
     void CycleGameSpeakIdleAnims();
 
-    static s32 StringsEqual(const void* pStr1, const void* pStr2);
+    // The names of the save files in the game's folder, without their .json
+    static std::vector<std::string> FindSaves(FileSystem& fs);
 
     // Compared via address
     void ToggleMotions_Update();

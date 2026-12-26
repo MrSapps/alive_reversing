@@ -172,6 +172,9 @@ static PauseMenuPageEntry sQuitConfirmationEntries[3] = {
 //static PauseMenuPageEntry sStatusPageEntries[1] = {
 //    {0, 0, nullptr, 0u, 0u, 0u, 0u}};
 
+// The names of the saves on the load page, for the texts below
+static std::string sLoadPageNames[6];
+
 static PauseMenuPageEntry sLoadPageEntries[9] = {
     {184, 5, "", 128, 16, 255, Centre},
     {184, 30, "", 128, 16, 255, Centre},
@@ -851,8 +854,6 @@ void PauseMenu::Page_Status_Render(OrderingTable& ot, PauseMenuPage* pPage)
 
 void PauseMenu::Page_Load_Update()
 {
-    char_type saveFileName[40] = {};
-
     // When F6 is pressed
     if (gQuicksave_LoadNextFrame)
     {
@@ -924,11 +925,9 @@ void PauseMenu::Page_Load_Update()
     {
         if (QuikSave::gTotalSaveFilesCount)
         {
-            strcpy(saveFileName, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-            strcat(saveFileName, ".json");
-
-            LOG_INFO("Save file: %s", saveFileName);
-            mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(saveFileName), SaveFile::Unversioned::eRefuse, GetResMan());
+            const std::string saveFileName = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+            LOG_INFO("Save file: %s", saveFileName.c_str());
+            mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(saveFileName.c_str()), SaveFile::Unversioned::eRefuse, GetResMan());
             if (mLoadProblem != SaveFile::Problem::eNone)
             {
                 SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
@@ -958,9 +957,8 @@ void PauseMenu::Page_Load_Update()
     {
         if (QuikSave::gTotalSaveFilesCount)
         {
-            strcpy(saveFileName, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-            strcat(saveFileName, ".json");
-            relive_remove(saveFileName);
+            const std::string saveFileName = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+            relive_remove(saveFileName.c_str());
             QuikSave::FindSaves(GetResMan().mFs);
         }
     }
@@ -979,7 +977,8 @@ void PauseMenu::Page_Load_Render(OrderingTable& ot, PauseMenuPage* pPage)
         }
         else
         {
-            sLoadPageEntries[i].mText = QuikSave::gSaveFileRecords[saveIdx].mFileName;
+            sLoadPageNames[i] = SaveFile::ShownName(QuikSave::gSaveFileRecords[saveIdx].mFileName);
+            sLoadPageEntries[i].mText = sLoadPageNames[i].c_str();
         }
         saveIdx++;
     }

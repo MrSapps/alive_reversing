@@ -415,7 +415,7 @@ namespace
 #endif
 }
 
-void FileSystem::EnumerateDirectory(const char_type* fileName, FileSystem::TEnumCallBack cb)
+void FileSystem::EnumerateDirectory(const char_type* fileName, const TEnumCallBack& cb)
 {
 #if _WIN32
     WalkFindFirst(fileName, cb, [](const _finddata_t& rec)
@@ -429,7 +429,7 @@ void FileSystem::EnumerateDirectory(const char_type* fileName, FileSystem::TEnum
 #endif
 }
 
-void FileSystem::EnumerateSubDirectories(const char_type* dirPath, const std::function<void(const char_type*, u32)>& cb)
+void FileSystem::EnumerateSubDirectories(const char_type* dirPath, const TEnumCallBack& cb)
 {
 #if _WIN32
     const std::string pattern = std::string(dirPath) + "\\*";
