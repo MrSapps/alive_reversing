@@ -257,6 +257,21 @@ void BaseGameObject::ReorderObjects(const std::vector<Guid>& idsInOrder)
     }
 }
 
+void BaseGameObject::TakeSavedId(const Guid& id)
+{
+    if (!id.IsValid() || id == mBaseGameObjectId)
+    {
+        return;
+    }
+    sObjectIds.Remove(mBaseGameObjectId, this);
+    if (mBaseGameObjectTlvInfo == mBaseGameObjectId)
+    {
+        mBaseGameObjectTlvInfo = id; // (it has no TLV: its own id stands there)
+    }
+    mBaseGameObjectId = id;
+    sObjectIds.Insert(id, this);
+}
+
 void BaseGameObject::ApplySavedHeader(const SaveStateBase& header)
 {
     if (!header.mObjectId.IsValid())

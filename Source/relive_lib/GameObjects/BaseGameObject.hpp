@@ -80,6 +80,8 @@ public:
 
     // Puts what every saved object has in its header (SaveStateBase) on the object it made
     static void ApplySavedHeader(const SaveStateBase& header);
+    // For the one object a load does not make anew (Abe): it goes by the id it was saved with, as the links to it in the save do
+    void TakeSavedId(const Guid& id);
 
     // Puts what every character has in common back on it
     static void RestoreAliveObjectState(const AliveObjectStateSaveState& state);

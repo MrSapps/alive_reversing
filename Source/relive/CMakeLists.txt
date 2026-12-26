@@ -328,6 +328,24 @@ foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwa
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
 
+# A world saved by another run of the game, where Abe's object had another id (OLD_ID: his in a new game, as each game's file writes it)
+add_test(NAME automation_world_of_another_run_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ae.txt
+        -DOLD_ID=FFFFFFFF-0000001C-0000001D-0000001E -DNEW_ID=FFFFFFFF-0F00001C-0F00001D-0F00001E
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+add_test(NAME automation_world_of_another_run_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ao.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ao.txt
+        -DOLD_ID=ffffffff1c0000001d0000001e000000 -DNEW_ID=ffffffff1c00000f1d00000f1e00000f
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
 # ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
 # replay to the same world with no bot and no death
 add_test(NAME bot_replay
