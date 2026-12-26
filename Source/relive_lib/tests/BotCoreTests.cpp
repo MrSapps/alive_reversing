@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/Runner.hpp"
+#include "BotCore/WayOn.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Order.hpp"
@@ -2586,6 +2587,22 @@ public:
 private:
     const Bot::NavGraph& mMap;
 };
+
+// A lever that turns back would always be a way on from itself: what he did there is not asked over again
+TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    for (const bool justDone : {false, true})
+    {
+        LookingPort port(map);
+        BotCore::Offers offers;
+        const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+        const BotCore::Runner learned(port, offers, pull);
+        BotCore::WayOn wayOn(port, {{switched, pull}}, learned, justDone ? "Pull" : "Throw");
+        EXPECT_EQ(wayOn.Next(nullptr) == nullptr, justDone);
+    }
+}
 
 // The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled
 TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)

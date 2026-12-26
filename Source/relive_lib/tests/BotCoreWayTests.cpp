@@ -671,16 +671,38 @@ TEST(BotCoreShoot, ASlogIsSetOnTheSligTheShotDoesNotReach)
         view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
         view.Refresh();
         const BotCore::Lines lines = BotCore::Shoot(5, 6, 0).Do(view);
-        ASSERT_EQ(lines.size(), slog ? 2u : 1u);
+        ASSERT_EQ(lines.size(), slog ? 3u : 2u);
         EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(Btn::eThrow));
+        EXPECT_EQ(lines[1][1].mBits, static_cast<u32>(Btn::eThrow)); // (the first shot only wakes one that sleeps)
+        EXPECT_EQ(lines[1][1].mFact, BotCore::Dead(6));
         if (slog)
         {
-            EXPECT_EQ(lines[1][0].mBits, static_cast<u32>(Btn::eSpeak2));
-            EXPECT_EQ(lines[1][2].mFact, BotCore::Heels(9)); // (a word said before it has come finds nobody to go for)
-            EXPECT_EQ(lines[1][3].mBits, GameSide::Now().SligGetHimKey());
-            EXPECT_EQ(lines[1][4].mFact, BotCore::Dead(6));
+            EXPECT_EQ(lines[2][0].mBits, static_cast<u32>(Btn::eSpeak2));
+            EXPECT_EQ(lines[2][2].mFact, BotCore::Heels(9)); // (a word said before it has come finds nobody to go for)
+            EXPECT_EQ(lines[2][3].mBits, GameSide::Now().SligGetHimKey());
+            EXPECT_EQ(lines[2][4].mFact, BotCore::Dead(6));
         }
     }
+}
+
+TEST(BotCoreShoot, AShotFliesOverTheGapToALevelFloor)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(480, 161, 600, 161, 0)); // (a lift's gap away, and a pixel lower as a lift's floor is)
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Sligger target;
+    target.mId = 6;
+    target.mAlive = true;
+    target.mCell = target.mFloorCell = map.NodeAt(550, 161, false);
+    view.Add(target);
+    view.Refresh();
+    const std::vector<BotCore::Cell> from = view.CellsOf({BotCore::PlaceKind::eShootFrom, 6});
+    const auto has = [&](s32 x, s32 y) { return std::find(from.begin(), from.end(), map.NodeAt(x, y, false)) != from.end(); };
+    EXPECT_TRUE(has(500, 161));
+    EXPECT_TRUE(has(300, 160));
+    EXPECT_FALSE(has(300, 260)); // (the floor below is no such place)
 }
 
 TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
@@ -1188,14 +1210,15 @@ TEST_F(BotCoreWays, AtHalfScaleARunningJumpOffALedgesEndComesDownOnTheFloorUnder
     }
 }
 
-// A shaft of three stops with the lift at the top: the rope there brings the lift to the middle stop, and the bottom one hangs on that ride too
-// (a way that waits for the lift at the bottom is answered by the first of the two rides: the rope of the second is there once he stands in the middle)
+// A shaft of four stops with the lift at the top: the rope there brings the lift to the next stop, and those below hang on that ride too
+// (a way that waits for the lift at the bottom is answered by the first of the rides: the rope of the second is there once he stands at the next stop)
+// (of four stops each is a ride from every other: each is noted once, and the walk over them ends)
 TEST_F(BotCoreWays, ARopeAlsoStandsForTheStopsBeyondTheNextOne)
 {
     NavInput in;
     in.mCamW = 1024;
     in.mCamH = 720;
-    for (const s32 y : {100, 300, 500})
+    for (const s32 y : {100, 250, 400, 550})
     {
         in.mLines.push_back(Line(250, y, 450, y, 0));
         NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
@@ -1221,12 +1244,49 @@ TEST_F(BotCoreWays, ARopeAlsoStandsForTheStopsBeyondTheNextOne)
         }
     }
     ASSERT_FALSE(ropes.empty());
-    std::vector<u32> both = {BotCore::NumberOfGuid(in.mFeatures[1].mGuid), BotCore::NumberOfGuid(in.mFeatures[2].mGuid)};
-    std::sort(both.begin(), both.end());
+    std::vector<u32> all = {BotCore::NumberOfGuid(in.mFeatures[1].mGuid), BotCore::NumberOfGuid(in.mFeatures[2].mGuid), BotCore::NumberOfGuid(in.mFeatures[3].mGuid)};
+    std::sort(all.begin(), all.end());
     for (BotCore::Lever& rope : ropes)
     {
         std::sort(rope.mHangs.begin(), rope.mHangs.end());
-        EXPECT_EQ(rope.mHangs, both);
+        EXPECT_EQ(rope.mHangs, all);
+    }
+}
+
+// Off the end of the floor into the shaft, down on the lift: only while the lift is below, and as deep as the game forgives a fall
+TEST_F(BotCoreWays, HeWalksOffDownTheShaftOnlyWhileTheLiftIsBelow)
+{
+    for (const bool below : {false, true})
+    {
+        for (const s32 forgiven : {0, 240})
+        {
+            NavInput in;
+            in.mCamW = 1024;
+            in.mCamH = 720;
+            in.mFallForgive = forgiven;
+            in.mLines.push_back(Line(250, 100, 450, 100, 0));
+            for (const s32 y : {100, 458})
+            {
+                NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+                stop.mA = (y == 458) == below ? 1 : 0;
+                in.mFeatures.push_back(stop);
+            }
+            NavGraph map;
+            map.Build(in);
+            World world;
+            AbeState abe;
+            abe.mValid = true;
+            abe.mOnGround = true;
+            abe.mX = 325;
+            abe.mY = 100;
+            const BotCore::View view(world, abe, map);
+            const auto falls = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::eFall && edge.mShaft == 0; });
+            ASSERT_EQ(falls != map.Edges().end(), forgiven == 240);
+            if (forgiven == 240)
+            {
+                EXPECT_EQ(view.LiftIsAway(*falls), !below);
+            }
+        }
     }
 }
 

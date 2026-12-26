@@ -28,7 +28,9 @@ static Cell CellOfThing(const std::vector<Thing>& things, u32 id)
     return thing == things.end() ? -1 : thing->mCell;
 }
 
-// (of a Slig or a hunter: the other cells of the floor it is on, on its screen)
+static const s32 kLevel = 4; // search: floors no further apart in height are level: a shot flies over the gap between them
+
+// (of a Slig or a hunter: the other cells of the floor it is on and of those level with it, on its screen)
 static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
 {
     std::vector<Cell> cells;
@@ -36,7 +38,7 @@ static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
     for (std::size_t i = 0; target >= 0 && i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& node = map.Nodes()[i];
-        if (node.mLine == at.mLine && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
+        if (std::abs(node.mY - at.mY) <= kLevel && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
         {
             cells.push_back(static_cast<Cell>(i));
         }

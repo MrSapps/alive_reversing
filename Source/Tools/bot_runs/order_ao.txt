@@ -100,6 +100,16 @@ rupture_farms_return/7
 throw 2004      # the Slig that sleeps by the machine
 throw 3000      # the droid over the next one, which breaks his chant off
 take 3003
+switch 74 1     # the lift comes with a Slig on it: back over the pit and up, and it is taken from there
+take 9008
+dead 9008       # let go at once: the lift stays below, and he rides it up to the lever himself
+carry           # two bombs lie before the door of path 5
+
+rupture_farms_return/4
+take 2001       # drawn to the ledge at the door; with it he shoots the sleeping one, and by the lift the two below
+dead 2007
+dead 3001
+dead 3003
 
 board_room/6
 flip 61 1       # the lever past the saws: the electric wall below is off

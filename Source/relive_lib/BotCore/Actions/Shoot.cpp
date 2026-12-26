@@ -55,7 +55,8 @@ Lines Shoot::Do(const View& view) const
             {
                 // (where the shot does not reach, a hunter that hears the Slig is set on it: "here boy", and once it is there "get him"; whether it comes and kills the game says)
                 // (a hunter the shot does not reach on its own floor, behind a wall, is called out as one of another floor is)
-                Lines lines = mHunter ? Lines{shot, calledAndShot(left), calledAndShot(!left)} : Lines{shot};
+                // (the first shot only wakes a Slig that sleeps: the key is held until it is dead)
+                Lines lines = mHunter ? Lines{shot, calledAndShot(left), calledAndShot(!left)} : Lines{shot, {Step::Face(left), Step::HoldUntil(Bot::Btn::eThrow, Dead(mTarget)), stands}};
                 for (const Hunter& h : view.Hunters())
                 {
                     if (!mHunter && !h.mEatsMeat && !h.mAsleep && h.mCell >= 0)

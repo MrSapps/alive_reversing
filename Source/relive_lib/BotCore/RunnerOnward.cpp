@@ -43,7 +43,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn)
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
-    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn, playedOn ? mAtCell : -1);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, playedOn ? mAtCell : -1);
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in

@@ -53,15 +53,17 @@ void View::NoteRopes()
             rope.mStands = {{ride.mFrom, false}};
             rope.mHangs = {NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(to)].mGuid)};
             rope.mRide = static_cast<s32>(i);
-            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them)
+            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them. Each once: while the lift is between
+            // stops all of them are without it)
             for (Cell at = ride.mTo, before = ride.mFrom, next = -1; at >= 0; before = at, at = next, next = -1)
             {
                 for (const Bot::NavEdge& on : mMap.Edges())
                 {
                     const s32 beyond = mMap.Nodes()[static_cast<std::size_t>(on.mTo)].mLiftStop;
-                    if (on.mKind == Bot::EdgeKind::eLift && on.mFrom == at && on.mTo != before && beyond >= 0 && away(beyond))
+                    const u32 stop = beyond < 0 ? 0 : NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid);
+                    if (on.mKind == Bot::EdgeKind::eLift && on.mFrom == at && on.mTo != before && beyond >= 0 && away(beyond) && std::find(rope.mHangs.begin(), rope.mHangs.end(), stop) == rope.mHangs.end())
                     {
-                        rope.mHangs.push_back(NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid));
+                        rope.mHangs.push_back(stop);
                         next = on.mTo;
                     }
                 }
@@ -71,9 +73,13 @@ void View::NoteRopes()
     }
 }
 
-// (from a cell of the same platform he is on it, and a ride ends on it)
+// (from a cell of the same platform he is on it, and a ride ends on it. Down a shaft or over it is the other way round: only while the lift is away from the stop)
 bool View::LiftIsAway(const Bot::NavEdge& edge) const
 {
+    if (edge.mShaft >= 0 && std::find(mLiftsAway.begin(), mLiftsAway.end(), edge.mShaft) == mLiftsAway.end())
+    {
+        return true;
+    }
     const s32 stop = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop;
     const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
