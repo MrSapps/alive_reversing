@@ -210,6 +210,29 @@ void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
     }
 }
 
+// The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
+void Runner::NoteTheRow(const View& view)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (std::size_t i = 0; i < mStoppers.size(); i++)
+    {
+        const auto its = std::find_if(view.FloorMines().begin(), view.FloorMines().end(), [&](const FloorMine& mine) { return mine.mGuid == mStoppers[i].mTlv && mine.mCell >= 0; });
+        for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
+        {
+            const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
+            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
+            if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
+            {
+                Never::Stopper stopper;
+                stopper.mType = ReliveTypes::eMine;
+                stopper.mGuid = stopper.mTlv = other.mGuid;
+                stopper.mKey = KeyOf(stopper);
+                mStoppers.push_back(stopper);
+            }
+        }
+    }
+}
+
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
 void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
 {

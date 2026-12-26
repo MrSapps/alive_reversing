@@ -2485,6 +2485,62 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
+// He stands where the nearer way down begins with a drop that scares the birds the next action needs: every gait begins with it, so one is asked for all of them. The
+// way round it is asked before the birds are given up
+TEST(BotCoreRunner, AWayThatScaresTheBirdsGivesWayToTheOtherOneAlsoWhereEveryGaitBeginsAlike)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(325, 110, 500, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto drop = std::find_if(map.Edges().begin(), map.Edges().end(), [](const Bot::NavEdge& e) { return e.mKind == Bot::EdgeKind::eFall && !e.mLeft; });
+    ASSERT_NE(drop, map.Edges().end());
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    const BotCore::Who abe = BotCore::Who::Abe();
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<BotCore::Go>(abe, place);
+        o.Add<FakeAction>("Last", BotCore::Facts{BotCore::In(abe, place), BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(abe, drop->mFrom));
+    view.SetTrue(BotCore::BirdsAt(9));
+    view.Refresh();
+    const auto drops = [&]() { return map.Edges()[static_cast<std::size_t>(view.WayEdges(drop->mFrom, to)[0])].mKind != Bot::EdgeKind::eWalk; }; // (else he walks to the other end)
+    ASSERT_TRUE(drops());
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eKeepBroken;
+            stop.mKeep = 0;
+            stop.mPrim = 1;
+            stop.mFrame = 40 + i * i;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 60 && drops(); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_FALSE(drops());
+    ASSERT_FALSE(port.mKeepCounts.empty());
+    EXPECT_GT(port.mKeepCounts.back(), 0u); // (the birds are kept still)
+}
+
 // The same two ways down, and by the nearer a wait runs out the same number of turns after every start (the fall ends somewhere else than the map has it):
 // that is a fault of the way, not of the action: before its never the other way is asked
 TEST(BotCoreRunner, AWayThatFailsAlikeAtEveryStartGivesWayToTheOtherOneBeforeTheNever)
@@ -3596,6 +3652,74 @@ TEST(BotCoreRunner, AJumpOnOneFloorThatFailedLeavesTheOtherTakeOffsToTry)
     SCOPED_TRACE(all);
     ASSERT_GE(first, 0);
     EXPECT_GE(takeOffs.size(), 2u);
+}
+
+// Three mines in a row and one apart, and every way over them ends on the first: the never names the row, so whatever takes any of the three makes it another jump
+TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::World world;
+    for (const s32 at : {400, 425, 450, 525})
+    {
+        Bot::NavFeature mine = Feature(Bot::FeatureKind::eHazard, at, 90, at + 24, 114);
+        mine.mSwitch = Bot::World::HazardSwitch(static_cast<u32>(at));
+        in.mFeatures.push_back(mine);
+        Bot::Entity there = MakeEntity(Bot::EntityKind::eMine, static_cast<u32>(at), at, 90, at + 24, 114);
+        there.mSwitch = mine.mSwitch;
+        there.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(there);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 275;
+    abe.mY = 110;
+    BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.FloorMines().size(), 4u);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = map.NodeAt(600, 110, false);
+    mud.mTalkCells = {mud.mCell};
+    view.Add(mud);
+    view.Refresh();
+    port.mRespond = [&world](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMine;
+            stop.mById = world.mEntities[0].mGuid;
+            stop.mByTlv = world.mEntities[0].mGuid;
+            stop.mPrim = static_cast<s32>(ask.mLine.size()) - 1;
+            stop.mX = 396;
+            stop.mY = 110;
+            stop.mFrame = 40 + n * n * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 600 && runner.Nevers().empty(); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_EQ(runner.Nevers().size(), 1u);
+    const std::vector<BotCore::Never::Stopper>& stoppers = runner.Nevers()[0].mStoppers;
+    ASSERT_EQ(stoppers.size(), 3u);
+    for (std::size_t i = 0; i < stoppers.size(); i++)
+    {
+        EXPECT_EQ(stoppers[i].mTlv, world.mEntities[i].mGuid);
+    }
 }
 
 // The same with a shadow a little further on: that is where he tries to get to first

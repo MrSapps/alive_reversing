@@ -16,7 +16,7 @@ route scrabania_temple/10 scrabania_temple/2 scrabania_temple/10 scrabania_templ
 route scrabania_temple/5 scrabania_temple/10 scrabania_temple/7 scrabania_temple/10
 route scrabania_temple_escape/11
 route monsaic_lines/5 monsaic_lines/6
-route stock_yards_return/4 stock_yards_return/3 stock_yards_return/2
+route stock_yards_return/4 stock_yards_return/3 stock_yards_return/4 stock_yards_return/3 stock_yards_return/2
 route rupture_farms_return/19 rupture_farms_return/18 rupture_farms_return/16 rupture_farms_return/18 rupture_farms_return/1 rupture_farms_return/2
 route rupture_farms_return/1 rupture_farms_return/3 rupture_farms_return/1 rupture_farms_return/10 rupture_farms_return/1 rupture_farms_return/13
 route rupture_farms_return/12 rupture_farms_return/9 rupture_farms_return/12 rupture_farms_return/13 rupture_farms_return/7 rupture_farms_return/13
@@ -92,6 +92,12 @@ flip 220 1      # the way out: the lift is called down again
 throw 4001      # the bombs over the last drop
 throw 4003
 throw 4004
+
+stock_yards_return/4
+carry           # the sack gives two rocks to who has none: the first two go at what flies about here, so he comes back for two more
+
+stock_yards_return/3
+throw 2006      # the mines before the portal: with one of the two he can jump over what is left of them, the other is for the lever of the next path
 
 rupture_farms_return/10
 take 2001       # from the hidden ledge, before the Slog is blown up: the Slig sets it on the next one

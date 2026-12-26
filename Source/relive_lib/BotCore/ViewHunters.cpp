@@ -184,6 +184,10 @@ void View::NoteHunters(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
+        if (e.mKind == Bot::EntityKind::eMine && !e.mGone)
+        {
+            mMines.push_back({e.mId, e.mGuid, mMap.NodeAt(e.CentreX(), e.mY2, e.mHalf)});
+        }
         const bool eatsMeat = e.mKind == Bot::EntityKind::eParamite;
         if (e.mKind != Bot::EntityKind::eScrab && e.mKind != Bot::EntityKind::eSlog && !eatsMeat)
         {
