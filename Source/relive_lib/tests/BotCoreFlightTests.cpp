@@ -3,6 +3,7 @@
 #include "BotCore/Exoddus/Drink.hpp"
 #include "BotCore/Exoddus/Fly.hpp"
 #include "BotCore/Exoddus/FlyerPilot.hpp"
+#include "BotCore/Exoddus/LeaveFart.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include "Collisions.hpp"
@@ -282,6 +283,37 @@ TEST_F(BotCoreFlight, HisFartBlowsUpTheMineItHasAWayTo)
     world.mEntities.erase(world.mEntities.begin());
     BotCore::Offers none;
     BotCore::Fly::Find(BotCore::View(world, StandingAt(map, 0), map), none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// Without a chant (an orb on his screen would end that): he lets it go by the mine, runs back along the floor, short of nothing that kills him, and waits
+TEST_F(BotCoreFlight, HeLeavesAFartByTheMineAndRunsBack)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    World world = ABrewAndAMine(2);
+    world.mBrew = true;
+    const s32 at = map.NodeAt(300, 260, false);
+    const BotCore::View view(world, StandingAt(map, at), map);
+    BotCore::Offers offers;
+    BotCore::LeaveFart::Find(view, offers);
+    ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Leave a fart by #1002"});
+    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::Dead(1002)));
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    for (const BotCore::Line& line : lines)
+    {
+        ASSERT_GE(line.size(), 3u);
+        const BotCore::Step& back = line[line.size() - 2];
+        EXPECT_EQ(line[line.size() - 3].mBits, static_cast<u32>(Btn::eFartOrRoll));
+        EXPECT_EQ(back.mKind, BotCore::Step::Kind::eMoveTo);
+        EXPECT_TRUE(x(back.mCell) < 552 - 100 || x(back.mCell) > 552);
+        EXPECT_TRUE(line.back().mFact == BotCore::Dead(1002));
+    }
+    // (nothing in him and nothing to drink: none)
+    BotCore::Offers none;
+    BotCore::LeaveFart::Find(BotCore::View(ABrewAndAMine(0), StandingAt(map, at), map), none);
     EXPECT_TRUE(none.All().empty());
 }
 

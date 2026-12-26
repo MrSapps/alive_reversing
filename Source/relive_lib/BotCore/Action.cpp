@@ -26,6 +26,7 @@
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
+#include "Exoddus/LeaveFart.hpp"
 #include "Exoddus/Drink.hpp"
 #include "Exoddus/Soothe.hpp"
 #include "Exoddus/Heal.hpp"
@@ -158,6 +159,7 @@ void FindAll(const View& view, Offers& offers)
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
     Fly::Find(view, offers);
+    LeaveFart::Find(view, offers);
     Drink::Find(view, offers);
     Soothe::Find(view, offers);
     TakeGlukkon::Find(view, offers);

@@ -984,6 +984,7 @@ SET(relive_lib_src
     BotCore/Exoddus/GlukkonPilot.cpp
     BotCore/Exoddus/Fly.cpp
     BotCore/Exoddus/FlyFind.cpp
+    BotCore/Exoddus/LeaveFart.cpp
     BotCore/Exoddus/Drink.cpp
     BotCore/Exoddus/Soothe.cpp
     BotCore/Exoddus/TakeGlukkon.cpp
