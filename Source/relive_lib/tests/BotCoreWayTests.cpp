@@ -1324,6 +1324,25 @@ TEST(BotCoreLine, ARollWithARunUpOfOneCellIsWalkedToInExoddus)
     SetGameType(was);
 }
 
+// Off the end of a floor on to one exactly 180 below is a way (run or rolled off he comes down alive), a pixel more is none
+TEST_F(BotCoreWays, AFallOfExactlyTheDeadlyHeightIsAWay)
+{
+    const auto falls = [](s32 down) {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 140, 350, 140, 0));
+        in.mLines.push_back(Line(250, 140 + down, 600, 140 + down, 0));
+        NavGraph map;
+        map.Build(in);
+        const s32 from = map.NodeAt(340, 140, false);
+        return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mFrom == from && e.mKind == EdgeKind::eFall; });
+    };
+    EXPECT_TRUE(falls(179));
+    EXPECT_TRUE(falls(180));
+    EXPECT_FALSE(falls(181));
+}
+
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
 // name is another thing then
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)

@@ -174,9 +174,9 @@ void NavGraph::MakeTheFallDeadlyWhereItKills(Making& making)
     }
     // (at half scale a fall of exactly 90 kills: measured in Bonewerkz' path 3, off 1649,59 to the floor
     // at 149. The height above is from a pixel under his floor and let it through as 89. At full
-    // scale one of exactly 180 is lived through, measured too: Necrum's path 3, off 1187,980 to
-    // 1160, which the way through that path has always taken. So only the half-scale one is put
-    // right here.)
+    // scale one of exactly 180 is lived through when he runs or rolls off the end, and kills him when
+    // he walks, sneaks or hops off it: measured in Necrum's path 3, off 1187,980 to 1160, the way to
+    // its fourth stone. So it is a way, and the ask finds the gait.)
     // (less the game's own allowance for a long one: Monsaic Lines' path 5, "jump off the ledge to the
     // right", 417 down)
     // (the game counts what he falls in the world, the skip between screens and all, and forgives 240
@@ -187,7 +187,7 @@ void NavGraph::MakeTheFallDeadlyWhereItKills(Making& making)
     {
         counted -= mInput.mFallForgive;
     }
-    if ((n.mHalf ? counted >= kDeadlyFall / 2 : counted >= kDeadlyFall) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy - 5, n.mHalf) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy, n.mHalf))
+    if ((n.mHalf ? counted >= kDeadlyFall / 2 : counted > kDeadlyFall) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy - 5, n.mHalf) && !FeatureAt(FeatureKind::eSoftLanding, nx, fy, n.mHalf))
     {
         deadly = true;
     }
