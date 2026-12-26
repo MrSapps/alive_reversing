@@ -54,7 +54,7 @@ private:
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, bool playedOn) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mLearned(learned) {}
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned) {}
 
 WayOn::~WayOn() = default;
 
@@ -82,6 +82,10 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     if (!now)
     {
         return nullptr;
+    }
+    if (mOver >= 0 && now->CellOf(Who::Abe()) < 0)
+    {
+        now->PretendAt(Who::Abe(), mOver);
     }
     if (answer)
     {

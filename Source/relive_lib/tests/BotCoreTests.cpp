@@ -310,6 +310,46 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOn
     EXPECT_EQ(asks[2].mLine.size(), asks[1].mLine.size());
 }
 
+// A ring: the switch is turned by the one key that is held, and the line has no wait after it
+class TurnsAtOnce final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::SwitchIs(30, 1)}; }
+    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::HoldUntil(Bot::Btn::eUp, BotCore::SwitchIs(30, 1))}}; }
+    s32 Cost(const Bot::NavGraph&) const override { return 10; }
+    std::string Text() const override { return "Turn at once"; }
+};
+
+// (the ring wakes a Slog that has him where he comes down: the turns he is to stay unhurt after the line are its wait, and the line itself is left whole)
+TEST(BotCoreRunner, ASwitchWithNoWaitWhoseStayIsTheEndOfHimIsAskedWithoutTheStayAndTheWayOnFromThatMoment)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAtOnce>(); });
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::SwitchIs(30, 1)});
+    std::vector<Bot::Ask> asks;
+    port.mRespond = [&asks](const Bot::Ask& ask, Bot::Answer& answer) {
+        asks.push_back(ask);
+        Bot::Answer::Stop died;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mPrim = static_cast<s32>(ask.mLine.size()); // (after the line's last step)
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        answer.mStops = {died};
+    };
+    runner.Step(view); // put
+    runner.Step(view); // the answer, and it is put again
+    ASSERT_EQ(asks.size(), 2u);
+    EXPECT_EQ(asks[1].mLine.size(), asks[0].mLine.size());
+    EXPECT_NE(asks[0].mSafeAfter, 0);
+    EXPECT_EQ(asks[1].mSafeAfter, 0);
+    EXPECT_TRUE(asks[1].mThenAtGoal);
+    EXPECT_TRUE(asks[1].mMakeThen != nullptr);
+}
+
 // (what is no switch is not for good: a wait at its end is its own matter; and a stop elsewhere in the line is not the wait's)
 TEST(BotCoreRunner, OnlyADeathInTheLastWaitOfASwitchCutsTheWait)
 {
@@ -2903,6 +2943,80 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     const auto x = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
     EXPECT_LT(x(stops[0]), 500);
     EXPECT_GT(x(stops[0]), x(stops[1]));
+}
+
+// A thing whose clock begins as he comes hits him two cells into its screen, the same time after every start: the stop before it is made on that screen, in
+// a cell short of the hit, and not in the cell he comes in to the screen by (the game puts him down beyond that one)
+TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
+{
+    Bot::NavInput in;
+    in.mCamW = 400;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 110, 800, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Nodes().empty());
+    const BotCore::Cell to = static_cast<BotCore::Cell>(std::max_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; }) - map.Nodes().begin());
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = std::min_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; })->mX + 50;
+    abe.mY = 110;
+    const Bot::World world;
+    BotCore::View view(world, abe, map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.Refresh();
+    // (the screen's first cell, and the hit two cells beyond it)
+    BotCore::Cell first = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const bool there = view.ScreenOfCell(static_cast<BotCore::Cell>(i)) == view.ScreenOfCell(to);
+        first = there && (first < 0 || map.Nodes()[i].mX < map.Nodes()[static_cast<std::size_t>(first)].mX) ? static_cast<BotCore::Cell>(i) : first;
+    }
+    ASSERT_GE(first, 0);
+    const s32 hitX = map.Nodes()[static_cast<std::size_t>(first)].mX + 50;
+    const Guid ball = Guid::NewGuid();
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eZBall;
+            stop.mById = ball;
+            stop.mByTlv = ball;
+            stop.mPrim = 0;
+            stop.mX = hitX;
+            stop.mY = 110;
+            stop.mFrame = stop.mStart + 90; // (the same time after every start)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 40 && !Logged(port, "its clock begins as he comes"); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "its clock begins as he comes"));
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    ASSERT_FALSE(stops.empty());
+    for (const BotCore::Cell stop : stops)
+    {
+        EXPECT_NE(stop, first);
+        EXPECT_EQ(view.ScreenOfCell(stop), view.ScreenOfCell(to));
+        EXPECT_LT(map.Nodes()[static_cast<std::size_t>(stop)].mX, hitX);
+    }
 }
 
 // A row of mines on one floor behind a bomb that is off: the jump he dies in takes off too late. That is no word about the jump that takes off before the
