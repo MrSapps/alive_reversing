@@ -363,6 +363,8 @@ public:
     }
     // No way takes this edge any more, nor another of the same passage (the same portal, the same drop between two floors)
     void Shut(s32 edge);
+    // Every passage that was shut costs again what the map made it cost
+    void OpenAgain();
     // The rides measured from a spot (BotCore/Exoddus/TrackSurvey): what the game answered, kept with the map of the path
     const std::vector<NavRide>& Rides() const
     {
@@ -541,6 +543,7 @@ private:
     // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
     std::vector<std::array<s32, 4>> mBatBoxes;
     std::vector<NavEdge> mEdges;
+    std::vector<std::pair<std::size_t, s32>> mShut; // the edges Shut has closed, with what they cost before
     std::vector<NavExit> mExits;
     // Per line: its first node and how many (in x order)
     std::vector<s32> mLineFirst;

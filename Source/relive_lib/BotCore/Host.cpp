@@ -99,6 +99,7 @@ void Host::LeavePath(BaseMap& map)
             Log("[core] a door of the hub still wants something of path " + std::to_string(mOwnerPath) + ": there again");
         }
         mWayBack.Clear();
+        mMaps.OpenAgain(mOwnerLevel, mOwnerPath);
         mCellBefore = -1;
         mOwner.reset();
         mPort.reset();

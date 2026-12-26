@@ -2420,6 +2420,10 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.Shut(passage);
     EXPECT_TRUE(view.WayEdges(from, to).empty());
     EXPECT_FALSE(view.WayEdges(from, near).empty());
+    map.Shut(passage); // (twice is once)
+    map.OpenAgain();   // (he left the path and comes in anew)
+    const BotCore::View anew(map);
+    EXPECT_FALSE(anew.WayEdges(from, to).empty());
 }
 
 namespace

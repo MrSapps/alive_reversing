@@ -561,11 +561,21 @@ void NavGraph::Shut(s32 edge)
     for (NavEdge& e : mEdges)
     {
         const bool same = shut.mFeature >= 0 ? e.mFeature == shut.mFeature : line(e.mFrom) == line(shut.mFrom) && line(e.mTo) == line(shut.mTo);
-        if (e.mKind == shut.mKind && same)
+        if (e.mKind == shut.mKind && same && e.mCost != kShut)
         {
+            mShut.push_back({static_cast<std::size_t>(&e - mEdges.data()), e.mCost});
             e.mCost = kShut;
         }
     }
+}
+
+void NavGraph::OpenAgain()
+{
+    for (const auto& [edge, cost] : mShut)
+    {
+        mEdges[edge].mCost = cost;
+    }
+    mShut.clear();
 }
 
 s32 NavGraph::NodeAt(s32 x, s32 y, bool half, s32 yTolerance) const
