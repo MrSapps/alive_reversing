@@ -1,5 +1,4 @@
 #include "../GameViewHelpers.hpp"
-#include "../../../../AliveLibAO/RollingBall.hpp"
 
 namespace Bot {
 
@@ -39,17 +38,6 @@ void GameView::ReadAoZBalls(Reading& reading)
             at.mDelay = static_cast<s32>(ball->GetAnimation().GetFrameDelay());
             at.mFrames = static_cast<s32>(ball->GetAnimation().mAnimRes.mJsonPtr->mFrames.size());
             at.mHalf = ball->GetSpriteScale() != FP_FromInteger(1);
-        }
-        // A rolling ball: it is there, and mState is 1 once it lies still in the bee hole it ends in (the game's own state of it)
-        for (std::size_t k = 0; pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eRollingBall && k < reading.mWorld.mEntities.size(); k++)
-        {
-            Entity& e = reading.mWorld.mEntities[k];
-            const AO::RollingBall* rolls = static_cast<const AO::RollingBall*>(pObj);
-            if (e.mKind == EntityKind::eRollingBall && static_cast<const relive::Path_TLV*>(reading.mWorld.mTlvs[k])->mId == rolls->mTlvInfo)
-            {
-                e.mLive = true;
-                e.mState = rolls->mState == AO::RollingBall::States::eCrushedBees ? 1 : 0;
-            }
         }
     }
 }

@@ -11,8 +11,6 @@
 // The places of throwing: where a machine is used, and from where a throw at a thing is asked.
 namespace BotCore {
 
-static const std::size_t kRestsOfABall = 1; // search: the nearest floor of another level from which he sets out to throw meat beyond a ball's switch, and is back on
-
 // Every cell he can stand in on the thing's screen, the ones beside it and those above them (what he throws falls): the game says from which it is hit
 static std::vector<Cell> ThrowFromCells(const Bot::NavGraph& map, const Target& target)
 {
@@ -44,10 +42,6 @@ void View::NoteThrowPlaces()
     {
         places.push_back({PlaceKind::eBesideBomb, bomb.mId});
         places.push_back({PlaceKind::eHide, bomb.mId});
-    }
-    for (const Plate& plate : mPlates)
-    {
-        places.push_back({PlaceKind::eThrowFrom, plate.mBall}); // (of no ball: no cells)
     }
     for (const Target& target : mTargets)
     {
@@ -117,13 +111,6 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         if (place.mKind == PlaceKind::eHide && bomb.mId == place.mId)
         {
             return HidesBy(*this, bomb);
-        }
-    }
-    for (const Plate& plate : mPlates)
-    {
-        if (place.mKind == PlaceKind::eThrowFrom && plate.mBall == place.mId)
-        {
-            return Rests(plate.mOn, plate.mBeyond, false, kRestsOfABall);
         }
     }
     for (const Target& target : mTargets)

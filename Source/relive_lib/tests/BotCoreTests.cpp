@@ -297,60 +297,6 @@ TEST(BotCoreRunner, ANeverIsOverWhenTheStoppersKeyHasChanged)
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
 }
 
-// Feeds or draws off a creature, which is alive and at large after it
-class TurnsItAway final : public BotCore::Action
-{
-public:
-    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Changed(77)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
-    s32 Cost(const Bot::NavGraph&) const override { return 100; }
-    std::string Text() const override { return "Feed it"; }
-    u32 TurnsAway() const override { return 77; }
-};
-
-// Each time a creature has been turned away on a path the price of doing it again doubles; after kTurnedAwayMost times it is no offer, and the search says
-// that nothing makes what it was for. The count goes on to the Runner of the next goal, in another world of the path too
-TEST(BotCoreRunner, TurningACreatureAwayIsDearerEachTimeAndComesToAnEnd)
-{
-    Bot::NavGraph map;
-    TablePort port;
-    port.mPassAt = 0;
-    BotCore::Offers offers;
-    const auto find = [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsItAway>(); };
-    BotCore::Runner runner(port, offers, find);
-    const BotCore::View view(map);
-    runner.Begin(view, {BotCore::Changed(77)}); // (never true in this view: it is planned again each time it is done)
-    BotCore::Turn turn = BotCore::Turn::eAsking;
-    std::vector<std::string> plans;
-    for (int i = 0; i < 400 && turn != BotCore::Turn::eStuck; i++)
-    {
-        turn = runner.Step(view);
-        plans.clear();
-        std::copy_if(port.mLogs.begin(), port.mLogs.end(), std::back_inserter(plans), [](const std::string& l) { return l.find("plan: Feed it") != std::string::npos; });
-        if (plans.size() == 3 && offers.All().size() == 1 && port.mLogs.back().find("turned away 3 times") != std::string::npos)
-        {
-            const std::size_t before = port.mLogs.size();
-            BotCore::Runner next(port, offers, find);
-            next.TakeLearnedFrom(runner, false);
-            next.Begin(view, {BotCore::Changed(77)});
-            next.Step(view);
-            const bool dear = std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& l) { return l.find("cost 800)") != std::string::npos; });
-            EXPECT_TRUE(dear);
-            port.mLogs.resize(before - 1); // (seen once)
-        }
-    }
-    EXPECT_EQ(turn, BotCore::Turn::eStuck);
-    EXPECT_NE(runner.Why().find("Changed(77)=1: no action makes it"), std::string::npos) << runner.Why();
-    ASSERT_EQ(plans.size(), static_cast<std::size_t>(BotCore::kTurnedAwayMost));
-    EXPECT_NE(plans[0].find("cost 100)"), std::string::npos);
-    EXPECT_NE(plans[1].find("cost 200)"), std::string::npos);
-    EXPECT_NE(plans[5].find("cost 3200)"), std::string::npos);
-    const auto noMore = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& l) { return l.find("and no more") != std::string::npos; });
-    EXPECT_EQ(noMore, 1);
-}
-
 TEST(BotCoreRunner, WithNoPlanTheSentenceWalksBackFromTheGoalToWhatNothingMakes)
 {
     Bot::NavGraph map;

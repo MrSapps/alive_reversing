@@ -39,7 +39,6 @@ public:
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
-    static bool BallLies(const Bot::World& world, const Bot::Entity& ball);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
     static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // Whether a pull of it sets a lift going: a stop the lift is away from hangs on it
@@ -72,8 +71,6 @@ public:
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
     const std::vector<Plate>& Plates() const { return mPlates; }
-    // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
-    std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }

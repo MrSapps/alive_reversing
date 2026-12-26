@@ -56,11 +56,6 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         return false;
     }
     mCount.mSteps++;
-    if (const u32 away = done.TurnsAway())
-    {
-        const s32 times = ++mTurnedAway[away];
-        mAsk.Log("[core] " + done.Text() + ": turned away " + std::to_string(times) + " times on this path" + (times >= kTurnedAwayMost ? ", and no more: only what ends it is planned now" : ""));
-    }
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
     NoteOfNoUse(done, view);
     KeepWhatHeCameFor(mNevers, StillToCome(), view.CellOf(Who::Abe()));
@@ -172,13 +167,8 @@ bool Runner::BarThisFloor(const Action& action, const View& view)
     return false;
 }
 
-void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld)
+void Runner::TakeLearnedFrom(const Runner& from)
 {
-    mTurnedAway = from.mTurnedAway;
-    if (!sameWorld)
-    {
-        return;
-    }
     mNevers = from.mNevers;
     mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
     mDearEdges = from.mDearEdges;

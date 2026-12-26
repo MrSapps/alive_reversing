@@ -33,14 +33,8 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
     s32 index = 0;
     for (const auto& action : mActions)
     {
-        const auto turned = mTurnedAway.find(action->TurnsAway());
-        const s32 times = turned == mTurnedAway.end() ? 0 : turned->second;
         Bot::Goap::Action a;
         a.mTag = index++;
-        if (times >= kTurnedAwayMost)
-        {
-            continue;
-        }
         a.mName = action->Text();
         a.mPre = action->Needs();
         // What Abe does is done with the pad his: the search puts the Leave in before it when it is a Slig's
@@ -49,7 +43,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
-        a.mCost = action->Cost(view.Map()) << times;
+        a.mCost = action->Cost(view.Map());
         for (const Never& never : nevers)
         {
             if (never.mAction == a.mName)

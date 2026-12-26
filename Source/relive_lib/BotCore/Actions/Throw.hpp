@@ -23,7 +23,6 @@ public:
     Tried WhatItTries() const override { return Tried::eFloor; }
     // (the Slig that hears it land and is then blown up is no loss)
     u32 TakesSlig() const override { return mTarget.mSlig ? mTarget.mId : 0; }
-    u32 TurnsAway() const override { return mTarget.mEats ? mTarget.mStopKey : 0; }
     static void Find(const View& view, Offers& offers);
     // The cells of the floor he is on that he walks to without leaving it, his own first, then the nearest
     static std::vector<Cell> CellsOfHisFloor(const View& view, std::size_t most) { return CellsOfFloor(view, view.CellOf(Who::Abe()), most); }
