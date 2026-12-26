@@ -119,7 +119,6 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             }
             mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
             mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
-            mOnProven = mChainAction && mWayOn;
             mVerify = true;
             break;
         case Bot::Verdict::eCantAsk:

@@ -137,12 +137,10 @@ bool Runner::NoLaterMoment()
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
-    // (a link of the chain: nothing of it is played yet, so its switch is not turned)
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const bool open = mChainAction || !TurnsASwitch(action);
-    if (mWayOn->Harmed() && open && mMoments < kMomentsTried)
+    if (mWayOn->Harmed() && mMoments < kMomentsTried)
     {
-        // (a Slig has him there: another time it may be elsewhere)
+        // (a Slig has him there: another time it may be elsewhere. Nothing of it is played yet, so no switch is turned, whether it is a link of the chain or the step in hand)
         mMoments++;
         mLater = start + kMomentStep;
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
@@ -164,9 +162,9 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet" + (mWayOn->Harmed() ? ", at no moment" : ", and nothing harms him") + ": it is done");
         return;
     }
-    mWhy = "STRANDED: after " + action.Text() + " there is no way on: every one is the end of him";
-    mAsk.Log("[core] " + mWhy);
-    mFault = true;
+    // (nothing of it was played: it is a never like any other, and whoever wanted it takes another way)
+    mAsk.Log("[core] STRANDED: after " + action.Text() + " there is no way on: every one is the end of him; it is not done");
+    SayNever(action, then, false);
 }
 
 // The line passed but the next action fails from where it ends: nothing was played. A stopper that another action changes is that action's early never;

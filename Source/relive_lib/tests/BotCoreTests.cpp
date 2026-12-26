@@ -2100,12 +2100,18 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
         view.PretendAt(BotCore::Who::Abe(), 5);
         runner.Begin(view, {switched});
         BotCore::Turn turn = BotCore::Turn::eAsking;
-        for (int i = 0; i < 6 && turn == BotCore::Turn::eAsking; i++)
+        for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++) // (he sets out later some times first: nothing is played, so nothing is turned)
         {
             turn = runner.Step(view);
         }
         EXPECT_EQ(Logged(port, "STRANDED"), !wayOn);
-        EXPECT_EQ(runner.Why().find("STRANDED") != std::string::npos, !wayOn);
+        // (a never like any other: nothing was played, and he is stuck only for want of another plan)
+        EXPECT_EQ(Logged(port, "never: Pull"), !wayOn);
+        EXPECT_EQ(runner.Why().find("no plan") != std::string::npos, !wayOn) << runner.Why();
+        if (!wayOn)
+        {
+            EXPECT_EQ(runner.Count().mSteps, 0);
+        }
     }
 }
 
@@ -2877,4 +2883,71 @@ TEST(BotCoreOrder, WhenNobodyIsRescuedOnlyWhatStandsAfterTheLastRescueIsDone)
     EXPECT_EQ(order.For("a/1", true).size(), 3u);
     ASSERT_EQ(order.For("a/1", false).size(), 1u);
     EXPECT_EQ(order.For("a/1", false)[0].mText, "carry");
+}
+
+// The look-ahead's world after a rescue that set switch 5: the Mudokon is through and the switch is on
+class AfterTheSwitchPort final : public TablePort
+{
+public:
+    explicit AfterTheSwitchPort(const Bot::NavGraph& map) : mMap(map) {}
+    std::unique_ptr<BotCore::View> Look() override
+    {
+        auto view = std::make_unique<BotCore::View>(mMap);
+        view->PretendAt(BotCore::Who::Abe(), 5);
+        view->SetTrue(BotCore::SwitchIs(5, 1));
+        view->SetTrue(BotCore::Rescued(8));
+        return view;
+    }
+
+private:
+    const Bot::NavGraph& mMap;
+};
+
+// What the goal in hand does is for good (its rescue sets a switch) and shuts the first way out: the way on that is asked for before it is done is the second
+// way out. Every way out that leads on is wanted afterwards, not the first alone
+TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    for (const s32 x : {230, 480})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 40, x + 20, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    AfterTheSwitchPort port(map);
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8), switched}, 4u);
+        o.Add<FakeAction>("Out 0", BotCore::Facts{BotCore::Fact{switched.mKey, 0}}, BotCore::Facts{BotCore::Left(0)}, 5u); // (the door that switch shuts)
+        o.Add<FakeAction>("Out 1", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 6u);
+    });
+    std::vector<std::size_t> waysOn;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        const std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+        if (then)
+        {
+            waysOn.push_back(then->mLine.size());
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+        }
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    owner.Enter(view, -1, 20, true, 0);
+    for (int i = 0; i < 6 && waysOn.empty(); i++)
+    {
+        owner.Step(view);
+    }
+    ASSERT_EQ(waysOn.size(), 1u);
+    EXPECT_EQ(waysOn[0], 6u); // the line of the second way out: the first has no plan in that world
 }

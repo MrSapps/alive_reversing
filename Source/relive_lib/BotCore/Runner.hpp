@@ -270,7 +270,6 @@ private:
 
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
-    bool mOnProven = false; // and a way on from its end was seen too (a link more of the chain): it is not asked for again, and the start is that very one
 
     u32 mTicket = 0;
     bool mVerify = false;
