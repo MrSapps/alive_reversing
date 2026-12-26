@@ -137,6 +137,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
 {
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
+    mDucks = abe.mValid && abe.mMove == Bot::Move::eCrouch;
     NoteBeast(world, abe);
     Put(HasRing().mKey, world.mRing ? 1 : 0);
     NoteSwitches(world);

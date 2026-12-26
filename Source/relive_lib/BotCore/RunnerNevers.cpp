@@ -21,8 +21,12 @@ static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are a
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
     Line line = action.Do(view)[variant];
-    const bool waits = !line.empty() && line.front().mKind == Step::Kind::eUntil; // (he goes on hanging)
+    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
     const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
+    if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
+    {
+        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
+    }
     line.insert(line.begin(), up.begin(), up.end());
     return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
@@ -165,8 +169,16 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 {
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
-    NoteDyingEdges(action, view, answer);
-    if (AfterACloserLook(action, answer) || StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
+    // (he came to a stop and could not stay there: the same way once more, to wait ducked: what flies over his head there may not reach him)
+    const std::unique_ptr<Bot::Answer> stood = std::move(mStood);
+    if (!stood && answer.mVerdict == Bot::Verdict::eCantStay && action.WaitsThere())
+    {
+        mStood = std::make_unique<Bot::Answer>(answer);
+        return;
+    }
+    const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
+    NoteDyingEdges(action, view, said);
+    if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
     }
@@ -180,7 +192,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
         return;
     }
     // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
-    NoteFailedLine(answer);
+    NoteFailedLine(said);
     bool another = NextVariant(mVariant + 1, variants);
     while (another && BeginsAsAFailedOne(view, action, mVariant))
     {
@@ -189,7 +201,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     if (!another)
     {
         NextVariant(0, variants);
-        GiveUpWidth(action, view, answer);
+        GiveUpWidth(action, view, said);
     }
 }
 
