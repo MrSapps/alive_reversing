@@ -140,10 +140,19 @@ void NavGraph::ShotOut(const NavFeature& well, s32 vx100, s32 vy100, s32& x, s32
         if (ny > py)
         {
             s32 fy = 0;
-            if (FloorBelow(nx / 256, py / 256, well.mHalf, &fy) >= 0 && fy <= ny / 256)
+            const bool lands = FloorBelow(nx / 256, py / 256, well.mHalf, &fy) >= 0 && fy <= ny / 256;
+            // (as he falls the game asks on every frame whether he is in a well's box, before it looks at the floor he came down on, and has
+            // him jump into it: AO Abe::Motion_3_Fall. Scrabania's path 9: out of the well at 1530,1192 he comes down through the box of the
+            // one of 1557..1580 at 782..827 beside the floor of 793, and is thrown on by it)
+            const s32 atY = lands ? fy - 1 : ny / 256;
+            const bool inAWell = std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& f) {
+                const bool isWell = f.mKind == FeatureKind::eWellLocal || f.mKind == FeatureKind::eWellExpress;
+                return isWell && &f != &well && f.mHalf == well.mHalf && nx / 256 >= f.mX1 && nx / 256 <= f.mX2 && atY >= f.mY1 && atY <= f.mY2;
+            });
+            if (lands || inAWell)
             {
                 x = nx / 256;
-                y = fy - 1;
+                y = atY;
                 return;
             }
         }

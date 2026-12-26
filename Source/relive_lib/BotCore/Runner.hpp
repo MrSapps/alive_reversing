@@ -212,6 +212,7 @@ private:
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
+    std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
@@ -271,7 +272,6 @@ private:
 
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
-
     u32 mTicket = 0;
     bool mVerify = false;
     std::vector<Never> mNevers;

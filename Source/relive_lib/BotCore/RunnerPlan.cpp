@@ -83,6 +83,7 @@ bool Runner::LiftEarlyNevers()
         if (never.mEarly)
         {
             mResumeStage[never.mAction] = never.mAtStage;
+            mResumeHits[never.mAction] = never.mHits;
             mNothingToChange.insert(never.mAction);
             mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
             lifted = true;
@@ -213,6 +214,7 @@ void Runner::BeginStep()
         if (resume != mResumeStage.end())
         {
             mStage = resume->second;
+            mHits = mResumeHits[resume->first]; // (the wider starts may all come after what ends him where he waits)
             mResumeStage.erase(resume);
         }
     }

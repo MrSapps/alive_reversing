@@ -1569,3 +1569,62 @@ TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffI
     EXPECT_FALSE(BotCore::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
     EXPECT_FALSE(BotCore::CameAlong(map, up, up, stoodRight));
 }
+
+// A moving bomb that stands in a gap until a switch sets it going hangs on the lever of that switch: pulled, the bomb that stopped him is another
+TEST_F(BotCoreWays, ALeverChangesTheMovingBombItsSwitchSetsGoing)
+{
+    NavInput in;
+    in.mLines.push_back(Line(240, 260, 610, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+    lever.mSwitch = 34;
+    world.mEntities.push_back(lever);
+    Entity bomb = MakeEntity(EntityKind::eMovingBomb, 10, 500, 236, 524, 260);
+    bomb.mGuid = Guid::NewGuid();
+    bomb.mSwitch = World::HazardSwitch(bomb.mId);
+    bomb.mInputs[0] = 34;
+    world.mEntities.push_back(bomb);
+    Entity going = bomb; // (one that goes round from the start waits for no switch)
+    going.mId = 11;
+    going.mGuid = Guid::NewGuid();
+    going.mInputs[0] = 0;
+    world.mEntities.push_back(going);
+    const BotCore::View view(world, AbeState(), map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    EXPECT_EQ(view.Levers()[0].mHangs, std::vector<u32>{BotCore::NumberOfGuid(bomb.mGuid)});
+    EXPECT_EQ(view.SwitchOfThing(BotCore::NumberOfGuid(bomb.mGuid)), 34);
+}
+
+// A well's throw that comes down through the box of another well, in the air beside or over the floor, is thrown on by that one: the game asks the box on
+// every frame of the fall. The way through the first well ends where the second puts him
+TEST(BotCoreWay, AThrowThatFallsThroughAnotherWellsBoxIsThrownOn)
+{
+    NavInput in;
+    in.mCamW = in.mGrid.mW;
+    in.mCamH = in.mGrid.mH;
+    in.mLines.push_back(Line(1100, 700, 1600, 700, 0));
+    NavFeature well = Feature(FeatureKind::eWellLocal, 1500, 676, 1524, 700);
+    well.mThrowSpeed = true;
+    well.mC = -300;
+    well.mD = -1500;
+    in.mFeatures.push_back(well);
+    NavFeature inTheAir = Feature(FeatureKind::eWellLocal, 1440, 640, 1480, 670);
+    inTheAir.mC = 1200;
+    inTheAir.mD = 690;
+    in.mFeatures.push_back(inTheAir);
+    in.mScreens = {1 + 256};
+    NavGraph map;
+    map.Build(in);
+    int out = 0;
+    for (const NavEdge& e : map.Edges())
+    {
+        if (e.mKind == EdgeKind::eWell && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX > 1490)
+        {
+            EXPECT_LT(map.Nodes()[static_cast<std::size_t>(e.mTo)].mX, 1300);
+            out++;
+        }
+    }
+    EXPECT_GT(out, 0);
+}

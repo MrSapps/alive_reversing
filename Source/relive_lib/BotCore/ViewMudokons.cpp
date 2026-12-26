@@ -160,7 +160,9 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
     }
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
+        // (and a moving bomb that stands until the switch sets it going: MovingBomb::VUpdate, its mStartMovingSwitchId)
+        const bool setGoing = e.mKind == Bot::EntityKind::eMovingBomb && e.mInputs[0] == switchId;
+        if ((e.mSwitch == switchId || setGoing) && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
         {
             hangs.push_back(NumberOfGuid(e.mGuid));
         }
