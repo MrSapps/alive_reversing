@@ -18,8 +18,8 @@ namespace BotCore {
 class GamePort final : public AskPort
 {
 public:
-    // world: what the port reads into when it looks at the game (copied)
-    GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn);
+    // world: what the port reads into when it looks at the game (copied). The game and the map from the start: there is no port that can not look
+    GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn, BaseMap& map, const Bot::NavGraph& nav);
     ~GamePort() override;
     // Each turn: the game and the map of the path it is in
     void Turn(BaseMap& map, const Bot::NavGraph& nav);
@@ -48,8 +48,8 @@ private:
     u32 mReadFrame = 0;
     Bot::AskDesk& mDesk;
     std::function<void(const std::string&)> mLog;
-    BaseMap* mMap = nullptr;
-    const Bot::NavGraph* mNav = nullptr;
+    BaseMap* mMap; // (never null, both)
+    const Bot::NavGraph* mNav;
     std::unique_ptr<Bot::World> mWorld;
     const u64& mTurn;
 };

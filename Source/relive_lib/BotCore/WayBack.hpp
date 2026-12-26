@@ -47,6 +47,8 @@ public:
     bool Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
     // What is owed on this path: a never each, with the screen each creature is on in the world he was put back to
     std::vector<Never> Owed(const View& view);
+    // Who is owed and is on no screen (a thing, not a creature) is known by its state from here on (public for the unit tests)
+    void KeyTheThings(AskPort& game);
     // That load takes some turns
     bool Loading(BaseMap& map, bool betweenFrames);
     void Clear()

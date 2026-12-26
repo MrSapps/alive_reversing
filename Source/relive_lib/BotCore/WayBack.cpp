@@ -169,6 +169,12 @@ std::vector<Never> WayBack::Begin(BaseMap& map, const View& view, AskPort& game)
         Begin(std::move(door));
     }
     Owed(view);
+    KeyTheThings(game);
+    return mOwed;
+}
+
+void WayBack::KeyTheThings(AskPort& game)
+{
     for (Never& owed : mOwed)
     {
         for (Never::Stopper& stopper : owed.mStoppers)
@@ -181,7 +187,6 @@ std::vector<Never> WayBack::Begin(BaseMap& map, const View& view, AskPort& game)
             }
         }
     }
-    return mOwed;
 }
 
 std::vector<Never> WayBack::Owed(const View& view)
