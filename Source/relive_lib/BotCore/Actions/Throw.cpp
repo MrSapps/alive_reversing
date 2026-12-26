@@ -145,6 +145,7 @@ void Throw::AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lin
                 Line line = before;
                 line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1 + burn), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(mTarget.mEats ? Eats(mTarget.mId) : Thrown(Throwing::eBusy, false))});
                 line.insert(line.end(), after.begin(), after.end());
+                mTarget.mFalls ? line.push_back(Step::Until(Dead(mTarget.mId))) : void();
                 lines.push_back(line);
             };
             if (!node.mLow)
@@ -166,7 +167,7 @@ void Throw::AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lin
 
 std::string Throw::Text() const
 {
-    return std::string(mTarget.mEats ? "Feed Paramite#" : mTarget.mSlig ? "Throw at Slig#" : "Throw at bomb#") + std::to_string(mTarget.mId);
+    return std::string(mTarget.mEats ? "Feed Paramite#" : mTarget.mSlig ? "Throw at Slig#" : mTarget.mFalls ? "Throw at honey sack#" : "Throw at bomb#") + std::to_string(mTarget.mId);
 }
 
 void Throw::Find(const View& view, Offers& offers)

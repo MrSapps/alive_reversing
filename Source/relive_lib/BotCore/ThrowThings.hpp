@@ -29,7 +29,7 @@ struct Bomb final
     bool mOn = true; // it blinks: whoever walks over it is blown up
     bool mTimed = false; // a timed one: turned on by hand it goes off by itself, with all that is near
 };
-// What a throw can do away with: a Slig, a mine, a UXB, a security orb
+// What a throw can do away with: a Slig, a mine, a UXB, a security orb, a sack of honey
 struct Target final
 {
     u32 mId = 0;
@@ -41,6 +41,7 @@ struct Target final
     bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
     bool mHere = false; // it is made anew with its screen (an orb): thrown at from there only, where he stays
     bool mEats = false; // a Paramite: what is thrown is meat for it
+    bool mFalls = false; // a honey sack: hit it falls, and its bees drive off a beast that eats there
 };
 // What a chant with the ring's power does away with, and the screen it is on (NavGraph::CameraOf)
 struct RingTarget final

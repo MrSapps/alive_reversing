@@ -222,7 +222,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {
         const Bot::Entity& e = world.mEntities[i];
-        if (CanBeBlownUp(e) || IsOrb(e))
+        if (CanBeBlownUp(e) || IsOrb(e) || e.mKind == Bot::EntityKind::eHoneySack)
         {
             Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
         }
@@ -241,9 +241,9 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     }
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (IsOrb(e) ? !OrbGone(world, abe, e) : CanBeBlownUp(e) && !e.mGone)
+        if (IsOrb(e) ? !OrbGone(world, abe, e) : (CanBeBlownUp(e) || e.mKind == Bot::EntityKind::eHoneySack) && !e.mGone)
         {
-            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e)});
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e), false, e.mKind == Bot::EntityKind::eHoneySack});
         }
     }
     for (const Sligger& slig : mSligs)

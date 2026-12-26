@@ -87,6 +87,14 @@ Answer::Stop Oracle::StopOf(StopKind kind, s32 keep) const
         stop.mById = mTry.mStruck.mId;
         stop.mByTlv = mTry.mStruck.mTlvId;
     }
+    // (what he waited for in vain while his beast was at its honey is the doing of what it eats at)
+    const BaseGameObject* pHolds = kind == StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone ? GameSide::Now().WhatHoldsTheMount() : nullptr;
+    if (pHolds)
+    {
+        stop.mBy = pHolds->Type();
+        stop.mById = pHolds->mBaseGameObjectId;
+        stop.mByTlv = pHolds->VTlvId();
+    }
     stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     return stop;
 }
