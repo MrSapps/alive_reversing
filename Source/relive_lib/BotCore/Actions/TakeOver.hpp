@@ -39,6 +39,7 @@ public:
     std::string Text() const override;
     u32 TakesSlig() const override { return mId; }
     bool IsAMatterOfWhen() const override { return true; } // (the Slig has to be on his screen, and the others off it, for as long as the chant takes)
+    Tried WhatItTries() const override { return Tried::eCell; } // (who had him there while he chanted, up from a crouch or a ledge first, may not see him elsewhere on that screen)
     How DoneBy() const override { return How::eTake; }
     static void Find(const View& view, Offers& offers);
 

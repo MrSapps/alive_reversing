@@ -157,7 +157,11 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
     {
         return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
     }
-    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
+    if (action.WhatItTries() == Action::Tried::eCell)
+    {
+        return BarThisCell(action, view) || BarThisFloor(action, view); // (a few cells of it, then a floor he has not been on)
+    }
+    return StopsAreOfThisCell(answer) && BarThisCell(action, view);
 }
 
 static const u64 kSwitchKeyFactor = 31; // search: a hash mix
