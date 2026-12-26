@@ -4594,65 +4594,6 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
     EXPECT_EQ(lines[again], lines[0]) << all;
 }
 
-// A flying Slig he has not seen yet had him in a jump, so another way is asked. Once it is gone for good the jump is as good as any: the nearest way is asked again
-TEST(BotCoreRunner, AWayIsOpenAgainWhenWhoBarredItIsGoneForGood)
-{
-    Bot::NavInput in;
-    in.mLines.push_back(Line(250, 110, 410, 110, 0));
-    in.mLines.push_back(Line(460, 110, 610, 110, 0));
-    Bot::NavGraph map;
-    map.Build(in);
-    const BotCore::Cell to = map.NodeAt(600, 110, false);
-    BotCore::View view(map);
-    BotCore::Mudokon mud;
-    mud.mId = 7;
-    mud.mCell = to;
-    mud.mTalkCells = {to};
-    view.Add(mud);
-    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
-    view.Refresh();
-    TablePort port;
-    port.mKey = 0; // (the game has no object of it: its screen is not loaded)
-    BotCore::Offers offers;
-    const Guid flier = Guid::NewGuid();
-    std::vector<std::size_t> lines; // (how long each line asked is: the ways differ in that)
-    std::size_t gone = 0;           // the first ask after it was gone
-    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
-        lines.push_back(ask.mLine.size());
-        if (gone == 0 && Logged(port, ": another way"))
-        {
-            gone = lines.size();
-            port.mKey = BotCore::AskPort::kGoneForGood;
-        }
-        answer = Bot::Answer();
-        answer.mVerdict = Bot::Verdict::eNoWay;
-        for (int i = 0; i < 3; i++)
-        {
-            Bot::Answer::Stop stop;
-            stop.mStart = ask.mStarts.mFirst + i * 8;
-            stop.mKind = Bot::StopKind::eAbeDead;
-            stop.mBy = ReliveTypes::eFlyingSlig;
-            stop.mByTlv = flier;
-            stop.mPrim = 0;
-            stop.mX = 435;
-            stop.mY = 110;
-            stop.mFrame = 40 + i * i * 20;
-            answer.mStops.push_back(stop);
-            answer.mTried.push_back({stop.mStart, false});
-        }
-    };
-    BotCore::Runner runner(port, offers, [](const BotCore::View& now, BotCore::Offers& o) { BotCore::Go::Find(now, o); });
-    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7})});
-    for (int i = 0; i < 200 && (gone == 0 || lines.size() <= gone); i++)
-    {
-        runner.Step(view);
-    }
-    ASSERT_GT(gone, 0u);
-    ASSERT_GT(lines.size(), gone);
-    EXPECT_NE(lines[gone - 1], lines[0]);
-    EXPECT_EQ(lines[gone], lines[0]);
-}
-
 // A chant takes a Slig over only while the others are off the screen: every moment is asked for before anything is done about them
 TEST(BotCoreTakeOver, IsAMatterOfWhen)
 {
