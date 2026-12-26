@@ -1,15 +1,17 @@
 #include "AeSide.hpp"
 #include "../../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../../AliveLibAE/Abe.hpp"
+#include "../../../../AliveLibAE/Fleech.hpp"
 #include "../../../../AliveLibAE/FlyingSlig.hpp"
 #include "../../../../AliveLibAE/Mudokon.hpp"
+#include "../../../../AliveLibAE/Paramite.hpp"
+#include "../../../../AliveLibAE/Scrab.hpp"
 #include "../../../../AliveLibAE/Slig.hpp"
 #include "../../../../AliveLibAE/Slog.hpp"
 
 // Exoddus' answers to what the core asks of creatures and of Abe's hands, by AE's own classes and enums
 namespace Bot {
 
-// NOT DONE: Exoddus' Scrab (none in the Mines) is taken as not hunting
 bool AeSide::Hunts(BaseAliveGameObject& creature) const
 {
     if (creature.Type() == ReliveTypes::eFlyingSlig)
@@ -18,13 +20,20 @@ bool AeSide::Hunts(BaseAliveGameObject& creature) const
         F& flier = static_cast<F&>(creature);
         return flier.BrainIs(&F::Brain_9_SpottedEnemy) || flier.BrainIs(&F::Brain_4_ChasingEnemy) || flier.BrainIs(&F::Brain_10_LaunchingGrenade);
     }
-    return creature.Type() == ReliveTypes::eSlog && static_cast<::Slog&>(creature).ChasingAbe();
+    switch (creature.Type())
+    {
+        case ReliveTypes::eSlog: return static_cast<::Slog&>(creature).ChasingAbe();
+        case ReliveTypes::eScrab: return static_cast<::Scrab&>(creature).BrainIs(&::Scrab::Brain_1_ChasingEnemy);
+        case ReliveTypes::eParamite: return ParamiteHunger(creature) == 1;
+        case ReliveTypes::eFleech: return static_cast<::Fleech&>(creature).IsChasingAbe();
+        default: return false;
+    }
 }
 
-// NOT DONE: Exoddus' Paramite (none in the Mines)
-s32 AeSide::ParamiteHunger(BaseAliveGameObject&) const
+s32 AeSide::ParamiteHunger(BaseAliveGameObject& creature) const
 {
-    return 0;
+    const ::Paramite& paramite = static_cast<const ::Paramite&>(creature);
+    return paramite.ChasingAbe() ? 1 : paramite.AfterMeat() ? 2 : 0;
 }
 
 const BaseAliveGameObject* AeSide::WhomAChantTakes() const

@@ -147,6 +147,12 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
+    // (a trap door on the way that is not as the way needs it hurts nobody and stops no line: the map names it)
+    Place place;
+    if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(view.CellOf(Who::Abe()), view.CellsOf(place), true)))
+    {
+        return true;
+    }
     if (std::any_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return Widen::TheGameSaidNo(kind.first); }))
     {
         // (a throw that misses, a hello nobody answers, a floor that does not lead out): the action works, not from here. Another cell of its place, else its never
@@ -180,6 +186,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
+    NoteLandings(action, view, said);
     if (mCloseUp >= 0)
     {
         NoteTheRow(view); // (its never may come now)

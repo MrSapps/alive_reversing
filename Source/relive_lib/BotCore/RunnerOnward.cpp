@@ -159,8 +159,11 @@ void Runner::Put(const View& view, const Action& action)
 bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
 {
     const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
-    return !answer.mStops.empty() && TurnsASwitch(action) &&
-           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; });
+    const auto inIt = [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; };
+    const auto first = std::min_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mStart < b.mStart; });
+    // (what comes by itself after it keeps him nowhere: whoever has him at once when it is done has him before it when he begins later)
+    const bool offAtOnce = !action.ComesLater().empty() && first != answer.mStops.end() && inIt(*first);
+    return !answer.mStops.empty() && TurnsASwitch(action) && (offAtOnce || std::all_of(answer.mStops.begin(), answer.mStops.end(), inIt));
 }
 
 // Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun

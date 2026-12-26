@@ -47,7 +47,7 @@ struct Step final
     u32 mListener = 0;
     Fact mFact;          // eUntil
     s32 mMaxFrames = kUntilCap;
-    s32 mEdge = -1;      // eEdge: the index into the map's edges
+    s32 mEdge = -1;      // eEdge: the index into the map's edges; eHoldUntil: that of the drop he rolls off by
     s32 mFrames = 0;     // eHold: the frames the key is held
     bool mWalksOn = false; // eEdge: a walk on that floor comes next: he need not go to the edge's own cell first
     bool mHangs = false; // eEdge: he stays hanging from the ledge it ends on
@@ -73,6 +73,7 @@ using Lines = std::vector<Line>; // the variants of one action, cheapest first
 
 // Whether a line can hold an edge of this kind (the kinds with a Prim here; the others make Go not offered)
 bool EdgeKindInLines(Bot::EdgeKind kind);
+inline bool EdgeInLines(const Bot::NavEdge& edge) { return EdgeKindInLines(edge.mKind) || edge.mByAPlate; } // (a teleporter by its lever is an action of its own)
 
 // The Ask's line for a line of steps of who: Abe's go through Bot::Prim, a held Slig's through SligPilot. An Until step reads the live game
 // through `live` (one fact to a function of the game as it is each turn).

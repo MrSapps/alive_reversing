@@ -112,4 +112,14 @@ Facts FollowsBy(const Bot::World& world, s32 input)
     return follow;
 }
 
+// The other switch a lock with a spirit turns as it breaks, with what hangs on that and what follows it
+void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever)
+{
+    const std::vector<u32> hangs = HangingOn(world, map, switchId);
+    const Facts follow = FollowsBy(world, switchId);
+    lever.mHangs.insert(lever.mHangs.end(), hangs.begin(), hangs.end());
+    lever.mFollow.insert(lever.mFollow.end(), switchId > 1 ? 1 : 0, SwitchIs(switchId, 1 - world.Switch(switchId, true)));
+    lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
+}
+
 } // namespace BotCore

@@ -65,6 +65,8 @@ enum class His : u8
     eRing, // the ring's power is on him (a Mudokon gave it): his next chant blows up what the game lets it (AbilityRing)
     eLiftsRest, // (of where he is) every lift about stands at one of its stops: none is on its way
     eInWell, // a well has him: it takes him in, carries him or throws him out
+    eCanVanish, // the next chant makes him unseen for a while (a lock with a spirit in it gave him that)
+    eUnseen,    // he is unseen now: no creature minds him, those that were after him lose him
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
@@ -162,6 +164,8 @@ Fact OfHim(His what, bool yes = true);
 inline Fact ChantOver() { return OfHim(His::eChantOver); } // the chant has come to its end: he is free again, or a Slig is his
 inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the ring's power is on him
 inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
+inline Fact CanVanish() { return OfHim(His::eCanVanish); }
+inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is

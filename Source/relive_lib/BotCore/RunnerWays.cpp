@@ -88,6 +88,55 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
 }
 
+static const s32 kSameLevel = 5; // packing: the pixels a floor's height is out by between the map and where he stands
+
+// The map has a drop or a jump come down where it does not: the wait for him to be there ran out, nothing was the matter with him, and he stands on another floor.
+// The game's word is a way of the map from then on. Rolled off a floor's end he may come over the hole to a floor of the same height: that is a roll
+void Runner::NoteLandings(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    const Lines lines = action.Do(view);
+    if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
+    {
+        return;
+    }
+    const Bot::NavGraph& map = view.Map();
+    const LiveFact none = [](const Fact&) { return []() { return false; }; };
+    s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), map, none).size());
+    std::vector<Bot::NavEdge> found;
+    for (const BotCore::Step& step : lines[mVariant])
+    {
+        const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, map, none).size());
+        const auto here = std::find_if(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends; });
+        const Cell stands = step.mEdge < 0 || here == answer.mStops.end() ? -1 : map.NodeAt(here->mX, here->mY, here->mHalf);
+        if (stands >= 0)
+        {
+            Bot::NavEdge edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
+            const bool sameLevel = std::abs(map.Nodes()[static_cast<std::size_t>(stands)].mY - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY) <= kSameLevel;
+            const bool rolled = step.mKind == BotCore::Step::Kind::eHoldUntil;
+            const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
+            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel))
+            {
+                edge.mTo = stands;
+                edge.mKind = rolled ? Bot::EdgeKind::eRoll : edge.mKind;
+                edge.mFeature = rolled ? -1 : edge.mFeature;
+                found.push_back(edge);
+                DearEdge dear;
+                dear.mEdge = step.mEdge;
+                rolled && std::none_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& d) { return d.mEdge == step.mEdge; }) ? mDearEdges.push_back(dear) : void(); // (a jump or a drop on his feet has its price already: NoteDyingEdges)
+            }
+        }
+        begins = ends;
+    }
+    for (const Bot::NavEdge& edge : found)
+    {
+        if (map.Learn(edge))
+        {
+            const auto at = [&map](Cell cell) { return std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mX) + "," + std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mY); };
+            mAsk.Log(std::string("[core] the map learns: ") + Bot::EdgeKindName(edge.mKind) + " " + at(edge.mFrom) + " -> " + at(edge.mTo));
+        }
+    }
+}
+
 std::vector<s32> Runner::DearEdges() const
 {
     if (mCloseUp >= 0)

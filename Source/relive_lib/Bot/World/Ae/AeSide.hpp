@@ -76,6 +76,8 @@ private:
     static void ReadTheSlogs(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
     static void ReadTheMineCar(Reading& reading);
+    static void ReadTheBeasts(Reading& reading); // (Ae/AeBeasts.cpp)
+    static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
 };
 
 } // namespace Bot

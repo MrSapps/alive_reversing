@@ -12,7 +12,9 @@
 #include "Actions/Crush.hpp"
 #include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
+#include "Exoddus/AllOn.hpp"
 #include "Exoddus/DropMud.hpp"
+#include "Exoddus/Vanish.hpp"
 #include "Exoddus/WalkIn.hpp"
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
@@ -129,6 +131,8 @@ void FindAll(const View& view, Offers& offers)
     Bring::Find(view, offers);
     Gather::Find(view, offers);
     Work::Find(view, offers);
+    AllOn::Find(view, offers);
+    Vanish::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
     Exit::Find(view, offers);

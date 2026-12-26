@@ -277,6 +277,8 @@ struct NavEdge final
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
+    // A teleporter that a plate in it sets off: he need only come on to the plate
+    bool mByAPlate = false;
 };
 
 // A grid cell of floor Abe can stand on
@@ -355,6 +357,8 @@ public:
     {
         return mEdges;
     }
+    // A way the game has shown and the map did not have (where a drop or a jump of its really comes down): it is one of the map's from now on. False: it has it
+    bool Learn(const NavEdge& edge) const;
     // A number about the map that is worked out once (what: whose number, index: of which edge or feature)
     s32 Once(s32 what, s32 index, const std::function<s32()>& work) const
     {
@@ -540,7 +544,8 @@ private:
     mutable std::size_t mNodesByXFor = static_cast<std::size_t>(-1);
     // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
     std::vector<std::array<s32, 4>> mBatBoxes;
-    std::vector<NavEdge> mEdges;
+    mutable std::vector<NavEdge> mEdges;
+    mutable std::map<s32, std::vector<s32>> mLearned; // by cell: the ways out of it that were learned, which stand behind all the others
     std::vector<NavExit> mExits;
     // Per line: its first node and how many (in x order)
     std::vector<s32> mLineFirst;
