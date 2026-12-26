@@ -122,6 +122,8 @@ public:
     // The cells ahead of him a portal is looked for when he hops, and when he jumps running
     virtual s32 CellsAHopIntoAPortal() const = 0;
     virtual s32 CellsARunJumpIntoAPortal() const = 0;
+    // A hand stone shows its screens until a key is pressed at each, and lets him go after the last (Oddysee: the pad's own keys do it)
+    virtual bool AStoneIsLeftByAKey() const = 0;
     // He comes up out of a roll at a run and jumps from the next cell (Exoddus: he misses that jump at every start; he stands up and runs up to it)
     virtual bool JumpsOutOfARoll() const = 0;
     // A Mudokon hears a word said to it

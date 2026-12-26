@@ -47,6 +47,7 @@ private:
     Lines Pull(const View& view) const;
     Line ThenFire(Line pull, const View& view) const;
     Lines ThenBlast(const Line& pull, const View& view) const;
+    static Lines ReadStone(const Fact& pulled, Cell here);
     Lines Sing(const View& view, Cell here, bool faceLeft) const;
     Who mWho;
     Lever mLever;

@@ -156,6 +156,31 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
     EXPECT_TRUE(portal);
 }
 
+// A portal that a switch makes (a hand stone's): until it is made no way goes through it, and it is the thing that is named; the stone changes it
+TEST_F(BotCoreWays, APortalItsSwitchHasNotMadeIsWhatBarsTheWay)
+{
+    NavInput in = WithAbesPortal();
+    const auto portal = std::find_if(in.mFeatures.begin(), in.mFeatures.end(), [](const NavFeature& f) { return f.mKind == FeatureKind::ePortal; });
+    portal->mSwitch = 198;
+    portal->mGuid = Guid::NewGuid();
+    const s32 index = static_cast<s32>(portal - in.mFeatures.begin());
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    const BotCore::Cell from = map.NodeAt(275, 260, false);
+    const BotCore::Cell to = map.NodeAt(1500, 260, false);
+    const BotCore::View before(world, abe, map);
+    EXPECT_TRUE(before.WayEdges(from, to).empty());
+    EXPECT_EQ(before.ThingsBefore(from, {to}), std::vector<s32>{index});
+    const std::vector<u32> hangs = BotCore::HangingOn(world, map, 198);
+    EXPECT_NE(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(portal->mGuid)), hangs.end());
+    world.mSwitches[198] = 1;
+    const BotCore::View made(world, abe, map);
+    EXPECT_FALSE(made.WayEdges(from, to).empty());
+    EXPECT_TRUE(made.ThingsBefore(from, {to}).empty());
+}
+
 // Out of the path by a portal he hops in from beside it, or jumps in at a run from one cell farther off (over a mine that lies before it)
 TEST_F(BotCoreWays, OutByAPortalHeHopsInOrJumpsInAtARun)
 {

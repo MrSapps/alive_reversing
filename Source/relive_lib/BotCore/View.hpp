@@ -103,10 +103,7 @@ public:
     {
         return mRescued;
     }
-    s32 KilledCount() const
-    {
-        return mKilled;
-    }
+    s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
     // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
@@ -126,6 +123,7 @@ public:
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
     bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
+    bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;

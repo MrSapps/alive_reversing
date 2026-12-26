@@ -83,6 +83,14 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
     return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
+// A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
+bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mKind == Bot::EdgeKind::ePortal && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+}
+
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
 bool View::GateIsShut(const Bot::NavEdge& edge) const
 {

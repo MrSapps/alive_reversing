@@ -249,6 +249,47 @@ TEST(BotCoreCrew, AKennelIsAHunterOfOddysseeAndAStopperKeepsItsOwnTlv)
     EXPECT_EQ(GameSide::Now().MakerOf(ReliveTypes::eSlog, Guid::NewGuid(), own), own);
 }
 
+// A hand stone in Exoddus: up until its switch is set, then the key at each of its screens until he stands there again; in Oddysee up is all
+TEST(BotCoreCrew, AStoneIsLeftByAKeyInExoddus)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    const BotCore::Cell cell = map.NodeAt(500, 260, false);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), cell));
+    BotCore::Lever stone = Wheel(20, 198, cell);
+    stone.mKind = BotCore::Lever::Kind::eStone;
+    const BotCore::PullLever read(BotCore::Who::Abe(), stone);
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_EQ(read.Do(view)[0].size(), 2u);
+    }
+    const SideOf game(GameType::eAe);
+    const BotCore::Line line = read.Do(view)[0];
+    ASSERT_GT(line.size(), 3u);
+    EXPECT_EQ(line[1].mFact, BotCore::SwitchIs(198, 1));
+    EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eConfirm));
+    EXPECT_EQ(line.back().mFact, BotCore::At(BotCore::Who::Abe(), cell));
+}
+
+// A TV that sets a switch as its film is shown is read like a hand stone in Exoddus; one that sets none is nothing to do
+TEST(BotCoreCrew, AFilmStoneWithASwitchIsAHandStoneInExoddus)
+{
+    relive::Path_MovieStone film;
+    film.mTriggerSwitchId = 255;
+    Entity thing;
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_FALSE(GameSide::Now().ThingOf(film, thing));
+    }
+    const SideOf game(GameType::eAe);
+    ASSERT_TRUE(GameSide::Now().ThingOf(film, thing));
+    EXPECT_EQ(thing.mKind, EntityKind::eHandStone);
+    EXPECT_EQ(thing.mSwitch, 255);
+    film.mTriggerSwitchId = 0;
+    EXPECT_FALSE(GameSide::Now().ThingOf(film, thing));
+}
+
 // Bells whose song is known ring it themselves: he chants until he is in them and presses no note (a key after the song would move him)
 TEST(BotCoreCrew, BellsAreRungByTheChantAloneAndNoNoteIsPressed)
 {

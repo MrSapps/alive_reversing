@@ -1,4 +1,5 @@
 #include "PullLever.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include "RingBlast.hpp"
 
 namespace BotCore {
@@ -106,7 +107,7 @@ Lines PullLever::Pull(const View& view) const
         case Lever::Kind::eWheel:
             return {{Step::HoldUntil(Bot::Btn::eUp, pulled)}};
         case Lever::Kind::eStone:
-            return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
+            return ReadStone(pulled, here);
         case Lever::Kind::eBells:
             return RingBells();
         case Lever::Kind::eSentry:
@@ -117,6 +118,26 @@ Lines PullLever::Pull(const View& view) const
             break;
     }
     return {{Step::Face(faceLeft), Step::Press(Bot::Btn::eAction), Step::Until(pulled)}};
+}
+
+static const s32 kLooksAtAStone = 12; // search: presses: a stone has three screens at most, each fades out and in and hears no key meanwhile
+static const s32 kBetweenLooks = 20;  // search: turns between two presses
+
+// Its switch is set as he lays his hand on it. Where its screens wait for a key he presses it until he stands there again: the key does nothing else
+Lines PullLever::ReadStone(const Fact& pulled, Cell here)
+{
+    if (!Bot::GameSide::Now().AStoneIsLeftByAKey())
+    {
+        return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
+    }
+    Line line = {Step::Hold(Bot::Btn::eUp, 2), Step::Until(pulled)};
+    for (s32 look = 0; look < kLooksAtAStone; look++)
+    {
+        line.push_back(Step::Hold(Bot::Btn::eConfirm, 2));
+        line.push_back(Step::Hold(0, kBetweenLooks));
+    }
+    line.push_back(Step::Until(At(Who::Abe(), here)));
+    return {line};
 }
 
 // A hello face to face, its code said back, and it has done its part: the ring is his, its lever is pulled, or it has brought its lift and is gone.
