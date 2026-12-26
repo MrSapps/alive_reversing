@@ -1583,6 +1583,7 @@ TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
     const BotCore::Fact onItsScreen = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 8002});
     EXPECT_EQ(lure.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig.mGuid))});
     EXPECT_EQ(lure.TakesSlig(), 8002u);
+    EXPECT_EQ(lure.TurnsAway(), BotCore::NumberOfGuid(slig.mGuid)); // (it is dearer each time, and comes to an end)
     const BotCore::Lines lines = lure.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mFact, onItsScreen);
