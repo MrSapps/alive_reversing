@@ -179,6 +179,17 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
         return;
     }
+    if (mWayOn->Harmed() && mChainAction)
+    {
+        // (first what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan)
+        NoteStoppers(then, view);
+        if (!NewChangeableStoppers(action).empty())
+        {
+            NoteTried(action);
+            SayNever(action, then, true);
+            return;
+        }
+    }
     const Cell here = view.CellOf(Who::Abe());
     if (mWayOn->Harmed() && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
