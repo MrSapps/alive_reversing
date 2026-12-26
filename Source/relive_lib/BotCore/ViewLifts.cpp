@@ -74,9 +74,13 @@ void View::NoteRopes()
     }
 }
 
-// (from a cell of the same platform he is on it, and a ride ends on it)
+// (from a cell of the same platform he is on it, and a ride ends on it. Down a shaft or over it is the other way round: only while the lift is away from the stop)
 bool View::LiftIsAway(const Bot::NavEdge& edge) const
 {
+    if (edge.mShaft >= 0 && std::find(mLiftsAway.begin(), mLiftsAway.end(), edge.mShaft) == mLiftsAway.end())
+    {
+        return true;
+    }
     const s32 stop = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop;
     const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();

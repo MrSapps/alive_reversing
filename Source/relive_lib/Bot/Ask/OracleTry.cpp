@@ -53,13 +53,17 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     stop.mY = mTry.mAbeY;
     stop.mHalf = mTry.mAbeHalf;
     BaseAliveGameObject* pVictim = nullptr;
-    if (kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead)
+    // (what never came true because something struck him in the wait, an orb that broke his chant off, is that thing's doing)
+    const bool abeDied = kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead;
+    if (abeDied || kind == StopKind::eFactNotTrue)
     {
         pVictim = GameSide::Now().Abe();
     }
     else if (kind == StopKind::eDrivenDead)
     {
         pVictim = FindObject(mAsk.mDriven);
+        stop.mX = pVictim ? FP_GetExponent(pVictim->mXPos) : stop.mX; // (where it was)
+        stop.mY = pVictim ? FP_GetExponent(pVictim->mYPos) : stop.mY;
     }
     const BaseAliveGameObject::HurtBy& killer = BaseAliveGameObject::MudokonKilledBy();
     if (kind == StopKind::eMudokonKilled && killer.mSet)
@@ -75,10 +79,11 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
         stop.mById = pWho ? pWho->mBaseGameObjectId : Guid{};
         stop.mByTlv = pWho ? pWho->VTlvId() : Guid{};
     }
-    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == GameSide::Now().Abe() && pVictim)
+    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && abeDied && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
     }
+    stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
 }
 

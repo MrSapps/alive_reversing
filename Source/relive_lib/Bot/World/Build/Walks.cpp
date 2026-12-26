@@ -92,7 +92,10 @@ void NavGraph::AddAWalkOrARollToTheNextCell(Making& making)
                     under = static_cast<s32>(k);
                 }
             }
-            if (under >= 0 && (mNodes[under].mY - n.mY) * (n.mHalf ? 2 : 1) < kDeadlyFall)
+            // (less what the game forgives of a long fall, as off the end of a floor: the Rupture Farms return's path 4, off 1389,317 with the lift at 675 he
+            // came down on it at 1439 and walked on)
+            const s32 fall = under < 0 ? 0 : mNodes[under].mY - n.mY;
+            if (under >= 0 && (fall - (fall > mInput.mFallForgive ? mInput.mFallForgive : 0)) * (n.mHalf ? 2 : 1) < kDeadlyFall)
             {
                 AddEdge(edges, from, under, EdgeKind::eFall, 20 + (mNodes[under].mY - n.mY) / 4, -1, left);
                 edges.back().mShaft = mNodes[to].mLiftStop;

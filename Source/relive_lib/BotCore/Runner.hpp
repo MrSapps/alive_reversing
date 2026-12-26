@@ -72,7 +72,7 @@ public:
     {
         std::string mAction;
         Place mPlace;
-        Cell mCell = -1;
+        Cell mCell = -1; std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
         bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
     const std::vector<Bar>& Barred() const { return mBarred; }
@@ -105,6 +105,7 @@ private:
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
+    static s32 MostLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     const Action* WaitedFor(const Never* need) const;
     void NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops);
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
@@ -115,7 +116,7 @@ private:
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     bool NoLaterMoment();
-    bool BarCell(const Action& action, const View& view, Cell cell);
+    bool BarCell(const Action& action, const View& view, Cell cell); bool IsGone(const Never::Stopper& s) const; std::vector<Never::Stopper> StoppersThere() const;
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
@@ -172,7 +173,7 @@ private:
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
-    void NoteStoppers(const Bot::Answer& answer, const View& view);
+    void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const;
     std::string KindsText() const;
@@ -184,7 +185,7 @@ private:
     static std::string NeverText(const Never& never);
     static Facts Observable(const Facts& facts);
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
-    bool NeverIsOver(const Never& never, const View& view) const;
+    bool NeverIsOver(const Never& never, const View& view) const; bool HasChanged(const Never::Stopper& stopper, const View& view) const;
     bool OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const;
     AskPort& mAsk;
     Offers& mOffers;

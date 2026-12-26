@@ -65,6 +65,13 @@ void View::NoteRingTargets(const Bot::World& world)
             mRingTargets.push_back({e.mId, NumberOfGuid(e.mGuid), static_cast<u32>(mMap.CameraOf(e.CentreX(), e.mY1))});
         }
     }
+    for (const Sligger& slig : mSligs) // (and Slig: a Slig on the screen the ring is let go on)
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mCamera >= 0)
+        {
+            mRingTargets.push_back({slig.mId, slig.StopperKey(), static_cast<u32>(slig.mCamera)});
+        }
+    }
     std::stable_sort(mRingTargets.begin(), mRingTargets.end(), [](const RingTarget& a, const RingTarget& b) { return a.mScreen < b.mScreen; });
 }
 

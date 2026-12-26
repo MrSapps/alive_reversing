@@ -62,7 +62,10 @@ private:
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned) {}
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::string& done, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned)
+{
+    mDone.mAction = done;
+}
 
 WayOn::~WayOn() = default;
 
@@ -82,6 +85,7 @@ bool WayOn::Begin(const View& now)
     mRunner = std::make_unique<Runner>(*mPort, mOffers, mWanted[mAt].mFind);
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
+    mRunner->Owe({mDone});
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }

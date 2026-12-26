@@ -2,6 +2,7 @@
 #include "../Grid.hpp"
 #include "../data_conversion/relive_tlvs.hpp"
 #include "../Bot/World/GameSide.hpp"
+#include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
@@ -26,10 +27,11 @@ static bool Lost(const Bot::AbeState& body)
 class MoveToDrive final : public Bot::BodyStep
 {
 public:
-    MoveToDrive(s32 x, bool run) : mX(x), mRun(run) {}
+    MoveToDrive(s32 x, bool run, const std::vector<s32>& cells, bool whereItEnds) : mX(x), mRun(run), mCells(cells), mWhereItEnds(whereItEnds) {}
     void Start(const Bot::AbeState&) override
     {
         mFrames = 0;
+        mRan = false;
     }
     Bot::PilotStatus Step(const Bot::AbeState& body, u32& bits) override
     {
@@ -42,11 +44,14 @@ public:
         const s32 away = mX - body.mX;
         const bool left = away < 0;
         const u32 dir = left ? Bot::Btn::eLeft : Bot::Btn::eRight;
-        const s32 cells = std::abs(away) / grid;
+        // (by the floor's cells where they are known: between two screens there is a stretch with none)
+        const s32 between = static_cast<s32>(std::count_if(mCells.begin(), mCells.end(), [&](s32 x) { return x > std::min(mX, body.mX) && x < std::max(mX, body.mX); }));
+        const s32 cells = mCells.empty() ? std::abs(away) / grid : between;
+        mRan = mRan || SligBody::DoingOf(body.mMotion) == SligBody::Doing::eRunning;
         const SligBody::Doing doing = SligBody::DoingOf(body.mMotion);
         if (doing == SligBody::Doing::eStanding)
         {
-            if (std::abs(away) * 2 < grid)
+            if (std::abs(away) * 2 < grid || (mWhereItEnds && mRan))
             {
                 return Bot::PilotStatus::eDone;
             }
@@ -66,6 +71,9 @@ public:
 private:
     s32 mX;
     bool mRun;
+    std::vector<s32> mCells;
+    bool mWhereItEnds; // (a run is over where it slides to a stand, short of the cell or past it)
+    bool mRan = false;
     s32 mFrames = 0;
 };
 
@@ -193,7 +201,12 @@ std::shared_ptr<Bot::BodyStep> SligPilot::OffOrLift(const Bot::NavEdge& edge, s3
 
 std::shared_ptr<Bot::BodyStep> SligPilot::MoveTo(s32 x, bool run)
 {
-    return std::make_shared<MoveToDrive>(x, run);
+    return std::make_shared<MoveToDrive>(x, run, std::vector<s32>(), false);
+}
+
+std::shared_ptr<Bot::BodyStep> SligPilot::RunIn(s32 x, const std::vector<s32>& cells)
+{
+    return std::make_shared<MoveToDrive>(x, true, cells, true);
 }
 
 std::shared_ptr<Bot::BodyStep> SligPilot::Face(bool left)

@@ -6,6 +6,7 @@
 // The things the throwing actions work on, as the view lists them (View::Givers, View::Targets).
 namespace BotCore {
 
+static const s32 kMostGiven = 9; // packing: the number over his head has one digit (ThrowableTotalIndicator)
 // A boom machine or a sack: it drops what he throws beside it, only while none is out or on him (Thrown(eGiven))
 struct Giver final
 {
@@ -15,6 +16,7 @@ struct Giver final
     bool mLies = false; // no giver any more: what one gave lies there, or falls to there (a sack gives as soon as he runs into it, on his way or not)
     std::vector<s32> mThrough; // a sack: the map's jumps and drops that carry him through where it hangs (their first cells are stands too)
     Cell mAt = -1;             // mLies: the cell it lies in (-1: in the air still)
+    s32 mGives = 1;            // how many he has once he has picked up what it gives
 };
 // A bomb he can turn on and off by hand (UXB), and the cells beside it from which he reaches it
 struct Bomb final

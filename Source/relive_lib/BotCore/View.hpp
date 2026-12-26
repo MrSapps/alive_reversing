@@ -76,6 +76,9 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
+    const std::vector<Kennel>& Kennels() const { return mKennels; }
+    const std::vector<FloorMine>& FloorMines() const { return mMines; }
+    bool GoesByAKennel(Place place) const; // his way there
     const std::vector<Plate>& Plates() const { return mPlates; }
     // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
     std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
@@ -172,6 +175,8 @@ public:
     }
     void Add(const Works& works) { mWorks.push_back(works); }
     void Add(const Hunter& hunter) { mHunters.push_back(hunter); }
+    void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
+    void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }
@@ -274,6 +279,8 @@ private:
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
+    std::vector<Kennel> mKennels;
+    std::vector<FloorMine> mMines;
     std::vector<Plate> mPlates;
     std::vector<Giver> mGivers;
     std::vector<Bomb> mBombs;

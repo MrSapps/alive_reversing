@@ -148,6 +148,11 @@ public:
     virtual s32 FollowAtOnce() const = 0;
     // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
     virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
+    // The thing of the path that made an object which has none of its own (a Slog its spawner): the id a stopper is named by. Else its own
+    virtual Guid MakerOf(ReliveTypes, const Guid&, const Guid& tlvId) const
+    {
+        return tlvId;
+    }
 
     // One read of the game into the world: this game's pieces in their order
     virtual void ReadWorld(Reading& reading) const = 0;

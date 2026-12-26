@@ -6,9 +6,19 @@
 // The Runner's search: the plan from the game as it is, the nevers that are over or only guesses, and where the next step of the plan begins.
 namespace BotCore {
 
+bool Runner::IsGone(const Never::Stopper& s) const
+{
+    return mAsk.StopperKey(s.mType, s.mGuid, s.mTlv) == AskPort::kGoneForGood;
+}
+
+bool Runner::HasChanged(const Never::Stopper& stopper, const View& view) const
+{
+    return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey;
+}
+
 bool Runner::NeverIsOver(const Never& never, const View& view) const
 {
-    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : KeyOf(stopper) != stopper.mKey; });
+    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
 std::string Runner::InHand() const
@@ -28,7 +38,7 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
         for (const Never::Stopper& stopper : never.mStoppers)
         {
             wanted = wanted || changesIt(stopper);
-            changed = changed || (changesIt(stopper) && KeyOf(stopper) != stopper.mKey);
+            changed = changed || (changesIt(stopper) && HasChanged(stopper, view));
         }
     }
     if (wanted && !changed && Observable(changes).empty())
@@ -68,6 +78,8 @@ void Runner::Replan(const View& view)
         }
     }
     mNevers = kept;
+    mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [this](const Bar& bar) { return std::any_of(bar.mStoppers.begin(), bar.mStoppers.end(), [this](const Never::Stopper& s) { return IsGone(s); }); }), mBarred.end());
+    GiveWhatIsLearned(view);
     MakePlan(view);
     // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
     // that changes it) it is let go and its action goes on at the next width, not from the start

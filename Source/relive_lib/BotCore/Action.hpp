@@ -87,6 +87,11 @@ public:
     {
         return 0;
     }
+    // Every Slig about hears it (a blast): that they do not know of him is no wish while it is done
+    virtual bool IsHeard() const
+    {
+        return false;
+    }
     // The cell of WhoDoes() when the line of this variant is done, for asking the next step of the plan from there before the line is played:
     // where he stands now unless the line moves him (a Go: its cell), or -1 when it is not known (a Lead: the Mudokon's way, an Exit: the level is left)
     virtual Cell EndCell(const View& view, std::size_t /*variant*/) const

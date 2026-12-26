@@ -58,7 +58,7 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
     for (const u32 slig : view.CalmSligs())
     {
-        if (taken == 0 || slig != taken)
+        if (!action.IsHeard() && (taken == 0 || slig != taken))
         {
             keeps.push_back(Calm(slig));
         }
@@ -141,7 +141,9 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
         return false;
     }
     // (or the ways themselves were at fault, each start alike: one round the edges they ended in comes before the never)
-    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view))
+    // (a Slig he drives that ended the same time after each start: it stops on that thing's screen first, as he does)
+    const bool driven = action.WhoDoes().mKind == Who::Kind::eSlig;
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view) || (driven && mNoStopAt.count(action.Text()) == 0 && ComeNearer(action, view, answer)))
     {
         return true;
     }
@@ -178,6 +180,10 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
+    if (mCloseUp >= 0)
+    {
+        NoteTheRow(view); // (its never may come now)
+    }
     if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
@@ -187,7 +193,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
     // plan: that wish is given up only when every width of every way has been tried.
     const bool wayDone = (mVariant + 1) % action.GaitsPerWay() == 0;
-    if (mStage == 0 && wayDone && OnlyKeepsStopped() && GiveUpTheWishes(action, view, false))
+    if (mStage == 0 && wayDone && OnlyKeepsStopped() && (AnotherWay(action, view) || GiveUpTheWishes(action, view, false)))
     {
         return;
     }
@@ -200,6 +206,11 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     if (!another)
     {
+        // (the gaits left out begin as one that failed: with them the whole way is done, and one round what breaks the keep comes before the wish is given up)
+        if (mStage == 0 && !wayDone && OnlyKeepsStopped() && AnotherWay(action, view))
+        {
+            return;
+        }
         NextVariant(0, variants);
         GiveUpWidth(action, view, said);
     }
@@ -266,33 +277,12 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    SayNever(action, answer, early);
-}
-
-// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
-Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
-{
-    Never never;
-    never.mAction = action.Text();
-    never.mStoppers = mStoppers;
-    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
-    if (never.mStoppers.empty())
+    NoteTheScreenOfItsSlig(action, view);
+    if (!early)
     {
-        Never::Stopper stopper;
-        stopper.mType = answer.mNever.mType;
-        stopper.mGuid = answer.mNever.mId;
-        stopper.mTlv = answer.mNever.mId;
-        stopper.mKey = answer.mNever.mKey;
-        stopper.mObject = answer.mNever.mKey;
-        never.mStoppers.push_back(stopper);
+        NoteTheRow(view);
     }
-    std::vector<Guid> guids;
-    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
-    never.mStopperId = NumberOfGuids(guids);
-    never.mFirstTried = answer.mNever.mFirstTried;
-    never.mLastTried = answer.mNever.mLastTried;
-    never.mTries = answer.mNever.mTries;
-    return never;
+    SayNever(action, answer, early);
 }
 
 } // namespace BotCore

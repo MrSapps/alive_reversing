@@ -74,18 +74,18 @@ static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const
     return cells;
 }
 
-// The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it ends where he waits:
+// The cells of the action's nearest way from where he (or the Slig that goes) stands, that one first (none: it is no way, or it ends where he waits:
 // such a stop, which is not cut in two again, or what comes after him is meant to)
 std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
 {
-    const Cell from = view.CellOf(Who::Abe());
+    const Cell from = view.CellOf(action.WhoDoes());
     const Cell to = action.EndCell(view, 0);
-    if (from < 0 || to < 0 || action.WhoDoes().mKind != Who::Kind::eAbe || action.WaitsThere())
+    if (from < 0 || to < 0 || action.WaitsThere())
     {
         return {};
     }
     std::vector<Cell> way = {from};
-    for (const s32 edge : view.WayEdges(from, to))
+    for (const s32 edge : action.WhoDoes().mKind == Who::Kind::eSlig ? view.SligsWay(from, to) : view.WayEdges(from, to))
     {
         way.push_back(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo);
     }
@@ -122,6 +122,7 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
     need.mCellsLeft = CellsLeft(action, view, mHits);
+    need.mMostLeft = MostLeft(action, view, mHits);
     need.mSetOut = mNearest.empty() ? 0 : mNearest[0].mStart;
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);

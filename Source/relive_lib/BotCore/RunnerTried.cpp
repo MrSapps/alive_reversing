@@ -193,6 +193,45 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     mHavePlan = false;
 }
 
+// What it does with a Slig ran out of its wait and nobody hurt him: it is about that Slig on the screen it is on now (what breaks a chant off hangs there, or the Slig
+// goes off it as he chants). On another screen, where a Lure may draw it, it is another matter
+void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
+{
+    const auto slig = std::find_if(view.Sligs().begin(), view.Sligs().end(), [&action](const Sligger& s) { return s.mId == action.TakesSlig(); });
+    if (slig != view.Sligs().end() && mKinds[Bot::StopKind::eAbeDead] + mKinds[Bot::StopKind::eAbeHurt] == 0)
+    {
+        Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eSlig;
+        stopper.mGuid = view.SligObject(slig->mId);
+        stopper.mTlv = slig->mGuid;
+        stopper.mScreen = view.ScreenOfCreature(slig->mGuid);
+        mStoppers.push_back(stopper);
+    }
+}
+
+// The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
+void Runner::NoteTheRow(const View& view)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (std::size_t i = 0; i < mStoppers.size(); i++)
+    {
+        const auto its = std::find_if(view.FloorMines().begin(), view.FloorMines().end(), [&](const FloorMine& mine) { return mine.mGuid == mStoppers[i].mTlv && mine.mCell >= 0; });
+        for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
+        {
+            const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
+            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
+            if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
+            {
+                Never::Stopper stopper;
+                stopper.mType = ReliveTypes::eMine;
+                stopper.mGuid = stopper.mTlv = other.mGuid;
+                stopper.mKey = KeyOf(stopper);
+                mStoppers.push_back(stopper);
+            }
+        }
+    }
+}
+
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
 void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
 {
@@ -225,6 +264,32 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
     {
         mStoppers.erase(std::remove_if(mStoppers.begin(), mStoppers.end(), [](const Never::Stopper& s) { return s.mHurts == 0; }), mStoppers.end());
     }
+}
+
+// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
+Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
+{
+    Never never;
+    never.mAction = action.Text();
+    never.mStoppers = mStoppers;
+    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
+    if (never.mStoppers.empty())
+    {
+        Never::Stopper stopper;
+        stopper.mType = answer.mNever.mType;
+        stopper.mGuid = answer.mNever.mId;
+        stopper.mTlv = answer.mNever.mId;
+        stopper.mKey = answer.mNever.mKey;
+        stopper.mObject = answer.mNever.mKey;
+        never.mStoppers.push_back(stopper);
+    }
+    std::vector<Guid> guids;
+    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
+    never.mStopperId = NumberOfGuids(guids);
+    never.mFirstTried = answer.mNever.mFirstTried;
+    never.mLastTried = answer.mNever.mLastTried;
+    never.mTries = answer.mNever.mTries;
+    return never;
 }
 
 } // namespace BotCore

@@ -108,6 +108,7 @@ private:
     Facts mWorth;
     std::vector<Failed> mWorthFailed;
     u32 mHeld = 0;          // the Slig held at the last look
+    std::optional<Goal> mTakenFor; // the goal it was taken over for, while a kennel is dealt with first
     bool mCheckWorth = false;
     s32 mExit = -1;         // the way out in hand
     bool mLookedAside = false; // a goal of a held Slig came before the one in hand

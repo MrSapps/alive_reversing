@@ -82,6 +82,7 @@ struct Sligger final
     Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
+    s32 mMadeBy = 0;                  // the switch its spawner waits for: it is not there before (0: it is there, or that switch is on)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
 // A creature that runs after him on its floor and can not be driven: a Scrab, a Slog
@@ -92,6 +93,22 @@ struct Hunter final
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
+};
+// A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off
+struct FloorMine final
+{
+    u32 mId = 0;
+    Guid mGuid; // its TLV's own id, by which a never names it
+    Cell mCell = -1;
+};
+// A kennel: it makes Slogs once its switch is on (the game's Slog spawner, while its screen is loaded), so many and no more
+struct Kennel final
+{
+    u32 mId = 0;
+    Guid mGuid;      // its TLV's own id, by which a never names it when one of its Slogs was the end
+    Cell mCell = -1; // the cell they come out by
+    s32 mMore = 0;   // how many it has still to make
+    s32 mSwitch = 0; // sets it going
 };
 // A foot switch that brings rocks down on the floor to one side of it: who comes after him over that floor is under them as he steps on it.
 // Or one that lets a ball go that lies to one side of it: it rolls over the switch and on, over whoever is on its floor

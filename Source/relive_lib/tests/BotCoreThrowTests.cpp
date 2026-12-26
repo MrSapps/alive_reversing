@@ -101,6 +101,35 @@ TEST(BotCoreThrow, TwoBombsWithOneInHandNeedTheMachineInBetween)
     EXPECT_EQ(std::find(need.begin(), need.end(), Thrown(Throwing::eGiven, false)), need.end());
 }
 
+// He has one and is to have three: the machine gives none to who has some, so that one is thrown away first. With none on him he just takes them
+TEST(BotCoreThrow, WhoHasTooFewThrowsThemAwayBeforeTheMachineGivesMore)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    for (const bool hasOne : {true, false})
+    {
+        BotCore::View view(map);
+        view.Add(BotCore::Giver{2004, {map.NodeAt(300, 100, false)}, false, false, {}, -1, 9});
+        view.SetTrue(Thrown(Throwing::eCarries, hasOne));
+        view.SetTrue(Thrown(Throwing::eGiven, hasOne));
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 100, false)));
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::FindAll(view, offers);
+        offers.Add<BotCore::ThrowAway>(1);
+        const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(3)}, offers, {});
+        ASSERT_TRUE(plan.mFound);
+        ASSERT_EQ(plan.mSteps.size(), hasOne ? 2u : 1u);
+        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), hasOne ? "Throw away what he has" : "Take what machine#2004 gives");
+        const Bot::Goap::Plan tooMany = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(10)}, offers, {});
+        EXPECT_FALSE(tooMany.mFound);
+        const BotCore::Lines lines = BotCore::ThrowAway(2).Do(view);
+        ASSERT_FALSE(lines.empty());
+        const auto thrown = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
+        EXPECT_EQ(thrown, 2);
+    }
+}
+
 // What stopped a line is done away with by a throw at it: the bomb's never is the throw's change
 TEST(BotCoreThrow, AThrowChangesTheStopperTheBombIsKnownBy)
 {

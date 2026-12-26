@@ -56,6 +56,7 @@ enum class Throwing : u8
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
     eShrykull, // no thing, but his to use once: the power to be the Shrykull
+    eSoMany,   // (the last: this and a number, he has that many on him, or more: CarriesSoMany)
 };
 // The facts of Abe himself, which share a kind
 enum class His : u8
@@ -97,7 +98,7 @@ enum class PlaceKind : u8
     eExit,
     eOffScreen, // the cells whose screen is not the portal's, on one side of it (OffScreenPlace): the game makes its object anew when it loads the portal's screen again
     eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
-    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
+    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach); of a kennel those just off its screen too: it runs in from there (EmptyKennel)
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
@@ -146,6 +147,7 @@ Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats i
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
+inline Fact CarriesSoMany(u32 number) { return Thrown(static_cast<Throwing>(static_cast<u32>(Throwing::eSoMany) + number)); } // that many to throw on him, or more
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)

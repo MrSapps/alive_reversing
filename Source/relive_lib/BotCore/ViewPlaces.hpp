@@ -34,6 +34,7 @@ std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Ent
 // (with where that kennel is: Lever::mKennelX)
 void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
+Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (ViewHunters.cpp)
 Facts FollowsBy(const Bot::World& world, s32 input); // (ViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far);

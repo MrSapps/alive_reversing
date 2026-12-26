@@ -27,6 +27,17 @@ s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<
     return way.empty() || hits.empty() ? -1 : static_cast<s32>(way.size() - 1 - FarthestHit(view, way, hits));
 }
 
+// The same of the try that ended first
+s32 Runner::MostLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits)
+{
+    s32 most = -1;
+    for (const Bot::Answer::Stop& hit : hits)
+    {
+        most = std::max(most, CellsLeft(action, view, {hit}));
+    }
+    return most;
+}
+
 // What a stop is for
 const Action* Runner::WaitedFor(const Never* need) const
 {
@@ -68,7 +79,10 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
         if (answer)
         {
             const s32 left = CellsLeft(*mFromStop.mAction, *there, answer->mStops);
-            mFromStop.mFarther = mFromStop.mFarther || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            // (or every try gets from there as far as only the best of them did before: what came and went on the way lies behind him, and the rest is not a matter of when)
+            const Never* need = NeedOf(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]);
+            const bool allCome = need && left >= 0 && need->mMostLeft >= mFromStop.mCellsLeft + kFarther && MostLeft(*mFromStop.mAction, *there, answer->mStops) <= mFromStop.mCellsLeft;
+            mFromStop.mFarther = mFromStop.mFarther || allCome || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
             NoteNearestFromTheStop(answer->mStops);
             mFromStop.mVariant++;
         }

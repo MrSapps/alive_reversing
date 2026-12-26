@@ -63,7 +63,9 @@ BaseAliveGameObject::HurtGuard::HurtGuard(BaseAliveGameObject& victim, const Bas
 
 BaseAliveGameObject::HurtGuard::~HurtGuard()
 {
-    if (mBy && mVictim.mHealth < mHealthBefore)
+    // (the strike of an orb or a claw that watches for a chant costs no health and breaks the chant off)
+    const bool strikes = mBy && (mBy->Type() == ReliveTypes::eSecurityClaw || mBy->Type() == ReliveTypes::eSecurityOrb);
+    if (mBy && (mVictim.mHealth < mHealthBefore || strikes))
     {
         mVictim.mHurtBy.mSet = true;
         mVictim.mHurtBy.mType = mBy->Type();

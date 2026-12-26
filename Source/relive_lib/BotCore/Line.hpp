@@ -34,6 +34,7 @@ struct Step final
         eHold,    // hold mBits (the chant key: a portal's opening, the possession's start; or a direction) for mFrames
         eUntil,   // wait with no key until the fact is true in the game (read each turn), at most mMaxFrames: else the try fails
         eHoldUntil, // hold mBits until the fact is true in the game (a chant until the Mudokon is through the portal), at most mMaxFrames: else the try fails
+        eRunJump, // run to the cell's side and jump as he comes to it
         eEdge,    // take one edge of the map as the map's kind says (a hop, a roll, a hoist, a lift: Bot::Prim by EdgeKind)
     };
     Kind mKind = Kind::eMoveTo;
@@ -51,10 +52,12 @@ struct Step final
     bool mWalksOn = false; // eEdge: a walk on that floor comes next: he need not go to the edge's own cell first
     bool mHangs = false; // eEdge: he stays hanging from the ledge it ends on
     bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side. eMoveTo by a roll: he comes up out of it at a run
+    bool mWhereItEnds = false; // eMoveTo of a Slig: a run in towards the cell, over where it slides to a stand
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
+    static Step RunJump(Cell takeOff, bool left);
     static Step Say(Speak what);
     // A word to a Mudokon that has to be waiting for one: the line waits for that first, so every word is said when it is heard
     static Step SayTo(Speak what, u32 mudId);

@@ -579,7 +579,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     world.mSlogSpawnerTlvs.push_back(&tlv);
                     world.mSlogSpawnAt.push_back(GameView::KennelSpawn(static_cast<const relive::Path_SlogSpawner&>(tlv)));
                     world.mSlogSpawnersSpent.push_back(false);
-                    keep = false; // (listed there, no thing of its own)
+                    keep = GameSide::Now().ThingOf(tlv, e); // (listed there; a thing of its own where the game's side makes it one)
                     break;
                 case ReliveTypes::eScrabBoundLeft:
                     world.mScrabBoundsLeft.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY});
@@ -688,6 +688,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     // (one that starts out after him shoots as it comes, whether it sees him or not:
                     // Slig::Brain_18_StartChasing)
                     e.mInputs[0] = t.mStartState == relive::Path_Slig::StartState::Chase ? 1 : 0;
+                    e.mInputs[1] = t.mStartState == relive::Path_Slig::StartState::Chase || t.mChaseAbeWhenSpotted ? 1 : 0; // (as of a Slig of the map)
                     // (AO: one that comes out to walk, not to chase, keeps between the bounds of its number on the floor it drops
                     // onto, under where it is made: its beat, as a Slig of the map has. The Rupture Farms return's path 15: the four
                     // of switch 60 made at 1056 over the floor of 1175, two between 5561 and 5610, two between 5660 and 5710.)

@@ -15,7 +15,7 @@ public:
     explicit TakeThrowable(const Giver& giver) : mGiver(giver) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eGiver, mGiver.mId}), mGiver.mLies ? Thrown(Throwing::eGiven) : Thrown(Throwing::eCarries, false)}; }
-    Facts Changes() const override { return {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)}; }
+    Facts Changes() const override;
     Lines Do(const View& view) const override; // {Press(action), Until(one lies there), MoveTo(cell), crouch, Until(carries), stand up}
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     bool IsOfHisScreen() const override { return mGiver.mLies; }

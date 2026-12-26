@@ -48,7 +48,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     // (still in the pull he is in no cell: planned from the one he does it in. Not where only a later moment passed: what he does in the pull itself is then no way on)
     const Cell over = !playedOn || (mChainAction && mPlaysAll) ? -1 : mChainAction ? mChainCell : mAtCell;
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
-    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn, over);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, over);
 }
 
 // The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
@@ -147,13 +147,13 @@ void Runner::Put(const View& view, const Action& action)
     mCount.mAsks++;
 }
 
-// Every try of a switch's line ended in such a wait, or where there is none in the turns he is to stay unhurt after the line, and it was the end of him:
+// Every try of a switch's line ended in such a wait, or in the turns he is to stay unhurt after the line, and it was the end of him:
 // what the line is for is done before that wait
 bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
 {
     const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
     return !answer.mStops.empty() && TurnsASwitch(action) &&
-           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim == at && stop.mKind == Bot::StopKind::eAbeDead; });
+           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
 // Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun

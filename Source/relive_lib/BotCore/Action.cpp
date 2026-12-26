@@ -2,12 +2,14 @@
 #include "Plan.hpp"
 #include <algorithm>
 #include "Actions/Ambush.hpp"
+#include "Actions/EmptyKennel.hpp"
 #include "Actions/Exit.hpp"
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/Crush.hpp"
+#include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
@@ -74,7 +76,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         {
             if (never.mAction == a.mName)
             {
-                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
+                a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
             for (const Never::Stopper& stopper : never.mStoppers)
@@ -108,6 +110,7 @@ void FindAll(const View& view, Offers& offers)
     Ambush::FindTimed(view, offers);
     Fry::Find(view, offers);
     Crush::Find(view, offers);
+    DrawOver::Find(view, offers);
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
@@ -124,8 +127,10 @@ void FindAll(const View& view, Offers& offers)
     Leave::Find(view, offers);
     Shoot::Find(view, offers);
     ShootBelow::Find(view, offers);
+    EmptyKennel::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
+    ThrowAway::Find(view, offers);
     BeShrykull::Find(view, offers);
 }
 

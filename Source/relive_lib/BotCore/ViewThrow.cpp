@@ -112,13 +112,9 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     }
     for (const Bomb& bomb : mBombs)
     {
-        if (place.mKind == PlaceKind::eBesideBomb && bomb.mId == place.mId)
+        if (bomb.mId == place.mId && (place.mKind == PlaceKind::eBesideBomb || place.mKind == PlaceKind::eHide))
         {
-            return bomb.mStands;
-        }
-        if (place.mKind == PlaceKind::eHide && bomb.mId == place.mId)
-        {
-            return HidesBy(mMap, bomb);
+            return place.mKind == PlaceKind::eHide ? HidesBy(mMap, bomb) : bomb.mStands;
         }
     }
     for (const Plate& plate : mPlates)
@@ -168,7 +164,7 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
 // than a cell under its box) that pass where it hangs. Which of them touch it the game says
 static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
 {
-    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}};
+    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}, -1, std::min(e.mInputs[0], kMostGiven)}; // packing: how many, as the reader keeps it
     for (std::size_t i = 0; sack && i < map.Edges().size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[i];
@@ -233,7 +229,7 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull})
+    for (const Throwing what : ThrowFacts::Asked())
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }

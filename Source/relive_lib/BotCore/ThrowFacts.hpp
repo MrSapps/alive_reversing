@@ -11,6 +11,7 @@ class ThrowFacts final
 {
 public:
     static bool Now(Throwing what);
+    static std::vector<Throwing> Asked(); // what the View has as facts
     // The game has an object made from that TLV now
     static bool HasObject(const Guid& tlv);
     // Where one lies that he can pick up (false: none does)
