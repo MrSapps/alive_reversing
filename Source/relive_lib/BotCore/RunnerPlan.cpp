@@ -203,7 +203,7 @@ void Runner::BeginStep()
     // (where a Scrab or a Slog had him on a way was a matter of where it was then: another step, another time)
     mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mStopper.mType == ReliveTypes::eScrab || dear.mStopper.mType == ReliveTypes::eSlog; }), mDearEdges.end());
     mVariant = 0;
-    mDucks = false;
+    mStood.reset();
     mStage = 0;
     mLater = 0;
     mMoments = 0;

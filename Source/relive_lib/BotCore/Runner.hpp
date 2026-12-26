@@ -206,7 +206,7 @@ private:
     bool mHavePlan = false;
     std::size_t mAt = 0;
     std::size_t mVariant = 0;
-    bool mDucks = false; // the stop in hand could not be stayed in on his feet: its way is asked once more with a duck at its end
+    std::unique_ptr<Bot::Answer> mStood; // the stop in hand could not be stayed in on his feet (the answer that said so): its way is asked once more with a duck at its end
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands

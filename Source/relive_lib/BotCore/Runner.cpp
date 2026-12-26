@@ -99,7 +99,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     {
         return;
     }
-    if (answer.mVerdict != Bot::Verdict::ePass)
+    if (answer.mVerdict != Bot::Verdict::ePass && !mStood) // (not the ducked ask of a stop: when it fails too the stand's answer stands)
     {
         NoteStoppers(answer, view);
         NoteAlike(answer);

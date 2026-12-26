@@ -2839,11 +2839,12 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         last.push_back(ask.mLine.back().mPrim);
         answer = {};
-        answer.mVerdict = Bot::Verdict::eCantStay;
+        const bool ducked = last.back().mKind == Bot::Prim::Kind::ePress && last.back().mBits == static_cast<u32>(Bot::Btn::eDown);
+        answer.mVerdict = ducked ? Bot::Verdict::eNoWay : Bot::Verdict::eCantStay;
         Bot::Answer::Stop stop;
         stop.mKind = Bot::StopKind::eAbeDead;
         stop.mBy = ReliveTypes::eMovingBomb;
-        stop.mInTail = true;
+        stop.mInTail = !ducked; // (ducked he is dead before the line begins, alike at every start: by itself that would be the line's own fault)
         answer.mStops.push_back(stop);
         answer.mTried.push_back({0, false});
     };
@@ -2857,6 +2858,7 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     EXPECT_EQ(last[1].mKind, Bot::Prim::Kind::ePress);
     EXPECT_EQ(last[1].mBits, static_cast<u32>(Bot::Btn::eDown));
     EXPECT_FALSE(last[2].mKind == Bot::Prim::Kind::ePress && last[2].mBits == static_cast<u32>(Bot::Btn::eDown)); // (the next gait, on his feet again)
+    EXPECT_FALSE(Logged(port, "drops out")); // (the ducked ask that failed too leaves no trace: the stand's answer is the one dealt with)
 }
 
 // A goal nothing makes true has no plan with the early nevers and none without them: it was not they that left no plan, so they are kept for whoever plans next
