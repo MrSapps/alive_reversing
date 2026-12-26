@@ -2545,6 +2545,110 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
+// A Slog holds the floor between him and where he goes, and a door leads round it. Open, he is asked by the door; shut, what opens it is asked before the wide starts
+// past the Slog; and shut with nothing that opens it, the way past the Slog is asked at every width as ever
+TEST(BotCoreRunner, TheWayRoundAFloorAHunterHoldsComesBeforeTheNever)
+{
+    enum class Case : u8 { eOpen, eLever, eShut };
+    for (const Case now : {Case::eOpen, Case::eLever, Case::eShut})
+    {
+        Bot::NavInput in;
+        in.mCamW = 200;
+        in.mCamH = 200;
+        in.mLines.push_back(Line(0, 100, 610, 100, 0));
+        Bot::NavGraph map;
+        map.Build(in); // (once without the doors: each has to stand on a cell)
+        const auto near = [&map](s32 x) {
+            const auto it = std::min_element(map.Nodes().begin(), map.Nodes().end(), [x](const Bot::NavNode& l, const Bot::NavNode& r) { return std::abs(l.mX - x) < std::abs(r.mX - x); });
+            return static_cast<BotCore::Cell>(it - map.Nodes().begin());
+        };
+        const auto at = [&](s32 x) {
+            const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(near(x))];
+            return Feature(Bot::FeatureKind::eDoor, node.mX - 12, node.mY - 20, node.mX + 12, node.mY + 4);
+        };
+        Bot::NavFeature door = at(100);
+        door.mA = 1;
+        door.mB = 2;
+        door.mDestPath = -1;
+        door.mCamera = 3;
+        door.mDestCamera = 7;
+        door.mSwitch = 152;
+        door.mStartClosed = true;
+        door.mGuid = Guid::NewGuid();
+        Bot::NavFeature out = at(500);
+        out.mA = 2;
+        out.mB = 1;
+        out.mDestPath = -1;
+        out.mCamera = 7;
+        out.mDestCamera = 3;
+        in.mFeatures = {door, out};
+        map.Build(in);
+        ASSERT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eDoor; }));
+        const BotCore::Cell from = near(240);
+        const BotCore::Cell to = near(590);
+        Bot::World world;
+        world.mSwitches[152] = now == Case::eOpen ? 1 : 0;
+        const Bot::AbeState abe;
+        BotCore::View view(world, abe, map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = to;
+        mud.mTalkCells = {to};
+        view.Add(mud);
+        BotCore::Hunter slog;
+        slog.mId = 9;
+        slog.mGuid = Guid::NewGuid();
+        slog.mCell = near(375);
+        view.Add(slog);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+        view.Refresh();
+        TablePort port;
+        BotCore::Offers offers;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+        const std::size_t kLever = 19; // (a line of a length no way has)
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+            if (now == Case::eLever)
+            {
+                o.Add<FakeAction>("Lever", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(152, 1), BotCore::Changed(BotCore::NumberOfGuid(door.mGuid))}, kLever);
+            }
+        });
+        const auto byTheDoor = [&]() {
+            const std::vector<s32> way = view.WayEdges(from, to);
+            return std::any_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eDoor; });
+        };
+        ASSERT_NE(map.Nodes()[static_cast<std::size_t>(from)].mX, map.Nodes()[static_cast<std::size_t>(to)].mX);
+        ASSERT_FALSE(byTheDoor()); // (along the floor is nearer)
+        bool lever = false;
+        s32 widest = 0;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            lever = lever || ask.mLine.size() == kLever;
+            widest = std::max(widest, ask.mStarts.mLast);
+            answer = {};
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eAbeDead;
+                stop.mBy = ReliveTypes::eSlog;
+                stop.mByTlv = slog.mGuid;
+                stop.mPrim = 0;
+                stop.mFrame = 40 + i * i;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        for (int i = 0; i < 400 && !lever && !byTheDoor() && runner.Step(view) == BotCore::Turn::eAsking; i++)
+        {
+        }
+        EXPECT_EQ(byTheDoor(), now == Case::eOpen);
+        EXPECT_EQ(lever, now == Case::eLever);
+        EXPECT_EQ(widest > 80, now == Case::eShut) << widest; // (past the first two widths)
+    }
+}
+
 // He stands where the nearer way down begins with a drop that scares the birds the next action needs: every gait begins with it, so one is asked for all of them. The
 // way round it is asked before the birds are given up
 TEST(BotCoreRunner, AWayThatScaresTheBirdsGivesWayToTheOtherOneAlsoWhereEveryGaitBeginsAlike)

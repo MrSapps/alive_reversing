@@ -240,7 +240,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    if (mStage == kWidthsWithTheWishes && GiveUpTheWishes(action, view, false))
+    if (mStage == kWidthsWithTheWishes && (GiveUpTheWishes(action, view, false) || RoundTheHuntersFloor(action, view, answer)))
     {
         return;
     }

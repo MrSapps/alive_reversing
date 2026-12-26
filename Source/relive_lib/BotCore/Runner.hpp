@@ -129,6 +129,8 @@ private:
     void NoLine(const Action& action, const View& view);
     bool ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things);
     bool AWallIsOnBeforeIt(const Action& action, const View& view);
+    bool IsAboutThoseAlone(const Action& action, const View& view, const std::vector<s32>& things);
+    bool RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer);
     bool NoWayOnceHeLetsGo(const Action& action, const View& view);
     bool ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells);
     bool VerifyPassedLine(const View& view, Turn& turn);
