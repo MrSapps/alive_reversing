@@ -95,7 +95,7 @@ private:
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
-    static Facts OnTheWayTo(const View& view, Place place);
+    static Facts OnTheWayTo(const View& view, Place place, Cell from = -1);
 private:
     void LookAtHeld(const View& view);
     void NoteWorthOnTheWay(const View& view);
