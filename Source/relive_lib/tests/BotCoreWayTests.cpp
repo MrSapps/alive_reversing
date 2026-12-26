@@ -275,6 +275,30 @@ TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
     EXPECT_EQ(steps[steps.size() - 4].mUntilBits, static_cast<u32>(Btn::eUp)); // (it may end with his hands on a ledge: up is held until he pulls himself up)
 }
 
+TEST_F(BotCoreWays, AHopThatEndsHangingOverALowerFloorLetsGoWithDownHeld)
+{
+    NavInput in;
+    in.mLines = {Line(0, 100, 400, 100, 0), Line(500, 240, 900, 240, 0)};
+    NavGraph map;
+    map.Build(in);
+    NavEdge hop;
+    hop.mKind = EdgeKind::eHop;
+    hop.mHung = true;
+    hop.mFeature = -1;
+    hop.mFrom = map.NodeAt(300, 100, false);
+    hop.mTo = map.NodeAt(600, 240, false);
+    ASSERT_GE(hop.mFrom, 0);
+    ASSERT_GE(hop.mTo, 0);
+    EXPECT_TRUE(BotCore::Hang::LetsGo(map, hop));
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<LineStep> steps = BotCore::Hang::LetGoSteps(hop, live);
+    ASSERT_EQ(steps.size(), 4u);
+    EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::ePress);
+    EXPECT_EQ(steps[3].mUntilBits, static_cast<u32>(Btn::eDown));
+    hop.mTo = map.NodeAt(300, 100, false);
+    EXPECT_FALSE(BotCore::Hang::LetsGo(map, hop)); // (a ledge level with it is pulled up on to)
+}
+
 TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
 {
     for (u32 kind = 0; kind < static_cast<u32>(BotCore::PlaceKind::eCount); kind++)

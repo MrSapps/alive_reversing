@@ -42,7 +42,7 @@ enum class FactKind : u32
     eWaitsBy, // the Mudokon stands by a lever (its id) and follows nobody
     eHunts, // a Scrab or a Slog is after somebody: its own brain says so (and two more values: it eats, it stands on a lift's platform)
     eChantOver, // of Abe himself (His): he chants no more, or the chant has given him a Slig; he has the ring's power
-    eHangsBy, // Abe hangs from the ledge of the floor of a cell
+    eHangsBy, // Abe hangs from the ledge of the floor of a cell (value 0: from any ledge)
     eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
     eBeast, // the beast he rides (AO's Elum) stands still with nobody on it: on his screen (id 0), or on the spot where he stands in a cell (id 1); or it is in this path at all (id 2); or he sits on it and it stands (id 3)
     eCount, // (the last: how many there are)
@@ -161,7 +161,7 @@ inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } /
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
-Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
+Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor (-1: from any ledge)
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact BeastBy();                           // the beast stands still on his screen: it hears a word
 Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)

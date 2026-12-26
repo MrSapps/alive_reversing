@@ -27,6 +27,23 @@ std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact&
     return out;
 }
 
+static const s32 kLetGoDrop = 30; // search: the floor he lands on is at least this far under the one he hopped from (a ledge level with it is pulled up on to)
+
+bool Hang::LetsGo(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+{
+    return edge.mKind == Bot::EdgeKind::eHop && edge.mHung && edge.mFeature < 0 && map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY > map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY + kLetGoDrop;
+}
+
+std::vector<Bot::LineStep> Hang::LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out(2);
+    out[0].mPrim = Bot::Prim::Face(edge.mLeft);
+    out[1].mPrim = Bot::Prim::Press(Bot::Btn::eHop);
+    out.push_back(Bot::LineStep::Until(live(HangsBy(-1)), kUntilCap, FactText(HangsBy(-1))));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eDown, live(At(Who::Abe(), edge.mTo)), kUntilCap, FactText(At(Who::Abe(), edge.mTo))));
+    return out;
+}
+
 Line Hang::PullUp(const View& view, Who who)
 {
     if (!view.Hangs() || who.mKind != Who::Kind::eAbe)
