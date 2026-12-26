@@ -19,6 +19,7 @@
 #include "Meat.hpp"
 #include "Rock.hpp"
 #include "MusicTrigger.hpp"
+#include "ScreenWave.hpp"
 #include "PullRingRope.hpp"
 #include "SlogSpawner.hpp"
 #include "MotionDetector.hpp"
@@ -769,6 +770,10 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
 
             case ReliveTypes::eZapSpark:
                 ::ZapSpark::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
+                break;
+
+            case ReliveTypes::eScreenWave:
+                ScreenWave::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
                 break;
 
             case ReliveTypes::eFlash:

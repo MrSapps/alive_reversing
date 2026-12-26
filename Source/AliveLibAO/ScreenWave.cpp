@@ -1,6 +1,8 @@
 #include "stdafx_ao.h"
 #include "ScreenWave.hpp"
 #include "Map.hpp"
+#include "../relive_lib/SaveStateBase.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
 #include "Math.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
@@ -71,6 +73,78 @@ ScreenWave::ScreenWave(FP xpos, FP ypos, Layer layer, FP width, FP speed, s32 ra
         mVelocity[spoke].x = dirX * speed;
         mVelocity[spoke].y = dirY * speed;
         spokeAngle += 256 / kSpokes;
+    }
+}
+
+// How far the ring has grown, and where its points are
+struct ScreenWave::WaveSaveState final : public SaveStateBase
+{
+    WaveSaveState()
+        : SaveStateBase(ReliveTypes::eScreenWave, sizeof(*this))
+    { }
+    Layer mLayer;
+    FP mXPos;
+    FP mYPos;
+    EReliveLevelIds mLevel;
+    s16 mPath;
+    s16 mScreenX;
+    s16 mScreenY;
+    FP mRadius;
+    FP mSpeed;
+    s16 mMaxRadius;
+    FP_Point mSource[kSpokes][kPointsPerSpoke];
+    FP_Point mDest[kSpokes][kPointsPerSpoke];
+    FP_Point mVelocity[kSpokes];
+};
+
+std::vector<BaseGameObject::NotStateMemory> ScreenWave::VNotStateMemory()
+{
+    // The quads are what it was last drawn with
+    return {{mQuads, sizeof(mQuads)}};
+}
+
+void ScreenWave::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    WaveSaveState data;
+    data.mLayer = mLayer;
+    data.mXPos = mXPos;
+    data.mYPos = mYPos;
+    data.mLevel = mLevel;
+    data.mPath = mPath;
+    data.mScreenX = mScreenX;
+    data.mScreenY = mScreenY;
+    data.mRadius = mRadius;
+    data.mSpeed = mSpeed;
+    data.mMaxRadius = mMaxRadius;
+    for (s32 spoke = 0; spoke < kSpokes; spoke++)
+    {
+        std::copy(std::begin(mSource[spoke]), std::end(mSource[spoke]), std::begin(data.mSource[spoke]));
+        std::copy(std::begin(mDest[spoke]), std::end(mDest[spoke]), std::begin(data.mDest[spoke]));
+        data.mVelocity[spoke] = mVelocity[spoke];
+    }
+    pSaveBuffer.Write(data);
+}
+
+void ScreenWave::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
+{
+    const WaveSaveState& state = *pData.ReadTmpPtr<WaveSaveState>();
+    // The width is only for the points, which are put back below
+    ScreenWave* p = relive_new ScreenWave(state.mXPos, state.mYPos, state.mLayer, FP_FromInteger(1), state.mSpeed, 0, resMan, map);
+    if (!p)
+    {
+        return;
+    }
+    p->mLevel = state.mLevel;
+    p->mPath = state.mPath;
+    p->mScreenX = state.mScreenX;
+    p->mScreenY = state.mScreenY;
+    p->mRadius = state.mRadius;
+    p->mMaxRadius = state.mMaxRadius;
+    for (s32 spoke = 0; spoke < kSpokes; spoke++)
+    {
+        std::copy(std::begin(state.mSource[spoke]), std::end(state.mSource[spoke]), std::begin(p->mSource[spoke]));
+        std::copy(std::begin(state.mDest[spoke]), std::end(state.mDest[spoke]), std::begin(p->mDest[spoke]));
+        p->mVelocity[spoke] = state.mVelocity[spoke];
     }
 }
 

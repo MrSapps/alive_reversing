@@ -586,3 +586,10 @@ add_test(NAME automation_slig_from_another_path_ae
         "-DOLD=\"tlv_info\":{\"guid\":\"{0B06097C-" "-DNEW=\"tlv_info\":{\"guid\":\"{04060F10-"
         -DWORK_DIR=${CMAKE_BINARY_DIR}/slig_from_another_path_ae
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AO: a bell's ripple is part of a quick save
+add_test(NAME automation_quickload_bell_ripple_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_bell_ripple_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
