@@ -225,7 +225,8 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     }
     // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on)
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
-    if ((mStage == kWidthsBeforeTheLever && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
+    // (nor is another way before every moment of this one, where it is a matter of the moment)
+    if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
     {
         return;
     }

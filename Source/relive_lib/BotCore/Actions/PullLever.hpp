@@ -7,10 +7,14 @@
 // May know: the lever, its stand cells and what hangs on its switch (View).
 namespace BotCore {
 
+static const s32 kTimesForWhatGoes = 4; // search: a mine that goes about is worse than one that lies there: to do away with it (a ring fetched, and the blast) is tried first
+
 class PullLever final : public Action
 {
 public:
-    PullLever(Who who, const Lever& lever) : mWho(who), mLever(lever) {}
+    // setsGoing: what it sets going that the ring can blow up; blast: he has the ring and does so in the same breath, when they are far from him (off their screen
+    // they are made anew, and come at him as he comes back)
+    PullLever(Who who, const Lever& lever, const std::vector<RingTarget>& setsGoing = {}, bool blast = false) : mWho(who), mLever(lever), mSetsGoing(setsGoing), mBlast(blast) {}
     Who WhoDoes() const override
     {
         return mWho;
@@ -23,14 +27,15 @@ public:
         {
             needs.push_back(Holds(mWho.mId));
         }
+        if (mBlast)
+        {
+            needs.push_back(HasRing());
+        }
         return needs;
     }
     Facts Changes() const override;
     Lines Do(const View& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override
-    {
-        return kRoughCost;
-    }
+    s32 Cost(const Bot::NavGraph&) const override { return mSetsGoing.empty() || mBlast ? kRoughCost : kTimesForWhatGoes * kRoughCost; }
     std::string Text() const override;
     How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
     bool MayBeItsEnd() const override { return mLever.mKind == Lever::Kind::eLever; }
@@ -40,9 +45,13 @@ private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
+    Line ThenFire(Line pull, const View& view) const;
+    Lines ThenBlast(const Line& pull, const View& view) const;
     Lines Sing(const View& view, Cell here, bool faceLeft) const;
     Who mWho;
     Lever mLever;
+    std::vector<RingTarget> mSetsGoing;
+    bool mBlast;
 };
 
 } // namespace BotCore

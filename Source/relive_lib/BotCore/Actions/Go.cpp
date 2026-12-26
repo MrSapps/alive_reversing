@@ -202,11 +202,35 @@ Cell Go::EndCell(const View& view, std::size_t variant) const
     return way < ways.size() ? ways[way].second : -1;
 }
 
+static const s32 kStepsToGetOff = 12; // search: turns of the map's way the beast may walk before he gets off it
+
+// On foot from where he rides, by the nearest cell he can get off in: where he came in to the path there may be none (empty: there is none near)
+static std::vector<s32> OffAndOnFoot(const View& view, Cell from, Cell to)
+{
+    const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
+    std::vector<s32> best;
+    s32 nearest = kStepsToGetOff + 1;
+    for (std::size_t i = 0; view.Map().Nodes()[static_cast<std::size_t>(from)].mRide && i < edges.size(); i++)
+    {
+        const s32 frames = edges[i].mKind == Bot::EdgeKind::eDismount ? view.WalkFrames(from, edges[i].mFrom) : -1;
+        const std::vector<s32> onFoot = frames >= 0 && frames < nearest ? view.WayEdges(edges[i].mTo, to, false, true) : std::vector<s32>();
+        if (!onFoot.empty())
+        {
+            nearest = frames;
+            best = view.WayEdges(from, edges[i].mFrom);
+            best.push_back(static_cast<s32>(i));
+            best.insert(best.end(), onFoot.begin(), onFoot.end());
+        }
+    }
+    return best;
+}
+
 // A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first), and the ridden way else
 static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait)
 {
     const bool own = gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll;
-    const std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    onFoot = own && onFoot.empty() ? OffAndOnFoot(view, from, to) : onFoot;
     return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
 }
 

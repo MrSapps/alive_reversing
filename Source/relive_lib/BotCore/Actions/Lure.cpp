@@ -54,6 +54,27 @@ Line Lure::DownAndOn(const View& view, Cell down, Bot::Gait gait) const
     return WayLine(view.Map(), edges, gait);
 }
 
+// To its screen and as far as the foot of the last climb, ride or jump of the way to the rest. There he stands until it is after him, and goes on: one on a floor
+// above sees him, comes down, and he is up by then (empty: that foot is on another screen, or on its own floor)
+Line Lure::AwaitedAtTheFoot(const View& view, Bot::Gait gait) const
+{
+    std::vector<s32> way = view.WayEdges(view.CellOf(Who::Abe()), mRest, gait == Bot::Gait::eRun);
+    const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
+    const auto last = std::find_if(way.rbegin(), way.rend(), [&edges](s32 edge) { return edges[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk; });
+    const Cell foot = last == way.rend() ? -1 : edges[static_cast<std::size_t>(*last)].mFrom;
+    if (foot < 0 || mHunter.mCell < 0 || view.ScreenOfCell(foot) != view.ScreenOfCell(mHunter.mCell) || view.StretchOf(foot) == view.StretchOf(mHunter.mCell))
+    {
+        return {};
+    }
+    const std::vector<s32> on(last.base() - 1, way.end());
+    way.erase(last.base() - 1, way.end());
+    Line line = WayLine(view.Map(), way, gait);
+    line.push_back(Step::Until(Hunts(mHunter.mId)));
+    const Line up = WayLine(view.Map(), on, Bot::Gait::eRun);
+    line.insert(line.end(), up.begin(), up.end());
+    return line;
+}
+
 static const s32 kCallAtMost = 60;       // search: one that hears a chant is after him in about ten turns
 static const std::size_t kWellsTried = 2; // search: the nearest wells of its floor
 static const std::size_t kCellsIn = 2;    // search: how far inside its screen he calls from
@@ -126,6 +147,18 @@ Lines Lure::Do(const View& view) const
             line.push_back(Step::Until(Over()));
             lines.push_back(line);
         }
+        const Line awaited = mSlig ? Line() : AwaitedAtTheFoot(view, gait);
+        if (!awaited.empty())
+        {
+            lines.push_back(awaited);
+            lines.back().push_back(Step::Until(Over()));
+        }
+    }
+    // (one that stands under him and does not lose him while it sees him there has come away from where it was all the same, if he can stay)
+    for (std::size_t i = 0, ways = mSlig ? 0 : lines.size(); i < ways; i++)
+    {
+        lines.push_back(lines[i]);
+        lines.back().pop_back();
     }
     return lines;
 }

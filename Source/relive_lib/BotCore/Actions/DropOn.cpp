@@ -16,29 +16,29 @@ Lines DropOn::Do(const View& view) const
         {
             line.pop_back();
         }
-        line.push_back(Step::Until(Dead(mSlig), kFallsWithin));
+        line.push_back(Step::Until(Dead(mWho), kFallsWithin));
     }
     return lines;
 }
 
 std::string DropOn::Text() const
 {
-    return "Drop Slig#" + std::to_string(mSlig) + " by lever#" + std::to_string(mLever.mId);
+    return (mHunter ? "Drop hunter#" : "Drop Slig#") + std::to_string(mWho) + " by lever#" + std::to_string(mLever.mId);
 }
 
-// Whether a trap door of the lever's switch, or a saw it sets going, is in the stretch of floor the cell is on
+// Whether a trap door of the lever's switch, or a saw it sets going, is in the stretch of floor the cell is on (-1: in any)
 static bool InItsFloor(const View& view, const Lever& lever, Cell cell)
 {
     const auto& nodes = view.Map().Nodes();
     const s32 switchId = lever.mSwitch;
-    if (std::any_of(lever.mSaws.begin(), lever.mSaws.end(), [&](Cell saw) { return view.StretchOf(saw) == view.StretchOf(cell); }))
+    if (cell >= 0 && std::any_of(lever.mSaws.begin(), lever.mSaws.end(), [&](Cell saw) { return view.StretchOf(saw) == view.StretchOf(cell); }))
     {
         return true;
     }
     for (std::size_t i = 0; i < nodes.size(); i++)
     {
         const s32 door = nodes[i].mTrapDoor;
-        if (door >= 0 && view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch == switchId && view.StretchOf(static_cast<Cell>(i)) == view.StretchOf(cell))
+        if (door >= 0 && view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch == switchId && (cell < 0 || view.StretchOf(static_cast<Cell>(i)) == view.StretchOf(cell)))
         {
             return true;
         }
@@ -56,6 +56,11 @@ void DropOn::Find(const View& view, Offers& offers)
             {
                 offers.Add<DropOn>(lever, slig.mId, slig.StopperKey());
             }
+        }
+        // (who runs after him comes to the door by itself, from wherever it is)
+        for (const Hunter& hunter : InItsFloor(view, lever, -1) ? view.Hunters() : std::vector<Hunter>())
+        {
+            offers.Add<DropOn>(lever, hunter.mId, NumberOfGuid(hunter.mGuid), true);
         }
     }
 }

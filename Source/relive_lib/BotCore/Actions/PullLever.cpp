@@ -1,4 +1,5 @@
 #include "PullLever.hpp"
+#include "RingBlast.hpp"
 
 namespace BotCore {
 
@@ -18,7 +19,37 @@ Facts PullLever::Changes() const
     {
         changes.push_back(HasRing());
     }
+    const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
+    changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
+}
+
+static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
+
+// It lets Slogs out at the Slig that pulls it, one after the other: it fires at where they come from until no more come
+Line PullLever::ThenFire(Line pull, const View& view) const
+{
+    const Cell here = view.CellOf(mWho);
+    pull.push_back(Step::Face(here >= 0 && mLever.mKennelX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX));
+    pull.push_back(Step::HoldUntil(Bot::Btn::eThrow, KennelsSpent(), kKennelAtMost));
+    pull.push_back(Step::Until(SligOnFloorOf(mWho.mId, here)));
+    return pull;
+}
+
+static const s32 kWaitsForThem = 20; // search: how long after the switch he chants, each a way of its own
+static const s32 kWaitStep = 16;         // search: turns between those
+
+Lines PullLever::ThenBlast(const Line& pull, const View& view) const
+{
+    Lines lines;
+    const Line blast = RingBlast(0, mSetsGoing).Do(view)[0];
+    for (s32 i = 0; i < kWaitsForThem; i++)
+    {
+        lines.push_back(pull);
+        lines.back().push_back(Step::Hold(0, 1 + i * kWaitStep));
+        lines.back().insert(lines.back().end(), blast.begin(), blast.end());
+    }
+    return lines;
 }
 
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
@@ -46,7 +77,11 @@ Lines PullLever::Do(const View& view) const
             line.push_back(Step::Until(LiftsRest()));
         }
     }
-    return lines;
+    if (mWho.mKind == Who::Kind::eSlig && mLever.mKennelX >= 0 && !lines.empty())
+    {
+        lines.insert(lines.begin(), ThenFire(lines[0], view));
+    }
+    return mBlast && !lines.empty() ? ThenBlast(lines[0], view) : lines;
 }
 
 Lines PullLever::Pull(const View& view) const
@@ -145,7 +180,7 @@ Lines PullLever::RingBells() const
 std::string PullLever::Text() const
 {
     static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#"}; // (as Lever::Kind)
-    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId);
+    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : "");
 }
 
 void PullLever::Find(const View& view, Offers& offers)
@@ -154,9 +189,12 @@ void PullLever::Find(const View& view, Offers& offers)
     {
         // (not a lever that only sets its switch to what it is: pulled, it changes nothing)
         const bool isSet = lever.mKind == Lever::Kind::eLever && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
+        std::vector<RingTarget> setsGoing;
+        std::copy_if(view.RingTargets().begin(), view.RingTargets().end(), std::back_inserter(setsGoing), [&lever](const RingTarget& mine) { return std::find(lever.mHangs.begin(), lever.mHangs.end(), mine.mStopKey) != lever.mHangs.end(); });
+        const bool blast = !setsGoing.empty() && view.IsTrue(HasRing()) && !lever.mStands.empty() && static_cast<u32>(view.ScreenOfCell(lever.mStands[0].mCell)) == setsGoing[0].mScreen;
         if (lever.mKind != Lever::Kind::eLock && !isSet)
         {
-            offers.Add<PullLever>(Who::Abe(), lever);
+            offers.Add<PullLever>(Who::Abe(), lever, setsGoing, blast);
         }
         for (const Sligger& slig : view.Sligs())
         {
