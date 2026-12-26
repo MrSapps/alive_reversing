@@ -36,7 +36,6 @@ public:
     virtual void VUpdate() override;
     virtual void VRender(OrderingTable& ot) override;
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
-    virtual void VPostRestore() override;
     static void CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map);
 
     // For a save: the particles are made from it

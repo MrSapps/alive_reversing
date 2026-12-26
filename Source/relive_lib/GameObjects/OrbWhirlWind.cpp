@@ -77,17 +77,6 @@ void OrbWhirlWind::CreateFromSaveState(SerializedObjectData& pData, ResourceMana
     }
 }
 
-void OrbWhirlWind::VPostRestore()
-{
-    for (s32 i = 0; i < mParticleIdx && i < ALIVE_COUNTOF(mOrbParticles); i++)
-    {
-        if (mOrbParticles[i])
-        {
-            mOrbParticles[i]->ResolveTarget();
-        }
-    }
-}
-
 void OrbWhirlWind::ToSpin(FP xpos, FP ypos, FP scale, BaseGameObject* pObj)
 {
     for (s32 i = 0; i < mParticleIdx; i++)
