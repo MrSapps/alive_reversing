@@ -135,16 +135,18 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
-// An action that tried the floor he is on from end to end: all of the place's cells there are barred, as long as another floor has some
-bool Runner::BarThisFloor(const Action& action, const View& view)
+// An action that tried the floor he is on (or the one of the cell given) from end to end: all of the place's cells there are barred, as long as another floor has some
+bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
 {
-    const Cell here = view.CellOf(action.WhoDoes());
+    const Cell here = from >= 0 ? from : view.CellOf(action.WhoDoes());
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     for (const Fact& need : action.Needs())
     {
         Who who;
         Place place;
-        if (here < 0 || !AsIn(need, who, place) || !(who == action.WhoDoes()))
+        // (a floor that is barred already and tried again is no news: then it is the action's never)
+        const bool again = from >= 0 && std::any_of(mBarred.begin(), mBarred.end(), [&](const Bar& bar) { return bar.mAction == action.Text() && bar.mCell == here; });
+        if (here < 0 || static_cast<std::size_t>(here) >= nodes.size() || again || !AsIn(need, who, place) || !(who == action.WhoDoes()))
         {
             continue;
         }

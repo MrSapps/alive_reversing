@@ -43,7 +43,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn)
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
-    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn, playedOn ? mAtCell : -1);
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -95,6 +95,12 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     return std::make_shared<Bot::Ask>(std::move(then));
 }
 
+// The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
+static bool EndsInAWait(const std::vector<Bot::LineStep>& line)
+{
+    return line.size() > 2 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil;
+}
+
 void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
@@ -123,7 +129,7 @@ void Runner::Put(const View& view, const Action& action)
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
-        ask.mLine.pop_back();
+        ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
         ask.mSafeAfter = 0;
         ask.mThenAtGoal = true;
         ask.mMakeThen = nullptr;
@@ -139,13 +145,13 @@ void Runner::Put(const View& view, const Action& action)
     mCount.mAsks++;
 }
 
-// Every try of a switch's line ended in its last step, a wait with no key held that comes after another wait (the one for the switch itself), and it was the
-// end of him: what the line is for is done before that wait
+// Every try of a switch's line ended in such a wait, or where there is none in the turns he is to stay unhurt after the line, and it was the end of him:
+// what the line is for is done before that wait
 bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
 {
-    const s32 last = static_cast<s32>(line.size()) - 1;
-    return last > 1 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil && !answer.mStops.empty() && TurnsASwitch(action) &&
-           std::all_of(answer.mStops.begin(), answer.mStops.end(), [last](const Bot::Answer::Stop& stop) { return stop.mPrim == last && stop.mKind == Bot::StopKind::eAbeDead; });
+    const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
+    return !answer.mStops.empty() && TurnsASwitch(action) &&
+           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim == at && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
 static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
@@ -246,7 +252,8 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         SayNever(next, then, true);
         return;
     }
-    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mChainCell)))
+    // (three cells of one floor failed alike: the place's cells of another floor are another matter, behind a wall or in the background)
+    if (!(next.WhoDoes() == mChainWho && (BarCell(next, view, mChainCell) || BarThisFloor(next, view, mChainCell))))
     {
         SayNever(next, then, false);
     }

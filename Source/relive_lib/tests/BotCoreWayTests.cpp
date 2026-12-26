@@ -14,6 +14,8 @@
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/Ambush.hpp"
+#include "BotCore/Actions/Defuse.hpp"
 #include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
@@ -299,6 +301,30 @@ TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
     EXPECT_EQ(steps[steps.size() - 2].mPrim.mX, 5360);
     EXPECT_EQ(steps[steps.size() - 3].mUntilBits, 0u); // (he stands on that floor)
     EXPECT_EQ(steps[steps.size() - 4].mUntilBits, static_cast<u32>(Btn::eUp)); // (it may end with his hands on a ledge: up is held until he pulls himself up)
+}
+
+TEST_F(BotCoreWays, AHopThatEndsHangingOverALowerFloorLetsGoWithDownHeld)
+{
+    NavInput in;
+    in.mLines = {Line(0, 100, 400, 100, 0), Line(500, 240, 900, 240, 0)};
+    NavGraph map;
+    map.Build(in);
+    NavEdge hop;
+    hop.mKind = EdgeKind::eHop;
+    hop.mHung = true;
+    hop.mFeature = -1;
+    hop.mFrom = map.NodeAt(300, 100, false);
+    hop.mTo = map.NodeAt(600, 240, false);
+    ASSERT_GE(hop.mFrom, 0);
+    ASSERT_GE(hop.mTo, 0);
+    EXPECT_TRUE(BotCore::Hang::LetsGo(map, hop));
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<LineStep> steps = BotCore::Hang::LetGoSteps(hop, live);
+    ASSERT_EQ(steps.size(), 4u);
+    EXPECT_EQ(steps[1].mPrim.mKind, Prim::Kind::ePress);
+    EXPECT_EQ(steps[3].mUntilBits, static_cast<u32>(Btn::eDown));
+    hop.mTo = map.NodeAt(300, 100, false);
+    EXPECT_FALSE(BotCore::Hang::LetsGo(map, hop)); // (a ledge level with it is pulled up on to)
 }
 
 TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
@@ -954,6 +980,45 @@ TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
     }
 }
 
+// A Slog with a timed bomb on its floor is blown up with it: he turns the bomb on and goes off along the floor, away from the Slog. A timed bomb is nothing to
+// turn off, and a Slog on another floor is not its matter
+TEST_F(BotCoreWays, AHunterIsBlownUpByTheTimedBombOfItsFloor)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 260, 240, 284, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eTimedMine, 4002, 388, 240, 412, 260)};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 450;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::Defuse::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+    BotCore::Ambush::FindTimed(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Blow up hunter#8000 by timed bomb#4002");
+    EXPECT_TRUE(offers.All()[0]->Needs().empty());
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    for (const BotCore::Line& line : lines)
+    {
+        // (the last move before the wait is to a cell beyond the bomb, seen from the Slog)
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_EQ(line[line.size() - 2].mKind, BotCore::Step::Kind::eMoveTo);
+        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(line[line.size() - 2].mCell)].mX, 450);
+    }
+    world.mEntities[0] = MakeEntity(EntityKind::eSlog, 8000, 260, 140, 284, 160);
+    world.mEntities[0].mGuid = Guid::NewGuid();
+    BotCore::Offers none;
+    BotCore::Ambush::FindTimed(BotCore::View(world, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
+}
+
 // A lever three screens along a floor: the Slig and the Slog on the screens between stand on the way to it, the Slig on a screen above does not
 TEST_F(BotCoreWays, WhoStandsOnTheScreensOfTheWayToAPlaceIsNamed)
 {
@@ -1103,6 +1168,48 @@ TEST_F(BotCoreWays, AtHalfScaleARunningJumpOffALedgesEndComesDownOnTheFloorUnder
             }
         }
         EXPECT_EQ(down > 0, drop == 50);
+    }
+}
+
+// A shaft of three stops with the lift at the top: the rope there brings the lift to the middle stop, and the bottom one hangs on that ride too
+// (a way that waits for the lift at the bottom is answered by the first of the two rides: the rope of the second is there once he stands in the middle)
+TEST_F(BotCoreWays, ARopeAlsoStandsForTheStopsBeyondTheNextOne)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 720;
+    for (const s32 y : {100, 300, 500})
+    {
+        in.mLines.push_back(Line(250, y, 450, y, 0));
+        NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+        stop.mA = y == 100 ? 1 : 0;
+        stop.mGuid = Guid::NewGuid();
+        in.mFeatures.push_back(stop);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 100;
+    const BotCore::View view(world, abe, map);
+    std::vector<BotCore::Lever> ropes;
+    for (const BotCore::Lever& lever : view.Levers())
+    {
+        if (lever.mKind == BotCore::Lever::Kind::eRope)
+        {
+            ropes.push_back(lever);
+        }
+    }
+    ASSERT_FALSE(ropes.empty());
+    std::vector<u32> both = {BotCore::NumberOfGuid(in.mFeatures[1].mGuid), BotCore::NumberOfGuid(in.mFeatures[2].mGuid)};
+    std::sort(both.begin(), both.end());
+    for (BotCore::Lever& rope : ropes)
+    {
+        std::sort(rope.mHangs.begin(), rope.mHangs.end());
+        EXPECT_EQ(rope.mHangs, both);
     }
 }
 
@@ -1356,6 +1463,30 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     ASSERT_EQ(up.size(), 2u);
     EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+}
+
+// He waits ducked where he could stand: what he does next begins by getting up. Under a low ceiling the crouch is not his choice, and nothing is pressed
+TEST(BotCoreLine, FromADuckHeGetsUpFirstButNotUnderALowCeiling)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    const auto low = std::find_if(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mLow; });
+    ASSERT_NE(low, map.Nodes().end());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
+    view.SetDucks();
+    const BotCore::Line up = BotCore::Hang::PullUp(view, BotCore::Who::Abe());
+    ASSERT_EQ(up.size(), 1u);
+    EXPECT_EQ(up[0].mKind, BotCore::Step::Kind::ePress);
+    EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+    view.PretendAt(BotCore::Who::Abe(), static_cast<BotCore::Cell>(low - map.Nodes().begin()));
+    view.SetDucks();
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
 }
 
 // A running jump he runs out of holds up with the way and the run key until he stands on the far floor: one that came down short hangs there and pulls up
