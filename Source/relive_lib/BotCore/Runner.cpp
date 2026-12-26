@@ -249,7 +249,7 @@ void Runner::AskFor(const View& view, const Action& action)
         mAtCell = view.CellOf(Who::Abe());
         NoLine(action, view);
     }
-    else
+    else if (!NoWayOnceHeLetsGo(action, view))
     {
         Put(view, action);
     }

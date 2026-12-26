@@ -23,6 +23,8 @@ public:
     u32 mCameraNumber = 0;
     // mCamRes is loaded (see BaseMap::Finish_Load_Cam)
     bool mCamResLoaded = false;
+    // Its image and what its objects need were pended (see BaseMap::Load_Path_Items)
+    bool mItemsPended = false;
     // The anims this camera's objects need, kept loaded until the camera is freed (see
     // BaseMap::Load_Path_Items)
     ResourceManager::AnimPins mAnimPins;

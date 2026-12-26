@@ -47,6 +47,17 @@ Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std
     return *mMaps.back().mNav;
 }
 
+void Maps::OpenAgain(s32 level, s32 path)
+{
+    for (const One& m : mMaps)
+    {
+        if (m.mLevel == level && m.mPath == path)
+        {
+            m.mNav->OpenAgain();
+        }
+    }
+}
+
 s32 Maps::LevelOfAWayOut(const Bot::NavGraph& map, const std::string& name)
 {
     for (const Bot::NavExit& exit : map.Exits())

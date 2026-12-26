@@ -62,4 +62,37 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTh
     };
 }
 
+bool Runner::TurnsASwitch(const Action& action)
+{
+    const Facts changes = action.Changes();
+    return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
+}
+
+// The hunters and Sligs that ended him: that each of them is another (drawn off, taken over, shot) is what is wanted then
+Facts Runner::WhoIsToBeDealtWith(const View& now, const std::vector<Never::Stopper>& stoppers)
+{
+    Facts who;
+    for (const Never::Stopper& stopper : stoppers)
+    {
+        const bool hunts = std::any_of(now.Hunters().begin(), now.Hunters().end(), [&stopper](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv; });
+        const bool slig = std::any_of(now.Sligs().begin(), now.Sligs().end(), [&stopper](const Sligger& s) { return s.mGuid == stopper.mTlv && s.mAlive; });
+        if (stopper.mHurts > 0 && (hunts || slig))
+        {
+            who.push_back(Changed(NumberOfGuid(stopper.mTlv)));
+        }
+    }
+    return who;
+}
+
+static const std::size_t kBeforeWhoEndsHim = 2; // search: so many of what is wanted next are looked at before that
+
+// What he waits for at the end of the line comes with somebody who is his end (a lift with a Slig on it): he is to be drawn off, or he gets out of its way
+void Runner::WantWhoEndsHimDealtWith(const View& now, std::vector<Wanted>& wanted) const
+{
+    for (const Fact& who : mEndsBeforeTheWait ? WhoIsToBeDealtWith(now, mStoppers) : Facts())
+    {
+        wanted.insert(wanted.begin() + static_cast<std::ptrdiff_t>(std::min(wanted.size(), kBeforeWhoEndsHim)), {who, mFind});
+    }
+}
+
 } // namespace BotCore

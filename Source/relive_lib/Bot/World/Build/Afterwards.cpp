@@ -188,6 +188,14 @@ void NavGraph::MakePullUpsWaitForAnElectricWallToBeOff(Making& making)
                 e.mFence = fence;
             }
         }
+        // A slam door under the flight, on the floor he leaves: he runs into it while it is shut (Hops gives its own as the edge's feature)
+        const bool flies = e.mKind == EdgeKind::eHop || e.mKind == EdgeKind::eRunJump;
+        const bool toldOf = e.mFeature >= 0 && mInput.mFeatures[e.mFeature].mKind == FeatureKind::eBarrier;
+        const s32 door = flies && !toldOf && e.mFence < 0 ? BarrierBetween(a.mX, b.mX, a.mY, a.mHalf) : -1;
+        if (door >= 0 && mInput.mFeatures[door].mSolid)
+        {
+            e.mFence = door;
+        }
     }
 }
 

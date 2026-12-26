@@ -128,7 +128,7 @@ void Work::Find(const View& view, Offers& offers)
             for (const Lever& lever : view.Levers())
             {
                 const bool ofThese = std::find(works.mWheels.begin(), works.mWheels.end(), lever.mId) != works.mWheels.end();
-                if (ofThese && crew.size() + 1 == works.mWheels.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1)))
+                if (ofThese && crew.size() + 1 == works.mWheels.size() && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1)))
                 {
                     offers.Add<Work>(works, crew, lever, exit);
                 }

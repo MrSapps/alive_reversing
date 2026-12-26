@@ -34,6 +34,7 @@ public:
         return needs;
     }
     Facts Changes() const override;
+    Facts ComesLater() const override { return mLever.mKind == Lever::Kind::eSpirit ? Facts{SwitchIs(mLever.mSwitch, 1)} : Facts(); } // (the spirit on its way)
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return mSetsGoing.empty() || mBlast ? kRoughCost : kTimesForWhatGoes * kRoughCost; }
     std::string Text() const override;
@@ -45,6 +46,7 @@ private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
+    bool DropsHim(const View& view) const;
     Line ThenFire(Line pull, const View& view) const;
     Lines ThenBlast(const Line& pull, const View& view) const;
     Lines Sing(const View& view, Cell here, bool faceLeft) const;

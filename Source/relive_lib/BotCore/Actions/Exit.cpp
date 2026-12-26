@@ -65,6 +65,10 @@ void Exit::Find(const View& view, Offers& offers)
     {
         const Bot::NavExit& exit = map.Exits()[i];
         const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
+        if (view.IsGone(exit.mFeature))
+        {
+            continue; // (the door he came in by, which shut behind him for good)
+        }
         Facts needs = OpenWhen(way);
         if (exit.mNode >= 0)
         {

@@ -86,7 +86,7 @@ std::string Explain(const View& view, const Offers& offers, const Facts& goal, c
         for (s32 k = 0; k < node.mEdgeCount; k++)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(node.mFirstEdge + k)];
-            kinds += std::string(" ") + Bot::EdgeKindName(edge.mKind) + (EdgeKindInLines(edge.mKind) ? "" : "(no line)");
+            kinds += std::string(" ") + Bot::EdgeKindName(edge.mKind) + (EdgeInLines(edge) ? "" : "(no line)");
         }
         out += "; edges at cell " + std::to_string(here) + ":" + (kinds.empty() ? " none" : kinds);
     }

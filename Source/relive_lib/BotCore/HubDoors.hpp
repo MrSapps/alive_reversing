@@ -16,8 +16,10 @@ class View;
 class HubDoors final
 {
 public:
-    // The switches the doors want that something of this path turns on, as goals
-    std::vector<Order::Wish> WantedHere(BaseMap& map, const View& view);
+    // The switches the doors want that something of this path turns on, as goals; and theEnd, the one the game's end waits for (on the last path of the route, else -1)
+    std::vector<Order::Wish> WantedHere(BaseMap& map, const View& view, s32 theEnd);
+    // That switch on, as a goal, when a lever here turns it on (else one with no text)
+    static Order::Wish WishFor(s32 wanted, const View& view, const std::string& why);
     // One of those is not on (the path is left without it)
     bool StillWant(AskPort& game) const;
 

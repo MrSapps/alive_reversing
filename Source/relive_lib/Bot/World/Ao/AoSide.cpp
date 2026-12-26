@@ -156,6 +156,11 @@ bool AoSide::GameEnds() const
     return false;
 }
 
+s32 AoSide::SwitchOfTheEnd() const
+{
+    return AO::GameEnderController::kEndSwitchId;
+}
+
 MapRules AoSide::Rules() const
 {
     MapRules rules;
@@ -214,7 +219,6 @@ void AoSide::ReadWorld(Reading& reading) const
     GameView::ReadTheUxbs(reading);
     GameView::ForgetWhatTheSligLocksWereDoing(reading);
     GameView::ReadAoSligLocks(reading);
-    GameView::ReadTheMotionDetectorBeams(reading);
     GameView::ReadTheFlyingMinesThatGo(reading);
     GameView::ReadAoMeatSaws(reading);
     GameView::ReadAoTrapDoorsThatTakeTurns(reading);

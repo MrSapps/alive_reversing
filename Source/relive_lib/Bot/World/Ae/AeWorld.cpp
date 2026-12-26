@@ -75,7 +75,7 @@ void AeSide::ReadTheSligs(Reading& reading)
     }
 }
 
-// Where Abe is and what he has to throw. NOT DONE: the powers (invisibility, the ring, the Shrykull, the healing chant, the Brew) are read as none.
+// Where Abe is and what he has to throw. NOT DONE: the ring, the Shrykull, the healing chant and the Brew are read as none.
 void AeSide::ReadWhereAbeIsAndWhatHeHas(Reading& reading)
 {
     World& world = reading.mWorld;
@@ -86,8 +86,8 @@ void AeSide::ReadWhereAbeIsAndWhatHeHas(Reading& reading)
     world.mThrowablesOut = gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
     world.mBrew = false;
     world.mShrykull = false;
-    world.mInvisible = false;
-    world.mInvisCharge = false;
+    world.mInvisible = ::gAbe && ::gAbe->GetInvisible();
+    world.mInvisCharge = ::gAbe && ::gAbe->mHaveInvisibility && ::gAbe->mRingPulseTimer;
 }
 
 // Where each UXB is, and whether it is green or off; and which of the map's it is

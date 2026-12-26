@@ -216,6 +216,10 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
     {
         return world.mRing == (fact.mValue != 0);
     }
+    if (fact.mKey == CanVanish().mKey || fact.mKey == Unseen().mKey)
+    {
+        return (fact.mKey == Unseen().mKey ? world.mInvisible : world.mInvisCharge) == (fact.mValue != 0);
+    }
     if (fact.mKey == InWell().mKey)
     {
         return (abe.mThrough == Bot::Through::eWell) == (fact.mValue != 0);

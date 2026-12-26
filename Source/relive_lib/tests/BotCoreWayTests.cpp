@@ -783,6 +783,7 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
 TEST(BotCoreRunIn, ARingIsPulledByHangingFromItAndHeLandsRunning)
 {
     NavInput in = TwoFloors();
+    in.mLines[0] = Line(250, 160, 325, 160, 0);
     NavFeature door = Feature(FeatureKind::eTrapDoor, 325, 160, 375, 180);
     door.mSwitch = 5;
     door.mStartClosed = true;
@@ -809,6 +810,16 @@ TEST(BotCoreRunIn, ARingIsPulledByHangingFromItAndHeLandsRunning)
     EXPECT_EQ(line[1].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
     EXPECT_EQ(line[2].mFact, BotCore::Through(6000));
+    // (from the door itself the pull drops him: it is over when he stands below. Not when the pull shuts it)
+    const BotCore::Cell onTheDoor = map.NodeAt(350, 160, false);
+    ASSERT_GE(onTheDoor, 0);
+    ring.mStands = {{onTheDoor, false}};
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), onTheDoor));
+    const BotCore::Lines drop = BotCore::PullLever(BotCore::Who::Abe(), ring).Do(view);
+    ASSERT_EQ(drop[0].size(), 2u);
+    EXPECT_EQ(drop[0][1].mFact, BotCore::Through(6000));
+    ring.mValueAfterPull = 0;
+    EXPECT_EQ(BotCore::PullLever(BotCore::Who::Abe(), ring).Do(view)[0].size(), 1u);
 }
 
 // The held Slig walks off the end of its floor on to that of the other and shoots; one on its own floor or that is dead is no matter for it
@@ -2632,6 +2643,10 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.Shut(passage);
     EXPECT_TRUE(view.WayEdges(from, to).empty());
     EXPECT_FALSE(view.WayEdges(from, near).empty());
+    map.Shut(passage); // (twice is once)
+    map.OpenAgain();   // (he left the path and comes in anew)
+    const BotCore::View anew(map);
+    EXPECT_FALSE(anew.WayEdges(from, to).empty());
 }
 
 namespace
@@ -3318,4 +3333,61 @@ TEST_F(BotCoreWays, ALeversRockFallsOnTheFirstFloorUnderIt)
     ASSERT_EQ(view.Levers().size(), 1u);
     ASSERT_EQ(view.Levers()[0].mSaws.size(), 1u);
     EXPECT_EQ(view.Levers()[0].mSaws[0], map.NodeAt(350, 160, false));
+}
+
+// A trap door that its switch keeps shut is in the way of the fall through it, and is not once the switch has opened it
+TEST_F(BotCoreWays, AShutTrapDoorIsInTheWayOfTheFallThroughIt)
+{
+    NavInput in = TwoFloors();
+    in.mLines[0] = Line(250, 160, 350, 160, 0);
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 350, 160, 400, 180);
+    door.mSwitch = 64;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::eFall && edge.mFeature == 0; });
+    ASSERT_NE(through, map.Edges().end());
+    BotCore::View view(map);
+    EXPECT_EQ(view.WallThatIsOn(*through), 0);
+    view.SetTrue(BotCore::SwitchIs(64, 1));
+    EXPECT_EQ(view.WallThatIsOn(*through), -1);
+}
+
+// The Slig he holds rides a lift as he does: the rope of the stop it stands at is for it too, and is no way to call the lift for who is let go
+TEST_F(BotCoreWays, TheHeldSligRidesALiftByItsRope)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 450, 260, 0));
+    in.mLines.push_back(Line(524, 440, 640, 440, 0));
+    NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+    here.mA = 1;
+    NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+    below.mGuid = Guid::NewGuid();
+    in.mFeatures = {here, below};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 600;
+    abe.mY = 440;
+    BotCore::View view(world, abe, map);
+    BotCore::Sligger held;
+    held.mId = 8002;
+    held.mHeld = true;
+    held.mDrivable = true;
+    held.mAlive = true;
+    held.mFloorCell = map.NodeAt(350, 260, false);
+    view.Add(held);
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::PullLever::Find(view, offers);
+    const auto rides = std::find_if(offers.All().begin(), offers.All().end(), [](const auto& offer) { return offer->WhoDoes() == BotCore::Who::Slig(8002); });
+    ASSERT_NE(rides, offers.All().end());
+    const BotCore::Facts changes = (*rides)->Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(below.mGuid))), changes.end());
 }

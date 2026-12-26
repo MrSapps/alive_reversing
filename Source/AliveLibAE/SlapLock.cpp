@@ -127,6 +127,8 @@ void SlapLock::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManage
         pSlapLock->mShinyParticleTimer = pState->mShinyParticleTimer;
         pSlapLock->mHasGhost = pState->mHasGhost;
         pSlapLock->mPossessionFlickerId = pState->mPossessionFlickerId;
+        // The ring that carries the power to Abe, an object of the save with the id it had
+        pSlapLock->mAbilityRingId = pState->mAbilityRingId;
     }
 }
 
@@ -175,7 +177,7 @@ void SlapLock::VGetSaveState(SerializedObjectData& pSaveBuffer)
     BaseGameObject* pObj = sObjectIds.Find_Impl(mAbilityRingId);
     if (pObj)
     {
-        data.mAbilityRingId = pObj->mBaseGameObjectTlvInfo;
+        data.mAbilityRingId = pObj->mBaseGameObjectId;
     }
     pSaveBuffer.Write(data);
 }

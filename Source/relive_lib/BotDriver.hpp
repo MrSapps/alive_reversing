@@ -62,7 +62,7 @@ public:
     virtual std::string Report() = 0;
     virtual std::string ReportWithOracle() = 0;
     virtual std::string InputsText() = 0;
-    virtual std::string LogText() = 0;
+    virtual const std::string& LogText() = 0;
     virtual std::string Trace() = 0;
     virtual void StartTrace() = 0;
     virtual s32 Restores() = 0;

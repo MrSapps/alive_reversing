@@ -30,6 +30,18 @@ void GamePort::Read()
     }
 }
 
+// As the world is: once for each turn
+const Bot::AbeState& GamePort::Abe()
+{
+    if (!mAbe || mAbeReadIn != mTurn || mAbeReadFrame != sGnFrame)
+    {
+        mAbe = std::make_unique<Bot::AbeState>(Bot::GameView::ReadAbe(*mMap));
+        mAbeReadIn = mTurn;
+        mAbeReadFrame = sGnFrame;
+    }
+    return *mAbe;
+}
+
 void GamePort::Turn(BaseMap& map, const Bot::NavGraph& nav)
 {
     mMap = &map;
@@ -55,7 +67,7 @@ bool GamePort::CanAsk() const
 std::function<bool()> GamePort::Live(const Fact& fact)
 {
     return [this, fact]() {
-        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        const Bot::AbeState& abe = Abe();
         if (KindOf(fact) == FactKind::eLeft)
         {
             const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
@@ -71,14 +83,14 @@ std::function<bool()> GamePort::Live(const Fact& fact)
 std::function<s32()> GamePort::AbeCell()
 {
     return [this]() {
-        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        const Bot::AbeState& abe = Abe();
         return abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? static_cast<s32>(Ride::CellOf(*mNav, abe)) : -1;
     };
 }
 
 static bool RunsAbout(ReliveTypes type)
 {
-    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFlyingSlig;
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig;
 }
 
 // Of a Scrab, a Slog, a Paramite or a flying Slig the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
@@ -149,8 +161,9 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
     // It is gone for good when its TLV says so (Entity::mGone: a mine blown up, a dead Slig), whether the game has an object of it or not: its screen may not
     // be loaded, a bomb turned off by hand is there still, and so is, for a while, the body of a Slig that was blown up
     Read();
+    static const u64 kUnseen = 1ull << 63; // packing: above every key
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
-    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : key;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : mWorld->mInvisible ? key | kUnseen : key; // (unseen he is nobody to it)
 }
 
 s32 GamePort::PredictionDiffs() const
@@ -185,23 +198,25 @@ std::unique_ptr<View> GamePort::Look()
     return std::make_unique<View>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
 }
 
-std::string GamePort::Probe()
+void GamePort::Probe(Bot::GameNote& note)
 {
-    std::string out;
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eBirdPortal)
         {
             const IBirdPortal* pPortal = static_cast<const IBirdPortal*>(pObj);
-            out += " portal " + pObj->VTlvId().ToString().substr(0, 8) + " state " + std::to_string(static_cast<s32>(pPortal->mState)) + " doves " + (pPortal->DovesExist() ? "yes" : "no") + (pObj->GetDead() ? " dead" : "") + " x " + std::to_string(FP_GetExponent(pPortal->mXPos)) + " hit " + std::to_string(FP_GetExponent(pPortal->mHitY)); // packing: the first characters of an id, for the trace
+            note.Add(" portal @ state # doves ", {pObj->VTlvId().FirstPart(), static_cast<s32>(pPortal->mState)});
+            note.Add(pPortal->DovesExist() ? "yes" : "no");
+            note.AddIf(pObj->GetDead(), " dead");
+            note.Add(" x # hit #", {FP_GetExponent(pPortal->mXPos), FP_GetExponent(pPortal->mHitY)});
         }
     }
-    out = out.empty() ? "no portal object" : out;
+    note.AddIf(note.Empty(), "no portal object");
     // (what the game does to the doves: shots, and who stands near the portal)
-    out += EventGet(Event::kEventShooting) ? " SHOOTING" : "";
-    out += Bot::GameSide::Now().ProbeText();
-    return out + " | cam " + std::to_string(mMap->mCurrentCamera) + " camstate " + std::to_string(static_cast<s32>(mMap->mCamState));
+    note.AddIf(EventGet(Event::kEventShooting) != nullptr, " SHOOTING");
+    Bot::GameSide::Now().Probe(note);
+    note.Add(" | cam # camstate #", {mMap->mCurrentCamera, static_cast<s32>(mMap->mCamState)});
 }
 
 s32 GamePort::SwitchValue(s32 switchId)

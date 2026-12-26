@@ -167,7 +167,9 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     // the background, where Abe is at half scale)
                     f.mAnyScale = rules.mHubDoorsAtAnyScale && (t.mDoorType == relive::Path_Door::eTrialDoor || t.mDoorType == relive::Path_Door::eHubDoor);
                     // (AO's hub door the same: the final door of a temple, its hubs the torches of its doors)
-                    if (t.mDoorType == relive::Path_Door::eHubDoor)
+                    // (a tasks door with no switch of its own stays as it is: 0 and 1 are the game's constants)
+                    const bool tasks = t.mDoorType == relive::Path_Door::eTasksDoor || t.mDoorType == relive::Path_Door::eTasksDoorWithSecretMusic;
+                    if (t.mDoorType == relive::Path_Door::eHubDoor || (tasks && t.mSwitchId > 1))
                     {
                         // Its switch is "all its hubs' switches are on" (the door sets its own switch then, but only
                         // while it is on the screen). One that starts shut opens with that; one that starts open
@@ -226,6 +228,13 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 case ReliveTypes::eGlukkonSwitch:
                     voice.push_back(static_cast<const relive::Path_GlukkonSwitch&>(tlv).mOkSwitchId);
                     break;
+                case ReliveTypes::eParamiteWebLine:
+                {
+                    NavFeature f = MakeFeature(FeatureKind::eWeb, tlv, camera, id);
+                    f.mHalf = static_cast<const relive::Path_ParamiteWebLine&>(tlv).mScale == relive::reliveScale::eHalf;
+                    in.mFeatures.push_back(f);
+                    break;
+                }
                 case ReliveTypes::eTeleporter:
                 {
                     const auto& t = static_cast<const relive::Path_Teleporter&>(tlv);

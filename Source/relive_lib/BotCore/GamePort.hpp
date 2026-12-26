@@ -7,6 +7,7 @@
 namespace Bot
 {
 class AskDesk;
+struct AbeState;
 class NavGraph;
 struct World;
 } // namespace Bot
@@ -38,12 +39,16 @@ public:
     s32 RescuedCount() override;
     std::function<s32()> HeldCell() override;
     std::unique_ptr<View> Look() override;
-    std::string Probe() override;
+    void Probe(Bot::GameNote& note) override;
     s32 SwitchValue(s32 switchId) override;
     void Log(const std::string& text) override;
 
 private:
     void Read();
+    const Bot::AbeState& Abe();
+    std::unique_ptr<Bot::AbeState> mAbe;
+    u64 mAbeReadIn = 0;
+    u32 mAbeReadFrame = 0;
     u64 mReadIn = 0; // the turn of the game's loop (Host::mTurn) the world was read in
     u32 mReadFrame = 0;
     Bot::AskDesk& mDesk;

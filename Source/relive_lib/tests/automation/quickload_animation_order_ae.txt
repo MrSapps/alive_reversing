@@ -1,0 +1,15 @@
+# The order in which the animations are gone through is part of a save: the shadows of a screen full of Fleeches and Slurgs too, each an allocation of its
+# own. One that lay a little way behind its owner in memory was taken for a part of it, and was not found again after the load.
+timeout 180
+start necrum 4 3
+wait_until in_game
+wait_frames 100
+quicksave
+hash_mark saved
+wait_frames 40
+hash_mark later
+quickload
+expect_hash saved
+wait_frames 40
+expect_hash later
+quit

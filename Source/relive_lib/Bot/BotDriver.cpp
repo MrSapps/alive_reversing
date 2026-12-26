@@ -60,7 +60,7 @@ public:
     {
         return mBot.InputsText();
     }
-    std::string LogText() override
+    const std::string& LogText() override
     {
         return mBot.LogText();
     }

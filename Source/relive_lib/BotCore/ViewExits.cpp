@@ -83,22 +83,35 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
     return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
-// It harms nobody, he walks over it, so no try names it; the map does. (One that opens and shuts by itself is a matter of the moment)
-s32 View::ShutTrapDoorOf(const Bot::NavEdge& edge) const
+// On the floor he goes along, or in the way of the jump: it stands from the floor up, so nobody jumps over it
+s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
 {
+    const Bot::NavNode& from = mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    const bool along = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eRoll || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump;
+    for (const s32 at : along ? mMap.BarriersBetween(from.mX, to.mX, to.mY, to.mHalf) : std::vector<s32>())
+    {
+        const Bot::NavFeature& wall = mMap.Input().mFeatures[static_cast<std::size_t>(at)];
+        if (wall.mBeam && wall.mSwitch > 1 && !IsTrue(SwitchIs(wall.mSwitch, wall.mStartClosed ? 1 : 0)))
+        {
+            return at;
+        }
+    }
+    // (through a trap door while its switch keeps it shut: he stands on it, and no try can say what holds him)
     s32 switchId = 0;
     s32 value = 0;
-    const Bot::NavFeature* door = edge.mFeature >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)] : nullptr;
-    const bool trap = door && door->mKind == Bot::FeatureKind::eTrapDoor && !door->mCycles;
-    return trap && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value)) ? edge.mFeature : -1;
+    const bool trap = edge.mKind == Bot::EdgeKind::eFall && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eTrapDoor;
+    return trap && !mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mCycles && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value)) ? edge.mFeature : -1;
 }
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
-bool View::GateIsShut(const Bot::NavEdge& edge) const
+// (trapDoors: a trap door that is not as the way needs it, open or shut, too)
+bool View::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    const bool solid = edge.mClear < 0 && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid;
+    const Bot::NavFeature* thing = edge.mClear < 0 && edge.mFeature >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)] : nullptr;
+    const bool solid = thing && (thing->mSolid || (trapDoors && thing->mKind == Bot::FeatureKind::eTrapDoor));
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 

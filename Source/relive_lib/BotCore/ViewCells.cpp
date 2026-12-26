@@ -7,17 +7,22 @@
 namespace BotCore {
 
 // Every cell of the screen a Slig is on that he can chant in: not on the beast
-static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger& slig)
+static std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
+        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == camera)
         {
             cells.push_back(static_cast<Cell>(i));
         }
     }
     return cells;
+}
+
+static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger& slig)
+{
+    return CellsOfScreen(map, slig.mCamera);
 }
 
 // Every cell of the floor of the Slig, on its screen, but its own: the game says from which of them a shot reaches
@@ -260,7 +265,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             }
             break;
         case PlaceKind::eSligScreen:
-            return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
+            return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId))) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
             return CellOfThing(mKennels, place.mId) >= 0 ? BeforeKennelCells(mMap, CellOfThing(mKennels, place.mId)) : ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfThing(mHunters, place.mId));
         case PlaceKind::eGiver:
