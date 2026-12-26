@@ -319,9 +319,8 @@ struct SaveData;
 // AO has no mood system, invisibility potion, work wheel, evil fart or
 // healing power, so those are simply absent here rather than stubbed.
 //
-// Not saved: the live mHandStone/mMovieStone/mBellsongStone pointers (mid-handstone-cutscene state). The related state
-// enum (mHandStoneType) is still saved for self-consistency; on restore the pointer is simply left null, same as it is
-// for a freshly spawned Abe.
+// Not saved: the live mHandStone/mMovieStone/mBellsongStone pointers. The type of the stone he is using is (mHandStoneType), and
+// the stone itself is the TLV he met last (SaveStateBase::mPathTlvId): Abe::VPostRestoreFromTlv takes it from there.
 struct AbeSaveState final : public SaveStateBase
 {
     AbeSaveState()

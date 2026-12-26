@@ -519,3 +519,10 @@ add_test(NAME automation_world_of_another_run_ao
         -DOLD=ffffffff1c0000001d0000001e000000 -DNEW=ffffffff1c00000f1d00000f1e00000f
         -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ao
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AO: a quick save made at a hand stone is still at that stone after a load from another level
+add_test(NAME automation_quickload_at_hand_stone_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_at_hand_stone_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

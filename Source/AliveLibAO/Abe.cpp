@@ -712,11 +712,39 @@ void Abe::VPostRestoreFromTlv()
     }
     BaseAliveGameObjectCollisionLineType = 0;
 
+    // He is restored in place: the stone he had when the save was loaded is another world's, and its memory may be freed
+    mHandStone = nullptr;
+    mMovieStone = nullptr;
+    mBellsongStone = nullptr;
+
     // The bird portal he is jumping into or coming out of
     if (mPortalLinkId.IsValid())
     {
         field_1A0_portal = dynamic_cast<IBirdPortal*>(sObjectIds.Find_Impl(mPortalLinkId));
         mPortalLinkId = Guid{};
+    }
+
+    // The stone he is using: the TLV he met last is the stone from the moment he looks for it until he is done with it
+    if (mCurrentMotion == eAbeMotions::Motion_88_HandstoneBegin)
+    {
+        relive::Path_TLV* pStone = BaseAliveGameObjectPathTLV.GetTlv();
+        if (pStone && pStone->mTlvType == mHandStoneType)
+        {
+            switch (mHandStoneType)
+            {
+                case ReliveTypes::eHandStone:
+                    mHandStone = static_cast<relive::Path_HandStone*>(pStone);
+                    break;
+                case ReliveTypes::eMovieHandStone:
+                    mMovieStone = static_cast<relive::Path_MovieStone*>(pStone);
+                    break;
+                case ReliveTypes::eBellSongStone:
+                    mBellsongStone = static_cast<relive::Path_BellsongStone*>(pStone);
+                    break;
+                default:
+                    break;
+            }
+        }
     }
 }
 
