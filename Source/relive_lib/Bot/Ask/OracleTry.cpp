@@ -20,9 +20,11 @@ void Oracle::BeginRun(s32 fromOffset)
 {
     BaseAliveGameObject::MudokonKilledBy() = {};
     // (all of it but the start: what one try saw is nothing to the next)
-    const s32 start = mTry.mStart;
-    mTry = Try();
-    mTry.mStart = start;
+    Try begun;
+    begun.mStart = mTry.mStart;
+    begun.mFrom = mTry.mFrom;
+    begun.mExpected = mTry.mExpected;
+    mTry = std::move(begun);
     mTry.mFromChain = fromOffset;
     if (mRec.mOn)
     {
@@ -34,7 +36,7 @@ void Oracle::BeginRun(s32 fromOffset)
 
 // Why the try stopped, and by what: the object the game says took the health (BaseAliveGameObject::mHurtBy of Abe, of the Mudokon that was
 // killed, or of the body he drives), else how he died where there is no object ("fall", "pit", "gas"), else nothing named. Nothing is guessed.
-void Oracle::NoteStop(StopKind kind, s32 keep)
+Answer::Stop Oracle::StopOf(StopKind kind, s32 keep) const
 {
     Answer::Stop stop;
     stop.mKeep = keep;
@@ -85,7 +87,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
         stop.mByTlv = mTry.mStruck.mTlvId;
     }
     stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
-    mAnswer.mStops.push_back(stop);
+    return stop;
 }
 
 // The chosen start played again from the ask's world ended. The middle of a run of passing starts is not itself tried (only the ends
@@ -150,28 +152,19 @@ void Oracle::KeepTheEnd(BaseMap& map)
 void Oracle::EndTry(BaseMap& map, bool pass, StopKind kind, s32 keep)
 {
     Input().mAutomationInput = 0;
+    bool traced = false;
     if (!pass)
     {
-        NoteStop(kind, keep);
-        if (mAsk.mTrace && mAnswer.mTrace.empty())
-        {
-            mAnswer.mTrace = mTry.mTrace;
-        }
-        const ReliveTypes by = mAnswer.mStops.back().mBy;
-        if (mAsk.mTrace && std::none_of(mAnswer.mKindTraces.begin(), mAnswer.mKindTraces.end(), [kind, by](const Answer::KindTrace& of) { return of.mKind == kind && of.mBy == by; }))
-        {
-            mAnswer.mKindTraces.push_back({kind, by, mTry.mTrace});
-        }
-        if (!mRec.mOn && mAnswer.mStops.back().mInTail)
-        {
-            mAnswer.mReached.push_back(mTry.mStart);
-        }
+        const Answer::Stop stop = StopOf(kind, keep);
+        traced = WantsTrace(stop);
+        NoteFailed(stop, mTry.mTrace);
     }
     if (mRec.mOn)
     {
         EndRecording(map, pass, kind);
         return;
     }
+    KeepTry(pass, traced);
     mSearch.Result(mTry.mStart, pass);
     mCount.mTries++;
     mState.mTries++;
@@ -247,13 +240,15 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     {
         line.mBegun = true;
         // The world standing at this start is where the next start from here goes on
-        if (!mRec.mOn && mTry.mFromChain + mTry.mTurns == mTry.mStart && mTry.mStart != mChain.mStart && Checkpoint::CanSave(map))
+        const bool stands = !mRec.mOn && mTry.mFromChain + mTry.mTurns == mTry.mStart;
+        if (stands && mTry.mStart != mChain.mStart && Checkpoint::CanSave(map))
         {
             mChain.mCheckpoint.Save(map);
             mChain.mStart = mTry.mStart;
             mChain.mParts = StateHash::Compute(map, NamesDifferences()); // (once for every start: the parts, which name a difference, are the base's and the line's end's)
             mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
         }
+        mChain.mAsIf = stands && mChain.mStart == mTry.mStart ? mTry.mStart : mChain.mAsIf;
         mTry.mPlayer.Begin(mAsk.mLine);
     }
     // (once the game's ender has taken over, the line has done all a line can: what is left of it is over)
@@ -346,8 +341,20 @@ void Oracle::RunTurn(BaseMap& map)
     {
         return;
     }
+    // (the try before this one was not played: what it stood through is stood through here, and nothing of it is looked at)
+    const bool behind = mTry.mFromChain + mTry.mTurns < mTry.mFrom;
+    if (!behind && mTry.mFromChain < mTry.mFrom)
+    {
+        BeginRun(mTry.mFrom);
+    }
     mTry.mHaveLastFrame = true;
     mTry.mLastFrame = sGnFrame;
+    if (behind)
+    {
+        Input().mAutomationInput = 0;
+        mTry.mTurns++;
+        return;
+    }
     const AbeState abe = GameView::ReadAbe(map);
     if (mRec.mOn)
     {

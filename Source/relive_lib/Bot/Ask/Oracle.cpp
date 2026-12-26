@@ -13,8 +13,8 @@ static const std::size_t kFaultTextShown = 4000; // search: the part of the diff
 std::string Oracle::ReportLine() const
 {
     char buf[512] = {};
-    snprintf(buf, sizeof(buf), "oracle asks=%u tries=%u restores=%u restore_diffs=%u prediction_diffs=%u cant_ask=%u over_budget=%u frames=%llu watchdog=%u inferred_fails=%u restore_ms=%llu hash_ms=%llu ask_ms=%llu", mCount.mAsks, mCount.mTries, mCount.mRestores, mCount.mRestoreDiffs, mCount.mPredictionDiffs, mCount.mCantAsk, mCount.mOverBudget,
-             static_cast<unsigned long long>(mCount.mFrames), mCount.mWatchdog, mCount.mInferredFails,
+    snprintf(buf, sizeof(buf), "oracle asks=%u tries=%u restores=%u restore_diffs=%u prediction_diffs=%u cant_ask=%u over_budget=%u frames=%llu watchdog=%u inferred_fails=%u kept=%u kept_diffs=%u restore_ms=%llu hash_ms=%llu ask_ms=%llu", mCount.mAsks, mCount.mTries, mCount.mRestores, mCount.mRestoreDiffs, mCount.mPredictionDiffs, mCount.mCantAsk, mCount.mOverBudget,
+             static_cast<unsigned long long>(mCount.mFrames), mCount.mWatchdog, mCount.mInferredFails, mCount.mKept, mCount.mKeptDiffs,
              static_cast<unsigned long long>(mCount.mRestoreUs / 1000), static_cast<unsigned long long>(mCount.mRestoreHashUs / 1000), static_cast<unsigned long long>(mCount.mAskUs / 1000));
     return buf;
 }
@@ -46,6 +46,7 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
     mOuter.clear();
     mEndSaved = false;
     BeginSearch(map);
+    Step(map, true);
 }
 
 // The base of an ask is the world as it is: saved, its numbers kept, and the first try begun from it
@@ -73,13 +74,18 @@ void Oracle::BeginSearch(BaseMap& map)
     }
     mSearch.Begin(mAsk.mStarts.mFirst, mAsk.mStarts.mLast, mAsk.mStarts.mStep, mAsk.mStarts.mCoarse, mAsk.mStarts.mAll, mAsk.mGoNow);
     mChain.mStart = -1;
+    mChain.mAsIf = -1;
     mState = AskState();
     mState.mWorldAtBase = true;
     mWatch.mPhaseTurns = 0;
     mRec.mOn = false;
-    mPhase = Phase::eTryStart;
+    if (mOuter.empty())
+    {
+        mKept.Begin(mBase.mHash);
+    }
     // This turn is the first of the first try: the world is as saved
-    Step(map, true);
+    mPhase = Phase::eTryStart;
+    mGoesOn = true;
 }
 
 // The recorded line of an ask passed and the world is back at its goal (mChain): the next ask is made from there. It may have a next ask of its own
@@ -245,6 +251,7 @@ void Oracle::Finish(BaseMap& map)
     mAnswer.mStart = chosen;
     mAnswer.mRunLen = mSearch.ChosenRun(&mAnswer.mRunCoarse);
     mTry.mStart = chosen;
+    mTry.mFrom = 0;
     mRec.mOn = true;
     mEndSaved = false;
     StartRestore(map, true, false);
@@ -337,30 +344,27 @@ void Oracle::StepTryStart(BaseMap& map, bool betweenFrames)
     {
         return;
     }
-    s32 start = -1;
-    if (mState.mTries >= mAsk.mMaxTries)
-    {
-        mState.mOverBudget = true;
-    }
-    else
-    {
-        start = mSearch.Next();
-    }
-    if (start < 0)
-    {
-        Finish(map);
-        return;
-    }
-    mTry.mStart = start;
     mRec.mOn = false;
+    do
+    {
+        mState.mOverBudget = mState.mTries >= mAsk.mMaxTries;
+        mTry.mStart = mState.mOverBudget ? -1 : mSearch.Next();
+        if (mTry.mStart < 0)
+        {
+            Finish(map);
+            return;
+        }
+        mTry.mFrom = mChain.mAsIf <= mTry.mStart ? std::max(0, mChain.mAsIf) : 0;
+    } while (TakeKept());
     if (mState.mWorldAtBase)
     {
         mState.mWorldAtBase = false;
+        mCount.mRestores += mState.mTries > 0 ? 1 : 0; // (counted as if the ones before it had been played)
         BeginRun(0);
         RunTurn(map);
         return;
     }
-    StartRestore(map, !(mChain.mStart >= 0 && mChain.mStart <= start), false);
+    StartRestore(map, !(mChain.mStart >= 0 && mChain.mStart <= mTry.mFrom), false);
 }
 
 void Oracle::StepRestoring(BaseMap& map, bool betweenFrames)
@@ -441,6 +445,15 @@ void Oracle::Step(BaseMap& map, bool betweenFrames)
     {
         return;
     }
+    do
+    {
+        mGoesOn = false;
+        StepPhase(map, betweenFrames);
+    } while (mGoesOn);
+}
+
+void Oracle::StepPhase(BaseMap& map, bool betweenFrames)
+{
     switch (mPhase)
     {
         case Phase::eIdle:

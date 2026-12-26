@@ -20,6 +20,23 @@ namespace Bot {
 
 // What the Oracle is asked and what it answers (the types only: Oracle.hpp is the tries, StartSearch.hpp and LinePlayer.hpp the parts).
 
+// A number made of others, in their order
+class Mix final
+{
+public:
+    explicit Mix(u64 first = 0) : mValue(first) {}
+    Mix& Add(u64 value)
+    {
+        mValue = (mValue ^ value) * 0x9E3779B97F4A7C15ull; // packing: spreads the bits
+        mValue ^= mValue >> 32;
+        return *this;
+    }
+    u64 Value() const { return mValue; }
+
+private:
+    u64 mValue;
+};
+
 // What a line is made of. A hold (a script's hold or wait_frames) keeps its buttons for mPrim.mFrames turns and starts in the turn the
 // step before it ended; a Pilot step (bot_do move, face, press, ...) begins in the turn after that, as bot_do does.
 //
@@ -46,6 +63,9 @@ struct LineStep final
     u32 mUntilBits = 0;
     std::string mUntilName;
     std::shared_ptr<BodyStep> mDrive; // another body's pilot (SligPilot): steers instead of mPrim
+
+    // The same number for two steps that press the same buttons in the same game (0: it can not be told from another: it is like none)
+    u64 Key() const;
 
     static LineStep Until(std::function<bool()> fact, s32 maxTurns, std::string name = "")
     {
@@ -133,6 +153,9 @@ struct Goal final
     };
     std::vector<Floor> mAvoid;
     s32 mAvoidYTol = 30;
+    // What tells this goal from another in the same world (KeptTries). 0: no try of the ask is kept; kOfItsOwn: none that came to the end of its line
+    static constexpr u64 kOfItsOwn = 1;
+    u64 mKey = 0;
 };
 
 // A fact that must hold in every turn of the line and of the tail after it (the follower still follows, the lever still down): the first turn
@@ -142,6 +165,7 @@ struct Keep final
     std::function<bool()> mHolds;
     std::string mName;
     std::function<const BaseAliveGameObject*()> mWho; // (when the game says who broke it: the Slig that has the birds scattered)
+    u64 mKey = 0; // what tells it from another in the same world (0: nothing)
 };
 
 // Whose body the line drives. Abe's own (the default: mDriven nil) or another's, a Slig he has taken over, by its object id. The judge looks at

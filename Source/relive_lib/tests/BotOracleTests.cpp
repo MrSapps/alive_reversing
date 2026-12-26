@@ -24,6 +24,73 @@ static std::vector<s32> RunSearch(::Bot::StartSearch& search, s32 first, s32 las
     return order;
 }
 
+// An ask of moves to these places, that keeps these facts (each by a number) and is for this goal
+static ::Bot::Ask AskOf(const std::vector<s32>& places, const std::vector<u64>& keeps, u64 goal)
+{
+    ::Bot::Ask ask;
+    for (const s32 x : places)
+    {
+        ::Bot::LineStep step;
+        step.mPrim = ::Bot::Prim::MoveTo(x);
+        ask.mLine.push_back(step);
+    }
+    for (const u64 key : keeps)
+    {
+        ::Bot::Keep keep;
+        keep.mKey = key;
+        ask.mKeeps.push_back(keep);
+    }
+    ask.mDone.mKey = goal;
+    return ask;
+}
+
+// A try that failed in the first step of its line is the answer to every line that begins as that one as far as the step after, from the same world and start, with no other
+// facts kept than were
+TEST(BotOracle, ATryIsAnsweredFromMemoryAsFarAsItCameToMatter)
+{
+    ::Bot::KeptTries kept;
+    kept.Begin(7);
+    ::Bot::KeptTries::Try died;
+    died.mStop.mKind = ::Bot::StopKind::eAbeDead;
+    died.mStop.mPrim = 0;
+    died.mEnd = 40;
+    kept.Note(7, AskOf({100, 200, 300}, {11, 12}, 5), 8, 0, std::move(died), false);
+    const ::Bot::KeptTries::Try* found = kept.Find(7, AskOf({100, 200, 400}, {11, 12}, 6), 8, 0);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->mEnd, 40);
+    EXPECT_NE(kept.Find(7, AskOf({100, 200}, {12}, 6), 8, 0), nullptr);
+    EXPECT_EQ(kept.Find(7, AskOf({100, 250, 300}, {11, 12}, 5), 8, 0), nullptr); // (another step after it)
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200, 300}, {12, 13}, 5), 8, 0), nullptr); // (a fact that was not kept)
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200, 300}, {11, 12}, 5), 16, 0), nullptr);
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200, 300}, {11, 12}, 5), 8, 8), nullptr); // (gone on with from elsewhere)
+    EXPECT_EQ(kept.Find(9, AskOf({100, 200, 300}, {11, 12}, 5), 8, 0), nullptr);
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200, 300}, {11, 12}, 0), 8, 0), nullptr); // (an ask that says it is like none)
+    kept.Begin(8);
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200, 400}, {11, 12}, 6), 8, 0), nullptr); // (a frame has passed for good)
+}
+
+// A fact that broke is the answer only where it is kept, by its number there; where the line came to its end the goal and the whole line have to be the same
+TEST(BotOracle, WhatEndedATryHasToBeAskedForToo)
+{
+    ::Bot::KeptTries kept;
+    kept.Begin(7);
+    ::Bot::KeptTries::Try broke;
+    broke.mStop.mKind = ::Bot::StopKind::eKeepBroken;
+    broke.mStop.mPrim = 0;
+    broke.mStop.mKeep = 1;
+    kept.Note(7, AskOf({100, 200}, {11, 12}, 5), 0, 0, std::move(broke), false);
+    EXPECT_EQ(kept.Find(7, AskOf({100, 200}, {11}, 5), 0, 0), nullptr);
+    const ::Bot::Ask without = AskOf({100, 200}, {12}, 5);
+    ASSERT_NE(kept.Find(7, without, 0, 0), nullptr);
+    EXPECT_EQ(::Bot::KeptTries::KeepOf(without, *kept.Find(7, without, 0, 0)), 0);
+    ::Bot::KeptTries::Try passed;
+    passed.mPass = true;
+    kept.Note(7, AskOf({500, 600}, {}, 5), 0, 0, std::move(passed), true);
+    EXPECT_NE(kept.Find(7, AskOf({500, 600}, {}, 5), 0, 0), nullptr);
+    EXPECT_EQ(kept.Find(7, AskOf({500, 600}, {}, 6), 0, 0), nullptr);
+    EXPECT_EQ(kept.Find(7, AskOf({500, 600, 700}, {}, 5), 0, 0), nullptr);
+}
+
 // What a trace says of the game is kept as numbers: two turns that would read the same are the same, and the text is made of them when it is asked for
 TEST(BotOracle, AGameNoteIsNumbersUntilItIsShown)
 {
