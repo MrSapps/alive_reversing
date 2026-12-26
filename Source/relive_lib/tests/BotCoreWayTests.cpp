@@ -12,6 +12,7 @@
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/LeadOn.hpp"
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
@@ -501,6 +502,48 @@ TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItI
     EXPECT_EQ(lines[0][0].mFact, BotCore::WaitsAt(7, used[0].mEdge));
     EXPECT_EQ(lines[0][2].mFact, BotCore::StandsOn(7, middle));
     EXPECT_EQ(BotCore::Lead(7, 9, true, 1, low).Needs().back(), BotCore::StandsOn(7, low));
+}
+
+// Its floor goes on to the next screen and ends there: called from beyond the edge it does not hear him, it is on another screen. It is led on to that screen first, and
+// called as one that follows; on the screen of the edge it is called by a hello as before
+TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeItIsCalledOff)
+{
+    NavInput in;
+    in.mLines.push_back(Line(240, 110, 1400, 110, 0));
+    in.mLines.push_back(Line(1350, 210, 1640, 210, 0));
+    NavGraph map;
+    map.Build(in);
+    const auto offered = [&map](s32 mudX) {
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(mudX, 110, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(1550, 210, false)};
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), mud.mCell));
+        view.NoteDrops();
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::CallOff::Find(view, offers);
+        BotCore::LeadOn::Find(view, offers);
+        std::string texts;
+        for (const auto& action : offers.All())
+        {
+            texts += action->Text().substr(0, action->Text().find('#')) + (action->Text().find("following") != std::string::npos ? " following" : "") + "|";
+        }
+        const BotCore::Lines lines = offers.All().empty() ? BotCore::Lines() : offers.All().back()->Do(view);
+        EXPECT_FALSE(lines.empty());
+        EXPECT_EQ(offers.All().back()->Changes().back(), BotCore::Following(7));
+        return texts;
+    };
+    ASSERT_NE(map.CameraOf(300, 110), map.CameraOf(1350, 110));
+    ASSERT_EQ(BotCore::Drops::StretchOf(map, map.NodeAt(300, 110, false)), BotCore::Drops::StretchOf(map, map.NodeAt(1350, 110, false)));
+    EXPECT_EQ(offered(300), "Call Mudokon following|Lead Mudokon|");
+    EXPECT_EQ(offered(1300), "Call Mudokon|Call Mudokon following|");
 }
 
 // A lever whose switch opens a trap door in the floor a Slig walks on: pulled until the Slig is dead. A lever of another switch, or a Slig of another floor: none
