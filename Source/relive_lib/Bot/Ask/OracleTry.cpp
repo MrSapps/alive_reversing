@@ -116,6 +116,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mLineLen = PlayLength(mTry.mStart, mTry.mLine.mEndTurn, mTry.mLine.mGoalTurn);
     const std::size_t len = static_cast<std::size_t>(std::max(0, mAnswer.mLineLen));
     mAnswer.mHashes = mRec.mHashes;
+    mAnswer.mParts = NamesDifferences() ? std::make_shared<std::vector<StateHash>>(mRec.mParts) : nullptr;
     mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), len + 1));
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));

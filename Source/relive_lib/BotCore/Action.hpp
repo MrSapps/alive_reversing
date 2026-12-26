@@ -24,6 +24,8 @@ public:
     virtual Who WhoDoes() const = 0;                  // which body: Abe or a Slig he holds
     virtual Facts Needs() const = 0;
     virtual Facts Changes() const = 0;
+    // Those of its changes that come by themselves after it, whatever he does then: not looked for at the line's end (the plan reckons with them)
+    virtual Facts ComesLater() const { return {}; }
     virtual Lines Do(const View& view) const = 0;     // the variants, cheapest first, from where he stands now; the game's answer picks one and a start
     virtual s32 Cost(const Bot::NavGraph& map) const = 0; // frames from the map: it orders the search; no creature in reach of it
     virtual std::string Text() const = 0;             // for the log and the plan's name

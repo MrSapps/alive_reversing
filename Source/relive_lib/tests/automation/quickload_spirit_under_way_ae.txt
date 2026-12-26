@@ -1,0 +1,21 @@
+# Exoddus: the spirit of a slapped lock on its way to its door, saved and loaded: it goes on from where it was, and turns the door's switch in the same frame
+timeout 180
+start necrum 1 4
+wait_until in_game
+wait_frames 60
+hold left 14
+wait_frames 20
+hold speak5 2
+wait_frames 30
+expect_objects eSlapLock_OrbWhirlWind 1
+quicksave
+hash_mark saved
+wait_frames 150
+hash_mark later
+expect_switch 120 1
+quickload
+expect_hash saved
+wait_frames 150
+expect_hash later
+expect_switch 120 1
+quit

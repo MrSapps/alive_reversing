@@ -78,7 +78,7 @@ std::function<s32()> GamePort::AbeCell()
 
 static bool RunsAbout(ReliveTypes type)
 {
-    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFlyingSlig;
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig;
 }
 
 // Of a Scrab, a Slog, a Paramite or a flying Slig the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
@@ -149,8 +149,9 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
     // It is gone for good when its TLV says so (Entity::mGone: a mine blown up, a dead Slig), whether the game has an object of it or not: its screen may not
     // be loaded, a bomb turned off by hand is there still, and so is, for a while, the body of a Slig that was blown up
     Read();
+    static const u64 kUnseen = 1ull << 63; // packing: above every key
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
-    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : key;
+    return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : mWorld->mInvisible ? key | kUnseen : key; // (unseen he is nobody to it)
 }
 
 s32 GamePort::PredictionDiffs() const

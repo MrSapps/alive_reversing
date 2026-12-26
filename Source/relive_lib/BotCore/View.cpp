@@ -80,7 +80,8 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         {
             const Bot::Entity* orb = EntityOf(world, Bot::EntityKind::eSecurityOrb, IdOf(fact));
             const Bot::Entity* ball = EntityOf(world, Bot::EntityKind::eRollingBall, IdOf(fact));
-            return ball ? BallLies(world, *ball) == (fact.mValue != 0) : orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
+            const Bot::Entity* lock = EntityOf(world, Bot::EntityKind::eSpiritLock, IdOf(fact));
+            return lock ? lock->mGone == (fact.mValue != 0) : ball ? BallLies(world, *ball) == (fact.mValue != 0) : orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
         }
         case FactKind::eHunts:
             return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);
@@ -111,9 +112,14 @@ View::View(const Bot::NavGraph& map) : mMap(map)
 
 void View::NoteSwitches(const Bot::World& world)
 {
+    // (and the powers that are on him)
+    Put(HasRing().mKey, world.mRing ? 1 : 0);
+    Put(CanVanish().mKey, world.mInvisCharge ? 1 : 0);
+    Put(Unseen().mKey, world.mInvisible ? 1 : 0);
     for (std::size_t sw = 2; sw < std::size(world.mSwitches); sw++)
     {
-        Put(SwitchIs(static_cast<s32>(sw), 0).mKey, world.Switch(static_cast<s32>(sw), true));
+        const bool comes = std::find(world.mSpiritsUnderWay.begin(), world.mSpiritsUnderWay.end(), static_cast<s32>(sw)) != world.mSpiritsUnderWay.end();
+        Put(SwitchIs(static_cast<s32>(sw), 0).mKey, comes ? 1 : world.Switch(static_cast<s32>(sw), true)); // (it sets it whatever he does)
     }
     // What hangs on a switch, whoever turns it (a lever, a Mudokon that is rescued, a zone he walks through): a thing that stopped him is another when it is turned
     for (const Bot::NavFeature& thing : mMap.Input().mFeatures)
@@ -139,7 +145,6 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     mHangs = abe.mValid && abe.Hangs();
     mDucks = abe.mValid && abe.mMove == Bot::Move::eCrouch;
     NoteBeast(world, abe);
-    Put(HasRing().mKey, world.mRing ? 1 : 0);
     NoteSwitches(world);
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
     {
@@ -172,7 +177,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         {
             NoteSinger(world, map, e);
         }
-        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::eWorkWheel || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
+        else if (e.mKind == Bot::EntityKind::eLever || e.mKind == Bot::EntityKind::eWorkWheel || e.mKind == Bot::EntityKind::ePullRing || e.mKind == Bot::EntityKind::eHandStone || e.mKind == Bot::EntityKind::eChimeLock || e.mKind == Bot::EntityKind::eSligLock || e.mKind == Bot::EntityKind::eSpiritLock || (e.mKind == Bot::EntityKind::eSentry && !e.mGone))
         {
             NoteLever(world, map, e);
         }
@@ -245,7 +250,7 @@ void View::NotePlaces()
             note(PlaceKind::eShootFrom, slig.mId);
         }
     }
-    std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId); });
+    std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId), hunter.mCanBeTaken ? note(PlaceKind::eSligScreen, hunter.mId) : void(); });
     std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {

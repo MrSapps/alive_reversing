@@ -79,6 +79,12 @@ void AeSide::ReadTheMineCar(Reading& reading)
 
 bool AeSide::MountStands(s32& x, s32& y) const
 {
+    if (sControlledCharacter && BeastTakesAKey(*sControlledCharacter))
+    {
+        x = FP_GetExponent(sControlledCharacter->mXPos);
+        y = FP_GetExponent(sControlledCharacter->mYPos);
+        return true;
+    }
     const ::MineCar* car = TheCar();
     if (!car || car->field_11C_state != ::MineCarStates::eParkedWithAbe_1)
     {

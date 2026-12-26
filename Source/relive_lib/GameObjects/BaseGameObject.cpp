@@ -42,9 +42,15 @@ std::size_t BaseGameObject::SizeOfObject(const void* pObj)
     return it == sObjectSizes.end() ? 0 : it->second;
 }
 
+// The size an object is made with stands before it: what lies in its memory is told from what lies behind it by that (PlaceInOwner)
+static constexpr std::size_t kSizeHeader = 16; // (keeps the object aligned as operator new gives it)
+static_assert(kSizeHeader >= sizeof(std::size_t) && kSizeHeader % __STDCPP_DEFAULT_NEW_ALIGNMENT__ == 0, "an object behind its size is not aligned");
+
 void* BaseGameObject::operator new(std::size_t size)
 {
-    void* ptr = ::operator new(size);
+    u8* block = static_cast<u8*>(::operator new(kSizeHeader + size));
+    std::memcpy(block, &size, sizeof(size));
+    void* ptr = block + kSizeHeader;
     std::memset(ptr, 0, size);
     if (sTrackSizes)
     {
@@ -61,7 +67,7 @@ void BaseGameObject::operator delete(void* ptr)
         std::lock_guard<std::mutex> lock(sObjectSizesMutex);
         sObjectSizes.erase(ptr);
     }
-    ::operator delete(ptr);
+    ::operator delete(ptr ? static_cast<u8*>(ptr) - kSizeHeader : nullptr);
 }
 
 BaseGameObject::BaseGameObject(s16 bAddToObjectList, s16 resourceArraySize, ResourceManager& resMan, BaseMap& map)
@@ -1352,6 +1358,17 @@ static void WriteListOrder(SerializedObjectData& pSaveBuffer, DynamicArrayT<T>& 
     pSaveBuffer.Write(state);
 }
 
+// Where in its owner an animation is, by which it is known in the list again after a restore; -1: it is an allocation of its own (a shadow's, a particle's),
+// however near behind the owner it lies in memory
+static s32 PlaceInOwner(const Animation* pAnimation, const BaseGameObject* pOwner)
+{
+    const u8* pStart = static_cast<const u8*>(dynamic_cast<const void*>(pOwner));
+    std::size_t size = 0;
+    std::memcpy(&size, pStart - kSizeHeader, sizeof(size));
+    const std::ptrdiff_t offset = reinterpret_cast<const u8*>(pAnimation) - pStart;
+    return offset >= 0 && offset < static_cast<std::ptrdiff_t>(size) ? static_cast<s32>(offset) : -1;
+}
+
 void BaseGameObject::SaveListOrders(SerializedObjectData& pSaveBuffer)
 {
     WriteListOrder(pSaveBuffer, *gObjListDrawables, ListOrderSaveState::List::eDrawables);
@@ -1372,8 +1389,7 @@ void BaseGameObject::SaveListOrders(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pOwner = pAnimation ? pAnimation->GetOwner() : nullptr;
         if (pOwner && !pOwner->GetDead())
         {
-            const std::ptrdiff_t offset = reinterpret_cast<const u8*>(pAnimation) - reinterpret_cast<const u8*>(pOwner);
-            animations.mOffsets[animations.mCount] = offset >= 0 && offset < 0x10000 ? static_cast<s32>(offset) : -1;
+            animations.mOffsets[animations.mCount] = PlaceInOwner(pAnimation, pOwner);
             animations.mIds[animations.mCount++] = pOwner->mBaseGameObjectId;
         }
     }
@@ -1461,8 +1477,7 @@ void BaseGameObject::ReorderLists(const std::vector<Guid>& drawables, const std:
         {
             continue;
         }
-        const std::ptrdiff_t offset = reinterpret_cast<const u8*>(pAnimation) - reinterpret_cast<const u8*>(pOwner);
-        const s32 key = offset >= 0 && offset < 0x10000 ? static_cast<s32>(offset) : -1;
+        const s32 key = PlaceInOwner(pAnimation, pOwner);
         if (key >= 0)
         {
             auto it = placeOfKnown.find({pOwner->mBaseGameObjectId, key});

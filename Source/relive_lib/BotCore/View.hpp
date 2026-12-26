@@ -122,10 +122,11 @@ public:
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
-    bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
     bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
+    bool GateIsShut(const Bot::NavEdge& edge, bool trapDoors = false) const; // a solid barrier (a slam door) its switch keeps shut
+    bool IsGone(s32 feature) const { return std::find(mGoneFeatures.begin(), mGoneFeatures.end(), feature) != mGoneFeatures.end(); }
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
-    std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
+    std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors = false) const; // (trapDoors: those that are not as the way needs them too)
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
@@ -228,8 +229,7 @@ public:
     }
 
 private:
-    bool mHangs = false;
-    bool mDucks = false;
+    bool mHangs = false, mDucks = false;
     Beast mBeast;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();

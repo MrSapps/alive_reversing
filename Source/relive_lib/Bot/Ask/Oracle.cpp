@@ -269,9 +269,9 @@ void Oracle::PlayTurn(BaseMap& map, bool betweenFrames)
                 mRewindFault = "frame " + std::to_string(i) + " of the chosen start " + std::to_string(mAnswer.mStart) + " played for real is not what the try saw";
             }
             LOG_ERROR("[oracle] frame %zu of the chosen start %d played for real is not what the try saw", i, mAnswer.mStart);
-            if (i < mRec.mParts.size())
+            if (mAnswer.mParts && i < mAnswer.mParts->size())
             {
-                mRewindFault += ": " + StateHash::Compute(map, true).Differences(mRec.mParts[i], {});
+                mRewindFault += ": " + StateHash::Compute(map, true).Differences((*mAnswer.mParts)[i], {});
             }
             Input().mAutomationInput = 0;
             mPhase = Phase::eDone;

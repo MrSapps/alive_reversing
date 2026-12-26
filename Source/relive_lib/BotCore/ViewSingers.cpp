@@ -2,6 +2,7 @@
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
+#include <cstdlib>
 
 // The Mudokons that sing (AO's ring and lift Mudokons): what each does once it has heard its code said back.
 namespace BotCore {
@@ -110,6 +111,38 @@ Facts FollowsBy(const Bot::World& world, s32 input)
         }
     }
     return follow;
+}
+
+static const s32 kFloorOfAGate = 60; // search: a gate and who waits behind it are on floors no further apart than this
+
+// The Fleeches and Scrabs behind a gate that opens with the switch: they come out at him, or go for each other, and are where he wants to be no more
+static std::vector<u32> LetOutBy(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
+{
+    std::vector<u32> out;
+    for (const Bot::NavFeature& gate : map.Input().mFeatures)
+    {
+        const bool opens = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSolid && switchId > 1 && gate.mSwitch == switchId && world.Switch(switchId, true) == (gate.mStartClosed ? 0 : 1);
+        for (const Bot::Entity& e : opens ? world.mEntities : std::vector<Bot::Entity>())
+        {
+            const bool behind = (e.mKind == Bot::EntityKind::eFleech || (world.mBeastsAreTaken && e.mKind == Bot::EntityKind::eScrab)) && !e.mGone && e.mHalf == gate.mHalf && std::abs(e.mY2 - gate.mY2) <= kFloorOfAGate && std::abs(e.CentreX() - (gate.mX1 + gate.mX2) / 2) <= map.Input().mCamW;
+            if (behind && std::find(out.begin(), out.end(), NumberOfGuid(e.mGuid)) == out.end())
+            {
+                out.push_back(NumberOfGuid(e.mGuid));
+            }
+        }
+    }
+    return out;
+}
+
+// The other switch a lock with a spirit turns as it breaks, with what hangs on that and what follows it; and who comes out through the gate it opens
+void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever)
+{
+    const std::vector<u32> hangs = HangingOn(world, map, switchId);
+    const Facts follow = FollowsBy(world, switchId);
+    lever.mHangs.insert(lever.mHangs.end(), hangs.begin(), hangs.end());
+    lever.mFollow.insert(lever.mFollow.end(), switchId > 1 ? 1 : 0, SwitchIs(switchId, 1 - world.Switch(switchId, true)));
+    lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
+    lever.mLetsOut = LetOutBy(world, map, lever.mSwitch);
 }
 
 } // namespace BotCore

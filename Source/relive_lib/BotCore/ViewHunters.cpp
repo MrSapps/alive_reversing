@@ -5,7 +5,7 @@
 #include <map>
 #include <iterator>
 
-// The Scrabs, the Slogs and the Paramites of the path. Where each is and whether it is after somebody the game says; what it sees and how it runs is nobody's to reckon.
+// The Scrabs, the Slogs, the Paramites and the Fleeches of the path. Where each is and whether it is after somebody the game says; what it sees and how it runs is nobody's to reckon.
 namespace BotCore {
 
 static const Bot::ScrabAt* ScrabNow(const Bot::World& world, u32 id)
@@ -67,7 +67,7 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
         return paramite && paramite->mEating;
     }
     const Bot::Entity* hunter = nullptr;
-    for (const Bot::EntityKind kind : {Bot::EntityKind::eScrab, Bot::EntityKind::eSlog, Bot::EntityKind::eParamite})
+    for (const Bot::EntityKind kind : {Bot::EntityKind::eScrab, Bot::EntityKind::eSlog, Bot::EntityKind::eParamite, Bot::EntityKind::eFleech})
     {
         hunter = hunter ? hunter : EntityOf(world, kind, IdOf(fact));
     }
@@ -180,6 +180,17 @@ std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t 
     return cells;
 }
 
+// The cell of a floor a Scrab or a Fleech is on this turn (-1: on none, in the air)
+Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id)
+{
+    if (const Bot::ScrabAt* scrab = ScrabNow(world, id))
+    {
+        return map.NodeAt(scrab->mX, scrab->mY, scrab->mHalf);
+    }
+    const auto e = std::find_if(world.mEntities.begin(), world.mEntities.end(), [id](const Bot::Entity& entity) { return entity.mId == id && entity.mKind == Bot::EntityKind::eFleech; });
+    return e == world.mEntities.end() ? -1 : e->mLive ? map.NodeAt(e->mLiveX, e->mLiveY, e->mHalf) : map.NodeAt(e->CentreX(), e->mY2, e->mHalf);
+}
+
 void View::NoteHunters(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
@@ -189,7 +200,7 @@ void View::NoteHunters(const Bot::World& world)
             mMines.push_back({e.mId, e.mGuid, mMap.NodeAt(e.CentreX(), e.mY2, e.mHalf)});
         }
         const bool eatsMeat = e.mKind == Bot::EntityKind::eParamite;
-        if (e.mKind != Bot::EntityKind::eScrab && e.mKind != Bot::EntityKind::eSlog && !eatsMeat)
+        if (e.mKind != Bot::EntityKind::eScrab && e.mKind != Bot::EntityKind::eSlog && e.mKind != Bot::EntityKind::eFleech && !eatsMeat)
         {
             continue;
         }
@@ -213,6 +224,8 @@ void View::NoteHunters(const Bot::World& world)
             hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
         }
         hunter.mEatsMeat = eatsMeat;
+        hunter.mCanBeTaken = world.mBeastsAreTaken && (eatsMeat || e.mKind == Bot::EntityKind::eScrab);
+        hunter.mComesOver = world.mBeastsAreTaken && !eatsMeat && e.mKind != Bot::EntityKind::eSlog;
         hunter.mAsleep = e.mAsleep;
         mHunters.push_back(hunter);
         Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);

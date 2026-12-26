@@ -47,7 +47,7 @@ static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::S
     return now ? map.CameraOf(now->mX, now->mY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
 }
 
-// In(Abe, the screen of a Slig) as it is this turn: he stands in a cell of the screen it is on now
+// In(Abe, the screen of a Slig, or of a beast he can take over) as it is this turn: he stands in a cell of the screen it is on now
 bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     Who who;
@@ -59,7 +59,8 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
     return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
-        return e.mKind == Bot::EntityKind::eSlig && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
+        const bool taken = e.mKind == Bot::EntityKind::eSlig || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
+        return taken && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }
 
@@ -73,7 +74,8 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         {
             return slig && SligBody::DoingOf(static_cast<s16>(slig->mMotion)) == SligBody::Doing::eAir;
         }
-        return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
+        const Cell at = slig ? map.NodeAt(slig->mX, slig->mY, slig->mHalf) : HunterAt(world, map, IdOf(fact)); // (a Scrab or a Fleech too)
+        return (!slig || Standing(*slig)) && at >= 0 && Drops::Joined(map, at, fact.mValue - 1);
     }
     const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
     if (KindOf(fact) == FactKind::eHangsBy && fact.mValue == 0)
@@ -273,7 +275,7 @@ void View::NoteSligs(const Bot::World& world)
     }
 }
 
-// The things of the path that are gone (a mine that went off): the world gives each as a switch of its own (NavFeature::mSwitch)
+// The things of the path that are gone (a mine that went off: the world gives each as a switch of its own, NavFeature::mSwitch; a door that shut behind him for good)
 void View::NoteWhatIsGone(const Bot::World& world)
 {
     const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
@@ -286,7 +288,8 @@ void View::NoteWhatIsGone(const Bot::World& world)
     }
     for (std::size_t i = 0; i < things.size(); i++)
     {
-        if (things[i].mKind == Bot::FeatureKind::eHazard && things[i].mSwitch > 0 && world.Switch(things[i].mSwitch) != 0)
+        const bool shut = std::find(world.mShutForGood.begin(), world.mShutForGood.end(), things[i].mGuid) != world.mShutForGood.end();
+        if (shut || (things[i].mKind == Bot::FeatureKind::eHazard && things[i].mSwitch > 0 && world.Switch(things[i].mSwitch) != 0))
         {
             mGoneFeatures.push_back(static_cast<s32>(i));
         }

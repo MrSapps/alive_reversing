@@ -1221,6 +1221,12 @@ public:
     {
         return mText;
     }
+    bool Destination(BotCore::Place& place) const override
+    {
+        place = mTo.value_or(BotCore::Place());
+        return mTo.has_value();
+    }
+    std::optional<BotCore::Place> mTo; // (it goes there)
 
 private:
     std::string mText;
@@ -4432,6 +4438,73 @@ TEST(BotCoreRunner, AGapBetweenTheStartsFromAStopIsFoundFrameByFrame)
     }
     EXPECT_TRUE(Logged(port, "the next action passes"));
     EXPECT_FALSE(Logged(port, "gets no farther"));
+}
+
+// He dies in the jump of the nearest way, so another way is asked, and what the next action needs breaks on that one. When that wish is given up the nearest way is asked
+// again first: with the wish it may not have been seen how far it leads
+TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 410, 110, 0));
+    in.mLines.push_back(Line(460, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::SwitchIs(5, 1));
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    BotCore::Runner runner(port, offers, [&there](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Go::Find(now, o);
+        o.Add<FakeAction>("Talk", BotCore::Facts{there, BotCore::SwitchIs(5, 1)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    std::vector<std::size_t> lines; // (how long each line asked is: the two ways differ in that)
+    std::size_t other = 0;          // which ask was the first by the other way
+    std::size_t again = 0;          // and which without the wish
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        other = other == 0 && Logged(port, ": another way") ? lines.size() : other;
+        again = again == 0 && Logged(port, "asked again without it") ? lines.size() : again;
+        lines.push_back(ask.mLine.size());
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            const bool breaks = !ask.mKeeps.empty() && other != 0;
+            stop.mKind = breaks ? Bot::StopKind::eKeepBroken : Bot::StopKind::eAbeDead;
+            stop.mBy = breaks ? ReliveTypes::eNone : ReliveTypes::eMine;
+            stop.mKeep = breaks ? 0 : -1;
+            stop.mPrim = 0;
+            stop.mX = 435;
+            stop.mY = 110;
+            stop.mFrame = 40 + i * i * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 200 && again == 0; i++)
+    {
+        runner.Step(view);
+    }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 160) + "\n";
+    }
+    ASSERT_GT(other, 0u) << all;
+    ASSERT_GT(again, other) << all;
+    EXPECT_NE(lines[other], lines[0]) << all;
+    EXPECT_EQ(lines[again], lines[0]) << all;
 }
 
 // A chant takes a Slig over only while the others are off the screen: every moment is asked for before anything is done about them

@@ -6,7 +6,11 @@ namespace BotCore {
 
 Facts PullLever::Changes() const
 {
-    Facts changes;
+    Facts changes = mLever.mHidesHim ? Facts{CanVanish()} : Facts();
+    if (mLever.mBroken)
+    {
+        return changes;
+    }
     if (mLever.mSwitch > 1)
     {
         changes.push_back(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull));
@@ -20,9 +24,21 @@ Facts PullLever::Changes() const
     {
         changes.push_back(HasRing());
     }
+    if (mLever.mKind == Lever::Kind::eSpirit)
+    {
+        changes.push_back(Dead(mLever.mId));
+    }
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
     const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
+}
+
+Facts PullLever::ComesLater() const
+{
+    Facts later = mLever.mKind == Lever::Kind::eSpirit ? Facts{SwitchIs(mLever.mSwitch, 1)} : Facts();
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(later), [](u32 hunter) { return Changed(hunter); });
+    return later;
 }
 
 static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
@@ -114,6 +130,12 @@ Lines PullLever::Pull(const View& view) const
             return SayTheCode({}, Talk(mLever.mId, Talking::eGone));
         case Lever::Kind::eLock:
             return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
+        // (the spirit takes its time and needs nobody: he stays for it, or is on his way as soon as the lock is broken)
+        case Lever::Kind::eSpirit:
+        {
+            const Line slap = {Step::Face(faceLeft), Step::HoldUntil(Bot::Btn::eSpeak5, Dead(mLever.mId))}; // (it throws him back a cell or so as it breaks: that is after it)
+            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{slap};
+        }
         case Lever::Kind::eLever:
             break;
     }
@@ -200,7 +222,7 @@ Lines PullLever::RingBells() const
 
 std::string PullLever::Text() const
 {
-    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#"}; // (as Lever::Kind)
+    static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#", "Slap lock#"}; // (as Lever::Kind)
     return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : "");
 }
 
@@ -208,6 +230,11 @@ void PullLever::Find(const View& view, Offers& offers)
 {
     for (const Lever& lever : view.Levers())
     {
+        // (a broken lock has nothing to slap: only what it still gives him)
+        if (lever.mBroken && (!lever.mHidesHim || view.IsTrue(CanVanish())))
+        {
+            continue;
+        }
         // (not a lever that only sets its switch to what it is, nor a wheel that is on: pulled, it changes nothing)
         const bool isSet = (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eWheel) && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
         std::vector<RingTarget> setsGoing;

@@ -34,6 +34,7 @@ public:
         return needs;
     }
     Facts Changes() const override;
+    Facts ComesLater() const override; // (the spirit on its way; who comes out through the gate it opens)
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return mSetsGoing.empty() || mBlast ? kRoughCost : kTimesForWhatGoes * kRoughCost; }
     std::string Text() const override;

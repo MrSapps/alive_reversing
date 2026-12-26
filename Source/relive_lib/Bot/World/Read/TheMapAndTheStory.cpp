@@ -89,24 +89,19 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
 void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
 {
     World& world = reading.mWorld;
-
-    // FeeCo Depot's electric walls by the ways to the executive offices and the brewery: their switches are set by
-    // two doors as their screens are shown, from the game's record of which bosses are dealt with (Door.cpp).
-    // Taken as they will be then: seen from anywhere else those walls looked shut for good.
-    if (world.mPath)
+    world.mShutForGood.clear();
+    if (!world.mPath || GetGameType() != GameType::eAe)
     {
-        for (auto& cam : static_cast<BinaryPath*>(const_cast<void*>(world.mPath))->GetCameras())
+        return;
+    }
+    for (auto& cam : static_cast<BinaryPath*>(const_cast<void*>(world.mPath))->GetCameras())
+    {
+        for (std::size_t i = 0; cam && i < cam->mTlvs.mTlvs.size(); i++)
         {
-            if (!cam)
+            const relive::Path_TLV& tlv = *cam->mTlvs.mTlvs[i];
+            if (tlv.mTlvType == ReliveTypes::eDoor && static_cast<const relive::Path_Door&>(tlv).mCloseOnExit && tlv.mTlvSpecificMeaning)
             {
-                continue;
-            }
-            for (auto& upTlv : cam->mTlvs.mTlvs)
-            {
-                const relive::Path_TLV& tlv = *upTlv;
-                if (tlv.mTlvType == ReliveTypes::eDoor && static_cast<const relive::Path_Door&>(tlv).mCloseOnExit && tlv.mTlvSpecificMeaning)
-                {
-                }
+                world.mShutForGood.push_back(tlv.mId);
             }
         }
     }

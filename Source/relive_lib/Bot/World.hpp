@@ -93,6 +93,11 @@ enum class EntityKind : u8
     eWorkWheel,
     // What goes on rails and he gets into (AE's mine car), where the path makes it
     eMineCar,
+    // AE's lock with a spirit in it (SlapLock): slapped, it is broken (mGone) for good, and the spirit flies to its door and sets mSwitch there; or it
+    // has none and sets mSwitch as it breaks (mHoldOnly: turns it). mInputs[0]: what it turns as it breaks besides; mInputs[1]: 1 when it makes him unseen
+    eSpiritLock,
+    // AE's Fleech, where the path makes it: it goes for whoever is about, down and up where he goes too. mAsleep: until something wakes it
+    eFleech,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -699,6 +704,20 @@ struct World final
         return 800000 + static_cast<s32>(i);
     }
     std::vector<UxbAt> mUxbs;
+    // The beast he has taken over with a chant (Exoddus' Paramite or Scrab): which of the path's it is, where, and whether it stands and takes a key (in its web too)
+    struct HeldBeast final
+    {
+        u32 mId = 0; // (0: he holds none)
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mStands = false;
+    };
+    HeldBeast mHeldBeast;
+    bool mBeastsAreTaken = false; // a chant takes a Scrab or a Paramite over (in Exoddus)
+    // The doors that shut behind him for good (Exoddus' "close on exit", Door.cpp), by their TLVs
+    std::vector<Guid> mShutForGood;
+    // The switches that the spirits on their way out of broken locks will set (eSpiritLock)
+    std::vector<s32> mSpiritsUnderWay;
     // The switches the path's Glukkons set when they call for help (a spawner with one of them makes a Slig then)
     std::vector<s32> mGlukkonHelp;
     // (a grenade's own box has been written to the log once)

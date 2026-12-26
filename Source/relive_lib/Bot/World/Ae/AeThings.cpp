@@ -61,6 +61,23 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             thing.mSwitch = film.mTriggerSwitchId;
             return film.mTriggerSwitchId > 1;
         }
+        // (SlapLock::VTakeDamage: with a spirit in it the second of its tomb switches comes on when the spirit is at its door, SlapLockWhirlWind)
+        case ReliveTypes::eSlapLock:
+        {
+            const auto& lock = static_cast<const relive::Path_SlapLock&>(tlv);
+            thing.mKind = EntityKind::eSpiritLock;
+            thing.mHalf = lock.mScale == relive::reliveScale::eHalf;
+            thing.mSwitch = static_cast<s32>(lock.mHasGhost ? lock.mTargetTombSwitchId2 : lock.mSlapOutputSwitchId);
+            thing.mHoldOnly = !lock.mHasGhost;
+            thing.mInputs[0] = lock.mHasGhost ? static_cast<s32>(lock.mSlapOutputSwitchId) : 0;
+            thing.mInputs[1] = lock.mGiveInvisibilityPowerup ? 1 : 0;
+            return true;
+        }
+        case ReliveTypes::eFleech:
+            thing.mKind = EntityKind::eFleech;
+            thing.mHalf = static_cast<const relive::Path_Fleech&>(tlv).mScale == relive::reliveScale::eHalf;
+            thing.mAsleep = static_cast<const relive::Path_Fleech&>(tlv).mAsleep;
+            return true;
         default:
             return false;
     }

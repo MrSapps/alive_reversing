@@ -2,7 +2,6 @@
 #include "WayOn.hpp"
 #include "Widen.hpp"
 #include <algorithm>
-
 // What comes after a line is asked before the line is played: the next action of the plan from where the line ends (standing there may be the end of him, or of the
 // Slig he holds), and after a switch is turned, which is for good, whether there is any way on at all.
 namespace BotCore {
@@ -153,8 +152,9 @@ void Runner::Put(const View& view, const Action& action)
 bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
 {
     const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
-    return !answer.mStops.empty() && TurnsASwitch(action) &&
-           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; });
+    const auto inIt = [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; };
+    // (what comes by itself after it keeps him nowhere: whoever has him at once when it is done has him before it when he begins later)
+    return !answer.mStops.empty() && TurnsASwitch(action) && ((!action.ComesLater().empty() && inIt(*std::min_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mStart < b.mStart; }))) || std::all_of(answer.mStops.begin(), answer.mStops.end(), inIt));
 }
 
 // Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun

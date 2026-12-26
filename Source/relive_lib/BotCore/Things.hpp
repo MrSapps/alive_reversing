@@ -36,6 +36,7 @@ struct Lever final
     s32 mValueAfterPull = 0;
     std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
     s32 mX = 0; // where it hangs, to face it
+    s32 mY = 0;
     std::vector<Cell> mSaws; // the cells of the saws its switch sets going, and those the rock it lets go falls on: who walks that floor then is cut up, or under it
     struct Stand final
     {
@@ -54,21 +55,28 @@ struct Lever final
         eRope,  // a lift's rope, pulled from its platform: the lift goes to another of its stops with him (the map's ride, mRide)
         eSinger, // a Mudokon that wants a hello and its code said back, from anywhere on its screen: then it gives the ring's power, pulls the lever by it or brings its lift
         eWheel,  // turned with the up key held, stood before it
+        eSpirit, // a lock with a spirit in it, slapped from the cell beside it: then it is broken (Dead of its id), and the spirit is on its way to a door
     };
     Kind mKind = Kind::eLever;
     bool mBell = false; // it rings the bell that brings the beast he rides
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
+    bool mHidesHim = false;  // (a lock with a spirit) it gives him what makes him unseen: as it is slapped, and once it is broken each time he is on its screen without it
+    bool mBroken = false;    // (such a lock) there is nothing more to slap
+    std::vector<u32> mLetsOut; // the hunters behind the gate it opens (the numbers of their guids): they come out, some while after
     Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
     s32 mKennelX = -1;       // where the Slog kennel is that its switch, or one that follows it, sets going (-1: none)
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };
-// Wheels that set a switch between them, and only while every one of them turns (a syncer of wheels, a controller of several switches)
+// Several switches that set one between them once all of them are on (a syncer, a controller, a door of several switches: its own, World::DoorSwitch)
 struct Works final
 {
     s32 mSwitch = 0;
-    std::vector<u32> mWheels; // its wheels, as levers
+    std::vector<u32> mWheels; // those of wheels, as levers
+    std::vector<s32> mInputs; // all of them
+    std::vector<u32> mHangs;  // what hangs on the one they set
+    bool mAtOnce = false;     // one is on only while its wheel turns: they are not set one after the other
 };
 struct Sligger final
 {
@@ -93,6 +101,8 @@ struct Hunter final
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
+    bool mCanBeTaken = false; // a chant takes it over (Exoddus' Scrabs and Paramites)
+    bool mComesOver = false; // it goes over a floor's end after him, and down (Exoddus' Scrabs and Fleeches)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
 // A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off

@@ -69,7 +69,7 @@ void CrewAndWheels(const NavGraph& map, BotCore::View& view)
     view.Add(Wheel(20, 40, map.NodeAt(500, 260, false)));
     view.Add(Wheel(21, 41, map.NodeAt(550, 260, false)));
     view.Add(Wheel(22, 42, map.NodeAt(600, 260, false)));
-    view.Add(BotCore::Works{43, {20, 21, 22}});
+    view.Add(BotCore::Works{43, {20, 21, 22}, {40, 41, 42}, {}, true});
     view.Refresh();
 }
 } // namespace
@@ -223,6 +223,40 @@ TEST(BotCoreCrew, TheWheelsAreThingsOfExoddusOnly)
     EXPECT_EQ(logic.mInputs[1], 41);
     EXPECT_EQ(logic.mInputs[2], 0);
     EXPECT_GT(GameSide::Now().FollowAtOnce(), 1);
+}
+
+// A lock with a spirit in it sets the switch at its door, an empty one the switch of its own; and a Fleech. Oddysee has neither
+TEST(BotCoreCrew, TheLocksAndTheFleechesAreThingsOfExoddusOnly)
+{
+    relive::Path_SlapLock lock;
+    lock.mHasGhost = true;
+    lock.mTargetTombSwitchId1 = 6;
+    lock.mTargetTombSwitchId2 = 165;
+    lock.mSlapOutputSwitchId = 11;
+    lock.mGiveInvisibilityPowerup = true;
+    relive::Path_Fleech fleech;
+    fleech.mAsleep = true;
+    Entity thing;
+    {
+        const SideOf game(GameType::eAo);
+        EXPECT_FALSE(GameSide::Now().ThingOf(lock, thing));
+        EXPECT_FALSE(GameSide::Now().ThingOf(fleech, thing));
+    }
+    const SideOf game(GameType::eAe);
+    ASSERT_TRUE(GameSide::Now().ThingOf(lock, thing));
+    EXPECT_EQ(thing.mKind, EntityKind::eSpiritLock);
+    EXPECT_EQ(thing.mSwitch, 165);
+    EXPECT_EQ(thing.mInputs[0], 11);
+    EXPECT_EQ(thing.mInputs[1], 1);
+    lock.mHasGhost = false; // (with no spirit in it, it turns its own switch as it breaks)
+    Entity empty;
+    ASSERT_TRUE(GameSide::Now().ThingOf(lock, empty));
+    EXPECT_EQ(empty.mSwitch, 11);
+    EXPECT_TRUE(empty.mHoldOnly);
+    Entity sleeper;
+    ASSERT_TRUE(GameSide::Now().ThingOf(fleech, sleeper));
+    EXPECT_EQ(sleeper.mKind, EntityKind::eFleech);
+    EXPECT_TRUE(sleeper.mAsleep);
 }
 
 // Oddysee's side reads a Slog kennel as a hunter like a Slog that has its switch and the count of Slogs it can make; Exoddus' side does not. A stopper with

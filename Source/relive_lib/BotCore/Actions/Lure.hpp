@@ -24,7 +24,7 @@ public:
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
     u32 TakesSlig() const override { return mSlig ? mHunter.mId : 0; }
-    u32 TurnsAway() const override { return mSlig ? 0 : NumberOfGuid(mHunter.mGuid); }
+    u32 TurnsAway() const override { return NumberOfGuid(mHunter.mGuid); } // (a Slig too: it goes back to its beat, and every never that names it is let go each time)
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool LeadsToTheNext(const View& view, std::size_t variant) const override { return !mSlig || variant < Do(view).size() / 2; } // (the second half does not wait for it to come)

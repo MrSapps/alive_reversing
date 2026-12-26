@@ -92,11 +92,13 @@ bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
 }
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
-bool View::GateIsShut(const Bot::NavEdge& edge) const
+// (trapDoors: a trap door that is not as the way needs it, open or shut, too)
+bool View::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    const bool solid = edge.mClear < 0 && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid;
+    const Bot::NavFeature* thing = edge.mClear < 0 && edge.mFeature >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)] : nullptr;
+    const bool solid = thing && (thing->mSolid || (trapDoors && thing->mKind == Bot::FeatureKind::eTrapDoor));
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 

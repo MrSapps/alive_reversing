@@ -105,6 +105,9 @@ bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
     mBadVariants.clear();
     mVariant = 0;
     mStage = 0;
+    // (another way was taken while some gaits of the first broke the wish: without it they may do, so the first way is asked again before that one)
+    std::for_each(mDearEdges.begin(), mDearEdges.end(), [](DearEdge& dear) { dear.mInForce = false; });
+    view.SetDearEdges(DearEdges());
     mAsk.Log("[core] " + action.Text() + ": no way keeps what " + (calm ? "a Slig that does not know of him" : "the next action needs") + " : asked again without it (the plan makes it again after)");
     return true;
 }
@@ -147,6 +150,12 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
+    // (a trap door on the way that is not as the way needs it hurts nobody and stops no line: the map names it)
+    Place place;
+    if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(view.CellOf(Who::Abe()), view.CellsOf(place), true)))
+    {
+        return true;
+    }
     if (std::any_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return Widen::TheGameSaidNo(kind.first); }))
     {
         // (a throw that misses, a hello nobody answers, a floor that does not lead out): the action works, not from here. Another cell of its place, else its never
@@ -180,6 +189,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
+    NoteLandings(action, view, said);
     if (mCloseUp >= 0)
     {
         NoteTheRow(view); // (its never may come now)
