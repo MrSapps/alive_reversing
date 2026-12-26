@@ -91,6 +91,9 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
     abe.mX = map.Nodes()[1].mX;
     abe.mY = 260;
     const BotCore::View view(world, abe, map);
+    const BotCore::Fact onItsScreen = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7});
+    EXPECT_TRUE(view.IsTrue(onItsScreen));
+    EXPECT_TRUE(BotCore::View::OnTheSligsScreen(world, abe, map, onItsScreen)); // (and so says the game's turn)
     ASSERT_EQ(view.Hunters().size(), 1u);
     ASSERT_EQ(BotCore::BeastErrand::RingsOutOfReach(view).size(), 1u);
     BotCore::Offers offers;

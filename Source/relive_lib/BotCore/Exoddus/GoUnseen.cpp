@@ -54,7 +54,7 @@ void GoUnseen::Find(const View& view, Offers& offers)
     for (const Place& place : view.Places())
     {
         const std::vector<Cell> cells = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit ? view.CellsOf(place) : std::vector<Cell>();
-        const bool reaches = !frames.empty() && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return frames[static_cast<std::size_t>(cell)] > 0; });
+        const bool reaches = !frames.empty() && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return frames[static_cast<std::size_t>(cell)] > 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(cell)]); }); // (what shuts the way is changed first)
         if (reaches && !view.IsTrue(In(Who::Abe(), place)))
         {
             offers.Add<GoUnseen>(place);

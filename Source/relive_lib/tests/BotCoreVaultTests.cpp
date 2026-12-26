@@ -322,3 +322,28 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
     BotCore::GoUnseen::Find(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map), none);
     EXPECT_TRUE(none.All().empty());
 }
+
+// Fleeches behind a shut gate: the lever that opens it lets them out, and so they are where he wants to be no more
+TEST(BotCoreVault, ALeverThatOpensAGateLetsOutTheFleechesBehindIt)
+{
+    NavInput in = OneFloor();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSwitch = 121;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    in.mFeatures = {gate};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity lever = LockAt(map.Nodes()[2].mX, 21, 121, false);
+    lever.mKind = EntityKind::eLever;
+    Entity fleech = LockAt(500, 22, 0, false);
+    fleech.mKind = EntityKind::eFleech;
+    world.mEntities = {lever, fleech};
+    const BotCore::View shut(world, HeStandsAt(map.Nodes()[1].mX), map);
+    ASSERT_EQ(shut.Levers().size(), 1u);
+    const auto letsOut = [&fleech](const BotCore::View& view) { const auto& hangs = view.Levers()[0].mHangs; return std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(fleech.mGuid)) != hangs.end(); };
+    EXPECT_TRUE(letsOut(shut));
+    world.mSwitches[121] = 1;
+    EXPECT_FALSE(letsOut(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
+}
