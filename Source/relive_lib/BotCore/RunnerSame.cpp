@@ -84,4 +84,50 @@ bool Runner::BeginsInItsOwnPlace(const Action& action)
     });
 }
 
+// What watches a screen for a chant (the game's SecurityClaw and SecurityOrb) broke off each one of his: no moment and no other cell of that screen is
+// any better. What an action does away with is planned to be gone first; else all of them are out of the action's place, which may have others on another screen by then
+bool Runner::BarThisScreen(const Action& action, const View& view, const Bot::Answer& answer, Cell cell)
+{
+    const bool struck = !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) {
+        return stop.mKind == Bot::StopKind::eFactNotTrue && (stop.mBy == ReliveTypes::eSecurityClaw || stop.mBy == ReliveTypes::eSecurityOrb);
+    });
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    if (!struck || cell < 0 || static_cast<std::size_t>(cell) >= nodes.size())
+    {
+        return false;
+    }
+    if (std::none_of(mStoppers.begin(), mStoppers.end(), [&answer](const Never::Stopper& s) { return s.mGuid == answer.mStops.front().mById; }))
+    {
+        NoteStoppers(answer, view); // (of a step in hand they are noted already)
+    }
+    const std::vector<u32> changeable = NewChangeableStoppers(action);
+    if (std::find(changeable.begin(), changeable.end(), NumberOfGuid(answer.mStops.front().mByTlv)) != changeable.end())
+    {
+        NoteTried(action);
+        SayNever(action, answer, true);
+        return true;
+    }
+    const auto cameraOf = [&](Cell c) { return view.Map().CameraOf(nodes[static_cast<std::size_t>(c)].mX, nodes[static_cast<std::size_t>(c)].mY); };
+    bool barred = false;
+    for (const Fact& need : action.Needs())
+    {
+        Who who;
+        Place place;
+        for (const Cell other : AsIn(need, who, place) && who == action.WhoDoes() ? view.CellsOf(place) : std::vector<Cell>())
+        {
+            if (cameraOf(other) == cameraOf(cell))
+            {
+                mBarred.push_back({action.Text(), place, other, StoppersThere()});
+                barred = true;
+            }
+        }
+    }
+    if (barred)
+    {
+        mAsk.Log("[core] never from this screen: what watches it breaks off every chant of " + action.Text());
+        mHavePlan = false;
+    }
+    return barred;
+}
+
 } // namespace BotCore

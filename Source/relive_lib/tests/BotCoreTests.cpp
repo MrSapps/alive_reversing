@@ -4997,3 +4997,62 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
     }
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
 }
+
+// A claw that watches the screen breaks off his chant: no other moment and no other cell of that screen is asked, those of another screen are left
+// Where something does away with the claw, that is planned first, and no cell is barred
+TEST(BotCoreRunner, AWatchedScreenIsNoPlaceToChantAtAnyOfItsCells)
+{
+    for (const bool goes : {false, true})
+    {
+        Bot::NavInput in;
+        in.mCamW = 375;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 160, 610, 160, 0));
+        Bot::NavGraph map;
+        map.Build(in);
+        const BotCore::Cell first = map.NodeAt(275, 160, false);
+        const BotCore::Cell second = map.NodeAt(325, 160, false);
+        const BotCore::Cell beyond = map.NodeAt(500, 160, false);
+        ASSERT_TRUE(first >= 0 && second >= 0 && beyond >= 0);
+        TablePort port;
+        BotCore::Offers offers;
+        const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 3001});
+        const Guid claw = Guid::NewGuid();
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Chant", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+            o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 1);
+            o.Add<FakeAction>("Blow it up", BotCore::Facts{}, goes ? BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(claw))} : BotCore::Facts{BotCore::BirdsAt(9)}, 1);
+        });
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {first, second, beyond};
+        BotCore::View view(map);
+        view.Add(mud);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), first));
+        view.Refresh();
+        port.mAnswer = EveryStartAlike(Bot::StopKind::eFactNotTrue, 0);
+        for (Bot::Answer::Stop& stop : port.mAnswer.mStops)
+        {
+            stop.mBy = ReliveTypes::eSecurityClaw;
+            stop.mById = claw;
+            stop.mByTlv = claw;
+        }
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (int i = 0; i < 4 && runner.Barred().empty() && runner.Nevers().empty(); i++)
+        {
+            ASSERT_NE(runner.Step(view), BotCore::Turn::eStuck) << runner.Why();
+        }
+        if (goes)
+        {
+            EXPECT_TRUE(runner.Barred().empty());
+            ASSERT_EQ(runner.Nevers().size(), 1u);
+            EXPECT_EQ(runner.Nevers()[0].mAction, "Chant");
+            continue;
+        }
+        ASSERT_EQ(runner.Barred().size(), 2u);
+        EXPECT_LE(port.mLineLens.size(), 2u); // (the chant once, not at every width, and then the way to another cell)
+        EXPECT_TRUE(runner.Nevers().empty());
+        runner.Step(view);
+        EXPECT_EQ(view.CellsOf({BotCore::PlaceKind::eHello, 3001}), std::vector<BotCore::Cell>{beyond});
+    }
+}

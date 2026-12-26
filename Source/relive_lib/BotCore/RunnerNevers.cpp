@@ -187,7 +187,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         NoteTheRow(view); // (its never may come now)
     }
-    if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
+    if (BarThisScreen(action, view, said, view.CellOf(action.WhoDoes())) || AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
     }

@@ -119,7 +119,7 @@ private:
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     bool NoLaterMoment();
-    bool BarCell(const Action& action, const View& view, Cell cell); bool IsGone(const Never::Stopper& s) const; std::vector<Never::Stopper> StoppersThere() const;
+    bool BarCell(const Action& action, const View& view, Cell cell); bool BarThisScreen(const Action& action, const View& view, const Bot::Answer& answer, Cell cell); bool IsGone(const Never::Stopper& s) const; std::vector<Never::Stopper> StoppersThere() const;
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);

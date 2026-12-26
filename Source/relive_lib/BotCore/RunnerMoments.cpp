@@ -62,4 +62,19 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTh
     };
 }
 
+// Every way on from the switch is the end of him, at no moment another: another way of turning it may leave him elsewhere, and a lever is pulled from its other side
+// too, out of the way of what the pull lets loose
+bool Runner::DoesItOtherwise(const Action& action, const View& view)
+{
+    const bool way = !mChainAction && NextVariant(mVariant + 1, action.Do(view).size());
+    if (!way && !BarCell(action, view, mChainAction ? mChainCell : mAtCell))
+    {
+        return false;
+    }
+    mLater = 0;
+    mMoments = 0;
+    way ? mAsk.Log("[core] " + action.Text() + ": another way of it") : void();
+    return true;
+}
+
 } // namespace BotCore

@@ -6,13 +6,13 @@
 
 namespace BotCore {
 
-// Every cell of the screen a Slig is on that he can chant in: not on the beast
+// Every cell of the screen a Slig is on that he can chant in: not on the beast, and not where he can only crouch
 static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger& slig)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
+        if (!map.Nodes()[i].mRide && (!map.Nodes()[i].mLow || map.Nodes()[i].mSweepHigh >= 0) && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
         {
             cells.push_back(static_cast<Cell>(i));
         }
