@@ -317,6 +317,28 @@ TEST_F(BotCoreFlight, HeLeavesAFartByTheMineAndRunsBack)
     EXPECT_TRUE(none.All().empty());
 }
 
+// A Slig on a ledge over his floor: the cloud goes off a little over his own floor and reaches it from below, but not on a ledge out of its reach
+TEST_F(BotCoreFlight, HeLeavesAFartUnderTheLedgeOfASlig)
+{
+    for (const s32 ledge : {180, 120})
+    {
+        NavInput in = OneFloor();
+        in.mLines.push_back(Line(500, ledge, 600, ledge, kFloor));
+        NavGraph map;
+        map.Build(in);
+        World world = ABrewAndAMine(2);
+        world.mBrew = true;
+        Entity slig = MakeEntity(EntityKind::eSlig, 1003, 540, ledge - 60, 564, ledge);
+        slig.mGuid = Guid::NewGuid();
+        world.mEntities[1] = slig;
+        const BotCore::View view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
+        BotCore::Offers offers;
+        BotCore::LeaveFart::Find(view, offers);
+        ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Leave a fart by #1003"});
+        EXPECT_EQ(offers.All()[0]->Do(view).empty(), ledge == 120) << ledge;
+    }
+}
+
 // Of two machines he drinks at the one the air leads from to the thing, whichever the path has last (FeeCo's Terminal 1 has two rooms with one each)
 TEST_F(BotCoreFlight, HeDrinksAtTheMachineAWayLeadsFrom)
 {

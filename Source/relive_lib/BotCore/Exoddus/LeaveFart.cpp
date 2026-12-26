@@ -6,7 +6,7 @@
 
 namespace BotCore {
 
-static const s32 kNear = 4;         // search: cells: from farther off than this a cloud is not asked about
+static const s32 kNear = 4;         // search: cells: from farther off, or farther below, than this a cloud is not asked about
 static const s32 kBack[] = {8, 14}; // search: cells he runs back
 static const s32 kGoesOff = 400;    // search: turns until it has gone off (the game: 220 and the blast)
 
@@ -40,8 +40,10 @@ Lines LeaveFart::Do(const View& view) const
         const Bot::NavNode& n = nodes[i];
         const s32 step = Bot::NavGraph::GridStep(n.mHalf);
         const s32 off = std::abs(n.mX - mTarget.mX) / step;
+        const s32 over = n.mY - mTarget.mY; // how far the thing's floor is over this one
+        const bool near = std::abs(over) <= step ? off >= 1 && off <= kNear : over > 0 && over <= kNear * step && off <= kNear;
         const bool free = !n.mRide && !n.mLow && (!n.mHazard || view.IsGone(n.mClear));
-        if (free && n.mHalf == mTarget.mHalf && off >= 1 && off <= kNear && std::abs(n.mY - mTarget.mY) <= step && (static_cast<Cell>(i) == here || onFeet.ToAny(here, {static_cast<Cell>(i)})))
+        if (free && n.mHalf == mTarget.mHalf && near && (static_cast<Cell>(i) == here || onFeet.ToAny(here, {static_cast<Cell>(i)})))
         {
             by.push_back({off, static_cast<Cell>(i)});
         }

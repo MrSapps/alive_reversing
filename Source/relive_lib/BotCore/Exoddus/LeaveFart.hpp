@@ -4,7 +4,7 @@
 #include "AirThings.hpp"
 
 // With a brew in him his next fart is a cloud that hangs where he lets it go and blows up by itself (EvilFart: 220 frames later), with all that is near. He goes to a
-// cell by the thing, lets it go, runs back along the floor and waits until the thing is gone: it needs no chant, so an orb on his screen is nothing to it, as a flight
+// cell by the thing, or on the floor right below it, lets it go, runs back along the floor and waits until the thing is gone: it needs no chant, so an orb on his screen is nothing to it, as a flight
 // (Fly) it would end. How near is near enough and how far is far enough is the game's answer: each is a way of its own.
 // May know: the brew machines and what can be blown up (View::Air), the map's cells and ways, the key. About 90 lines.
 namespace BotCore {
