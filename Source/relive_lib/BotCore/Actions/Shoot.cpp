@@ -41,7 +41,14 @@ Lines Shoot::Do(const View& view) const
         if (id == mTarget && there >= 0 && here >= 0)
         {
             const bool left = view.Map().Nodes()[static_cast<std::size_t>(there)].mX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX;
-            const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))};
+            // (every line ends when it stands again: in its shot it is in no cell, and nothing is planned from there)
+            const Step stands = Step::Until(SligOnFloorOf(mSligId, here));
+            const Line shot = {Step::Face(left), Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget)), stands};
+            const auto calledAndShot = [&](bool side) { return Line{Step::Press(Bot::Btn::eSpeak2), Step::Face(side), Step::HoldUntil(Bot::Btn::eThrow, Dead(mTarget)), stands}; };
+            if (mCalled)
+            {
+                return {calledAndShot(left), calledAndShot(!left)};
+            }
             const std::vector<u32> inTheWay = Between(view, here, there);
             if (inTheWay.empty())
             {
@@ -84,7 +91,7 @@ void Shoot::Find(const View& view, Offers& offers)
         {
             if (!hunter.mEatsMeat && hunter.mCell >= 0)
             {
-                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true);
+                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true, !view.WalksTo(held, {PlaceKind::eShootFrom, hunter.mId}));
             }
         }
     }

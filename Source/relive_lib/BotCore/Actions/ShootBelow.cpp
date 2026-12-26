@@ -46,7 +46,7 @@ Lines ShootBelow::Do(const View& view) const
         {
             line.push_back(Step::Until(Ducks(mud)));
         }
-        line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget))});
+        line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget)), Step::Until(SligOnFloorOf(mSligId, mTargetCell))}); // (and it stands again)
         lines.push_back(line);
     }
     return lines;

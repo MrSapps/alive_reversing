@@ -504,11 +504,45 @@ TEST(BotCoreShootBelow, TheHeldSligDropsToTheFloorOfTheOtherAndShoots)
         EXPECT_NE(lines[0][3].mLeft, lines[1][3].mLeft);
         EXPECT_EQ(lines[0][1].mFact, BotCore::SligFalls(5));
         EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false)));
-        EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(6));
+        EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, map.NodeAt(500, 260, false))); // (the line ends when it stands again: in its shot it is in no cell)
     }
 }
 
-// A target two floors down: it walks off its floor, then off the one between
+// A Slog on a floor the held Slig does not walk to is called ("here boy") and shot as it comes, the shot held on either side; one on its own floor needs
+// a cell to shoot from as before
+TEST(BotCoreShoot, AHunterOfAnotherFloorIsCalledAndShotAsItComes)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Sligger held;
+    held.mId = 5;
+    held.mDrivable = true;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 160, false);
+    view.Add(held);
+    view.Add(BotCore::Hunter{8, {}, map.NodeAt(500, 260, false), false});
+    view.Add(BotCore::Hunter{9, {}, map.NodeAt(325, 160, false), false});
+    view.SetTrue(BotCore::At(BotCore::Who::Slig(5), held.mFloorCell));
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::Shoot::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    const BotCore::Action& called = *offers.All()[0];
+    EXPECT_EQ(called.Needs(), BotCore::Facts{BotCore::Holds(5)});
+    const BotCore::Lines lines = called.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(Btn::eSpeak2));
+    EXPECT_NE(lines[0][1].mLeft, lines[1][1].mLeft);
+    EXPECT_EQ(lines[0][2].mBits, static_cast<u32>(Btn::eThrow));
+    EXPECT_EQ(lines[0][2].mFact, BotCore::Dead(8));
+    EXPECT_EQ(lines[0].back().mFact, BotCore::SligOnFloorOf(5, held.mFloorCell)); // (and stands again before anything else is planned with it)
+    EXPECT_EQ(offers.All()[1]->Needs().size(), 2u); // (the one on its floor: Holds and a cell to shoot from)
+    EXPECT_EQ(offers.All()[1]->Do(view).size(), 1u);
+}
+
 TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
 {
     const BotCore::Drop a{10, false, 1, 2, 20};
@@ -523,7 +557,7 @@ TEST(BotCoreShootBelow, ItGoesDownFloorByFloor)
     NavGraph map;
     const BotCore::Lines lines = BotCore::ShootBelow(5, target, ways[0]).Do(BotCore::View(map));
     ASSERT_EQ(lines.size(), 2u);
-    ASSERT_EQ(lines[0].size(), 9u);
+    ASSERT_EQ(lines[0].size(), 10u); // (the last: it stands again)
     EXPECT_EQ(lines[0][2].mFact, BotCore::SligOnFloorOf(5, 20));
     EXPECT_EQ(lines[0][3].mCell, 25);
     EXPECT_EQ(lines[0][5].mFact, BotCore::SligOnFloorOf(5, 33));
@@ -1077,7 +1111,7 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     const BotCore::Lines lines = shoot.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_FALSE(lines[0][0].mLeft); // (it faces where the Slog is)
-    EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(9));
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(9));
     world.mEntities.back().mGone = true;
     const BotCore::View after(world, abe, map);
     EXPECT_TRUE(after.IsTrue(BotCore::Dead(9)));
