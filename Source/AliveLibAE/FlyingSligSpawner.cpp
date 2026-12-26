@@ -53,24 +53,7 @@ FlyingSligSpawner::~FlyingSligSpawner()
 
 void FlyingSligSpawner::VPostRestore()
 {
-    // The save has the TLV the slig was made from, and the slig is known by its id
-    if (field_24_spawned_slig_id != Guid{})
-    {
-        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-        {
-            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-            if (!pObj)
-            {
-                break;
-            }
-
-            if (pObj->Type() == ReliveTypes::eFlyingSlig && pObj->mBaseGameObjectTlvInfo == field_24_spawned_slig_id)
-            {
-                field_24_spawned_slig_id = pObj->mBaseGameObjectId;
-                break;
-            }
-        }
-    }
+    field_24_spawned_slig_id = RefreshId(field_24_spawned_slig_id, ReliveTypes::eFlyingSlig);
 }
 
 void FlyingSligSpawner::VUpdate()
@@ -133,7 +116,7 @@ void FlyingSligSpawner::VGetSaveState(SerializedObjectData& pSaveBuffer)
     BaseGameObject* pSpawnedSlig = sObjectIds.Find_Impl(field_24_spawned_slig_id);
     if (pSpawnedSlig)
     {
-        data.field_C_spawned_slig_obj_id = pSpawnedSlig->mBaseGameObjectTlvInfo;
+        data.field_C_spawned_slig_obj_id = pSpawnedSlig->mBaseGameObjectId;
     }
     pSaveBuffer.Write(data);
 }

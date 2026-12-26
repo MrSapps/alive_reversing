@@ -18,8 +18,6 @@ struct SligSpawnerSaveState final : public SaveStateBase
     Guid mTlvId;
     SpawnerStates mState;
     Guid mSpawnedSligId;
-    // The Slig itself: one that is still falling dead and the next one have the same TLV
-    Guid mSpawnedSligObjectId = {};
 };
 
 class SligSpawner final : public BaseGameObject
@@ -44,5 +42,4 @@ private:
     relive::Path_TLV mPathTlv = {};
     SpawnerStates mState = SpawnerStates::eInactive_0;
     Guid mSpawnedSligId;
-    Guid mSpawnedSligObjectId = {}; // (between a load and VPostRestore only)
 };

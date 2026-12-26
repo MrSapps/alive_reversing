@@ -1294,9 +1294,15 @@ ReliveTypes BaseGameObject::Type() const
     return mBaseGameObjectTypeId;
 }
 
-Guid BaseGameObject::RefreshId(const Guid& objectId)
+Guid BaseGameObject::RefreshId(const Guid& objectId, ReliveTypes onlyType)
 {
     static Guid nullGuid;
+    // Every object keeps its id over a load, and a link is saved as that. In a save of the original game (and of versions before) it is the TLV
+    // the object was made from, which a creature shares with the spawner that let it out and with the next one it lets out
+    if (sObjectIds.Find_Impl(objectId))
+    {
+        return objectId;
+    }
     if (objectId != nullGuid)
     {
         for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -1307,7 +1313,7 @@ Guid BaseGameObject::RefreshId(const Guid& objectId)
                 break;
             }
 
-            if (pObj->mBaseGameObjectTlvInfo == objectId)
+            if (pObj->mBaseGameObjectTlvInfo == objectId && (onlyType == ReliveTypes::eNone || pObj->Type() == onlyType))
             {
                 return pObj->mBaseGameObjectId;
             }

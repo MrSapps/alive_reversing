@@ -2657,7 +2657,7 @@ void Slog::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mTargetId);
         if (pObj)
         {
-            data.mTargetId = pObj->mBaseGameObjectTlvInfo;
+            data.mTargetId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2671,7 +2671,7 @@ void Slog::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mListeningToSligId);
         if (pObj)
         {
-            data.mListeningToSligId = pObj->mBaseGameObjectTlvInfo;
+            data.mListeningToSligId = pObj->mBaseGameObjectId;
         }
     }
 

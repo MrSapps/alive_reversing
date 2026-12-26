@@ -103,29 +103,7 @@ void SligSpawner::VUpdate()
 
 void SligSpawner::VPostRestore()
 {
-    // (every object keeps its id over a load; a save from before that has only the TLV the slig was made from)
-    if (mSpawnedSligObjectId != Guid{} && sObjectIds.Find_Impl(mSpawnedSligObjectId))
-    {
-        mSpawnedSligId = mSpawnedSligObjectId;
-    }
-    else if (mSpawnedSligId != Guid{})
-    {
-        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-        {
-            auto pObj = gBaseGameObjects->ItemAt(i);
-            if (!pObj)
-            {
-                break;
-            }
-
-            if (pObj->Type() == ReliveTypes::eSlig && pObj->mBaseGameObjectTlvInfo == mSpawnedSligId)
-            {
-                mSpawnedSligId = pObj->mBaseGameObjectId;
-                break;
-            }
-        }
-    }
-    mSpawnedSligObjectId = Guid{};
+    mSpawnedSligId = RefreshId(mSpawnedSligId, ReliveTypes::eSlig);
 }
 
 void SligSpawner::VGetSaveState(SerializedObjectData& pSaveBuffer)
@@ -134,16 +112,6 @@ void SligSpawner::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mTlvId = mTlvInfo;
     data.mState = mState;
     data.mSpawnedSligId = mSpawnedSligId;
-    if (mSpawnedSligId != Guid{})
-    {
-        BaseGameObject* pSpawnedSlig = sObjectIds.Find_Impl(mSpawnedSligId);
-        if (pSpawnedSlig)
-        {
-            data.mSpawnedSligObjectId = mSpawnedSligId;
-            data.mSpawnedSligId = pSpawnedSlig->mBaseGameObjectTlvInfo;
-        }
-        // else: the slig is gone, and the id of it is kept as it is
-    }
     pSaveBuffer.Write(data);
 }
 
@@ -156,6 +124,5 @@ void SligSpawner::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMan
     {
         pSpawner->mState = pState->mState;
         pSpawner->mSpawnedSligId = pState->mSpawnedSligId;
-        pSpawner->mSpawnedSligObjectId = pState->mSpawnedSligObjectId;
     }
 }

@@ -2591,7 +2591,6 @@ inline void to_json(nlohmann::json& j, const SligSpawnerSaveState& p)
         {"tlv_id", p.mTlvId},
         {"state", p.mState},
         {"spawned_slig_id", p.mSpawnedSligId},
-        {"spawned_slig_object_id", p.mSpawnedSligObjectId},
     };
 }
 
@@ -2601,7 +2600,6 @@ inline void from_json(const nlohmann::json& j, SligSpawnerSaveState& p)
     j.at("tlv_id").get_to(p.mTlvId);
     j.at("state").get_to(p.mState);
     j.at("spawned_slig_id").get_to(p.mSpawnedSligId);
-    p.mSpawnedSligObjectId = j.value("spawned_slig_object_id", Guid{});
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(LiftMoverStates, {
