@@ -74,6 +74,17 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
     return mAsk.Live(fact);
 }
 
+// The first link of the chain after this answer that did not pass (null: every one did, or there was none)
+const Bot::Answer* Runner::FailedLink(const Bot::Answer& answer)
+{
+    const Bot::Answer* link = answer.mThenAnswer.get();
+    while (link && link->mVerdict == Bot::Verdict::ePass)
+    {
+        link = link->mThenAnswer.get();
+    }
+    return link;
+}
+
 void Runner::Absorb(const Bot::Answer& answer, const View& view)
 {
     mCount.mTries += static_cast<s32>(answer.mTried.size());
@@ -97,9 +108,9 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
-            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn || mFromStop.mAction))
+            if (const Bot::Answer* failed = FailedLink(answer); failed && (mChainAction || mWayOn || mFromStop.mAction))
             {
-                ChainFailed(*answer.mThenAnswer, view, answer.mStart);
+                ChainFailed(*failed, view, answer.mStart);
                 break;
             }
             if (answer.mThenAnswer)

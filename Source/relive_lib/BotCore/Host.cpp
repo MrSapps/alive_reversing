@@ -132,7 +132,7 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     const std::vector<Order::Wish> forTheHub = HubDoors::WantedHere(map, view);
     wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
     mOwner->SetOrder(wishes);
-    mOwner->Owe(mWayBack.Owed(view));
+    mOwner->Owe(mWayBack.Begin(map, view));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)

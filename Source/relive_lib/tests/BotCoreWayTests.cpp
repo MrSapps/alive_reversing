@@ -8,6 +8,7 @@
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Lure.hpp"
@@ -1186,4 +1187,161 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.Shut(passage);
     EXPECT_TRUE(view.WayEdges(from, to).empty());
     EXPECT_FALSE(view.WayEdges(from, near).empty());
+}
+
+namespace
+{
+// The lower floor with a foot switch at 300 whose rock hangs right of it, and a Paramite beyond that
+World WithAPlateAndAParamite(Guid& paramite)
+{
+    World world;
+    Entity plate = MakeEntity(EntityKind::eFootSwitch, 3000, 288, 250, 312, 285);
+    plate.mSwitch = 9;
+    world.mAoPlates.push_back(plate);
+    Entity rock = MakeEntity(EntityKind::eDropper, 3001, 340, 60, 360, 80);
+    rock.mSwitch = 9;
+    world.mEntities.push_back(rock);
+    Entity hunter = MakeEntity(EntityKind::eParamite, 8000, 548, 240, 572, 260);
+    hunter.mGuid = Guid::NewGuid();
+    paramite = hunter.mGuid;
+    world.mEntities.push_back(hunter);
+    return world;
+}
+
+AbeState AbeAt(s32 x, s32 y)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = x;
+    abe.mY = y;
+    return abe;
+}
+} // namespace
+
+// A foot switch with a rock to one side of it: the cells before and beyond it are known, and a hunter on the rocks' side, on the next screen, can be crushed by
+// it: he goes in to it and runs back over the switch, at once or after it is seen to be after him near the edge of its screen, and the line ends when the game
+// says it is dead. A switch whose rocks are on the other side of it is no use against that hunter
+TEST_F(BotCoreWays, AHunterIsDrawnUnderTheRocksOfAFootSwitch)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    floors.mCamW = 375; // (two screens: the Paramite is on the second)
+    map.Build(floors);
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    const BotCore::View view(world, AbeAt(262, 260), map);
+    ASSERT_EQ(view.Plates().size(), 1u);
+    const BotCore::Plate plate = view.Plates()[0];
+    EXPECT_EQ(plate.mOn, map.NodeAt(300, 260, false));
+    EXPECT_GT(map.Nodes()[static_cast<std::size_t>(plate.mBefore)].mX, 300);
+    EXPECT_LT(map.Nodes()[static_cast<std::size_t>(plate.mBeyond)].mX, 300);
+    BotCore::Offers offers;
+    BotCore::Crush::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& crush = *offers.All()[0];
+    EXPECT_EQ(crush.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(paramite))}));
+    const BotCore::Lines lines = crush.Do(view);
+    ASSERT_FALSE(lines.empty());
+    bool waitsForTheHunt = false;
+    bool runsOn = false;
+    for (const BotCore::Line& line : lines)
+    {
+        EXPECT_EQ(line.back().mFact, BotCore::Dead(8000));
+        EXPECT_EQ(line[line.size() - 2].mCell, plate.mBeyond);
+        const auto hunted = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::Hunts(8000); });
+        runsOn = runsOn || hunted == line.end();
+        if (hunted != line.end())
+        {
+            waitsForTheHunt = true;
+            const NavNode& edge = map.Nodes()[static_cast<std::size_t>((hunted - 1)->mCell)];
+            EXPECT_EQ(map.CameraOf(edge.mX, edge.mY), map.CameraOf(560, 260)); // (on its screen still)
+        }
+    }
+    EXPECT_TRUE(waitsForTheHunt);
+    EXPECT_TRUE(runsOn);
+    // (the rock on the other side: it would come down on him, not on what follows him)
+    world.mEntities[0] = MakeEntity(EntityKind::eDropper, 3001, 240, 60, 260, 80);
+    world.mEntities[0].mSwitch = 9;
+    BotCore::Offers none;
+    BotCore::Crush::Find(BotCore::View(world, AbeAt(262, 260), map), none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// One that is after him already while he stands beyond the switch: the first line is the step on to the switch alone (the ask's start is the wait)
+TEST_F(BotCoreWays, AHunterThatComesIsCrushedByTheStepOnToTheSwitch)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    ParamiteAt after;
+    after.mId = 8000;
+    after.mX = 560;
+    after.mY = 260;
+    after.mChasing = true;
+    world.mParamites.push_back(after);
+    const BotCore::View view(world, AbeAt(262, 260), map);
+    ASSERT_TRUE(view.IsTrue(BotCore::Hunts(8000)));
+    BotCore::Offers offers;
+    BotCore::Crush::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Line first = offers.All()[0]->Do(view)[0];
+    ASSERT_EQ(first.size(), 2u); // (he stands beyond it already)
+    EXPECT_EQ(view.CellOf(BotCore::Who::Abe()), view.Plates()[0].mBeyond);
+    EXPECT_EQ(first[0].mCell, view.Plates()[0].mOn);
+    EXPECT_EQ(first[1].mFact, BotCore::Dead(8000));
+}
+
+// A Paramite that hangs in its web over a floor is in the cell under it: that is where it comes down
+TEST_F(BotCoreWays, AHunterInItsWebIsOverTheCellItComesDownOn)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    ParamiteAt up;
+    up.mId = 8000;
+    up.mX = 560;
+    up.mY = 200;
+    world.mParamites.push_back(up);
+    const BotCore::View view(world, AbeAt(300, 260), map);
+    ASSERT_EQ(view.Hunters().size(), 1u);
+    EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(560, 260, false));
+}
+
+// Nothing goes on beyond the door of a path and creatures ended his tries there: the world from the door is the one he is put back to, and the first action
+// after the door owes each of them (it needs it on another screen than it was, or gone). With nobody to owe a door is no trap, and three debts a path are enough
+TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    const World world = WithAPlateAndAParamite(paramite);
+    const BotCore::View view(world, AbeAt(300, 260), map);
+    BotCore::WayBack back;
+    std::string what;
+    back.Begin(Bot::Checkpoint());
+    EXPECT_FALSE(back.Choose(map, {}, what));
+    BotCore::Never::Stopper stopper;
+    stopper.mTlv = paramite;
+    stopper.mHurts = 1;
+    for (s32 time = 0; time < 3; time++)
+    {
+        back.Begin(Bot::Checkpoint());
+        back.Note(view, map.NodeAt(300, 260, false), map.NodeAt(325, 260, false), "Go to place 2#4000", []() { return Bot::Checkpoint(); });
+        back.Note(view, map.NodeAt(325, 260, false), map.NodeAt(350, 260, false), "Pull lever#4000", []() { return Bot::Checkpoint(); });
+        ASSERT_TRUE(back.Choose(map, {stopper}, what));
+        EXPECT_EQ(what.find("shut"), std::string::npos);
+    }
+    const std::vector<BotCore::Never> owed = back.Owed(view);
+    ASSERT_EQ(owed.size(), 3u);
+    EXPECT_EQ(owed[0].mAction, "Go to place 2#4000");
+    EXPECT_EQ(owed[0].mStopperId, BotCore::NumberOfGuids({paramite}));
+    EXPECT_EQ(owed[0].mStoppers[0].mScreen, view.ScreenOfCreature(paramite));
+    EXPECT_GE(owed[0].mStoppers[0].mScreen, 0);
+    back.Begin(Bot::Checkpoint());
+    EXPECT_FALSE(back.Choose(map, {stopper}, what));
+    back.Clear();
+    EXPECT_TRUE(back.Owed(view).empty());
 }

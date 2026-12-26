@@ -4,6 +4,7 @@
 namespace BotCore {
 
 static const std::size_t kCellsLookedAt = 7; // search: the cells of the floor nearest the machine, his own first
+static const s32 kGone = 300;                 // search: turns for what is out to be gone before a giver is asked (a fuse, a meal)
 static const s32 kComesToRest = 150;         // search: turns for what a sack he flew through dropped to lie still; a jump that missed it fails by then
 
 Lines TakeThrowable::Do(const View& view) const
@@ -15,7 +16,7 @@ Lines TakeThrowable::Do(const View& view) const
         const Bot::NavEdge& through = view.Map().Edges()[static_cast<std::size_t>(edge)];
         for (const Cell cell : through.mFrom == here ? Throw::CellsOfFloor(view, through.mTo, kCellsLookedAt) : std::vector<Cell>())
         {
-            lines.push_back({Step::Edge(edge), Step::Until(Thrown(Throwing::eLies), kComesToRest), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+            lines.push_back({Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Edge(edge), Step::Until(Thrown(Throwing::eLies), kComesToRest), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
         }
     }
     if (!lines.empty())
@@ -24,10 +25,10 @@ Lines TakeThrowable::Do(const View& view) const
     }
     for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsLookedAt))
     {
-        Line line = {Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};
+        Line line = {Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};
         if (mGiver.mLies)
         {
-            line.erase(line.begin());
+            line.erase(line.begin(), line.begin() + 2);
         }
         if (cell != here)
         {

@@ -179,6 +179,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteWorks(world);
     NoteSligs(world);
     NoteHunters(world);
+    NotePlates(world);
     NoteThrowing(world, abe);
     NoteWhatIsGone(world);
     NoteLifts(world);
@@ -266,7 +267,7 @@ bool View::WalksTo(const Sligger& slig, Place place) const
 bool View::OnScreenOf(const Sligger& slig) const
 {
     const Cell here = CellOf(Who::Abe());
-    return here >= 0 && slig.mCamera == mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(here)].mX, mMap.Nodes()[static_cast<std::size_t>(here)].mY);
+    return here >= 0 && slig.mCamera == ScreenOfCell(here);
 }
 
 } // namespace BotCore

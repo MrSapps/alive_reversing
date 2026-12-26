@@ -979,6 +979,7 @@ SET(relive_lib_src
     BotCore/RunnerSame.cpp
     BotCore/Actions/Fry.cpp
     BotCore/Actions/Lure.cpp
+    BotCore/Actions/Crush.cpp
     BotCore/Actions/OpenPortal.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp

@@ -2143,12 +2143,184 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
         view.PretendAt(BotCore::Who::Abe(), 5);
         runner.Begin(view, {switched});
         BotCore::Turn turn = BotCore::Turn::eAsking;
-        for (int i = 0; i < 6 && turn == BotCore::Turn::eAsking; i++)
+        for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++) // (he sets out later some times first: nothing is played, so nothing is turned)
         {
             turn = runner.Step(view);
         }
         EXPECT_EQ(Logged(port, "STRANDED"), !wayOn);
-        EXPECT_EQ(runner.Why().find("STRANDED") != std::string::npos, !wayOn);
+        // (a never like any other: nothing was played, and he is stuck only for want of another plan)
+        EXPECT_EQ(Logged(port, "never: Pull"), !wayOn);
+        EXPECT_EQ(runner.Why().find("no plan") != std::string::npos, !wayOn) << runner.Why();
+        if (!wayOn)
+        {
+            EXPECT_EQ(runner.Count().mSteps, 0);
+        }
+    }
+}
+
+// The same switch at hand, but an action changes who ends him after it (a Paramite he can feed): no fault, the pull's never, and that action is planned first
+TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const Guid paramite = Guid::NewGuid();
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
+        o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 2u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        if (!ask.mMakeThen)
+        {
+            return;
+        }
+        std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eParamite;
+        stop.mById = paramite;
+        stop.mByTlv = paramite;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+        for (int asks = 0; then; asks++)
+        {
+            ASSERT_LT(asks, 100);
+            then = ask.mMakeThen(answer.mThenAnswer.get());
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !Logged(port, "plan: Feed > Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "never: Pull"));
+    EXPECT_TRUE(Logged(port, "plan: Feed > Pull"));
+    EXPECT_FALSE(Logged(port, "STRANDED"));
+}
+
+// A lever he has to go to: the way there, the pull and a way on from it are asked as one chain before he sets out. Where every way on from the pulled lever is
+// the end of him, nothing is played: he sets out later, some times over, and then the never is the pull's (the link that can not be gone on from)
+TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIsNoneHeSetsOutLater)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    int chains = 0;
+    port.mRespond = [&chains](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        if (!ask.mThen)
+        {
+            return;
+        }
+        // (as the Oracle does it: the pull passes from the end of the way, and from the world it leaves every way on is asked until there is no more)
+        ASSERT_TRUE(ask.mThen->mMakeThen);
+        EXPECT_TRUE(ask.mThen->mThenAtGoal);
+        chains++;
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        auto on = std::make_shared<Bot::Answer>();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        on->mStops.push_back(stop);
+        on->mTried.push_back({0, false});
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        for (int asks = 0; then; asks++)
+        {
+            ASSERT_LT(asks, 100);
+            then = ask.mThen->mMakeThen(on.get());
+        }
+        pull->mThenAnswer = on;
+        answer.mThenAnswer = pull;
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !Logged(port, "never: Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_GT(chains, 2);
+    EXPECT_TRUE(Logged(port, "after Pull every way on is the end of him: begun later, after 24"));
+    EXPECT_TRUE(Logged(port, "never: Pull"));
+    EXPECT_FALSE(Logged(port, "STRANDED"));
+    EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
+}
+
+// What ends him at the end of a way is nothing of the path's data (a swarm out of its hole: its own id is all it is known by): it is not there for ever,
+// so he sets out later; a thing of the path that is no hunter is there for good, and he does not
+TEST(BotCoreRunner, WhatWasMadeOnTheWayAndEndsHimAtTheEndOfAWayIsAMatterOfTheMoment)
+{
+    for (const bool swarm : {true, false})
+    {
+        Bot::NavGraph map;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+        LookingPort port(map);
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeGo>(place);
+            o.Add<FakeAction>("Read", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
+        });
+        s32 latest = 0;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            latest = std::max(latest, ask.mStarts.mFirst);
+            if (!ask.mThen)
+            {
+                return;
+            }
+            auto read = std::make_shared<Bot::Answer>();
+            read->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = swarm ? ReliveTypes::eBeeSwarm : ReliveTypes::eMine;
+            stop.mById = Guid::NewGuid();
+            stop.mByTlv = swarm ? stop.mById : Guid::NewGuid();
+            read->mStops.push_back(stop);
+            read->mTried.push_back({0, false});
+            answer.mThenAnswer = read;
+        };
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {10};
+        view.Add(mud);
+        view.Refresh();
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (int i = 0; i < 12; i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_EQ(latest >= 24, swarm);
     }
 }
 
@@ -2754,4 +2926,71 @@ TEST(BotCoreOrder, WhenNobodyIsRescuedOnlyWhatStandsAfterTheLastRescueIsDone)
     EXPECT_EQ(order.For("a/1", true).size(), 3u);
     ASSERT_EQ(order.For("a/1", false).size(), 1u);
     EXPECT_EQ(order.For("a/1", false)[0].mText, "carry");
+}
+
+// The look-ahead's world after a rescue that set switch 5: the Mudokon is through and the switch is on
+class AfterTheSwitchPort final : public TablePort
+{
+public:
+    explicit AfterTheSwitchPort(const Bot::NavGraph& map) : mMap(map) {}
+    std::unique_ptr<BotCore::View> Look() override
+    {
+        auto view = std::make_unique<BotCore::View>(mMap);
+        view->PretendAt(BotCore::Who::Abe(), 5);
+        view->SetTrue(BotCore::SwitchIs(5, 1));
+        view->SetTrue(BotCore::Rescued(8));
+        return view;
+    }
+
+private:
+    const Bot::NavGraph& mMap;
+};
+
+// What the goal in hand does is for good (its rescue sets a switch) and shuts the first way out: the way on that is asked for before it is done is the second
+// way out. Every way out that leads on is wanted afterwards, not the first alone
+TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    for (const s32 x : {230, 480})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 40, x + 20, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    AfterTheSwitchPort port(map);
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8), switched}, 4u);
+        o.Add<FakeAction>("Out 0", BotCore::Facts{BotCore::Fact{switched.mKey, 0}}, BotCore::Facts{BotCore::Left(0)}, 5u); // (the door that switch shuts)
+        o.Add<FakeAction>("Out 1", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 6u);
+    });
+    std::vector<std::size_t> waysOn;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        const std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+        if (then)
+        {
+            waysOn.push_back(then->mLine.size());
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+        }
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    owner.Enter(view, -1, 20, true, 0);
+    for (int i = 0; i < 6 && waysOn.empty(); i++)
+    {
+        owner.Step(view);
+    }
+    ASSERT_EQ(waysOn.size(), 1u);
+    EXPECT_EQ(waysOn[0], 6u); // the line of the second way out: the first has no plan in that world
 }

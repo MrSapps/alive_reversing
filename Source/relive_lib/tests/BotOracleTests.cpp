@@ -543,3 +543,11 @@ TEST(BotPilot, AWalkThatEndsHangingPullsUp)
     EXPECT_EQ(pilot.Step(abe, bits), ::Bot::PilotStatus::eRunning);
     EXPECT_EQ(bits, static_cast<u32>(::Bot::Btn::eUp));
 }
+
+// A next ask may have a next ask of its own: so many asks may come before one, and the next ask of the last is not asked
+TEST(BotOracle, AChainOfNextAsksIsBoundedInItsDepth)
+{
+    EXPECT_TRUE(Bot::Oracle::MayGoOn(0));
+    EXPECT_TRUE(Bot::Oracle::MayGoOn(Bot::Oracle::kChainDeep - 1));
+    EXPECT_FALSE(Bot::Oracle::MayGoOn(Bot::Oracle::kChainDeep));
+}

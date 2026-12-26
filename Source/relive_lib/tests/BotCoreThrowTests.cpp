@@ -91,6 +91,14 @@ TEST(BotCoreThrow, TwoBombsWithOneInHandNeedTheMachineInBetween)
     const BotCore::TakeThrowable take(view.Givers()[0]);
     const BotCore::Facts needs = take.Needs();
     EXPECT_FALSE(view.AreTrue(needs)); // the machine gives none while he has one
+    // (with none on him and one still out, a meal or a fuse, it is asked: the line waits for that to be gone)
+    BotCore::View thrown(map);
+    thrown.Add(BotCore::Giver{2004, {}});
+    thrown.SetTrue(Thrown(Throwing::eGiven));
+    thrown.Refresh();
+    const BotCore::Facts need = BotCore::TakeThrowable(thrown.Givers()[0]).Needs();
+    EXPECT_NE(std::find(need.begin(), need.end(), Thrown(Throwing::eCarries, false)), need.end());
+    EXPECT_EQ(std::find(need.begin(), need.end(), Thrown(Throwing::eGiven, false)), need.end());
 }
 
 // What stopped a line is done away with by a throw at it: the bomb's never is the throw's change
@@ -374,8 +382,9 @@ TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
     {
         const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {}, sack}).Do(view);
         ASSERT_FALSE(lines.empty());
-        EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
-        EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
+        EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eGiven, false)); // (what is out is gone first: it gives nothing before)
+        EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
+        EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
     }
 }
 
@@ -394,10 +403,11 @@ TEST(BotCoreThrow, ASackOverAPitIsFlownThrough)
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), fall->mFrom));
     const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {fall->mFrom}, true, false, {edge}}).Do(view);
     ASSERT_FALSE(lines.empty());
-    EXPECT_EQ(lines[0][0].mKind, BotCore::Step::Kind::eEdge);
-    EXPECT_EQ(lines[0][0].mEdge, edge);
-    EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
-    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][2].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
+    EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eGiven, false));
+    EXPECT_EQ(lines[0][1].mKind, BotCore::Step::Kind::eEdge);
+    EXPECT_EQ(lines[0][1].mEdge, edge);
+    EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][3].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
 }
 
 // What lies there already is picked up from near it, with no sack and no button; it is out, so no other is asked for

@@ -39,7 +39,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere()
         return nullptr;
     }
     std::vector<Wanted> wanted = mAfterwards ? mAfterwards(*now) : std::vector<Wanted>();
-    if (mAt + 1 < mPlan.mSteps.size() && !mGoal.empty())
+    if (mAt + (mChainAction ? 2 : 1) < mPlan.mSteps.size() && !mGoal.empty())
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
@@ -81,6 +81,15 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
+    if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
+    {
+        // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
+        then.mThenAtGoal = true;
+        then.mMakeThen = [this](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere();
+            return mWayOn ? mWayOn->Next(answer) : nullptr;
+        };
+    }
     return std::make_shared<Bot::Ask>(std::move(then));
 }
 
@@ -92,14 +101,14 @@ void Runner::Put(const View& view, const Action& action)
     mChainCell = -1;
     mChainWho = action.WhoDoes();
     const Never* need = NeedOf(action);
-    ask.mThen = need ? nullptr : NextOfThePlan(view, action);
+    const bool forGood = TurnsASwitch(action);
+    ask.mThen = need || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
     mWayOn.reset();
     mFromStop = {};
     if (need && !mNoWayOnAsked)
     {
         ask.mMakeThen = OnFromTheStop(*need);
     }
-    const bool forGood = TurnsASwitch(action);
     const Facts changes = action.Changes();
     const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
@@ -128,20 +137,20 @@ bool Runner::NoLaterMoment()
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
-    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (mWayOn->Harmed() && !TurnsASwitch(action) && mMoments < kMomentsTried)
+    const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    if (mWayOn->Harmed() && mMoments < kMomentsTried)
     {
-        // (a Slig has him there: another time it may be elsewhere)
+        // (a Slig has him there: another time it may be elsewhere. Nothing of it is played yet, so no switch is turned, whether it is a link of the chain or the step in hand)
         mMoments++;
         mLater = start + kMomentStep;
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
         return;
     }
-    if (mWayOn->Harmed() && !TurnsASwitch(action))
+    if (mWayOn->Harmed())
     {
-        // (at no moment: not before the Slig is another, when an action can do something about it)
+        // (at no moment: not before the Slig is another, when an action can do something about it; so for the switch at hand, it is not turned yet)
         NoteStoppers(then, view);
-        if (!NewChangeableStoppers(action).empty())
+        if (mChainAction || !NewChangeableStoppers(action).empty())
         {
             SayNever(action, then, false);
             return;
@@ -153,9 +162,9 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet" + (mWayOn->Harmed() ? ", at no moment" : ", and nothing harms him") + ": it is done");
         return;
     }
-    mWhy = "STRANDED: after " + action.Text() + " there is no way on: every one is the end of him";
-    mAsk.Log("[core] " + mWhy);
-    mFault = true;
+    // (nothing of it was played: it is a never like any other, and whoever wanted it takes another way)
+    mAsk.Log("[core] STRANDED: after " + action.Text() + " there is no way on: every one is the end of him; it is not done");
+    SayNever(action, then, false);
 }
 
 // The line passed but the next action fails from where it ends: nothing was played. A stopper that another action changes is that action's early never;
@@ -178,7 +187,9 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     // (no harm came to him there: he goes, and every width is asked from there)
     const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead || (stop.mKind == Bot::StopKind::eMudokonKilled && stop.mPrim < 0); }); // (a Mudokon dies while he only stands there)
     // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
-    if (next.IsAMatterOfWhen() && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
+    // (or what the path's data has nothing of ended him: it was made on the way, a swarm out of its hole, and is not there for ever)
+    const bool hunted = std::any_of(then.mStops.begin(), then.mStops.end(), [&view](const Bot::Answer::Stop& stop) { return ByAHunter(view, stop) || (stop.mBy != ReliveTypes::eNone && stop.mByTlv == stop.mById); });
+    if ((next.IsAMatterOfWhen() || (harmed && hunted)) && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
     {
         mMoments++;
         mLater = start + kMomentStep;

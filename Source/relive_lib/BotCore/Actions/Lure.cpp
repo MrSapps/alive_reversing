@@ -9,12 +9,6 @@ namespace BotCore {
 static const s32 kTimesAWalk = 4;       // search: dearer than any way round it
 static const std::size_t kRestsTried = 8; // search: the nearest floors to run back to (a portal that stands open brings some near that are far)
 
-static s32 ScreenOf(const View& view, Cell cell)
-{
-    const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
-    return view.Map().CameraOf(node.mX, node.mY);
-}
-
 // The cells of his way to it, as far as the first of its floor on its screen: from another floor it may never see him (none: he has no way there)
 std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait gait)
 {
@@ -23,7 +17,7 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
     {
         return {};
     }
-    const auto meets = [&](Cell cell) { return ScreenOf(view, cell) == ScreenOf(view, hunter.mCell) && view.StretchOf(cell) == view.StretchOf(hunter.mCell); };
+    const auto meets = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(hunter.mCell) && view.StretchOf(cell) == view.StretchOf(hunter.mCell); };
     std::vector<Cell> way = {here};
     const std::vector<s32> edges = meets(here) ? std::vector<s32>() : view.WayEdges(here, hunter.mCell, gait == Bot::Gait::eRun);
     for (std::size_t i = 0; i < edges.size() && !meets(way.back()); i++)
@@ -44,7 +38,7 @@ std::vector<Cell> Lure::Rests(const View& view, const Hunter& hunter, Cell in, b
         const s32 stretch = view.StretchOf(cell);
         const Bot::NavNode& node = view.Map().Nodes()[i];
         const bool sameLevel = std::abs(node.mY - view.Map().Nodes()[static_cast<std::size_t>(hunter.mCell)].mY) < Bot::NavGraph::GridStep(node.mHalf);
-        const bool onIts = offItsScreen && ScreenOf(view, cell) == ScreenOf(view, hunter.mCell);
+        const bool onIts = offItsScreen && view.ScreenOfCell(cell) == view.ScreenOfCell(hunter.mCell);
         const s32 frames = sameLevel || node.mRide || onIts ? -1 : view.WalkFrames(in, cell);
         if (frames >= 0 && (nearest.count(stretch) == 0 || frames < nearest[stretch].first))
         {

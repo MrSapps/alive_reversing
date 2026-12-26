@@ -76,6 +76,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     {
         mNothingToChange.insert(mProven);
         BeginStep();
+        // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
     }
     mProven.clear();

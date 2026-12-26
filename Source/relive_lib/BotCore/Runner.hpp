@@ -125,6 +125,8 @@ private:
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    static const Bot::Answer* FailedLink(const Bot::Answer& answer);
+    static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell);
     void Absorb(const Bot::Answer& answer, const View& view);

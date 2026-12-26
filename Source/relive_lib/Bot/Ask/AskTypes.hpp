@@ -192,6 +192,8 @@ struct Ask final
     // time to happen). First with no answer; then, as long as they have no way, with the answer to the last one, from the same world again. Null at first: there is
     // nothing to ask, the line is played; null later: there is no more to ask, it is not
     std::function<std::shared_ptr<Ask>(const struct Answer*)> mMakeThen;
+    // The asks of mMakeThen begin where the goal is first true, as the one of mThen does, and not after the tail: he is as good as dead if he stands there that long
+    bool mThenAtGoal = false;
 };
 
 struct Answer final
