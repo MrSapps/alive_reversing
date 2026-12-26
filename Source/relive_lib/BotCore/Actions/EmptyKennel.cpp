@@ -3,13 +3,11 @@
 
 namespace BotCore {
 
-static const std::size_t kCellsIn = 7; // search: cells of its screen looked at, each a place to stand and shoot
-static const std::size_t kApart = 2;   // search: every other one (the very first is at the seam: it can not stand there)
+static const std::size_t kCellsIn = 12; // search: cells of its screen looked at, each a place to stand and shoot
+static const std::size_t kApart = 2;   // search: every other one is run in towards
 static const s32 kToSetItOff = 90;     // search: turns until the floor it stands on or ran over has set the kennel going
 static const s32 kForASlog = 40;       // search: turns a Slog takes to come and fall, at most
 static const s32 kForTheFirst = 200;   // search: turns until the first is there
-static const s32 kInABurst = 4;        // search: how many come and fall in one, about
-static const s32 kBurst = 60;          // search: turns the trigger is held before it steps up again
 
 // The first cells of the kennel's screen on the Slig's way on to it, none when it does not walk there
 std::vector<Cell> EmptyKennel::StandsOn(const View& view, Cell here) const
@@ -24,36 +22,30 @@ std::vector<Cell> EmptyKennel::StandsOn(const View& view, Cell here) const
     }
     std::sort(found.begin(), found.end());
     std::vector<Cell> cells;
-    for (std::size_t i = 1; i < found.size() && cells.size() < kCellsIn; i += kApart)
+    for (std::size_t i = 1; i < std::min(found.size(), kCellsIn); i++) // (the very first is at the seam: it can not stand there)
     {
         cells.push_back(found[i].second);
     }
     return cells;
 }
 
+// It runs in and shoots from where it slides to a stand, or stands in the very cell
 Lines EmptyKennel::Do(const View& view) const
 {
-    const Cell here = view.CellOf(Who::Slig(mSligId));
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const std::vector<Cell> cells = StandsOn(view, view.CellOf(Who::Slig(mSligId)));
     Lines lines;
-    Lines inBursts;
-    for (const Cell cell : StandsOn(view, here))
+    for (const bool whereItEnds : {true, false})
     {
-        const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
-        const Line stand = {Step::MoveTo(cell, Bot::Gait::eRun), Step::Face(nodes[static_cast<std::size_t>(mKennel.mCell)].mX < nodes[static_cast<std::size_t>(cell)].mX)};
-        const Line toTheEnd = {Step::Until(SwitchIs(mKennel.mSwitch, 1), kToSetItOff), Step::HoldUntil(Bot::Btn::eThrow, Dead(mKennel.mId), kForTheFirst + kForASlog * mKennel.mMore), Step::Until(SligOnFloorOf(mSligId, cell))};
-        Line line = stand;
-        line.insert(line.end(), toTheEnd.begin(), toTheEnd.end());
-        lines.push_back(line);
-        line = stand;
-        for (s32 i = 0; i < mKennel.mMore / kInABurst; i++)
+        for (std::size_t i = 0; i < cells.size(); i += whereItEnds ? kApart : 1)
         {
-            line.push_back(Step::Hold(Bot::Btn::eThrow, kBurst));
-            line.insert(line.end(), stand.begin(), stand.end());
+            const Cell cell = cells[i];
+            Step runsIn = Step::MoveTo(cell, Bot::Gait::eRun);
+            runsIn.mWhereItEnds = whereItEnds;
+            const bool left = nodes[static_cast<std::size_t>(mKennel.mCell)].mX < nodes[static_cast<std::size_t>(cell)].mX;
+            lines.push_back({runsIn, Step::Face(left), Step::Until(SwitchIs(mKennel.mSwitch, 1), kToSetItOff), Step::HoldUntil(Bot::Btn::eThrow, Dead(mKennel.mId), kForTheFirst + kForASlog * mKennel.mMore), Step::Until(SligOnFloorOf(mSligId, cell))});
         }
-        line.insert(line.end(), toTheEnd.begin(), toTheEnd.end());
-        inBursts.push_back(line);
     }
-    lines.insert(lines.end(), inBursts.begin(), inBursts.end());
     return lines;
 }
 

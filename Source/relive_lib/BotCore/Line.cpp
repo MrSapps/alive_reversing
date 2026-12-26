@@ -140,6 +140,21 @@ static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridd
     return out;
 }
 
+// With the cells of its level, by which the run is counted: between two screens there is a stretch with none
+static std::shared_ptr<Bot::BodyStep> RunsIn(const Bot::NavGraph& map, Cell to)
+{
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(to)];
+    std::vector<s32> cells;
+    for (const Bot::NavNode& node : map.Nodes())
+    {
+        if (node.mHalf == at.mHalf && !node.mRide && std::abs(node.mY - at.mY) < Bot::NavGraph::GridStep(at.mHalf))
+        {
+            cells.push_back(node.mX);
+        }
+    }
+    return SligPilot::RunIn(at.mX, cells);
+}
+
 // The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves, a fall and a lift its own (it has no hop or hoist: a line
 // with one is none)
 static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
@@ -179,7 +194,7 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
             default:
                 break;
         }
-        ask.mDrive = SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
+        ask.mDrive = step.mWhereItEnds ? RunsIn(map, step.mCell) : SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
         if (!ask.mDrive)
         {
             return false;

@@ -18,6 +18,8 @@ class SligPilot final
 public:
     // End standing on the cell of x, walking or running on, with single steps for the last cells
     static std::shared_ptr<Bot::BodyStep> MoveTo(s32 x, bool run);
+    // A run let go of a few cells before x (counted by the cells of its floor, given by their x), over where it slides to a stand: no step mends it
+    static std::shared_ptr<Bot::BodyStep> RunIn(s32 x, const std::vector<s32>& cells);
     // End standing, facing left or right (a direction pressed while it faces the other way turns it)
     static std::shared_ptr<Bot::BodyStep> Face(bool left);
     // Press the keys until the Slig starts something, then let it play out and stand: the shot, the lever's pull. It fails when the game

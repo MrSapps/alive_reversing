@@ -48,6 +48,24 @@ TEST(BotSligPilot, ARunningSligIsLetGoNearTheCell)
     EXPECT_EQ(bits, 0u);
 }
 
+// A run in is let go of by the cells of the floor (between two screens there are none), and is over where it slides to a stand
+TEST(BotSligPilot, ARunInCountsTheCellsAndEndsWhereItStands)
+{
+    std::vector<s32> cells;
+    for (s32 x = 2500; x <= 2650; x += 25)
+    {
+        cells.push_back(x);
+    }
+    cells.push_back(3312);
+    cells.push_back(3337);
+    auto drive = BotCore::SligPilot::RunIn(2550, cells);
+    u32 bits = 0;
+    drive->Start(Body(3337, AO::eSligMotions::Motion_4_Running, true));
+    drive->Step(Body(3337, AO::eSligMotions::Motion_4_Running, true, -1000), bits);
+    EXPECT_EQ(bits, 0u); // (five cells are between: it is let go off the screen, though it is far off in pixels)
+    EXPECT_EQ(drive->Step(Body(2600, AO::eSligMotions::Motion_0_StandIdle, true), bits), Bot::PilotStatus::eDone);
+}
+
 TEST(BotSligPilot, ADeadSligFailsTheStep)
 {
     auto drive = BotCore::SligPilot::MoveTo(2000, true);

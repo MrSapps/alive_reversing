@@ -143,7 +143,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     // (or the ways themselves were at fault, each start alike: one round the edges they ended in comes before the never)
     // (a Slig he drives that ended the same time after each start: it stops on that thing's screen first, as he does)
     const bool driven = action.WhoDoes().mKind == Who::Kind::eSlig;
-    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view) || (driven && ComeNearer(action, view, answer)))
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view) || (driven && mNoStopAt.count(action.Text()) == 0 && ComeNearer(action, view, answer)))
     {
         return true;
     }
@@ -189,7 +189,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
     // plan: that wish is given up only when every width of every way has been tried.
     const bool wayDone = (mVariant + 1) % action.GaitsPerWay() == 0;
-    if (mStage == 0 && wayDone && OnlyKeepsStopped() && GiveUpTheWishes(action, view, false))
+    if (mStage == 0 && wayDone && OnlyKeepsStopped() && (AnotherWay(action, view) || GiveUpTheWishes(action, view, false)))
     {
         return;
     }

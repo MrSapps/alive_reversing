@@ -93,6 +93,14 @@ throw 4001      # the bombs over the last drop
 throw 4003
 throw 4004
 
+rupture_farms_return/10
+take 2001       # from the hidden ledge, before the Slog is blown up: the Slig sets it on the next one
+
+rupture_farms_return/7
+throw 2004      # the Slig that sleeps by the machine
+throw 3000      # the droid over the next one, which breaks his chant off
+take 3003
+
 board_room/6
 flip 61 1       # the lever past the saws: the electric wall below is off
 flip 62 1       # the lever past the bombs: the lift comes down

@@ -61,10 +61,6 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
-        if (std::any_of(a.mEffects.begin(), a.mEffects.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }))
-        {
-            a.mPre.insert(a.mPre.end(), mToLeaveWith.begin(), mToLeaveWith.end());
-        }
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
         const bool worn = times >= kTurnedAwayInVain;
         const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };

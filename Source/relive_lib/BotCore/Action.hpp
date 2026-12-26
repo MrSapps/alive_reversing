@@ -152,8 +152,6 @@ public:
     }
     // How often each creature has been turned away on this path: the price of doing it again doubles each time, and after kTurnedAwayMost it is no offer
     void SetTurnedAway(const std::map<u32, s32>& times) { mTurnedAway = times; }
-    // What he has to have on him to take a way out, besides what the way itself needs (an order's wish)
-    void SetToLeaveWith(const Facts& facts) { mToLeaveWith = facts; }
     const std::vector<std::unique_ptr<Action>>& All() const
     {
         return mActions;
@@ -165,7 +163,6 @@ public:
 private:
     std::vector<std::unique_ptr<Action>> mActions;
     std::map<u32, s32> mTurnedAway;
-    Facts mToLeaveWith;
 };
 
 // Every action kind's Find, in the table: Go, Rescue, PullLever, Exit, TakeOver, Shoot, DropOn and the others

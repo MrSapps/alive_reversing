@@ -3,8 +3,7 @@
 #include "../Action.hpp"
 
 // The held Slig empties a kennel: from just off its screen (the place eShootFrom of the kennel) it runs in, stands, faces the kennel and holds the trigger until every Slog the kennel
-// can make has come and none of them lives (Dead(kennel) is the proof). Where on the screen it stops to outlive them the game says. The gun kicks it back a cell every few
-// seconds: for the big ones it steps up again between two bursts.
+// can make has come and none of them lives (Dead(kennel) is the proof). Where on the screen it stops to outlive them the game says.
 // May know: the kennel's cell and how many it has still to make (View). About 60 lines (EmptyKennel.cpp).
 namespace BotCore {
 

@@ -239,10 +239,11 @@ std::string Go::Text() const
     return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId) + (mPortal != 0 ? " by portal#" + std::to_string(mPortal) + " opened first" : "");
 }
 
-// The map's way to the place passes, or ends on, the screen and the floor of a kennel
+// The map's way to a lever or a way out passes, or ends on, the screen and the floor of a kennel (to where he chants or throws from he need not go by it)
 static bool ByAKennel(const View& view, Place place)
 {
-    std::vector<Cell> cells = view.Kennels().empty() ? std::vector<Cell>() : view.CellsOf(place);
+    const bool goesBy = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit;
+    std::vector<Cell> cells = view.Kennels().empty() || !goesBy ? std::vector<Cell>() : view.CellsOf(place);
     const Cell here = view.CellOf(Who::Abe());
     for (const s32 edge : cells.empty() || here < 0 ? std::vector<s32>() : view.WayEdges(here, cells[0]))
     {

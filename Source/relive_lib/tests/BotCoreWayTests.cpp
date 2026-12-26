@@ -1647,7 +1647,7 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
 }
 
 // A kennel is no hunter that is drawn off or shot where it stands: the held Slig goes to just off its screen, runs in, faces it and holds the trigger until it is
-// empty, in one go or in bursts with a step up between them
+// empty
 TEST_F(BotCoreWays, TheHeldSligEmptiesAKennelFromTheEdgeOfItsScreen)
 {
     NavInput in = TwoFloors();
@@ -1686,7 +1686,8 @@ TEST_F(BotCoreWays, TheHeldSligEmptiesAKennelFromTheEdgeOfItsScreen)
     EXPECT_TRUE(lines[0][1].mLeft);
     EXPECT_EQ(lines[0][3].mKind, BotCore::Step::Kind::eHoldUntil); // (once its switch has set it going)
     EXPECT_EQ(lines[0][3].mFact, BotCore::Dead(9));
-    EXPECT_GT(lines.back().size(), lines[0].size()); // (in bursts)
+    EXPECT_TRUE(lines[0][0].mWhereItEnds);
+    EXPECT_FALSE(lines.back()[0].mWhereItEnds);
     BotCore::Offers all;
     BotCore::Go::Find(view, all);
     EXPECT_TRUE(std::any_of(all.All().begin(), all.All().end(), [](const auto& go) { return go->Text() == "Slig goes to place 6#9"; }));

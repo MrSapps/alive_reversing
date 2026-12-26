@@ -145,13 +145,13 @@ void Runner::Put(const View& view, const Action& action)
     mCount.mAsks++;
 }
 
-// Every try of a switch's line ended in such a wait, or where there is none in the turns he is to stay unhurt after the line, and it was the end of him:
+// Every try of a switch's line ended in such a wait, or in the turns he is to stay unhurt after the line, and it was the end of him:
 // what the line is for is done before that wait
 bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
 {
     const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
     return !answer.mStops.empty() && TurnsASwitch(action) &&
-           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim == at && stop.mKind == Bot::StopKind::eAbeDead; });
+           std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
 static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment

@@ -31,27 +31,7 @@ Facts Owner::Wanted(const View& view) const
 
 void Owner::SetOrder(const std::vector<Order::Wish>& order)
 {
-    std::vector<Order::Wish> goals;
-    for (const Order::Wish& wish : order)
-    {
-        if (wish.mToLeave)
-        {
-            mToLeaveWith.push_back(wish.mGoal);
-        }
-        else
-        {
-            goals.push_back(wish);
-        }
-    }
-    mScript.Set(goals);
-}
-
-void Owner::GoOut(const View& view, bool learned)
-{
-    Begin(view, Left(mExit), mToLeaveWith.empty() ? mFind : [find = mFind, with = mToLeaveWith](const View& v, Offers& offers) {
-        find(v, offers);
-        offers.SetToLeaveWith(with);
-    }, learned);
+    mScript.Set(order);
 }
 
 // What is offered for a goal: with a way the script asks for, nothing of the other ways
@@ -149,7 +129,7 @@ bool Owner::NextExit(const View& view)
     }
     mExitGoal = true;
     mExit = mExits.front();
-    GoOut(view, false);
+    Begin(view, Left(mExit), mFind, false);
     mExits.erase(mExits.begin());
     return true;
 }
@@ -175,12 +155,6 @@ bool Owner::GoOnFromStuck(const View& view)
         Park(*mCurrent, why, view);
         mCurrent.reset();
         return true;
-    }
-    if (mExits.empty() && !mToLeaveWith.empty())
-    {
-        mPort.Log("[core] no way out with " + FactText(mToLeaveWith.front()) + ": he goes without");
-        mToLeaveWith.clear();
-        mExits = mAllExits;
     }
     if (!NextExit(view))
     {
@@ -226,7 +200,7 @@ Turn Owner::StepGoals(const View& view)
         }
         if (mExitGoal && mLookedAside && !mSubGoal)
         {
-            GoOut(view, true); // (what the Slig he held was worth is done: on to the way out)
+            Begin(view, Left(mExit), mFind, true); // (what the Slig he held was worth is done: on to the way out)
             mLookedAside = false;
         }
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
@@ -239,7 +213,7 @@ Turn Owner::StepGoals(const View& view)
         if (mElsewhere && (turn == Turn::eDone || turn == Turn::eStuck))
         {
             mElsewhere = false;
-            GoOut(view, false); // (from wherever he is now: a way back that failed half way is another place too)
+            Begin(view, Left(mExit), mFind, false); // (from wherever he is now: a way back that failed half way is another place too)
             continue;
         }
         if (turn == Turn::eDone && mExitGoal && !mSubGoal)

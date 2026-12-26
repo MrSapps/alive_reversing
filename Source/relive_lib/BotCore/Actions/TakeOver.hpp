@@ -15,8 +15,8 @@ class TakeOver final : public Action
 public:
     TakeOver(u32 sligId, u32 stopKey, std::vector<u32> others) : mId(sligId), mStopKey(stopKey), mOthers(std::move(others)) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    // He stands on its screen and it is the first Slig of that screen in the game's list (the one his chant takes)
-    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eSligScreen, mId}), First(mId)}; }
+    // He stands on its screen and it is the first Slig of that screen in the game's list (the one his chant takes), alive: what the plan kills before is not taken over
+    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eSligScreen, mId}), First(mId), Fact{Dead(mId).mKey, 0}}; }
     // Another Slig taken instead fails the try: none of the others is held
     Facts Keeps(const View&) const override
     {

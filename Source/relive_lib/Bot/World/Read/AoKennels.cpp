@@ -3,17 +3,18 @@
 
 namespace Bot {
 
-// The kennel of the path (a Slog spawner, a hunter like a Slog) that the Slog with no TLV of its own most likely came from: the nearest by its floor
-static Entity* KennelNear(World& world, s32 x, s32 y)
+// The kennels of the path that the Slog with no TLV of its own most likely came from: the nearest by its floor (two may be in one place, the game's data has such)
+static std::vector<Entity*> KennelsNear(World& world, s32 x, s32 y)
 {
-    Entity* best = nullptr;
+    std::vector<Entity*> best;
     s32 bestAt = 0;
     for (Entity& e : world.mEntities)
     {
         const s32 at = std::abs((e.mX1 + e.mX2) / 2 - x) + std::abs(e.mY2 - y) * 4;
-        if (e.mSpawner && (!best || at < bestAt))
+        if (e.mSpawner && (best.empty() || at <= bestAt))
         {
-            best = &e;
+            best.resize(!best.empty() && at == bestAt ? best.size() : 0);
+            best.push_back(&e);
             bestAt = at;
         }
     }
@@ -49,8 +50,7 @@ void GameView::ReadAoKennels(Reading& reading)
         {
             continue;
         }
-        Entity* kennel = KennelNear(world, FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos));
-        if (kennel)
+        for (Entity* kennel : KennelsNear(world, FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)))
         {
             kennel->mLive = true;
             kennel->mGone = false;
