@@ -3920,6 +3920,85 @@ TEST(BotCoreRunner, AShadowOnTheWayIsTheFirstPlaceToStopIn)
     EXPECT_LT(x(stops[1]), 500);
 }
 
+// Who ends him on the way could be dealt with: that comes before a stop on the way, but not where he goes to what he rides, in which nobody gets at him
+TEST(BotCoreRunner, HeComesNearerToHisRideBeforeAnythingIsDoneAboutWhoIsInTheWay)
+{
+    for (const bool ride : {false, true})
+    {
+        Bot::NavInput in;
+        in.mPath = 5;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 110, 610, 110, 0));
+        Bot::NavGraph map;
+        map.Build(in);
+        Bot::World world;
+        world.mMount.mLive = true;
+        world.mMount.mOnRails = true;
+        world.mMount.mIdle = true;
+        world.mMount.mPath = 5;
+        world.mMount.mX = 575;
+        world.mMount.mY = 110;
+        Bot::AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mMove = Bot::Move::eIdle;
+        abe.mPath = 5;
+        abe.mX = 275;
+        abe.mY = 110;
+        BotCore::View view(world, abe, map);
+        ASSERT_FALSE(view.CellsOf({BotCore::PlaceKind::eMount, 0}).empty());
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(575, 110, false);
+        mud.mTalkCells = {mud.mCell};
+        if (!ride) // (the places are made anew by it, without the ride's)
+        {
+            view.Add(mud);
+            view.Refresh();
+        }
+        const Guid slig = Guid::NewGuid();
+        TablePort port;
+        BotCore::Offers offers;
+        const BotCore::Place place = ride ? BotCore::Place{BotCore::PlaceKind::eMount, 0} : BotCore::Place{BotCore::PlaceKind::eHello, 7};
+        BotCore::Runner runner(port, offers, [&](const BotCore::View& v, BotCore::Offers& o) {
+            BotCore::Go::Find(v, o);
+            o.Add<FakeAction>("Deal with it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig))}, 9u);
+        });
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = {};
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eAbeDead;
+                stop.mBy = ReliveTypes::eSlig;
+                stop.mByTlv = slig;
+                stop.mPrim = 0;
+                stop.mX = 500;
+                stop.mY = 110;
+                stop.mFrame = 40 + i * i * 20;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        for (int i = 0; i < 60 && !Logged(port, "no start gets past") && !Logged(port, "never (early"); i++)
+        {
+            runner.Step(view);
+        }
+        std::string all;
+        for (const std::string& line : port.mLogs)
+        {
+            all += line.substr(0, 200) + "\n";
+        }
+        SCOPED_TRACE(all);
+        EXPECT_EQ(Logged(port, "no start gets past"), ride);
+        EXPECT_EQ(Logged(port, "never (early"), !ride);
+    }
+}
+
 // A kept fact that breaks in the same frame whatever the start, while he still stands, ends by itself: one ask, he stands that long, then he plans again
 TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
 {
