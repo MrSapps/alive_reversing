@@ -213,7 +213,8 @@ Turn Owner::StepGoals(const View& view)
         if (mElsewhere && (turn == Turn::eDone || turn == Turn::eStuck))
         {
             mElsewhere = false;
-            Begin(view, Left(mExit), mFind, false); // (from wherever he is now: a way back that failed half way is another place too)
+            mExits = mWaysOut; // (from wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted)
+            NextExit(view);
             continue;
         }
         if (turn == Turn::eDone && mExitGoal && !mSubGoal)
@@ -231,6 +232,7 @@ Turn Owner::StepGoals(const View& view)
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);
             mCurrent.reset();
+            mCheckWorth = mHeld != 0;
             continue;
         }
         if (turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart) && GoOnFromStuck(view))

@@ -35,7 +35,7 @@ struct Lever final
     s32 mValueAfterPull = 0;
     std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
     s32 mX = 0; // where it hangs, to face it
-    std::vector<Cell> mSaws; // the cells of the saws its switch sets going: who walks that floor then is cut up
+    std::vector<Cell> mSaws; // the cells of the saws its switch sets going, and those the rock it lets go falls on: who walks that floor then is cut up, or under it
     struct Stand final
     {
         Cell mCell = -1;
@@ -59,6 +59,7 @@ struct Lever final
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
     Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
+    s32 mKennelX = -1;       // where the Slog kennel is that its switch, or one that follows it, sets going (-1: none)
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };

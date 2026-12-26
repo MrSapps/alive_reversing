@@ -3,8 +3,8 @@
 #include "../Action.hpp"
 
 // Draw a hunter (a Scrab, a Slog) to where it is no trouble: he goes to its screen until it is after him, runs back to a floor it does not follow him on to, and
-// waits there until it has lost him or is dead. What it does then is another state of it, so a never that names it is over (Changed): a line that ran into it is
-// tried again from there. Which floor is safe, and when to go, the game says.
+// waits there until it has lost him or is dead, or just stands there where it can not reach him. What it does then is another state of it, so a never that names
+// it is over (Changed): a line that ran into it is tried again from there. Which floor is safe, and when to go, the game says.
 // A Slig that comes after whom it has seen (its data says so) is drawn the same way, off its screen: he goes on to its screen, runs back and rests until it
 // stands on the screen he is on. There his chant takes it (what stops a chant on its own screen is not there), so it is another thing too.
 // Where its own floor has a well, the rest may be where the well throws him: it loses him while he is in it. He calls it from the first cell of its screen by a
@@ -33,6 +33,7 @@ public:
     static void Find(const View& view, Offers& offers); // each hunter there is, with each of the nearest floors to rest on
 private:
     static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
+    Line AwaitedAtTheFoot(const View& view, Bot::Gait gait) const;
     Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;
     Line CalledThroughAWell(const View& view) const;

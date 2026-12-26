@@ -189,6 +189,27 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
         return;
     }
+    if (mWayOn->Harmed() && mChainAction)
+    {
+        // (first what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan)
+        NoteStoppers(then, view);
+        if (!NewChangeableStoppers(action).empty())
+        {
+            NoteTried(action);
+            SayNever(action, then, true);
+            return;
+        }
+    }
+    const Cell here = view.CellOf(Who::Abe());
+    if (mWayOn->Harmed() && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
+    {
+        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
+        // him, and every moment is asked from there)
+        mSafeEnds.insert({action.Text(), mChainCell});
+        mLater = 0;
+        mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+        return;
+    }
     if (mWayOn->Harmed())
     {
         // (at no moment: not before the Slig is another, when an action can do something about it; so for the switch at hand, it is not turned yet)

@@ -120,6 +120,7 @@ public:
     bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
+    bool DoorIsShut(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
@@ -174,6 +175,7 @@ public:
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }
+    void Add(const RingTarget& thing) { mRingTargets.push_back(thing); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
     void PretendAt(Who who, Cell cell)
     {

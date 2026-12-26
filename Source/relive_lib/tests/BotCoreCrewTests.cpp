@@ -3,6 +3,7 @@
 #include "BotCore/Actions/Gather.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/Work.hpp"
+#include "BotCore/Plan.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World/GameSide.hpp"
 #include "GameType.hpp"
@@ -266,4 +267,94 @@ TEST(BotCoreCrew, WhileASingerSingsHeMayGoToAnotherCellOfItsPlace)
         EXPECT_EQ(line.back().mFact, BotCore::SwitchIs(44, 1));
         EXPECT_EQ(line.size(), lines[0].size() + (way == 1 ? 2u : 3u));
     }
+}
+
+// A lever that sets a flying mine going, and a Mudokon that gives the ring: the ring is fetched and the mine blown up where it lies. Where he has the ring and is
+// at the lever it goes in one breath, the chant begun later and later: off its screen the mine would be made anew
+TEST(BotCoreCrew, WhatALeverSetsGoingIsBlownUpInTheSameBreath)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    const BotCore::Cell here = map.NodeAt(500, 260, false);
+    const u32 key = 77;
+    BotCore::Lever starts = Wheel(22, 44, here);
+    starts.mKind = BotCore::Lever::Kind::eLever;
+    starts.mHangs = {key};
+    BotCore::Lever singer = Wheel(23, 0, here);
+    singer.mKind = BotCore::Lever::Kind::eSinger;
+    singer.mGivesRing = true;
+    view.Add(starts);
+    view.Add(singer);
+    view.Add(BotCore::RingTarget{6010, key, static_cast<u32>(view.ScreenOfCell(here))});
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    view.Refresh();
+    const auto planned = [&view](const BotCore::Fact& goal) {
+        BotCore::Offers offers;
+        BotCore::FindAll(view, offers);
+        std::string text;
+        for (const s32 step : BotCore::Plan().Make(view, {goal}, offers, {}).mSteps)
+        {
+            text += offers.All()[static_cast<std::size_t>(step)]->Text() + ";";
+        }
+        return text;
+    };
+    EXPECT_EQ(planned(BotCore::Changed(key)).find("Pull lever#22"), std::string::npos) << planned(BotCore::Changed(key));
+    view.SetTrue(BotCore::HasRing());
+    const std::string text = "Pull lever#22 and blow up what goes;";
+    EXPECT_EQ(planned(BotCore::SwitchIs(44, 1)), text);
+    const BotCore::PullLever pull(BotCore::Who::Abe(), starts, view.RingTargets(), true);
+    const BotCore::Lines lines = pull.Do(view);
+    ASSERT_GT(lines.size(), 1u);
+    s32 waited = 0;
+    for (const BotCore::Line& line : lines)
+    {
+        const auto wait = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHold; });
+        ASSERT_NE(wait, line.end());
+        EXPECT_EQ((wait - 1)->mFact, BotCore::SwitchIs(44, 1)); // (the switch is turned first)
+        EXPECT_GT(wait->mFrames, waited);
+        waited = wait->mFrames;
+        EXPECT_EQ((wait + 1)->mBits, static_cast<u32>(Btn::eChant));
+        EXPECT_TRUE(std::any_of(wait, line.end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Dead(6010); }));
+    }
+}
+
+// A lever that lets the Slogs of a kennel out is pulled facing the kennel. The Slig that pulls it fires that way until no more come, and is asked to pull it alone after
+// that; Abe only pulls it
+TEST(BotCoreCrew, ASligThatOpensAKennelFiresAtItUntilNoMoreSlogsCome)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Bot::World world;
+    Bot::Entity lever = MakeEntity(Bot::EntityKind::eLever, 1, 400, 240, 460, 260);
+    lever.mSwitch = 20;
+    world.mEntities = {lever};
+    world.mSlogSpawners.push_back({300, 260, 20, 12});
+    world.mSlogSpawnersSpent.push_back(false);
+    const Bot::AbeState abe;
+    BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const BotCore::Lever& its = view.Levers()[0];
+    EXPECT_EQ(its.mKennelX, 300);
+    ASSERT_FALSE(its.mStands.empty());
+    for (const BotCore::Lever::Stand& stand : its.mStands)
+    {
+        EXPECT_TRUE(stand.mFaceLeft);
+    }
+    const auto fires = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil && step.mFact == BotCore::KennelsSpent(); }); };
+    const BotCore::Lines sligs = BotCore::PullLever(BotCore::Who::Slig(5), its).Do(view);
+    ASSERT_EQ(sligs.size(), 2u);
+    EXPECT_TRUE(fires(sligs[0]));
+    EXPECT_FALSE(fires(sligs[1]));
+    const BotCore::Lines abes = BotCore::PullLever(BotCore::Who::Abe(), its).Do(view);
+    ASSERT_EQ(abes.size(), 1u);
+    EXPECT_FALSE(fires(abes[0]));
+    // (no more come once it is spent and none is about)
+    world.mSwitches[20] = 1;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
+    world.mSlogSpawnersSpent[0] = true;
+    world.mSlogs.push_back({});
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
+    world.mSlogs.clear();
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
 }

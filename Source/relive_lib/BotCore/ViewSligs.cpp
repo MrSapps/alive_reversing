@@ -58,7 +58,7 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
         return false;
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
-    return std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
+    return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
         return e.mKind == Bot::EntityKind::eSlig && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }

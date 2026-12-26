@@ -65,6 +65,7 @@ private:
     Offers mOffers;
     bool mOneAtATime = false;
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
+    std::vector<s32> mWaysOut; // all of them: from another place each is another matter
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
     // Where he has stood on this path, the last one last, and where no plan was left (OwnerElsewhere.cpp)
