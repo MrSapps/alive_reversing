@@ -4319,6 +4319,7 @@ inline void to_json(nlohmann::json& j, const LiftPointSaveState& p)
         {"platform_base_y_offset", p.mPlatformBaseYOffset},
         {"platform_base_height_offset", p.mPlatformBaseHeightOffset},
         {"platform_base_count", p.mPlatformBaseCount},
+        {"ignore_lift_mover", p.mIgnoreLiftMover},
     };
 }
 
@@ -4353,6 +4354,7 @@ inline void from_json(const nlohmann::json& j, LiftPointSaveState& p)
             j.at("platform_base_count").get_to(p.mPlatformBaseCount);
         }
     }
+    p.mIgnoreLiftMover = j.value("ignore_lift_mover", false);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(MudAction, {
