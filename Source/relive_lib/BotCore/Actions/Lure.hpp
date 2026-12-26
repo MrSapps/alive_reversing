@@ -27,6 +27,7 @@ public:
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool WaitsThere() const override { return mThrough < 0; }
+    bool IsOfHisScreen() const override { return true; } // (its way in begins where he stands: from another screen it is another one)
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override { return (mSlig ? "Lure Slig#" : "Lure hunter#") + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest) + (mThrough < 0 ? "" : " by edge " + std::to_string(mThrough)); }
     // As far as the last cell before its screen (way: his cells to it, WayIn), and on by the key until it is after him

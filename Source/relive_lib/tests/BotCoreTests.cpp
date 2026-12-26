@@ -2748,6 +2748,67 @@ TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
     EXPECT_EQ(runner.Count().mSteps, 1);
 }
 
+// Draws a hunter off to one of two places and waits there: the second is dearer, and its line is a step longer
+class DrawsItOff final : public BotCore::Action
+{
+public:
+    DrawsItOff(const Guid& it, s32 place) : mIt(it), mPlace(place) {}
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Changed(BotCore::NumberOfGuid(mIt))}; }
+    BotCore::Lines Do(const BotCore::View&) const override { return {BotCore::Line(static_cast<std::size_t>(mPlace), BotCore::Step::Press(Bot::Btn::eChant))}; }
+    BotCore::Cell EndCell(const BotCore::View&, std::size_t) const override { return -1; }
+    s32 Cost(const Bot::NavGraph&) const override { return 100 * mPlace; }
+    std::string Text() const override { return "Draw it to " + std::to_string(mPlace); }
+    u32 TurnsAway() const override { return BotCore::NumberOfGuid(mIt); }
+    bool WaitsThere() const override { return true; }
+
+private:
+    Guid mIt;
+    s32 mPlace;
+};
+
+// The hunter stands below him at the first place, and the next action has no way from there: nothing is played, he draws it to the other one
+TEST(BotCoreRunner, AHunterIsNotDrawnToWhereTheNextActionHasNoWayFrom)
+{
+    Bot::NavGraph map;
+    const Guid scrab = Guid::NewGuid();
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<DrawsItOff>(scrab, 1);
+        o.Add<DrawsItOff>(scrab, 2);
+        o.Add<FakeAction>("Go", BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab))}, BotCore::Facts{BotCore::Rescued(7)}, 3u);
+    });
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        ASSERT_TRUE(ask.mMakeThen);
+        const std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = ask.mLine.size() == 2u ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = scrab;
+        stop.mByTlv = scrab;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20 && !Logged(port, "the next action passes"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "plan: Draw it to 1 > Go"));
+    EXPECT_TRUE(Logged(port, "from the end of Draw it to 1 Go has no way: another place first"));
+    EXPECT_TRUE(Logged(port, "plan: Draw it to 2 > Go"));
+    EXPECT_TRUE(Logged(port, "the next action passes"));
+}
+
 // The same switch at hand, but an action changes who ends him after it (a Paramite he can feed): no fault, the pull's never, and that action is planned first
 TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
 {

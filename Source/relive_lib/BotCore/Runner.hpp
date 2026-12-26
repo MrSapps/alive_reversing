@@ -101,7 +101,8 @@ private:
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
-    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false);
+    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn);
+    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn);
     bool TriesInOneBreath(const Action& action, const Bot::Answer& answer);
     void NotInOneBreath(const View& view, s32 start, bool again = true);
     s32 NextMoment(s32 start);
@@ -110,8 +111,9 @@ private:
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
-    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Never& need);
-    void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
+    const Action* WaitedFor(const Action& action, const Never* need) const;
+    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
+    void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then, s32 start);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);

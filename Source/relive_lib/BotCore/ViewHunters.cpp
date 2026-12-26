@@ -198,7 +198,7 @@ void View::NoteHunters(const Bot::World& world)
         Hunter hunter;
         hunter.mId = e.mId;
         hunter.mGuid = e.mGuid;
-        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellOfHunter(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellOfHunter(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        hunter.mCell = scrab ? CellOfHunter(mMap, scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellOfHunter(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellOfHunter(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
         if (const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr)
         {
             hunter.mCell = CellOfHunter(mMap, paramite->mX, paramite->mY, paramite->mHalf);

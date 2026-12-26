@@ -1484,6 +1484,16 @@ TEST_F(BotCoreWays, AHunterBeyondTheLastCellOfItsFloorIsInTheNearestOne)
     ASSERT_EQ(view.Hunters().size(), 1u);
     ASSERT_LT(map.NodeAt(last + 60, 260, false), 0);
     EXPECT_EQ(view.Hunters()[0].mCell, map.NodeAt(last, 260, false));
+    // (a Scrab the game has now, at the end of its floor: without a cell nobody could draw it off)
+    world.mEntities.back() = MakeEntity(EntityKind::eScrab, 8002, 400, 240, 420, 260);
+    Bot::ScrabAt at;
+    at.mId = 8002;
+    at.mX = last + 60;
+    at.mY = 260;
+    world.mScrabs.push_back(at);
+    const BotCore::View there(world, abe, map);
+    ASSERT_EQ(there.Hunters().size(), 1u);
+    EXPECT_EQ(there.Hunters()[0].mCell, map.NodeAt(last, 260, false));
 }
 
 // A hunter whose own floor has a well: the first rest offered is where the well throws him, on its own level. He calls it by a chant from where he meets it,

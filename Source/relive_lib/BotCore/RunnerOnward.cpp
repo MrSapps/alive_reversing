@@ -59,6 +59,15 @@ static void WithoutTheWait(Bot::Ask& ask)
     ask.mSafeAfter = 0;
 }
 
+// What is asked where a line has ended: the ways on from there, always (a switch is turned for good), or when a Slig is after him there
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTheEnd(bool always, bool playedOn)
+{
+    return [this, always, playedOn](const Bot::Answer* answer) {
+        mWayOn = answer ? std::move(mWayOn) : always || SomebodyIsAfterHim() ? WayOnFromHere(playedOn) : nullptr;
+        return mWayOn ? mWayOn->Next(answer) : nullptr;
+    };
+}
+
 // The next action of the plan, when it has one way: asked from the cell the line ends in
 std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
 {
@@ -96,22 +105,21 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
     // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not. Not out of the path: another world begins there)
-    mPlaysAll = (mBreath || mMoments > 0) && !then.mMayLeavePath;
+    mPlaysAll = (mBreath || (mMoments > 0 && TurnsASwitch(next))) && !then.mMayLeavePath;
     if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
     {
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         mBreath ? WithoutTheWait(then) : void();
         then.mPlayOn = mPlaysAll || next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
-        then.mMakeThen = [this](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(mPlaysAll);
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll);
     }
     else if (mPlaysAll)
     {
+        // (as far as it is done, not the turns he is to stay there after: what comes next is asked from that moment and played on with it)
         then.mPlayOn = true;
-        then.mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
+        then.mThenAtGoal = true;
+        then.mMakeThen = mNoWayOnAsked ? [](const Bot::Answer*) { return std::shared_ptr<Bot::Ask>(); } : WayOnFromTheEnd(true, true);
     }
     return std::make_shared<Bot::Ask>(std::move(then));
 }
@@ -130,32 +138,22 @@ void Runner::Put(const View& view, const Action& action)
     ask.mSafeAfter = mBreath && ask.mThen ? 0 : ask.mSafeAfter;
     mWayOn.reset();
     mFromStop = {};
-    if (need && !mNoWayOnAsked)
+    if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
     {
-        ask.mMakeThen = OnFromTheStop(*need);
+        ask.mMakeThen = OnFromTheStop(WaitedFor(action, need), need ? need->mCellsLeft : -1);
     }
     const Facts changes = action.Changes();
     const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        ask.mMakeThen = [this, forGood](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : forGood || SomebodyIsAfterHim() ? WayOnFromHere() : nullptr;
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        ask.mMakeThen = WayOnFromTheEnd(forGood, false);
     }
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
         WithoutTheWait(ask);
         ask.mThenAtGoal = true;
-        ask.mMakeThen = nullptr;
-    }
-    if (mEndsBeforeTheWait && !mNoWayOnAsked)
-    {
-        ask.mMakeThen = [this](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(true);
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
     }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
@@ -249,7 +247,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     }
     if (mFromStop.mAction)
     {
-        StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then);
+        StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then, start);
         return;
     }
     const Action& next = *mChainAction;
