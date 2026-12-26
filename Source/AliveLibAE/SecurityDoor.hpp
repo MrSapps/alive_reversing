@@ -62,6 +62,11 @@ public:
     {
         return mState;
     }
+    // The path's data it was made from (its own is another id)
+    const Guid& TlvId() const
+    {
+        return mTlvId;
+    }
 
 private:
     s16 IsPlayerNear();

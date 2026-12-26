@@ -810,6 +810,7 @@ void FlyingSlig::Movement()
 
 bool FlyingSlig::VTakeDamage(BaseGameObject* pFrom)
 {
+    const HurtGuard hurtGuard(*this, pFrom, pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr); // (who hit it, as a Slig's notes it: only a write)
     switch (pFrom->Type())
     {
         case ReliveTypes::eBullet:

@@ -246,7 +246,7 @@ bool IsOrb(const Bot::Entity& thing)
 
 bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb)
 {
-    return orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid);
+    return orb.mGone || (orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid)); // (its TLV is deleted when its health is taken: ~SecurityOrb; Exoddus' any blow does that)
 }
 
 } // namespace BotCore

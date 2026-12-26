@@ -45,7 +45,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eComesUpOn:
         case FactKind::eHangsBy:
         case FactKind::eThrough:
-            return LiveFloor(world, abe, map, fact);
+            return IsOfASlig(fact) && KindOf(fact) == FactKind::eThrough ? LiveMudokon(world, map, fact) : LiveFloor(world, abe, map, fact); // (Turned)
         case FactKind::eSwitch:
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
         case FactKind::eCalm:
@@ -187,17 +187,20 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
     NoteWhoIsByAPortal(world);
     NoteWorks(world);
+    NoteSteps(world);
     NoteSligs(world);
     NoteHunters(world);
     NotePlates(world);
     NoteWhatIsGone(world);
     NoteThrowing(world, abe);
+    NoteAir(world, abe);
     NoteLifts(world);
     NoteRopes();
     NoteRingTargets(world);
     KeepOffCellsWithAClearWay(world);
     NoteDrops();
     NotePlaces();
+    NoteAirPlaces();
 }
 
 // The places there are now, each with whether Abe is in it
@@ -211,10 +214,7 @@ void View::NotePlaces()
         Put(In(Who::Slig(0), {kind, id}).mKey, mHeldCell >= 0 && std::find(cells.begin(), cells.end(), mHeldCell) != cells.end() ? 1 : 0);
     };
     const auto off = [&note](const Portal& portal) { note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false)); note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true)); };
-    for (const Mudokon& mud : mMuds)
-    {
-        note(PlaceKind::eHello, mud.mId);
-    }
+    std::for_each(mMuds.begin(), mMuds.end(), [&note](const Mudokon& mud) { note(PlaceKind::eHello, mud.mId); });
     for (const Portal& portal : mPortals)
     {
         note(PlaceKind::eChant, portal.mId);
@@ -233,6 +233,7 @@ void View::NotePlaces()
             note(PlaceKind::eBesideLever, lever.mId);
         }
     }
+    std::for_each(mSteps.begin(), mSteps.end(), [&note](const Lever& step) { note(PlaceKind::eLeverStand, step.mId); });
     for (std::size_t i = 0; i < mMap.Exits().size(); i++)
     {
         note(PlaceKind::eExit, static_cast<u32>(i));

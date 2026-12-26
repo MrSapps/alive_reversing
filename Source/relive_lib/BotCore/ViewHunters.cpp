@@ -63,8 +63,9 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
 {
     if (fact == Eats(IdOf(fact)))
     {
+        const auto eats = [&fact](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eSlog && e.mLive && e.mEats && (IdOf(fact) == kAnyHunter || e.mId == IdOf(fact)); };
         const Bot::ParamiteAt* paramite = ParamiteNow(world, IdOf(fact));
-        return paramite && paramite->mEating;
+        return (paramite && paramite->mEating) || std::any_of(world.mEntities.begin(), world.mEntities.end(), eats);
     }
     const Bot::Entity* hunter = nullptr;
     for (const Bot::EntityKind kind : {Bot::EntityKind::eScrab, Bot::EntityKind::eSlog, Bot::EntityKind::eParamite, Bot::EntityKind::eFleech})
@@ -224,11 +225,12 @@ void View::NoteHunters(const Bot::World& world)
             hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
         }
         hunter.mEatsMeat = eatsMeat;
+        hunter.mEatsBones = e.mKind == Bot::EntityKind::eSlog && world.mGivesBones && !e.mAsleep;
         hunter.mCanBeTaken = world.mBeastsAreTaken && (eatsMeat || e.mKind == Bot::EntityKind::eScrab);
         hunter.mComesOver = world.mBeastsAreTaken && !eatsMeat && e.mKind != Bot::EntityKind::eSlog;
         hunter.mAsleep = e.mAsleep;
         mHunters.push_back(hunter);
-        Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);
+        Put(Hunts(e.mId).mKey, (eatsMeat || hunter.mEatsBones) && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);
     }
 }
 

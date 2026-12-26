@@ -226,6 +226,12 @@ static bool HuntersHaveHimWhereHeStands(const Action& action, const View& view, 
            });
 }
 
+static bool GoesToHisRide(const Action& action)
+{
+    Place place;
+    return action.Destination(place) && place.mKind == PlaceKind::eMount;
+}
+
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
 void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
 {
@@ -244,8 +250,8 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on)
-    const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
+    // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on; but before it on the way to his ride: in it nobody gets at him)
+    const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && (NewChangeableStoppers(action).empty() || GoesToHisRide(action)));
     // (nor is another way before every moment of this one, where it is a matter of the moment)
     if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
     {

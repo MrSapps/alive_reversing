@@ -4,6 +4,8 @@
 // The things of a path only Exoddus has, in the world's words: a wheel that is turned, and what sets a switch once all its wheels turn.
 namespace Bot {
 
+s32 OpOf(relive::reliveSwitchOp op); // (ReadGame.cpp)
+
 // All of the switches (up to six; 0 and 1 are the game's constants, none) on which one more switch hangs
 static void AllOf(Entity& logic, s32 out, const s32 (&inputs)[6])
 {
@@ -45,6 +47,7 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
         {
             const auto& all = static_cast<const relive::Path_MultiSwitchController&>(tlv);
             AllOf(thing, all.mOutputSwitchId, {all.mInputSwitchId1, all.mInputSwitchId2, all.mInputSwitchId3, all.mInputSwitchId4, all.mInputSwitchId5, all.mInputSwitchId6});
+            thing.mWithin = all.mOnOffDelay;
             return all.mAction == relive::reliveSwitchOp::eSetTrue;
         }
         // (where it stands is read with the game's own placing of it: AeCar.cpp)
@@ -73,11 +76,44 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             thing.mInputs[1] = lock.mGiveInvisibilityPowerup ? 1 : 0;
             return true;
         }
+        // (BoneBag::VUpdate: it gives as a rock sack does, at any touch of him while nothing thrown is out)
+        case ReliveTypes::eBoneBag:
+        {
+            const auto& bag = static_cast<const relive::Path_BoneBag&>(tlv);
+            thing.mKind = EntityKind::eRockSack;
+            thing.mHalf = bag.mScale == relive::reliveScale::eHalf;
+            thing.mInputs[0] = bag.mBoneAmount;
+            return true;
+        }
+        case ReliveTypes::eInvisibleSwitch:
+        {
+            const auto& zone = static_cast<const relive::Path_InvisibleSwitch&>(tlv);
+            thing.mKind = EntityKind::eSwitchZone;
+            thing.mHalf = zone.mScale == relive::Path_InvisibleSwitch::InvisibleSwitchScale::eHalf;
+            thing.mInputs[0] = zone.mScale == relive::Path_InvisibleSwitch::InvisibleSwitchScale::eAny ? 1 : 0;
+            thing.mSwitch = zone.mSwitchId;
+            thing.mOp = OpOf(zone.mAction);
+            return !zone.mSetOffAlarm;
+        }
         case ReliveTypes::eFleech:
             thing.mKind = EntityKind::eFleech;
             thing.mHalf = static_cast<const relive::Path_Fleech&>(tlv).mScale == relive::reliveScale::eHalf;
             thing.mAsleep = static_cast<const relive::Path_Fleech&>(tlv).mAsleep;
             return true;
+        // (what is left in it is read each time: AeBrew.cpp)
+        case ReliveTypes::eBrewMachine:
+            thing.mKind = EntityKind::eBrewMachine;
+            return true;
+        case ReliveTypes::eFlyingSlig:
+        case ReliveTypes::eFlyingSligSpawner:
+        {
+            const auto& flier = static_cast<const relive::Path_FlyingSlig&>(tlv);
+            thing.mKind = EntityKind::eFlier;
+            thing.mHalf = flier.mScale == relive::reliveScale::eHalf;
+            thing.mSpawner = tlv.mTlvType == ReliveTypes::eFlyingSligSpawner;
+            thing.mSwitch = thing.mSpawner ? static_cast<s32>(flier.mSpawnerSwitchId) : 0;
+            return true;
+        }
         default:
             return false;
     }

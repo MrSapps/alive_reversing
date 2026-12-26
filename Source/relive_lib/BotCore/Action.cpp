@@ -15,6 +15,9 @@
 #include "Actions/DropOn.hpp"
 #include "Exoddus/AllOn.hpp"
 #include "Exoddus/BeastErrand.hpp"
+#include "Exoddus/DrawOnPlate.hpp"
+#include "Exoddus/StepOn.hpp"
+#include "Exoddus/FedDash.hpp"
 #include "Exoddus/HangAside.hpp"
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/GoUnseen.hpp"
@@ -36,6 +39,7 @@
 #include "Actions/BeShrykull.hpp"
 #include "Actions/Bring.hpp"
 #include "Exoddus/Gather.hpp"
+#include "Exoddus/SetToWork.hpp"
 #include "Exoddus/Work.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
@@ -144,6 +148,8 @@ void FindAll(const View& view, Offers& offers)
     Bring::Find(view, offers);
     Gather::Find(view, offers);
     Work::Find(view, offers);
+    SetToWork::Find(view, offers);
+    Heal::Find(view, offers);
     AllOn::Find(view, offers);
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
@@ -154,7 +160,6 @@ void FindAll(const View& view, Offers& offers)
     Fly::Find(view, offers);
     Drink::Find(view, offers);
     Soothe::Find(view, offers);
-    Heal::Find(view, offers);
     TakeGlukkon::Find(view, offers);
     Answer::Find(view, offers);
     Order::Find(view, offers);
@@ -169,6 +174,9 @@ void FindAll(const View& view, Offers& offers)
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
     ThrowAway::Find(view, offers);
+    FedDash::Find(view, offers);
+    DrawOnPlate::Find(view, offers);
+    StepOn::Find(view, offers);
     BeShrykull::Find(view, offers);
 }
 

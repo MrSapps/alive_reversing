@@ -3,6 +3,7 @@
 #include "../Hang.hpp"
 #include "../Line.hpp"
 #include "../PortalWay.hpp"
+#include "../ThrowFacts.hpp"
 #include <algorithm>
 #include <tuple>
 
@@ -28,6 +29,8 @@ Facts Go::Leaves(const View& view) const
     {
         left.push_back(In(mWho, place));
     }
+    const Facts lost = mWho.mKind == Who::Kind::eAbe && view.LosesThrowables(mPlace) ? ThrowFacts::OfWhatHeHas() : Facts();
+    left.insert(left.end(), lost.begin(), lost.end());
     return left;
 }
 

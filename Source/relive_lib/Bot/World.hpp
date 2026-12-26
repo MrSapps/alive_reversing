@@ -98,6 +98,12 @@ enum class EntityKind : u8
     eSpiritLock,
     // AE's Fleech, where the path makes it: it goes for whoever is about, down and up where he goes too. mAsleep: until something wakes it
     eFleech,
+    // AE's invisible switch: to stand in it sets mSwitch (mOp). mInputs[0]: 1 when it is for him at either scale. One that calls the alarm is no thing of the bot's
+    eSwitchZone,
+    // AE's brew machine: a drink of it makes his next fart one he can steer. mMore: the brews it has left
+    eBrewMachine,
+    // AE's flying Slig, or (mSpawner) what lets one out each time its switch mSwitch is on. mLive: one is about, at mLiveX, mLiveY; mAfterHim as a Slog's
+    eFlier,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -284,6 +290,8 @@ struct Entity final
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
+    // A Slog: it eats (a bone, or whom it has)
+    bool mEats = false;
     // A Slog: it has come to the Slig it listens to and waits for its word
     bool mHeels = false;
     // A Slog spawner (Oddysee's kennels, a hunter like a Slog): mSwitch sets it going, mMore is how many Slogs it has still to make (its own count), mLive that one
@@ -296,6 +304,10 @@ struct Entity final
     bool mSick = false;
     // A live Mudokon: what it is doing now, by its motion (observed)
     MudDoing mAct = MudDoing::eOther;
+    // A live Mudokon: the wheel it turns now (that entity's id; 0: none)
+    u32 mTurnsWheel = 0;
+    // (logic) all of its inputs have to come on within so many frames, else it puts them back (0: no such limit)
+    s32 mWithin = 0;
     // A Mudokon: how it feels (its TLV's until it is seen)
     MudMood mMood = MudMood::eNormal;
 
@@ -375,15 +387,31 @@ struct SligAt final
 
 
 
-// The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
-// pixel (it is drawn under that point, and bobbing)
+// What he flies now (Exoddus: his fart after a brew, or a flying Slig he has taken over), read from the game (GameSide::Flown). Its place is the point the game's own
+// tests for walls go from (a fart is drawn under it, a flying Slig over it and bobbing)
 struct FlownAt final
 {
-    bool mLive = false;
+    bool mLive = false; // it is his and takes a key
+    bool mFart = false;
+    u32 mId = 0; // the flying Slig's entity (World::mFlown only; a fart has none)
+    s32 mX = 0;
+    s32 mY = 0;
+    s32 mVelX100 = 0; // hundredths of a pixel a frame
+    s32 mVelY100 = 0;
+    bool mStill = false; // its speed is nought both ways: only then does a chant blow up a fart
     bool mHalf = false;
     bool mFacingLeft = false;
-    // The game's motion number (0: idle, the only one a lever is pulled from)
-    s32 mMotion = 0;
+    bool mIdles = false; // (a flying Slig) in the one motion a lever is pulled from
+    bool mSpeaks = false;
+    bool mHurt = false; // something has hit it and it is done for
+};
+
+// How far what flies reaches from that point (Exoddus): to each side, up and down
+struct AirRoom final
+{
+    s32 mSide = 0;
+    s32 mOver = 0;
+    s32 mUnder = 0;
 };
 
 // A Slog that is about. Awake it runs Abe down wherever he is.
@@ -644,6 +672,8 @@ struct World final
     // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
+    // The sacks of the path give bones, which its Slogs eat (Exoddus)
+    bool mGivesBones = false;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount

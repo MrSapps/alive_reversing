@@ -18,6 +18,8 @@ struct Mudokon final
     s32 mRescueSwitch = 0;    // the switch the game sets when it is through a portal (0: none), and what hangs on that
     std::vector<u32> mHangs;
     bool mTakesOrders = true; // its mood is one to answer and to follow in (not sad, angry, wired or sick)
+    bool mSick = false;       // only a chant with the healing power makes it itself again (Heal)
+    u32 mTurns = 0;           // the wheel it turns now (its id, 0: none)
     s32 mHomeScreen = -1;     // the screen the path's data has it on: who shares it is called together
     bool mWalksOn = false;    // it can not see: told to follow it walks towards him and on past him, until a word, a wall or a fall stops it
 };
@@ -56,8 +58,10 @@ struct Lever final
         eSinger, // a Mudokon that wants a hello and its code said back, from anywhere on its screen: then it gives the ring's power, pulls the lever by it or brings its lift
         eWheel,  // turned with the up key held, stood before it
         eSpirit, // a lock with a spirit in it, slapped from the cell beside it: then it is broken (Dead of its id), and the spirit is on its way to a door
+        eStep,   // a plate or a zone: no key, to be there sets it (View::Steps, not among the levers)
     };
     Kind mKind = Kind::eLever;
+    bool mByAnyone = false; // (a plate) a Slog's or a Mudokon's step sets it as his does
     bool mBell = false; // it rings the bell that brings the beast he rides
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
@@ -101,6 +105,7 @@ struct Hunter final
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
+    bool mEatsBones = false; // a Slog that is awake, where the sacks give bones
     bool mCanBeTaken = false; // a chant takes it over (Exoddus' Scrabs and Paramites)
     bool mComesOver = false; // it goes over a floor's end after him, and down (Exoddus' Scrabs and Fleeches)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off

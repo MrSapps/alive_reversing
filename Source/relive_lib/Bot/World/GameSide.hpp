@@ -170,6 +170,15 @@ public:
     virtual s32 ParamiteHunger(BaseAliveGameObject& paramite) const = 0;
     // Whom his chant would take over now (null: nobody)
     virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
+    // What he flies now, without which of the path's it is (Exoddus: AeFliers.cpp), and the room it needs
+    virtual FlownAt Flown() const
+    {
+        return {};
+    }
+    virtual AirRoom AirRoomOf(bool /*fart*/) const
+    {
+        return {};
+    }
     // The body he drives now (Exoddus: AeBodies.cpp)
     virtual HeldBody Held() const
     {

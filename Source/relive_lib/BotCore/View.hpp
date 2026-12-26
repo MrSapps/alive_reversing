@@ -6,6 +6,7 @@
 #include "Things.hpp"
 #include "ThrowThings.hpp"
 #include "ViewBeast.hpp"
+#include "Exoddus/AirThings.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -62,6 +63,8 @@ public:
     void SetDucks() { mDucks = true; }
     const Beast& TheBeast() const { return mBeast; }
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
+    const AirThings& Air() const { return mAir; }
+    AirThings& Air() { return mAir; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const
     {
@@ -70,9 +73,12 @@ public:
     const std::vector<Mudokon>& Mudokons() const { return mMuds; }
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
+    const std::vector<Lever>& Steps() const { return mSteps; } // the plates and zones that are set by stepping on them (Lever::Kind::eStep)
+    void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
     // The Mudokons that can be called together: those of one screen that take orders, two at least
     std::vector<std::vector<u32>> Crews() const;
+    bool NeedsEveryMudokon() const; // some wheels want all that are left (ViewSingers.cpp)
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
@@ -98,10 +104,7 @@ public:
     // The stretch of floor of a cell (0: none)
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
-    s32 RescuedCount() const
-    {
-        return mRescued;
-    }
+    s32 RescuedCount() const { return mRescued; }
     s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
@@ -118,6 +121,7 @@ public:
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     bool DoorIsShut(const Bot::NavEdge& edge) const;
+    bool LosesThrowables(Place place) const; // a door on his way there takes them
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
@@ -139,10 +143,7 @@ public:
     {
         return mState.HasAll(facts);
     }
-    const Bot::Goap::State& Now() const
-    {
-        return mState;
-    }
+    const Bot::Goap::State& Now() const { return mState; }
 
     // For the unit tests
     void SetTrue(const Fact& fact)
@@ -153,18 +154,9 @@ public:
     {
         mState.Set(fact.mKey, 0);
     }
-    void Add(const Sligger& slig)
-    {
-        mSligs.push_back(slig);
-    }
-    void Add(const Mudokon& mud)
-    {
-        mMuds.push_back(mud);
-    }
-    void Add(const Portal& portal)
-    {
-        mPortals.push_back(portal);
-    }
+    void Add(const Sligger& slig) { mSligs.push_back(slig); }
+    void Add(const Mudokon& mud) { mMuds.push_back(mud); }
+    void Add(const Portal& portal) { mPortals.push_back(portal); }
     void Add(const Lever& lever)
     {
         mLevers.push_back(lever);
@@ -195,6 +187,7 @@ public:
         mPlaces.clear();
         mPut.clear();
         NotePlaces();
+        NoteAirPlaces();
     }
 
     // The switch a thing of the path hangs on (by its Guid's number), -1 when it hangs on none
@@ -231,6 +224,9 @@ public:
 private:
     bool mHangs = false, mDucks = false;
     Beast mBeast;
+    AirThings mAir;
+    void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/ViewAir.cpp)
+    void NoteAirPlaces();
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
@@ -255,8 +251,10 @@ private:
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    void NoteSteps(const Bot::World& world); // (ViewSingers.cpp)
     void NoteRingTargets(const Bot::World& world);
     void NoteWorks(const Bot::World& world);
+    void NoteWhoTurns(const Bot::World& world);
     std::vector<Works> mWorks;
     std::vector<Cell> ScreenCells(u32 thing) const;
     std::vector<RingTarget> mRingTargets;
@@ -275,7 +273,7 @@ private:
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
     std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
-    std::vector<Lever> mLevers;
+    std::vector<Lever> mLevers, mSteps;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
     std::vector<Kennel> mKennels;
