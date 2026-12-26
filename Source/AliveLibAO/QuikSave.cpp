@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "QuikSave.hpp"
+#include "SaveGame.hpp"
 #include "QuikSaveJson.hpp"
 #include <optional>
 #include "Abe.hpp"
@@ -181,6 +182,9 @@ void QuikSave::DoQuicksave(BaseMap& map)
         gActiveQuicksaveData.mObjectsStateData.Write(EventsGetSaveState());
 
         map.SaveQuicksaveBlyData(gActiveQuicksaveData.mObjectBlyData);
+
+        gActiveQuicksaveData.mRestartPointOfSave = std::make_shared<RestartPoint>(gActiveQuicksaveData);
+        gActiveQuicksaveData.mMenuSaveOfSave = std::make_shared<SaveData>(gSaveBuffer);
     }
 }
 
@@ -244,6 +248,15 @@ void QuikSave::LoadActive(BaseMap& map)
     // the restored Abe never reaches the door state that clears it, and the next path change then looked for a door
     // in a camera that has none
     map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
+
+    if (gActiveQuicksaveData.mRestartPointOfSave)
+    {
+        static_cast<RestartPoint&>(gActiveQuicksaveData) = *gActiveQuicksaveData.mRestartPointOfSave;
+    }
+    if (gActiveQuicksaveData.mMenuSaveOfSave)
+    {
+        gSaveBuffer = *gActiveQuicksaveData.mMenuSaveOfSave;
+    }
 
     RestoreWorldInfo(gActiveQuicksaveData.mWorldInfo);
     RestoreWorldStatics(gActiveQuicksaveData.mObjectsStateData);

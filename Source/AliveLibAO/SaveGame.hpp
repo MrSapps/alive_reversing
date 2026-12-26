@@ -110,4 +110,7 @@ public:
 
 extern const s8 word_4BC670[6][8];
 
+// The save of the last continue point, which the pause menu's Save writes to a file
+extern SaveData gSaveBuffer;
+
 } // namespace AO

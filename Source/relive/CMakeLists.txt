@@ -448,3 +448,10 @@ add_test(NAME automation_save_and_load_menus_ae
         -DREMOVE=MIP01C04.json -DEXPECT_FILES=MIP01C04.json "-DEXPECT_CAMERA=mines 1 4"
         -DWORK_DIR=${CMAKE_BINARY_DIR}/save_and_load_menus_ae
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# AO: a quick load brings back the checkpoint that was there when the quick save was made
+add_test(NAME automation_quickload_keeps_its_checkpoint_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_keeps_its_checkpoint_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

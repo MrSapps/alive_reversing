@@ -156,6 +156,7 @@ void from_json(const nlohmann::json& j, Quicksave& p)
     }
     SwitchesFromJson(j.at("restart_path_switch_states"), p.mRestartPathSwitchStates);
     ObjectDataFromJson(j.at("restart_path_objects"), p.mRestartPathObjectData);
+    p.mRestartPointOfSave = std::make_shared<RestartPoint>(p);
 }
 
 } // namespace AO
