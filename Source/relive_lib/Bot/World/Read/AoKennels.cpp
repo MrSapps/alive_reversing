@@ -38,9 +38,13 @@ void GameView::ReadAoKennels(Reading& reading)
     {
         const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
         const AO::SlogSpawner* pSpawner = pObj && !pObj->GetDead() ? dynamic_cast<const AO::SlogSpawner*>(pObj) : nullptr;
+        if (!pSpawner)
+        {
+            continue;
+        }
         for (Entity& e : world.mEntities)
         {
-            e.mMore = pSpawner && e.mSpawner && e.mGuid == pSpawner->mTlvInfo ? std::max(0, static_cast<s32>(pSpawner->mMaxSlogs) - pSpawner->mSpawnedSlogsCount) : e.mMore;
+            e.mMore = e.mSpawner && e.mGuid == pSpawner->mTlvInfo ? std::max(0, static_cast<s32>(pSpawner->mMaxSlogs) - pSpawner->mSpawnedSlogsCount) : e.mMore;
         }
     }
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)

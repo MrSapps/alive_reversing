@@ -7,6 +7,7 @@
 namespace Bot
 {
 class AskDesk;
+struct AbeState;
 class NavGraph;
 struct World;
 } // namespace Bot
@@ -44,6 +45,10 @@ public:
 
 private:
     void Read();
+    const Bot::AbeState& Abe();
+    std::unique_ptr<Bot::AbeState> mAbe;
+    u64 mAbeReadIn = 0;
+    u32 mAbeReadFrame = 0;
     u64 mReadIn = 0; // the turn of the game's loop (Host::mTurn) the world was read in
     u32 mReadFrame = 0;
     Bot::AskDesk& mDesk;

@@ -30,6 +30,18 @@ void GamePort::Read()
     }
 }
 
+// As the world is: once for each turn
+const Bot::AbeState& GamePort::Abe()
+{
+    if (!mAbe || mAbeReadIn != mTurn || mAbeReadFrame != sGnFrame)
+    {
+        mAbe = std::make_unique<Bot::AbeState>(Bot::GameView::ReadAbe(*mMap));
+        mAbeReadIn = mTurn;
+        mAbeReadFrame = sGnFrame;
+    }
+    return *mAbe;
+}
+
 void GamePort::Turn(BaseMap& map, const Bot::NavGraph& nav)
 {
     mMap = &map;
@@ -55,7 +67,7 @@ bool GamePort::CanAsk() const
 std::function<bool()> GamePort::Live(const Fact& fact)
 {
     return [this, fact]() {
-        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        const Bot::AbeState& abe = Abe();
         if (KindOf(fact) == FactKind::eLeft)
         {
             const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
@@ -71,7 +83,7 @@ std::function<bool()> GamePort::Live(const Fact& fact)
 std::function<s32()> GamePort::AbeCell()
 {
     return [this]() {
-        const Bot::AbeState abe = Bot::GameView::ReadAbe(*mMap);
+        const Bot::AbeState& abe = Abe();
         return abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? static_cast<s32>(Ride::CellOf(*mNav, abe)) : -1;
     };
 }

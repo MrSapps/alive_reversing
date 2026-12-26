@@ -226,7 +226,7 @@ std::string Host::ReportWithOracle()
     return Report() + ReportLine() + "\n";
 }
 
-std::string Host::LogText()
+const std::string& Host::LogText()
 {
     return mLog;
 }
