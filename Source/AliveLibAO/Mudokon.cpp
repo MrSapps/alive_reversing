@@ -4357,7 +4357,7 @@ pSaveBuffer.Write(data);
 void Mudokon::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
 {
     const auto pState = pBuffer.ReadTmpPtr<MudokonSaveState>();
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->mTlvId).GetTlv();
+    auto pTlv = map.TlvOfAnyLoadedPath(pState->mTlvId).GetTlv(); // (he may have followed Abe out of its path)
     if (!pTlv)
     {
         // The saved tlv-info didn't resolve back to a TLV at all (can

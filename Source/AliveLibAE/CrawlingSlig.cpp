@@ -146,7 +146,7 @@ void CrawlingSlig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMa
 {
     const auto pState = pBuffer.ReadTmpPtr<CrawlingSligSaveState>();
 
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->mCrawlingSligTlvId).GetTlv<relive::Path_CrawlingSlig>();
+    auto pTlv = map.TlvOfAnyLoadedPath(pState->mCrawlingSligTlvId).GetTlv<relive::Path_CrawlingSlig>();
 
     auto pCrawlingSlig = relive_new CrawlingSlig(pTlv, pState->mCrawlingSligTlvId, resMan, map);
     if (pCrawlingSlig)

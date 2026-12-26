@@ -5533,7 +5533,7 @@ void Slig::VGetSaveState(SerializedObjectData& pSaveBuffer)
 void Slig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
 {
     const auto pState = pBuffer.ReadTmpPtr<SligSaveState>();
-    auto tlvIterator = map.TLV_From_Offset_Lvl_Cam(pState->mTlvInfo);
+    auto tlvIterator = map.TlvOfAnyLoadedPath(pState->mTlvInfo);
     if (!tlvIterator.GetTlv() ||
         (tlvIterator.GetTlv()->mTlvType != ReliveTypes::eSlig && tlvIterator.GetTlv()->mTlvType != ReliveTypes::eSligSpawner))
     {

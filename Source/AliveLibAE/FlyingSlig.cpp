@@ -224,7 +224,7 @@ void FlyingSlig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMana
 {
     const auto pSaveState = pBuffer.ReadTmpPtr<FlyingSligSaveState>();
 
-    auto pTlv = static_cast<relive::Path_FlyingSlig*>(map.TLV_From_Offset_Lvl_Cam(pSaveState->field_3C_tlvInfo).GetTlv());
+    auto pTlv = static_cast<relive::Path_FlyingSlig*>(map.TlvOfAnyLoadedPath(pSaveState->field_3C_tlvInfo).GetTlv());
 
     auto pFlyingSlig = relive_new FlyingSlig(pTlv, pSaveState->field_3C_tlvInfo, resMan, map);
     if (pFlyingSlig)

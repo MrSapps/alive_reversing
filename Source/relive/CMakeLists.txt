@@ -576,3 +576,13 @@ add_test(NAME automation_quickload_keeps_abes_height_ae
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_keeps_abes_height_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a creature that has come along from another path of the level is made again by a load
+add_test(NAME automation_slig_from_another_path_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_from_another_path_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_from_another_path_load_ae.txt
+        "-DOLD=\"tlv_info\":{\"guid\":\"{0B06097C-" "-DNEW=\"tlv_info\":{\"guid\":\"{04060F10-"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/slig_from_another_path_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
