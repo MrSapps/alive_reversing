@@ -169,11 +169,18 @@ std::string Throw::Text() const
     return std::string(mTarget.mEats ? "Feed Paramite#" : mTarget.mSlig ? "Throw at Slig#" : "Throw at bomb#") + std::to_string(mTarget.mId);
 }
 
+// A Slog that is awake obeys the Slig he takes over, and may be all that reaches the next one: it is blown up after the plans that use it. One asleep obeys nobody
+static bool IsOfUse(const View& view, const Target& target)
+{
+    const bool slog = std::any_of(view.Hunters().begin(), view.Hunters().end(), [&target](const Hunter& hunter) { return hunter.mId == target.mId && !hunter.mAsleep && !hunter.mEatsMeat; });
+    return slog && std::any_of(view.Sligs().begin(), view.Sligs().end(), [](const Sligger& slig) { return slig.mAlive && !slig.mHeld; });
+}
+
 void Throw::Find(const View& view, Offers& offers)
 {
     for (const Target& target : view.Targets())
     {
-        offers.Add<Throw>(target, view.Carried() <= 1);
+        offers.Add<Throw>(target, view.Carried() <= 1, IsOfUse(view, target));
     }
 }
 

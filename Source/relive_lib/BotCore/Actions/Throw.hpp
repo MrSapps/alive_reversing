@@ -8,16 +8,18 @@
 // May know: the thing's place, to throw to its side (View), whether what he throws burns.
 namespace BotCore {
 
+static const s32 kTimesForWhatIsOfUse = 4; // search: dearer than going there, taking a Slig over and letting it go
+
 class Throw final : public Action
 {
 public:
-    // last: it is the only one he has (or will have), so after it he has none and the machine gives again
-    Throw(const Target& target, bool last) : mTarget(target), mLast(last) {}
+    // last: it is the only one he has (or will have), so after it he has none and the machine gives again. ofUse: a Slig he takes over sends it on others
+    Throw(const Target& target, bool last, bool ofUse = false) : mTarget(target), mLast(last), mOfUse(ofUse) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)}; }
     Facts Changes() const override;
     Lines Do(const View& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * (mOfUse ? kTimesForWhatIsOfUse : 1); }
     std::string Text() const override;
     How DoneBy() const override { return How::eThrow; }
     Tried WhatItTries() const override { return Tried::eFloor; }
@@ -37,6 +39,7 @@ private:
     void AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lines) const;
     Target mTarget;
     bool mLast;
+    bool mOfUse;
 };
 
 // Throw away all he has, where it harms nobody: a machine gives nothing to who has some, and he needs more than that
