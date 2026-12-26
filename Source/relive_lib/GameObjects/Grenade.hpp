@@ -127,9 +127,8 @@ private:
     FP mPreviousYPos = {};
     bool mBlowUpOnCollision = false;
     bool mExplodeNow = false;
-    BaseGameObject* mGrenadeOwner = nullptr;
+    // Who threw it: by its id, as it may be gone while the grenade still falls
+    Guid mGrenadeOwnerId;
     const BaseGameObject* Thrower() const;
-    // Only between a save and its restore: the owner may be made after the grenade
-    Guid mGrenadeOwnerRestoreId;
     bool mDoBounceOff = false;
 };
