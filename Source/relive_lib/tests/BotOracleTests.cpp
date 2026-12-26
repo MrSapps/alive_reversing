@@ -434,6 +434,26 @@ TEST(BotOracleJudge, WhereTheGameHasNoObjectTheDeathIsNamedByHowItWasAndNothingN
     EXPECT_FALSE(Oracle::HurtByOf(none, 0, type, id, tlv));
 }
 
+// An orb broke his chant off and he stood there still when a grenade ended him: the orb is why. Not when he had gone on to another step, and not when nothing struck him
+TEST(BotOracleJudge, WhoDiesInTheWaitHisChantWasBrokenOffInIsStoppedByWhatBrokeIt)
+{
+    using ::Bot::Oracle;
+    ::Bot::Answer::Stop stop;
+    stop.mKind = ::Bot::StopKind::eAbeDead;
+    stop.mBy = ReliveTypes::eAirExplosion;
+    stop.mPrim = 0;
+    Oracle::Struck orb;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    orb.mType = ReliveTypes::eSecurityOrb;
+    orb.mIn = 0;
+    EXPECT_TRUE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 1;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 0;
+    stop.mKind = ::Bot::StopKind::eKeepBroken;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+}
+
 TEST(BotOracleJudge, AMudokonIsNeverTheKiller)
 {
     ::Bot::Ask ask;

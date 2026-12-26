@@ -83,6 +83,12 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
     }
+    if (DiedStruck(stop, mTry.mStruck))
+    {
+        stop.mBy = mTry.mStruck.mType;
+        stop.mById = mTry.mStruck.mId;
+        stop.mByTlv = mTry.mStruck.mTlvId;
+    }
     stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
 }
@@ -190,6 +196,10 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
         mTry.mStung += before - abe.mHealthFp;
     }
     mTry.mHealthSeen = abe.mHealthFp;
+    if (by.mSet && by.mFrame >= mBase.mFrame && (by.mType == ReliveTypes::eSecurityOrb || by.mType == ReliveTypes::eSecurityClaw))
+    {
+        mTry.mStruck = {by.mType, by.mId, by.mTlvId, mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1};
+    }
     const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {

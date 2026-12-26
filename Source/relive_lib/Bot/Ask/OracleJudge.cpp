@@ -78,6 +78,11 @@ bool Oracle::HurtByOf(const BaseAliveGameObject* pVictim, u32 sinceFrame, Relive
     return true;
 }
 
+bool Oracle::DiedStruck(const Answer::Stop& stop, const Struck& struck)
+{
+    return (stop.mKind == StopKind::eAbeDead || stop.mKind == StopKind::eAbeHurt) && struck.mIn >= 0 && struck.mIn == stop.mPrim;
+}
+
 s32 Oracle::PlayLength(s32 start, s32 endTurn, s32 goalTurn)
 {
     return start + std::max(endTurn, goalTurn);
