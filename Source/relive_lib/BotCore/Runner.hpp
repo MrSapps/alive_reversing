@@ -61,10 +61,7 @@ public:
         Finder mFind;
     };
     void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
-    void SetPause(std::function<bool(const View&)> pause)
-    {
-        mPause = std::move(pause);
-    }
+    void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); }
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const
     {
@@ -115,7 +112,8 @@ private:
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
-    std::unique_ptr<WayOn> WayOnFromHere();
+    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false);
+    static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
@@ -254,6 +252,7 @@ private:
     s32 mLater = 0;   // the start from which on the line is asked: what comes after it failed from the end of the ones before
     s32 mMoments = 0; // how often that was
     std::vector<Bot::LineStep> mLastLine;
+    std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
@@ -266,6 +265,7 @@ private:
     };
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
+    bool mEndsBeforeTheWait = false; // of this step: its line is asked without the wait at its end, and the way on from there is played on with it
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
 

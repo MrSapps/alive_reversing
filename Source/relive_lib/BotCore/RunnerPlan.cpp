@@ -202,6 +202,7 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
+    mEndsBeforeTheWait = false;
     mNearest.clear();
     mCloseUp = -1;
     mKinds.clear();

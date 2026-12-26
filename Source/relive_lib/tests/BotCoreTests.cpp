@@ -207,6 +207,21 @@ private:
     Guid mStopper;
 };
 
+// A lever: the switch is turned, and the line waits at its end for what the lever sets going
+class TurnsAndWaits final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::SwitchIs(30, 1)}; }
+    BotCore::Lines Do(const BotCore::View&) const override
+    {
+        return {{BotCore::Step::Press(Bot::Btn::eAction), BotCore::Step::Until(BotCore::SwitchIs(30, 1)), BotCore::Step::Until(BotCore::Rescued(9))}};
+    }
+    s32 Cost(const Bot::NavGraph&) const override { return 10; }
+    std::string Text() const override { return "Turn and wait"; }
+};
+
 struct Scene final
 {
     Bot::NavGraph mMap;
@@ -262,6 +277,57 @@ TEST(BotCoreRunner, TheFirstTryOfEachKindOfStopIsTracedOnce)
     EXPECT_EQ(count("[core] kind try (Abe dead) trace start 8 "), 1);
     EXPECT_EQ(count("[core] kind try (Abe dead by eFlyingSlig) trace start 8 "), 1); // (what killed him is another kind of stop)
     EXPECT_EQ(count("kind try (a wait ran out)"), 0); // (the first failed try itself)
+}
+
+// (a Slig rides down the lift the lever sets going and has him at the lever: the pull and the way off the ledge are one)
+TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOnFromThatMoment)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAndWaits>(); });
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::SwitchIs(30, 1)});
+    std::vector<Bot::Ask> asks;
+    port.mRespond = [&asks](const Bot::Ask& ask, Bot::Answer& answer) {
+        asks.push_back(ask);
+        Bot::Answer::Stop died;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mPrim = static_cast<s32>(ask.mLine.size()) - 1;
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        answer.mStops = {died};
+    };
+    runner.Step(view); // put
+    runner.Step(view); // the answer, and it is put again
+    ASSERT_EQ(asks.size(), 2u);
+    EXPECT_EQ(asks[1].mLine.size() + 1, asks[0].mLine.size());
+    EXPECT_NE(asks[0].mSafeAfter, 0);
+    EXPECT_EQ(asks[1].mSafeAfter, 0); // (he does not stay)
+    EXPECT_TRUE(asks[1].mThenAtGoal);
+    EXPECT_TRUE(asks[1].mMakeThen != nullptr);
+    runner.Step(view); // the same end without the wait: nothing is cut twice
+    ASSERT_EQ(asks.size(), 3u);
+    EXPECT_EQ(asks[2].mLine.size(), asks[1].mLine.size());
+}
+
+// (what is no switch is not for good: a wait at its end is its own matter; and a stop elsewhere in the line is not the wait's)
+TEST(BotCoreRunner, OnlyADeathInTheLastWaitOfASwitchCutsTheWait)
+{
+    Scene scene;
+    std::vector<std::size_t> lens;
+    scene.mPort.mRespond = [&lens](const Bot::Ask& ask, Bot::Answer& answer) {
+        lens.push_back(ask.mLine.size());
+        Bot::Answer::Stop died;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mPrim = static_cast<s32>(ask.mLine.size()) - 1;
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        answer.mStops = {died};
+    };
+    const BotCore::View view(scene.mMap);
+    scene.mRunner.Step(view);
+    scene.mRunner.Step(view);
+    ASSERT_GE(lens.size(), 2u);
+    EXPECT_EQ(lens[1], lens[0]);
 }
 
 TEST(BotCoreRunner, APassedLineIsDoneOnceTheGameShowsItsChanges)

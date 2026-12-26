@@ -31,7 +31,7 @@ bool Runner::SomebodyIsAfterHim() const
 }
 
 // What is wanted from here: the rest of the goal in hand, then what comes after it
-std::unique_ptr<WayOn> Runner::WayOnFromHere()
+std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn)
 {
     const std::unique_ptr<View> now = mAsk.Look();
     if (!now)
@@ -43,7 +43,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere()
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
-    return std::make_unique<WayOn>(mAsk, wanted, *this);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn);
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -77,6 +77,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     mChainAction = &next;
     mChainCell = end;
     Bot::Ask then = MakeAsk(there, next, 0, 0, true);
+    mChainLine = then.mLine;
     then.mStarts.mLast = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mLast;
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
@@ -103,7 +104,7 @@ void Runner::Put(const View& view, const Action& action)
     mChainWho = action.WhoDoes();
     const Never* need = NeedOf(action);
     const bool forGood = TurnsASwitch(action);
-    ask.mThen = need || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
+    ask.mThen = need || mEndsBeforeTheWait || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
     mWayOn.reset();
     mFromStop = {};
     if (need && !mNoWayOnAsked)
@@ -119,8 +120,32 @@ void Runner::Put(const View& view, const Action& action)
             return mWayOn ? mWayOn->Next(answer) : nullptr;
         };
     }
+    if (mEndsBeforeTheWait)
+    {
+        // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
+        ask.mLine.pop_back();
+        ask.mSafeAfter = 0;
+        ask.mThenAtGoal = true;
+        ask.mMakeThen = nullptr;
+    }
+    if (mEndsBeforeTheWait && !mNoWayOnAsked)
+    {
+        ask.mMakeThen = [this](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(true);
+            return mWayOn ? mWayOn->Next(answer) : nullptr;
+        };
+    }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
+}
+
+// Every try of a switch's line ended in its last step, a wait with no key held that comes after another wait (the one for the switch itself), and it was the
+// end of him: what the line is for is done before that wait
+bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
+{
+    const s32 last = static_cast<s32>(line.size()) - 1;
+    return last > 1 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil && !answer.mStops.empty() && TurnsASwitch(action) &&
+           std::all_of(answer.mStops.begin(), answer.mStops.end(), [last](const Bot::Answer::Stop& stop) { return stop.mPrim == last && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
 static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
@@ -183,6 +208,11 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         return;
     }
     const Action& next = *mChainAction;
+    if (next.WhoDoes() == mChainWho && DiedInTheLastWait(next, then, mChainLine))
+    {
+        mSafeEnds.insert({next.Text(), mChainCell}); // (it is asked in hand from there, where it can be asked without that wait)
+        return;
+    }
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
     LogKindTraces(then, false); // (what stopped the action that was to follow, seen as it happened)
     // (no harm came to him there: he goes, and every width is asked from there)

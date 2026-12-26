@@ -11,7 +11,8 @@ namespace BotCore {
 class WayOn final
 {
 public:
-    WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned);
+    // (playedOn: the line that passes is kept, to be played on with the line before it; he can not stay where that one ends)
+    WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, bool playedOn = false);
     ~WayOn();
     // The next question, from the answer to the last one (null: the first). Null: there is nothing more to ask
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
