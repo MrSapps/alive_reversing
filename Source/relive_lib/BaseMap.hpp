@@ -364,6 +364,8 @@ public:
     // The ids of the objects of the saved game in the order they were in: objects made and taken away while the save
     // is restored (the camera swapper) move the others, so the order is put back when that is done
     std::vector<Guid> mRestoreObjectOrder;
+    // Where the counter of ids stood in the saved world (0: an old save has none)
+    u32 mRestoreGuidCounter = 0;
     std::vector<Guid> mRestoreDrawablesOrder;
     std::vector<Guid> mRestoreAliveOrder;
     std::vector<std::pair<Guid, s32>> mRestoreAnimationsOrder;

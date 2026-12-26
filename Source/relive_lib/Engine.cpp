@@ -570,7 +570,9 @@ void Engine::RunFrame(BaseMap& map)
             mRestoreSeed = sRandomSeed;
             mRestoreLeafRandIdx = Leaf::GetRandIdx();
             mRestoreStatics = WorldStatics::Snapshot();
-            mRestoreGuidCounter = Guid::GetNextGuidCounter();
+            // (not where it stands: what lives through the load, till the screen changes, may hold ids from beyond the save's, and was counted on from)
+            mRestoreGuidCounter = map.mRestoreGuidCounter != 0 ? map.mRestoreGuidCounter : Guid::GetNextGuidCounter();
+            map.mRestoreGuidCounter = 0;
 
             // The objects the restore destroyed go first: the ones it makes take the ids those had
             mFrameStage = FrameStage::eDestroyObjects;

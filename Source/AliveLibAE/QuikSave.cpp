@@ -1420,6 +1420,7 @@ void Quicksave_LoadFromMemory_4C95A0(BaseMap& map)
     // transition: it takes updates the restore doesn't give
     map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
     QuikSave::RestoreWorldInfo(QuikSave::gActiveQuicksaveData.mWorldInfo);
+    map.mRestoreGuidCounter = QuikSave::gActiveQuicksaveData.mWorldInfo.mGuidCounter;
     QuikSave::RestoreWorldStatics(QuikSave::gActiveQuicksaveData.mObjectsStateData);
     gSwitchStates = QuikSave::gActiveQuicksaveData.mSwitchStates;
     map.mPendingSaveRestore = &QuikSave::gActiveQuicksaveData;

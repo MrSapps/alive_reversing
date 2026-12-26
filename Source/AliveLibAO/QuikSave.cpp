@@ -238,6 +238,7 @@ void QuikSave::LoadActive(BaseMap& map)
     map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
 
     RestoreWorldInfo(gActiveQuicksaveData.mWorldInfo);
+    map.mRestoreGuidCounter = gActiveQuicksaveData.mWorldInfo.mGuidCounter;
     RestoreWorldStatics(gActiveQuicksaveData.mObjectsStateData);
     gSwitchStates = gActiveQuicksaveData.mSwitchStates;
 
