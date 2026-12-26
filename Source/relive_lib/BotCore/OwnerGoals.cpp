@@ -77,10 +77,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     if (last)
     {
         mSpent.Add(last->Count());
-    }
-    if (last && learned)
-    {
-        mRunner->TakeLearnedFrom(*last);
+        mRunner->TakeLearnedFrom(*last, learned);
     }
     mRunner->Owe(mOwed);
 }

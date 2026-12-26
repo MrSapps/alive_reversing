@@ -96,11 +96,11 @@ static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s3
 }
 
 // To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
-// a mine after every one that is free
+// a mine after every one that is free. Not for what eats: there is no blast, meat draws it to where it lies, and the nearest cell is the farthest from it
 static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
-    if (target == view.Targets().end())
+    if (target == view.Targets().end() || target->mEats)
     {
         return;
     }

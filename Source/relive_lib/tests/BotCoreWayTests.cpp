@@ -1317,3 +1317,32 @@ TEST_F(BotCoreWays, WhoEatsIsDrawnOverTheSwitchOfABallByMeat)
     world.mSwitches[10] = 1;
     EXPECT_TRUE(BotCore::View(world, AbeAt(262, 260), map).IsTrue(BotCore::Dead(3001)));
 }
+
+// The ball's Crush is offered only for who can come over its switch at all: one that eats and whose floor is the switch's by walks alone, however far off
+// it is. Not one on a floor that only a climb joins to it, and nobody once the ball has rolled
+TEST_F(BotCoreWays, TheBallIsOnlyForWhoCanComeOverItsSwitch)
+{
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    Entity ball = MakeEntity(EntityKind::eRollingBall, 3001, 340, 230, 360, 260);
+    ball.mSwitch = 10;
+    ball.mInputs[1] = 9;
+    world.mEntities[0] = ball;
+    const auto offered = [&world](s32 camW) {
+        NavGraph map;
+        NavInput floors = TwoFloors();
+        floors.mCamW = camW;
+        floors.mFeatures.push_back(Feature(FeatureKind::eHoist, 251, 160, 275, 260));
+        map.Build(floors);
+        BotCore::Offers offers;
+        BotCore::Crush::Find(BotCore::View(world, AbeAt(262, 160), map), offers);
+        return offers.All().size();
+    };
+    EXPECT_EQ(offered(375), 1u); // (the Paramite at 560 is on the screen beside the switch's at 300)
+    EXPECT_EQ(offered(100), 1u); // (two screens off, on the same floor: the game has no limit of distance for it)
+    world.mSwitches[10] = 1;
+    EXPECT_EQ(offered(375), 0u); // (the ball has rolled)
+    world.mSwitches[10] = 0;
+    world.mEntities[1] = MakeEntity(EntityKind::eParamite, 8000, 348, 140, 372, 160); // (on the upper floor: only the hoist joins it)
+    EXPECT_EQ(offered(375), 0u);
+}

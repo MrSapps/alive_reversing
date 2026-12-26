@@ -152,8 +152,8 @@ private:
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
 public:
-    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed)
-    void TakeLearnedFrom(const Runner& from);
+    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
+    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
 private:
     void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
@@ -212,6 +212,7 @@ private:
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
+    std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy

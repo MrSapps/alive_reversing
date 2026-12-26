@@ -20,6 +20,7 @@ public:
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
     u32 TakesSlig() const override { return mSlig ? mHunter.mId : 0; }
+    u32 TurnsAway() const override { return mSlig ? 0 : NumberOfGuid(mHunter.mGuid); }
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool WaitsThere() const override { return true; }

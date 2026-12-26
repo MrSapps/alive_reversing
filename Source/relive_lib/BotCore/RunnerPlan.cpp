@@ -141,6 +141,7 @@ void Runner::MakePlan(const View& view)
     const auto t0 = std::chrono::steady_clock::now();
     mOffers = Offers();
     mFind(view, mOffers);
+    mOffers.SetTurnedAway(mTurnedAway);
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)
     {

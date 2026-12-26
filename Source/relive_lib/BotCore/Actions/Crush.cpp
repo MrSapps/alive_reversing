@@ -134,6 +134,15 @@ s32 Crush::Cost(const Bot::NavGraph&) const
     return kTimesAWalk * kRoughCost + mPlace;
 }
 
+// Whether it can come over a ball's switch at all: it eats and walks to a cell beside the switch without leaving its floor (he does not step on such a switch,
+// so no way of his ends on it). How far off it is does not matter to the game: meat on the screen he is on is found from anywhere, and the ball rolls on along
+// that floor. Nobody once the ball has rolled
+static bool ComesOver(const View& view, const Hunter& hunter, const Plate& plate)
+{
+    const auto walksTo = [&](Cell beside) { return hunter.mCell == beside || !view.SligsWay(hunter.mCell, beside).empty(); };
+    return hunter.mEatsMeat && (walksTo(plate.mBefore) || walksTo(plate.mBeyond)) && !view.IsTrue(Dead(plate.mBall));
+}
+
 void Crush::Find(const View& view, Offers& offers)
 {
     for (const Hunter& hunter : view.Hunters())
@@ -143,8 +152,7 @@ void Crush::Find(const View& view, Offers& offers)
         {
             const s32 before = view.WalkFrames(hunter.mCell, view.Plates()[i].mBefore);
             const s32 beyond = view.WalkFrames(hunter.mCell, view.Plates()[i].mBeyond);
-            // (a ball's: whoever eats and has a way to the switch, from either side of it)
-            if (view.Plates()[i].mBall != 0 ? hunter.mEatsMeat && (before >= 0 || beyond >= 0) : before >= 0 && (beyond < 0 || before < beyond))
+            if (view.Plates()[i].mBall != 0 ? ComesOver(view, hunter, view.Plates()[i]) : before >= 0 && (beyond < 0 || before < beyond))
             {
                 near.push_back({before >= 0 ? before : beyond, i});
             }
