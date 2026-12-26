@@ -50,7 +50,7 @@ struct Step final
     s32 mFrames = 0;     // eHold: the frames the key is held
     bool mWalksOn = false; // eEdge: a walk on that floor comes next: he need not go to the edge's own cell first
     bool mHangs = false; // eEdge: he stays hanging from the ledge it ends on
-    bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side
+    bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side. eMoveTo by a roll: he comes up out of it at a run
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);

@@ -879,6 +879,59 @@ TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
     EXPECT_EQ(walk[1].mRunUp, -1);
 }
 
+// Out of a roll into a long enough run, the next roll or a jump he comes up at a run, with no stop; with a cell or two left, or walked there, he gets up and stands
+TEST(BotCoreLine, ARunComesOutOfARollWithNoStop)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(330, 120, 370, 120, 3));
+    in.mLines.push_back(Line(430, 120, 470, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    const auto way = [&map](s32 to, Gait gait) {
+        std::vector<s32> edges;
+        map.FindPath(map.NodeAt(275, 160, false), map.NodeAt(to, 160, false), nullptr, edges);
+        return BotCore::WayLine(map, edges, gait);
+    };
+    const BotCore::Line run = way(600, Gait::eRun);
+    ASSERT_EQ(run.size(), 3u); // (the two rolls and the run after them)
+    EXPECT_TRUE(run[0].mRunsOn);
+    EXPECT_TRUE(run[1].mRunsOn);
+    EXPECT_EQ(run[1].mGait, Gait::eRoll);
+    EXPECT_FALSE(run[2].mRunsOn);
+    const BotCore::Line isShort = way(510, Gait::eRun);
+    ASSERT_GE(isShort.size(), 3u);
+    EXPECT_TRUE(isShort[0].mRunsOn);
+    EXPECT_FALSE(isShort[1].mRunsOn);
+    EXPECT_EQ(isShort[2].mKind, BotCore::Step::Kind::ePress);
+    for (const BotCore::Step& step : way(600, Gait::eWalk))
+    {
+        EXPECT_FALSE(step.mRunsOn);
+    }
+}
+
+// Standing where he is to roll from he crouches by the key that does nothing else there: in Oddysee down on a ledge would climb down from it
+TEST(BotCoreLine, ARollFromAStandCrouchesByItsOwnKeyInOddysee)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    const GameType was = GetGameType();
+    for (const GameType game : {GameType::eAo, GameType::eAe})
+    {
+        SetGameType(game);
+        Pilot pilot;
+        u32 bits = 0;
+        pilot.Start(Prim::MoveTo(500, Gait::eRoll), abe);
+        pilot.Step(abe, bits);
+        EXPECT_EQ(bits, static_cast<u32>(game == GameType::eAo ? Btn::eFartOrRoll : Btn::eDown));
+    }
+    SetGameType(was);
+}
+
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
 // name is another thing then
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)

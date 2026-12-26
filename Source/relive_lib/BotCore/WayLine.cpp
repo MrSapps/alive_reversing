@@ -34,11 +34,27 @@ static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
     return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
 }
 
+static bool IsNext(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, Bot::EdgeKind kind, bool left)
+{
+    return i < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i])].mKind == kind && map.Edges()[static_cast<std::size_t>(edges[i])].mLeft == left;
+}
+
 // What a run goes into without a stop before it: whoever is behind him has him at a stop
 static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left)
 {
-    const Bot::NavEdge* edge = i < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i])] : nullptr;
-    return edge && edge->mLeft == left && (edge->mKind == Bot::EdgeKind::eRunJump || (edge->mKind == Bot::EdgeKind::eFall && RunsOn(map, edges, i)));
+    return IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) || (IsNext(map, edges, i, Bot::EdgeKind::eFall, left) && RunsOn(map, edges, i));
+}
+
+static const std::size_t kCellsToStop = 4; // search: a run needs this many to come to a stand
+
+// What a roll comes up into at a run, with no stop after it: a run long enough to stop in, the next roll, a jump or a drop the same way
+static bool RunsOutInto(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left)
+{
+    const std::size_t stands = i + kCellsToStop;
+    for (; i < stands && IsNext(map, edges, i, Bot::EdgeKind::eWalk, left); i++)
+    {
+    }
+    return i == stands || IsNext(map, edges, i, Bot::EdgeKind::eRoll, left) || RunsInto(map, edges, i, left);
 }
 
 // A jump, a drop or a portal puts him down on a floor, a cell or two from where the map says
@@ -66,7 +82,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             continue;
         }
         const std::size_t first = i;
-        while (i + 1 < edges.size() && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mKind == edge.mKind && map.Edges()[static_cast<std::size_t>(edges[i + 1])].mLeft == edge.mLeft)
+        while (IsNext(map, edges, i + 1, edge.mKind, edge.mLeft))
         {
             i++;
         }
@@ -87,10 +103,9 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             continue; // (both begin with a run from where he stands)
         }
         // (a run that comes to where he can only roll goes down into the roll with no stop: whoever is behind him has him at a stop)
-        const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        if (gait == Bot::Gait::eRun && by == gait && next && next->mKind == Bot::EdgeKind::eRoll && next->mLeft == edge.mLeft)
+        if (gait == Bot::Gait::eRun && by == gait && IsNext(map, edges, i + 1, Bot::EdgeKind::eRoll, edge.mLeft))
         {
-            runUp = next->mFrom;
+            runUp = map.Edges()[static_cast<std::size_t>(edges[i + 1])].mFrom;
             continue;
         }
         if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)
@@ -100,8 +115,9 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
         runUp = -1;
+        line.back().mRunsOn = gait == Bot::Gait::eRun && by == Bot::Gait::eRoll && RunsOutInto(map, edges, i + 1, edge.mLeft);
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
-        if (by == Bot::Gait::eRoll && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
+        if (by == Bot::Gait::eRoll && !line.back().mRunsOn && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
         {
             line.push_back(Step::Press(Bot::Btn::eUp)); // (a roll ends crouched: what comes next begins on his feet)
         }
