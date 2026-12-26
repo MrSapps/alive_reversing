@@ -3017,6 +3017,8 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
         EXPECT_EQ(view.ScreenOfCell(stop), view.ScreenOfCell(to));
         EXPECT_LT(map.Nodes()[static_cast<std::size_t>(stop)].mX, hitX);
     }
+}
+
 // He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a
 // duck at its end, and only when he can not stay there ducked either is the next way asked
 TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
