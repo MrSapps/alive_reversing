@@ -66,6 +66,10 @@ public:
     {
         return false;
     }
+    bool SlidesIntoAWell() const override
+    {
+        return true;
+    }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return true;

@@ -124,6 +124,7 @@ public:
     virtual s32 CellsARunJumpIntoAPortal() const = 0;
     // He comes up out of a roll at a run and jumps from the next cell (Exoddus: he misses that jump at every start; he stands up and runs up to it)
     virtual bool JumpsOutOfARoll() const = 0;
+    virtual bool SlidesIntoAWell() const = 0; // out of a run, with up held while he slides to a stand (IntoWell)
     // A Mudokon hears a word said to it
     virtual bool MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const = 0;
     // Stood at x in a lever's TLV (its left and right edge) and facing that way, the action key pulls it

@@ -6,6 +6,7 @@
 #include "BotCore/Exoddus/Vanish.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
+#include "GameType.hpp"
 #include <algorithm>
 
 // Exoddus' vaults: locks with a spirit in them, doors that want several switches, and what makes him unseen.
@@ -393,6 +394,10 @@ TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
     ASSERT_TRUE(map.FindPath(map.NodeAt(290, 260, false), well.mFrom, nullptr, way));
     ASSERT_GE(way.size(), 9u);
     way.push_back(down);
+    const GameType was = GetGameType();
+    SetGameType(GameType::eAo);
+    EXPECT_EQ(BotCore::WayLine(map, way, Gait::eRun).size(), 2u); // (not in Oddysee)
+    SetGameType(GameType::eAe);
     const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
     ASSERT_EQ(run.size(), 1u);
     EXPECT_TRUE(run[0].mRunsOn);
@@ -405,6 +410,7 @@ TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
     EXPECT_EQ(BotCore::WayLine(map, way, Gait::eWalk).size(), 2u);
     way.erase(way.begin(), way.end() - 3);
     EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eRun).back().mRunsOn);
+    SetGameType(was);
 }
 
 // The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about

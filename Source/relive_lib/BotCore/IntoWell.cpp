@@ -1,4 +1,5 @@
 #include "IntoWell.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -10,7 +11,7 @@ static const s32 kSlide2 = 7;                // search: twice the cells before t
 
 bool IntoWell::FromARun(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t well)
 {
-    if (well >= edges.size() || well < kCellsOfTheRun || map.Edges()[static_cast<std::size_t>(edges[well])].mKind != Bot::EdgeKind::eWell)
+    if (!Bot::GameSide::Now().SlidesIntoAWell() || well >= edges.size() || well < kCellsOfTheRun || map.Edges()[static_cast<std::size_t>(edges[well])].mKind != Bot::EdgeKind::eWell)
     {
         return false;
     }

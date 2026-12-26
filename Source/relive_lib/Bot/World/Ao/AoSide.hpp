@@ -79,6 +79,10 @@ public:
     {
         return true;
     }
+    bool SlidesIntoAWell() const override
+    {
+        return false; // (measured in the Scrabanian Temple's path 9: the way that ended in one was lost)
+    }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return false;
