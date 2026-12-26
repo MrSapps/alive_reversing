@@ -45,7 +45,7 @@ public:
 
 private:
     Cell AwayTo(const View& view) const;
-    Line Slap(const View& view, bool faceLeft) const;
+    Lines Slaps(const View& view, bool faceLeft) const;
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;

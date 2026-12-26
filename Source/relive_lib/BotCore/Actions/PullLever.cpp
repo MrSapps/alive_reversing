@@ -150,7 +150,7 @@ Lines PullLever::Pull(const View& view) const
             return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
         // (the spirit takes its time and needs nobody: he stays for it, or is on his way as soon as the lock is broken)
         case Lever::Kind::eSpirit:
-            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{Slap(view, faceLeft)};
+            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Slaps(view, faceLeft);
         case Lever::Kind::eStep: // (nobody pulls that: StepOn)
             return {};
         case Lever::Kind::eLever:

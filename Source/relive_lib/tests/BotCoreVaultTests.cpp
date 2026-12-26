@@ -5,6 +5,7 @@
 #include "BotCore/Exoddus/GoUnseen.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
 #include "BotCore/IntoWell.hpp"
+#include "BotCore/Runner.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
@@ -210,6 +211,30 @@ TEST(BotCoreVault, TheMapLearnsWhereADropReallyComesDown)
     ASSERT_EQ(map.Edges().size(), before + 1);
     ASSERT_TRUE(map.FindPath(upper, lower, onlyWalks, way));
     EXPECT_EQ(way, std::vector<s32>{static_cast<s32>(before)});
+}
+
+// Out of a tunnel he can only roll through he comes off its end rolling, though its last cell has room to stand (Mudanchee 2): where that puts him the map learns
+TEST(BotCoreVault, ADropBehindATunnelIsOnlyRolledTo)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    const s32 at = map.NodeAt(500, 260, false);
+    NavEdge off;
+    off.mFrom = at;
+    off.mKind = EdgeKind::eFall;
+    off.mLeft = false;
+    EXPECT_FALSE(BotCore::Runner::OnlyRolledTo(map, off)); // (he walks there)
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(300, 230, 480, 230, 3)); // (a low ceiling)
+    NavGraph tunnel;
+    tunnel.Build(in);
+    const s32 mouth = tunnel.NodeAt(500, 260, false);
+    ASSERT_GE(mouth, 0);
+    ASSERT_FALSE(tunnel.Nodes()[static_cast<std::size_t>(mouth)].mLow);
+    off.mFrom = mouth;
+    EXPECT_TRUE(BotCore::Runner::OnlyRolledTo(tunnel, off));
+    off.mLeft = true;
+    EXPECT_FALSE(BotCore::Runner::OnlyRolledTo(tunnel, off)); // (from the other side he walks there)
 }
 
 // A teleporter with a plate in it is a part of the way (he comes on to the plate), one with none is an action's (its lever)
@@ -535,7 +560,7 @@ TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
 }
 
 // A Scrab is about on the lock's floor: slapped, he is off to a floor it does not come to, in the same breath
-TEST(BotCoreVault, WithAScrabOnItsFloorTheLockIsSlappedAndLeft)
+TEST(BotCoreVault, WithAScrabOnItsFloorTheLockMayBeSlappedAndLeft)
 {
     NavInput in = OneFloor();
     in.mLines.push_back(Line(250, 160, 400, 160, 0));
@@ -560,8 +585,12 @@ TEST(BotCoreVault, WithAScrabOnItsFloorTheLockIsSlappedAndLeft)
         BotCore::PullLever::Find(view, offers);
         ASSERT_EQ(offers.All().size(), 1u);
         const BotCore::Lines lines = offers.All()[0]->Do(view);
-        ASSERT_EQ(lines.size(), 1u);
-        EXPECT_EQ(lines[0].size() > 2, about);
-        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 0))].mY, about ? 160 : 260);
+        ASSERT_EQ(lines.size(), about ? 2u : 1u);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 0))].mY, 260); // (to stay comes first)
+        if (about)
+        {
+            EXPECT_GT(lines[1].size(), lines[0].size());
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 1))].mY, 160);
+        }
     }
 }

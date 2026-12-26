@@ -88,6 +88,13 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
 }
 
+// No way of the map comes to the cell he leaves by this edge but rolling, going the way he leaves it
+bool Runner::OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off)
+{
+    const auto comes = [&](Bot::EdgeKind kind) { return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) { return edge.mKind == kind && edge.mTo == off.mFrom && edge.mLeft == off.mLeft; }); };
+    return comes(Bot::EdgeKind::eRoll) && !comes(Bot::EdgeKind::eWalk);
+}
+
 static const s32 kSameLevel = 5; // packing: the pixels a floor's height is out by between the map and where he stands
 
 // The map has a drop or a jump come down where it does not: the wait for him to be there ran out, nothing was the matter with him, and he stands on another floor.
@@ -121,8 +128,8 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
             const bool sameLevel = std::abs(map.Nodes()[static_cast<std::size_t>(stands)].mY - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY) <= kSameLevel;
             const bool rolled = step.mKind == BotCore::Step::Kind::eHoldUntil;
             const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
-            // (off a floor he can only roll along every drop is a roll's)
-            const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow;
+            // (off a floor he can only roll along every drop is a roll's, also where its last cell has room to stand)
+            const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow || OnlyRolledTo(map, edge);
             if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel || low))
             {
                 edge.mTo = stands;

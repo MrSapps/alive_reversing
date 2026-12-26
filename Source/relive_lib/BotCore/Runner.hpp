@@ -149,6 +149,7 @@ private:
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
 public:
+    static bool OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off); // (RunnerWays.cpp)
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
     void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
 private:
