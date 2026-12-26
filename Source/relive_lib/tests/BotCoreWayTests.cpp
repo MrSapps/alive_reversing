@@ -3,6 +3,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/Owner.hpp"
@@ -144,6 +145,33 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
         portal = portal || map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::ePortal;
     }
     EXPECT_TRUE(portal);
+}
+
+// A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
+// screen is loaded again: the exit by it needs them, and the cells off its screen are a place to go to
+TEST_F(BotCoreWays, TheExitByAPortalNeedsItsBirdsAndTheCellsOffItsScreenAreAPlace)
+{
+    NavInput in = WithAbesPortal();
+    in.mFeatures[0].mDestPath = 20; // (it leads out of the path)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    const BotCore::View view(world, AbeState(), map);
+    BotCore::Offers offers;
+    BotCore::Exit::Find(view, offers);
+    s32 byThePortal = 0;
+    for (const auto& offer : offers.All())
+    {
+        const BotCore::Facts needs = offer->Needs();
+        byThePortal += std::find(needs.begin(), needs.end(), BotCore::BirdsAt(kPortal)) != needs.end() ? 1 : 0;
+    }
+    EXPECT_GT(byThePortal, 0);
+    EXPECT_EQ(byThePortal, static_cast<s32>(map.Exits().size())); // (each way out of this map is by the portal)
+    const std::vector<BotCore::Cell> off = view.CellsOf({BotCore::PlaceKind::eOffScreen, BotCore::OffScreenId(kPortal, true)});
+    ASSERT_FALSE(off.empty());
+    EXPECT_GT(X(map, off[0]), 1024);
+    EXPECT_TRUE(view.CellsOf({BotCore::PlaceKind::eChant, kPortal}).empty()); // (no Mudokon is led to it)
 }
 
 TEST_F(BotCoreWays, APortalIsOpenWhenTheGameSaysSoOfThatPortal)

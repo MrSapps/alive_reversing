@@ -163,6 +163,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)
         {
+            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), {}, SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
@@ -201,6 +202,7 @@ void View::NotePlaces()
         Put(In(Who::Abe(), {kind, id}).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
         Put(In(Who::Slig(0), {kind, id}).mKey, mHeldCell >= 0 && std::find(cells.begin(), cells.end(), mHeldCell) != cells.end() ? 1 : 0);
     };
+    const auto off = [&note](const Portal& portal) { note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false)); note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true)); };
     for (const Mudokon& mud : mMuds)
     {
         note(PlaceKind::eHello, mud.mId);
@@ -212,9 +214,9 @@ void View::NotePlaces()
         {
             note(PlaceKind::eChantFar, portal.mId);
         }
-        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false));
-        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true));
+        off(portal);
     }
+    std::for_each(mWayPortals.begin(), mWayPortals.end(), off);
     for (const Lever& lever : mLevers)
     {
         note(PlaceKind::eLeverStand, lever.mId);

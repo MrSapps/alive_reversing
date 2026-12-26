@@ -264,6 +264,7 @@ private:
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
+    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
