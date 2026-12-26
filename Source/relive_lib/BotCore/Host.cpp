@@ -178,8 +178,11 @@ bool Host::PlayPath(BaseMap& map)
             return false;
         case BotCore::Turn::eStuck:
             Log("[core] stuck: " + mOwner->TheRunner().Why() + " | " + Report(*mOwner));
-            if (IsPutBack(map, nav, view))
+            if (std::string passage; mWayBack.GoBack(map, nav, mOwner->StoppedBy(view), passage))
             {
+                Log("[core] a trap: back to before he took the " + passage);
+                mOwner.reset();
+                mCellBefore = -1;
                 return false;
             }
             mWhy = "core: " + mOwner->TheRunner().Why();

@@ -4997,30 +4997,3 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
     }
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
 }
-
-// Stuck: who ended him most often in what was tried there is whom the line that took him there is a never under. Who only noticed him is not, and nobody is nobody
-TEST(BotCoreOwner, WhoEndsHimWhereHeIsStuckIsTheOneWhoDidSoMost)
-{
-    BotCore::Never seen;
-    BotCore::Never::Stopper slig;
-    slig.mType = ReliveTypes::eSlig;
-    slig.mGuid = Guid::NewGuid();
-    slig.mCount = 90;
-    seen.mStoppers = {slig};
-    EXPECT_EQ(BotCore::Owner::WhoEndsHim({seen}).mBy, ReliveTypes::eNone);
-    BotCore::Never stung;
-    BotCore::Never::Stopper saw;
-    saw.mType = ReliveTypes::eElectricWall;
-    saw.mGuid = Guid::NewGuid();
-    saw.mHurts = 4;
-    BotCore::Never::Stopper bees;
-    bees.mType = ReliveTypes::eBeeSwarm;
-    bees.mGuid = Guid::NewGuid();
-    bees.mTlv = Guid::NewGuid();
-    bees.mHurts = 20;
-    stung.mStoppers = {saw, bees};
-    const Bot::Answer::Stop by = BotCore::Owner::WhoEndsHim({seen, stung});
-    EXPECT_EQ(by.mBy, ReliveTypes::eBeeSwarm);
-    EXPECT_EQ(by.mById, bees.mGuid);
-    EXPECT_EQ(by.mByTlv, bees.mTlv);
-}

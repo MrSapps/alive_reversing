@@ -29,8 +29,6 @@ public:
     void Owe(const std::vector<Never>& owed) { mOwed = owed; }
     // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too
     std::vector<Never::Stopper> StoppedBy(const View& view);
-    // Who ended him in most of what was tried where he is stuck (nobody: nothing there was the end of him)
-    static Bot::Answer::Stop WhoEndsHim(const std::vector<Never>& nevers);
     // What became of the path: everything it cost, every line of the script, what is left
     std::string Report(s32 rescued, s32 killed) const;
 
