@@ -48,7 +48,7 @@ bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
         case FactKind::eWaitsForAWord:
             return mud->mWaitsForAWord;
         case FactKind::eDucks:
-            return mud->mDucks;
+            return IsOfASlig(fact) ? (mud->mMood == Bot::MudMood::eNormal) == (fact.mValue != 0) : mud->mDucks; // (the other body's bit: AtEase)
         case FactKind::eRidesWith:
             return mud->mOnHisPlatform;
         case FactKind::eStandsOn:

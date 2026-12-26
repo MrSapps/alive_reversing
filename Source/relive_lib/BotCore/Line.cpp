@@ -117,7 +117,7 @@ bool EdgeKindInLines(Bot::EdgeKind kind)
 
 static u32 SpeakBits(Speak what)
 {
-    static const u32 kKeys[] = {Bot::Btn::eSpeak1, Bot::Btn::eSpeak2, Bot::Btn::eSpeak3, Bot::Btn::eSpeak4, Bot::Btn::eSpeak6}; // (as Speak)
+    static const u32 kKeys[] = {Bot::Btn::eSpeak1, Bot::Btn::eSpeak2, Bot::Btn::eSpeak3, Bot::Btn::eSpeak4, Bot::Btn::eSpeak6, Bot::Btn::eSpeak7}; // (as Speak)
     return kKeys[static_cast<std::size_t>(what)];
 }
 

@@ -38,7 +38,7 @@ static_assert(static_cast<u32>(PlaceKind::eMount) == kPlaceKindMask + 1 && stati
 
 Fact In(Who who, Place place)
 {
-    return {Key(FactKind::eIn, place.mKind == PlaceKind::eMount ? kIdMask : (static_cast<u32>(place.mKind) << kPlaceShift) | (place.mId & kPlaceIdMask), who.mKind == Who::Kind::eSlig), 1};
+    return {Key(FactKind::eIn, place.mKind == PlaceKind::eMount ? kIdMask : (static_cast<u32>(place.mKind) << kPlaceShift) | (place.mId & kPlaceIdMask), who.mKind != Who::Kind::eAbe), 1};
 }
 
 bool AsIn(const Fact& fact, Who& who, Place& place)
@@ -74,7 +74,7 @@ u32 NumberOfGuids(const std::vector<Guid>& guids)
 
 Fact At(Who who, Cell cell)
 {
-    return {Key(FactKind::eAt, who.mId, who.mKind == Who::Kind::eSlig), cell + 1};
+    return {Key(FactKind::eAt, who.mId, who.mKind != Who::Kind::eAbe), cell + 1};
 }
 
 Fact HoldsNobody()
@@ -122,6 +122,11 @@ Fact Eats(u32 hunterId, bool heels)
 Fact Ducks(u32 mudId)
 {
     return {Key(FactKind::eDucks, mudId), 1};
+}
+
+Fact AtEase(u32 mudId, bool yes)
+{
+    return {Key(FactKind::eDucks, mudId, true), yes ? 1 : 0};
 }
 
 Fact Thrown(Throwing what, bool yes)
@@ -211,33 +216,9 @@ Fact HangsBy(Cell cell)
     return {Key(FactKind::eHangsBy, 0), cell + 1};
 }
 
-// The facts of the beast share a kind: which of them is the key's id
-enum class OfTheBeast : u32
+Fact OfBeast(OfTheBeast what, s32 value)
 {
-    eBy,
-    eIn,
-    eCame,
-    eRidesStill,
-};
-
-Fact BeastBy()
-{
-    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eBy)), 1};
-}
-
-Fact BeastCame()
-{
-    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eCame)), 1};
-}
-
-Fact RidesStill()
-{
-    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eRidesStill)), 1};
-}
-
-Fact BeastIn(Cell cell)
-{
-    return {Key(FactKind::eBeast, static_cast<u32>(OfTheBeast::eIn)), cell + 1};
+    return {Key(FactKind::eBeast, static_cast<u32>(what)), value};
 }
 
 Fact Through(u32 leverId)
