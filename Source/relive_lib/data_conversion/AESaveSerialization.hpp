@@ -2987,6 +2987,9 @@ inline void to_json(nlohmann::json & j, const DrillSaveState& p)
         {"xyoff", p.mXYOff},
         {"toggle_start_state_saved", p.mToggleStartStateSaved},
         {"toggle_start_state_start_on", p.mToggleStartState_StartOn},
+        {"stroke_saved", p.mStrokeSaved},
+        {"stroke_on_off_speed", p.mStrokeOnOffSpeed},
+        {"stroke_speed_raw", p.mStrokeSpeedRaw},
     };
 }
 
@@ -2999,6 +3002,9 @@ inline void from_json(const nlohmann::json& j, DrillSaveState& p)
     j.at("xyoff").get_to(p.mXYOff);
     p.mToggleStartStateSaved = j.value("toggle_start_state_saved", false);
     p.mToggleStartState_StartOn = j.value("toggle_start_state_start_on", false);
+    p.mStrokeSaved = j.value("stroke_saved", false);
+    p.mStrokeOnOffSpeed = j.value("stroke_on_off_speed", false);
+    p.mStrokeSpeedRaw = j.value("stroke_speed_raw", 0);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(FartStates, {
