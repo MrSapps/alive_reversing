@@ -40,12 +40,18 @@ Line Lure::UntilItHunts(const View& view, const Hunter& hunter, const std::vecto
     return line;
 }
 
+// Back at a run, or as he came where he rolls: the shots of a Slig go over him
+static Bot::Gait BackBy(Bot::Gait in)
+{
+    return in == Bot::Gait::eRoll ? in : Bot::Gait::eRun;
+}
+
 // In until it is after him (how far that is it decides), and back
 Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
 {
     // (a Slig sees him as he comes on to its screen and shoots soon after: to the first cell of it and back at once, and the wait at the end says whether it came)
     Line line = mSlig ? WayLine(view.Map(), view.WayEdges(way[0], way.back(), gait == Bot::Gait::eRun), gait) : UntilItHunts(view, mHunter, way, gait);
-    const Line back = WayLine(view.Map(), view.WayEdges(way.back(), mRest, true), Bot::Gait::eRun);
+    const Line back = WayLine(view.Map(), view.WayEdges(way.back(), mRest, true), BackBy(gait));
     line.insert(line.end(), back.begin(), back.end());
     return line;
 }
@@ -169,7 +175,9 @@ Lines Lure::Do(const View& view) const
         return Fetched(view);
     }
     Lines lines;
-    for (const Bot::Gait gait : kGaitsIn)
+    std::vector<Bot::Gait> gaits(std::begin(kGaitsIn), std::end(kGaitsIn));
+    gaits.insert(gaits.end(), mSlig ? 1 : 0, Bot::Gait::eRoll);
+    for (const Bot::Gait gait : gaits)
     {
         const std::vector<Cell> in = WayIn(view, mHunter, gait);
         if (!in.empty())

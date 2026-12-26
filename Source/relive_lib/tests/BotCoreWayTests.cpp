@@ -1592,6 +1592,8 @@ TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
         EXPECT_EQ(lure.LeadsToTheNext(view, i), lines[i].back().mFact == onItsScreen) << i;
     }
     EXPECT_FALSE(lure.LeadsToTheNext(view, lines.size() - 1));
+    // (its shots go over who rolls: he comes and goes that way too)
+    EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mGait == Gait::eRoll; }); }));
     for (const auto& offer : offers.All())
     {
         const NavNode& rest = map.Nodes()[static_cast<std::size_t>(offer->EndCell(view, 0))];
