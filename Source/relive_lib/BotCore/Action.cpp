@@ -30,6 +30,12 @@
 #include "Exoddus/Answer.hpp"
 #include "Exoddus/Order.hpp"
 #include "Exoddus/NakedButton.hpp"
+#include "Exoddus/CallGlukkon.hpp"
+#include "Exoddus/OrderPull.hpp"
+#include "Exoddus/OrderLift.hpp"
+#include "Exoddus/OrderFire.hpp"
+#include "Exoddus/CallHelp.hpp"
+#include "Exoddus/StepOnMine.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
@@ -159,6 +165,13 @@ void FindAll(const View& view, Offers& offers)
     Answer::Find(view, offers);
     Order::Find(view, offers);
     NakedButton::Find(view, offers);
+    CallGlukkon::Find(view, offers);
+    OrderPull::Find(view, offers);
+    OrderLift::Find(view, offers);
+    OrderFire::Find(view, offers);
+    CallHelp::Find(view, offers);
+    StepOnMine::Find(view, offers);
+    LeaveGlukkon::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

@@ -4,6 +4,7 @@
 #include "PortalWay.hpp"
 #include "Ride.hpp"
 #include "SligPilot.hpp"
+#include "Exoddus/GlukkonPilot.hpp"
 
 namespace BotCore {
 
@@ -241,9 +242,9 @@ static void AddHoldUntil(const Step& step, const Bot::NavGraph& map, const LiveF
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
-    if (who.mKind == Who::Kind::eSlig)
+    if (who.mKind != Who::Kind::eAbe)
     {
-        return SligSteps(who, line, map, live, out) ? out : std::vector<Bot::LineStep>{};
+        return who.mKind == Who::Kind::eGlukkon ? GlukkonPilot::Steps(line, map, live) : SligSteps(who, line, map, live, out) ? out : std::vector<Bot::LineStep>{};
     }
     for (const Step& step : line)
     {

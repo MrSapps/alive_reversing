@@ -69,6 +69,12 @@ void AeSide::Probe(GameNote& note) const
         {
             note.Add(" slig #,# motion #", {x, y, pObj->VGetMotion(eMotionType::eCurrentMotion)});
             note.AddIf(static_cast<::Slig*>(pObj)->KnowsOfAbe(), " knows");
+            note.AddIf(static_cast<::Slig*>(pObj)->AwaitsAGlukkonsWord(), " listens");
+        }
+        if (pObj->Type() == ReliveTypes::eGlukkon)
+        {
+            note.Add(" glukkon #,# motion #", {x, y, pObj->VGetMotion(eMotionType::eCurrentMotion)});
+            note.AddIf(sControlledCharacter == pObj, " his");
         }
         if (pObj->Type() == ReliveTypes::eFlyingSlig)
         {
@@ -138,9 +144,9 @@ SligSays AeSide::SligSaysOf(s16 motion) const
 }
 
 // NOT DONE: Exoddus' locks that listen to a Slig and its Mudokons that give a ring for a code (none on the way through the Mines) are read as not there
-Talk AeSide::TalkOf(const Guid&) const
+Talk AeSide::TalkOf(const Guid& tlvGuid) const
 {
-    return Talk::eGone;
+    return VoiceLockTalk(tlvGuid);
 }
 
 s32 AeSide::Carried() const

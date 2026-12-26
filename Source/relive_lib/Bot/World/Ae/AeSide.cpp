@@ -194,6 +194,7 @@ void AeSide::ReadWorld(Reading& reading) const
     ReadTheMineCar(reading);
     ReadTheBeasts(reading);
     ReadTheSpiritLocks(reading);
+    ReadTheGlukkons(reading);
 }
 
 } // namespace Bot

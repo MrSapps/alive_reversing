@@ -3047,10 +3047,7 @@ s16 Slig::Brain_ListenToGlukkon_IdleListen(BaseAliveGameObject* pGlukkonObj, Pla
                     case GameSpeakEvents::eGlukkon_DoIt:
                         if (pPlatformObj && pPlatformObj->Type() == ReliveTypes::eLiftPoint)
                         {
-                            const FP scaled_2 = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
-                            const FP lineMidX = FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2);
-                            const FP v33 = mXPos - lineMidX >= FP_FromInteger(0) ? mXPos - lineMidX : lineMidX - mXPos;
-                            if (v33 < scaled_2 && (static_cast<LiftPoint*>(pPlatformObj)->OnTopFloor() || static_cast<LiftPoint*>(pPlatformObj)->OnBottomFloor()))
+                            if (StandsToSendALift(pPlatformObj))
                             {
                                 mNextMotion = eSligMotions::Motion_46_LiftGrip;
 
@@ -6587,6 +6584,40 @@ s16 Slig::FindLiftPoint()
     }
 
     return false;
+}
+
+// On the middle of a lift that is at its top or its bottom: told "do it" by a Glukkon it takes the lift to the other end
+bool Slig::StandsToSendALift(const PlatformBase* pPlatformObj) const
+{
+    if (!pPlatformObj || pPlatformObj->Type() != ReliveTypes::eLiftPoint || !BaseAliveGameObjectCollisionLine)
+    {
+        return false;
+    }
+    const LiftPoint* pLift = static_cast<const LiftPoint*>(pPlatformObj);
+    const FP halfAGrid = (ScaleToGridSize(GetSpriteScale()) / FP_FromInteger(2));
+    const FP lineMidX = FP_FromInteger((BaseAliveGameObjectCollisionLine->mRect.x + BaseAliveGameObjectCollisionLine->mRect.w) / 2);
+    const FP fromTheMiddle = mXPos - lineMidX >= FP_FromInteger(0) ? mXPos - lineMidX : lineMidX - mXPos;
+    return fromTheMiddle < halfAGrid && (pLift->OnTopFloor() || pLift->OnBottomFloor());
+}
+
+bool Slig::AwaitsAGlukkonsWord()
+{
+    return vUnderGlukkonCommand_4B1760() && mBrainSubState == Brain_ListeningToGlukkon_States::IdleListening_1 && mCurrentMotion == eSligMotions::Motion_0_StandIdle;
+}
+
+bool Slig::SendsItsLiftOnDoIt()
+{
+    return StandsToSendALift(static_cast<const PlatformBase*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId)));
+}
+
+// (the one it faces, else it turns round and looks again: Brain_ListeningToGlukkon_PullingLever)
+Guid Slig::LeverOnDoIt()
+{
+    const FP gridSize = ScaleToGridSize(GetSpriteScale());
+    const FP ahead = GetAnimation().GetFlipX() ? -gridSize : gridSize;
+    const BaseGameObject* pLever = FindObjectOfType(ReliveTypes::eLever, mXPos + ahead, mYPos - FP_FromInteger(5));
+    pLever = pLever ? pLever : FindObjectOfType(ReliveTypes::eLever, mXPos - ahead, mYPos - FP_FromInteger(5));
+    return pLever ? pLever->VTlvId() : Guid{};
 }
 
 std::vector<BaseGameObject::NotStateMemory> Slig::VNotStateMemory()

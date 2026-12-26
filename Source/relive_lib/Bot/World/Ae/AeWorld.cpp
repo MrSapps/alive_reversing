@@ -28,6 +28,9 @@ static void ReadOneSlig(::Slig& game, SligAt& slig)
     slig.mZShoot = slig.mHalf && game.CanZShoot();
     slig.mZLooks = slig.mZShoot && game.LooksToZShoot();
     game.ZShootTiming(slig.mZShootDelay, slig.mZShots);
+    slig.mAwaitsAWord = game.AwaitsAGlukkonsWord();
+    slig.mLeverOnDoIt = slig.mAwaitsAWord ? game.LeverOnDoIt() : Guid{};
+    slig.mSendsItsLift = slig.mAwaitsAWord && game.SendsItsLiftOnDoIt();
 }
 
 // Every Slig that is about: where it is, what it does; and which Slig of the map each one is (Exoddus' keeps its TLV's id as its own). A dead one is gone from the map.

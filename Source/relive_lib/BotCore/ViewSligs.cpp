@@ -44,7 +44,7 @@ static bool Standing(const Bot::SligAt& slig)
 // The screen a Slig is on now; of one that is not made yet, the screen its data has it on
 static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::SligAt* now)
 {
-    return now ? map.CameraOf(now->mX, now->mY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+    return now ? map.CameraOf(now->mX, now->mY) : e.mKind == Bot::EntityKind::eGlukkon && e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
 }
 
 // In(Abe, the screen of a Slig, or of a beast he can take over) as it is this turn: he stands in a cell of the screen it is on now
@@ -59,7 +59,7 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
     return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
-        const bool taken = e.mKind == Bot::EntityKind::eSlig || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
+        const bool taken = e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eGlukkon || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
         return taken && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }
@@ -99,7 +99,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
     {
         case FactKind::eTalk:
         {
-            const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock || e.mKind == Bot::EntityKind::eRingMud) && e.mId == IdOf(fact); });
+            const auto by = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return (e.mKind == Bot::EntityKind::eSentry || e.mKind == Bot::EntityKind::eSligLock || e.mKind == Bot::EntityKind::eVoiceLock || e.mKind == Bot::EntityKind::eRingMud) && e.mId == IdOf(fact); });
             return by != world.mEntities.end() && static_cast<s32>(TalkFacts::Now(by->mGuid)) == fact.mValue;
         }
         case FactKind::eHolds:
@@ -111,7 +111,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             // (the pad is the Slig's once it is up to it: the world lists a Slig only while it is alive, and Brain_Possessed gives it its health when it is)
             if (IdOf(fact) == IdOf(HoldsNobody()))
             {
-                const bool nobody = std::none_of(world.mSligs.begin(), world.mSligs.end(), [](const Bot::SligAt& s) { return s.mPossessed; });
+                const bool nobody = std::none_of(world.mSligs.begin(), world.mSligs.end(), [](const Bot::SligAt& s) { return s.mPossessed; }) && !GlukkonsHere::HoldsOne(world);
                 return nobody == (fact.mValue != 0);
             }
             const Bot::SligAt* slig = SligNow(world, IdOf(fact));
@@ -268,7 +268,7 @@ void View::NoteSligs(const Bot::World& world)
     }
 
     NoteTakeOverOrder();
-    Put(HoldsNobody().mKey, std::any_of(mSligs.begin(), mSligs.end(), [](const Sligger& sl) { return sl.mHeld; }) ? 0 : 1);
+    Put(HoldsNobody().mKey, std::any_of(mSligs.begin(), mSligs.end(), [](const Sligger& sl) { return sl.mHeld; }) || GlukkonsHere::HoldsOne(world) ? 0 : 1);
     for (Sligger& s : mSligs)
     {
         s.mDrivable = s.mHeld || (s.mAlive && s.mAwake);
