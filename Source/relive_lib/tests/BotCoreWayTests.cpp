@@ -9,6 +9,7 @@
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
 #include "BotCore/Actions/DropOn.hpp"
+#include "BotCore/Actions/DropMud.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/Fry.hpp"
@@ -456,6 +457,50 @@ TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
     EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
+}
+
+// A Mudokon that walks on past him, on the floor a lever's trap door is in: it is called from the lever's stand and dropped to the floor below. One that
+// stops by him, or one of another floor, is not
+TEST(BotCoreDropMud, AMudokonThatWalksOnIsDroppedThroughTheTrapDoorOfItsFloor)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mStands.push_back({map.NodeAt(275, 160, false), true});
+    view.Add(lever);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = map.NodeAt(262, 160, false);
+    ASSERT_GE(mud.mCell, 0);
+    mud.mWalksOn = true;
+    view.Add(mud);
+    mud.mId = 8;
+    mud.mWalksOn = false;
+    view.Add(mud);
+    mud.mId = 9;
+    mud.mWalksOn = true;
+    mud.mCell = map.NodeAt(500, 260, false);
+    view.Add(mud);
+    BotCore::Offers offers;
+    BotCore::DropMud::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Call Mudokon#7 to lever#1");
+    EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Following(7)});
+    EXPECT_EQ(offers.All()[1]->Text(), "Drop Mudokon#7 by lever#1");
+    const s32 below = BotCore::Drops::StretchOf(map, map.NodeAt(500, 260, false));
+    EXPECT_EQ(offers.All()[1]->Changes(), BotCore::Facts{BotCore::StandsOn(7, below)});
+    EXPECT_EQ(offers.All()[1]->Needs()[1], BotCore::Following(7));
+    EXPECT_EQ(offers.All()[1]->Do(view)[0].back().mFact, BotCore::StandsOn(7, below));
+    EXPECT_TRUE(offers.All()[1]->IsAMatterOfWhen());
 }
 
 // A lever whose switch sets a saw going in the floor a Slig walks on is offered the same way; for a Slig of another floor it is not

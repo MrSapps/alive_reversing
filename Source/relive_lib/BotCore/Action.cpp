@@ -7,6 +7,7 @@
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/DropOn.hpp"
+#include "Actions/DropMud.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
@@ -83,6 +84,7 @@ void FindAll(const View& view, Offers& offers)
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
     DropOn::Find(view, offers);
+    DropMud::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);

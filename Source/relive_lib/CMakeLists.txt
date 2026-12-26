@@ -939,6 +939,7 @@ SET(relive_lib_src
     BotCore/Actions/Lead.cpp
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/DropOn.cpp
+    BotCore/Actions/DropMud.cpp
     BotCore/Actions/RunIn.cpp
     BotCore/Actions/BeShrykull.cpp
     BotCore/Actions/Defuse.cpp

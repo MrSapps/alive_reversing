@@ -84,6 +84,7 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mHangs = HangingOn(world, map, mud.mRescueSwitch);
     mud.mTakesOrders = e.mMood == Bot::MudMood::eNormal;
     mud.mHomeScreen = map.CameraOf(e.CentreX(), e.mY2);
+    mud.mWalksOn = e.mBlind;
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
     Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
