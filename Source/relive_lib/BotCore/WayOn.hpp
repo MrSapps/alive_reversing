@@ -35,6 +35,7 @@ private:
     std::unique_ptr<Runner> mRunner;
     bool mHarmed = false;
     std::string mSaid; // what was looked at last, for the log
+    std::string mLooked; // and all of it, with what came of it
 };
 
 } // namespace BotCore
