@@ -22,6 +22,9 @@ public:
     ~Movie();
 
     static s32 gMovieRefCount;
+    // A load: what plays or is about to belongs to the world that is left
+    static void EndAll();
+
 private:
     void Init();
     void Finish();

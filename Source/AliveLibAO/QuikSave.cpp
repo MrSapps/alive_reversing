@@ -3,6 +3,7 @@
 #include "SaveGame.hpp"
 #include "QuikSaveJson.hpp"
 #include "GameEnderController.hpp"
+#include "../relive_lib/Movie.hpp"
 #include <optional>
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/BackgroundMusic.hpp"
@@ -235,6 +236,7 @@ void QuikSave::LoadActive(BaseMap& map)
     }
     map.GetResourceManager().RequestLoadingWait(LoadingIcon::eNow);
 
+    Movie::EndAll();
     DestroyObjects();
     // The objects of the old world reset their TLVs as they went, which is not the live game's doing
     for (std::unique_ptr<BinaryPath>& pBinPath : map.GetLoadedPaths())
