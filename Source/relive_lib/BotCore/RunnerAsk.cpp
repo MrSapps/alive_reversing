@@ -117,12 +117,10 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     ask.mSafeAfter = TakesHisFloorAway(view, action) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
-    if (!then && mLater > 0)
+    if (!then && (mLater > 0 || mFrameByFrame))
     {
-        ask.mStarts = Widen::StartsOf(0);
-        ask.mStarts.mFirst += mLater;
-        ask.mStarts.mLast += mLater;
-        ask.mMaxTries = Widen::TriesOf(0);
+        ask.mStarts = LaterStarts();
+        ask.mMaxTries = Widen::TriesOf(ask.mStarts);
     }
     SetOutAsTheBestDid(ask, then || stage != 1 ? nullptr : NeedOf(action));
     if (!then && mCloseUp >= 0)

@@ -210,8 +210,8 @@ void Runner::BeginStep()
     mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mStopper.mType == ReliveTypes::eScrab || dear.mStopper.mType == ReliveTypes::eSlog; }), mDearEdges.end());
     mVariant = 0;
     mStood.reset();
-    mBreath.reset();
-    mBreathTried = false;
+    mSeenAt = -1;
+    mFrameByFrame = false;
     mStage = 0;
     mLater = 0;
     mMoments = 0;

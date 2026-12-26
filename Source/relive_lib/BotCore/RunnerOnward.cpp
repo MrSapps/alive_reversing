@@ -45,7 +45,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
-    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn, !playedOn ? -1 : mChainAction ? mChainCell : mAtCell);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, playedOn, playedOn && !mChainAction ? mAtCell : -1);
 }
 
 // The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
@@ -59,6 +59,16 @@ static void WithoutTheWait(Bot::Ask& ask)
 {
     ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
     ask.mSafeAfter = 0;
+}
+
+// What is asked where a line has ended: the ways on from there, always (a switch is turned for good), or when a Slig is after him there (played on with it, or only
+// when a hunter is with him: WayOnFromHere)
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted)
+{
+    return [this, always, playedOn, whenHunted](const Bot::Answer* answer) {
+        mWayOn = answer ? std::move(mWayOn) : always || SomebodyIsAfterHim() ? WayOnFromHere(playedOn, whenHunted) : nullptr;
+        return mWayOn ? mWayOn->Next(answer) : nullptr;
+    };
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -81,7 +91,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     {
         there.SetHangs();
     }
-    if ((!mBreath && mSafeEnds.count({next.Text(), end}) != 0) || next.Do(there).size() != 1)
+    if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
     {
         return nullptr;
     }
@@ -97,23 +107,15 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
-    // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not. Not out of the path: another world begins there)
-    mPlaysAll = (mBreath || (mMoments > 0 && TurnsASwitch(next))) && !then.mMayLeavePath;
     if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
     {
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
-        mBreath ? WithoutTheWait(then) : void();
+        // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not)
+        mPlaysAll = mMoments > 0;
         const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mPlayOn = mPlaysAll || stays;
         then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
-    }
-    else if (mPlaysAll)
-    {
-        // (as far as it is done, not the turns he is to stay there after: what comes next is asked from that moment and played on with it)
-        then.mPlayOn = true;
-        then.mThenAtGoal = true;
-        then.mMakeThen = mNoWayOnAsked ? [](const Bot::Answer*) { return std::shared_ptr<Bot::Ask>(); } : WayOnFromTheEnd(true, true);
     }
     return std::make_shared<Bot::Ask>(std::move(then));
 }
@@ -129,7 +131,6 @@ void Runner::Put(const View& view, const Action& action)
     const Never* need = NeedOf(action);
     const bool forGood = TurnsASwitch(action);
     ask.mThen = need || mEndsBeforeTheWait || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
-    ask.mSafeAfter = mBreath && ask.mThen ? 0 : ask.mSafeAfter;
     mWayOn.reset();
     mFromStop = {};
     if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
@@ -235,13 +236,6 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
 void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
-    if (mBreath)
-    {
-        mAsk.Log("[core] not together from start " + std::to_string(start) + (mWayOn ? ": no way on after it" : ""));
-        LogAnswer(then);
-        NotInOneBreath(view, start);
-        return;
-    }
     if (mWayOn)
     {
         WayOnFailed(then, view, start);
