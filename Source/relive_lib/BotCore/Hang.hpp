@@ -13,6 +13,7 @@ class Hang final
 public:
     // A jump that ends with his hands on the far ledge
     static bool EndsOnALedge(const Bot::NavGraph& map, s32 edge);
+    static bool HasALedge(const Bot::NavGraph& map, Cell cell); // some jump into the cell is one
     // The edge as far as the ledge: he hangs there and presses nothing
     static std::vector<Bot::LineStep> Steps(const Bot::NavEdge& edge, const LiveFact& live);
     // Up from where he hangs, on to the floor of the cell he counts as being in (nothing when he does not hang)

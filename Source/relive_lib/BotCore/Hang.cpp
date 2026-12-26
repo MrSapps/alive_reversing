@@ -10,6 +10,16 @@ bool Hang::EndsOnALedge(const Bot::NavGraph& map, s32 edge)
     return jumps && jump.mFeature >= 0 && map.Input().mFeatures[static_cast<std::size_t>(jump.mFeature)].mKind == Bot::FeatureKind::eEdge;
 }
 
+bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
+{
+    s32 edge = static_cast<s32>(map.Edges().size()) - 1;
+    while (edge >= 0 && !(map.Edges()[static_cast<std::size_t>(edge)].mTo == cell && EndsOnALedge(map, edge)))
+    {
+        edge--;
+    }
+    return edge >= 0;
+}
+
 std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out(2);
@@ -75,14 +85,9 @@ std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way,
     std::vector<Cell> cells;
     for (std::size_t i = std::min(way.size(), upTo + 1); i-- > 1;)
     {
-        const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
-        for (std::size_t e = 0; e < edges.size(); e++)
+        if (HasALedge(view.Map(), way[i]))
         {
-            if (edges[e].mTo == way[i] && EndsOnALedge(view.Map(), static_cast<s32>(e)))
-            {
-                cells.push_back(way[i]);
-                break;
-            }
+            cells.push_back(way[i]);
         }
     }
     return cells;

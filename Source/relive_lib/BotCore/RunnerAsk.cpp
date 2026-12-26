@@ -163,7 +163,7 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
     {
         const Bot::NavFeature& thing = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
         Never::Stopper stopper;
-        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : ReliveTypes::eMine;
+        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : thing.mKind == Bot::FeatureKind::eDoor ? ReliveTypes::eDoor : ReliveTypes::eMine;
         stopper.mGuid = thing.mGuid;
         stopper.mTlv = thing.mGuid;
         stopper.mSwitch = thing.mSwitch;

@@ -44,6 +44,28 @@ static void Append(Line& line, const Line& more)
     line.insert(line.end(), more.begin(), more.end());
 }
 
+// From his crouch by the bomb by a roll off the end of the floor and down (to get up first is to be seen), and on along the floor he comes down on as far as
+// the screen goes: the blast may set off what lies below
+static Line OffAndAway(const View& view, Cell bomb, Cell below)
+{
+    const auto x = [&view](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mX; };
+    Cell off = below;
+    for (const s32 edge : view.WayEdges(bomb, below, true))
+    {
+        const Cell next = view.Map().Edges()[static_cast<std::size_t>(edge)].mTo;
+        off = view.StretchOf(next) == view.StretchOf(bomb) ? next : off;
+    }
+    const bool left = x(off) < x(bomb);
+    Cell away = below;
+    for (std::size_t i = 0; i < view.Map().Nodes().size(); i++)
+    {
+        const Cell cell = static_cast<Cell>(i);
+        const bool there = !view.Map().Nodes()[i].mRide && view.StretchOf(cell) == view.StretchOf(below) && view.ScreenOfCell(cell) == view.ScreenOfCell(below);
+        away = there && (left ? x(cell) < x(away) : x(cell) > x(away)) ? cell : away;
+    }
+    return {Step::HoldUntil(left ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(below)), Step::MoveTo(away, Bot::Gait::eRun)};
+}
+
 Lines Ambush::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
@@ -66,8 +88,14 @@ Lines Ambush::Do(const View& view) const
             {
                 Line line = WayLine(view.Map(), view.WayEdges(here, stand, gait == Bot::Gait::eRun), gait);
                 Append(line, Defuse::Press(view, *bomb, stand, Armed(mBomb)));
-                Append(line, WayLine(view.Map(), Hang::WayTo(view, stand, hide, true), Bot::Gait::eRun));
+                const std::vector<s32> toLedge = Hang::WayTo(view, stand, hide, true);
+                Append(line, WayLine(view.Map(), toLedge, Bot::Gait::eRun));
                 line.back().mHangs = line.back().mKind == Step::Kind::eEdge;
+                if (toLedge.empty())
+                {
+                    line.pop_back(); // (he stays down)
+                    Append(line, OffAndAway(view, stand, hide));
+                }
                 Append(line, dead);
                 lines.push_back(line);
             }

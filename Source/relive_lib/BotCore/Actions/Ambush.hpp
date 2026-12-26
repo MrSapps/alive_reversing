@@ -3,7 +3,8 @@
 #include "../Action.hpp"
 
 // A Slig whose beat leads over a bomb walks into it by itself when it is on. From a ledge he can hang from as long as he likes he goes up to the bomb when nobody
-// is about, turns it on (Defuse's keys), goes back to a ledge and hangs there until the Slig is dead, all in one line: when to go is the ask's start.
+// is about, turns it on (Defuse's keys), goes back to a ledge and hangs there until the Slig is dead, all in one line: when to go is the ask's start. On a screen
+// with no such ledge he goes up from another floor and stands on one after.
 // May know: the Slig's floor, the bomb and the ledges (View).
 namespace BotCore {
 

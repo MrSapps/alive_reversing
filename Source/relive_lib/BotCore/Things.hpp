@@ -35,7 +35,7 @@ struct Lever final
     s32 mValueAfterPull = 0;
     std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
     s32 mX = 0; // where it hangs, to face it
-    std::vector<Cell> mSaws; // the cells of the saws its switch sets going: who walks that floor then is cut up
+    std::vector<Cell> mSaws; // the cells of the saws its switch sets going, and those the rock it lets go falls on: who walks that floor then is cut up, or under it
     struct Stand final
     {
         Cell mCell = -1;

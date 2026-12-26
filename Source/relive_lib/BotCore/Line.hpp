@@ -51,6 +51,8 @@ struct Step final
     bool mWalksOn = false; // eEdge: a walk on that floor comes next: he need not go to the edge's own cell first
     bool mHangs = false; // eEdge: he stays hanging from the ledge it ends on
     bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side
+    bool mSlides = false; // eMoveTo by a run: he runs to the end and slides to a stand there, with no walk before it
+    s32 mSeam = 0;        // (of that) what his x jumps by on the way, where one screen ends and the next is not beside it
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);

@@ -611,7 +611,8 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
     }
 
     const s32 grid2 = abe.Grid2();
-    const s32 dx = mPrim.mX - abe.mX;
+    const bool beforeTheSeam = std::abs(mPrim.mX - abe.mX) > std::abs(mPrim.mSeam);
+    const s32 dx = mPrim.mX - abe.mX - (beforeTheSeam ? mPrim.mSeam : 0);
     const s32 dist2 = std::abs(dx) * 2;
     const bool left = dx < 0;
     const u32 dirBit = left ? Btn::eLeft : Btn::eRight;

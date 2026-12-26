@@ -42,6 +42,9 @@ struct Prim final
     // stands (measured: four cells in 27 frames, six in 35, against 40 and more walked). For a number of cells
     // that is even and at least four, with nothing to wait for on the way.
     bool mSlide = false;
+    // A move over a screen's edge where the next screen is not beside it in the world (AO): what his x jumps by
+    // there. Until he is across, the way left is that much shorter than it looks (0: none)
+    s32 mSeam = 0;
     // A run begun with as few as five cells to go (one run, four stopping), not six: with a flying Slig after him.
     // A lift ride (eLift): the rope let go 20 short of the stop from the first, not only once carried past it
     bool mKeen = false;

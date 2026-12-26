@@ -120,6 +120,7 @@ public:
     bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
+    bool DoorIsShut(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
