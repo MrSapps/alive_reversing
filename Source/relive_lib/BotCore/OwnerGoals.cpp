@@ -231,6 +231,7 @@ Turn Owner::StepGoals(const View& view)
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);
             mCurrent.reset();
+            mCheckWorth = mHeld != 0;
             continue;
         }
         if (turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart) && GoOnFromStuck(view))

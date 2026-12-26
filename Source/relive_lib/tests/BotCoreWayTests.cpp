@@ -2174,3 +2174,192 @@ TEST_F(BotCoreWays, TheBallIsOnlyForWhoCanComeOverItsSwitch)
     world.mEntities[1] = MakeEntity(EntityKind::eParamite, 8000, 348, 140, 372, 160); // (on the upper floor: only the hoist joins it)
     EXPECT_EQ(offered(375), 0u);
 }
+
+// A door inside the path is no way while its switch has not opened it, and it is named: what turns the switch ends the never
+TEST_F(BotCoreWays, AShutDoorIsNamedAndTheWayIsFreeWhenItsSwitchOpensIt)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eDoor, 300, 140, 324, 164);
+    door.mA = 1;
+    door.mB = 2;
+    door.mSwitch = 30;
+    door.mStartClosed = true;
+    door.mDestPath = -1;
+    door.mCamera = 3;
+    door.mDestCamera = 7;
+    in.mFeatures.push_back(door);
+    NavFeature other = Feature(FeatureKind::eDoor, 500, 240, 524, 264);
+    other.mA = 2;
+    other.mB = 1;
+    other.mDestPath = -1;
+    other.mCamera = 7;
+    other.mDestCamera = 3;
+    in.mFeatures.push_back(other);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eDoor; }));
+    World world;
+    const AbeState abe;
+    const BotCore::Cell from = map.NodeAt(275, 160, false);
+    const BotCore::Cell to = map.NodeAt(550, 260, false);
+    const auto door1 = [&map](const std::vector<s32>& way) { return std::any_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eDoor; }); };
+    const BotCore::View shut(world, abe, map);
+    EXPECT_FALSE(door1(shut.WayEdges(from, to)));
+    for (const s32 thing : shut.ThingsBefore(from, {to}))
+    {
+        EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(thing)].mKind, FeatureKind::eDoor);
+    }
+    world.mSwitches[30] = 1;
+    const BotCore::View open(world, abe, map);
+    EXPECT_TRUE(open.ThingsBefore(from, {to}).empty());
+    EXPECT_FALSE(open.WayEdges(from, to).empty());
+}
+
+// A run of some cells that ends under a hoist slides to a stand there; a walk does not, and there is no seam on one screen
+TEST(BotCoreLine, ARunToAHoistSlidesToAStandUnderIt)
+{
+    NavInput in = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    std::vector<s32> way;
+    ASSERT_TRUE(map.FindPath(map.NodeAt(575, 260, false), map.NodeAt(300, 160, false), [](const NavEdge& edge) { return edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eHoistUp ? edge.mCost : 100000; }, way));
+    const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
+    ASSERT_GE(run.size(), 2u);
+    ASSERT_EQ(run[0].mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_TRUE(run[0].mSlides);
+    EXPECT_EQ(run[0].mSeam, 0);
+    EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eWalk)[0].mSlides);
+}
+
+// A Scrab on a floor above sees him at the foot of the way to a rest: he stands there until it is after him and goes on. And each way of a lure is asked again
+// without the wait for it to lose him: one that stands below him has come away from its floor all the same
+TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 160, 330, 160, 0), Line(250, 360, 610, 360, 0), Line(420, 260, 610, 260, 0)};
+    for (const s32 x : {306, 420})
+    {
+        NavFeature hoist = Feature(FeatureKind::eHoist, x, x == 306 ? 160 : 260, x + 24, 360);
+        hoist.mDir = 2;
+        in.mFeatures.push_back(hoist);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 8000, 560, 240, 584, 260);
+    scrab.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(scrab);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 525;
+    abe.mY = 360;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Hunters().size(), 1u);
+    const BotCore::Cell rest = map.NodeAt(300, 160, false);
+    ASSERT_GE(rest, 0);
+    ASSERT_FALSE(view.WayEdges(view.CellOf(BotCore::Who::Abe()), rest).empty());
+    const BotCore::Lines lines = BotCore::Lure(view.Hunters()[0], rest, 0).Do(view);
+    const auto awaits = [](const BotCore::Line& line) { return std::count_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::Hunts(8000); }); };
+    const auto loses = [](const BotCore::Line& line) { return !line.empty() && line.back().mFact == BotCore::Hunts(8000, false); };
+    EXPECT_GT(std::count_if(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return awaits(line) == 1; }), 0);
+    EXPECT_EQ(std::count_if(lines.begin(), lines.end(), loses) * 2, static_cast<std::ptrdiff_t>(lines.size()));
+}
+
+// A Slig whose beat leads over a UXB, and no ledge on its screen: he goes up from the floor below, turns it on, is off the end of that floor by a roll from his
+// crouch, and runs on
+TEST_F(BotCoreWays, ASligIsLeftToTheBombOfItsFloorFromTheFloorBelow)
+{
+    NavInput in = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Sligger slig;
+    slig.mId = 8006;
+    slig.mFloorCell = map.NodeAt(275, 160, false);
+    BotCore::Bomb bomb;
+    bomb.mId = 6001;
+    bomb.mX = 325;
+    bomb.mOn = false;
+    bomb.mStands = {map.NodeAt(350, 160, false)};
+    view.Add(slig);
+    view.Add(bomb);
+    const BotCore::Cell below = map.NodeAt(375, 260, false);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), below));
+    view.NoteDrops();
+    view.Refresh();
+    const BotCore::Place hide{BotCore::PlaceKind::eHide, 6001};
+    for (const BotCore::Cell cell : view.CellsOf(hide))
+    {
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(cell)].mY, 260);
+    }
+    EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), hide))); // (no ledge: he need not hang)
+    BotCore::Offers offers;
+    BotCore::Ambush::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    const BotCore::Line& line = lines[0];
+    ASSERT_GE(line.size(), 5u);
+    EXPECT_EQ(line.back().mFact, BotCore::Dead(8006));
+    EXPECT_EQ(line[line.size() - 2].mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_EQ(line[line.size() - 3].mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(line[line.size() - 3].mBits, static_cast<u32>(Btn::eRight));
+    EXPECT_EQ(line[line.size() - 4].mFact, BotCore::Armed(6001)); // (he does not get up between)
+}
+
+// A trap door is opened under a hunter that comes after him, wherever it is when the plan is made
+TEST_F(BotCoreWays, AHunterIsDroppedThroughTheTrapDoorItRunsOnTo)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mStands.push_back({map.NodeAt(275, 160, false), true});
+    view.Add(lever);
+    lever.mId = 2;
+    lever.mSwitch = 16;
+    view.Add(lever);
+    view.Add(BotCore::Hunter{9, Guid::NewGuid(), map.NodeAt(500, 260, false), false});
+    BotCore::Offers offers;
+    BotCore::DropOn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Drop hunter#9 by lever#1");
+    EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(9));
+}
+
+// The rock a lever lets fall counts for the floor it comes down on, as its saws do
+TEST_F(BotCoreWays, ALeversRockFallsOnTheFirstFloorUnderIt)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 1, 260, 140, 290, 160);
+    lever.mSwitch = 12;
+    Entity rock = MakeEntity(EntityKind::eDropper, 2, 338, 60, 362, 84);
+    rock.mSwitch = 12;
+    Entity low = MakeEntity(EntityKind::eDropper, 3, 488, 60, 512, 84);
+    low.mSwitch = 13;
+    world.mEntities = {lever, rock, low};
+    const AbeState abe;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    ASSERT_EQ(view.Levers()[0].mSaws.size(), 1u);
+    EXPECT_EQ(view.Levers()[0].mSaws[0], map.NodeAt(350, 160, false));
+}
