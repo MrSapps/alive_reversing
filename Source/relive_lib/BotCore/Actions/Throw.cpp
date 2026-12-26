@@ -190,7 +190,7 @@ void Throw::Find(const View& view, Offers& offers)
     s32 place = 0;
     for (const Target& target : targets)
     {
-        offers.Add<Throw>(target, view.Carried() <= 1, IsOfUse(view, target), place++);
+        offers.Add<Throw>(target, view.Carried() <= 1, IsOfUse(view, target), place++, view.Givers().empty());
     }
 }
 

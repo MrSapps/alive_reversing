@@ -94,15 +94,20 @@ void Runner::Replan(const View& view)
     mNevers = kept;
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [this](const Bar& bar) { return std::any_of(bar.mStoppers.begin(), bar.mStoppers.end(), [this](const Never::Stopper& s) { return IsGone(s); }); }), mBarred.end());
     GiveWhatIsLearned(view);
-    MakePlan(view);
+    MakePlan(view, false);
     // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
     // that changes it) it is let go and its action goes on at the next width, not from the start
     const std::vector<Never> guessed = mNevers;
     if (!mPlan.mFound && LiftEarlyNevers())
     {
         GiveWhatIsLearned(view);
-        MakePlan(view);
+        MakePlan(view, false);
         mNevers = mPlan.mFound ? mNevers : guessed; // (it was not they that left no plan: they hold for whoever plans next, a goal beside this one)
+    }
+    // (nothing gets there without it, at any start: now the last stone may go)
+    if (!mPlan.mFound && mOffers.HasDropped())
+    {
+        MakePlan(view, true);
     }
     mHavePlan = mPlan.mFound;
     mAt = 0;
@@ -188,11 +193,15 @@ Facts Runner::StillToCome() const
     return toCome;
 }
 
-void Runner::MakePlan(const View& view)
+void Runner::MakePlan(const View& view, bool spendsTheLast)
 {
     const auto t0 = std::chrono::steady_clock::now();
     mOffers = Offers();
     mFind(view, mOffers);
+    if (!spendsTheLast)
+    {
+        mOffers.DropWhatSpendsTheLast();
+    }
     mOffers.SetTurnedAway(mTurnedAway);
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)

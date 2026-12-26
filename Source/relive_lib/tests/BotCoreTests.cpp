@@ -107,7 +107,7 @@ public:
     u64 StopperKey(ReliveTypes, const Guid&, const Guid& tlv) override
     {
         mKeyTlv = tlv;
-        return mKey;
+        return mKeyOf ? mKeyOf(tlv) : mKey;
     }
     s32 PredictionDiffs() const override
     {
@@ -144,6 +144,17 @@ public:
     u32 mTicket = 0;
     bool mCanAsk = true;
     u64 mKey = 5;
+    std::function<u64(const Guid&)> mKeyOf; // (one for each stopper, for the tests with several)
+    // What the runner has said, shortened, for a test that fails
+    std::string Said() const
+    {
+        std::string said = "\n";
+        for (const std::string& line : mLogs)
+        {
+            said += line.find("] answer") == std::string::npos ? line.substr(0, 170) + "\n" : "";
+        }
+        return said.substr(0, 6000);
+    }
     Guid mKeyTlv; // the TLV the last stopper's key was asked with
     Bot::Answer mAnswer;
 };
@@ -5228,6 +5239,90 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
         {
         }
         EXPECT_EQ(played, now == Case::eEmpty ? (std::vector<std::size_t>{4u, 5u}) : (std::vector<std::size_t>{5u})) << static_cast<s32>(now);
+    }
+}
+
+// A throw that takes his last stone
+class FakeThrow final : public FakeAction
+{
+public:
+    FakeThrow(const std::string& text, bool last, const BotCore::Facts& needs, const BotCore::Facts& changes, std::size_t length) : FakeAction(text, needs, changes, length), mLast(last) {}
+    bool SpendsTheLast() const override { return mLast; }
+
+private:
+    bool mLast;
+};
+
+// The yards' path 2: a mine lies before the lever and one behind it, and he has one stone. Before the lever there is a moment to get past without it, behind it none:
+// so the stone is still his when he needs it. Where the path gives more stones the throw comes at once, as ever
+TEST(BotCoreRunner, TheLastStoneIsThrownOnlyWhereNothingElseGetsThere)
+{
+    for (const bool last : {true, false})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        const Guid before = Guid::NewGuid();
+        const Guid behind = Guid::NewGuid();
+        const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
+        const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+        const BotCore::Fact pulled = BotCore::SwitchIs(6, 1);
+        const auto blast = [&](const Guid& mine) {
+            BotCore::Facts changes = {BotCore::Changed(BotCore::NumberOfGuid(mine))};
+            changes.insert(changes.end(), last ? 1 : 0, BotCore::Fact{carries.mKey, 0});
+            return changes;
+        };
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("To the lever", BotCore::Facts{}, BotCore::Facts{there}, 2u);
+            o.Add<FakeAction>("Pull", BotCore::Facts{there}, BotCore::Facts{pulled}, 3u);
+            o.Add<FakeAction>("Out", BotCore::Facts{pulled}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
+            o.Add<FakeThrow>("Throw before", last, BotCore::Facts{carries}, blast(before), 5u);
+            o.Add<FakeThrow>("Throw behind", last, BotCore::Facts{carries}, blast(behind), 6u);
+        });
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        view.SetTrue(carries);
+        std::vector<std::size_t> played; // the lines that passed, by their length
+        std::map<Guid, u64> state = {{before, 1}, {behind, 1}};
+        port.mKeyOf = [&state](const Guid& id) { return state[id]; };
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            const std::size_t line = ask.mLine.size();
+            const bool atTheFirst = line == 2 && state[before] == 1 && ask.mStarts.mFirst <= 80;
+            const bool atTheSecond = line == 4 && state[behind] == 1;
+            answer.mStart = ask.mStarts.mFirst;
+            if (!atTheFirst && !atTheSecond)
+            {
+                answer.mVerdict = Bot::Verdict::ePass;
+                played.push_back(line);
+                state[before] += line == 5 ? 1 : 0;
+                state[behind] += line == 6 ? 1 : 0;
+                view.SetTrue(line == 2 ? there : line == 3 ? pulled : line == 4 ? BotCore::Rescued(7) : BotCore::Fact{carries.mKey, last ? 0 : 1});
+                return;
+            }
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eAbeDead;
+                stop.mBy = ReliveTypes::eMine;
+                stop.mById = atTheFirst ? before : behind;
+                stop.mByTlv = stop.mById;
+                stop.mPrim = 1;
+                stop.mFrame = stop.mStart + 40 + i * 25;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        runner.Begin(view, {BotCore::Rescued(7)});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 600 && turn == BotCore::Turn::eAsking; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(turn, BotCore::Turn::eDone) << last << port.Said();
+        EXPECT_EQ(played, last ? (std::vector<std::size_t>{2u, 3u, 6u, 4u}) : (std::vector<std::size_t>{5u, 2u, 3u, 6u, 4u})) << last;
     }
 }
 

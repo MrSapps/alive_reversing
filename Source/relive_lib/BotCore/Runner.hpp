@@ -184,7 +184,7 @@ private:
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
-    void MakePlan(const View& view);
+    void MakePlan(const View& view, bool spendsTheLast);
     bool TakeAnswer(const View& view, Turn& turn);
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);

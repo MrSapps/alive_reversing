@@ -107,6 +107,8 @@ public:
     {
         return false;
     }
+    // It takes the last he has of something this path gives no more of: it is planned only where nothing else gets there
+    virtual bool SpendsTheLast() const { return false; }
     // It is about what is where he is now (what lies there): a no to it holds on the screen it was said on, as a no to a way does
     virtual bool IsOfHisScreen() const
     {
@@ -145,6 +147,14 @@ public:
         }
     }
     // Only the actions of that way, and those that go with each
+    // What takes the last he has of something is not offered, and that there was such is remembered
+    void DropWhatSpendsTheLast()
+    {
+        const std::size_t before = mActions.size();
+        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->SpendsTheLast(); }), mActions.end());
+        mDropped = mActions.size() < before;
+    }
+    bool HasDropped() const { return mDropped; }
     void KeepOnly(How how)
     {
         mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [how](const std::unique_ptr<Action>& a) { return a->DoneBy() != How::eAny && a->DoneBy() != how; }), mActions.end());
@@ -167,6 +177,7 @@ public:
 private:
     std::vector<std::unique_ptr<Action>> mActions;
     std::map<u32, s32> mTurnedAway;
+    bool mDropped = false;
 };
 
 // Every action kind's Find, in the table: Go, Rescue, PullLever, Exit, TakeOver, Shoot, DropOn and the others
