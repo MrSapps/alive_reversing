@@ -57,7 +57,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     {
         pVictim = GameSide::Now().Abe();
     }
-    else if (kind == StopKind::eDrivenDead || kind == StopKind::ePilotFailed) // (a pilot that lost the body he drives: who hurt it is no fault of the line)
+    else if (kind == StopKind::eDrivenDead)
     {
         pVictim = FindObject(mAsk.mDriven);
     }

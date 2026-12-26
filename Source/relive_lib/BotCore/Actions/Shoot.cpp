@@ -1,4 +1,5 @@
 #include "Shoot.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -52,7 +53,17 @@ Lines Shoot::Do(const View& view) const
             const std::vector<u32> inTheWay = Between(view, here, there);
             if (inTheWay.empty())
             {
-                return {shot};
+                // (where the shot does not reach, a hunter that hears the Slig is set on it: "here boy", and once it is there "get him"; whether it comes and kills the game says)
+                // (a hunter the shot does not reach on its own floor, behind a wall, is called out as one of another floor is)
+                Lines lines = mHunter ? Lines{shot, calledAndShot(left), calledAndShot(!left)} : Lines{shot};
+                for (const Hunter& h : view.Hunters())
+                {
+                    if (!mHunter && !h.mEatsMeat && !h.mAsleep && h.mCell >= 0)
+                    {
+                        lines.push_back({Step::Press(Bot::Btn::eSpeak2), Step::Face(left), Step::Until(Heels(h.mId)), Step::Press(Bot::GameSide::Now().SligGetHimKey()), Step::Until(Dead(mTarget)), stands});
+                    }
+                }
+                return lines;
             }
             // "look out" (the Slig's word for it), each of them seen to duck, the shot
             Line warned = {Step::Face(left), Step::Press(Bot::Btn::eSpeak7)};

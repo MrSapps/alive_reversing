@@ -74,6 +74,64 @@ void Owner::NoteWorth(const View& view)
     }
 }
 
+// Who stands alive on the screens that the map's way from his cell to a place passes (to the first cell of it that he has a way to): Dead(id) of each
+Facts Owner::OnTheWayTo(const View& view, Place place)
+{
+    Facts found;
+    const Cell here = view.CellOf(Who::Abe());
+    for (const Cell cell : view.CellsOf(place))
+    {
+        const std::vector<s32> way = here >= 0 ? view.WayEdges(here, cell) : std::vector<s32>();
+        const auto passed = [&](Cell at) {
+            return at >= 0 && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.ScreenOfCell(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == view.ScreenOfCell(at); });
+        };
+        for (const Sligger& slig : view.Sligs())
+        {
+            if (slig.mAlive && !slig.mHeld && passed(slig.mFloorCell))
+            {
+                found.push_back(Dead(slig.mId));
+            }
+        }
+        for (const Hunter& hunter : view.Hunters())
+        {
+            if (!hunter.mEatsMeat && passed(hunter.mCell))
+            {
+                found.push_back(Dead(hunter.mId));
+            }
+        }
+        if (!way.empty())
+        {
+            break;
+        }
+    }
+    return found;
+}
+
+// With only the way out wanted nothing is worth a shot that stopped nothing yet, but who stands on the way to the goal in hand will: the plan for it from here
+// says where he is to go, and they are shot before the Slig is let go (once it is, they are his to pass unarmed)
+void Owner::NoteWorthOnTheWay(const View& view)
+{
+    if (mSaves || (!mExitGoal && !mCurrent))
+    {
+        return;
+    }
+    Offers all;
+    mFind(view, all);
+    const Bot::Goap::Plan plan = Plan().Make(view, {mExitGoal ? Left(mExit) : mCurrent->mFact}, all, {});
+    for (const s32 step : plan.mSteps)
+    {
+        Place place;
+        for (const Fact& dead : all.All()[static_cast<std::size_t>(step)]->Destination(place) ? OnTheWayTo(view, place) : Facts())
+        {
+            if (std::find(mWorth.begin(), mWorth.end(), dead) == mWorth.end())
+            {
+                mWorth.push_back(dead);
+                mPort.Log("[core] worth doing with a held Slig, it stands on the way: " + FactText(dead));
+            }
+        }
+    }
+}
+
 // The Runner is at a boundary with a Slig held and the list not looked at: it waits one turn (no next action begins) for the owner to look
 bool Owner::PauseForWorth(const View& view) const
 {
@@ -91,6 +149,7 @@ void Owner::LookAtHeld(const View& view)
     if (mCheckWorth && !OnTheWayOut() && !mSubGoal && mRunner && mRunner->AtBoundary())
     {
         mCheckWorth = false;
+        NoteWorthOnTheWay(view);
         TakeWorth(view);
     }
 }
@@ -121,7 +180,9 @@ bool Owner::TakeWorth(const View& view)
         }
         const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
         const bool asleep = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& s) { return Dead(s.mId) == goal && !s.mAwake; });
-        const s32 rank = plan.mCost + (asleep ? kAsleepLast : 0);
+        // (a hunter is shot after the Sligs: until then it may be set on one)
+        const bool hound = std::any_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& h) { return Dead(h.mId) == goal && !h.mEatsMeat; });
+        const s32 rank = plan.mCost + (asleep || hound ? kAsleepLast : 0);
         if (!plan.mFound)
         {
             mPort.Log("[core] worth: " + FactText(goal) + " with Slig#" + std::to_string(HeldId(view)) + ": no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {}));

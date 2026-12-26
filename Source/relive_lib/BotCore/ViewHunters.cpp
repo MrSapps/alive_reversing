@@ -70,7 +70,7 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
     {
         hunter = hunter ? hunter : EntityOf(world, kind, IdOf(fact));
     }
-    return (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
+    return fact == Heels(IdOf(fact)) ? hunter && hunter->mHeels : (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
 }
 
 s32 View::ScreenOfCreature(const Guid& creature) const
