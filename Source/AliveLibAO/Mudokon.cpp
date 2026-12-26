@@ -4427,6 +4427,8 @@ void Mudokon::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager
         pMud->field_1A0 = pState->mS16_1A0;
         pMud->field_1A4_code_converted = pState->mCodeConverted;
         pMud->field_1A8_code_length = pState->mCodeLength;
+        // What he waits to hear is the code he has sung: with none he said no to the right one
+        GameSpeak::FillBuffer(pMud->field_1A4_code_converted, pMud->field_12C);
         pMud->field_1AA_ring_timeout = pState->mRingTimeout;
         pMud->field_1B0 = pState->mS16_1B0;
         pMud->field_1B2_rescue_switch_id = pState->mRescueSwitchId;
