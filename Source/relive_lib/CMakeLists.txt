@@ -939,15 +939,15 @@ SET(relive_lib_src
     BotCore/Actions/Lead.cpp
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/DropOn.cpp
-    BotCore/Actions/DropMud.cpp
+    BotCore/Exoddus/DropMud.cpp
     BotCore/Actions/RunIn.cpp
     BotCore/Actions/BeShrykull.cpp
     BotCore/Actions/Defuse.cpp
     BotCore/Actions/RingBlast.cpp
     BotCore/Actions/Ambush.cpp
     BotCore/Actions/Bring.cpp
-    BotCore/Actions/Gather.cpp
-    BotCore/Actions/Work.cpp
+    BotCore/Exoddus/Gather.cpp
+    BotCore/Exoddus/Work.cpp
     BotCore/Actions/ShootBelow.cpp
     BotCore/Drops.cpp
     BotCore/Actions/Rescue.cpp
