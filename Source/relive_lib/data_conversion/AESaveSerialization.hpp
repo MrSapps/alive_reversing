@@ -4174,6 +4174,7 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"shadow_at_bottom", p.mShadowAtBottom},
         {"previous_motion", p.mPreviousMotion},
         {"anim", p.mAnim},
+        {"film_name", std::string(p.mFmvName)},
     };
     // What the count is of, written when something is carried (a save from before has none: it is the path's)
     if (p.mThrowableType != PathThrowable::eNone)
@@ -4290,6 +4291,8 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
+    const std::string film = j.value("film_name", std::string());
+    std::strncpy(p.mFmvName, film.c_str(), sizeof(p.mFmvName) - 1);
 }
 inline void to_json(nlohmann::json& j, const LiftPointSaveState& p)
 {
