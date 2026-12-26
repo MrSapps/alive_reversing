@@ -27,6 +27,15 @@
 
 namespace BotCore {
 
+// The action of that text makes something dead
+static bool EndsSomething(const std::vector<std::unique_ptr<Action>>& actions, const std::string& text)
+{
+    return std::any_of(actions.begin(), actions.end(), [&text](const std::unique_ptr<Action>& other) {
+        const Facts changes = other->Changes();
+        return other->Text() == text && std::any_of(changes.begin(), changes.end(), [](const Fact& f) { return KindOf(f) == FactKind::eDead && f.mValue != 0; });
+    });
+}
+
 std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> out;
@@ -49,21 +58,30 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
+        // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
+        const bool worn = times >= kTurnedAwayInVain;
+        const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
+        // (the need of what ends something is its own, the set's number and one: what is worn makes that one alone)
+        const auto setOf = [&endsSomething](const Never& never) { return endsSomething(never.mAction) ? never.mStopperId + 1 : never.mStopperId; };
+        if (worn)
+        {
+            a.mEffects.erase(std::remove(a.mEffects.begin(), a.mEffects.end(), Changed(action->TurnsAway())), a.mEffects.end());
+        }
         a.mCost = (action->Cost(view.Map()) << times) + action->Far(view);
         for (const Never& never : nevers)
         {
             if (never.mAction == a.mName)
             {
-                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(never.mStopperId));
+                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
             for (const Never::Stopper& stopper : never.mStoppers)
             {
                 for (const Fact& effect : action->Changes())
                 {
-                    if (effect.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey)
+                    if (effect.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey && (!worn || endsSomething(never.mAction)))
                     {
-                        a.mEffects.push_back(Changed(never.mStopperId));
+                        a.mEffects.push_back(Changed(setOf(never)));
                     }
                 }
             }

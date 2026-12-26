@@ -13,6 +13,7 @@
 // May know: View, Facts, Line. About 120 lines (Action.cpp: Offers, the table, Cost, Text).
 namespace BotCore {
 
+static const s32 kTurnedAwayInVain = 3; // search: times one creature is fed or drawn off on a path for any need; after them only for an action that ends something
 static const s32 kTurnedAwayMost = 6; // search: times one creature is fed or drawn off on a path; then only what ends it is planned
 static const s32 kRoughCost = 100; // search: orders the plans only, until the frames of an action are taken from the map or its last try
 

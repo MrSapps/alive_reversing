@@ -504,3 +504,33 @@ TEST(BotCoreThrow, OfTwoGiversTheNearerOneIsPlannedAndANoToWhatLayThereIsOfItsSc
     EXPECT_TRUE(BotCore::TakeThrowable(BotCore::Giver{0, {}, false, true}).IsOfHisScreen());
     EXPECT_FALSE(BotCore::TakeThrowable(view.Givers()[0]).IsOfHisScreen());
 }
+
+// The cells to throw from come in another order for what eats than for what blows up: a bomb is thrown at from its own screen first, meat from the nearest
+// cell by the way, which is the farthest from the eater (it comes to the meat, and he is not in its reach yet)
+TEST(BotCoreThrow, MeatIsThrownFromTheNearestCellAndABombFromItsOwnScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 1960, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 1500;
+    abe.mY = 100;
+    const auto firstCellFor = [&](bool eats) {
+        const Bot::World world;
+        BotCore::View view(world, abe, map);
+        BotCore::Target target = Bomb(4001);
+        target.mX = 400;
+        target.mY = 100;
+        target.mEats = eats;
+        view.Add(target);
+        view.Refresh();
+        const BotCore::Cell first = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 4001}).EndCell(view, 0);
+        EXPECT_GE(first, 0) << "he is in cell " << view.CellOf(BotCore::Who::Abe()) << ", the place has " << view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).size() << " cells";
+        return first < 0 ? -1 : map.Nodes()[static_cast<std::size_t>(first)].mX;
+    };
+    EXPECT_LT(firstCellFor(false), 1024);
+    EXPECT_GT(firstCellFor(true), 1024);
+}
