@@ -177,4 +177,12 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     return out;
 }
 
+// The step onto the cell where he left the floor, from the side he came along it: with a hunter that had him on that floor the same way off it is
+// come to from the floor's other side (over a ledge the hunter does not reach), which a dear way off it alone does not say
+bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood)
+{
+    const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    return stood >= 0 && walk.mKind == Bot::EdgeKind::eWalk && walk.mTo == off.mFrom && (x(walk.mFrom) < x(off.mFrom)) == (x(stood) < x(off.mFrom)) && stood != off.mFrom;
+}
+
 } // namespace BotCore

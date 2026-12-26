@@ -1478,3 +1478,66 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     back.Clear();
     EXPECT_TRUE(back.Owed(view).empty());
 }
+
+// A lever whose switch a timer passes on to another one, and a well that hangs on that other: the pull changes the well, so that a way the well stopped
+// is planned through the lever
+TEST_F(BotCoreWays, WhatHangsOnASwitchATimerTurnsAfterALeversIsChangedByItsPull)
+{
+    NavInput in = TwoFloors();
+    NavFeature well = Feature(FeatureKind::eWellLocal, 500, 236, 524, 260);
+    well.mSwitch = 35;
+    well.mGuid = Guid::NewGuid();
+    in.mFeatures.push_back(well);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+    lever.mSwitch = 37;
+    world.mEntities.push_back(lever);
+    Entity timer = MakeEntity(EntityKind::eSwitchLogic, 10, 400, 100, 424, 124);
+    timer.mSwitch = 35;
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 37;
+    world.mEntities.push_back(timer);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const BotCore::Facts changes = BotCore::PullLever(BotCore::Who::Abe(), view.Levers()[0]).Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::SwitchIs(35, 1)), changes.end());
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(well.mGuid))), changes.end());
+}
+
+// He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way
+// off it; the step on to it from the other side is not
+TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffIt)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    const auto edgeOf = [&map](EdgeKind kind, s32 fromX, s32 toX) {
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mKind == kind && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY == 260 && X(map, e.mFrom) == fromX && (toX < 0 || X(map, e.mTo) == toX))
+            {
+                return e;
+            }
+        }
+        ADD_FAILURE() << "no such edge from " << fromX;
+        return NavEdge();
+    };
+    const NavEdge up = edgeOf(EdgeKind::eHoistUp, 390, -1);
+    const NavEdge fromTheRight = edgeOf(EdgeKind::eWalk, 415, 390);
+    const NavEdge fromTheLeft = edgeOf(EdgeKind::eWalk, 365, 390);
+    const BotCore::Cell stoodRight = map.NodeAt(540, 260, false);
+    EXPECT_TRUE(BotCore::CameAlong(map, fromTheRight, up, stoodRight));
+    EXPECT_FALSE(BotCore::CameAlong(map, fromTheLeft, up, stoodRight));
+    EXPECT_FALSE(BotCore::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
+    EXPECT_FALSE(BotCore::CameAlong(map, up, up, stoodRight));
+}

@@ -136,7 +136,8 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return false;
     }
-    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true))
+    // (or the ways themselves were at fault, each start alike: one round the edges they ended in comes before the never)
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view))
     {
         return true;
     }

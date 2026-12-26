@@ -2016,6 +2016,98 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
+// The same two ways down, and by the nearer a wait runs out the same number of turns after every start (the fall ends somewhere else than the map has it):
+// that is a fault of the way, not of the action: before its never the other way is asked
+TEST(BotCoreRunner, AWayThatFailsAlikeAtEveryStartGivesWayToTheOtherOneBeforeTheNever)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(325, 110, 500, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(450, 110, false);
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    const auto fallsLeft = [&]() {
+        const std::vector<s32> way = view.WayEdges(from, to);
+        return std::any_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk && map.Edges()[static_cast<std::size_t>(edge)].mLeft; });
+    };
+    ASSERT_FALSE(fallsLeft());
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 4; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eFactNotTrue;
+            stop.mPrim = 2; // (after the walk to the edge: in the fall)
+            stop.mFrame = stop.mStart + 600;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && !fallsLeft(); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(fallsLeft());
+    EXPECT_EQ(runner.Count().mNevers, 0);
+    EXPECT_EQ(runner.Count().mFaults, 0);
+}
+
+// A lever pulled from the trap door its own switch opens: he falls with the pull, so the ask has no tail to stay in (what comes after is asked as the way on);
+// pulled from beside the door the tail is as ever
+TEST(BotCoreRunner, APullThatOpensTheTrapDoorUnderHimIsNotAskedToStayThere)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 160, 300, 160, 0)); // (the door's own floor goes on from there)
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    Bot::NavFeature door = Feature(Bot::FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell onIt = map.NodeAt(325, 160, false);
+    const BotCore::Cell beside = map.NodeAt(275, 160, false);
+    ASSERT_GE(map.Nodes()[static_cast<std::size_t>(onIt)].mTrapDoor, 0);
+    ASSERT_LT(map.Nodes()[static_cast<std::size_t>(beside)].mTrapDoor, 0);
+    for (const BotCore::Cell stand : {onIt, beside})
+    {
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Lever lever;
+        lever.mId = 1;
+        lever.mSwitch = 15;
+        lever.mValueAfterPull = 1;
+        lever.mStands.push_back({stand, true});
+        BotCore::Runner runner(port, offers, [&lever](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::PullLever>(BotCore::Who::Abe(), lever); });
+        BotCore::View view(map);
+        view.Add(lever);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), stand));
+        view.Refresh();
+        s32 safeAfter = -2;
+        port.mRespond = [&safeAfter](const Bot::Ask& ask, Bot::Answer&) { safeAfter = ask.mSafeAfter; };
+        runner.Begin(view, {BotCore::SwitchIs(15, 1)});
+        runner.Step(view);
+        ASSERT_NE(safeAfter, -2);
+        EXPECT_EQ(safeAfter == 0, stand == onIt);
+    }
+}
+
 // He lands a cell short of where the map puts the jump: he stands on that floor, which is enough to walk the rest; on another floor it is not
 TEST(BotCoreView, OnTheFloorOfACellIsAnywhereOnItsStretch)
 {

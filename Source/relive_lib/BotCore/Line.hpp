@@ -80,4 +80,7 @@ Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);
 
+// The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)
+bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood);
+
 } // namespace BotCore

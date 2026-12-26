@@ -85,13 +85,24 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
     return owed;
 }
 
+// The action turns the switch of the trap door he stands on: where he comes down is no place he was asked to stay in, the way on from there is asked instead
+static bool TakesHisFloorAway(const View& view, const Action& action)
+{
+    const Cell here = view.CellOf(action.WhoDoes());
+    const s32 door = here < 0 || static_cast<std::size_t>(here) >= view.Map().Nodes().size() ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
+    const Facts changes = action.Changes();
+    return door >= 0 && std::any_of(changes.begin(), changes.end(), [&](const Fact& change) {
+               return KindOf(change) == FactKind::eSwitch && static_cast<s32>(IdOf(change)) == view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch;
+           });
+}
+
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
 Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then)
 {
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
-    ask.mSafeAfter = action.WaitsThere() ? Widen::Stay() : Widen::Tail();
+    ask.mSafeAfter = TakesHisFloorAway(view, action) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && mLater > 0)
