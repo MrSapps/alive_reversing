@@ -53,6 +53,19 @@ void View::NoteRopes()
             rope.mStands = {{ride.mFrom, false}};
             rope.mHangs = {NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(to)].mGuid)};
             rope.mRide = static_cast<s32>(i);
+            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them)
+            for (Cell at = ride.mTo, before = ride.mFrom, next = -1; at >= 0; before = at, at = next, next = -1)
+            {
+                for (const Bot::NavEdge& on : mMap.Edges())
+                {
+                    const s32 beyond = mMap.Nodes()[static_cast<std::size_t>(on.mTo)].mLiftStop;
+                    if (on.mKind == Bot::EdgeKind::eLift && on.mFrom == at && on.mTo != before && beyond >= 0 && away(beyond))
+                    {
+                        rope.mHangs.push_back(NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid));
+                        next = on.mTo;
+                    }
+                }
+            }
             mLevers.push_back(rope);
         }
     }
