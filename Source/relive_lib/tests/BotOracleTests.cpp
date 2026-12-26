@@ -140,6 +140,23 @@ TEST(QuickSave, TheDeadThatIsStillChasedIsSavedAndIsDeadAgain)
     EXPECT_EQ(again.mChaseCounter, 1u);
 }
 
+// A save of his own world that takes out what is dead before the game does it gives another game than no save
+TEST(BotOracle, NothingIsAskedWhileSomethingDeadWaitsToGo)
+{
+    DynamicArrayT<BaseGameObject> objects(4);
+    DynamicArrayT<BaseGameObject>* const pBefore = gBaseGameObjects;
+    gBaseGameObjects = &objects;
+    EXPECT_TRUE(Checkpoint::TheDeadAreGone());
+    PlainObject died;
+    objects.Push_Back(&died);
+    EXPECT_TRUE(Checkpoint::TheDeadAreGone());
+    died.SetDead(true);
+    EXPECT_FALSE(Checkpoint::TheDeadAreGone());
+    died.mChaseCounter = 1; // (it is saved, and stays)
+    EXPECT_TRUE(Checkpoint::TheDeadAreGone());
+    gBaseGameObjects = pBefore;
+}
+
 // A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain
 TEST(QuickSave, ALinkToWhatIsGoneIsNotSaved)
 {

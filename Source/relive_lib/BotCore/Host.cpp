@@ -144,7 +144,8 @@ bool Host::PlayPath(BaseMap& map)
     *mAbe = Bot::GameView::ReadAbe(map);
     LeavePath(map);
     const Bot::AbeState& abe = *mAbe;
-    const Route::Stop stop = abe.mValid && !abe.mTransition ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
+    // (a path is entered when nothing dead waits to go: the world at its door is saved as it is)
+    const Route::Stop stop = abe.mValid && !abe.mTransition && (mOwner || Bot::Checkpoint::TheDeadAreGone()) ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
     if (!stop.mPlays || (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
     {
         return mOwner != nullptr;

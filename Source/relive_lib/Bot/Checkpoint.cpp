@@ -81,6 +81,19 @@ s32 Checkpoint::CantSaveReason(BaseMap& map)
     return 0;
 }
 
+bool Checkpoint::TheDeadAreGone()
+{
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->GetDead() && pObj->mChaseCounter == 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 void Checkpoint::Save(BaseMap& map)
 {
     if (!mData)
