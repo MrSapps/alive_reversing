@@ -1213,6 +1213,47 @@ TEST_F(BotCoreWays, ARopeAlsoStandsForTheStopsBeyondTheNextOne)
     }
 }
 
+// Four stops, from each of which the lift goes to more than one other: followed from stop to stop they lead round, and each is taken once (it had no end before)
+TEST_F(BotCoreWays, ARopeStandsOnceForEachStopOfAShaftWhoseRidesLeadRound)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 720;
+    for (const s32 y : {100, 250, 400, 550})
+    {
+        in.mLines.push_back(Line(250, y, 450, y, 0));
+        NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+        stop.mA = y == 100 ? 1 : 0;
+        stop.mGuid = Guid::NewGuid();
+        in.mFeatures.push_back(stop);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 100;
+    const BotCore::View view(world, abe, map);
+    std::vector<BotCore::Lever> ropes;
+    for (const BotCore::Lever& lever : view.Levers())
+    {
+        if (lever.mKind == BotCore::Lever::Kind::eRope)
+        {
+            ropes.push_back(lever);
+        }
+    }
+    ASSERT_FALSE(ropes.empty());
+    std::vector<u32> others = {BotCore::NumberOfGuid(in.mFeatures[1].mGuid), BotCore::NumberOfGuid(in.mFeatures[2].mGuid), BotCore::NumberOfGuid(in.mFeatures[3].mGuid)};
+    std::sort(others.begin(), others.end());
+    for (BotCore::Lever& rope : ropes)
+    {
+        std::sort(rope.mHangs.begin(), rope.mHangs.end());
+        EXPECT_EQ(rope.mHangs, others);
+    }
+}
+
 // A lever whose switch moves the lift that lies between him and a Scrab: the Scrab can be sent off with the lift. He goes over the platform, comes back to the
 // lever, and pulls when the game says it stands on the platform; it is done when the lift rests again and the Scrab has lost him. A lever that moves no lift is none
 TEST_F(BotCoreWays, AHunterOnALiftIsSentOffByTheLeverThatMovesIt)
