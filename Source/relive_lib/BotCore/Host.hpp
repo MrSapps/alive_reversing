@@ -78,6 +78,7 @@ private:
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
     bool IsOver(BaseMap& map, const View& view);
+    bool IsPutBack(BaseMap& map, Bot::NavGraph& nav, const View& view);
     void End(const std::string& why);
 
     Bot::Profile mProfile;

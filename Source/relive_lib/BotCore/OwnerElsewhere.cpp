@@ -33,6 +33,26 @@ std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
     return alive;
 }
 
+Bot::Answer::Stop Owner::WhoEndsHim(const std::vector<Never>& nevers)
+{
+    Bot::Answer::Stop by;
+    s32 most = 0;
+    for (const Never& never : nevers)
+    {
+        for (const Never::Stopper& stopper : never.mStoppers)
+        {
+            if (stopper.mHurts > most)
+            {
+                most = stopper.mHurts;
+                by.mBy = stopper.mType;
+                by.mById = stopper.mGuid;
+                by.mByTlv = stopper.mTlv;
+            }
+        }
+    }
+    return by;
+}
+
 bool Owner::StandElsewhere(const View& view)
 {
     const Cell here = view.CellOf(Who::Abe());
