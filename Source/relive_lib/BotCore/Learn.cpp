@@ -88,6 +88,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
+        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();
     return true;
