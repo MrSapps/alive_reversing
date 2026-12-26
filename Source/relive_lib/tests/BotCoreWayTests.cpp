@@ -1270,6 +1270,37 @@ TEST(BotCoreLine, ARollWithARunUpOfOneCellIsWalkedToInExoddus)
     SetGameType(was);
 }
 
+// A rock is nothing to a Slig: one is thrown at only with what blasts, or where a mine lies on its floor
+TEST_F(BotCoreWays, ASligIsNoTargetForARockButByAMine)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    relive::Path_BoomMachine machineTlv;
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 8000, 560, 240, 584, 260);
+    slig.mGuid = Guid::NewGuid();
+    world.mEntities = {slig, MakeEntity(EntityKind::eRockSack, 2004, 300, 110, 350, 160)};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const auto thrownAt = [&]() {
+        const BotCore::View view(world, abe, map);
+        return std::any_of(view.Targets().begin(), view.Targets().end(), [](const BotCore::Target& target) { return target.mSlig; });
+    };
+    world.mRealRocks = false;
+    EXPECT_TRUE(thrownAt());
+    world.mRealRocks = true;
+    EXPECT_FALSE(thrownAt());
+    Entity mine = MakeEntity(EntityKind::eMine, 3001, 400, 240, 424, 260);
+    mine.mGuid = Guid::NewGuid();
+    world.mEntities.push_back(mine);
+    world.mTlvs.push_back(&machineTlv);
+    EXPECT_TRUE(thrownAt());
+}
+
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
 // name is another thing then
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ThrowThings.hpp"
+#include "../Bot/NavGraph.hpp"
 #include "Facts.hpp"
 
 // What the game says of the things Abe throws (rocks, grenades, meat), read now from its own objects and counts: the facts Thrown(...) of Facts.hpp.
@@ -18,6 +20,8 @@ public:
     static bool LiesAt(s32& x, s32& y, bool& half);
     // How many he has on him
     static s32 Carried();
+    // One of the things (a mine, a bomb) lies on the floor of the cell: what is thrown may set it off by a creature there
+    static bool OnAFloorWithAMine(const Bot::NavGraph& map, const std::vector<Target>& things, Cell cell);
 };
 
 } // namespace BotCore
