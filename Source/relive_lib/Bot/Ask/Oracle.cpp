@@ -135,14 +135,22 @@ void Oracle::BeginNextThen(BaseMap& map)
 void Oracle::FinishThen(BaseMap& map)
 {
     const bool passed = mAnswer.mVerdict == Verdict::ePass;
+    std::vector<std::pair<bool, std::vector<u32>>> links; // each next ask of the chain, the last first: whether it is played on, and its buttons as far as its own next ask
     while (!mOuter.empty())
     {
         auto then = std::make_shared<Answer>(std::move(mAnswer));
+        links.push_back({passed && mAsk.mPlayOn, then->mToTheNextAsk});
         mAnswer = std::move(mOuter.back().mAnswer);
         mAnswer.mThenAnswer = then;
         mAsk = std::move(mOuter.back().mAsk);
         mBase = std::move(mOuter.back().mBase);
         mOuter.pop_back();
+    }
+    const std::vector<u32> chain = ChainButtons(mAnswer.mToTheNextAsk, {links.rbegin(), links.rend()});
+    if (!chain.empty())
+    {
+        mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), mAnswer.mToTheNextAsk.size() + 1)); // (what the first try saw after that world was never the chain's)
+        mAnswer.mButtons = chain;
     }
     mRec.mOn = false;
     StartRestore(map, true, true);
