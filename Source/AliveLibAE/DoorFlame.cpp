@@ -95,7 +95,6 @@ public:
         }
     }
 
-private:
     FP field_F4_xPos;
     FP field_F8_yPos;
     FP field_FC_xOff;
@@ -520,6 +519,14 @@ void DoorFlame::VGetSaveState(SerializedObjectData& pSaveBuffer)
     {
         pSparks->GetSparksState(data);
     }
+    if (const FireBackgroundGlow* pGlow = static_cast<FireBackgroundGlow*>(sObjectIds.Find_Impl(mFireBackgroundGlowId)))
+    {
+        data.mHasGlow = true;
+        data.mGlowXPos = pGlow->field_F4_xPos;
+        data.mGlowYPos = pGlow->field_F8_yPos;
+        data.mGlowXOff = pGlow->field_FC_xOff;
+        data.mGlowYOff = pGlow->field_100_yOff;
+    }
     pSaveBuffer.Write(data);
 }
 
@@ -542,6 +549,20 @@ void DoorFlame::RestoreFromSaveState(const DoorFlameSaveState& state)
         if (FlameSparks* pSparks = static_cast<FlameSparks*>(sObjectIds.Find_Impl(p->mFlameSparksId)))
         {
             pSparks->SetSparksState(state);
+        }
+    }
+    if (state.mHasGlow)
+    {
+        // Made by the update, with the id it had
+        Guid::CreationScope idScope(state.mFireBackgroundGlowId);
+        FireBackgroundGlow* pGlow = relive_new FireBackgroundGlow(p->mXPos, p->mYPos, p->GetSpriteScale(), p->mResMan, p->mMap);
+        if (pGlow)
+        {
+            p->mFireBackgroundGlowId = pGlow->mBaseGameObjectId;
+            pGlow->field_F4_xPos = state.mGlowXPos;
+            pGlow->field_F8_yPos = state.mGlowYPos;
+            pGlow->field_FC_xOff = state.mGlowXOff;
+            pGlow->field_100_yOff = state.mGlowYOff;
         }
     }
 }
