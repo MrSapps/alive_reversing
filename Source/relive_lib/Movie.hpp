@@ -26,6 +26,12 @@ private:
     void Init();
     void Finish();
 
+public:
+    // A load: what plays or is about to belongs to the world that is left
+    static void EndAll();
+
+private:
+
     std::string mName;
     FileSystem& mFs;
     std::unique_ptr<MoviePlayback> mPlayback;
