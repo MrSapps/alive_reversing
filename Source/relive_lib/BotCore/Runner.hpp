@@ -106,6 +106,7 @@ private:
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     const Action* WaitedFor(const Never* need) const;
+    void NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops);
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
@@ -253,12 +254,22 @@ private:
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
+    // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
+    struct Near final
+    {
+        std::size_t mVariant = 0;
+        s32 mStart = 0;
+        s32 mStepsLeft = 0;
+        s32 mLived = 0;
+    };
     struct FromAStop final
     {
         const Action* mAction = nullptr; // what the stop is for
         std::size_t mVariant = 0;
         s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
         bool mFarther = false; // one from the stop got farther than that
+        Near mNearest; // the try from there that got furthest (mLived 0: none did)
+        bool mLooksClose = false; // every start around that one is asked
     };
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
@@ -276,14 +287,6 @@ private:
     std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
-    // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
-    struct Near final
-    {
-        std::size_t mVariant = 0;
-        s32 mStart = 0;
-        s32 mStepsLeft = 0;
-        s32 mLived = 0;
-    };
     std::vector<Near> mNearest; // of this step of the plan
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then

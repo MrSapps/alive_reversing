@@ -735,7 +735,7 @@ TEST(BotCoreRunner, AStartTheGridNeverLooksAtGivesANeverOnlyAfterTheLastStage)
     BotCore::View view(scene.mMap);
     EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages());
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
-    EXPECT_EQ(scene.mPort.mAsked.back().mCoarse, 8); // the last widths once more at every 8th start
+    EXPECT_EQ(scene.mPort.mAsked.back().mCoarse, 7); // the last widths once more, at every 7th start (an odd number: 128 turns round has other places for each)
 }
 
 TEST(BotCoreRunner, EveryStartStoppedBeforeTheLineBeganIsTheActionsFaultAndWideningStops)
@@ -3756,6 +3756,86 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         EXPECT_EQ(Logged(port, "gets farther: he goes there"), leads);
         EXPECT_EQ(Logged(port, "gets no farther: not there"), !leads);
     }
+}
+
+// From the stop there is a gap at one start only, between two of those that are asked: every start around the try that got furthest is asked before the stop is no use
+TEST(BotCoreRunner, AGapBetweenTheStartsFromAStopIsFoundFrameByFrame)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell to = map.NodeAt(600, 110, false);
+    const auto standsAt = [&](BotCore::View& view, s32 x) {
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = to;
+        mud.mTalkCells = {to};
+        view.Add(mud);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(x, 110, false));
+    };
+    TablePort port;
+    port.mLook = [&]() {
+        auto there = std::make_unique<BotCore::View>(map);
+        standsAt(*there, 350);
+        return there;
+    };
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::View view(map);
+    standsAt(view, 275);
+    view.Refresh();
+    const s32 gap = 303;
+    const auto asked = [gap](const Bot::Ask& ask, bool fromTheStop) {
+        Bot::Answer answer;
+        answer.mNever.mKey = 5;
+        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            if (fromTheStop && start == gap)
+            {
+                answer.mVerdict = Bot::Verdict::ePass;
+                answer.mStart = start;
+                return answer;
+            }
+            Bot::Answer::Stop stop;
+            stop.mStart = start;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMovingBomb;
+            stop.mPrim = fromTheStop && std::abs(start - gap) < 17 ? 2 : 1;
+            stop.mX = 450;
+            stop.mY = 110;
+            stop.mFrame = start + 40 + (start * start) % 37;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        return answer;
+    };
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        if (!ask.mMakeThen || ask.mSafeAfter <= BotCore::Widen::Tail())
+        {
+            answer = asked(ask, false);
+            return;
+        }
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        for (std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr); then; then = ask.mMakeThen(answer.mThenAnswer.get()))
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>(asked(*then, true));
+            if (answer.mThenAnswer->mVerdict == Bot::Verdict::ePass)
+            {
+                return;
+            }
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 120 && !Logged(port, "the next action passes"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "the next action passes"));
+    EXPECT_FALSE(Logged(port, "gets no farther"));
 }
 
 // A chant takes a Slig over only while the others are off the screen: every moment is asked for before anything is done about them

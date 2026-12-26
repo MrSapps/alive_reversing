@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 // A stop is worth making when the way it is on goes on from it: what it was made for is asked from there, in the look-ahead, before he goes. It need not get through (there
@@ -34,6 +35,19 @@ const Action* Runner::WaitedFor(const Never* need) const
     return wanted == all.end() ? nullptr : wanted->get();
 }
 
+void Runner::NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops)
+{
+    for (const Bot::Answer::Stop& stop : stops)
+    {
+        const Near near{mFromStop.mVariant, stop.mStart, -stop.mPrim, stop.mFrame - stop.mStart};
+        const Near& best = mFromStop.mNearest;
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && (best.mLived == 0 || near.mStepsLeft < best.mStepsLeft || (near.mStepsLeft == best.mStepsLeft && near.mLived > best.mLived)))
+        {
+            mFromStop.mNearest = near;
+        }
+    }
+}
+
 // The asks from the end of a stop's line, a way and gait each, until one passes or gets farther
 std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheStop(const Action* wanted, s32 cellsLeft)
 {
@@ -55,16 +69,26 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
         {
             const s32 left = CellsLeft(*mFromStop.mAction, *there, answer->mStops);
             mFromStop.mFarther = mFromStop.mFarther || (left >= 0 && mFromStop.mCellsLeft >= 0 && left + kFarther <= mFromStop.mCellsLeft);
+            NoteNearestFromTheStop(answer->mStops);
             mFromStop.mVariant++;
         }
         const Lines lines = mFromStop.mAction->Do(*there);
-        if (mFromStop.mFarther || mFromStop.mVariant >= lines.size())
+        // (before the last word every start around the try that got furthest: a gap between two mines may be open for less than the turns between the starts)
+        const bool closer = !mFromStop.mFarther && !mFromStop.mLooksClose && mFromStop.mVariant >= lines.size() && mFromStop.mNearest.mLived > 0;
+        mFromStop.mVariant = closer ? mFromStop.mNearest.mVariant : mFromStop.mVariant;
+        if (mFromStop.mFarther || mFromStop.mLooksClose || mFromStop.mVariant >= lines.size())
         {
             return nullptr;
         }
+        mFromStop.mLooksClose = closer;
         Bot::Ask then = MakeAsk(*there, *mFromStop.mAction, 0, mFromStop.mVariant, true);
         then.mStarts = {0, kLatest, 1, kStartsApart};
         then.mMaxTries = kLatest / kStartsApart + 1;
+        if (closer)
+        {
+            const s32 start = mFromStop.mNearest.mStart;
+            then.mStarts = {std::max(0, start - kStartsApart / 2), start + kStartsApart / 2, 1, 1};
+        }
         then.mPlay = false;
         return std::make_shared<Bot::Ask>(std::move(then));
     };
@@ -91,6 +115,7 @@ void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Ans
     }
     mBarred.push_back({stop.Text(), place, end});
     mHavePlan = false;
+    mReplans--; // (the next cell of the same stop is no new plan: thirty of them left none for what else could be done from here)
 }
 
 } // namespace BotCore
