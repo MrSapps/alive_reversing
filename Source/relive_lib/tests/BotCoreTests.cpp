@@ -4009,8 +4009,14 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         s32 mFromIt;
         bool mLeads;
         bool mSawAgain = false; // from the stop too it is the saw that ends the first try
+        bool mWall = false;     // what ends the others is a wall that hangs on a switch
     };
-    for (const Case& c : {Case{450, 450, 450, false}, Case{450, 590, 590, true}, Case{300, 450, 450, true}, Case{300, 375, 450, false}, Case{300, 450, 450, false, true}})
+    const Guid wall = Guid::NewGuid();
+    BotCore::Lever lever;
+    lever.mId = 3;
+    lever.mSwitch = 21;
+    lever.mHangs = {BotCore::NumberOfGuid(wall)};
+    for (const Case& c : {Case{450, 450, 450, false}, Case{450, 590, 590, true}, Case{300, 450, 450, true}, Case{300, 375, 450, false}, Case{300, 450, 450, false, true}, Case{300, 450, 450, false, false, true}})
     {
         const bool leads = c.mLeads;
         SCOPED_TRACE(std::to_string(c.mFirst) + " " + std::to_string(c.mFirstFromIt));
@@ -4023,6 +4029,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
             mud.mCell = to;
             mud.mTalkCells = {to};
             there->Add(mud);
+            there->Add(lever);
             there->PretendAt(BotCore::Who::Abe(), map.NodeAt(350, 110, false));
             return there;
         };
@@ -4038,7 +4045,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
         view.Refresh();
         const Guid saw = Guid::NewGuid();
-        const auto dies = [&saw](const Bot::Ask& ask, s32 first, s32 x, bool bySaw) {
+        const auto dies = [&](const Bot::Ask& ask, s32 first, s32 x, bool bySaw) {
             Bot::Answer answer;
             answer.mVerdict = Bot::Verdict::eNoWay;
             answer.mNever.mKey = 5;
@@ -4048,7 +4055,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
                 stop.mStart = ask.mStarts.mFirst + i * 8;
                 stop.mKind = Bot::StopKind::eAbeDead;
                 stop.mBy = i == 0 && bySaw ? ReliveTypes::eMeatSaw : ReliveTypes::eSlig;
-                stop.mByTlv = i == 0 && bySaw ? saw : Guid();
+                stop.mByTlv = i == 0 && bySaw ? saw : c.mWall ? wall : Guid();
                 stop.mPrim = 0;
                 stop.mX = i == 0 ? first : x;
                 stop.mY = 110;

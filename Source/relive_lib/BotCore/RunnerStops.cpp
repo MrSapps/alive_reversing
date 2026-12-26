@@ -27,13 +27,15 @@ s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<
     return way.empty() || hits.empty() ? -1 : static_cast<s32>(way.size() - 1 - FarthestHit(view, way, hits));
 }
 
-// Every try from the stop came as far as only the best did before, and none of what had ended the others sooner (a saw) ended one: that lies behind him
+// Every try from the stop came as far as only the best did before, and none of what had ended the others sooner (a saw) ended one: that lies behind him. But not where
+// what ends them now hangs on a switch (an electric wall): it stays shut for him until that is turned, and that is done from here
 bool Runner::IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits)
 {
     const std::vector<Guid>& before = need.mComesAndGoes;
     return !before.empty() && !hits.empty() && std::all_of(hits.begin(), hits.end(), [&](const Bot::Answer::Stop& hit) {
         const s32 left = CellsLeft(action, view, {hit});
-        return left >= 0 && left <= need.mCellsLeft && std::find(before.begin(), before.end(), hit.mByTlv) == before.end();
+        const bool onASwitch = hit.mBy != ReliveTypes::eNone && view.SwitchOfThing(NumberOfGuid(hit.mByTlv)) >= 0;
+        return left >= 0 && left <= need.mCellsLeft && !onASwitch && std::find(before.begin(), before.end(), hit.mByTlv) == before.end();
     });
 }
 
