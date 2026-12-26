@@ -954,6 +954,7 @@ SET(relive_lib_src
     BotCore/Actions/Rescue.cpp
     BotCore/Actions/Shoot.cpp
     BotCore/Actions/TakeOver.cpp
+    BotCore/Actions/DashPull.cpp
     BotCore/Actions/TakeThrowable.cpp
     BotCore/Actions/Throw.cpp
     BotCore/ThrowFacts.cpp

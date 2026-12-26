@@ -6,6 +6,7 @@
 #include "Actions/Exit.hpp"
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
+#include "Actions/DashPull.hpp"
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/Crush.hpp"
@@ -112,6 +113,7 @@ void FindAll(const View& view, Offers& offers)
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
+    DashPull::Find(view, offers);
     DropOn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);

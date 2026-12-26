@@ -23,6 +23,8 @@
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
 #include "BotCore/Actions/PullLever.hpp"
+#include "BotCore/Actions/DashPull.hpp"
+#include "BotCore/Plan.hpp"
 #include "BotCore/Actions/ShootBelow.hpp"
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
@@ -2085,6 +2087,44 @@ TEST_F(BotCoreWays, ASligNotMadeYetStandsWhereTheGameWillPutIt)
     const BotCore::View view(world, AbeState(), map);
     ASSERT_EQ(view.Sligs().size(), 1u);
     EXPECT_EQ(view.Sligs()[0].mFloorCell, map.NodeAt(300, 160, false));
+}
+
+// Where he can not stay at a lever he runs there and pulls it in one line. It is the last thing planned: to go there first and pull it then comes before it
+TEST_F(BotCoreWays, HeRunsToALeverAndPullsItInOneLine)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity lever = MakeEntity(EntityKind::eLever, 1, 400, 240, 424, 260);
+    lever.mSwitch = 70;
+    world.mEntities = {lever};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 500;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::DashPull::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    ASSERT_GE(lines[0].size(), 2u);
+    EXPECT_EQ(lines[0].front().mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(70, 1));
+    BotCore::FindAll(view, offers);
+    const Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::SwitchIs(70, 1)}, offers, {});
+    ASSERT_EQ(plan.mSteps.size(), 2u);
+    EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[1])]->Text(), "Pull lever#1");
+    BotCore::Never never;
+    never.mAction = offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text();
+    const Goap::Plan other = BotCore::Plan().Make(view, {BotCore::SwitchIs(70, 1)}, offers, {never});
+    ASSERT_EQ(other.mSteps.size(), 1u);
+    EXPECT_EQ(offers.All()[static_cast<std::size_t>(other.mSteps[0])]->Text(), "Run to lever#1 and pull it");
+    world.mSwitches[70] = 1;
+    BotCore::Offers none;
+    BotCore::DashPull::Find(BotCore::View(world, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // A Slig that comes out of its spawner with a lever is taken over once that lever is pulled: before that it is not there
