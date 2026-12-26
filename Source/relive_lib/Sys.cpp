@@ -13,6 +13,7 @@
 #include "relive_config.h"
 #include <FatalError.hpp>
 #include "BaseMap.hpp"
+#include "PsxDisplay.hpp"
 #include "DisplaySettings.hpp"
 #include "IniFile.hpp"
 #include "ResourceManager.hpp"
@@ -676,7 +677,7 @@ Sys::PumpResult Sys::PumpEvents(BaseMap* pMap)
     // Even if playing back we still need to pump events for things to actually work, but we ignore
     // inputs. Any attempt to quit while playing back is an instant quit to avoid desyncs.
     // A script plays thousands of frames a second and has no use for input: asking the system every frame took a sixth of its time.
-    const bool ask = !mIsScripted || mPumps++ % kScriptedPumpInterval == 0;
+    const bool ask = !mIsScripted || mPumps++ % (gPsxDisplay.mTrying ? kTryingPumpInterval : kScriptedPumpInterval) == 0;
     while (ask && SDL_PollEvent(&event))
     {
 #if AUTO_SWITCH_CONTROLLER // OG Change - Automatically switches active controller (gamepad/keyboard)

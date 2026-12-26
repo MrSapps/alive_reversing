@@ -215,6 +215,16 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
 
 static const std::size_t kStepsToItsCell = 2; // packing: a jump, a drop and a portal end with a walk to their cell and the wait until he is there
 
+// A walk, a run or a roll to a cell; of a roll how it begins and how it ends
+static Bot::Prim MoveOf(const Step& step, const Bot::NavGraph& map)
+{
+    Bot::Prim move = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
+    move.mRunOut = step.mRunsOn;
+    move.mEndsLow = step.mEndsLow;
+    move.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
+    return move;
+}
+
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
@@ -228,9 +238,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
         switch (step.mKind)
         {
             case Step::Kind::eMoveTo:
-                ask.mPrim = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
-                ask.mPrim.mRunOut = step.mRunsOn;
-                ask.mPrim.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
+                ask.mPrim = MoveOf(step, map);
                 break;
             case Step::Kind::eFace:
             case Step::Kind::eRunJump:

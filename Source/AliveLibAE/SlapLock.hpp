@@ -53,6 +53,12 @@ public:
 
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 
+    // The power to be unseen is on its way to Abe (he gets it even if he leaves the screen now)
+    bool GivesPower() const
+    {
+        return mState == SlapLockStates::eFlickerHero_5 || mState == SlapLockStates::eGiveInvisibilityFromFlicker_6 || mState == SlapLockStates::eGiveInvisibility_7;
+    }
+
     // Not slapped yet
     bool Intact() const
     {

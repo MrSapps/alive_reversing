@@ -1,0 +1,19 @@
+# Exoddus: a Paramite on its way down its web, saved and loaded: the web is an object of the save, and the Paramite takes that one up again.
+# It made itself a second one after every load.
+timeout 180
+start mudomo_vault 5 2
+wait_until in_game
+wait_frames 40
+switch 135 1
+wait_frames 12
+expect_objects eRope 1
+quicksave
+hash_mark saved
+wait_frames 30
+hash_mark later
+quickload
+expect_hash saved
+expect_objects eRope 1
+wait_frames 30
+expect_hash later
+quit

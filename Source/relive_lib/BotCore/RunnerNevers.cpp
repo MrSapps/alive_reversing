@@ -18,19 +18,6 @@ static s32 WidthsOf(const Action& action)
 
 static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
 
-std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
-{
-    Line line = action.Do(view)[variant];
-    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
-    const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
-    if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
-    {
-        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
-    }
-    line.insert(line.begin(), up.begin(), up.end());
-    return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
-}
-
 // What the ask keeps true in every turn: the action's own, and what the NEXT action of the plan needs that is true now and this one does not change
 // (a Go to the Mudokon must not scare off the birds the rescue after it needs)
 Facts Runner::KeepsOf(const View& view, const Action& action) const
@@ -154,6 +141,12 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
+    // (a trap door on the way that is not as the way needs it hurts nobody and stops no line: the map names it)
+    Place place;
+    if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(view.CellOf(Who::Abe()), view.CellsOf(place), true)))
+    {
+        return true;
+    }
     if (std::any_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return Widen::TheGameSaidNo(kind.first); }))
     {
         // (a throw that misses, a hello nobody answers, a floor that does not lead out): the action works, not from here. Another cell of its place, else its never
@@ -187,6 +180,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
+    NoteLandings(action, view, said);
     if (mCloseUp >= 0)
     {
         NoteTheRow(view); // (its never may come now)

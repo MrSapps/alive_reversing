@@ -175,6 +175,37 @@ private:
 //   keep no game state of their own that a save lacks.
 // - MusicController works out what to play from the wall clock (SysGetTicks), and nothing in the game reads
 //   it back: it is sound output.
+static bool IsRenderOrSoundOnlyClass(const std::string& className);
+
+// What is asked of the class of every object in every hash, worked out once for each class
+struct ClassInfo final
+{
+    std::string mName;
+    bool mRenderOrSoundOnly = false;
+};
+
+static const ClassInfo& InfoOf(const BaseGameObject& obj)
+{
+    static std::map<const char*, ClassInfo> infos; // (by the address of the type's own name)
+    const char* name = typeid(obj).name();
+    ClassInfo& info = infos[name];
+    if (info.mName.empty())
+    {
+        info.mName = name;
+#if defined(__GNUC__) || defined(__clang__)
+        int status = 0;
+        char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
+        if (demangled)
+        {
+            info.mName = demangled;
+            std::free(demangled);
+        }
+#endif
+        info.mRenderOrSoundOnly = IsRenderOrSoundOnlyClass(info.mName);
+    }
+    return info;
+}
+
 static bool IsRenderOrSoundOnlyClass(const std::string& className)
 {
     static const char* const kRenderOnly[] = {"ScreenManager", "LCDScreen", "LCDStatusBoard", "FG1", "CameraSwapper", "MusicController"};
@@ -197,8 +228,7 @@ static bool IsRenderOrSoundOnlyClass(const std::string& className)
 // pDump, if given, gets the words as hex ("?" for an address, which is left out).
 static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::string* pDump)
 {
-    const std::string className = StateHash::ClassName(obj);
-    if (IsRenderOrSoundOnlyClass(className))
+    if (InfoOf(obj).mRenderOrSoundOnly)
     {
         return 0;
     }
@@ -431,20 +461,9 @@ std::string StateHash::RawMemoryDump()
     return result;
 }
 
-std::string StateHash::ClassName(const BaseGameObject& obj)
+const std::string& StateHash::ClassName(const BaseGameObject& obj)
 {
-    const char* name = typeid(obj).name();
-#if defined(__GNUC__) || defined(__clang__)
-    int status = 0;
-    char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
-    if (demangled)
-    {
-        std::string result = demangled;
-        std::free(demangled);
-        return result;
-    }
-#endif
-    return name;
+    return InfoOf(obj).mName;
 }
 
 StateHash StateHash::Compute(BaseMap& map, bool perPart)
@@ -453,6 +472,12 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
     Hasher total;
     Hasher totalNoAnimOrder;
     MappedRanges mapped;
+
+    // (a line of a list's text, for whoever wants to read the parts)
+    const auto noteIn = [perPart](std::string& text, const BaseGameObject& obj)
+    {
+        text += perPart ? ClassName(obj) + " " + obj.mBaseGameObjectId.ToString().substr(10, 8) + "\n" : std::string();
+    };
 
     auto addPart = [&](const std::string& name, u64 hash, const std::string& text = std::string(), bool inTotal = true, bool inNoAnimOrder = true)
     {
@@ -609,10 +634,10 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
             }
             // Every object is in the list, also those that draw or play sound only: the list closes up over a destroyed
             // object with the last, so where they are decides where the others end up
-            const std::string className = ClassName(*pObj);
+            const std::string& className = ClassName(*pObj);
             h.Bytes(className.data(), className.size());
             h.Add(pObj->mBaseGameObjectId);
-            text += className + " " + pObj->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
+            noteIn(text, *pObj);
         }
         addPart("order", h.Value(), text);
     }
@@ -632,7 +657,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
                 continue;
             }
             hd.Add(pObj->mBaseGameObjectId);
-            textDraw += ClassName(*pObj) + " " + pObj->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
+            noteIn(textDraw, *pObj);
         }
         addPart("draw_order", hd.Value(), textDraw);
 
@@ -650,7 +675,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
                 continue;
             }
             ha.Add(pObj->mBaseGameObjectId);
-            textAlive += ClassName(*pObj) + " " + pObj->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
+            noteIn(textAlive, *pObj);
         }
         addPart("alive_order", ha.Value(), textAlive);
 
@@ -668,7 +693,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
             if (pOwner && !pOwner->GetDead())
             {
                 hn.Add(pOwner->mBaseGameObjectId);
-                textAnim += ClassName(*pOwner) + " " + pOwner->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
+                noteIn(textAnim, *pOwner);
             }
         }
         addPart("anim_order", hn.Value(), textAnim, true, false);
@@ -685,7 +710,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
             if (!pObj->GetDead())
             {
                 hp.Add(pObj->mBaseGameObjectId);
-                textPlat += ClassName(*pObj) + " " + pObj->mBaseGameObjectId.ToString().substr(10, 8) + "\n";
+                noteIn(textPlat, *pObj);
             }
         }
         addPart("platform_order", hp.Value(), textPlat);
@@ -708,7 +733,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         const u64 objHash = HashObject(*pObj, saveStateHash, perPart ? &text : nullptr, perPart ? &saveText : nullptr);
         const std::string name = perPart ? "obj[" + std::to_string(i) + "] " + ClassName(*pObj) : std::string();
         // Where they are in the list doesn't matter, and what is in them isn't game state
-        const bool inTotal = !IsRenderOrSoundOnlyClass(ClassName(*pObj));
+        const bool inTotal = !InfoOf(*pObj).mRenderOrSoundOnly;
         addPart(name, objHash, text, inTotal);
         addPart(perPart ? name + " save" : std::string(), saveStateHash, saveText, inTotal);
         std::string rawText;

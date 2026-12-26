@@ -171,9 +171,14 @@ Guid Guid::FromString(const std::string& str)
 
 std::string Guid::ToString() const
 {
-    char buffer[128] = {};
-    ::sprintf(buffer, "{%08X-%08X-%08X-%08X}", mGuid.mTlvInfoOrData1.mData, mGuid.mData2[0], mGuid.mData2[1], mGuid.mData2[2]);
-    return buffer;
+    // By hand: every object made by a restore, and every hash of the world, asks for some
+    std::string text = "{00000000-00000000-00000000-00000000}";
+    const u32 parts[] = {mGuid.mTlvInfoOrData1.mData, mGuid.mData2[0], mGuid.mData2[1], mGuid.mData2[2]};
+    for (std::size_t i = 0; i < 32; i++)
+    {
+        text[1 + i + i / 8] = "0123456789ABCDEF"[(parts[i / 8] >> (28 - i % 8 * 4)) & 0xF];
+    }
+    return text;
 }
 
 bool Guid::IsValid() const

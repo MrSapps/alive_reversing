@@ -60,7 +60,7 @@ public:
     bool Hunts(BaseAliveGameObject& creature) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
-    std::string ProbeText() const override;
+    void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak3; } // (AO's Input.cpp makes the pad's third speak key its GameSpeak4)
@@ -76,6 +76,10 @@ public:
     // (a Slog spawner is a hunter; what else Oddysee has is all in the reader's own list, Things.cpp)
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
     Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const override;
+    bool JumpsOutOfARoll() const override
+    {
+        return true;
+    }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return false;

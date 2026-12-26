@@ -36,12 +36,6 @@ s32 Checkpoint::CantSaveReason(BaseMap& map)
         {
             return 1;
         }
-        // (nor with the ghost of a slap lock on its way to its door: put back from a save taken then, the door
-        // of the Mudomo vault's path 11 never opened, with every lock slapped)
-        if (pObj && pObj->Type() == ReliveTypes::eSlapLock_OrbWhirlWind && !pObj->GetDead())
-        {
-            return 2;
-        }
         // (AO: nor with a grenade of his on its way or going off: the tries from a save taken then had the mine it was
         // for back, and him dead in its blast. Zulag 3's Door #2, path 5, the grenade from 315,692 at the mine of 533,699:
         // gone in the try it was thrown in, there again in every try from the saves of f=18621 and 18688, the bot sure

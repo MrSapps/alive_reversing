@@ -9,10 +9,15 @@
 #include "Actions/DashPull.hpp"
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
+#include "Actions/LeadOn.hpp"
 #include "Actions/Crush.hpp"
 #include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
+#include "Exoddus/AllOn.hpp"
+#include "Exoddus/BeastErrand.hpp"
 #include "Exoddus/DropMud.hpp"
+#include "Exoddus/GoUnseen.hpp"
+#include "Exoddus/Vanish.hpp"
 #include "Exoddus/WalkIn.hpp"
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
@@ -109,6 +114,7 @@ void FindAll(const View& view, Offers& offers)
 {
     Lead::Find(view, offers);
     CallOff::Find(view, offers);
+    LeadOn::Find(view, offers);
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);
     Ambush::Find(view, offers);
@@ -129,6 +135,10 @@ void FindAll(const View& view, Offers& offers)
     Bring::Find(view, offers);
     Gather::Find(view, offers);
     Work::Find(view, offers);
+    AllOn::Find(view, offers);
+    Vanish::Find(view, offers);
+    BeastErrand::Find(view, offers);
+    GoUnseen::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
     Exit::Find(view, offers);

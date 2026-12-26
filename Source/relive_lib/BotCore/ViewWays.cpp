@@ -118,7 +118,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && map.Once(eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || isDear;
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         const s32 cost = CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0);
-        return EdgeKindInLines(edge.mKind) ? cost * (beast == Beast::Way::eRidesFar && !ridden ? kOnFootIsDear : 1) : kNoLine;
+        return EdgeInLines(edge) ? cost * (beast == Beast::Way::eRidesFar && !ridden ? kOnFootIsDear : 1) : kNoLine;
     };
 }
 
@@ -158,7 +158,7 @@ bool View::GoesThroughAThing(s32 frames)
     return frames >= kThroughAThing;
 }
 
-std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) const
+std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
 {
     std::vector<s32> edges;
     std::vector<s32> things;
@@ -168,7 +168,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : DoorIsShut(edge) || GateIsShut(edge, trapDoors) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

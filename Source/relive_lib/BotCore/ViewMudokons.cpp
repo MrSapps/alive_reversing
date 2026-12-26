@@ -157,13 +157,9 @@ static Cell FirstFloorUnder(const Bot::NavGraph& map, const Bot::Entity& e)
     return first;
 }
 
-void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+// What it is to him, and from which cells he uses it
+static void NoteKindAndStands(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e, Lever& lever)
 {
-    Lever lever;
-    lever.mId = e.mId;
-    lever.mSwitch = e.mSwitch;
-    lever.mX = e.CentreX();
-    lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
     switch (e.mKind)
     {
         case Bot::EntityKind::ePullRing:
@@ -177,6 +173,13 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
         case Bot::EntityKind::eWorkWheel:
             lever.mKind = Lever::Kind::eWheel;
             lever.mStands = StandsWhere(map, [&](const Bot::NavNode& n) { return Inside(e, n) && n.mHalf == e.mHalf; });
+            break;
+        case Bot::EntityKind::eSpiritLock:
+            lever.mKind = Lever::Kind::eSpirit;
+            lever.mHidesHim = e.mInputs[1] != 0;
+            lever.mBroken = e.mGone;
+            lever.mStands = e.mGone ? OnTheScreenOf(map, e) : SpiritLockStands(map, e);
+            lever.mValueAfterPull = e.mHoldOnly ? 1 - world.Switch(e.mSwitch, true) : 1;
             break;
         case Bot::EntityKind::eChimeLock:
             NoteBells(world, map, e, lever);
@@ -196,6 +199,16 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mStands = LeverStands(map, e);
             break;
     }
+}
+
+void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    Lever lever;
+    lever.mId = e.mId;
+    lever.mSwitch = e.mSwitch;
+    lever.mX = e.CentreX(), lever.mY = e.mY1;
+    lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
+    NoteKindAndStands(world, map, e, lever);
     lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);
     lever.mBell = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& bell) { return bell.mKind == Bot::EntityKind::eMountBell && bell.mSwitch == e.mSwitch; });
     for (const Bot::Entity& saw : world.mSwitchSaws)
@@ -216,6 +229,8 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
         mHangSwitch[thing] = e.mSwitch;
     }
     lever.mFollow = FollowsBy(world, e.mSwitch);
+    AddWhatItTurnsToo(world, map, lever.mKind == Lever::Kind::eSpirit ? e.mInputs[0] : 0, lever);
+    e.mKind == Bot::EntityKind::eSpiritLock ? Put(Dead(e.mId).mKey, e.mGone ? 1 : 0) : void();
     KeepToTheSideOfItsKennel(world, map, lever);
     mLevers.push_back(lever);
 }
@@ -232,7 +247,7 @@ void View::NoteWhoIsByAPortal(const Bot::World& world)
     }
 }
 
-// What sets a switch once all of its inputs are on, where each input is a wheel's
+// What sets a switch once all of its inputs are on
 void View::NoteWorks(const Bot::World& world)
 {
     for (const Bot::Entity& logic : world.mEntities)
@@ -247,10 +262,13 @@ void View::NoteWorks(const Bot::World& world)
             if (input > 1 && wheel != mLevers.end())
             {
                 works.mWheels.push_back(wheel->mId);
+                works.mAtOnce = works.mAtOnce || EntityOf(world, Bot::EntityKind::eWorkWheel, wheel->mId)->mHoldOnly;
             }
+            works.mInputs.insert(works.mInputs.end(), input > 1 ? 1 : 0, input);
         }
-        if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 1 && works.mWheels.size() == static_cast<std::size_t>(inputs))
+        if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 0)
         {
+            works.mHangs = HangingOn(world, mMap, works.mSwitch);
             mWorks.push_back(works);
         }
     }

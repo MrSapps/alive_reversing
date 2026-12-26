@@ -34,7 +34,10 @@ void CallOff::Find(const View& view, Offers& offers)
             const Drop& drop = view.DropsOfPath()[i];
             if (drop.mEdge >= 0)
             {
-                offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, true);
+                if (mud.mCell < 0 || view.StretchOf(mud.mCell) != drop.mFrom || view.ScreenOfCell(mud.mCell) == view.ScreenOfCell(drop.mEdge)) // (it hears him on its own screen only; from another it is led on first: LeadOn)
+                {
+                    offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, true);
+                }
                 offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, false);
             }
         }

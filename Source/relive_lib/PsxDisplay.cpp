@@ -143,6 +143,10 @@ s32 DebugFont::DebugFont_Printf(s32 idx, const char_type* formatStr, ...)
 
 void DebugFont::DebugFont_Flush()
 {
+    if (mDebugTextIdx >= 0 && !mDebugFontTmpBuffer[0] && !sDebugTexts[mDebugTextIdx].mText.mSrcTxt[0] && !sDebugTexts[mDebugTextIdx].mText.mDstTxt[0])
+    {
+        return; // (nothing was printed, now or before)
+    }
     DebugFont_Printf(mDebugTextIdx, "%s", mDebugFontTmpBuffer);
     DebugFont_Update_Text_4F8BE0(mDebugTextIdx);
     mDebugFontTmpBuffer[0] = 0;

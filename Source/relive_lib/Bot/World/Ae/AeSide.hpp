@@ -48,7 +48,7 @@ public:
     bool Hunts(BaseAliveGameObject& creature) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
-    std::string ProbeText() const override;
+    void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak4; }
@@ -63,6 +63,10 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    bool JumpsOutOfARoll() const override
+    {
+        return false;
+    }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return true;
@@ -77,6 +81,9 @@ private:
     static void ReadTheSlogs(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
     static void ReadTheMineCar(Reading& reading);
+    static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)
+    static void ReadTheBeasts(Reading& reading); // (Ae/AeBeasts.cpp)
+    static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
 };
 
 } // namespace Bot

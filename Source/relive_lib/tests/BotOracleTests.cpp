@@ -24,6 +24,32 @@ static std::vector<s32> RunSearch(::Bot::StartSearch& search, s32 first, s32 las
     return order;
 }
 
+// What a trace says of the game is kept as numbers: two turns that would read the same are the same, and the text is made of them when it is asked for
+TEST(BotOracle, AGameNoteIsNumbersUntilItIsShown)
+{
+    const auto of = [](s32 x, bool dead)
+    {
+        ::Bot::GameNote note;
+        note.Add(" slig #,# id @", {x, -7, Guid::FromString("{0123ABCD-1-2-3}").FirstPart()});
+        note.AddIf(dead, " dead");
+        return note;
+    };
+    EXPECT_EQ(of(5, true).Text(), " slig 5,-7 id " + Guid::FromString("{0123ABCD-1-2-3}").ToString().substr(0, 8) + " dead");
+    EXPECT_TRUE(of(5, true) == of(5, true));
+    EXPECT_FALSE(of(5, true) == of(5, false));
+    EXPECT_FALSE(of(5, true) == of(6, true));
+}
+
+// A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain
+TEST(QuickSave, ALinkToWhatIsGoneIsNotSaved)
+{
+    const Guid made = Guid::NewGuid();
+    const Guid ofATlv = Guid::FromTlvId(Guid::FromString("{12-0-0-0}"));
+    EXPECT_TRUE(BaseGameObject::LinkToSave(made) == Guid{});
+    EXPECT_TRUE(BaseGameObject::LinkToSave(ofATlv) == ofATlv);
+    EXPECT_TRUE(BaseGameObject::LinkToSave(Guid{}) == Guid{});
+}
+
 TEST(BotOracleSearch, EveryEighthStartFirstThenTheNeighboursOfTheFirstPassThenTheMiddleOfTheLongestRun)
 {
     std::set<s32> passing;

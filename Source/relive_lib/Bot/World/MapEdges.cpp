@@ -697,12 +697,13 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
     s32 featureIdx = -1;
     const NavFeature* tele = FeatureAt(FeatureKind::eTeleporter, n.mX, n.mY, n.mHalf, &featureIdx);
     // (one that a plate in it sets off: from the cells of the plate)
+    bool byAPlate = false;
     for (const NavFeature& plate : mInput.mFeatures)
     {
-        if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 &&
-            std::abs(plate.mY2 - n.mY) <= 30 && (n.mX < plate.mX1 - 2 || n.mX > plate.mX2 + 2))
+        if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 && std::abs(plate.mY2 - n.mY) <= 30)
         {
-            tele = nullptr;
+            byAPlate = n.mX >= plate.mX1 - 2 && n.mX <= plate.mX2 + 2;
+            tele = byAPlate ? tele : nullptr;
         }
     }
     if (tele)
@@ -720,7 +721,12 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
                 {
                     line = FloorBelow(cx, other.mY1 - 20, other.mHalf, &fy);
                 }
+                const std::size_t before = edges.size();
                 AddEdge(edges, from, NodeOnLine(line, cx), EdgeKind::eTeleport, kWellCost, featureIdx, false);
+                for (std::size_t i = before; i < edges.size(); i++)
+                {
+                    edges[i].mByAPlate = byAPlate;
+                }
                 break;
             }
         }

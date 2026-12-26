@@ -12,6 +12,7 @@
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/LeadOn.hpp"
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
@@ -501,6 +502,48 @@ TEST(BotCoreDrops, AFollowerIsCalledOffTheEndOfItsFloorFromBeyondTheEdgeUntilItI
     EXPECT_EQ(lines[0][0].mFact, BotCore::WaitsAt(7, used[0].mEdge));
     EXPECT_EQ(lines[0][2].mFact, BotCore::StandsOn(7, middle));
     EXPECT_EQ(BotCore::Lead(7, 9, true, 1, low).Needs().back(), BotCore::StandsOn(7, low));
+}
+
+// Its floor goes on to the next screen and ends there: called from beyond the edge it does not hear him, it is on another screen. It is led on to that screen first, and
+// called as one that follows; on the screen of the edge it is called by a hello as before
+TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeItIsCalledOff)
+{
+    NavInput in;
+    in.mLines.push_back(Line(240, 110, 1400, 110, 0));
+    in.mLines.push_back(Line(1350, 210, 1640, 210, 0));
+    NavGraph map;
+    map.Build(in);
+    const auto offered = [&map](s32 mudX) {
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(mudX, 110, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(1550, 210, false)};
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), mud.mCell));
+        view.NoteDrops();
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::CallOff::Find(view, offers);
+        BotCore::LeadOn::Find(view, offers);
+        std::string texts;
+        for (const auto& action : offers.All())
+        {
+            texts += action->Text().substr(0, action->Text().find('#')) + (action->Text().find("following") != std::string::npos ? " following" : "") + "|";
+        }
+        const BotCore::Lines lines = offers.All().empty() ? BotCore::Lines() : offers.All().back()->Do(view);
+        EXPECT_FALSE(lines.empty());
+        EXPECT_EQ(offers.All().back()->Changes().back(), BotCore::Following(7));
+        return texts;
+    };
+    ASSERT_NE(map.CameraOf(300, 110), map.CameraOf(1350, 110));
+    ASSERT_EQ(BotCore::Drops::StretchOf(map, map.NodeAt(300, 110, false)), BotCore::Drops::StretchOf(map, map.NodeAt(1350, 110, false)));
+    EXPECT_EQ(offered(300), "Call Mudokon following|Lead Mudokon|");
+    EXPECT_EQ(offered(1300), "Call Mudokon|Call Mudokon following|");
 }
 
 // A lever whose switch opens a trap door in the floor a Slig walks on: pulled until the Slig is dead. A lever of another switch, or a Slig of another floor: none
@@ -1100,6 +1143,36 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
     EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
 }
 
+// A roll that ends a cell before a running jump: in Oddysee he comes up out of it and jumps, in Exoddus he gets up first (the game: he misses it otherwise)
+TEST(BotCoreLine, AJumpRightAfterARollIsRunUpToFromAStandInExoddus)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell cell = map.NodeAt(400, 160, false);
+    std::vector<NavEdge> edges(2);
+    edges[0].mKind = EdgeKind::eRoll;
+    edges[1].mKind = EdgeKind::eRunJump;
+    for (NavEdge& edge : edges)
+    {
+        edge.mFrom = cell;
+        edge.mTo = cell + 1;
+        edge.mLeft = false;
+    }
+    const_cast<std::vector<NavEdge>&>(map.Edges()) = edges; // (the test's own map: only the two)
+    const GameType was = GetGameType();
+    for (const GameType game : {GameType::eAo, GameType::eAe})
+    {
+        SetGameType(game);
+        const BotCore::Line line = BotCore::WayLine(map, {0, 1}, Gait::eRun);
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_EQ(line[0].mRunsOn, game == GameType::eAo);
+        EXPECT_EQ(line[1].mKind, game == GameType::eAo ? BotCore::Step::Kind::eEdge : BotCore::Step::Kind::ePress);
+    }
+    SetGameType(was);
+}
+
 // A run that comes to a low ceiling goes down into the roll with no stop; walked there, he stops and rolls from a stand
 TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
 {
@@ -1177,6 +1250,51 @@ TEST(BotCoreLine, ARollFromAStandCrouchesByItsOwnKeyInOddysee)
         pilot.Start(Prim::MoveTo(500, Gait::eRoll), abe);
         pilot.Step(abe, bits);
         EXPECT_EQ(bits, static_cast<u32>(game == GameType::eAo ? Btn::eFartOrRoll : Btn::eDown));
+    }
+    SetGameType(was);
+}
+
+// A fall has put him down on his feet in the cell a roll was to bring him to: he is done, but where he has to go on crouched under a low ceiling
+TEST(BotCoreLine, ARollToWhereHeStandsEndsCrouchedWhereItHasTo)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    for (const bool low : {false, true})
+    {
+        Prim roll = Prim::MoveTo(300, Gait::eRoll);
+        roll.mEndsLow = low;
+        Pilot pilot;
+        u32 bits = 0;
+        pilot.Start(roll, abe);
+        EXPECT_EQ(pilot.Step(abe, bits), low ? PilotStatus::eRunning : PilotStatus::eDone);
+        EXPECT_EQ(bits != 0, low);
+    }
+}
+
+// In Exoddus who crouches on a ledge climbs down from it: with the roll's first cell a step away he walks there; in Oddysee he crouches where he is
+TEST(BotCoreLine, ARollWithARunUpOfOneCellIsWalkedToInExoddus)
+{
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    Prim roll = Prim::MoveTo(500, Gait::eRoll);
+    roll.mRunUp = 325;
+    const GameType was = GetGameType();
+    for (const GameType game : {GameType::eAo, GameType::eAe})
+    {
+        SetGameType(game);
+        Pilot pilot;
+        u32 bits = 0;
+        pilot.Start(roll, abe);
+        pilot.Step(abe, bits);
+        EXPECT_EQ(bits, static_cast<u32>(game == GameType::eAo ? Btn::eFartOrRoll : Btn::eRight));
     }
     SetGameType(was);
 }
@@ -2945,6 +3063,9 @@ TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
     EXPECT_EQ(over->mBits, static_cast<u32>(Btn::eLeft));
     EXPECT_EQ(over->mFact, BotCore::OnFloorOf(map.Edges()[static_cast<std::size_t>(*fall)].mTo));
     EXPECT_EQ((over - 1)->mGait, Gait::eRoll);
+    EXPECT_TRUE((over - 1)->mEndsLow);
+    ASSERT_NE(over + 1, line.end());
+    EXPECT_EQ((over + 1)->mCell, map.NodeAt(300, 260, false)); // (on from where he comes down, with no walk to the map's cell)
     EXPECT_TRUE(std::none_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge; })); // (the drop is in it)
     // (by a run with a run-up to it as well: down into the roll, over the end, and on from where he comes down with no walk to the map's cell between)
     in.mLines[2] = Line(390, 120, 480, 120, 3);

@@ -97,6 +97,10 @@ public:
     // Sets what the last frame's drawing left on every object that is drawn (see Engine::RunFrame)
     static void MarkDrawnObjects();
 
+    // A link to another object as a save keeps it: its TLV id, which RefreshId finds it by. None when the object is gone for good: an id out of the
+    // counter is never given out again (one a TLV made may be made again with its camera, that link is kept)
+    static Guid LinkToSave(const Guid& link);
+
     // Looks for the links ResolveLink could not resolve again (their objects are made by the camera), then calls VPostRestoreFromTlv on every object
     static void PostRestoreAllFromTlv();
 

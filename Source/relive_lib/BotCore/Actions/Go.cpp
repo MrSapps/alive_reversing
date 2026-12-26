@@ -46,7 +46,7 @@ static std::string WhatALineLacks(const View& view, Cell from, const std::vector
     {
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(at)];
         // (or the beast, where it does not come to him)
-        if (!EdgeKindInLines(edge.mKind) || (edge.mKind == Bot::EdgeKind::eMount && !view.TheBeast().ComesTo(map, edge.mFrom)))
+        if (!EdgeInLines(edge) || (edge.mKind == Bot::EdgeKind::eMount && !view.TheBeast().ComesTo(map, edge.mFrom)))
         {
             const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
             out += std::string(" ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(node.mX) + "," + std::to_string(node.mY);

@@ -42,8 +42,11 @@ bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const 
             return true;
         }
         const NavNode& n = mNodes[item.second];
-        for (s32 e = n.mFirstEdge; e < n.mFirstEdge + n.mEdgeCount; e++)
+        const auto learned = mLearned.find(item.second);
+        const s32 more = learned == mLearned.end() ? 0 : static_cast<s32>(learned->second.size());
+        for (s32 i = 0; i < n.mEdgeCount + more; i++)
         {
+            const s32 e = i < n.mEdgeCount ? n.mFirstEdge + i : learned->second[static_cast<std::size_t>(i - n.mEdgeCount)];
             const s32 c = cost ? cost(mEdges[e]) : mEdges[e].mCost;
             if (c < 0)
             {
@@ -60,6 +63,17 @@ bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const 
         }
     }
     return false;
+}
+
+bool NavGraph::Learn(const NavEdge& edge) const
+{
+    if (std::any_of(mEdges.begin(), mEdges.end(), [&edge](const NavEdge& e) { return e.mFrom == edge.mFrom && e.mTo == edge.mTo && e.mKind == edge.mKind && e.mX == edge.mX; }))
+    {
+        return false;
+    }
+    mLearned[edge.mFrom].push_back(static_cast<s32>(mEdges.size()));
+    mEdges.push_back(edge);
+    return true;
 }
 
 bool NavGraph::FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>& path, s32* totalCost) const

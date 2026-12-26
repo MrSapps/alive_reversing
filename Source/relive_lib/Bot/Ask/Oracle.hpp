@@ -209,6 +209,7 @@ private:
         bool mHaveLastFrame = false;
         LineProgress mLine;
         std::vector<Answer::TraceRow> mTrace; // this try, kept if it fails first
+        GameNote mNote; // of this turn
         LinePlayer mPlayer;
         std::vector<u32> mButtons;
         std::vector<bool> mKeepSeen;

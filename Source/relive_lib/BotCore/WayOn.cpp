@@ -22,6 +22,7 @@ public:
             mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
         }
         mAsk->mPlayOn = on;
+        mAsk->mThenAtGoal = on; // (played to where it is done, not through the turns after it he was watched for: at the end of those whoever is after him is upon him)
         mAsk->mPlay = false;
         mAsk->mSafeAfter = mStays ? std::max(mAsk->mSafeAfter, Widen::Stay()) : mAsk->mSafeAfter;
         mAnswered = false;
@@ -38,7 +39,7 @@ public:
     s32 PredictionDiffs() const override { return mGame.PredictionDiffs(); }
     std::string Costs() const override { return mGame.Costs(); }
     s32 RescuedCount() override { return mGame.RescuedCount(); }
-    std::string Probe() override { return mGame.Probe(); }
+    void Probe(Bot::GameNote& note) override { mGame.Probe(note); }
     s32 SwitchValue(s32 switchId) override { return mGame.SwitchValue(switchId); }
     std::unique_ptr<View> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)

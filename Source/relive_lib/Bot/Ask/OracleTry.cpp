@@ -4,6 +4,7 @@
 #include "../World/GameSide.hpp"
 #include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 namespace Bot {
@@ -289,6 +290,24 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     return true;
 }
 
+std::string GameNote::Text() const
+{
+    std::string out;
+    for (std::size_t at = 0; at < mParts.size();)
+    {
+        for (const char* c = reinterpret_cast<const char*>(mParts[at++]); *c; c++)
+        {
+            char hex[9] = {}; // packing: as an id's own text begins
+            if (*c == '@')
+            {
+                snprintf(hex, sizeof(hex), "{%07X", static_cast<u32>(mParts[at++]));
+            }
+            out += *c == '@' ? hex : *c == '#' ? std::to_string(mParts[at++]) : std::string(1, *c);
+        }
+    }
+    return out;
+}
+
 // One row for each change of the line's step, his move or his motion (the log shows how far a try got and what he did there)
 void Oracle::NoteTrace(const AbeState& abe)
 {
@@ -297,8 +316,12 @@ void Oracle::NoteTrace(const AbeState& abe)
         return;
     }
     const s32 step = mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1;
-    const std::string note = mAsk.mTraceNote ? mAsk.mTraceNote() : std::string();
-    if (!mTry.mTrace.empty() && mTry.mTrace.back().mStep == step && mTry.mTrace.back().mMotion == abe.mMotion && mTry.mTrace.back().mMove == MoveName(abe.mMove) && mTry.mTrace.back().mNote == note)
+    mTry.mNote.Clear();
+    if (mAsk.mTraceNote)
+    {
+        mAsk.mTraceNote(mTry.mNote);
+    }
+    if (!mTry.mTrace.empty() && mTry.mTrace.back().mStep == step && mTry.mTrace.back().mMotion == abe.mMotion && mTry.mTrace.back().mMove == abe.mMove && mTry.mTrace.back().mNote == mTry.mNote)
     {
         return;
     }
@@ -307,10 +330,10 @@ void Oracle::NoteTrace(const AbeState& abe)
     row.mTurn = mTry.mFromChain + mTry.mTurns;
     row.mX = abe.mX;
     row.mY = abe.mY;
-    row.mMove = MoveName(abe.mMove);
+    row.mMove = abe.mMove;
     row.mMotion = abe.mMotion;
     row.mStep = step;
-    row.mNote = note;
+    row.mNote = mTry.mNote;
     mTry.mTrace.push_back(row);
 }
 
