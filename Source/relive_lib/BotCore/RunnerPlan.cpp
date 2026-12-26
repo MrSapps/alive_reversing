@@ -26,7 +26,20 @@ std::string Runner::InHand() const
     return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
 }
 
-// It was done to change what stands in the way of another action, and that is as it was (a Scrab drawn from its place and back in it): from here it is of no use
+// What it changes for all to see is wanted by nothing: not by the goal, nor by a later step of the plan (a lever is pulled for the lift it calls, not for its switch)
+bool Runner::OnlyForWhatItMoves(const Facts& seen) const
+{
+    const auto wants = [&seen](const Facts& facts) { return std::any_of(facts.begin(), facts.end(), [&seen](const Fact& fact) { return std::find(seen.begin(), seen.end(), fact) != seen.end(); }); };
+    bool wanted = wants(mGoal);
+    for (std::size_t at = mAt + 1; at < mPlan.mSteps.size(); at++)
+    {
+        wanted = wanted || wants(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[at])]->Needs());
+    }
+    return !wanted;
+}
+
+// It was done to change what stands in the way of another action, and that is as it was (a Scrab drawn from its place and back in it): from here it is of no use. Where
+// it did change something else it is so the second time: a lift it calls may have been on its way still
 void Runner::NoteOfNoUse(const Action& done, const View& view)
 {
     const Facts changes = done.Changes();
@@ -41,7 +54,8 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
             changed = changed || (changesIt(stopper) && HasChanged(stopper, view));
         }
     }
-    if (wanted && !changed && Observable(changes).empty())
+    const Facts seen = Observable(changes);
+    if (wanted && !changed && (seen.empty() || (OnlyForWhatItMoves(seen) && mDoneForNothing[done.Text()]++ > 0)))
     {
         // (nor from where it began: from the next cell it would bring him back here, and so on without end)
         mNoLine.insert({done.Text(), view.CellOf(Who::Abe())});

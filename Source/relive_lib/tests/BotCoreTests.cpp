@@ -1511,6 +1511,54 @@ TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
     EXPECT_LE(seen, 4);
 }
 
+// A lever is pulled for the lift it calls: its switch turns with every pull, and the lift is not there after any. That the switch has turned is no reason to pull again
+TEST(BotCoreRunner, ALeverPulledForWhatDoesNotComeIsOfNoUseThoughItsSwitchTurns)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid lift = Guid::NewGuid();
+    bool on = false;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, on ? 0 : 1), BotCore::Changed(BotCore::NumberOfGuid(lift))}, 3u);
+    });
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    view.SetTrue(BotCore::SwitchIs(5, 0));
+    s32 pulls = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool goes = ask.mLine.size() == 2;
+        answer.mVerdict = goes ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        pulls += goes ? 0 : 1;
+        on = goes ? on : !on;
+        view.SetTrue(BotCore::SwitchIs(5, on ? 1 : 0));
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eLiftPoint;
+        stop.mById = lift;
+        stop.mByTlv = lift;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; goes && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 600 && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_EQ(pulls, 2);
+}
+
 // The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
 TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
 {

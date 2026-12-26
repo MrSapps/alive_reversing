@@ -167,6 +167,8 @@ private:
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);
+    bool OnlyForWhatItMoves(const Facts& seen) const;
+    std::map<std::string, s32> mDoneForNothing; // how often it was done for something that was as before after it
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
