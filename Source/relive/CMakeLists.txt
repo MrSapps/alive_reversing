@@ -455,3 +455,13 @@ add_test(NAME automation_quickload_keeps_its_checkpoint_ao
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_keeps_its_checkpoint_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: the pause menu asks before it writes over a save (Exoddus always did). No is answered: the file is the one that was put there, 0 bytes
+add_test(NAME automation_save_menu_asks_before_overwriting_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_asks_before_overwriting_ao.txt
+        "-DSAVES=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/a_empty.json>RuptureFarms p15.json"
+        "-DREMOVE=RuptureFarms p15.json" "-DEXPECT_EMPTY=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_asks_before_overwriting_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)

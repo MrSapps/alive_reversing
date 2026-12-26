@@ -105,6 +105,8 @@ enum SaveStates : s16
     eDoSave_4 = 4,
     eSaved_5 = 5,
     eSaveFailed_6 = 6,
+    // There is a file of that name: is it to be written over?
+    eConfirmOverwrite_8 = 8,
 };
 
 void PauseMenu::TypeSaveName()
@@ -330,8 +332,13 @@ ModalState PauseMenu::VModalUpdate()
                     {
                         field_134 = 0;
                     }
+                    else if (!mOverwriteSave && GetResMan().mFs.FileExists((std::string(&saveNameBuffer_5080C6.characters[2]) + ".json").c_str()))
+                    {
+                        field_12C = SaveStates::eConfirmOverwrite_8;
+                    }
                     else
                     {
+                        mOverwriteSave = false;
                         if (SaveGame::SaveToFile(&saveNameBuffer_5080C6.characters[2]))
                         {
                             field_12C = SaveStates::eSaved_5;
@@ -349,6 +356,19 @@ ModalState PauseMenu::VModalUpdate()
                     field_11C = 0;
                     SFX_Play_Pitch(relive::SoundEffects::PossessEffect, 40, 2400);
                     SND_Restart(mMap);
+                }
+                else if (field_12C == SaveStates::eConfirmOverwrite_8)
+                {
+                    if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm))
+                    {
+                        SFX_Play_Pitch(relive::SoundEffects::PossessEffect, 40, 2400);
+                        mOverwriteSave = true;
+                        field_12C = SaveStates::eDoSave_4;
+                    }
+                    else if (Input().IsAnyPressed(InputCommands::eBack))
+                    {
+                        BackToSaveName();
+                    }
                 }
                 else if (field_12C == SaveStates::eSaveFailed_6)
                 {
@@ -541,6 +561,10 @@ PauseMenu::PauseEntry saveEntries_4CDED0[4] = {
     {184, 120, "DUMMY_TEXT", 128u, 16u, 255u, '\x01'},
     {184, 180, "enter   save", 160u, 160u, 160u, '\x01'},
     {184, 205, "esc   cancel", 160u, 160u, 160u, '\x01'},
+    {0, 0, nullptr, 0u, 0u, 0u, '\0'}};
+
+static PauseMenu::PauseEntry sOverwriteSaveEntries[2] = {
+    {184, 180, "enter overwrite  esc cancel", 160u, 160u, 160u, '\x01'},
     {0, 0, nullptr, 0u, 0u, 0u, '\0'}};
 
 static PauseMenu::PauseEntry sSaveFailedEntries[4] = {
@@ -746,7 +770,16 @@ void PauseMenu::VRender(OrderingTable& ot)
         }
         case PauseMenuPages::eSave_1:
         {
-            DrawEntries(ot, field_12C == SaveStates::eSaveFailed_6 ? &sSaveFailedEntries[0] : &saveEntries_4CDED0[0], -1);
+            PauseEntry* entries = &saveEntries_4CDED0[0];
+            if (field_12C == SaveStates::eConfirmOverwrite_8)
+            {
+                entries = &sOverwriteSaveEntries[0];
+            }
+            else if (field_12C == SaveStates::eSaveFailed_6)
+            {
+                entries = &sSaveFailedEntries[0];
+            }
+            DrawEntries(ot, entries, -1);
             break;
         }
         case PauseMenuPages::eControls_2:

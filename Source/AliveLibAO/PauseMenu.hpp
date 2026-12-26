@@ -47,6 +47,7 @@ public:
     s16 field_128_controller_id = 0;
     s16 field_12C = 0;
     s16 field_134 = 0;
+    bool mOverwriteSave = false; // he said that the file of that name may be written over
     Poly_G4 field_158 = {};
 };
 

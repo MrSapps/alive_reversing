@@ -7,6 +7,7 @@
 #   EXPECT_MODAL      the type of the modal (none: no modal) in the state the script dumped to state.json
 #   EXPECT_CAMERA     "<level> <path> <camera>" in that state
 #   EXPECT_PATTERN, EXPECT_COUNT   the output has exactly that many matches of the regex
+#   EXPECT_EMPTY      files that must have 0 bytes after it
 #   EXPECT_FILES      files that must be there after it
 if (NOT DATA_DIR OR NOT EXISTS "${DATA_DIR}/relive_data")
     message("No converted game data in '${DATA_DIR}': skipping")
@@ -74,6 +75,12 @@ if (EXPECT_PATTERN)
         message(FATAL_ERROR "${count} matches of ${EXPECT_PATTERN}, not ${EXPECT_COUNT}")
     endif()
 endif()
+foreach (name ${EXPECT_EMPTY})
+    file(SIZE "${WORK_DIR}/${name}" size)
+    if (NOT size EQUAL 0)
+        message(FATAL_ERROR "${name} has ${size} bytes, it was to be left alone")
+    endif()
+endforeach()
 foreach (name ${EXPECT_FILES})
     if (NOT EXISTS "${WORK_DIR}/${name}")
         message(FATAL_ERROR "${name} is not there")

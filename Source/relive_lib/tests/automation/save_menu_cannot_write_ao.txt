@@ -5,7 +5,9 @@ hold pause 2
 wait_frames 4
 hold down 1
 wait_frames 2
-# Save, then the name it offers
+# Save, the name it offers, and that it may be written over
+hold confirm 1
+wait_frames 6
 hold confirm 1
 wait_frames 6
 hold confirm 1
