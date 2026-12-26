@@ -83,6 +83,14 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
     return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
+// A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
+bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mKind == Bot::EdgeKind::ePortal && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+}
+
 // On the floor he goes along, or in the way of the jump: it stands from the floor up, so nobody jumps over it
 s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
 {
@@ -102,14 +110,6 @@ s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
     s32 value = 0;
     const bool trap = edge.mKind == Bot::EdgeKind::eFall && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eTrapDoor;
     return trap && !mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mCycles && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value)) ? edge.mFeature : -1;
-}
-
-// A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
-bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
-{
-    s32 switchId = 0;
-    s32 value = 0;
-    return edge.mKind == Bot::EdgeKind::ePortal && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does

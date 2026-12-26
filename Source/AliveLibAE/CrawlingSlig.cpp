@@ -1225,13 +1225,13 @@ void CrawlingSlig::Motion_0_Idle()
 
 void CrawlingSlig::Motion_1_UsingButton()
 {
-    // (a load leaves it to be found again: one Abe holds has set it when the up key was pressed only)
-    if (!mTlvHeader && !mSligButtonId.IsValid() && static_cast<s32>(sGnFrame) <= mMultiUseTimer)
+    // Check for using a slig button which is a button than can trigger an id
+    auto pSligButton = static_cast<CrawlingSligButton*>(sObjectIds.Find_Impl(mSligButtonId));
+    // (a load leaves the locker to be found again: one Abe holds has looked for it only when the up key was pressed)
+    if (!pSligButton && !mTlvHeader)
     {
         mTlvHeader = FindPantsOrWings();
     }
-    // Check for using a slig button which is a button than can trigger an id
-    auto pSligButton = static_cast<CrawlingSligButton*>(sObjectIds.Find_Impl(mSligButtonId));
     if (pSligButton && GetAnimation().GetCurrentFrame() == 8)
     {
         pSligButton->UseButton();

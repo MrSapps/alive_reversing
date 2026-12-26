@@ -357,7 +357,7 @@ static std::vector<PendingLink> sPendingLinks;
 Guid BaseGameObject::LinkToSave(const Guid& link)
 {
     const BaseGameObject* pObj = sObjectIds.Find_Impl(link);
-    return pObj ? pObj->mBaseGameObjectId : link.IsFromCounterAtOrAfter(0) ? Guid{} : link; // (an object keeps its id over a load: RefreshId)
+    return pObj ? pObj->mBaseGameObjectId : link.IsFromCounterAtOrAfter(0) ? Guid{} : link;
 }
 
 void BaseGameObject::ResolveLink(Guid& link, const BaseGameObject* owner, const char* member)

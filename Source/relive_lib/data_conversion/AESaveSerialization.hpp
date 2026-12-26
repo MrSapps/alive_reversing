@@ -1011,6 +1011,7 @@ inline void to_json(nlohmann::json& j, const RollingBallStopperSaveState& p)
     j = nlohmann::json{
         {"type", p.mType},
         {"state", p.mState},
+        {"has_wall", p.mHasWall},
     };
 }
 
@@ -1018,6 +1019,7 @@ inline void from_json(const nlohmann::json& j, RollingBallStopperSaveState& p)
 {
     j.at("type").get_to(p.mType);
     j.at("state").get_to(p.mState);
+    p.mHasWall = j.value("has_wall", true);
 }
 
 inline void to_json(nlohmann::json& j, const SlogSpawnerSaveState& p)

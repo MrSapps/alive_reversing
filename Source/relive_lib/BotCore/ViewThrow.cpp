@@ -67,38 +67,10 @@ void View::NoteThrowPlaces()
     }
 }
 
-static const std::size_t kCellsToGoUpFrom = 8; // search: the cells of other floors looked at, a screen's floor has about fifteen
-
-static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, s32 x, s32 y)
+void View::Add(Bomb bomb)
 {
-    std::vector<Cell> cells;
-    for (std::size_t i = 0; i < map.Nodes().size(); i++)
-    {
-        const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(x, y))
-        {
-            cells.push_back(static_cast<Cell>(i));
-        }
-    }
-    return cells;
-}
-
-// The ledges he can hang from on a bomb's screen, but those of its own floor; where there is none, the cells of its other floors nearest to it
-static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
-{
-    if (bomb.mStands.empty())
-    {
-        return {};
-    }
-    const auto node = [&map](Cell cell) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(cell)]; };
-    const Bot::NavNode& its = node(bomb.mStands[0]);
-    std::vector<Cell> floors = CellsOfItsScreen(map, its.mX, its.mY);
-    floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
-    std::vector<Cell> ledges;
-    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&map](Cell cell) { return Hang::HasALedge(map, cell); });
-    std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
-    floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
-    return ledges.empty() ? floors : ledges;
+    bomb.mHides = Hang::HidesBy(mMap, bomb);
+    mBombs.push_back(std::move(bomb));
 }
 
 std::vector<Cell> View::CellsToThrow(Place place) const
@@ -114,7 +86,7 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     {
         if (bomb.mId == place.mId && (place.mKind == PlaceKind::eBesideBomb || place.mKind == PlaceKind::eHide))
         {
-            return place.mKind == PlaceKind::eHide ? HidesBy(mMap, bomb) : bomb.mStands;
+            return place.mKind == PlaceKind::eHide ? bomb.mHides : bomb.mStands;
         }
     }
     for (const Plate& plate : mPlates)
@@ -132,7 +104,7 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         }
         if (place.mKind == PlaceKind::eScreenOf && target.mId == place.mId)
         {
-            return CellsOfItsScreen(mMap, target.mX, target.mY);
+            return Hang::CellsOfItsScreen(mMap, target.mX, target.mY);
         }
     }
     return {};
@@ -256,7 +228,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         }
         if (e.mKind == Bot::EntityKind::eTimedMine ? !e.mGone : e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {
-            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
+            Add({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), {}, !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
         }
         if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {

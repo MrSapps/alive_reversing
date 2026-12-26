@@ -1,5 +1,6 @@
 # Exoddus: a slam door that has shut in play and one about to shut: a quicksave in between, and after the load the door shuts as in the saved game (it knocks
 # away who stands in it, and its two walls are the ones it makes itself). It was made anew from its switch, shut already.
+# At last it is open again, and still one that has shut in play.
 timeout 180
 start mines 10 19
 wait_until in_game
@@ -23,4 +24,10 @@ quickload
 expect_hash shut
 wait_frames 40
 expect_hash later_shut
+switch 221 1
+wait_frames 40
+quicksave
+hash_mark open_again
+quickload
+expect_hash open_again
 quit
