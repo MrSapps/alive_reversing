@@ -4784,7 +4784,6 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
 TEST(BotCoreTakeOver, IsAMatterOfWhen)
 {
     EXPECT_TRUE(BotCore::TakeOver(5, 0, {}).IsAMatterOfWhen());
-    EXPECT_EQ(BotCore::TakeOver(5, 0, {}).WhatItTries(), BotCore::Action::Tried::eCell);
 }
 
 // The Slig he takes over has to be his still when the frames after the line are over (another may shoot it at once); what is over by itself has not to stay

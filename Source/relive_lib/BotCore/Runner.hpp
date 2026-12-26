@@ -95,7 +95,7 @@ private:
     bool StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer);
     void NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
     bool DropStop(const Action& action, s32 stage);
-    static bool StopsAreOfThisCell(const Bot::Answer& answer);
+    static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
     void Replan(const View& view);
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);

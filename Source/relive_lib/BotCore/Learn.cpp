@@ -95,11 +95,11 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
 }
 
 // Every stop of the answer is either one no creature named (a wait ran out, the goal was not reached) or his death in the first step of the line: that is
-// what this cell does to him, not what a saw or a Slig does from every cell
-bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
+// what this cell does to him, not what a saw or a Slig does from every cell. (upFirst: the steps that get him up from a crouch or a ledge before the line begins)
+bool Runner::StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst)
 {
-    return std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) {
-        const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= 0;
+    return std::all_of(answer.mStops.begin(), answer.mStops.end(), [upFirst](const Bot::Answer::Stop& stop) {
+        const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= upFirst;
         return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
     });
 }
