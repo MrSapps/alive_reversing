@@ -75,6 +75,10 @@ public:
     // (a Slog spawner is a hunter; what else Oddysee has is all in the reader's own list, Things.cpp)
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
     Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const override;
+    bool SleepingSlogsAreKeptByTheirNoise() const override
+    {
+        return false;
+    }
     void ReadWorld(Reading& reading) const override;
 };
 

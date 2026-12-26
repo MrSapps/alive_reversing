@@ -91,6 +91,8 @@ enum class EntityKind : u8
     eTimedMine,
     // A wheel he or a Mudokon turns (AE's WorkWheel): turned for mInputs[0] frames it sets mSwitch; mHoldOnly: only while it is turned
     eWorkWheel,
+    // What goes on rails and he gets into (AE's mine car), where the path makes it
+    eMineCar,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -755,6 +757,8 @@ struct World final
         // After honey or eating it (Brain_1_HoneyAddiction, not fighting off bees): it can't be got on
         bool mEating = false;
         bool mIdle = false; // it stands still (its own idle motion): he can get on
+        bool mRidden = false; // he is on it, or in it
+        bool mOnRails = false; // it goes only where its track goes (Exoddus' mine car): it comes to no call, he walks to it
     };
     MountAt mMount;
     // The Mudokons of EntityKind::eRingMud about: where, whether one waits for his hello, or listens for its code now,

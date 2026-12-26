@@ -107,15 +107,13 @@ public:
     {
         return mKilled;
     }
-    s32 Path() const
-    {
-        return mPath;
-    }
+    s32 Path() const { return mPath; }
 
     // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
     std::vector<Cell> CellsOf(Place place) const;
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
+    std::vector<s32> FramesFrom(Cell from) const; // the same to every cell of the map, by one search (empty: he is in no cell)
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
@@ -126,6 +124,9 @@ public:
     bool DoorIsShut(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
+    s32 LiftStopOf(const Bot::NavEdge& edge) const;
+    bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
+    Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one

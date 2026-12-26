@@ -63,7 +63,15 @@ bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
 // Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)
 void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 {
-    mBeast.mCell = abe.mRiding ? -1 : CellOfBeast(world, mMap);
+    mBeast.mCell = abe.mRiding || world.mMount.mRidden ? -1 : CellOfBeast(world, mMap);
+    mBeast.mOnRails = world.mMount.mOnRails;
+    mBeast.mX = world.mMount.mX;
+    mBeast.mY = world.mMount.mY;
+    if (mBeast.mOnRails && mBeast.mCell >= 0)
+    {
+        mPlaces.push_back({PlaceKind::eMount, 0});
+        Put(In(Who::Abe(), {PlaceKind::eMount, 0}).mKey, mBeast.mCell == CellOf(Who::Abe()) ? 1 : 0);
+    }
     Put(BeastCame().mKey, HasCome(world, abe, mMap) ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)
     {
@@ -82,9 +90,11 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
         return HasCome(world, abe, map);
     }
     // (on it, he gets off when it stands: the down key is taken in its idle only, Abe::Motion_103_ElumIdle)
-    if (fact == RidesStill())
+    if (fact.mKey == RidesStill().mKey)
     {
-        return abe.mValid && abe.mRiding && abe.mMove == Bot::Move::eIdle;
+        const Bot::World::MountAt& ridden = world.mMount;
+        const bool stands = abe.mValid && ((abe.mRiding && abe.mMove == Bot::Move::eIdle) || (ridden.mRidden && ridden.mIdle));
+        return stands && (fact == RidesStill() || fact == RidesStillAt(ridden.mX, ridden.mY));
     }
     const Bot::World::MountAt& beast = world.mMount;
     const Cell cell = CellOfBeast(world, map);

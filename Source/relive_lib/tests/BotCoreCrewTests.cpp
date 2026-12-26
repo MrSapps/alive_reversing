@@ -1,8 +1,8 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
-#include "BotCore/Actions/Gather.hpp"
+#include "BotCore/Exoddus/Gather.hpp"
 #include "BotCore/Actions/PullLever.hpp"
-#include "BotCore/Actions/Work.hpp"
+#include "BotCore/Exoddus/Work.hpp"
 #include "BotCore/Plan.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World/GameSide.hpp"
@@ -177,6 +177,21 @@ TEST(BotCoreCrew, AWheelIsTurnedWithUpHeld)
     ASSERT_EQ(line.size(), 1u);
     EXPECT_EQ(line[0].mKind, BotCore::Step::Kind::eHoldUntil);
     EXPECT_EQ(line[0].mFact, BotCore::SwitchIs(40, 1));
+}
+
+// A wheel that has set its switch, and stays on, is done: of those that set one between them the next is turned
+TEST(BotCoreCrew, AWheelThatIsOnIsNotTurnedAgain)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    view.Add(Wheel(20, 40, map.NodeAt(500, 260, false)));
+    view.Add(Wheel(21, 41, map.NodeAt(525, 260, false)));
+    view.SetTrue(BotCore::SwitchIs(40, 1));
+    BotCore::Offers offers;
+    BotCore::PullLever::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Turn wheel#21");
 }
 
 // Exoddus' side reads a wheel and what wants all its wheels turned; Oddysee's has neither

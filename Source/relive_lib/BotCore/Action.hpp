@@ -87,7 +87,7 @@ public:
     {
         return 0;
     }
-    // Every Slig about hears it (a blast): that they do not know of him is no wish while it is done
+    // Every Slig about hears it (a blast), or it does him nothing to be seen (a ride in the car): that they do not know of him is no wish while it is done
     virtual bool IsHeard() const
     {
         return false;

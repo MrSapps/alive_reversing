@@ -513,6 +513,16 @@ TEST(BotOracleJudge, AMudokonLostIsOneGoneAndNotRescuedOnTheScreenOfTheAskOnly)
     EXPECT_EQ(::Bot::Oracle::Judge(true, false, 100, 100, 1, 0), ::Bot::StopKind::eMudokonKilled);
 }
 
+// A Mudokon that was to follow is blown up by a mine: the kept fact that broke names the mine, where no keep names somebody itself
+TEST(BotOracleJudge, AKeepBrokenInATryAMudokonWasKilledInIsNamedByItsKiller)
+{
+    EXPECT_TRUE(Oracle::NamedByTheKilled(StopKind::eMudokonKilled, false, true));
+    EXPECT_TRUE(Oracle::NamedByTheKilled(StopKind::eKeepBroken, false, true));
+    EXPECT_FALSE(Oracle::NamedByTheKilled(StopKind::eKeepBroken, true, true)); // (the Slig that noticed him is the keep's own)
+    EXPECT_FALSE(Oracle::NamedByTheKilled(StopKind::eKeepBroken, false, false));
+    EXPECT_FALSE(Oracle::NamedByTheKilled(StopKind::eAbeDead, false, true));
+}
+
 TEST(BotOracleSearch, AMiddleThatWasNeverTriedIsNotKnownToPassAndWhenItFailsAnotherIsChosen)
 {
     ::Bot::StartSearch search;
