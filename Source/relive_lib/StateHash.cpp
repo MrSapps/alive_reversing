@@ -1,6 +1,8 @@
 #include "StateHash.hpp"
 #include "BaseMap.hpp"
+#include "Collisions.hpp"
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #if defined(__SANITIZE_ADDRESS__)
@@ -191,8 +193,8 @@ static bool IsRenderOrSoundOnlyClass(const std::string& className)
 }
 
 // The object's own memory, word by word, as a hash: this is what finds a timer or a counter that no save and no
-// accessor shows. Words that are addresses are left out, as the same object is somewhere else in another world,
-// and what they point at isn't looked at (ids are what link objects). Needs the allocator to say how big the
+// accessor shows. Of words that are addresses only that they are one counts, as the same object is somewhere else in
+// another world, and what they point at isn't looked at (ids are what link objects). Needs the allocator to say how big the
 // object is: AddressSanitizer's allocator (every Linux Debug build) or BaseGameObject's own list of sizes (-hash_raw); otherwise there's no hash.
 // pDump, if given, gets the words as hex ("?" for an address, which is left out).
 static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::string* pDump)
@@ -295,7 +297,8 @@ static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::s
         const bool isAddress = word >= (1ull << 44) && (word & 3) == 0 && mapped.Contains(word);
         if (isAddress)
         {
-            word = 0;
+            // That there is one is state, where it points isn't: a pointer a load leaves null is another world
+            word = 1;
         }
         else
         {
@@ -691,6 +694,32 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         addPart("platform_order", hp.Value(), textPlat);
     }
 
+    if (gCollisions)
+    {
+        // The lines the objects have put into the path (doors, lifts, trap doors), by place and type. In which order they were put is
+        // left out: a ray takes the nearest, whichever comes first
+        std::vector<std::array<s32, 5>> lines;
+        for (s32 i = gCollisions->mCollisionCount; i < gCollisions->mMaxCount; i++)
+        {
+            const PathLine& line = gCollisions->mCollisionArray[i];
+            lines.push_back({line.mRect.x, line.mRect.y, line.mRect.w, line.mRect.h, static_cast<s32>(line.mLineType)});
+        }
+        std::sort(lines.begin(), lines.end());
+        Hasher h;
+        std::string text;
+        for (const std::array<s32, 5>& line : lines)
+        {
+            // (one that was taken away has no length and lies nowhere)
+            if (!line[0] && !line[1] && !line[2] && !line[3])
+            {
+                continue;
+            }
+            h.Add(line);
+            text += std::to_string(line[0]) + "," + std::to_string(line[1]) + "-" + std::to_string(line[2]) + "," + std::to_string(line[3]) + " type " + std::to_string(line[4]) + "\n";
+        }
+        addPart("moving_lines", h.Value(), text);
+    }
+
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -765,6 +794,10 @@ std::string StateHash::Differences(const StateHash& other, const std::vector<std
                 if (part.mName == "switches" && it != other.mParts.end())
                 {
                     result += "(was set: " + part.mText + "now set: " + it->mText + "); ";
+                }
+                if (part.mName == "moving_lines" && it != other.mParts.end())
+                {
+                    result += "(was:\n" + part.mText + "now:\n" + it->mText + "); ";
                 }
                 if (part.mName == "statics" && it != other.mParts.end())
                 {
