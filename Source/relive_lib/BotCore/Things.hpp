@@ -90,6 +90,7 @@ struct Hunter final
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
+    bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
 // A foot switch that brings rocks down on the floor to one side of it: who comes after him over that floor is under them as he steps on it
 struct Plate final

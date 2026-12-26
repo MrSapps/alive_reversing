@@ -718,6 +718,46 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
 }
 
+// A Slog that sleeps is not drawn off (to go to it is to wake it); awake it is. With a machine that gives grenades either is a thing to throw at and is not fed;
+// where the path's throwable is a rock it is none
+TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eRockSack, 2004, 300, 110, 350, 160)};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    for (const bool asleep : {false, true})
+    {
+        world.mEntities[0].mAsleep = asleep;
+        world.mRealRocks = false;
+        const BotCore::View view(world, abe, map);
+        ASSERT_EQ(view.Hunters().size(), 1u);
+        EXPECT_EQ(view.Hunters()[0].mAsleep, asleep);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        EXPECT_EQ(offers.All().empty(), asleep);
+        ASSERT_EQ(view.Targets().size(), 1u);
+        EXPECT_EQ(view.Targets()[0].mId, 8000u);
+        EXPECT_FALSE(view.Targets()[0].mEats);
+        world.mRealRocks = true;
+        EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+    }
+}
+
 // A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
 // that the pull puts off is no trap
 TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)

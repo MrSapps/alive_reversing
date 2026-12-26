@@ -275,6 +275,8 @@ struct Entity final
     s32 mState = 0;
     // A Slog: it is after him (its brain chases him)
     bool mAfterHim = false;
+    // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
+    bool mAsleep = false;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)
