@@ -5055,6 +5055,11 @@ void Abe::Motion_57_Dead_4589A0()
             {
                 return;
             }
+            if (!QuikSave::HasActive())
+            {
+                // A new game quick saves at its start, so this is not reached in play. Without a save this state would never end.
+                ALIVE_FATAL("Abe died and there is no quick save to go back to");
+            }
             Make_Circular_Fade(
                 FP_FromInteger(QuikSave::gActiveQuicksaveData.mWorldInfo.mControlledCharX),
                 FP_FromInteger(QuikSave::gActiveQuicksaveData.mWorldInfo.mControlledCharY),

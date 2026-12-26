@@ -1426,8 +1426,18 @@ void Quicksave_LoadFromMemory_4C95A0(BaseMap& map)
     map.mForceLoad = 1;
 }
 
+bool QuikSave::HasActive()
+{
+    return gActiveQuicksaveData.mWorldInfo.mLevel != EReliveLevelIds::eNone;
+}
+
 void QuikSave::LoadActive(BaseMap& map)
 {
+    if (!HasActive())
+    {
+        LOG_WARNING("quick load: there is no quick save");
+        return;
+    }
     map.GetResourceManager().RequestLoadingWait(LoadingIcon::eNow);
     Quicksave_LoadFromMemory_4C95A0(map);
 }

@@ -52,6 +52,8 @@ public:
     static SaveFile::Problem ReadText(const std::string& text, SaveFile::Unversioned unversioned, Quicksave& quicksave);
     // The same, made the active one, which LoadActive then loads
     static SaveFile::Problem ActivateText(const std::string& text, SaveFile::Unversioned unversioned, ResourceManager& resMan);
+    // Whether anything was quick saved yet. LoadActive does nothing without it.
+    static bool HasActive();
     static void LoadActive(BaseMap& map);
     static void DoQuicksave(BaseMap& map);
     // Puts the active quicksave through its json and back, which is how it is saved to a file and loaded from one.
