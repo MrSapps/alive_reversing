@@ -3752,3 +3752,56 @@ TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
     ASSERT_EQ(waysOn.size(), 1u);
     EXPECT_EQ(waysOn[0], 6u); // the line of the second way out: the first has no plan in that world
 }
+
+// Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of
+// them is open by then
+TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    for (const s32 x : {230, 480})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 40, x + 20, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    AfterTheSwitchPort port(map);
+    BotCore::Owner owner(port, [](const BotCore::View& view, BotCore::Offers& o) {
+        if (view.CellOf(BotCore::Who::Abe()) == 3)
+        {
+            o.Add<FakeAction>("Out 0", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+        }
+    });
+    bool passes = false;
+    port.mRespond = [&passes](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mPrim = 1;
+        answer.mStops.insert(answer.mStops.end(), passes ? 0 : 1, dead);
+        answer.mTried.push_back({ask.mStarts.mFirst, passes});
+    };
+    BotCore::View first(map);
+    first.PretendAt(BotCore::Who::Abe(), 3);
+    BotCore::View there(map);
+    there.PretendAt(BotCore::Who::Abe(), 8);
+    owner.Enter(first, -1, 20, false, 0);
+    owner.Step(first);
+    for (int i = 0; i < 200 && !Logged(port, "back to cell 3"); i++)
+    {
+        owner.Step(there);
+    }
+    ASSERT_TRUE(Logged(port, "back to cell 3")) << (port.mLogs.empty() ? std::string() : port.mLogs.back());
+    passes = true;
+    const std::size_t before = port.mLogs.size();
+    for (int i = 0; i < 6; i++)
+    {
+        owner.Step(first);
+    }
+    EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
+}
