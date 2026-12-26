@@ -10,7 +10,9 @@ ALLOWED = {
     'World/MoveProbe.hpp', 'World/MovesTable.hpp', 'World/GameSide.hpp',
 }
 MAX_FILE, MAX_FUNC = 300, 60
-MAX_CORE = 15000 # the whole core: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
+MAX_CORE = 15000 # the core both games share: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
+MAX_EXODDUS = 20000 # what only Exoddus needs, on top (the user, 26 Dec 2026): its side of the seam and the actions only it offers. A bound, not an aim
+EXODDUS = ('BotCore/Exoddus', 'Bot/World/Ae')
 PLACES = (r'rupture_?farms|stock_?yards|monsaic|paramonia|scrabania|board_?room' # a rule for one place is no rule
           r'|necrum|mudomo|mudanchee|fee_?co|barracks|bone_?werkz|brewery|\bmines\b|eMines\b') # (Exoddus' places too)
 GAME = r'GetGameType|GameType::|Game::eA[oe]\b|\bAO::|AliveLibA[OE]/' # nor a rule for one game: what differs is an answer of the game's side (Bot/World/GameSide.hpp)
@@ -25,7 +27,8 @@ for dirpath, _, files in os.walk(core):
         p = os.path.join(dirpath, f)
         lines = open(p, errors='replace').read().split('\n')
         rel = os.path.relpath(p, core)
-        total += len(lines)
+        if not rel.startswith('Exoddus' + os.sep):
+            total += len(lines)
         for n, l in enumerate(lines, 1):
             if re.search(PLACES, l.split('//')[0], re.I) and not l.lstrip().startswith(('*', '/*')):
                 bad.append('%s:%d names a place of the game' % (rel, n))
@@ -63,9 +66,20 @@ for part in ('BotCore', 'Bot/World/Read', 'Bot/World/ReadGame.cpp', 'Bot/Ask'):
         for n, l in enumerate(open(p, errors='replace').read().split('\n'), 1):
             if re.search(RAW, l.split('//')[0]):
                 bad.append('%s:%d a motion or a brain by its number' % (os.path.relpath(p, root), n))
+exoddus = 0
+for part in EXODDUS:
+    for d, _, fs in os.walk(os.path.join(root, 'relive_lib', part)):
+        for f in fs:
+            if f.endswith(('.cpp', '.hpp')):
+                n = len(open(os.path.join(d, f), errors='replace').read().split('\n'))
+                exoddus += n
+                if n > MAX_FILE:
+                    bad.append('%s/%s: %d lines (limit %d)' % (part, f, n, MAX_FILE))
+if exoddus > MAX_EXODDUS:
+    bad.append('what only Exoddus needs has %d lines (limit %d)' % (exoddus, MAX_EXODDUS))
 if total > MAX_CORE:
     bad.append('the core has %d lines (limit %d)' % (total, MAX_CORE))
 for b in bad:
     print('core_guard:', b)
-print('core_guard: %s, %d lines' % ('FAILED, %d' % len(bad) if bad else 'ok', total))
+print('core_guard: %s, %d lines, %d more only for Exoddus' % ('FAILED, %d' % len(bad) if bad else 'ok', total, exoddus))
 sys.exit(1 if bad else 0)
