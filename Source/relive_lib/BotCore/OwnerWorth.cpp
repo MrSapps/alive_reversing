@@ -74,7 +74,28 @@ void Owner::NoteWorth(const View& view)
     }
 }
 
-// Who stands alive on the screens that the map's way from his cell to a place passes (to the first cell of it that he has a way to): Dead(id) of each
+// The Slig he holds gets to where it can shoot that one only by a lift: the lift stays where the Slig got off it, and his own way may want it
+static bool OnlyByALift(const View& view, u32 target)
+{
+    bool byALift = false;
+    for (const Sligger& held : view.Sligs())
+    {
+        for (const Cell cell : held.mHeld ? view.CellsOf({PlaceKind::eShootFrom, target}) : std::vector<Cell>())
+        {
+            const std::vector<s32> way = view.SligsWay(held.mFloorCell, cell);
+            const bool rides = std::any_of(way.begin(), way.end(), [&view](s32 edge) { return view.Map().Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eLift; });
+            if (!rides && (!way.empty() || cell == held.mFloorCell))
+            {
+                return false;
+            }
+            byALift = byALift || rides;
+        }
+    }
+    return byALift;
+}
+
+// Who stands alive on the screens that the map's way from his cell to a place passes (to the first cell of it that he has a way to): Dead(id) of each, but not
+// one that would cost him a lift
 Facts Owner::OnTheWayTo(const View& view, Place place)
 {
     Facts found;
@@ -87,14 +108,14 @@ Facts Owner::OnTheWayTo(const View& view, Place place)
         };
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mAlive && !slig.mHeld && passed(slig.mFloorCell))
+            if (slig.mAlive && !slig.mHeld && passed(slig.mFloorCell) && !OnlyByALift(view, slig.mId))
             {
                 found.push_back(Dead(slig.mId));
             }
         }
         for (const Hunter& hunter : view.Hunters())
         {
-            if (!hunter.mEatsMeat && passed(hunter.mCell))
+            if (!hunter.mEatsMeat && passed(hunter.mCell) && !OnlyByALift(view, hunter.mId))
             {
                 found.push_back(Dead(hunter.mId));
             }
