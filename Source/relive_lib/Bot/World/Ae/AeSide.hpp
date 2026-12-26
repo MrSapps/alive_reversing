@@ -62,6 +62,10 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    bool JumpsOutOfARoll() const override
+    {
+        return false;
+    }
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return true;

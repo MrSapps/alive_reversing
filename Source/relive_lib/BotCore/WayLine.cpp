@@ -1,4 +1,5 @@
 #include "Line.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 // The map's way as the steps of a line, by one gait.
@@ -54,7 +55,8 @@ static bool RunsOutInto(const Bot::NavGraph& map, const std::vector<s32>& edges,
     for (; i < stands && IsNext(map, edges, i, Bot::EdgeKind::eWalk, left); i++)
     {
     }
-    return i == stands || IsNext(map, edges, i, Bot::EdgeKind::eRoll, left) || RunsInto(map, edges, i, left);
+    const bool misses = IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) && !Bot::GameSide::Now().JumpsOutOfARoll();
+    return i == stands || IsNext(map, edges, i, Bot::EdgeKind::eRoll, left) || (RunsInto(map, edges, i, left) && !misses);
 }
 
 // A jump, a drop, a portal or a teleporter puts him down on a floor, a cell or two from where the map says
