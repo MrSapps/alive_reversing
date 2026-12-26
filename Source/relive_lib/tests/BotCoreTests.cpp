@@ -1049,6 +1049,58 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
     EXPECT_EQ(port.mLineLens.back(), 2u); // the Go is asked, not the Hello again
 }
 
+// Two lures of one hunter, each ending where the other begins, and neither changes it: each is of no use from where it ended AND from where it began, so
+// he does not go from the one to the other without end
+TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid scrab = Guid::NewGuid();
+    const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(scrab));
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Lure one", BotCore::Facts{}, BotCore::Facts{changed}, 3u);
+        o.Add<FakeAction>("Lure two", BotCore::Facts{}, BotCore::Facts{changed}, 4u);
+    });
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = ask.mLine.size() == 2 ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = scrab;
+        stop.mByTlv = scrab;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; ask.mLine.size() == 2 && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    const auto lures = [&port]() { return std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("] ask Lure") != std::string::npos; }); };
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    auto seen = lures();
+    for (int i = 0; i < 600 && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = runner.Step(view);
+        if (lures() != seen)
+        {
+            seen = lures();
+            view.PretendAt(BotCore::Who::Abe(), seen % 2 == 1 ? 6 : 5); // (each lure ends in the other cell)
+        }
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_GE(seen, 2);
+    EXPECT_LE(seen, 4);
+}
+
 // The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
 TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
 {

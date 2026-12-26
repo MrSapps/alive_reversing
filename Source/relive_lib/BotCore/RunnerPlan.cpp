@@ -33,8 +33,10 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
     }
     if (wanted && !changed && Observable(changes).empty())
     {
-        mNoLine[done.Text()] = view.CellOf(Who::Abe());
-        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here");
+        // (nor from where it began: from the next cell it would bring him back here, and so on without end)
+        mNoLine.insert({done.Text(), view.CellOf(Who::Abe())});
+        mNoLine.insert({done.Text(), mAtCell});
+        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here, nor from cell " + std::to_string(mAtCell));
     }
 }
 

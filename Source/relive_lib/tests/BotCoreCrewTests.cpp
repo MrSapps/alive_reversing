@@ -231,3 +231,39 @@ TEST(BotCoreCrew, BellsAreRungByTheChantAloneAndNoNoteIsPressed)
         EXPECT_NE(step.mKind, BotCore::Step::Kind::eHold);
     }
 }
+
+// While a Mudokon says its code he need not stand where he said hello: after the plain way come the ways that go to each other cell of its place on
+// his floor meanwhile, at a run and by a roll, and say the code back from there
+TEST(BotCoreCrew, WhileASingerSingsHeMayGoToAnotherCellOfItsPlace)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    const BotCore::Cell here = map.NodeAt(500, 260, false);
+    const BotCore::Cell other = map.NodeAt(550, 260, false);
+    BotCore::Lever singer = Wheel(22, 44, here);
+    singer.mKind = BotCore::Lever::Kind::eSinger;
+    singer.mNotes = {Btn::eSpeak1, Btn::eSpeak2};
+    singer.mStands.push_back({other, true});
+    singer.mStands.push_back({map.NodeAt(300, 160, false), false}); // (on another floor: no way of this kind)
+    view.Add(singer);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    const BotCore::Lines lines = BotCore::PullLever(BotCore::Who::Abe(), singer).Do(view);
+    ASSERT_EQ(lines.size(), 3u);
+    for (const BotCore::Step& step : lines[0])
+    {
+        EXPECT_NE(step.mKind, BotCore::Step::Kind::eMoveTo);
+    }
+    for (const std::size_t way : {std::size_t(1), std::size_t(2)})
+    {
+        const BotCore::Line& line = lines[way];
+        const auto move = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; });
+        ASSERT_NE(move, line.end());
+        EXPECT_EQ(move->mCell, other);
+        EXPECT_EQ(move->mGait, way == 1 ? Gait::eRun : Gait::eRoll);
+        EXPECT_EQ((move - 1)->mKind, BotCore::Step::Kind::ePress); // (the hello is said before he goes)
+        EXPECT_EQ((move + 1)->mKind == BotCore::Step::Kind::ePress, way == 2); // (a roll ends crouched: he stands up)
+        EXPECT_EQ(line.back().mFact, BotCore::SwitchIs(44, 1));
+        EXPECT_EQ(line.size(), lines[0].size() + (way == 1 ? 2u : 3u));
+    }
+}

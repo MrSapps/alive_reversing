@@ -154,7 +154,8 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     mFaultyAction = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault); ";
     mAsk.Log("[core] " + mFaultyAction);
     mCount.mFaults++;
-    mNoLine[action.Text()] = view.CellOf(Who::Abe());
+    mNoLine.erase(action.Text());
+    mNoLine.insert({action.Text(), view.CellOf(Who::Abe())});
     mHavePlan = false;
     return true;
 }

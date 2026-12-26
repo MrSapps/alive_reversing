@@ -293,7 +293,7 @@ private:
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
-    std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
+    std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
 } // namespace BotCore

@@ -56,6 +56,7 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
     Line line;
+    Cell runUp = -1;
     for (std::size_t i = 0; i < edges.size(); i++)
     {
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
@@ -85,11 +86,20 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         {
             continue; // (both begin with a run from where he stands)
         }
+        // (a run that comes to where he can only roll goes down into the roll with no stop: whoever is behind him has him at a stop)
+        const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
+        if (gait == Bot::Gait::eRun && by == gait && next && next->mKind == Bot::EdgeKind::eRoll && next->mLeft == edge.mLeft)
+        {
+            runUp = next->mFrom;
+            continue;
+        }
         if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)
         {
             line.back().mWalksOn = true;
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
+        line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
+        runUp = -1;
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
         {

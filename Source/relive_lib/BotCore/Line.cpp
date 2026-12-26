@@ -191,6 +191,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
         {
             case Step::Kind::eMoveTo:
                 ask.mPrim = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
+                ask.mPrim.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
                 break;
             case Step::Kind::eFace:
                 ask.mPrim = Bot::Prim::Face(step.mLeft);

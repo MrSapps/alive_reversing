@@ -722,6 +722,34 @@ TEST(BotCoreLine, AfterARollHeStandsUp)
     EXPECT_NE(BotCore::WayLine(map, edges, Gait::eRun).back().mKind, BotCore::Step::Kind::ePress);
 }
 
+// A run that comes to a low ceiling goes down into the roll with no stop; walked there, he stops and rolls from a stand
+TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    std::vector<s32> edges;
+    ASSERT_TRUE(map.FindPath(map.NodeAt(300, 160, false), map.NodeAt(550, 160, false), nullptr, edges));
+    s32 firstRoll = -1;
+    for (const s32 edge : edges)
+    {
+        firstRoll = firstRoll < 0 && map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRoll ? edge : firstRoll;
+    }
+    ASSERT_GE(firstRoll, 0);
+    const BotCore::Line run = BotCore::WayLine(map, edges, Gait::eRun);
+    ASSERT_FALSE(run.empty());
+    EXPECT_EQ(run[0].mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_EQ(run[0].mGait, Gait::eRoll);
+    EXPECT_EQ(run[0].mRunUp, map.Edges()[static_cast<std::size_t>(firstRoll)].mFrom);
+    const BotCore::Line walk = BotCore::WayLine(map, edges, Gait::eWalk);
+    ASSERT_GE(walk.size(), 2u);
+    EXPECT_EQ(walk[0].mGait, Gait::eWalk);
+    EXPECT_EQ(walk[1].mGait, Gait::eRoll);
+    EXPECT_EQ(walk[1].mRunUp, -1);
+}
+
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its
 // name is another thing then
 TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
