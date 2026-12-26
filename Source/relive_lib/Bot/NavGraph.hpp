@@ -363,6 +363,8 @@ public:
     }
     // No way takes this edge any more, nor another of the same passage (the same portal, the same drop between two floors)
     void Shut(s32 edge);
+    // Every barrier that stands on the floor at y between the two, in feature order (BarrierBetween is the first of them)
+    std::vector<s32> BarriersBetween(s32 xa, s32 xb, s32 y, bool half) const;
     // Every passage that was shut costs again what the map made it cost
     void OpenAgain();
     // The rides measured from a spot (BotCore/Exoddus/TrackSurvey): what the game answered, kept with the map of the path
@@ -504,8 +506,6 @@ private:
     bool CatchesUp(const NavFeature& f, s32 takeoff, s32 y, bool half, s32 dir) const;
     void AddLedgeCatches(std::vector<NavEdge>& edges, s32 from, s32 dir) const;
     s32 BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const;
-    // Every barrier in the cell between, in feature order: BarrierBetween is the first of them
-    std::vector<s32> BarriersBetween(s32 xa, s32 xb, s32 y, bool half) const;
     const NavFeature* FeatureAt(FeatureKind kind, s32 x, s32 y, bool half, s32* index = nullptr) const;
     // AE, a run that saves Mudokons: a hoist down from n to the floor at fy is as deep as a deadly fall, beside a lift's
     // stop on that floor (down its shaft, not ridden)

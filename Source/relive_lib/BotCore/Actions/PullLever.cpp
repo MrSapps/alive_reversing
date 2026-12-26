@@ -1,5 +1,6 @@
 #include "PullLever.hpp"
 #include "RingBlast.hpp"
+#include "../Drops.hpp"
 
 namespace BotCore {
 
@@ -52,6 +53,19 @@ Lines PullLever::ThenBlast(const Line& pull, const View& view) const
     return lines;
 }
 
+// The pull opens the trap door he stands on or hangs over: it has done its work when he stands on the floor under it, and what is asked next is asked from there
+bool PullLever::DropsHim(const View& view) const
+{
+    const Cell here = view.CellOf(mWho);
+    const s32 at = here < 0 ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
+    if (mWho.mKind != Who::Kind::eAbe || at < 0 || Drops::UnderDoor(view.Map(), mLever.mSwitch) < 0)
+    {
+        return false;
+    }
+    const Bot::NavFeature& door = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
+    return door.mSwitch == mLever.mSwitch && !door.mCycles && mLever.mValueAfterPull == (door.mStartClosed ? 1 : 0);
+}
+
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
 Lines PullLever::Do(const View& view) const
 {
@@ -66,6 +80,10 @@ Lines PullLever::Do(const View& view) const
         for (const Fact& other : mLever.mFollow)
         {
             line.push_back(Step::Until(other));
+        }
+        if (DropsHim(view))
+        {
+            line.push_back(Step::Until(Through(mLever.mId)));
         }
         if (bell)
         {
@@ -198,7 +216,8 @@ void PullLever::Find(const View& view, Offers& offers)
         }
         for (const Sligger& slig : view.Sligs())
         {
-            if (slig.mDrivable && (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eLock))
+            // (it rides a lift as he does: Slig::OperateLift)
+            if (slig.mDrivable && (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eLock || lever.mKind == Lever::Kind::eRope))
             {
                 offers.Add<PullLever>(Who::Slig(slig.mId), lever);
             }

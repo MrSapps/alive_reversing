@@ -150,6 +150,10 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
+    if (AWallIsOnBeforeIt(action, view))
+    {
+        return true;
+    }
     if (std::any_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return Widen::TheGameSaidNo(kind.first); }))
     {
         // (a throw that misses, a hello nobody answers, a floor that does not lead out): the action works, not from here. Another cell of its place, else its never
@@ -250,6 +254,10 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
     // (nor is another way before every moment of this one, where it is a matter of the moment)
     if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
+    {
+        return;
+    }
+    if (mStage == kWidthsBeforeTheLever && AWallIsOnBeforeIt(action, view))
     {
         return;
     }

@@ -4999,6 +4999,33 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
 }
 
+// A lift he calls comes with a Slig on it: who ended him where he waits is wanted to be another, a saw or who only noticed him is not
+TEST(BotCoreRunner, WhoEndsHimWhereHeWaitsIsToBeDealtWith)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    BotCore::Sligger rider;
+    rider.mId = 9008;
+    rider.mGuid = Guid::NewGuid();
+    rider.mAlive = true;
+    BotCore::Hunter slog;
+    slog.mId = 5;
+    slog.mGuid = Guid::NewGuid();
+    view.Add(rider);
+    view.Add(slog);
+    BotCore::Never::Stopper byRider;
+    byRider.mTlv = rider.mGuid;
+    byRider.mHurts = 6;
+    BotCore::Never::Stopper noticed;
+    noticed.mTlv = slog.mGuid;
+    BotCore::Never::Stopper saw;
+    saw.mTlv = Guid::NewGuid();
+    saw.mHurts = 6;
+    EXPECT_EQ(BotCore::Runner::WhoIsToBeDealtWith(view, {noticed, saw, byRider}), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(rider.mGuid))});
+    noticed.mHurts = 1;
+    EXPECT_EQ(BotCore::Runner::WhoIsToBeDealtWith(view, {noticed}), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))});
+}
+
 // The switch the game's end waits for is wanted where a lever turns it on, by itself or by what follows on it; nowhere else, and not when the lever turns it off
 TEST(BotCoreHubDoors, TheSwitchOfTheEndIsWantedWhereALeverTurnsItOn)
 {
@@ -5017,4 +5044,120 @@ TEST(BotCoreHubDoors, TheSwitchOfTheEndIsWantedWhereALeverTurnsItOn)
     BotCore::View off(map);
     off.Add(lever);
     EXPECT_TRUE(BotCore::HubDoors::WishFor(70, off, "the game ends").mText.empty());
+}
+
+// A mine ends him on the way, and every way to the place goes through an electric wall that is on besides: once the first tries have failed the wall's lever comes first,
+// and the mine is not what the never is about. Not with the wall off, nor with nothing that turns it off
+TEST(BotCoreRunner, AWallThatIsOnIsTurnedOffBeforeWhatElseLiesOnTheWay)
+{
+    for (const s32 which : {0, 1, 2})
+    {
+        Bot::NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 160, 610, 160, 0));
+        Bot::NavFeature wall;
+        wall.mKind = Bot::FeatureKind::eBarrier;
+        wall.mX1 = 450;
+        wall.mX2 = 474;
+        wall.mY1 = 120;
+        wall.mY2 = 160;
+        wall.mSwitch = 26;
+        wall.mBeam = true;
+        wall.mStartClosed = true;
+        wall.mGuid = Guid::NewGuid();
+        in.mFeatures.push_back(wall);
+        Bot::NavGraph map;
+        map.Build(in);
+        const Guid mine = Guid::NewGuid();
+        TablePort port;
+        port.mAnswer = EveryStartAlike(Bot::StopKind::eAbeDead, 0);
+        for (Bot::Answer::Stop& stop : port.mAnswer.mStops)
+        {
+            stop.mBy = ReliveTypes::eMine;
+            stop.mById = mine;
+            stop.mByTlv = mine;
+        }
+        BotCore::Offers offers;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+            o.Add<FakeAction>("Pull", BotCore::Facts{}, which == 2 ? BotCore::Facts{BotCore::BirdsAt(9)} : BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(wall.mGuid)), BotCore::SwitchIs(26, 1)}, 1u);
+        });
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {map.NodeAt(560, 160, false)};
+        BotCore::View view(map);
+        view.Add(mud);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
+        if (which == 1)
+        {
+            view.SetTrue(BotCore::SwitchIs(26, 1));
+        }
+        view.Refresh();
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        EXPECT_EQ(port.mPuts, 0);
+        for (int i = 0; i < 60 && !Logged(port, "plan: Pull > Go to place"); i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_GT(port.mPuts, 1); // (the game was asked first)
+        EXPECT_EQ(Logged(port, "plan: Pull > Go to place"), which == 0) << which;
+    }
+}
+
+// The Slig has ridden the lift up and he stands below: before it is let go the way he is to go then is looked at, and the lift that is away is what the never is about
+TEST(BotCoreRunner, TheSligIsNotLetGoWhileTheLiftHeNeedsIsAway)
+{
+    for (const bool away : {false, true})
+    {
+        Bot::NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 260, 450, 260, 0));
+        in.mLines.push_back(Line(524, 440, 640, 440, 0));
+        Bot::NavFeature above;
+        above.mKind = Bot::FeatureKind::eLiftStop;
+        above.mX1 = 450;
+        above.mX2 = 524;
+        above.mY1 = 260;
+        above.mY2 = 280;
+        above.mA = away ? 1 : 0; // (where the lift starts)
+        above.mGuid = Guid::NewGuid();
+        Bot::NavFeature below = above;
+        below.mY1 = 440;
+        below.mY2 = 460;
+        below.mA = away ? 0 : 1;
+        below.mGuid = Guid::NewGuid();
+        in.mFeatures = {above, below};
+        Bot::NavGraph map;
+        map.Build(in);
+        Bot::World world;
+        Bot::AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 600;
+        abe.mY = 440;
+        abe.mMove = Bot::Move::eIdle;
+        BotCore::View view(world, abe, map);
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {map.NodeAt(300, 260, false)};
+        view.Add(mud);
+        view.SetTrue(BotCore::Holds(8002));
+        view.SetTrue(BotCore::Fact{BotCore::HoldsNobody().mKey, 0});
+        view.Refresh();
+        TablePort port;
+        port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+        BotCore::Offers offers;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<BotCore::Leave>(8002u, 1u, std::vector<u32>{});
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+        });
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        runner.Step(view);
+        EXPECT_EQ(Logged(port, "never: Go to place"), away);
+        EXPECT_EQ(port.mPuts, away ? 0 : 1);
+    }
 }

@@ -33,6 +33,7 @@ public:
     // Which of the nevers hold from where he stands
     static u64 KeyOf(AskPort& game, const Never::Stopper& stopper);
     static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
+    static Facts WhoIsToBeDealtWith(const View& now, const std::vector<Never::Stopper>& stoppers);
     static bool BeginsInItsOwnPlace(const Action& action); // (its never holds from every screen: RunnerTried.cpp)
     // The nevers that one of these changes would end go on holding from this cell: he came here to do just that
     static void KeepWhatHeCameFor(std::vector<Never>& nevers, const Facts& toCome, Cell here);
@@ -100,6 +101,7 @@ private:
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
     std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false, bool whenHunted = false);
+    void WantWhoEndsHimDealtWith(const View& now, std::vector<Wanted>& wanted) const;
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted = false);
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
@@ -125,6 +127,8 @@ private:
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const View& view);
     bool ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things);
+    bool AWallIsOnBeforeIt(const Action& action, const View& view);
+    bool NoWayOnceHeLetsGo(const Action& action, const View& view);
     bool ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells);
     bool VerifyPassedLine(const View& view, Turn& turn);
     void GiveWhatIsLearned(const View& view) const;

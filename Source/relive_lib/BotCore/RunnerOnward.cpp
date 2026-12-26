@@ -14,12 +14,6 @@ std::unique_ptr<View> AskPort::Look()
     return nullptr;
 }
 
-bool Runner::TurnsASwitch(const Action& action)
-{
-    const Facts changes = action.Changes();
-    return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
-}
-
 // The look-ahead has come to the end of a line, and a Slig on his screen knows of him there: he may be as good as dead
 bool Runner::SomebodyIsAfterHim() const
 {
@@ -45,6 +39,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
+    WantWhoEndsHimDealtWith(*now, wanted);
     // (still in the pull he is in no cell: planned from the one he does it in. Not where only a later moment passed: what he does in the pull itself is then no way on)
     const Cell over = !playedOn || (mChainAction && mPlaysAll) ? -1 : mChainAction ? mChainCell : mAtCell;
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
