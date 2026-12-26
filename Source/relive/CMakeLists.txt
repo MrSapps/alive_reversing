@@ -479,3 +479,10 @@ add_test(NAME automation_quicksave_key_in_a_door_ao
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_key_in_a_door_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a quick save made after the last lever still comes to the ending
+add_test(NAME automation_quickload_before_the_ending_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_before_the_ending_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

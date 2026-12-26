@@ -2,6 +2,7 @@
 #include "QuikSave.hpp"
 #include "SaveGame.hpp"
 #include "QuikSaveJson.hpp"
+#include "GameEnderController.hpp"
 #include <optional>
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/BackgroundMusic.hpp"
@@ -863,6 +864,10 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
 
             case ReliveTypes::eClaw:
                 Claw::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
+                break;
+
+            case ReliveTypes::eGameEnderController:
+                GameEnderController::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
                 break;
 
             default:
