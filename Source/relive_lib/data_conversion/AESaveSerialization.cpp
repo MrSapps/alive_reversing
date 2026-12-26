@@ -709,3 +709,30 @@ void from_json(const nlohmann::json& j, Quicksave& p)
     ReadObjectStateJson(j, p.mObjectsStateData);
     ReadObjectBlyJson(j, p);
 }
+
+nlohmann::json WithTheFieldsOfVersion1(nlohmann::json j)
+{
+    struct Field final
+    {
+        const char* mType;
+        const char* mKey;
+        nlohmann::json mValue;
+    };
+    static const Field kFields[] = {
+        {"rolling_ball_stopper", "has_wall", true},
+    };
+    if (j.contains("object_states"))
+    {
+        for (nlohmann::json& state : j.at("object_states"))
+        {
+            for (const Field& field : kFields)
+            {
+                if (state.value("type", std::string()) == field.mType && !state.contains(field.mKey))
+                {
+                    state[field.mKey] = field.mValue;
+                }
+            }
+        }
+    }
+    return j;
+}

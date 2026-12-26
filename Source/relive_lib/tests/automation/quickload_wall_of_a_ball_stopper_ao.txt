@@ -1,0 +1,17 @@
+# AO: the stopper of a rolling ball lets go of its wall when its plate is trodden on. A load while it moves made the wall again, for good, and Abe
+# could not walk on past it (at 5654). He walks to the right through where it was.
+timeout 120
+start paramonia_temple 2 12 5575 320
+draw 0
+wait_until in_game
+invincible
+wait_frames 20
+switch 119 1
+wait_frames 2
+quicksave
+wait_frames 1
+quickload
+switch 120 0
+hold right 50
+expect_abe_near 5740 325 60
+quit

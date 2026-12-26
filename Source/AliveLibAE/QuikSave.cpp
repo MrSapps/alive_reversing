@@ -1467,7 +1467,7 @@ void QuikSave::SaveToMemory_4C91A0(Quicksave& pSave, BaseMap& map)
 SaveFile::Problem QuikSave::ReadText(const std::string& text, SaveFile::Unversioned unversioned, Quicksave& quicksave)
 {
     auto read = std::make_unique<Quicksave>();
-    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAeSave, unversioned, [&read](const nlohmann::json& j) { from_json(j, *read); });
+    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAeSave, unversioned, [&read](const nlohmann::json& j) { from_json(j.contains("version") ? j : WithTheFieldsOfVersion1(j), *read); });
     if (problem == SaveFile::Problem::eNone)
     {
         quicksave = *read;
