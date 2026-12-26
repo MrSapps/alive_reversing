@@ -9,12 +9,17 @@ static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner
 class WayOn::Port final : public AskPort
 {
 public:
-    explicit Port(AskPort& game) : mGame(game) {}
+    Port(AskPort& game, bool playedOn) : mGame(game), mPlayedOn(playedOn) {}
     u32 Put(const Bot::Ask& ask) override
     {
         mAsk = std::make_shared<Bot::Ask>(ask);
         mAsk->mThen.reset(); // (one step is enough, and the look-ahead looks no deeper)
         mAsk->mMakeThen = nullptr;
+        if (mPlayedOn)
+        {
+            mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
+        }
+        mAsk->mPlayOn = mPlayedOn;
         mAsk->mPlay = false;
         mAnswered = false;
         return ++mTicket;
@@ -42,13 +47,14 @@ public:
 
 private:
     AskPort& mGame;
+    bool mPlayedOn;
     std::shared_ptr<Bot::Ask> mAsk;
     Bot::Answer mAnswer;
     bool mAnswered = false;
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned) : mPort(std::make_unique<Port>(port)), mWanted(wanted), mLearned(learned) {}
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, bool playedOn) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mLearned(learned) {}
 
 WayOn::~WayOn() = default;
 
