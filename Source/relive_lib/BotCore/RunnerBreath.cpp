@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "WayOn.hpp"
 
 // He gets there, and to stand there is the end of him (a Scrab on his heels): he may be gone again before that. The line is asked once more without the wait at its
 // end, and the next action of the plan from the moment the line is done, with the way on after it when it turns a switch: one moment to set out after the other,
@@ -52,6 +53,16 @@ void Runner::NotInOneBreath(const View& view, s32 start, bool again)
         mMoments = 0;
         GiveUpLine(view, *alone);
     }
+}
+
+// What is asked where a line has ended: the ways on from there, always (a switch is turned for good), or when a Slig is after him there (played on with it, or only
+// when a hunter is with him: WayOnFromHere)
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted)
+{
+    return [this, always, playedOn, whenHunted](const Bot::Answer* answer) {
+        mWayOn = answer ? std::move(mWayOn) : always || SomebodyIsAfterHim() ? WayOnFromHere(playedOn, whenHunted) : nullptr;
+        return mWayOn ? mWayOn->Next(answer) : nullptr;
+    };
 }
 
 } // namespace BotCore

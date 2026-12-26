@@ -30,14 +30,16 @@ bool Runner::SomebodyIsAfterHim() const
            });
 }
 
-// What is wanted from here: the rest of the goal in hand, then what comes after it
-std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn)
+// What is wanted from here: the rest of the goal in hand, then what comes after it (playedOn: the way that passes is played on with the line before it; whenHunted: if a
+// hunter is with him there)
+std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
 {
     const std::unique_ptr<View> now = mAsk.Look();
     if (!now)
     {
         return nullptr;
     }
+    playedOn = playedOn || (whenHunted && WayOn::AHunterIsWithHim(*now));
     std::vector<Wanted> wanted = mAfterwards ? mAfterwards(*now) : std::vector<Wanted>();
     if (mAt + (mChainAction ? 2 : 1) < mPlan.mSteps.size() && !mGoal.empty())
     {
@@ -57,15 +59,6 @@ static void WithoutTheWait(Bot::Ask& ask)
 {
     ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
     ask.mSafeAfter = 0;
-}
-
-// What is asked where a line has ended: the ways on from there, always (a switch is turned for good), or when a Slig is after him there
-std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTheEnd(bool always, bool playedOn)
-{
-    return [this, always, playedOn](const Bot::Answer* answer) {
-        mWayOn = answer ? std::move(mWayOn) : always || SomebodyIsAfterHim() ? WayOnFromHere(playedOn) : nullptr;
-        return mWayOn ? mWayOn->Next(answer) : nullptr;
-    };
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -111,8 +104,9 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         mBreath ? WithoutTheWait(then) : void();
-        then.mPlayOn = mPlaysAll || next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
-        then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll);
+        const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
+        then.mPlayOn = mPlaysAll || stays;
+        then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
     }
     else if (mPlaysAll)
     {
@@ -168,11 +162,19 @@ bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, 
            std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim == at && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
+// Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun
+static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<Bot::Answer::Stop>& b)
+{
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Bot::Answer::Stop& s, const Bot::Answer::Stop& t) { return s.mKind == t.mKind && s.mStart == t.mStart && s.mFrame == t.mFrame && s.mX == t.mX && s.mY == t.mY; });
+}
+
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (const s32 next = mWayOn->Harmed() ? NextMoment(start) : 0)
+    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds); // (who ends him begins with him, whenever that is: another moment is the same)
+    mWayOnEnds = then.mStops;
+    if (const s32 next = mWayOn->Harmed() && !alike ? NextMoment(start) : 0)
     {
         // (a Slig has him there: another time it may be elsewhere. Nothing of it is played yet, so no switch is turned, whether it is a link of the chain or the step in hand)
         mLater = next;
@@ -235,7 +237,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     if (mBreath)
     {
-        mAsk.Log("[core] not together from start " + std::to_string(start) + (mWayOn ? ": no way on after it to " + mWayOn->Goal() : ""));
+        mAsk.Log("[core] not together from start " + std::to_string(start) + (mWayOn ? ": no way on after it" : ""));
         LogAnswer(then);
         NotInOneBreath(view, start);
         return;
