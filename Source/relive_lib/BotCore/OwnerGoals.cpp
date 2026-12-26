@@ -55,7 +55,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner->SetMindsMudokons(mSaves);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v); });
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v) || FillsUpFirst(v); });
     mRunner->SetAfterwards([this](const View& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, Wanted(there)))
@@ -194,9 +194,9 @@ Turn Owner::StepGoals(const View& view)
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         Unpark([&view](const Goal& goal) { return view.IsTrue(goal.mFact); });
         mScript.CrossOff(view, mCurrent ? &*mCurrent : nullptr, [this, &view](const Goal& goal) { return Eligible(goal, view); });
-        if (mExitGoal && mRunner && mRunner->AtBoundary() && NearerNow(view))
+        if (mExitGoal && mRunner && mRunner->AtBoundary())
         {
-            TurnBackFor(*NearerNow(view));
+            PutOffTheWayOut(view);
         }
         if (mExitGoal && mLookedAside && !mSubGoal)
         {

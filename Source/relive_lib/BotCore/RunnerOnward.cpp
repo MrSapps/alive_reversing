@@ -124,8 +124,7 @@ void Runner::Put(const View& view, const Action& action)
     {
         ask.mMakeThen = OnFromTheStop(WaitedFor(need), need ? need->mCellsLeft : -1);
     }
-    const Facts changes = action.Changes();
-    const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
+    const bool leaves = Leaves(action); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
         ask.mMakeThen = WayOnFromTheEnd(forGood, false);

@@ -62,6 +62,17 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTh
     };
 }
 
+bool Runner::Leaves(const Action& action)
+{
+    const Facts changes = action.Changes();
+    return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; });
+}
+
+bool Runner::NextLeaves() const
+{
+    return mHavePlan && mAt < mPlan.mSteps.size() && Leaves(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]);
+}
+
 bool Runner::TurnsASwitch(const Action& action)
 {
     const Facts changes = action.Changes();

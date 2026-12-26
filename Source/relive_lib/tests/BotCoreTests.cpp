@@ -5097,6 +5097,69 @@ TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
     EXPECT_EQ(waysOn[0], 6u); // the line of the second way out: the first has no plan in that world
 }
 
+// The way out is open and he has nothing to throw, and the path has a sack: he takes what it gives before he leaves, once. With something on him, with nothing that
+// gives, or while a hunter is after him, he leaves at once; and what the sack gives may be out of reach
+TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
+{
+    Bot::NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
+    enum class Case : u8 { eEmpty, eCarries, eNoSack, eHunted, eOutOfReach };
+    for (const Case now : {Case::eEmpty, Case::eCarries, Case::eNoSack, Case::eHunted, Case::eOutOfReach})
+    {
+        TablePort port;
+        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+            if (now != Case::eOutOfReach)
+            {
+                o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries}, 4u);
+            }
+            o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+        });
+        BotCore::View view(map);
+        BotCore::Giver sack;
+        sack.mId = 3;
+        sack.mSack = true;
+        if (now != Case::eNoSack)
+        {
+            view.Add(sack);
+        }
+        BotCore::Hunter slog;
+        slog.mId = 9;
+        slog.mCell = 6;
+        view.Add(slog);
+        if (now == Case::eHunted)
+        {
+            view.SetTrue(BotCore::Hunts(9));
+        }
+        if (now == Case::eCarries)
+        {
+            view.SetTrue(carries);
+        }
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        std::vector<std::size_t> played; // the lines, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            played.push_back(ask.mLine.size());
+            view.SetTrue(ask.mLine.size() == 4u ? carries : BotCore::Left(0));
+        };
+        owner.Enter(view, -1, 20, false, 0);
+        for (int i = 0; i < 12 && owner.Step(view) == BotCore::Turn::eAsking; i++)
+        {
+        }
+        EXPECT_EQ(played, now == Case::eEmpty ? (std::vector<std::size_t>{4u, 5u}) : (std::vector<std::size_t>{5u})) << static_cast<s32>(now);
+    }
+}
+
 // Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of
 // them is open by then
 TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)

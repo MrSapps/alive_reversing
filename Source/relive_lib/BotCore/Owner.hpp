@@ -103,6 +103,10 @@ private:
     // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
     const Parked* NearerNow(const View& view) const;
     void TurnBackFor(const Parked& parked);
+    // Before he leaves he takes what the path gives to throw, when he has nothing (OwnerFillUp.cpp)
+    bool FillsUpFirst(const View& view) const;
+    void PutOffTheWayOut(const View& view);
+    std::size_t mTargetsWhenFilled = static_cast<std::size_t>(-1); // so many things to throw at were there when he last did (none yet: more than any)
     bool TakeWorth(const View& view);
     bool AfterTheSubGoal(const View& view, Turn turn);
     Facts mWorth;

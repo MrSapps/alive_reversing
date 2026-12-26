@@ -63,6 +63,8 @@ public:
     void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); }
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
+    // The next step of the plan takes him out of the path
+    bool NextLeaves() const;
     const std::vector<Never>& Nevers() const { return mNevers; }
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
@@ -118,6 +120,7 @@ private:
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
+    static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
