@@ -1658,6 +1658,19 @@ void Movie::Finish()
     SetDead(true);
 }
 
+void Movie::EndAll()
+{
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eMovie && !pObj->GetDead())
+        {
+            static_cast<Movie*>(pObj)->Finish();
+            pObj->SetSurviveDeathReset(false);
+        }
+    }
+}
+
 bool AreMovieSkippingInputsHeld()
 {
     // A script's or the bot's buttons skip it as a pad's do

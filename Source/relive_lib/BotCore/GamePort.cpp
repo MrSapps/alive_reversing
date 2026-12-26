@@ -60,7 +60,7 @@ const Bot::Answer* GamePort::Get(u32 ticket)
 
 bool GamePort::CanAsk() const
 {
-    return mDesk.MayAsk() && !mDesk.AskBusy() && Bot::Checkpoint::CanSave(*mMap);
+    return mDesk.MayAsk() && !mDesk.AskBusy() && Bot::Checkpoint::CanSave(*mMap) && Bot::Checkpoint::TheDeadAreGone();
 }
 
 // What an Until step and a goal read each turn of a try: the game as it is then, read afresh

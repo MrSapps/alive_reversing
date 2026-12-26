@@ -51,8 +51,6 @@ public:
 
     OrbWhirlWindParticleState GetState() const;
     void SetState(const OrbWhirlWindParticleState& state);
-    // The object it flies to may be made after it
-    void ResolveTarget();
 
     // pOwner is what the animation is known by, in the order the animations are in
     OrbWhirlWindParticle(FP xpos, FP ypos, FP scale, bool isMudokonSpirit, ResourceManager& resMan, BaseMap& map, BaseGameObject* pOwner);
@@ -66,6 +64,8 @@ public:
 
 private:
     void CalculateRenderProperties(s16 bStarted);
+    BaseGameObject* Target() const;
+    bool TargetIsGone() const;
 
 private:
     bool mIsActive = false;
@@ -98,9 +98,8 @@ private:
     FP mRadiusY = {};
     s32 mPositionTimer = 0;
     FP mMoveY = {};
-    BaseGameObject* mRingTargetObjId = nullptr;
-    // Only between a restore and ResolveTarget
-    Guid mRestoredRingTargetId;
+    // The object it flies to: by its id, as it may be destroyed while the orb is in the air. None: it flies to mXPos, mYPos
+    Guid mRingTargetId;
     FP mXPos = {};
     FP mYPos = {};
     FP mTargetObjScale = {};

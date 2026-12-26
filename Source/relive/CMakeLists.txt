@@ -103,6 +103,15 @@ add_test(NAME automation_old_save_ao_world
         -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_ao_world
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
 
+# Faults of the save that were mended: each script says at its top what went wrong, and fails if it does again
+foreach(scenario quickload_wall_of_a_ball_stopper_ao quicksave_before_the_ending_ao quickload_mudokon_waits_for_his_password_ao respawn_with_throwables_ao bird_portal_closed_before_it_opened_ao quickload_film_that_just_begins_ao quickload_honey_on_another_screen_ao quickload_claw_and_its_detectors_ao)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
+
 # A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
 add_test(NAME automation_old_save_rock_sack
     COMMAND ${CMAKE_COMMAND}
@@ -294,6 +303,14 @@ add_test(NAME bot_goto_ae
     COMMAND ${CMAKE_COMMAND}
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a bird portal that is told to close before it has opened does not crash, and Abe stops his chant
+add_test(NAME automation_bird_portal_closed_before_it_opened_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
+        "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
 # ...in AO too, which needs its own data: set RELIVE_AO_DATA_DIR, otherwise the test passes without running

@@ -154,6 +154,7 @@ void RollingBallStopper::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     RollingBallStopperSaveState data = {};
     data.mState = static_cast<s32>(mState);
+    data.mWallGone = !mCollisionLine;
     pSaveBuffer.Write(data);
 }
 
@@ -166,4 +167,10 @@ void RollingBallStopper::RestoreFromSaveState(const RollingBallStopperSaveState&
     }
     RollingBallStopper* p = static_cast<RollingBallStopper*>(pObj);
     p->mState = static_cast<States>(state.mState);
+    // (trodden on, it has none any more: VUpdate. The constructor makes one)
+    if (state.mWallGone && p->mCollisionLine)
+    {
+        Rect_Clear(&p->mCollisionLine->mRect);
+        p->mCollisionLine = nullptr;
+    }
 }

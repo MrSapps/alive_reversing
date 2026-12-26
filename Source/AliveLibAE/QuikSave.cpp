@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "QuikSave.hpp"
+#include "../relive_lib/Movie.hpp"
 #include "../relive_lib/Function.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "ResourceManager.hpp"
@@ -1398,6 +1399,7 @@ void QuikSave::RestoreWorldStatics(const SerializedObjectData& pData)
 
 void Quicksave_LoadFromMemory_4C95A0(BaseMap& map)
 {
+    Movie::EndAll();
     DestroyObjects();
     // The objects of the old world reset their TLVs as they went, which is not the live game's doing
     for (std::unique_ptr<BinaryPath>& pBinPath : map.GetLoadedPaths())

@@ -23,6 +23,9 @@ public:
     // Why not, 0 when it can: 1 electrocution, 2 slap lock ghost, 3 AO grenade, 4 no live controlled character, 5 camera swapper,
     // 6 camera change, 7 a restore pending, 8 a modal, 9 AO's ender of the game
     static s32 CantSaveReason(BaseMap& map);
+    // Nothing dead waits for the end of the frame to go. Save takes it out at once, and what is made before the frame ends then gets another place in the game's
+    // list than without the save. So the world he plays in is saved only when this is true (in a try's world it does not matter)
+    static bool TheDeadAreGone();
     void Save(BaseMap& map);
     // Starts putting the world back: it takes a few main loop iterations, until Loading() is false
     void Load(BaseMap& map);
