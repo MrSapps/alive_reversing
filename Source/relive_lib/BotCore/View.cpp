@@ -181,8 +181,8 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteSligs(world);
     NoteHunters(world);
     NotePlates(world);
-    NoteThrowing(world, abe);
     NoteWhatIsGone(world);
+    NoteThrowing(world, abe);
     NoteLifts(world);
     NoteRopes();
     NoteRingTargets(world);

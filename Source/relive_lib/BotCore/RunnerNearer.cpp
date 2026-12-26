@@ -139,13 +139,21 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
     }
     const std::size_t hit = FarthestHit(view, way, mAlikeHits);
     const auto onItsScreen = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(way[hit]); };
-    std::vector<Cell> cells;
-    for (std::size_t i = 0; i + kCellsOff < hit; i++)
+    std::vector<Cell> cells, near;
+    bool cameIn = false;
+    for (std::size_t i = 0; i < hit; i++)
     {
-        if (onItsScreen(way[i]))
+        // (the cell he comes in to a screen by is passed, not stood in: the game puts him down beyond it)
+        const bool comesIn = i > 0 && onItsScreen(way[i]) && !onItsScreen(way[i - 1]);
+        cameIn = cameIn || comesIn;
+        if (onItsScreen(way[i]) && !comesIn)
         {
-            cells.push_back(way[i]);
+            (i + kCellsOff < hit ? cells : near).push_back(way[i]);
         }
+    }
+    if (cells.empty() && cameIn)
+    {
+        cells = near; // (right before where he was hit: the ask says whether he can stand there)
     }
     if (cells.empty())
     {

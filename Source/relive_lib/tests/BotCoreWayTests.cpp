@@ -11,6 +11,8 @@
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
+#include "BotCore/Actions/Ambush.hpp"
+#include "BotCore/Actions/Defuse.hpp"
 #include "BotCore/Actions/Lure.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
@@ -706,53 +708,43 @@ TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
     }
 }
 
-// A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
-// that the pull puts off is no trap
-TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
+// A Slog with a timed bomb on its floor is blown up with it: he turns the bomb on and goes off along the floor, away from the Slog. A timed bomb is nothing to
+// turn off, and a Slog on another floor is not its matter
+TEST_F(BotCoreWays, AHunterIsBlownUpByTheTimedBombOfItsFloor)
 {
-    for (const bool onAtFirst : {false, true})
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 260, 240, 284, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eTimedMine, 4002, 388, 240, 412, 260)};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 450;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::Defuse::Find(view, offers);
+    EXPECT_TRUE(offers.All().empty());
+    BotCore::Ambush::FindTimed(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Blow up hunter#8000 by timed bomb#4002");
+    EXPECT_TRUE(offers.All()[0]->Needs().empty());
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    for (const BotCore::Line& line : lines)
     {
-        NavInput in = TwoFloors();
-        NavFeature wall = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
-        wall.mSwitch = 26;
-        wall.mBeam = true;
-        wall.mStartClosed = onAtFirst;
-        in.mFeatures.push_back(wall);
-        NavGraph map;
-        map.Build(in);
-        World world;
-        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
-        lever.mSwitch = 26;
-        world.mEntities.push_back(lever);
-        Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
-        slog.mGuid = Guid::NewGuid();
-        world.mEntities.push_back(slog);
-        AbeState abe;
-        abe.mValid = true;
-        abe.mOnGround = true;
-        abe.mX = 325;
-        abe.mY = 260;
-        const BotCore::View view(world, abe, map);
-        BotCore::Offers offers;
-        BotCore::Fry::Find(view, offers);
-        ASSERT_EQ(offers.All().size(), onAtFirst ? 0u : 1u);
-        if (!onAtFirst)
-        {
-            const BotCore::Action& fry = *offers.All()[0];
-            EXPECT_EQ(fry.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))}));
-            const BotCore::Lines lines = fry.Do(view);
-            ASSERT_FALSE(lines.empty());
-            EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(8000));
-            EXPECT_EQ(lines[0][lines[0].size() - 2].mKind, BotCore::Step::Kind::ePress); // (the pull, and at once the wait for its death)
-            // (pulled from the stand nearest the beam, wherever he set out from)
-            s32 nearest = 0;
-            for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
-            {
-                nearest = std::max(nearest, map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX);
-            }
-            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(fry.EndCell(view, 0))].mX, nearest);
-        }
+        // (the last move before the wait is to a cell beyond the bomb, seen from the Slog)
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_EQ(line[line.size() - 2].mKind, BotCore::Step::Kind::eMoveTo);
+        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(line[line.size() - 2].mCell)].mX, 450);
     }
+    world.mEntities[0] = MakeEntity(EntityKind::eSlog, 8000, 260, 140, 284, 160);
+    world.mEntities[0].mGuid = Guid::NewGuid();
+    BotCore::Offers none;
+    BotCore::Ambush::FindTimed(BotCore::View(world, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,

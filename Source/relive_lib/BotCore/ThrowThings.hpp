@@ -23,6 +23,7 @@ struct Bomb final
     s32 mX = 0;
     std::vector<Cell> mStands;
     bool mOn = true; // it blinks: whoever walks over it is blown up
+    bool mTimed = false; // a timed one: turned on by hand it goes off by itself, with all that is near
 };
 // What a throw can do away with: a Slig, a mine, a UXB, a security orb
 struct Target final

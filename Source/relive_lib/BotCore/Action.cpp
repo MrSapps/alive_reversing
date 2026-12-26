@@ -1,6 +1,7 @@
 #include "Action.hpp"
 #include "Plan.hpp"
 #include <algorithm>
+#include "Actions/Ambush.hpp"
 #include "Actions/Exit.hpp"
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
@@ -102,6 +103,7 @@ void FindAll(const View& view, Offers& offers)
     CallOff::Find(view, offers);
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);
+    Ambush::FindTimed(view, offers);
     Crush::Find(view, offers);
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);
