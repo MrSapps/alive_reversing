@@ -144,9 +144,9 @@ std::vector<s32> Runner::DearEdges() const
     std::vector<s32> edges;
     for (const DearEdge& dear : mDearEdges)
     {
-        // (nothing named, or not seen yet when it was noted: nothing says that it has changed)
+        // (nothing named, or not seen yet when it was noted: nothing says that it has changed, but that it is gone for good)
         const bool unknown = dear.mStopper.mType == ReliveTypes::eNone || dear.mStopper.mObject == 0;
-        if (dear.mInForce && (unknown || KeyOf(dear.mStopper) == dear.mStopper.mKey))
+        if (dear.mInForce && !IsGone(dear.mStopper) && (unknown || KeyOf(dear.mStopper) == dear.mStopper.mKey))
         {
             edges.push_back(dear.mEdge);
         }
