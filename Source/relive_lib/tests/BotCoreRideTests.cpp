@@ -113,6 +113,28 @@ TEST(BotCoreRide, HeGetsOnWhereTheBeastComesByItself)
     EXPECT_LT(BotCore::View(world, riding, map).TheBeast().mCell, 0);
 }
 
+// (it stands at the very edge of a screen, and a run to it takes him over the edge: no start got on there, and he calls it to the cell beside)
+TEST(BotCoreRide, WhereNoStartGetsHimOnHeGetsOnInTheCellBeside)
+{
+    NavGraph map;
+    map.Build(FloorsWithABeast());
+    const BotCore::Cell its = map.NodeAt(300, 260, false);
+    const BotCore::Cell from = map.NodeAt(400, 260, false);
+    BotCore::View view(map);
+    view.TheBeast().mCell = its;
+    const auto mount = [&]() {
+        const std::vector<s32> way = view.WayEdges(from, map.Nodes()[static_cast<std::size_t>(its)].mTwin);
+        const auto on = std::find_if(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eMount; });
+        return on == way.end() ? -1 : *on;
+    };
+    const s32 first = mount();
+    ASSERT_GE(first, 0);
+    view.SetDearEdges({first});
+    const s32 other = mount();
+    ASSERT_GE(other, 0);
+    EXPECT_NE(other, first);
+}
+
 TEST(BotCoreRide, TheBeastHearsHimStandingOnHisScreenAndLetsHimOnOnTheSpot)
 {
     NavGraph map;

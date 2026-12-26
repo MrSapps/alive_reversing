@@ -1,5 +1,6 @@
 #include "WayBack.hpp"
 #include "View.hpp"
+#include "Runner.hpp"
 #include "../Bot/NavGraph.hpp"
 #include <algorithm>
 
@@ -107,7 +108,59 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
     return true;
 }
 
-std::vector<Never> WayBack::Begin(BaseMap& map, const View& view)
+Bot::Checkpoint WayBack::TakeLine()
+{
+    mLine.mHere = false;
+    return std::move(mLine.mWorld);
+}
+
+static const s32 kDeathsAtMost = 5; // search: how often he is put back from his end on one path
+
+bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what)
+{
+    what = ", ended by " + (by.mBy == ReliveTypes::eNone ? std::string("nobody the game names") : std::string(ReliveTypeName(by.mBy))) + " in: " + mLine.mAction;
+    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mAction == mLine.mAction;
+    if (mLine.mAction.empty() || !(mLine.mHere || passage) || mDeaths >= kDeathsAtMost)
+    {
+        return false;
+    }
+    mDeaths++;
+    Never never;
+    never.mAction = mLine.mAction;
+    never.mWayFrom = mLine.mFrom;
+    if (by.mBy != ReliveTypes::eNone)
+    {
+        Never::Stopper stopper;
+        stopper.mType = by.mBy;
+        stopper.mGuid = by.mById;
+        stopper.mTlv = by.mByTlv;
+        stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(by.mByTlv));
+        stopper.mHurts = 1;
+        never.mStoppers = {stopper};
+    }
+    mOwed.push_back(never);
+    mLoaded = passage ? std::move(mPassages.back().mWorld) : TakeLine();
+    if (passage)
+    {
+        mPassages.pop_back();
+    }
+    mLine = {};
+    what += ": back to before it, and it is a never from there";
+    return true;
+}
+
+bool WayBack::GoBackFromHisEnd(BaseMap& map, const View& view, const Bot::Answer::Stop& by, std::string& what)
+{
+    if (!ChooseAfterHisEnd(view, by, what))
+    {
+        return false;
+    }
+    mLoaded.Load(map);
+    mTaken++;
+    return true;
+}
+
+std::vector<Never> WayBack::Begin(BaseMap& map, const View& view, AskPort& game)
 {
     if (Bot::Checkpoint::CanSave(map))
     {
@@ -115,13 +168,35 @@ std::vector<Never> WayBack::Begin(BaseMap& map, const View& view)
         door.Save(map);
         Begin(std::move(door));
     }
-    return Owed(view);
+    Owed(view);
+    KeyTheThings(game);
+    return mOwed;
+}
+
+void WayBack::KeyTheThings(AskPort& game)
+{
+    for (Never& owed : mOwed)
+    {
+        for (Never::Stopper& stopper : owed.mStoppers)
+        {
+            // (no creature of a screen but a thing: its state in the world he was put back to is what the never holds under)
+            if (stopper.mScreen < 0 && stopper.mKey == 0)
+            {
+                stopper.mObject = game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
+                stopper.mKey = Runner::KeyOf(game, stopper);
+            }
+        }
+    }
 }
 
 std::vector<Never> WayBack::Owed(const View& view)
 {
     for (Never& owed : mOwed)
     {
+        if (owed.mStoppers.empty())
+        {
+            continue; // (his end was nobody's the game names)
+        }
         Never::Stopper& stopper = owed.mStoppers[0];
         stopper.mScreen = stopper.mScreen < 0 ? view.ScreenOfCreature(stopper.mTlv) : stopper.mScreen;
         owed.mStopperId = NumberOfGuids({stopper.mTlv});

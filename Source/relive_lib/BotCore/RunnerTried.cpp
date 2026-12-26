@@ -81,14 +81,13 @@ bool Runner::StandsTillItEnds(const Action& action, const Bot::Answer& answer)
 static const std::size_t kNearestKept = 4; // search: the tries that came nearest to the end of their line
 static const s32 kCloseUp = 7;             // search: the starts to each side of one that are looked at frame by frame: the wide widths try every 8th
 
-// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time. The ways given up for another one count too:
-// each was tried at the first widths only
+// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time
 void Runner::NoteNearest(const Bot::Answer& answer)
 {
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart, DearEdges()};
-        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && n.mDear == near.mDear && std::abs(n.mStart - near.mStart) <= kCloseUp; });
+        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
+        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
         if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
         {
             mNearest.push_back(near);
@@ -164,12 +163,12 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
 static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 
 // The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
-u64 Runner::KeyOf(const Never::Stopper& stopper) const
+u64 Runner::KeyOf(AskPort& game, const Never::Stopper& stopper)
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
+    const u64 now = game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
-    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(game.SwitchValue(stopper.mSwitch) + 1);
 }
 
 // The action has no line at any width: the never of it, kept under its stoppers

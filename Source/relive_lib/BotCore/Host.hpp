@@ -78,7 +78,7 @@ private:
     void EnterPath(BaseMap& map, const View& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
-    bool IsOver(const Bot::AbeState& abe);
+    bool IsOver(BaseMap& map, const View& view);
     void End(const std::string& why);
 
     Bot::Profile mProfile;

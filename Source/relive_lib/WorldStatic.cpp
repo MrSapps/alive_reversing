@@ -4,12 +4,12 @@
 #include "logger.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 
 struct WorldStaticEntry final
 {
     std::string mName;
+    u32 mNameHash;
     void* mData;
     std::size_t mSize;
 };
@@ -39,7 +39,7 @@ void WorldStatics::Register(const char* name, void* pData, std::size_t size)
     }
     for (const WorldStaticEntry& entry : Entries())
     {
-        if (entry.mName == name || HashName(entry.mName) == HashName(name))
+        if (entry.mName == name || entry.mNameHash == HashName(name))
         {
             ALIVE_FATAL("Two world statics are called %s", name);
         }
@@ -48,7 +48,7 @@ void WorldStatics::Register(const char* name, void* pData, std::size_t size)
     {
         ALIVE_FATAL("A save has room for %u world statics", WorldStaticsSaveState::kMaxStatics);
     }
-    Entries().push_back({name, pData, size});
+    Entries().push_back({name, HashName(name), pData, size});
 }
 
 WorldStaticsSaveState WorldStatics::GetSaveState()
@@ -58,7 +58,7 @@ WorldStaticsSaveState WorldStatics::GetSaveState()
     for (u32 i = 0; i < state.mCount; i++)
     {
         const WorldStaticEntry& entry = Entries()[i];
-        state.mStatics[i].mNameHash = HashName(entry.mName);
+        state.mStatics[i].mNameHash = entry.mNameHash;
         state.mStatics[i].mSize = static_cast<u32>(entry.mSize);
         std::memcpy(state.mStatics[i].mData, entry.mData, entry.mSize);
     }
@@ -71,7 +71,7 @@ void WorldStatics::RestoreFromSaveState(const WorldStaticsSaveState& state)
     {
         for (const WorldStaticEntry& entry : Entries())
         {
-            if (HashName(entry.mName) == state.mStatics[i].mNameHash && entry.mSize == state.mStatics[i].mSize)
+            if (entry.mNameHash == state.mStatics[i].mNameHash && entry.mSize == state.mStatics[i].mSize)
             {
                 std::memcpy(entry.mData, state.mStatics[i].mData, entry.mSize);
                 break;
@@ -105,27 +105,38 @@ void WorldStatics::RestoreSnapshot(const std::vector<u8>& snapshot)
     }
 }
 
+// By name: the order they register in is the linker's
+static const std::vector<const WorldStaticEntry*>& SortedEntries()
+{
+    static std::vector<const WorldStaticEntry*> sSorted;
+    if (sSorted.size() != Entries().size())
+    {
+        sSorted.clear();
+        for (const WorldStaticEntry& entry : Entries())
+        {
+            sSorted.push_back(&entry);
+        }
+        std::sort(sSorted.begin(), sSorted.end(), [](const WorldStaticEntry* pLeft, const WorldStaticEntry* pRight) { return pLeft->mName < pRight->mName; });
+    }
+    return sSorted;
+}
+
 std::string WorldStatics::Describe()
 {
-    std::vector<const WorldStaticEntry*> sorted;
-    for (const WorldStaticEntry& entry : Entries())
-    {
-        sorted.push_back(&entry);
-    }
-    std::sort(sorted.begin(), sorted.end(), [](const WorldStaticEntry* pLeft, const WorldStaticEntry* pRight) { return pLeft->mName < pRight->mName; });
-
+    static const char kHex[] = "0123456789abcdef";
     std::string text;
-    for (const WorldStaticEntry* pEntry : sorted)
+    text.reserve(8192);
+    for (const WorldStaticEntry* pEntry : SortedEntries())
     {
-        text += pEntry->mName + "=";
+        text += pEntry->mName;
+        text += '=';
         const u8* p = static_cast<const u8*>(pEntry->mData);
         for (std::size_t i = 0; i < pEntry->mSize; i++)
         {
-            char hex[4] = {};
-            snprintf(hex, sizeof(hex), "%02x", p[i]);
-            text += hex;
+            text += kHex[p[i] >> 4];
+            text += kHex[p[i] & 15];
         }
-        text += "\n";
+        text += '\n';
     }
     return text;
 }
@@ -133,6 +144,10 @@ std::string WorldStatics::Describe()
 void WorldStatics::LogChangedSince(const std::string& before, const char* what)
 {
     const std::string now = Describe();
+    if (now == before)
+    {
+        return;
+    }
     std::size_t a = 0;
     std::size_t b = 0;
     while (a < before.size() && b < now.size())

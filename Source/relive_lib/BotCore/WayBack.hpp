@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Bot/Checkpoint.hpp"
+#include "../Bot/Ask/AskTypes.hpp"
 #include "Plan.hpp"
 #include <functional>
 #include <string>
@@ -21,6 +22,7 @@ class NavGraph;
 namespace BotCore {
 
 class View;
+class AskPort;
 
 class WayBack final
 {
@@ -30,13 +32,23 @@ public:
     // He comes into a path (or is put back in it): the door is a passage too, one with a way back. What ends him beyond it the first action after it owes
     void Begin(Bot::Checkpoint world) { mPassages.push_back({-1, true, "", std::move(world)}); }
     // The same with the world as it is now, and what is owed there
-    std::vector<Never> Begin(BaseMap& map, const View& view);
+    std::vector<Never> Begin(BaseMap& map, const View& view, AskPort& game);
+    // A line was played: the world from before it, what it was of and where he stood, kept until the next one is
+    void Keep(Bot::Checkpoint world, const std::string& action, Cell from) { mLine = {std::move(world), action, from, true}; }
+    bool KeepsALine() const { return mLine.mHere; }
+    Bot::Checkpoint TakeLine();
+    // He is dead: the world from before the last line that was played is loaded, and that line is a never from there under who ended him. False when there is none
+    bool GoBackFromHisEnd(BaseMap& map, const View& view, const Bot::Answer::Stop& by, std::string& what);
+    // The choice of it alone, with nothing loaded (public for the unit tests)
+    bool ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what);
     // Nothing goes on: the world from before the last passage is loaded; who stopped him beyond it is owed, or the passage shut in the map. False when there is none
     bool GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
     // The choice of it alone, with nothing loaded (public for the unit tests)
     bool Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
     // What is owed on this path: a never each, with the screen each creature is on in the world he was put back to
     std::vector<Never> Owed(const View& view);
+    // Who is owed and is on no screen (a thing, not a creature) is known by its state from here on (public for the unit tests)
+    void KeyTheThings(AskPort& game);
     // That load takes some turns
     bool Loading(BaseMap& map, bool betweenFrames);
     void Clear()
@@ -44,6 +56,8 @@ public:
         mPassages.clear();
         mOwed.clear();
         mTimesOwed = 0;
+        mDeaths = 0;
+        mLine = {};
     }
     s32 Taken() const { return mTaken; }
     // The last edge of the way from one cell to the other that no way leads back over (-1: none, or he can go back; public for the unit tests). With blind: else the last well or drop of it, and which of the two it is
@@ -57,6 +71,16 @@ private:
         std::string mAction;
         Bot::Checkpoint mWorld;
     };
+    // The last line that was played
+    struct Line final
+    {
+        Bot::Checkpoint mWorld;
+        std::string mAction;
+        Cell mFrom = -1;
+        bool mHere = false; // (else its world is the last passage's: it took him through one)
+    };
+    Line mLine;
+    s32 mDeaths = 0; // on this path
     std::vector<Never> mOwed;
     s32 mTimesOwed = 0; // on this path
     std::vector<Passage> mPassages;

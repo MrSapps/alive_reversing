@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "WayOn.hpp"
 #include "Widen.hpp"
 #include <algorithm>
 
@@ -49,6 +50,16 @@ Bot::Starts Runner::LaterStarts() const
     starts.mFirst += mLater;
     starts.mLast += mLater;
     return starts;
+}
+
+// What is asked where a line has ended: the ways on from there, always (a switch is turned for good), or when a Slig is after him there (played on with it, or only
+// when a hunter is with him: WayOnFromHere)
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted)
+{
+    return [this, always, playedOn, whenHunted](const Bot::Answer* answer) {
+        mWayOn = answer ? std::move(mWayOn) : always || SomebodyIsAfterHim() ? WayOnFromHere(playedOn, whenHunted) : nullptr;
+        return mWayOn ? mWayOn->Next(answer) : nullptr;
+    };
 }
 
 } // namespace BotCore

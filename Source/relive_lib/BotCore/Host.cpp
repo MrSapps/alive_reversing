@@ -75,30 +75,16 @@ void Host::Turn(BaseMap& map, bool betweenFrames)
     static const u32 kMaxQuestionsATurn = 2000; // search: a bound against a core that asks for ever without a frame passing: past it is a FAULT
     for (u32 asked = 0; asked < kMaxQuestionsATurn; asked++)
     {
-        TakeNewAnswer();
+        if (TakeNewAnswer() && WasPlayed() && mOwner)
+        {
+            mWayBack.Keep(TakeWorldBefore(), mOwner->TheRunner().InHand(), mCellBefore);
+        }
         if (mState != State::eRunning || !PlayPath(map) || !betweenFrames || !AskWaiting() || StepAsk(map, betweenFrames, nullptr))
         {
             return;
         }
     }
     End("FAULT: more than " + std::to_string(kMaxQuestionsATurn) + " asks without a frame passing (asks so far " + std::to_string(Asks()) + ")");
-}
-
-// The run ends here, stuck: the reason is in the log and the report
-void Host::End(const std::string& why)
-{
-    Log("[core] " + why);
-    mWhy = "core: " + why;
-    mState = State::eStuck;
-    mOwner.reset();
-}
-
-// A play that was not its try, or he is dead (in no cell for good: said, not waited out): the run ends
-bool Host::IsOver(const Bot::AbeState& abe)
-{
-    const bool over = !RewindFault().empty() || abe.mMove == Bot::Move::eDead;
-    over ? End(!RewindFault().empty() ? "FAULT: rewind: " + RewindFault() : "stuck: Abe is dead") : void();
-    return over;
 }
 
 // The next path is another game to the owner, in the list or not: what was planned and learned in the last one ends at the door
@@ -127,7 +113,7 @@ std::string Host::Report(const Owner& owner) const
 // A path of the list begins: its owner, what is wanted there and what there is
 void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
 {
-    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn);
+    mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn, map, view.Map());
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
@@ -135,7 +121,7 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     const std::vector<Order::Wish> forTheHub = mHubDoors.WantedHere(map, view);
     wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
     mOwner->SetOrder(wishes);
-    mOwner->Owe(mWayBack.Begin(map, view));
+    mOwner->Owe(mWayBack.Begin(map, view, *mPort));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
@@ -162,15 +148,15 @@ bool Host::PlayPath(BaseMap& map)
     {
         EnterPath(map, view, stop);
     }
-    if (IsOver(abe))
+    if (IsOver(map, view))
     {
-        return true;
+        return false;
     }
     mPort->Turn(map, nav);
     const Cell here = view.CellOf(Who::Abe());
     if (here >= 0 && here != mCellBefore)
     {
-        mWayBack.Note(view, mCellBefore, here, mOwner->TheRunner().InHand(), [this]() { return TakeWorldBefore(); });
+        mWayBack.Note(view, mCellBefore, here, mOwner->TheRunner().InHand(), [this]() { return mWayBack.KeepsALine() ? mWayBack.TakeLine() : TakeWorldBefore(); });
         mCellBefore = here;
     }
     BotCore::Turn turn = mSurvey.Step(view, *mPort, mOwner->TheRunner().AtBoundary()) || mBeasts.Step(view, *mPort, mOwner->TheRunner().AtBoundary()) ? BotCore::Turn::eAsking : mOwner->Step(view); // (the rails are asked about first)
