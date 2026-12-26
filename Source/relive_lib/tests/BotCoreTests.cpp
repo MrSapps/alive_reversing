@@ -3785,13 +3785,14 @@ TEST(BotCoreRunner, AJumpOnOneFloorThatFailedLeavesTheOtherTakeOffsToTry)
     EXPECT_GE(takeOffs.size(), 2u);
 }
 
-// Three mines in a row and one apart, and every way over them ends on the first: the never names the row, so whatever takes any of the three makes it another jump
+// Three mines in a row (one of them a cell off the others) and one apart, and every way over them ends on the first: the never names the row, so whatever takes any of
+// the three makes it another jump
 TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
 {
     Bot::NavInput in;
     in.mLines.push_back(Line(250, 110, 610, 110, 0));
     Bot::World world;
-    for (const s32 at : {400, 425, 450, 525})
+    for (const s32 at : {400, 450, 475, 550})
     {
         Bot::NavFeature mine = Feature(Bot::FeatureKind::eHazard, at, 90, at + 24, 114);
         mine.mSwitch = Bot::World::HazardSwitch(static_cast<u32>(at));
@@ -3844,6 +3845,12 @@ TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
     {
         runner.Step(view);
     }
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line.substr(0, 220) + "\n";
+    }
+    SCOPED_TRACE(all);
     ASSERT_EQ(runner.Nevers().size(), 1u);
     const std::vector<BotCore::Never::Stopper>& stoppers = runner.Nevers()[0].mStoppers;
     ASSERT_EQ(stoppers.size(), 3u);
