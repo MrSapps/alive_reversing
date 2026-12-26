@@ -953,6 +953,54 @@ TEST_F(BotCoreWays, WhoStandsOnTheScreensOfTheWayToAPlaceIsNamed)
     EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, {BotCore::PlaceKind::eLeverStand, 9}), (BotCore::Facts{BotCore::Dead(8001), BotCore::Dead(8003)}));
 }
 
+// One the held Slig gets to only by a lift is not worth it, though it stands on his way: the lift would stay down there, and it is his way too. With no Slig held,
+// or with one that is down there already, it is named
+TEST_F(BotCoreWays, WhoWouldCostHimTheLiftIsNotWorthTheHeldSlig)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 450, 260, 0));
+    in.mLines.push_back(Line(524, 440, 640, 440, 0));
+    NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+    here.mA = 1;
+    NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+    in.mFeatures = {here, below};
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 300;
+    abe.mY = 260;
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eLever, 9, 565, 416, 615, 440)};
+    world.mEntities[0].mSwitch = 26;
+    BotCore::View view(world, abe, map);
+    BotCore::Sligger below1;
+    below1.mId = 8001;
+    below1.mFloorCell = map.NodeAt(540, 440, false);
+    view.Add(below1);
+    view.Refresh();
+    const BotCore::Place lever = {BotCore::PlaceKind::eLeverStand, 9};
+    ASSERT_FALSE(view.CellsOf(lever).empty());
+    ASSERT_FALSE(view.WayEdges(view.CellOf(BotCore::Who::Abe()), view.CellsOf(lever)[0]).empty());
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, lever), BotCore::Facts{BotCore::Dead(8001)});
+    BotCore::Sligger held;
+    held.mId = 8002;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(350, 260, false);
+    view.Add(held);
+    view.Refresh();
+    EXPECT_TRUE(BotCore::Owner::OnTheWayTo(view, lever).empty());
+    BotCore::View down(world, abe, map);
+    down.Add(below1);
+    held.mFloorCell = map.NodeAt(615, 440, false);
+    down.Add(held);
+    down.Refresh();
+    EXPECT_EQ(BotCore::Owner::OnTheWayTo(down, lever), BotCore::Facts{BotCore::Dead(8001)});
+}
+
 // A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
 // that the pull puts off is no trap
 TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
