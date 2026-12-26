@@ -111,6 +111,10 @@ take 9008
 dead 9008       # let go at once: the lift stays below, and he rides it up to the lever himself
 carry 3         # two bombs lie before the door of path 5, and a Slig has the lever behind it
 
+rupture_farms_return/13
+take 3002       # the one on the lower floor: with it he shoots the Slog and the one by the lever, where a droid breaks his chant off
+dead 2002
+
 rupture_farms_return/4
 take 2001       # drawn to the ledge at the door; with it he shoots the sleeping one, and by the lift the two below
 dead 2007
