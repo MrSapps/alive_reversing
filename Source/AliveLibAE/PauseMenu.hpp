@@ -75,6 +75,8 @@ public:
 
 private:
     void RestartPath();
+    // From the save page's questions and errors to where the name is typed
+    void BackToSaveName();
 
 public:
     FontContext mFontContext;
@@ -103,6 +105,7 @@ public:
         ReadingInput_0 = 0,
         DoSave_4 = 4,
         SaveConfirmOverwrite_8 = 8,
+        SaveFailed_9 = 9,
     };
     SaveState mSaveState = SaveState::ReadingInput_0;
 

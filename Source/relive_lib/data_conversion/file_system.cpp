@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
 
 #if !_WIN32
     #include <sys/stat.h>
@@ -63,14 +65,59 @@ bool FileSystem::Save(const FileSystem::Path& path, const std::vector<u8>& data)
     return Save(path.GetPath().c_str(), data);
 }
 
+// True if all of the data got there. A full disk often only shows when what was written is flushed at the close.
+static bool WriteAndClose(AutoFILE file, const std::vector<u8>& data)
+{
+    const bool written = ::fwrite(data.data(), 1, data.size(), file.GetFile()) == data.size();
+    return file.Close() && written;
+}
+
 bool FileSystem::Save(const char_type* path, const std::vector<u8>& data)
 {
-    AutoFILE file = OpenFile(path, "wb");
-    if (file.GetFile())
+    std::error_code error;
+    std::filesystem::path target(path);
+    if (std::filesystem::is_symlink(target, error))
     {
-        ::fwrite(data.data(), 1, data.size(), file.GetFile());
-        return true;
+        // What the link leads to is replaced, not the link
+        const std::filesystem::path linked = std::filesystem::canonical(target, error);
+        if (!error)
+        {
+            target = linked;
+        }
     }
+
+    const std::filesystem::file_status status = std::filesystem::status(target, error);
+    if (std::filesystem::exists(status))
+    {
+        if (!std::filesystem::is_regular_file(status))
+        {
+            // A device or a pipe has no old content to keep and can't be replaced
+            AutoFILE file = OpenFile(path, "wb");
+            return file.GetFile() && WriteAndClose(std::move(file), data);
+        }
+        if ((status.permissions() & std::filesystem::perms::owner_write) == std::filesystem::perms::none)
+        {
+            return false;
+        }
+    }
+
+    // The new content goes to a file beside the old one, which it replaces once it is all there: whatever goes wrong, the old file stays
+    std::filesystem::path temporary = target;
+    temporary += ".tmp";
+    AutoFILE file = OpenFile(temporary.string().c_str(), "wb");
+    if (!file.GetFile())
+    {
+        return false;
+    }
+    if (WriteAndClose(std::move(file), data))
+    {
+        std::filesystem::rename(temporary, target, error);
+        if (!error)
+        {
+            return true;
+        }
+    }
+    std::filesystem::remove(temporary, error);
     return false;
 }
 

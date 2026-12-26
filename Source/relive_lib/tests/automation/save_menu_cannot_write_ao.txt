@@ -1,0 +1,21 @@
+# The pause menu's Save where the file can't be written (a directory has its name): the menu said it was saved and closed. It must stay and say so.
+start rupture_farms 15 1
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+# Save, then the name it offers
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 20
+screenshot ${OUT}/failed.png
+wait_frames 2
+dump_state ${OUT}/state.json
+hold back 1
+wait_frames 6
+screenshot ${OUT}/name.png
+hold back 1
+wait_frames 6
+quit

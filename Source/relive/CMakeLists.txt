@@ -392,3 +392,19 @@ add_test(NAME automation_ao_death_after_riding_checkpoint
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_after_riding_checkpoint.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# The menus' own way to save files: a save that can't be written is not called saved, the menu stays and says so
+add_test(NAME automation_save_menu_cannot_write_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_cannot_write_ae.txt
+        -DSAVE_DIRS=MIP01C04.json -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_cannot_write_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_save_menu_cannot_write_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_cannot_write_ao.txt
+        "-DSAVE_DIRS=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_cannot_write_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)

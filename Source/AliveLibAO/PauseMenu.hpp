@@ -29,6 +29,13 @@ public:
     };
     void DrawEntries(OrderingTable& ot, PauseEntry* entries, s16 compilerhack, s32 polyOffset);
 
+private:
+    // The save's name gets its cursor and takes keys
+    void TypeSaveName();
+    // The same, from the save page's questions and errors
+    void BackToSaveName();
+
+public:
     FontContext mFontContext;
     PalResource mPal;
     AliveFont field_E4_font;

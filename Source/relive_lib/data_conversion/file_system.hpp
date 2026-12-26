@@ -25,6 +25,8 @@ public:
         std::string mPath;
     };
 
+    // Replaces the file as a whole: false if anything went wrong (a full disk, a place that can't be written), and then the
+    // file that was there is as it was
     bool Save(const Path& path, const std::vector<u8>& data);
     bool Save(const char_type* path, const std::vector<u8>& data);
 

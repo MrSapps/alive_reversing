@@ -226,6 +226,12 @@ static PauseMenuPageEntry sOverwriteSaveEntries[2] = {
     {184, 180, "Enter Overwrite  Esc Cancel", 160u, 160u, 160u, 1u},
     {0, 0, nullptr, 0u, 0u, 0u, 0u}};
 
+static PauseMenuPageEntry sSaveFailedEntries[4] = {
+    {184, 100, "The game was NOT saved.", 160u, 160u, 160u, 1u},
+    {184, 125, "Is the disk full?", 160u, 160u, 160u, 1u},
+    {184, 180, "Esc   Back", 160u, 160u, 160u, 1u},
+    {0, 0, nullptr, 0u, 0u, 0u, 0u}};
+
 static const PauseMenu::PauseMenuPage sSaveMenuPage = {
     &PauseMenu::Page_Save_Update,
     &PauseMenu::Page_Save_Render,
@@ -616,6 +622,18 @@ void PauseMenu::Page_QuitConfirmation_Update()
     }
 }
 
+void PauseMenu::BackToSaveName()
+{
+    SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
+    mSaveState = SaveState::ReadingInput_0;
+    strcat(sSaveString, sArrowStr_55E398);
+#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
+    ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
+#else
+    Input_DisableInputForPauseMenuAndDebug_4EDDC0();
+#endif
+}
+
 void PauseMenu::Page_Save_Update()
 {
     static bool bWriteSaveFile_5C937C = false;
@@ -633,7 +651,13 @@ void PauseMenu::Page_Save_Update()
 
             to_json(j, QuikSave::gActiveQuicksaveData);
             FileSystem fs;
-            SaveJson(j, fs, &savFileName[0]);
+            if (!SaveJson(j, fs, &savFileName[0]))
+            {
+                LOG_ERROR("The game could not be saved to %s", savFileName);
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                mSaveState = SaveState::SaveFailed_9;
+                return;
+            }
             QuikSave::gSavedGameToLoadIdx = 0;
 
             mPauseRenderLoop = false;
@@ -657,14 +681,15 @@ void PauseMenu::Page_Save_Update()
         else if (Input().IsAnyPressed(InputCommands::eBack))
         {
             // Escape - cancel save
-            SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
-            mSaveState = SaveState::ReadingInput_0;
-            strcat(sSaveString, sArrowStr_55E398);
-#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
-            ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
-#else
-            Input_DisableInputForPauseMenuAndDebug_4EDDC0();
-#endif
+            BackToSaveName();
+        }
+        return;
+    }
+    else if (mSaveState == SaveState::SaveFailed_9)
+    {
+        if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm | InputCommands::eBack))
+        {
+            BackToSaveName();
         }
         return;
     }
@@ -779,12 +804,25 @@ static PauseMenu::PauseMenuPage sOverwriteSaveMenuPage = {
     0u};
 
 
+static PauseMenu::PauseMenuPage sSaveFailedMenuPage = {
+    &PauseMenu::Page_Save_Update,
+    &PauseMenu::Page_Save_Render,
+    sSaveFailedEntries,
+    -1,
+    0u,
+    0u,
+    0u};
+
 void PauseMenu::Page_Save_Render(OrderingTable& ot, PauseMenuPage* pPage)
 {
-    PauseMenuPage* pPageToRender = &sOverwriteSaveMenuPage;
-    if (mSaveState != SaveState::SaveConfirmOverwrite_8)
+    PauseMenuPage* pPageToRender = pPage;
+    if (mSaveState == SaveState::SaveConfirmOverwrite_8)
     {
-        pPageToRender = pPage;
+        pPageToRender = &sOverwriteSaveMenuPage;
+    }
+    else if (mSaveState == SaveState::SaveFailed_9)
+    {
+        pPageToRender = &sSaveFailedMenuPage;
     }
 
     Page_Base_Render(ot, pPageToRender);
