@@ -317,6 +317,50 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOn
     EXPECT_EQ(asks[2].mLine.size(), asks[1].mLine.size());
 }
 
+// (he can not stay at the lever, and nothing that is wanted has a way from there: that is no "he only has no plan yet". Nothing is played, and who ends him is named)
+TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsNotTurnedWhenNothingHasAWayFromThatMoment)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    port.mLook = [&map]() { return std::make_unique<BotCore::View>(map); };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAndWaits>(); });
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::SwitchIs(30, 1)});
+    s32 played = 0;
+    port.mRespond = [&played](const Bot::Ask& ask, Bot::Answer& answer) {
+        if (!ask.mThenAtGoal)
+        {
+            Bot::Answer::Stop died;
+            died.mKind = Bot::StopKind::eAbeDead;
+            died.mBy = ReliveTypes::eRockSpawner;
+            died.mPrim = static_cast<s32>(ask.mLine.size()) - 1;
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            answer.mStops = {died};
+            return;
+        }
+        // (as the Oracle has it: the line passes, and there is nothing to ask from its end)
+        answer.mVerdict = Bot::Verdict::ePass;
+        const bool then = ask.mMakeThen && ask.mMakeThen(nullptr);
+        if (!then && ask.mOnlyWithThen)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+        }
+        played += !then && !ask.mOnlyWithThen ? 1 : 0;
+    };
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (s32 i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_EQ(played, 0);
+    ASSERT_EQ(runner.Nevers().size(), 1u);
+    ASSERT_FALSE(runner.Nevers()[0].mStoppers.empty());
+    EXPECT_EQ(runner.Nevers()[0].mStoppers[0].mType, ReliveTypes::eRockSpawner);
+}
+
 // A ring: the switch is turned by the one key that is held, and the line has no wait after it
 class TurnsAtOnce final : public BotCore::Action
 {
@@ -2789,6 +2833,58 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
             EXPECT_EQ(runner.Count().mSteps, 0);
         }
     }
+}
+
+// The lever can be pulled from two cells, and from the one he is in the pull is the end of him: a rock comes down there. The other side is tried before the lever is given up
+TEST(BotCoreRunner, ASwitchThatIsHisEndFromOneCellIsTriedFromTheOthers)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+        if (!then)
+        {
+            return;
+        }
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+        for (int asks = 0; then && asks < 100; asks++)
+        {
+            then = ask.mMakeThen(answer.mThenAnswer.get());
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {5, 12};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 60 && !Logged(port, "never from cell 5: Pull fails from there") && !Logged(port, "never: Pull"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "never from cell 5: Pull fails from there"));
+    EXPECT_FALSE(Logged(port, "never: Pull"));
+    EXPECT_FALSE(Logged(port, "STRANDED"));
+    EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
 }
 
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said

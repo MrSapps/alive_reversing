@@ -1756,7 +1756,7 @@ option(RELIVE_BOT_OLD "Build the old bot (Bot/)" OFF)
 if(RELIVE_BOT_OLD)
     list(APPEND relive_lib_src ${relive_bot_old_src})
 else()
-    list(APPEND relive_lib_src BotCore/Host.cpp)
+    list(APPEND relive_lib_src BotCore/Host.cpp BotCore/HostEnds.cpp)
 endif()
 add_library(relive_lib ${relive_lib_src})
 

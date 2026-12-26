@@ -81,6 +81,7 @@ public:
     {
         return std::exchange(mBase.mCheckpoint, Checkpoint());
     }
+    bool WasPlayed() const { return mAsk.mPlay && mAnswer.mVerdict == Verdict::ePass && !mState.mSkipPlay; }
     const std::string& RewindFault() const
     {
         return mRewindFault;

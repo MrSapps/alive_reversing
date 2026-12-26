@@ -1,5 +1,6 @@
 #include "AskDesk.hpp"
 #include "Oracle.hpp"
+#include "../World/GameSide.hpp"
 
 namespace Bot {
 
@@ -30,6 +31,19 @@ const std::string& AskDesk::RewindFault() const
 Checkpoint AskDesk::TakeWorldBefore()
 {
     return mOracle->TakeBase();
+}
+
+bool AskDesk::WasPlayed() const
+{
+    return mOracle->WasPlayed();
+}
+
+Answer::Stop AskDesk::WhoEndedHim()
+{
+    Answer::Stop stop;
+    stop.mKind = StopKind::eAbeDead;
+    Oracle::HurtByOf(GameSide::Now().Abe(), 0, stop.mBy, stop.mById, stop.mByTlv);
+    return stop;
 }
 
 s32 AskDesk::Asks() const

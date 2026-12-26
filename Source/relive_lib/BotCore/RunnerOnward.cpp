@@ -141,6 +141,7 @@ void Runner::Put(const View& view, const Action& action)
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
         WithoutTheWait(ask);
         ask.mThenAtGoal = true;
+        ask.mOnlyWithThen = !mNoWayOnAsked;
         ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
     }
     mTicket = mAsk.Put(ask);
@@ -162,20 +163,36 @@ static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Bot::Answer::Stop& s, const Bot::Answer::Stop& t) { return s.mKind == t.mKind && s.mStart == t.mStart && s.mFrame == t.mFrame && s.mX == t.mX && s.mY == t.mY; });
 }
 
+// Every way on from the switch is the end of him, at no moment another: another way of turning it may leave him elsewhere, and a lever is pulled from its other side
+// too, out of the way of what the pull lets loose
+bool Runner::DoesItOtherwise(const Action& action, const View& view)
+{
+    const bool way = !mChainAction && NextVariant(mVariant + 1, action.Do(view).size());
+    if (!way && !BarCell(action, view, mChainAction ? mChainCell : mAtCell))
+    {
+        return false;
+    }
+    mLater = 0;
+    mMoments = 0;
+    way ? mAsk.Log("[core] " + action.Text() + ": another way of it") : void();
+    return true;
+}
+
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    const bool harmed = mWayOn->Harmed() || mEndsBeforeTheWait; // (where staying is the end of him, having nowhere to go is too)
     const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds); // (who ends him begins with him, whenever that is: another moment is the same)
     mWayOnEnds = then.mStops;
-    if (const s32 next = mWayOn->Harmed() && !alike ? NextMoment(start) : 0)
+    if (const s32 next = harmed && !alike ? NextMoment(start) : 0)
     {
         // (a Slig has him there: another time it may be elsewhere. Nothing of it is played yet, so no switch is turned, whether it is a link of the chain or the step in hand)
         mLater = next;
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
         return;
     }
-    if (mWayOn->Harmed() && mChainAction)
+    if (harmed && mChainAction)
     {
         // (first what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan)
         NoteStoppers(then, view);
@@ -187,7 +204,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         }
     }
     const Cell here = view.CellOf(Who::Abe());
-    if (mWayOn->Harmed() && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
+    if (harmed && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
         // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
         // him, and every moment is asked from there)
@@ -196,15 +213,11 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
         return;
     }
-    if (mWayOn->Harmed() && !mChainAction && NextVariant(mVariant + 1, action.Do(view).size()))
+    if (harmed && DoesItOtherwise(action, view))
     {
-        // (at no moment from where this way of it ends: another way of it may end elsewhere)
-        mLater = 0;
-        mMoments = 0;
-        mAsk.Log("[core] " + action.Text() + ": another way of it");
         return;
     }
-    if (mWayOn->Harmed())
+    if (harmed)
     {
         // (at no moment: not before the Slig is another, when an action can do something about it; so for the switch at hand, it is not turned yet)
         NoteStoppers(then, view);
@@ -214,10 +227,10 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
             return;
         }
     }
-    if (!mWayOn->Harmed() || !TurnsASwitch(action))
+    if (!harmed || !TurnsASwitch(action))
     {
         mNoWayOnAsked = true;
-        mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet" + (mWayOn->Harmed() ? ", at no moment" : ", and nothing harms him") + ": it is done");
+        mAsk.Log("[core] after " + action.Text() + " nothing that is wanted has a way yet" + (harmed ? ", at no moment" : ", and nothing harms him") + ": it is done");
         return;
     }
     // (nothing of it was played: it is a never like any other, and whoever wanted it takes another way)
