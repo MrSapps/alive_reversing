@@ -248,6 +248,13 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
     if (mPrim.mRunUp != 0 && !mRolled)
     {
         const s32 toRoll2 = (mPrim.mRunUp - abe.mX) * (left ? -1 : 1) * 2;
+        // (in Exoddus who crouches on a ledge climbs down from it: a cell or two before where he is to roll he walks there first)
+        const bool stands = abe.mMove == Move::eIdle || abe.mMove == Move::eWalk || abe.mMove == Move::eTurn;
+        if (GetGameType() == GameType::eAe && stands && toRoll2 * 2 > grid2 && toRoll2 < grid2 * 2)
+        {
+            bits = dirBit;
+            return mStuck > 40 ? Fail("blocked") : PilotStatus::eRunning;
+        }
         if (abe.mMove == Move::eRoll || abe.mMove == Move::eCrouch || toRoll2 < grid2 * 2)
         {
             mRolled = true;
@@ -292,7 +299,7 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
     switch (abe.mMove)
     {
         case Move::eIdle:
-            if (there || edge)
+            if ((there && !mPrim.mEndsLow) || edge)
             {
                 return PilotStatus::eDone;
             }
