@@ -1,6 +1,5 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/View.hpp"
-#include "BotCore/WayBack.hpp"
 #include "Bot/World.hpp"
 
 // A lift's shaft is a hole while the lift stands at another stop: for the slide a running jump ends in, and for the way back over a drop.
@@ -84,31 +83,4 @@ TEST(BotCoreShaft, ARunningJumpWhoseSlideEndsOnALiftThatIsAwayIsNoWay)
     jump.mLeft = true;
     jump.mKind = EdgeKind::eWalk;
     EXPECT_FALSE(viewAway.LiftIsAway(jump));
-}
-
-TEST(BotCoreShaft, TheLiftThatIsAwayIsOwedByThePassageHeCanNotGoBackOver)
-{
-    NavGraph map;
-    map.Build(FloorsWithALift());
-    const World away = WorldWithTheLiftAt(100);
-    const BotCore::View view = ViewOf(map, away);
-    const BotCore::Cell up = map.NodeAt(437, 100, false);
-    const BotCore::Cell down = map.NodeAt(562, 220, false);
-    ASSERT_GE(up, 0);
-    ASSERT_GE(down, 0);
-    ASSERT_GE(view.WalkFrames(up, down), 0);
-    ASSERT_LT(view.WalkFrames(down, up), 0);
-    BotCore::WayBack back;
-    EXPECT_TRUE(back.WithWhatBars(view, down, {}).empty()); // (no passage was taken)
-    back.Note(view, up, down, "Go down", []() { return Checkpoint(); });
-    const std::vector<BotCore::Never::Stopper> stoppedBy = back.WithWhatBars(view, down, {});
-    ASSERT_EQ(stoppedBy.size(), 1u);
-    EXPECT_EQ(stoppedBy[0].mType, ReliveTypes::eLiftPoint);
-    EXPECT_EQ(stoppedBy[0].mKey, 0u); // (the Runner that is given it reads its switch: Runner::Owe)
-    // (with the lift below there is a way back, and nothing is owed)
-    const World there = WorldWithTheLiftAt(220);
-    const BotCore::View viewThere = ViewOf(map, there);
-    BotCore::WayBack none;
-    none.Note(viewThere, up, down, "Go down", []() { return Checkpoint(); });
-    EXPECT_TRUE(none.WithWhatBars(viewThere, down, {}).empty());
 }

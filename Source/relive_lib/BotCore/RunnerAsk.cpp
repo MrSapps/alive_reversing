@@ -181,19 +181,6 @@ bool Runner::ABellBringsIt(const Action& action, const View& view, const std::ve
     return true;
 }
 
-// What a way back left owed; a thing of the map among it (WayBack::WithWhatBars) is over when its switch is another than now
-void Runner::Owe(const std::vector<Never>& owed)
-{
-    for (Never never : owed)
-    {
-        for (Never::Stopper& stopper : never.mStoppers)
-        {
-            stopper.mKey = stopper.mKey == 0 && stopper.mScreen < 0 ? KeyOf(stopper) : stopper.mKey;
-        }
-        mNevers.push_back(never);
-    }
-}
-
 // An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for
 void Runner::NoLine(const Action& action, const View& view)
 {

@@ -89,20 +89,6 @@ bool WayBack::GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::
     return true;
 }
 
-std::vector<Never::Stopper> WayBack::WithWhatBars(const View& view, Cell now, std::vector<Never::Stopper> stoppedBy) const
-{
-    if (mPassages.empty() || now < 0)
-    {
-        return stoppedBy;
-    }
-    const Cell before = view.Map().Edges()[static_cast<std::size_t>(mPassages.back().mEdge)].mFrom;
-    for (const s32 at : view.ThingsBefore(now, {before}))
-    {
-        stoppedBy.push_back(Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(at)]));
-    }
-    return stoppedBy;
-}
-
 std::vector<Never> WayBack::Owed(const View& view)
 {
     for (Never& owed : mOwed)

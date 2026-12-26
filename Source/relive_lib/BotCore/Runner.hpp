@@ -73,7 +73,7 @@ public:
     }
     const std::vector<Never>& Nevers() const { return mNevers; }
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
-    void Owe(const std::vector<Never>& owed);
+    void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
     const std::string& Why() const
     {

@@ -29,8 +29,6 @@ public:
     void Note(const View& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world);
     // Nothing goes on: the world from before the last passage is loaded; who stopped him beyond it is owed, or the passage shut in the map. False when there is none
     bool GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
-    // The things of the map (a lift that is away, a shut door) in the way back over the last passage from where he is: owed like who stopped him
-    std::vector<Never::Stopper> WithWhatBars(const View& view, Cell now, std::vector<Never::Stopper> stoppedBy) const;
     // What is owed on this path: a never each, with the screen each creature is on in the world he was put back to
     std::vector<Never> Owed(const View& view);
     // That load takes some turns
