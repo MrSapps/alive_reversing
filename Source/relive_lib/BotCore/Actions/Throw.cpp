@@ -178,9 +178,19 @@ static bool IsOfUse(const View& view, const Target& target)
 
 void Throw::Find(const View& view, Offers& offers)
 {
-    for (const Target& target : view.Targets())
+    // (of a row of mines the nearest first: it is what he comes to, and over the others he may get when it is gone)
+    std::vector<Target> targets = view.Targets();
+    const Cell here = view.CellOf(Who::Abe());
+    if (here >= 0)
     {
-        offers.Add<Throw>(target, view.Carried() <= 1, IsOfUse(view, target));
+        const Bot::NavNode& at = view.Map().Nodes()[static_cast<std::size_t>(here)];
+        const auto far = [&at](const Target& target) { return std::abs(target.mX - at.mX) + std::abs(target.mY - at.mY); };
+        std::stable_sort(targets.begin(), targets.end(), [&far](const Target& a, const Target& b) { return far(a) < far(b); });
+    }
+    s32 place = 0;
+    for (const Target& target : targets)
+    {
+        offers.Add<Throw>(target, view.Carried() <= 1, IsOfUse(view, target), place++);
     }
 }
 

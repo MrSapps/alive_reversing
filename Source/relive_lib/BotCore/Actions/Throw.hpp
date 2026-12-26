@@ -13,13 +13,13 @@ static const s32 kTimesForWhatIsOfUse = 4; // search: dearer than going there, t
 class Throw final : public Action
 {
 public:
-    // last: it is the only one he has (or will have), so after it he has none and the machine gives again. ofUse: a Slig he takes over sends it on others
-    Throw(const Target& target, bool last, bool ofUse = false) : mTarget(target), mLast(last), mOfUse(ofUse) {}
+    // last: it is the only one he has (or will have), so after it he has none and the machine gives again. ofUse: a Slig he takes over sends it on others. place: how many are nearer to him
+    Throw(const Target& target, bool last, bool ofUse = false, s32 place = 0) : mTarget(target), mLast(last), mOfUse(ofUse), mPlace(place) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)}; }
     Facts Changes() const override;
     Lines Do(const View& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * (mOfUse ? kTimesForWhatIsOfUse : 1); }
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * (mOfUse ? kTimesForWhatIsOfUse : 1) + mPlace; }
     std::string Text() const override;
     How DoneBy() const override { return How::eThrow; }
     Tried WhatItTries() const override { return Tried::eFloor; }
@@ -40,6 +40,7 @@ private:
     Target mTarget;
     bool mLast;
     bool mOfUse;
+    s32 mPlace;
 };
 
 // Throw away all he has, where it harms nobody: a machine gives nothing to who has some, and he needs more than that
