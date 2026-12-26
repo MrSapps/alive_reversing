@@ -84,7 +84,7 @@ public:
     {
         std::string mAction;
         Place mPlace;
-        Cell mCell = -1;
+        Cell mCell = -1; std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
     };
     const std::vector<Bar>& Barred() const
     {
@@ -124,7 +124,7 @@ private:
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     bool NoLaterMoment();
-    bool BarCell(const Action& action, const View& view, Cell cell);
+    bool BarCell(const Action& action, const View& view, Cell cell); bool IsGone(const Never::Stopper& s) const; std::vector<Never::Stopper> StoppersThere() const;
     void Absorb(const Bot::Answer& answer, const View& view);
     void GiveUpLine(const View& view, const Bot::Answer& answer);
     void GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer);
@@ -181,7 +181,7 @@ private:
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
-    void NoteStoppers(const Bot::Answer& answer, const View& view);
+    void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const;
     std::string KindsText() const;
@@ -193,7 +193,7 @@ private:
     static std::string NeverText(const Never& never);
     static Facts Observable(const Facts& facts);
     // The one place Changed(id) is judged: a never is over when the stopper's state key is no longer the one it was said under (Never::mKey)
-    bool NeverIsOver(const Never& never, const View& view) const;
+    bool NeverIsOver(const Never& never, const View& view) const; bool HasChanged(const Never::Stopper& stopper, const View& view) const;
     AskPort& mAsk;
     Offers& mOffers;
     Finder mFind;

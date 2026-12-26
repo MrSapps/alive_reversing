@@ -26,6 +26,7 @@ void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudok
     {
         mOneAtATime = true;
         mExits = ExitsTo(view.Map(), destLevel, destPath);
+        mAllExits = mExits;
         mTotal = static_cast<s32>(Wanted(view).size());
         mOpen = mTotal;
         mKilledAtStart = view.KilledCount();

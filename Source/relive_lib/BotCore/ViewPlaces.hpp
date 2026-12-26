@@ -32,6 +32,7 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
+Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (ViewHunters.cpp)
 Facts FollowsBy(const Bot::World& world, s32 input); // (ViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far);

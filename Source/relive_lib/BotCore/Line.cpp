@@ -23,6 +23,14 @@ Step Step::Face(bool left)
     return step;
 }
 
+Step Step::RunJump(Cell takeOff, bool left)
+{
+    Step step = Face(left);
+    step.mKind = Kind::eRunJump;
+    step.mCell = takeOff;
+    return step;
+}
+
 Step Step::Say(Speak what)
 {
     Step step;
@@ -200,7 +208,8 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
                 ask.mPrim.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
                 break;
             case Step::Kind::eFace:
-                ask.mPrim = Bot::Prim::Face(step.mLeft);
+            case Step::Kind::eRunJump:
+                ask.mPrim = step.mCell < 0 ? Bot::Prim::Face(step.mLeft) : Bot::Prim::RunJump(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mLeft);
                 break;
             case Step::Kind::eSay:
                 if (step.mHasListener)

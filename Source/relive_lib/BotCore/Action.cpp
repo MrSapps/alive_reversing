@@ -2,6 +2,7 @@
 #include "Plan.hpp"
 #include <algorithm>
 #include "Actions/Ambush.hpp"
+#include "Actions/EmptyKennel.hpp"
 #include "Actions/Exit.hpp"
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
@@ -60,6 +61,10 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
+        if (std::any_of(a.mEffects.begin(), a.mEffects.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }))
+        {
+            a.mPre.insert(a.mPre.end(), mToLeaveWith.begin(), mToLeaveWith.end());
+        }
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
         const bool worn = times >= kTurnedAwayInVain;
         const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
@@ -74,7 +79,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         {
             if (never.mAction == a.mName)
             {
-                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
+                a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
             for (const Never::Stopper& stopper : never.mStoppers)
@@ -123,6 +128,7 @@ void FindAll(const View& view, Offers& offers)
     Leave::Find(view, offers);
     Shoot::Find(view, offers);
     ShootBelow::Find(view, offers);
+    EmptyKennel::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
     BeShrykull::Find(view, offers);

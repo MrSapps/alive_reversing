@@ -96,7 +96,7 @@ enum class PlaceKind : u8
     eExit,
     eOffScreen, // the cells whose screen is not the portal's, on one side of it (OffScreenPlace): the game makes its object anew when it loads the portal's screen again
     eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
-    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
+    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach); of a kennel those just off its screen too: it runs in from there (EmptyKennel)
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit

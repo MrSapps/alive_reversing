@@ -59,6 +59,9 @@ private:
     void Begin(const View& view, const Fact& goal, const Runner::Finder& find, bool learned);
     Script mScript;
     Runner::Finder FindFor(const Goal& goal) const;
+    void GoOut(const View& view, bool learned); // the way out in hand is the goal, with what the order wants him to have on him there
+    Facts mToLeaveWith;
+    std::vector<s32> mAllExits; // (those of the first round: with no plan that has what he should leave with they are tried once more without it)
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;

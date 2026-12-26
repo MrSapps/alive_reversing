@@ -34,6 +34,7 @@ struct Step final
         eHold,    // hold mBits (the chant key: a portal's opening, the possession's start; or a direction) for mFrames
         eUntil,   // wait with no key until the fact is true in the game (read each turn), at most mMaxFrames: else the try fails
         eHoldUntil, // hold mBits until the fact is true in the game (a chant until the Mudokon is through the portal), at most mMaxFrames: else the try fails
+        eRunJump, // run to the cell's side and jump as he comes to it
         eEdge,    // take one edge of the map as the map's kind says (a hop, a roll, a hoist, a lift: Bot::Prim by EdgeKind)
     };
     Kind mKind = Kind::eMoveTo;
@@ -55,6 +56,7 @@ struct Step final
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
+    static Step RunJump(Cell takeOff, bool left);
     static Step Say(Speak what);
     // A word to a Mudokon that has to be waiting for one: the line waits for that first, so every word is said when it is heard
     static Step SayTo(Speak what, u32 mudId);

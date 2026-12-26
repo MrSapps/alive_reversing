@@ -237,9 +237,8 @@ void View::NotePlaces()
             note(PlaceKind::eScreenOf, mRingTargets[i].mId);
         }
     }
-    for (const Sligger& slig : mSligs)
+    for (const Sligger& slig : mSligs) // (the places hold what does not change by itself: its screen and floor, not whether it is awake or standing now)
     {
-        // (the places hold what does not change by itself: its screen and floor, not whether it is awake or standing now)
         if (slig.mAlive)
         {
             note(PlaceKind::eSligScreen, slig.mId);
@@ -247,6 +246,7 @@ void View::NotePlaces()
         }
     }
     std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId); });
+    std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {
         if (mDrops[i].mEdge >= 0)

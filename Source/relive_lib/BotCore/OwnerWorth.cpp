@@ -62,6 +62,13 @@ void Owner::NoteWorth(const View& view)
                     mPort.Log("[core] worth doing with a held Slig: " + FactText(dead));
                 }
             }
+            for (const Kennel& kennel : view.Kennels())
+            {
+                if (NumberOfGuid(stopper.mTlv) == NumberOfGuid(kennel.mGuid))
+                {
+                    AddWorth(Dead(kennel.mId));
+                }
+            }
             // (and the hunters that did: a Slog falls to a shot)
             for (const Hunter& hunter : view.Hunters())
             {
@@ -120,6 +127,13 @@ Facts Owner::OnTheWayTo(const View& view, Place place)
                 found.push_back(Dead(hunter.mId));
             }
         }
+        for (const Kennel& kennel : view.Kennels())
+        {
+            if (passed(kennel.mCell))
+            {
+                found.push_back(Dead(kennel.mId));
+            }
+        }
         if (!way.empty())
         {
             break;
@@ -141,6 +155,14 @@ void Owner::NoteWorthOnTheWay(const View& view)
     const Bot::Goap::Plan plan = Plan().Make(view, {mExitGoal ? Left(mExit) : mCurrent->mFact}, all, {});
     for (const s32 step : plan.mSteps)
     {
+        // (and the switches it turns: a Slig he holds may be able to pull that lever, on a floor he would be shot on)
+        for (const Fact& change : all.All()[static_cast<std::size_t>(step)]->Changes())
+        {
+            if (KindOf(change) == FactKind::eSwitch)
+            {
+                AddWorth(change);
+            }
+        }
         Place place;
         for (const Fact& dead : all.All()[static_cast<std::size_t>(step)]->Destination(place) ? OnTheWayTo(view, place) : Facts())
         {

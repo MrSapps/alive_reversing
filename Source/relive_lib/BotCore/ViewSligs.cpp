@@ -227,7 +227,8 @@ void View::NoteTakeOverOrder()
 static Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
 {
     const s32 half = SligInit::Rule().mRayLength / 2;
-    return map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+    const Cell cell = map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+    return cell >= 0 ? cell : CellNear(map, slig.mX1, slig.mY2, slig.mHalf); // (a spawner beyond the last cell of its floor: it comes on to it)
 }
 
 void View::NoteSligs(const Bot::World& world)

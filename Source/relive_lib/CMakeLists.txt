@@ -949,6 +949,7 @@ SET(relive_lib_src
     BotCore/Actions/Gather.cpp
     BotCore/Actions/Work.cpp
     BotCore/Actions/ShootBelow.cpp
+    BotCore/Actions/EmptyKennel.cpp
     BotCore/Drops.cpp
     BotCore/Actions/Rescue.cpp
     BotCore/Actions/Shoot.cpp

@@ -127,6 +127,12 @@ Lines Lure::Do(const View& view) const
             lines.push_back(line);
         }
     }
+    // (a Slig that did not come as far as his screen may be off its own all the same: the plan goes on from where he and it are then)
+    const std::size_t most = mSlig ? lines.size() : 0;
+    for (std::size_t i = 0; i < most; i++)
+    {
+        lines.push_back(Line(lines[i].begin(), lines[i].end() - 1));
+    }
     return lines;
 }
 

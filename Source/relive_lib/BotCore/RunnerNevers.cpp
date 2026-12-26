@@ -58,7 +58,7 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
     for (const u32 slig : view.CalmSligs())
     {
-        if (taken == 0 || slig != taken)
+        if (!action.IsHeard() && (taken == 0 || slig != taken))
         {
             keeps.push_back(Calm(slig));
         }
@@ -141,7 +141,9 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
         return false;
     }
     // (or the ways themselves were at fault, each start alike: one round the edges they ended in comes before the never)
-    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view))
+    // (a Slig he drives that ended the same time after each start: it stops on that thing's screen first, as he does)
+    const bool driven = action.WhoDoes().mKind == Who::Kind::eSlig;
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view) || (driven && ComeNearer(action, view, answer)))
     {
         return true;
     }
@@ -250,6 +252,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
+    NoteTheScreenOfItsSlig(action, view);
     SayNever(action, answer, early);
 }
 

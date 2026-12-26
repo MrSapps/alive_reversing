@@ -193,6 +193,22 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     mHavePlan = false;
 }
 
+// What it does with a Slig ran out of its wait and nobody hurt him: it is about that Slig on the screen it is on now (what breaks a chant off hangs there, or the Slig
+// goes off it as he chants). On another screen, where a Lure may draw it, it is another matter
+void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
+{
+    const auto slig = std::find_if(view.Sligs().begin(), view.Sligs().end(), [&action](const Sligger& s) { return s.mId == action.TakesSlig(); });
+    if (slig != view.Sligs().end() && mKinds[Bot::StopKind::eAbeDead] + mKinds[Bot::StopKind::eAbeHurt] == 0)
+    {
+        Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eSlig;
+        stopper.mGuid = view.SligObject(slig->mId);
+        stopper.mTlv = slig->mGuid;
+        stopper.mScreen = view.ScreenOfCreature(slig->mGuid);
+        mStoppers.push_back(stopper);
+    }
+}
+
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
 void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
 {

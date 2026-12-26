@@ -2234,6 +2234,30 @@ TEST(BotCoreOwner, AGoalOfTheOrderIsDoneOnlyWhenItsTurnHasCome)
     EXPECT_EQ(taken, "Rescued(8)=1|Switch(5)=0|");
 }
 
+// What an order wants him to leave with is no goal: the way out needs it. Where nothing gives it he goes without
+TEST(BotCoreOwner, TheWayOutIsTakenWithWhatTheOrderWantsHimToHaveOnHim)
+{
+    BotCore::Order order;
+    std::string error;
+    ASSERT_TRUE(BotCore::Order::Parse("a/1>a/2\nleave_with_ring\n", order, error)) << error;
+    EXPECT_TRUE(order.For("a/1", false).empty());
+    const std::vector<BotCore::Order::Wish> wishes = order.For("a/1>a/2", false);
+    ASSERT_EQ(wishes.size(), 1u);
+    EXPECT_TRUE(wishes[0].mToLeave);
+    EXPECT_EQ(wishes[0].mGoal, BotCore::HasRing());
+    EXPECT_FALSE(BotCore::Order::Parse("a/1\nleave_with_luck\n", order, error));
+    Bot::NavGraph map;
+    const BotCore::View view(map);
+    BotCore::Offers offers;
+    offers.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 10);
+    offers.Add<FakeAction>("Ring", BotCore::Facts{}, BotCore::Facts{BotCore::HasRing()}, 10);
+    EXPECT_TRUE(offers.ForSearch(view, {})[0].mPre.size() < 2u); // (HoldsNobody at most)
+    offers.SetToLeaveWith({BotCore::HasRing()});
+    const auto search = offers.ForSearch(view, {});
+    EXPECT_EQ(search[0].mPre.back(), BotCore::HasRing());
+    EXPECT_FALSE(!search[1].mPre.empty() && search[1].mPre.back() == BotCore::HasRing());
+}
+
 TEST(BotCoreOrder, ALineThatIsNoGoalIsAnError)
 {
     BotCore::Order order;

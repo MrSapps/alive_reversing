@@ -128,13 +128,13 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
-    std::vector<Order::Wish> wishes = mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves());
-    const std::vector<Order::Wish> forTheHub = HubDoors::WantedHere(map, view);
-    wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
+    const std::string level = Bot::GameView::LevelName(mAbe->mLevel);
+    std::vector<Order::Wish> wishes = mOrder.For(level + "/" + std::to_string(mAbe->mPath), (stop.mNextLevel.empty() ? level : stop.mNextLevel) + "/" + std::to_string(stop.mNextPath), Saves());
+    for (const Order::Wish& wish : HubDoors::WantedHere(map, view)) { wishes.push_back(wish); }
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
-    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
+    Log("[core] in " + level + " " + std::to_string(mAbe->mPath));
     for (const Bot::Entity& e : mWorld->mEntities)
     {
         Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));

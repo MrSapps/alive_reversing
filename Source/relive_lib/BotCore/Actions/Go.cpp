@@ -222,7 +222,7 @@ Lines Go::Do(const View& view) const
         {
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
-            const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
+            const std::vector<s32> toLedge = WaitsThere() && mWho.mKind == Who::Kind::eAbe && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
             lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
@@ -239,6 +239,20 @@ std::string Go::Text() const
     return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId) + (mPortal != 0 ? " by portal#" + std::to_string(mPortal) + " opened first" : "");
 }
 
+// The map's way to the place passes, or ends on, the screen and the floor of a kennel
+static bool ByAKennel(const View& view, Place place)
+{
+    std::vector<Cell> cells = view.Kennels().empty() ? std::vector<Cell>() : view.CellsOf(place);
+    const Cell here = view.CellOf(Who::Abe());
+    for (const s32 edge : cells.empty() || here < 0 ? std::vector<s32>() : view.WayEdges(here, cells[0]))
+    {
+        cells.push_back(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo);
+    }
+    return std::any_of(view.Kennels().begin(), view.Kennels().end(), [&](const Kennel& kennel) {
+        return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(kennel.mCell) && view.StretchOf(cell) == view.StretchOf(kennel.mCell); });
+    });
+}
+
 void Go::Find(const View& view, Offers& offers)
 {
     Offers portals;
@@ -246,15 +260,15 @@ void Go::Find(const View& view, Offers& offers)
     const bool anyPortal = !portals.All().empty(); // (else no way needs one)
     for (const Place& place : view.Places())
     {
-        offers.Add<Go>(Who::Abe(), place);
+        offers.Add<Go>(Who::Abe(), place, 0, ByAKennel(view, place));
         const std::vector<Cell> cells = anyPortal ? view.CellsOf(place) : std::vector<Cell>();
         const u32 portal = cells.empty() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), cells[0]));
         if (portal != 0)
         {
             offers.Add<Go>(Who::Abe(), place, portal);
         }
-        // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from
-        if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom)
+        // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from, or to a stop on its way there
+        if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom || place.mKind == PlaceKind::eNearer)
         {
             for (const Sligger& slig : view.Sligs())
             {

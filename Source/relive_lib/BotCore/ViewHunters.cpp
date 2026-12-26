@@ -37,7 +37,7 @@ static bool HuntsNow(const Bot::World& world, const Bot::Entity& hunter)
 }
 
 // The cell it is in, else the nearest of its level on its screen: one that waits beyond the last cell of a floor, at the screen's edge, hunts all the same
-static Cell CellOfHunter(const Bot::NavGraph& map, s32 x, s32 y, bool half)
+Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half)
 {
     const std::vector<Bot::NavNode>& nodes = map.Nodes();
     Cell best = map.NodeAt(x, y, half);
@@ -194,14 +194,19 @@ void View::NoteHunters(const Bot::World& world)
         {
             continue;
         }
+        if (e.mSpawner)
+        {
+            mKennels.push_back({e.mId, e.mGuid, CellNear(mMap, e.CentreX(), e.mY2, e.mHalf), e.mMore, e.mInputs[5]}); // packing: its switch, as the reader keeps it
+            continue;
+        }
         const Bot::ScrabAt* scrab = ScrabNow(world, e.mId);
         Hunter hunter;
         hunter.mId = e.mId;
         hunter.mGuid = e.mGuid;
-        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellOfHunter(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellOfHunter(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellNear(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellNear(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
         if (const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr)
         {
-            hunter.mCell = CellOfHunter(mMap, paramite->mX, paramite->mY, paramite->mHalf);
+            hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
         }
         hunter.mEatsMeat = eatsMeat;
         hunter.mAsleep = e.mAsleep;

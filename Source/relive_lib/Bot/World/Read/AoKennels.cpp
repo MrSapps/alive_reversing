@@ -45,7 +45,7 @@ void GameView::ReadAoKennels(Reading& reading)
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eSlog || !(pObj->mHealth > FP_FromInteger(0)) || pObj->VTlvId().IsValid())
+        if (!pObj || pObj->GetDead() || pObj->Type() != ReliveTypes::eSlog || !(pObj->mHealth > FP_FromInteger(0)) || pObj->VTlvId() != pObj->mBaseGameObjectId)
         {
             continue;
         }

@@ -92,6 +92,15 @@ struct Hunter final
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
+// A kennel: it makes Slogs once its switch is on (the game's Slog spawner, while its screen is loaded), so many and no more
+struct Kennel final
+{
+    u32 mId = 0;
+    Guid mGuid;      // its TLV's own id, by which a never names it when one of its Slogs was the end
+    Cell mCell = -1; // the cell they come out by
+    s32 mMore = 0;   // how many it has still to make
+    s32 mSwitch = 0; // sets it going
+};
 // A foot switch that brings rocks down on the floor to one side of it: who comes after him over that floor is under them as he steps on it.
 // Or one that lets a ball go that lies to one side of it: it rolls over the switch and on, over whoever is on its floor
 struct Plate final

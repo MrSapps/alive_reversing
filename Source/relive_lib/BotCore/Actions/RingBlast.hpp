@@ -3,7 +3,7 @@
 #include "../Action.hpp"
 
 // A chant with the ring's power on him: what the game lets the ring blow up on his screen is gone (AbilityRing::CollideWithObjects: a mine, a bomb, a flying
-// mine, the claw that watches for a chant). Where on the screen he may stand for it the game says.
+// mine, the claw that watches for a chant, a Slig). Where on the screen he may stand for it the game says.
 // May know: the things of a screen the ring does away with (View::RingTargets).
 namespace BotCore {
 

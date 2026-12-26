@@ -87,6 +87,11 @@ public:
     {
         return 0;
     }
+    // Every Slig about hears it (a blast): that they do not know of him is no wish while it is done
+    virtual bool IsHeard() const
+    {
+        return false;
+    }
     // The cell of WhoDoes() when the line of this variant is done, for asking the next step of the plan from there before the line is played:
     // where he stands now unless the line moves him (a Go: its cell), or -1 when it is not known (a Lead: the Mudokon's way, an Exit: the level is left)
     virtual Cell EndCell(const View& view, std::size_t /*variant*/) const
@@ -147,6 +152,8 @@ public:
     }
     // How often each creature has been turned away on this path: the price of doing it again doubles each time, and after kTurnedAwayMost it is no offer
     void SetTurnedAway(const std::map<u32, s32>& times) { mTurnedAway = times; }
+    // What he has to have on him to take a way out, besides what the way itself needs (an order's wish)
+    void SetToLeaveWith(const Facts& facts) { mToLeaveWith = facts; }
     const std::vector<std::unique_ptr<Action>>& All() const
     {
         return mActions;
@@ -158,6 +165,7 @@ public:
 private:
     std::vector<std::unique_ptr<Action>> mActions;
     std::map<u32, s32> mTurnedAway;
+    Facts mToLeaveWith;
 };
 
 // Every action kind's Find, in the table: Go, Rescue, PullLever, Exit, TakeOver, Shoot, DropOn and the others

@@ -10,6 +10,13 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
 {
     static const std::map<std::string, How> ways = {{"throw", How::eThrow}, {"drop", How::eDrop}, {"flip", How::eAlone}, {"bring", How::eAlone}, {"defuse", How::eDefuse}};
     static const std::map<std::string, FactKind> kinds = {{"throw", FactKind::eDead}, {"drop", FactKind::eDead}, {"rescue", FactKind::eRescued}, {"dead", FactKind::eDead}, {"defuse", FactKind::eDead}, {"take", FactKind::eHolds}, {"bring", FactKind::eWaitsBy}, {"carry", FactKind::eThrown}, {"in", FactKind::eThrough}, {"flip", FactKind::eSwitch}, {"switch", FactKind::eSwitch}};
+    static const std::map<std::string, Fact> toLeave = {{"leave_with_ring", HasRing()}, {"leave_with_throwable", Thrown(Throwing::eCarries)}};
+    std::string more;
+    if (const auto with = toLeave.find(word); with != toLeave.end())
+    {
+        wish = {with->second, How::eAny, word, true};
+        return !(words >> more);
+    }
     const auto kind = kinds.find(word);
     u32 id = 0;
     s32 value = 0;
@@ -45,7 +52,6 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
             break;
     }
     wish.mText = word + (id != 0 ? " " + std::to_string(id) : "") + (kind->second == FactKind::eSwitch || kind->second == FactKind::eWaitsBy ? " " + std::to_string(value) : "");
-    std::string more;
     return !(words >> more);
 }
 
@@ -80,11 +86,19 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, bring <id> <lever>, switch or flip <id> <value>, carry)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, bring <id> <lever>, switch or flip <id> <value>, carry, leave_with_ring, leave_with_throwable)";
             return false;
         }
     }
     return true;
+}
+
+std::vector<Order::Wish> Order::For(const std::string& path, const std::string& next, bool rescues) const
+{
+    std::vector<Wish> wishes = For(path, rescues);
+    const std::vector<Wish> more = For(path + ">" + next, rescues);
+    wishes.insert(wishes.end(), more.begin(), more.end());
+    return wishes;
 }
 
 std::vector<Order::Wish> Order::For(const std::string& path, bool rescues) const

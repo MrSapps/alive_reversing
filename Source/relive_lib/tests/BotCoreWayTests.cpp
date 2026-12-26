@@ -3,6 +3,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/EmptyKennel.hpp"
 #include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Line.hpp"
@@ -147,6 +148,22 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
         portal = portal || map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::ePortal;
     }
     EXPECT_TRUE(portal);
+}
+
+// Out of the path by a portal he hops in from beside it, or jumps in at a run from one cell farther off (over a mine that lies before it)
+TEST_F(BotCoreWays, OutByAPortalHeHopsInOrJumpsInAtARun)
+{
+    NavInput in = WithAbesPortal();
+    in.mFeatures[0].mDestPath = 20; // (it leads out of the path)
+    NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Exits().empty());
+    const BotCore::Lines lines = BotCore::PortalWay::StepsOut(map, 0);
+    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines[1].size(), 3u);
+    EXPECT_EQ(lines[1][1].mKind, BotCore::Step::Kind::eRunJump);
+    EXPECT_GE(X(map, lines[1][1].mCell), 500 - 75); // (Abe::kCellsARunJumpIntoAPortal)
+    EXPECT_LT(X(map, lines[1][1].mCell), X(map, lines[0][1].mCell));
 }
 
 // A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
@@ -1627,6 +1644,56 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     BotCore::Offers none;
     BotCore::Shoot::Find(after, none);
     EXPECT_TRUE(none.All().empty());
+}
+
+// A kennel is no hunter that is drawn off or shot where it stands: the held Slig goes to just off its screen, runs in, faces it and holds the trigger until it is
+// empty, in one go or in bursts with a step up between them
+TEST_F(BotCoreWays, TheHeldSligEmptiesAKennelFromTheEdgeOfItsScreen)
+{
+    NavInput in = TwoFloors();
+    in.mLines.push_back(Line(610, 260, 1700, 260, 0)); // (on over the seam to the next screen)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5, 1600, 240, 1624, 260));
+    SligAt held;
+    held.mId = 5;
+    held.mX = 1600;
+    held.mY = 260;
+    held.mPossessed = true;
+    world.mSligs.push_back(held);
+    Entity kennel = MakeEntity(EntityKind::eSlog, 9, 288, 240, 312, 260);
+    kennel.mGuid = Guid::NewGuid();
+    kennel.mSpawner = true;
+    kennel.mMore = 8;
+    world.mEntities.push_back(kennel);
+    const BotCore::View view(world, AbeState(), map);
+    EXPECT_TRUE(view.Hunters().empty());
+    ASSERT_EQ(view.Kennels().size(), 1u);
+    EXPECT_EQ(view.Kennels()[0].mMore, 8);
+    const std::vector<BotCore::Cell> before = view.CellsOf({BotCore::PlaceKind::eShootFrom, 9});
+    EXPECT_TRUE(std::any_of(before.begin(), before.end(), [&](BotCore::Cell cell) { return X(map, cell) > 1024; })); // (off its screen)
+    BotCore::Offers offers;
+    BotCore::EmptyKennel::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& empty = *offers.All()[0];
+    EXPECT_EQ(empty.Changes(), (BotCore::Facts{BotCore::Dead(9), BotCore::Changed(BotCore::NumberOfGuid(kennel.mGuid))}));
+    const BotCore::Lines lines = empty.Do(view);
+    ASSERT_GE(lines.size(), 2u);
+    ASSERT_EQ(lines[0].size(), 5u);
+    EXPECT_LT(X(map, lines[0][0].mCell), 1024); // (it runs in on to the first cell of the kennel's screen)
+    EXPECT_GT(X(map, lines[0][0].mCell), X(map, lines[1][0].mCell));
+    EXPECT_TRUE(lines[0][1].mLeft);
+    EXPECT_EQ(lines[0][3].mKind, BotCore::Step::Kind::eHoldUntil); // (once its switch has set it going)
+    EXPECT_EQ(lines[0][3].mFact, BotCore::Dead(9));
+    EXPECT_GT(lines.back().size(), lines[0].size()); // (in bursts)
+    BotCore::Offers all;
+    BotCore::Go::Find(view, all);
+    EXPECT_TRUE(std::any_of(all.All().begin(), all.All().end(), [](const auto& go) { return go->Text() == "Slig goes to place 6#9"; }));
+    world.mEntities.back().mGone = true;
+    const BotCore::View after(world, AbeState(), map);
+    EXPECT_TRUE(after.IsTrue(BotCore::Dead(9)));
+    EXPECT_TRUE(after.Kennels().empty());
 }
 
 // The way of a Slig he holds: it walks and drops off a floor's end (and rides a lift), it neither hops nor climbs

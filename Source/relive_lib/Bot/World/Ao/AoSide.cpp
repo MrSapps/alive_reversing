@@ -26,11 +26,11 @@ bool AoSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
     return true;
 }
 
-// A Slog that has no TLV of its own is a kennel's: the stopper is named by the kennel it is nearest to
+// A Slog that has no TLV of its own (it goes by its own id) is a kennel's: the stopper is named by the kennel it is nearest to
 Guid AoSide::MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const
 {
     const BaseAliveGameObject* slog = nullptr;
-    for (s32 i = 0; type == ReliveTypes::eSlog && !tlvId.IsValid() && i < gBaseAliveGameObjects->Size(); i++)
+    for (s32 i = 0; type == ReliveTypes::eSlog && tlvId == id && i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         slog = pObj && pObj->mBaseGameObjectId == id ? pObj : slog;

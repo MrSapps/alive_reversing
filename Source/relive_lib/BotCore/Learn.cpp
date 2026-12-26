@@ -98,6 +98,14 @@ bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
     });
 }
 
+// Those that stopped this step and are not gone for good (a bomb that is off may have ended him all the same)
+std::vector<Never::Stopper> Runner::StoppersThere() const
+{
+    std::vector<Never::Stopper> there;
+    std::copy_if(mStoppers.begin(), mStoppers.end(), std::back_inserter(there), [this](const Never::Stopper& s) { return !IsGone(s); });
+    return there;
+}
+
 // A never is said FROM WHERE HE STANDS: the action needs a place, he stands in one of its cells, the game said no from there and other cells of the place
 // are left: that cell is barred (out of the place for the search until the action is done) and the plan goes to another cell first. When the cells are
 // used up the never holds for the place.
@@ -127,7 +135,7 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
         {
             continue;
         }
-        mBarred.push_back({action.Text(), place, here});
+        mBarred.push_back({action.Text(), place, here, StoppersThere()});
         mAsk.Log("[core] never from cell " + std::to_string(here) + ": " + action.Text() + " fails from there; the place has " + std::to_string(cells.size() - 1) + " cells left, the next one is tried");
         mHavePlan = false;
         return true;
@@ -164,7 +172,7 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
         {
             if (!elsewhere(cell))
             {
-                mBarred.push_back({action.Text(), place, cell});
+                mBarred.push_back({action.Text(), place, cell, StoppersThere()});
             }
         }
         mAsk.Log("[core] never from this floor (" + std::to_string(at.mX) + "," + std::to_string(at.mY) + "): " + action.Text() + "; the place has other floors, the next one is tried");
