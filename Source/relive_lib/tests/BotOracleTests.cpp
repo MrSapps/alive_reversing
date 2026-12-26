@@ -1,6 +1,8 @@
 #include "BotTestsShared.hpp"
 #include "../Bot/Ask/Oracle.hpp"
 #include "../LineScript.hpp"
+#include "../SerializedObjectData.hpp"
+#include "../GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The Oracle (Bot/Ask/Oracle.hpp): asking the game. The tries against the game are tested by the ctest automation_oracle_ask; these
@@ -21,6 +23,37 @@ static std::vector<s32> RunSearch(::Bot::StartSearch& search, s32 first, s32 las
         }
     }
     return order;
+}
+
+// An object with nothing of its own. (What its base class only holds on to is never looked at here)
+class PlainObject final : public BaseGameObject
+{
+public:
+    PlainObject() : BaseGameObject(0, 0, reinterpret_cast<ResourceManager&>(sNowhere), reinterpret_cast<BaseMap&>(sNowhere)) {}
+    void VUpdate() override {}
+
+private:
+    alignas(16) static char sNowhere[16];
+};
+alignas(16) char PlainObject::sNowhere[16] = {};
+
+// Two Scrabs fight and one dies: it is there, dead, until the other has seen it. A save without it left the other fighting nobody
+TEST(QuickSave, TheDeadThatIsStillChasedIsSavedAndIsDeadAgain)
+{
+    PlainObject died;
+    EXPECT_TRUE(died.IsSaved());
+    died.SetDead(true);
+    EXPECT_FALSE(died.IsSaved());
+    died.mChaseCounter = 1;
+    EXPECT_TRUE(died.IsSaved());
+    SerializedObjectData save;
+    died.SaveState(save);
+    AnimationStateSaveState state = *save.ReadTmpPtr<AnimationStateSaveState>();
+    PlainObject again;
+    state.mObjectId = again.mBaseGameObjectId;
+    BaseGameObject::RestoreAnimationState(state);
+    EXPECT_TRUE(again.GetDead());
+    EXPECT_EQ(again.mChaseCounter, 1u);
 }
 
 // A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain

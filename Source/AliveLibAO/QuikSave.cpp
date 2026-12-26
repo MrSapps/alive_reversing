@@ -174,7 +174,7 @@ void QuikSave::DoQuicksave(BaseMap& map)
                 break;
             }
 
-            if (!pObj->GetDead())
+            if (pObj->IsSaved())
             {
                 pObj->SaveState(gActiveQuicksaveData.mObjectsStateData);
             }
@@ -975,7 +975,7 @@ void QuikSave::SaveCheckpoint(BaseMap& map)
             break;
         }
 
-        if (!pObj->GetDead() && pObj != gAbe)
+        if (pObj->IsSaved() && pObj != gAbe)
         {
             pObj->SaveState(gActiveQuicksaveData.mRestartPathObjectData.mObjectsStateData);
         }

@@ -163,6 +163,7 @@ void BaseGameObject::SaveState(SerializedObjectData& pSaveBuffer)
     animState.mUpdateDuringCamSwap = mUpdateDuringCamSwap;
     animState.mCantKill = mCantKill;
     animState.mChaseCounter = mChaseCounter;
+    animState.mDead = mDead;
     if (GetIsBaseAnimatedWithPhysicsObj())
     {
         animState.mObject = static_cast<BaseAnimatedWithPhysicsGameObject*>(this)->GetAnimatedState();
@@ -272,6 +273,7 @@ void BaseGameObject::RestoreAnimationState(const AnimationStateSaveState& state)
     pObj->mUpdateDuringCamSwap = state.mUpdateDuringCamSwap;
     pObj->mCantKill = state.mCantKill;
     pObj->mChaseCounter = state.mChaseCounter;
+    pObj->mDead = state.mDead;
     if (pObj->GetIsBaseAnimatedWithPhysicsObj())
     {
         static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj)->SetAnimatedState(state.mObject);
@@ -1346,8 +1348,8 @@ static void WriteListOrder(SerializedObjectData& pSaveBuffer, DynamicArrayT<T>& 
         {
             break;
         }
-        // The dead are not saved, and are gone by the time the save is restored
-        if (!pObj->GetDead())
+        // (the dead that are not saved are gone by the time the save is restored)
+        if (pObj->IsSaved())
         {
             state.mIds[state.mCount++] = pObj->mBaseGameObjectId;
         }
@@ -1373,7 +1375,7 @@ void BaseGameObject::SaveListOrders(SerializedObjectData& pSaveBuffer)
         // The ones that have no owner (a loading icon, say) are left out
         auto* pAnimation = dynamic_cast<Animation*>(pAnim);
         BaseGameObject* pOwner = pAnimation ? pAnimation->GetOwner() : nullptr;
-        if (pOwner && !pOwner->GetDead())
+        if (pOwner && pOwner->IsSaved())
         {
             const std::ptrdiff_t offset = reinterpret_cast<const u8*>(pAnimation) - reinterpret_cast<const u8*>(pOwner);
             animations.mOffsets[animations.mCount] = offset >= 0 && offset < 0x10000 ? static_cast<s32>(offset) : -1;
