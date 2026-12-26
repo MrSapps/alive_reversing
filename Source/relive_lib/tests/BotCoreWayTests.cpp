@@ -804,6 +804,102 @@ TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
     }
 }
 
+// Half scale: off the end of a ledge at a run he jumps down on to the floor 50 under it, five cells on (measured in the Scrabanian Temple's path 9); no such
+// jump is known for a floor that lies deeper
+TEST_F(BotCoreWays, AtHalfScaleARunningJumpOffALedgesEndComesDownOnTheFloorUnderIt)
+{
+    for (const s32 drop : {50, 80})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(1419, 716, 1522, 716, 4));
+        in.mLines.push_back(Line(1300, 716 + drop, 1650, 716 + drop, 4));
+        NavGraph map;
+        map.Build(in);
+        s32 down = 0;
+        for (const NavEdge& edge : map.Edges())
+        {
+            const NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+            const NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+            if (edge.mKind == EdgeKind::eRunJump && from.mY == 716 && to.mY == 716 + drop)
+            {
+                down++;
+                EXPECT_LE(std::abs(std::abs(to.mX - edge.mX) - 63), 3); // (five cells from the take-off)
+            }
+        }
+        EXPECT_EQ(down > 0, drop == 50);
+    }
+}
+
+// A lever whose switch moves the lift that lies between him and a Scrab: the Scrab can be sent off with the lift. He goes over the platform, comes back to the
+// lever, and pulls when the game says it stands on the platform; it is done when the lift rests again and the Scrab has lost him. A lever that moves no lift is none
+TEST_F(BotCoreWays, AHunterOnALiftIsSentOffByTheLeverThatMovesIt)
+{
+    for (const s32 leverSwitch : {27, 26})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 260, 450, 260, 0));
+        in.mLines.push_back(Line(524, 260, 700, 260, 0));
+        NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+        here.mA = 1;
+        NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+        below.mSwitch = 27;
+        in.mFeatures.push_back(here);
+        in.mFeatures.push_back(below);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = leverSwitch;
+        world.mEntities.push_back(lever);
+        Entity scrab = MakeEntity(EntityKind::eScrab, 8000, 635, 240, 659, 260);
+        scrab.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(scrab);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), leverSwitch == 27 ? 1u : 0u);
+        if (leverSwitch == 27)
+        {
+            const BotCore::Action& send = *offers.All()[0];
+            EXPECT_EQ(send.Text(), "Send hunter#8000 off by the lift of lever#9");
+            EXPECT_EQ(send.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))});
+            const BotCore::Lines lines = send.Do(view);
+            ASSERT_FALSE(lines.empty());
+            const BotCore::Line& line = lines[0];
+            EXPECT_EQ(line.back().mFact, BotCore::LiftsRest());
+            const auto press = std::find_if(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::ePress && s.mBits == static_cast<u32>(Btn::eAction); });
+            ASSERT_NE(press, line.end());
+            const s32 stop = map.Nodes()[static_cast<std::size_t>(map.NodeAt(487, 260, false))].mLiftStop;
+            ASSERT_GE(stop, 0);
+            EXPECT_EQ((press - 1)->mFact, BotCore::OnALift(8000, stop)); // (the pull waits for it to stand on the platform of that lift)
+            EXPECT_EQ((press + 1)->mFact, BotCore::LiftsRest(false));
+            const s32 below = map.Nodes()[static_cast<std::size_t>(map.NodeAt(487, 440, false))].mLiftStop;
+            EXPECT_EQ((press + 2)->mFact, BotCore::OnALift(8000, below)); // (it has gone with the lift: it stands on the platform down there)
+            EXPECT_EQ(send.EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
+            // (the game's word: on the platform's cell it is on the lift, on the floor beside it not)
+            World there = world;
+            Bot::ScrabAt at;
+            at.mId = 8000;
+            at.mX = 487;
+            at.mY = 260;
+            there.mScrabs.push_back(at);
+            EXPECT_TRUE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop)));
+            EXPECT_FALSE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop + 1))); // (another lift's)
+            there.mScrabs[0].mX = 635;
+            EXPECT_FALSE(BotCore::View::Live(there, abe, map, BotCore::OnALift(8000, stop)));
+        }
+    }
+}
+
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,
 // and rests until the Slig stands on the screen he is on; its own calm is not kept, and it is another thing then
 TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)

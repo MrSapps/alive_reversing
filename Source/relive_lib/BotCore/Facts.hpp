@@ -40,7 +40,7 @@ enum class FactKind : u32
     eComesUpOn, // Abe stands on the stretch of floor of a cell, or pulls himself up on to it: the up key has done its work
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
     eWaitsBy, // the Mudokon stands by a lever (its id) and follows nobody
-    eHunts, // a Scrab or a Slog is after somebody: its own brain says so
+    eHunts, // a Scrab or a Slog is after somebody: its own brain says so (and two more values: it eats, it stands on a lift's platform)
     eChantOver, // of Abe himself (His): he chants no more, or the chant has given him a Slig; he has the ring's power
     eHangsBy, // Abe hangs from the ledge of the floor of a cell
     eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
@@ -139,6 +139,8 @@ Fact BirdsAt(u32 portalId);              // the portal's birds are not scared aw
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
+static const s32 kOnALift = 3; // packing: the values of eHunts from the fourth on
+inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)
 Fact Eats(u32 hunterId);                 // a Paramite is at meat and eats it: he is nothing to it
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws

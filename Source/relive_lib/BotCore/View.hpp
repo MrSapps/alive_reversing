@@ -40,9 +40,12 @@ public:
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // Whether a pull of it sets a lift going: a stop the lift is away from hangs on it
     bool SetsALiftGoing(const Lever& lever) const;
+    // The stop a pull of it sends the lift to on whose platform the cell is: that stop of the shaft hangs on its switch, or on one that follows it (-1: none)
+    s32 SendsTheLiftOf(const Lever& lever, Cell cell) const;
     static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);

@@ -450,10 +450,13 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
         // then back to the left and hang": measured (rf/exp/rj.txt), off 2450,697 he came down on the floor at 736
         // at 2563; and off 736's end at 2550, back over the gap, he fell into the hoist under the end of the floor at
         // 797 (2402..2426, 800..906) and hung from it. Taken off sooner, both went down past it to his death.
-        if (!overLift && gap && !floor && !n.mHalf && k == kRunJumpLedgeCells)
+        // (half scale: the Scrabanian Temple's path 9, "run and jump off the right edge and pull the lever as soon as you land". Measured
+        // (nc/runs/moves/scrabania_temple_9.txt): off the ledge's ends at 1425,716 and 1516,716 he stood at 1360,766 and 1581,766, five cells
+        // on, on the floor 50 lower. No other drop was measured at that scale, and no hoist under a floor's end.)
+        if (!overLift && gap && !floor && k == kRunJumpLedgeCells)
         {
             s32 ly = 0;
-            const s32 lowLine = FloorNear(x, y + 37, n.mHalf, 22, &ly);
+            const s32 lowLine = n.mHalf ? FloorNear(x, y + 50, true, 12, &ly) : FloorNear(x, y + 37, false, 22, &ly);
             const s32 low = lowLine >= 0 ? NodeOnLine(lowLine, x) : -1;
             const s32 after = low >= 0 ? NodeOnLine(lowLine, StepX(x, dir, n.mHalf)) : -1;
             if (low >= 0 && ly > y + 12 && std::abs(mNodes[low].mX - x) <= step / 2 && !mNodes[low].mHazard && after >= 0 && after != low && !mNodes[after].mHazard)
@@ -462,7 +465,7 @@ void NavGraph::AddRunJumps(std::vector<NavEdge>& edges, s32 from, s32 dir, bool 
                 edges.back().mX = takeoff;
                 return;
             }
-            for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
+            for (std::size_t i = 0; !n.mHalf && i < mInput.mFeatures.size(); i++)
             {
                 const NavFeature& f = mInput.mFeatures[i];
                 if (f.mKind != FeatureKind::eHoist || f.mHalf != n.mHalf || (f.mDir != 2 && (f.mDir == 0) != (dir < 0)) || x < f.mX1 - step || x > f.mX2 + step || f.mY1 - y < 40 || f.mY1 - y > 100)

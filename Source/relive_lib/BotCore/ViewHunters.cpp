@@ -73,6 +73,15 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
     return (hunter && HuntsNow(world, *hunter)) == (fact.mValue != 0);
 }
 
+// Where the game has it now is a cell of the platform of the lift at that stop
+bool View::HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
+{
+    const Bot::ScrabAt* scrab = ScrabNow(world, IdOf(fact));
+    const Bot::Entity* slog = EntityOf(world, Bot::EntityKind::eSlog, IdOf(fact));
+    const Cell cell = scrab ? map.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : slog && slog->mLive ? map.NodeAt(slog->mLiveX, slog->mLiveY, slog->mHalf) : -1;
+    return cell >= 0 && map.Nodes()[static_cast<std::size_t>(cell)].mLiftStop == fact.mValue - kOnALift;
+}
+
 s32 View::ScreenOfCreature(const Guid& creature) const
 {
     const auto slig = std::find_if(mSligs.begin(), mSligs.end(), [&creature](const Sligger& s) { return s.mAlive && s.mGuid == creature; });

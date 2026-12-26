@@ -82,7 +82,7 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
             return orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
         }
         case FactKind::eHunts:
-            return LiveHunter(world, fact);
+            return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);
         case FactKind::eChantOver:
             return LiveOfHim(world, abe, map, fact);
         default:
