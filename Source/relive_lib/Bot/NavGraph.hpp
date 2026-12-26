@@ -375,6 +375,16 @@ public:
         mRideSpots.push_back({x, y});
         mRides.insert(mRides.end(), from.begin(), from.end());
     }
+    // The rides hold only while the same switches keep their gates shut on the rails: with others they are asked again
+    void RidesHoldWhileShut(const std::vector<s32>& switches) const
+    {
+        if (mRideGates != switches)
+        {
+            mRideGates = switches;
+            mRideSpots.clear();
+            mRides.clear();
+        }
+    }
     const std::vector<NavExit>& Exits() const
     {
         return mExits;
@@ -464,6 +474,7 @@ public:
 private:
     mutable std::map<std::pair<s32, s32>, s32> mOnce;
     mutable std::vector<NavRide> mRides;
+    mutable std::vector<s32> mRideGates;
     mutable std::vector<std::pair<s32, s32>> mRideSpots;
     mutable std::shared_ptr<ThrowMemo> mThrows;
     bool IsFloor(const NavLine& line, bool half) const;

@@ -134,8 +134,8 @@ void PullLever::Find(const View& view, Offers& offers)
 {
     for (const Lever& lever : view.Levers())
     {
-        // (not a lever that only sets its switch to what it is: pulled, it changes nothing)
-        const bool isSet = lever.mKind == Lever::Kind::eLever && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
+        // (not a lever that only sets its switch to what it is, nor a wheel that is on: pulled, it changes nothing)
+        const bool isSet = (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eWheel) && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
         if (lever.mKind != Lever::Kind::eLock && !isSet)
         {
             offers.Add<PullLever>(Who::Abe(), lever);

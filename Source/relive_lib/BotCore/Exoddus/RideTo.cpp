@@ -1,4 +1,5 @@
 #include "RideTo.hpp"
+#include "TrackSurvey.hpp"
 #include <algorithm>
 #include <set>
 
@@ -7,6 +8,13 @@ namespace BotCore {
 static const s32 kRideCap = 2000;   // search: a ride that has not come to its spot after this many turns fails the try (the longest measured: 700)
 static const s32 kKeyFrames = 2;    // search: the frames the key of getting in or out is held (the game reads it in one)
 static const std::size_t kWays = 3; // search: the ways by the rails that are tried, the fewest rides first
+
+Facts RideTo::Needs() const
+{
+    Facts needs = mGates;
+    needs.push_back(In(Who::Abe(), {PlaceKind::eMount, 0})); // (last: he goes to it when the gate is open)
+    return needs;
+}
 
 Facts RideTo::Leaves(const View& view) const
 {
@@ -96,15 +104,21 @@ void RideTo::Find(const View& view, Offers& offers)
         return;
     }
     const Cell here = view.CellOf(Who::Abe());
+    const Facts gates = TrackSurvey::FirstShutGate(view);
     const bool known = view.Map().RidesKnownFrom(beast.mX, beast.mY);
     for (const Place& place : view.Places())
     {
         const std::vector<Cell> cells = view.CellsOf(place);
         const bool onFoot = std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return cell == here || (here >= 0 && view.WalkFrames(here, cell) >= 0); });
         // (before the game has been asked where the rails go, it is offered for each such place: he goes to it, and the game is asked there)
-        if (place.mKind != PlaceKind::eMount && !cells.empty() && !onFoot && (!known || !Ways(view, place).empty()))
+        if (place.mKind == PlaceKind::eMount || cells.empty() || onFoot)
         {
-            offers.Add<RideTo>(place);
+            continue;
+        }
+        const bool rides = known && !Ways(view, place).empty();
+        if (rides || !known || !gates.empty())
+        {
+            offers.Add<RideTo>(place, rides ? Facts() : gates);
         }
     }
 }

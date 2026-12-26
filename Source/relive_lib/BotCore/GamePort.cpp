@@ -86,10 +86,10 @@ std::function<s32()> GamePort::AbeCell()
 
 static bool RunsAbout(ReliveTypes type)
 {
-    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite;
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFlyingSlig;
 }
 
-// Of a Scrab, a Slog or a Paramite the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
+// Of a Scrab, a Slog, a Paramite or a flying Slig the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
 u64 GamePort::HunterKey(const Guid& id) const
 {
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)

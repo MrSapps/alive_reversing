@@ -1,5 +1,6 @@
 #include "TrackSurvey.hpp"
 #include "../../Bot/World/GameSide.hpp"
+#include "../../Collisions.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -44,6 +45,63 @@ bool TrackSurvey::Took(const Spot& spot)
     return mAt < mOpen.size();
 }
 
+// A gate is across the rails where the mark of a track on the floor (a line of its own type) goes through it
+static bool AcrossTheRails(const Bot::NavInput& map, const Bot::NavFeature& gate)
+{
+    const eLineTypes rail = gate.mHalf ? eLineTypes::eBackgroundMineCarFloor_14 : eLineTypes::eMineCarFloor_11;
+    return std::any_of(map.mLines.begin(), map.mLines.end(), [&](const Bot::NavLine& line) {
+        return line.mType == static_cast<s32>(rail) && line.mY1 >= gate.mY1 && line.mY1 <= gate.mY2 && std::max(line.mX1, line.mX2) >= gate.mX1 && std::min(line.mX1, line.mX2) <= gate.mX2;
+    });
+}
+
+// He can go on foot from a lever of the one switch to a lever of the other
+static bool LeadsOn(const View& view, s32 from, s32 to)
+{
+    for (const Lever& one : view.Levers())
+    {
+        for (const Lever& other : view.Levers())
+        {
+            const bool asked = one.mSwitch == from && other.mSwitch == to && !one.mStands.empty();
+            if (asked && std::any_of(other.mStands.begin(), other.mStands.end(), [&](const Lever::Stand& stand) { return view.WalkFrames(one.mStands[0].mCell, stand.mCell) >= 0; }))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+Facts TrackSurvey::FirstShutGate(const View& view)
+{
+    const Facts gates = ShutGates(view);
+    const auto switchOf = [](const Fact& fact) { return static_cast<s32>(IdOf(fact)); };
+    const auto first = std::find_if(gates.begin(), gates.end(), [&](const Fact& gate) {
+        return std::all_of(gates.begin(), gates.end(), [&](const Fact& other) { return other == gate || LeadsOn(view, switchOf(gate), switchOf(other)); });
+    });
+    return gates.empty() ? Facts() : Facts{first == gates.end() ? gates.front() : *first};
+}
+
+Facts TrackSurvey::ShutGates(const View& view)
+{
+    Facts open;
+    std::vector<s32> shut;
+    for (const Bot::NavFeature& gate : view.Map().Input().mFeatures)
+    {
+        const Fact opens = SwitchIs(gate.mSwitch, gate.mStartClosed ? 1 : 0);
+        if (gate.mKind != Bot::FeatureKind::eBarrier || !gate.mSolid || gate.mSwitch <= 1 || view.IsTrue(opens) || !AcrossTheRails(view.Map().Input(), gate))
+        {
+            continue;
+        }
+        shut.push_back(gate.mSwitch);
+        if (std::any_of(view.Levers().begin(), view.Levers().end(), [&gate](const Lever& lever) { return lever.mSwitch == gate.mSwitch; }))
+        {
+            open.push_back(opens);
+        }
+    }
+    view.Map().RidesHoldWhileShut(shut);
+    return open;
+}
+
 // In, the rides that bring it to the spot, and the key that is asked about: its end is written into mSpot
 Bot::Ask TrackSurvey::AskOf(AskPort& port) const
 {
@@ -84,6 +142,10 @@ Bot::Ask TrackSurvey::AskOf(AskPort& port) const
 bool TrackSurvey::Step(const View& view, AskPort& port, bool mayBegin)
 {
     const Beast& beast = view.TheBeast();
+    if (mTicket == 0 && beast.mOnRails)
+    {
+        ShutGates(view); // (the rides of other gates are forgotten)
+    }
     if (mTicket != 0)
     {
         const Bot::Answer* answer = port.Get(mTicket);

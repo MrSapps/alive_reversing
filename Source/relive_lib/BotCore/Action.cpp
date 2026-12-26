@@ -10,6 +10,7 @@
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/WalkIn.hpp"
 #include "Exoddus/RideTo.hpp"
+#include "Exoddus/TeleportTo.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
@@ -95,6 +96,7 @@ void FindAll(const View& view, Offers& offers)
     Gather::Find(view, offers);
     Work::Find(view, offers);
     RideTo::Find(view, offers);
+    TeleportTo::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

@@ -12,6 +12,12 @@ namespace Bot {
 // NOT DONE: Exoddus' Scrab (none in the Mines) is taken as not hunting
 bool AeSide::Hunts(BaseAliveGameObject& creature) const
 {
+    if (creature.Type() == ReliveTypes::eFlyingSlig)
+    {
+        using F = ::FlyingSlig;
+        F& flier = static_cast<F&>(creature);
+        return flier.BrainIs(&F::Brain_9_SpottedEnemy) || flier.BrainIs(&F::Brain_4_ChasingEnemy) || flier.BrainIs(&F::Brain_10_LaunchingGrenade);
+    }
     return creature.Type() == ReliveTypes::eSlog && static_cast<::Slog&>(creature).ChasingAbe();
 }
 

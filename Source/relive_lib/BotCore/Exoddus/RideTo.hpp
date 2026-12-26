@@ -11,9 +11,9 @@ namespace BotCore {
 class RideTo final : public Action
 {
 public:
-    explicit RideTo(Place place) : mPlace(place) {}
+    explicit RideTo(Place place, const Facts& gates = {}) : mPlace(place), mGates(gates) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eMount, 0})}; }
+    Facts Needs() const override; // (he stands where it stands, and a gate it can not get through is open)
     Facts Changes() const override { return {In(Who::Abe(), mPlace)}; }
     bool Destination(Place& place) const override
     {
@@ -37,11 +37,13 @@ public:
     };
     // The ways from the spot it stands on to a place, the fewest rides first (public for the unit tests)
     static std::vector<Way> Ways(const View& view, Place place);
-    // Each place his feet do not reach from where he stands, while what goes on rails stands in this path
+    // Each place his feet do not reach from where he stands, while what goes on rails stands in this path: by the rides the game has shown, or, where they do
+    // not bring him there or are not known yet, with a shut gate across the rails opened first (one after another, each plan the next)
     static void Find(const View& view, Offers& offers);
 
 private:
     Place mPlace;
+    Facts mGates;
 };
 
 } // namespace BotCore
