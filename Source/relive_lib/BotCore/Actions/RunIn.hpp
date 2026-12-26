@@ -13,7 +13,7 @@ public:
     explicit RunIn(const Lever& lever) : mLever(lever) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eLeverStand, mLever.mId})}; }
-    Facts Changes() const override { return {Through(mLever.mId)}; }
+    Facts Changes() const override; // (he is under it, and what was no way with the door shut is another from there)
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (where he comes down is the game's)
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }

@@ -18,19 +18,6 @@ static s32 WidthsOf(const Action& action)
 
 static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are asked with the wishes before they are given up
 
-std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
-{
-    Line line = action.Do(view)[variant];
-    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
-    const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
-    if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
-    {
-        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
-    }
-    line.insert(line.begin(), up.begin(), up.end());
-    return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
-}
-
 // What the ask keeps true in every turn: the action's own, and what the NEXT action of the plan needs that is true now and this one does not change
 // (a Go to the Mudokon must not scare off the birds the rescue after it needs)
 Facts Runner::KeepsOf(const View& view, const Action& action) const
@@ -150,6 +137,10 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return true;
     }
+    if (AWallIsOnBeforeIt(action, view))
+    {
+        return true;
+    }
     // (a trap door on the way that is not as the way needs it hurts nobody and stops no line: the map names it)
     Place place;
     if (action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && ThingsBarIt(action, view, view.ThingsBefore(view.CellOf(Who::Abe()), view.CellsOf(place), true)))
@@ -257,6 +248,10 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
     // (nor is another way before every moment of this one, where it is a matter of the moment)
     if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
+    {
+        return;
+    }
+    if (mStage == kWidthsBeforeTheLever && AWallIsOnBeforeIt(action, view))
     {
         return;
     }

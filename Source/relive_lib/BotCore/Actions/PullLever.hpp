@@ -46,6 +46,7 @@ private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
+    bool DropsHim(const View& view) const;
     Line ThenFire(Line pull, const View& view) const;
     Lines ThenBlast(const Line& pull, const View& view) const;
     Lines Sing(const View& view, Cell here, bool faceLeft) const;

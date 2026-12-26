@@ -137,6 +137,18 @@ public:
     // high), "gas" (poison gas), else "". The motion is Abe's own (Oddysee's).
     static const char* DeathWithoutObject(s16 motion);
     static BaseAliveGameObject* FindObject(const Guid& id);
+    // What watches for a chant (an orb, a claw) and broke off his, and the step of the line he was in (-1: nothing did)
+    struct Struck final
+    {
+        ReliveTypes mType = ReliveTypes::eNone;
+        Guid mId;
+        Guid mTlvId;
+        s32 mIn = -1;
+    };
+    // It struck him in this very turn. (What is noted at him stays noted: later it is not of the step he is in then)
+    static bool StruckNow(ReliveTypes by, u32 frame, u32 now);
+    // He died in the very wait in which his chant was broken off: that is why he still stood there (what killed him, a Slig's grenade, may be nobody's the game names)
+    static bool DiedStruck(const Answer::Stop& stop, const Struck& struck);
     // What the game says hurt the victim since the ask began (its mHurtBy), or none
     static bool HurtByOf(const BaseAliveGameObject* pVictim, u32 sinceFrame, ReliveTypes& type, Guid& id, Guid& tlvId);
 
@@ -213,6 +225,7 @@ private:
         // The health bees took from him in this try: a sting neither stops nor turns him and the health comes back; only the last of several kills, and that is a stop
         s32 mStung = 0;
         s32 mHealthSeen = 0;
+        Struck mStruck;
     };
     // The chosen start played again from the ask's world, every frame's hash kept (and its buttons)
     struct Recording final

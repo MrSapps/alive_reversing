@@ -26,6 +26,7 @@ public:
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
+    s32 SwitchOfTheEnd() const override { return -1; }
     s32 Rescued() const override;
     s32 Killed() const override;
     Word WordOf(s32 event) const override;

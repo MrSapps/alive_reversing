@@ -19,17 +19,11 @@ static bool NamesDifferences()
 void Oracle::BeginRun(s32 fromOffset)
 {
     BaseAliveGameObject::MudokonKilledBy() = {};
+    // (all of it but the start: what one try saw is nothing to the next)
+    const s32 start = mTry.mStart;
+    mTry = Try();
+    mTry.mStart = start;
     mTry.mFromChain = fromOffset;
-    mTry.mTurns = 0;
-    mTry.mHaveLastFrame = false;
-    mTry.mLine = LineProgress();
-    mTry.mDrivenSeen = false;
-    mTry.mStung = 0;
-    mTry.mHealthSeen = 0;
-    mTry.mKeepSeen.clear();
-    mTry.mTrace.clear();
-    mTry.mDrivenReleased = false;
-    mTry.mButtons.clear();
     if (mRec.mOn)
     {
         mRec.mHashes.clear();
@@ -83,6 +77,12 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && abeDied && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
+    }
+    if (DiedStruck(stop, mTry.mStruck))
+    {
+        stop.mBy = mTry.mStruck.mType;
+        stop.mById = mTry.mStruck.mId;
+        stop.mByTlv = mTry.mStruck.mTlvId;
     }
     stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
@@ -191,6 +191,10 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
         mTry.mStung += before - abe.mHealthFp;
     }
     mTry.mHealthSeen = abe.mHealthFp;
+    if (by.mSet && StruckNow(by.mType, by.mFrame, sGnFrame))
+    {
+        mTry.mStruck = {by.mType, by.mId, by.mTlvId, mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1};
+    }
     const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {

@@ -32,6 +32,7 @@ public:
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
+    s32 SwitchOfTheEnd() const override;
     s32 Rescued() const override
     {
         return AO::gRescuedMudokons;

@@ -460,6 +460,37 @@ TEST(BotOracleJudge, WhereTheGameHasNoObjectTheDeathIsNamedByHowItWasAndNothingN
     EXPECT_FALSE(Oracle::HurtByOf(none, 0, type, id, tlv));
 }
 
+// An orb broke his chant off and he stood there still when a grenade ended him: the orb is why. Not when he had gone on to another step, and not when nothing struck him
+TEST(BotOracleJudge, WhoDiesInTheWaitHisChantWasBrokenOffInIsStoppedByWhatBrokeIt)
+{
+    using ::Bot::Oracle;
+    ::Bot::Answer::Stop stop;
+    stop.mKind = ::Bot::StopKind::eAbeDead;
+    stop.mBy = ReliveTypes::eAirExplosion;
+    stop.mPrim = 0;
+    Oracle::Struck orb;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    orb.mType = ReliveTypes::eSecurityOrb;
+    orb.mIn = 0;
+    EXPECT_TRUE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 1;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 0;
+    stop.mKind = ::Bot::StopKind::eKeepBroken;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+}
+
+// What struck him is noted at him with the frame, and stays noted: a strike of some turns ago is not of the step he is in now
+TEST(BotOracleJudge, OnlyAStrikeOfThisTurnIsOfThisTry)
+{
+    using ::Bot::Oracle;
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 500));
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityClaw, 500, 501));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 502));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 900, 500));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSlig, 500, 500));
+}
+
 TEST(BotOracleJudge, AMudokonIsNeverTheKiller)
 {
     ::Bot::Ask ask;

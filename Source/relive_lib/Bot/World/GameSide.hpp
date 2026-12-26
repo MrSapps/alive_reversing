@@ -101,6 +101,8 @@ public:
     virtual bool SligKnowsOfAbe(BaseAliveGameObject& slig) const = 0;
     // The game's ender has begun the ending
     virtual bool GameEnds() const = 0;
+    // The switch that ender waits for (-1: it waits for none)
+    virtual s32 SwitchOfTheEnd() const = 0;
     virtual s32 Rescued() const = 0;
     virtual s32 Killed() const = 0;
 
