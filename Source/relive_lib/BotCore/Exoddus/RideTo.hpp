@@ -23,6 +23,7 @@ public:
     Facts Leaves(const View& view) const override;
     Lines Do(const View& view) const override;
     std::size_t GaitsPerWay() const override { return 2; }
+    bool MindsBeingSeen() const override { return false; } // (in the car nothing hurts him)
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the cell of the place the game lets him reach)
     s32 Cost(const Bot::NavGraph&) const override { return 2 * kRoughCost; } // (dearer than a Go: his feet first)
     std::string Text() const override { return "Ride to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId); }

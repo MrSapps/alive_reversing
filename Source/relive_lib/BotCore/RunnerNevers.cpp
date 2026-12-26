@@ -54,7 +54,7 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
     for (const u32 slig : view.CalmSligs())
     {
-        if (taken == 0 || slig != taken)
+        if (action.MindsBeingSeen() && (taken == 0 || slig != taken))
         {
             keeps.push_back(Calm(slig));
         }

@@ -799,7 +799,7 @@ TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNe
 }
 
 // An action made of its parts: what it needs, what it changes, how long its line is (to tell it from the others)
-class FakeAction final : public BotCore::Action
+class FakeAction : public BotCore::Action
 {
 public:
     FakeAction(std::string text, BotCore::Facts needs, BotCore::Facts changes, std::size_t length) : mText(std::move(text)), mNeeds(std::move(needs)), mChanges(std::move(changes)), mLength(length) {}
@@ -2521,6 +2521,47 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
     }
     EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
     EXPECT_TRUE(Logged(port, "a closer look around start"));
+}
+
+// A Slig is about that does not know of him: that it stays so is asked for, but not of an action that does not mind being seen (a ride in the car)
+class SeenAction final : public FakeAction
+{
+public:
+    using FakeAction::FakeAction;
+    bool MindsBeingSeen() const override
+    {
+        return false;
+    }
+};
+
+TEST(BotCoreRunner, AnActionThatDoesNotMindBeingSeenKeepsNoSligCalm)
+{
+    Bot::World world;
+    Bot::SligAt slig;
+    slig.mId = 2005;
+    slig.mGuid = Guid::NewGuid();
+    world.mSligs = {slig};
+    Bot::NavGraph map;
+    BotCore::View view(world, Bot::AbeState(), map);
+    for (const bool minds : {true, false})
+    {
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [minds](const BotCore::View&, BotCore::Offers& o) {
+            if (minds)
+            {
+                o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u);
+            }
+            else
+            {
+                o.Add<SeenAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u);
+            }
+        });
+        runner.Begin(view, {BotCore::Rescued(7)});
+        runner.Step(view);
+        ASSERT_FALSE(port.mKeepCounts.empty());
+        EXPECT_EQ(port.mKeepCounts[0], minds ? 1u : 0u);
+    }
 }
 
 // Something kills him in frame 42 where he stands. No later start is worth a try: he leaves before that, and being noticed is no reason to stay

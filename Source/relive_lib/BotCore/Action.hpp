@@ -88,6 +88,11 @@ public:
     {
         return view.CellOf(WhoDoes());
     }
+    // A way on which no Slig notices him is looked for first (not where being seen does him nothing: whether that is so the look-ahead still says)
+    virtual bool MindsBeingSeen() const
+    {
+        return true;
+    }
     // It ends where he waits for what comes: he has to be able to stay there (Widen::Stay)
     virtual bool WaitsThere() const
     {
