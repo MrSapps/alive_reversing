@@ -3182,7 +3182,7 @@ TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)
     abe.mOnGround = true;
     abe.mX = 525;
     abe.mY = 360;
-    const BotCore::View view(world, abe, map);
+    BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Hunters().size(), 1u);
     const BotCore::Cell rest = map.NodeAt(300, 160, false);
     ASSERT_GE(rest, 0);
@@ -3192,6 +3192,25 @@ TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)
     const auto loses = [](const BotCore::Line& line) { return !line.empty() && line.back().mFact == BotCore::Hunts(8000, false); };
     EXPECT_GT(std::count_if(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return awaits(line) == 1; }), 0);
     EXPECT_EQ(std::count_if(lines.begin(), lines.end(), loses) * 2, static_cast<std::ptrdiff_t>(lines.size()));
+    // (after him already it needs no showing himself: one way more, straight to the rest)
+    view.SetTrue(BotCore::Hunts(8000));
+    const BotCore::Lines hunted = BotCore::Lure(view.Hunters()[0], rest, 0).Do(view);
+    EXPECT_EQ(std::count_if(hunted.begin(), hunted.end(), loses), std::count_if(lines.begin(), lines.end(), loses) + 1);
+    // (and on a ledge over it, it is drawn to the end he does not stand at)
+    view.PretendAt(BotCore::Who::Abe(), rest);
+    BotCore::Offers offers;
+    BotCore::Lure::Find(view, offers);
+    std::set<s32> ends;
+    for (const auto& offer : offers.All())
+    {
+        const BotCore::Cell end = offer->EndCell(view, 0);
+        if (view.StretchOf(end) == view.StretchOf(rest))
+        {
+            ends.insert(X(map, end));
+        }
+    }
+    EXPECT_FALSE(ends.empty());
+    EXPECT_EQ(ends.count(X(map, rest)), 0u);
 }
 
 // A Slig whose beat leads over a UXB, and no ledge on its screen: he goes up from the floor below, turns it on, is off the end of that floor by a roll from his
