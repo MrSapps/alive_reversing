@@ -284,6 +284,12 @@ void FlyingSlig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMana
             pFlyingSlig->field_2B8_max_speed_up = (FP_FromDouble(0.7) * pFlyingSlig->GetSpriteScale());
         }
 
+        if (pSaveState->mAccelerationSaved)
+        {
+            pFlyingSlig->field_2B4_max_slow_down = pSaveState->mMaxSlowDown;
+            pFlyingSlig->field_2B8_max_speed_up = pSaveState->mMaxSpeedUp;
+        }
+
         pFlyingSlig->field_17C_launch_switch_id = pSaveState->field_38_launch_switch_id;
 
 
@@ -368,6 +374,9 @@ void FlyingSlig::VGetSaveState(SerializedObjectData& pSaveBuffer)
     }
 
     data.field_38_launch_switch_id = field_17C_launch_switch_id;
+    data.mAccelerationSaved = true;
+    data.mMaxSlowDown = field_2B4_max_slow_down;
+    data.mMaxSpeedUp = field_2B8_max_speed_up;
 
     data.mPossessed = this == sControlledCharacter;
     data.mThrowGrenade = mThrowGrenade;

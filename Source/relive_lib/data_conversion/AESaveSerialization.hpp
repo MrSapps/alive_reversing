@@ -3392,6 +3392,9 @@ inline void to_json(nlohmann::json& j, const FlyingSligSaveState& p)
         {"last_line_y_pos", p.field_34_lastLineYPos},
         {"line_idx", p.field_36_line_idx},
         {"launch_switch_id", p.field_38_launch_switch_id},
+        {"acceleration_saved", p.mAccelerationSaved},
+        {"max_slow_down", p.mMaxSlowDown},
+        {"max_speed_up", p.mMaxSpeedUp},
         {"possessed", p.mPossessed},
         {"throw_grenade", p.mThrowGrenade},
         {"alerted_and_not_facing_abe", p.mAlertedAndNotFacingAbe},
@@ -3455,6 +3458,9 @@ inline void from_json(const nlohmann::json& j, FlyingSligSaveState& p)
     j.at("last_line_y_pos").get_to(p.field_34_lastLineYPos);
     j.at("line_idx").get_to(p.field_36_line_idx);
     j.at("launch_switch_id").get_to(p.field_38_launch_switch_id);
+    p.mAccelerationSaved = j.value("acceleration_saved", false);
+    p.mMaxSlowDown = j.value("max_slow_down", FP{});
+    p.mMaxSpeedUp = j.value("max_speed_up", FP{});
     j.at("possessed").get_to(p.mPossessed);
     j.at("throw_grenade").get_to(p.mThrowGrenade);
     j.at("alerted_and_not_facing_abe").get_to(p.mAlertedAndNotFacingAbe);
