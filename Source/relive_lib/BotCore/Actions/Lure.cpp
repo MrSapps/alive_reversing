@@ -27,35 +27,6 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
     return meets(way.back()) ? way : std::vector<Cell>();
 }
 
-// The nearest cell of each floor on another level than its own (what lies beyond a hole in its own is a jump away for it), the nearest floor first
-// (a Slig is drawn off its screen: on it a Go has him already)
-std::vector<Cell> Lure::Rests(const View& view, const Hunter& hunter, Cell in, bool offItsScreen)
-{
-    std::map<s32, std::pair<s32, Cell>> nearest; // the stretch of floor -> the frames there, the cell
-    for (std::size_t i = 0; in >= 0 && i < view.Map().Nodes().size(); i++)
-    {
-        const Cell cell = static_cast<Cell>(i);
-        const s32 stretch = view.StretchOf(cell);
-        const Bot::NavNode& node = view.Map().Nodes()[i];
-        const bool sameLevel = std::abs(node.mY - view.Map().Nodes()[static_cast<std::size_t>(hunter.mCell)].mY) < Bot::NavGraph::GridStep(node.mHalf);
-        const bool onIts = offItsScreen && view.ScreenOfCell(cell) == view.ScreenOfCell(hunter.mCell);
-        const s32 frames = sameLevel || node.mRide || onIts ? -1 : view.WalkFrames(in, cell);
-        if (frames >= 0 && (nearest.count(stretch) == 0 || frames < nearest[stretch].first))
-        {
-            nearest[stretch] = {frames, cell};
-        }
-    }
-    std::vector<std::pair<s32, Cell>> found;
-    std::transform(nearest.begin(), nearest.end(), std::back_inserter(found), [](const auto& at) { return at.second; });
-    std::sort(found.begin(), found.end());
-    std::vector<Cell> cells;
-    for (std::size_t i = 0; i < std::min(found.size(), kRestsTried); i++)
-    {
-        cells.push_back(found[i].second);
-    }
-    return cells;
-}
-
 // As far as the last cell before its screen, on by the key until it is after him (how far that is it decides), and back
 Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
 {
@@ -83,10 +54,67 @@ Line Lure::DownAndOn(const View& view, Cell down, Bot::Gait gait) const
     return WayLine(view.Map(), edges, gait);
 }
 
+static const s32 kCallAtMost = 60;       // search: one that hears a chant is after him in about ten turns
+static const std::size_t kWellsTried = 2; // search: the nearest wells of its floor
+static const std::size_t kCellsIn = 2;    // search: how far inside its screen he calls from
+
+// The edges through a well that he can take now from a cell of its level with a way from where he meets it, the nearest first
+std::vector<s32> Lure::WellsBack(const View& view, const Hunter& hunter, Cell in)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    std::vector<std::pair<s32, s32>> found; // the frames there, the edge
+    for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+    {
+        const Bot::NavEdge& edge = view.Map().Edges()[i];
+        const Bot::NavNode& from = nodes[static_cast<std::size_t>(edge.mFrom)];
+        const bool itsLevel = from.mHalf == nodes[static_cast<std::size_t>(hunter.mCell)].mHalf && std::abs(from.mY - nodes[static_cast<std::size_t>(hunter.mCell)].mY) < Bot::NavGraph::GridStep(from.mHalf);
+        const s32 frames = edge.mKind == Bot::EdgeKind::eWell && itsLevel && !from.mRide && !view.GoesElsewhereNow(edge) ? view.WalkFrames(in, edge.mFrom) : -1;
+        if (frames >= 0 && !View::GoesThroughAThing(frames))
+        {
+            found.push_back({frames, static_cast<s32>(i)});
+        }
+    }
+    std::sort(found.begin(), found.end());
+    std::vector<s32> wells;
+    for (std::size_t i = 0; i < std::min(found.size(), kWellsTried); i++)
+    {
+        wells.push_back(found[i].second);
+    }
+    return wells;
+}
+
+Line Lure::CalledThroughAWell(const View& view) const
+{
+    const std::vector<Cell> in = WayIn(view, mHunter, Bot::Gait::eRun);
+    if (in.empty())
+    {
+        return {};
+    }
+    // (not from the first cell of its screen: at the seam the game may have him on the screen before, where it does not hear him)
+    Cell call = in.back();
+    const std::vector<s32> on = in.size() > 1 ? view.WayEdges(call, mHunter.mCell, true) : std::vector<s32>();
+    for (std::size_t i = 0; i < std::min(on.size(), kCellsIn) && view.Map().Edges()[static_cast<std::size_t>(on[i])].mKind == Bot::EdgeKind::eWalk; i++)
+    {
+        call = view.Map().Edges()[static_cast<std::size_t>(on[i])].mTo;
+    }
+    Line line = WayLine(view.Map(), view.WayEdges(in[0], call, true), Bot::Gait::eRun);
+    line.push_back(Step::HoldUntil(Bot::Btn::eChant, Hunts(mHunter.mId), kCallAtMost));
+    std::vector<s32> back = view.WayEdges(call, view.Map().Edges()[static_cast<std::size_t>(mThrough)].mFrom, true);
+    back.push_back(mThrough);
+    const Line out = WayLine(view.Map(), back, Bot::Gait::eRun);
+    line.insert(line.end(), out.begin(), out.end()); // (it runs on past the well and about: he does not wait there for it to stop, what comes next is asked from where he is put down)
+    return line;
+}
+
 static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eWalk}; // (from a walk he turns at once, a run slides on)
 
 Lines Lure::Do(const View& view) const
 {
+    if (mThrough >= 0)
+    {
+        const Line called = CalledThroughAWell(view);
+        return called.empty() ? Lines() : Lines{called};
+    }
     Lines lines;
     for (const Bot::Gait gait : kGaitsIn)
     {
@@ -117,7 +145,11 @@ void Lure::Find(const View& view, Offers& offers)
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
-        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, hunter, in.back(), false))
+        for (const s32 well : in.empty() ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
+        {
+            offers.Add<Lure>(hunter, view.Map().Edges()[static_cast<std::size_t>(well)].mTo, place++, well);
+        }
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, kRestsTried))
         {
             offers.Add<Lure>(hunter, rest, place++);
         }
@@ -127,7 +159,7 @@ void Lure::Find(const View& view, Offers& offers)
         const Hunter as{slig.mId, slig.mGuid, slig.mFloorCell, false};
         const std::vector<Cell> in = slig.mChases && slig.mAlive && slig.mAwake && !slig.mHeld ? WayIn(view, as, Bot::Gait::eRun) : std::vector<Cell>();
         s32 place = 0;
-        for (const Cell rest : in.empty() ? std::vector<Cell>() : Rests(view, as, in.back(), true))
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(as.mCell, in.back(), true, kRestsTried))
         {
             offers.Add<Lure>(slig, rest, place++);
         }

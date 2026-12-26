@@ -69,6 +69,8 @@ enum class QuiksaveAttribute
     // As 2, for those the original game forgot (its own save has no flags for them: a sentry that has heard its password is back after a load). Written after
     // all the others, so that a save made without them still reads
     eKeepTlvFlagsLast_3 = 3,
+    // As 3, for those found after it: written after those, so that a save made with 3 alone still reads
+    eKeepTlvFlagsAfterLast_4 = 4,
 };
 
 // TODO: Base type
@@ -863,6 +865,9 @@ struct Path_RollingBallStopper final : public Path_TLV
     Path_RollingBallStopper()
     {
         mTlvType = ReliveTypes::eRollingBallStopper;
+        // (it keeps "I have moved" in its TLV, and the original game's save forgot it: after a load the stopper was open with its ball's switch off, and
+        // that ball could never roll again)
+        mAttribute = QuiksaveAttribute::eKeepTlvFlagsAfterLast_4;
     }
     SwitchId mStopperSwitchId;
     reliveScale mScale = reliveScale::eFull;

@@ -33,13 +33,14 @@ public:
     }
     std::string Text() const override;
     How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
+    bool MayBeItsEnd() const override { return mLever.mKind == Lever::Kind::eLever; }
     static void Find(const View& view, Offers& offers); // every lever
 
 private:
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
-    Lines Sing(bool faceLeft) const;
+    Lines Sing(const View& view, Cell here, bool faceLeft) const;
     Who mWho;
     Lever mLever;
 };

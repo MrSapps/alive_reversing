@@ -25,21 +25,26 @@ Facts PullLever::Changes() const
 Lines PullLever::Do(const View& view) const
 {
     Lines lines = Pull(view);
-    for (const Fact& other : lines.empty() ? Facts() : mLever.mFollow)
-    {
-        lines.front().push_back(Step::Until(other));
-    }
     // (a bell rung for the beast: it has done its work when the beast is there)
-    if (mLever.mBell && !view.IsTrue(BeastCame()) && !lines.empty())
-    {
-        lines.front().push_back(Step::Until(BeastCame()));
-    }
+    const bool bell = mLever.mBell && !view.IsTrue(BeastCame());
     // (a lever or a Mudokon at one that sets a lift going: it has done its work when the lift has come to rest)
     const bool bySwitch = mLever.mKind == Lever::Kind::eLever || (mLever.mKind == Lever::Kind::eSinger && mLever.mSwitch > 1);
-    if (bySwitch && view.SetsALiftGoing(mLever) && !lines.empty())
+    const bool lift = bySwitch && view.SetsALiftGoing(mLever);
+    for (Line& line : lines)
     {
-        lines.front().push_back(Step::Until(LiftsRest(false)));
-        lines.front().push_back(Step::Until(LiftsRest()));
+        for (const Fact& other : mLever.mFollow)
+        {
+            line.push_back(Step::Until(other));
+        }
+        if (bell)
+        {
+            line.push_back(Step::Until(BeastCame()));
+        }
+        if (lift)
+        {
+            line.push_back(Step::Until(LiftsRest(false)));
+            line.push_back(Step::Until(LiftsRest()));
+        }
     }
     return lines;
 }
@@ -61,7 +66,7 @@ Lines PullLever::Pull(const View& view) const
         case Lever::Kind::eRope:
             return {{Step::Edge(mLever.mRide)}};
         case Lever::Kind::eSinger:
-            return Sing(faceLeft);
+            return Sing(view, here, faceLeft);
         case Lever::Kind::eRing:
         case Lever::Kind::eWheel:
             return {{Step::HoldUntil(Bot::Btn::eUp, pulled)}};
@@ -80,15 +85,37 @@ Lines PullLever::Pull(const View& view) const
 }
 
 // A hello face to face, its code said back, and it has done its part: the ring is his, its lever is pulled, or it has brought its lift and is gone.
-// One that asks for nothing does it as he comes
-Lines PullLever::Sing(bool faceLeft) const
+// One that asks for nothing does it as he comes. While it says its code he need not stand where he said hello: the other ways go to another cell of
+// its place on his floor meanwhile, at a run or by a roll (under what flies over the floor), and say the code back from there
+Lines PullLever::Sing(const View& view, Cell here, bool faceLeft) const
 {
     const Fact done = mLever.mGivesRing ? HasRing() : mLever.mSwitch > 1 ? SwitchIs(mLever.mSwitch, mLever.mValueAfterPull) : Talk(mLever.mId, Talking::eGone);
     if (mLever.mNotes.empty())
     {
         return {{Step::Until(done)}};
     }
-    return SayTheCode({Step::Face(faceLeft), Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, done);
+    const Line hello = {Step::Face(faceLeft), Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)};
+    Lines lines = SayTheCode(hello, done);
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eRoll})
+    {
+        for (const Lever::Stand& stand : mLever.mStands)
+        {
+            if (here < 0 || stand.mCell == here || nodes[static_cast<std::size_t>(stand.mCell)].mLine != nodes[static_cast<std::size_t>(here)].mLine)
+            {
+                continue;
+            }
+            Line line = hello;
+            line.push_back(Step::MoveTo(stand.mCell, gait));
+            if (gait == Bot::Gait::eRoll)
+            {
+                line.push_back(Step::Press(Bot::Btn::eUp)); // (a roll ends crouched)
+            }
+            line.push_back(Step::Face(stand.mFaceLeft));
+            lines.push_back(SayTheCode(line, done)[0]);
+        }
+    }
+    return lines;
 }
 
 // Said back word for word once it has said its own
@@ -103,25 +130,16 @@ Lines PullLever::SayTheCode(Line line, const Fact& done) const
     return {line};
 }
 
-static const s32 kNoteHeld = 20;  // search: a press is one note however long it is; two of them wait their turn at most (ChimeLock::UpdateBall)
-static const s32 kBetweenTwo = 5; // search: the key is let go, or two of the same are one
-
-// Chant until he is in the bells, ring their song, and chant himself out again
+// Chant until he is in the bells. With their song known (the lever's need) the lock rings it by itself, hears no key, sets its switch at the
+// last note and lets him go (ChimeLock::VUpdate, VUnPosses); without it no note counts (ChimeLock::DoNote). So no note is pressed: a key
+// pressed after the song would move him
 Lines PullLever::RingBells() const
 {
     if (mLever.mNotes.empty())
     {
         return {}; // (the bells are made with their screen)
     }
-    Line line = {Step::HoldUntil(Bot::Btn::eChant, InBells())};
-    for (const u32 note : mLever.mNotes)
-    {
-        line.push_back(Step::Hold(note, kNoteHeld));
-        line.push_back(Step::Hold(0, kBetweenTwo));
-    }
-    line.push_back(Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)));
-    line.push_back(Step::HoldUntil(Bot::Btn::eChant, InBells(false)));
-    return {line};
+    return {{Step::HoldUntil(Bot::Btn::eChant, InBells()), Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)), Step::Until(InBells(false))}};
 }
 
 std::string PullLever::Text() const

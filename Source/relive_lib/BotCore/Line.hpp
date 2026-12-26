@@ -51,6 +51,7 @@ struct Step final
     bool mWalksOn = false; // eEdge: a walk on that floor comes next: he need not go to the edge's own cell first
     bool mHangs = false; // eEdge: he stays hanging from the ledge it ends on
     bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side
+    Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
@@ -79,5 +80,8 @@ Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);
+
+// The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)
+bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood);
 
 } // namespace BotCore

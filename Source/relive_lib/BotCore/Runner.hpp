@@ -91,7 +91,6 @@ public:
     {
         return mBarred;
     }
-
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view);
@@ -150,8 +149,8 @@ private:
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
 public:
-    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed)
-    void TakeLearnedFrom(const Runner& from);
+    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
+    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
 private:
     void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
@@ -210,7 +209,9 @@ private:
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
+    std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
+    std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
@@ -268,10 +269,8 @@ private:
     bool mEndsBeforeTheWait = false; // of this step: its line is asked without the wait at its end, and the way on from there is played on with it
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
-
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
     s32 mProvenAt = 0;
-
     u32 mTicket = 0;
     bool mVerify = false;
     std::vector<Never> mNevers;
@@ -293,7 +292,8 @@ private:
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
-    std::map<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line
+    Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
+    std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
 } // namespace BotCore

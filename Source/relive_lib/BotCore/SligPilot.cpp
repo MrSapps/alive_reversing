@@ -9,6 +9,7 @@ namespace BotCore {
 static const s32 kMoveFrames = 900; // search: a move that takes longer than this fails
 static const s32 kPressFrames = 120; // search: a press that has started nothing by now, or a shot that has not played out, fails
 static const s32 kWalkLeaves = 3;   // search: cells before the target at which a walk is let go (it goes on to the next frame it may stop at); steps mend a miss
+static const s32 kLiftLetGo = 20;   // search: the rope is let go this far from the stop: the keys are read some 20 apart, and a lift left within 25 comes to its stop (LiftPoint)
 static const s32 kRunLeaves = 6;    // search: the same for a run (it slides to a stand)
 
 static s32 GridOf(const Bot::AbeState& body)
@@ -147,6 +148,48 @@ private:
     s32 mFrames = 0;
     bool mStarted = false;
 };
+
+// Off the end of its floor (left or right held until it is in the air, then nothing until it stands), or on a lift's platform to the stop at y: up or
+// down takes the rope and moves it (Slig::OperateLift, MoveLift), and with no key at a stop it lets go by itself (Motion_51_LiftGripping)
+class OffOrLiftDrive final : public Bot::BodyStep
+{
+public:
+    OffOrLiftDrive(u32 bits, s32 y, bool lift) : mBits(bits), mY(y), mLift(lift) {}
+    void Start(const Bot::AbeState&) override
+    {
+        mFrames = 0;
+        mWent = false;
+    }
+    Bot::PilotStatus Step(const Bot::AbeState& body, u32& bits) override
+    {
+        bits = 0;
+        const SligBody::Doing doing = SligBody::DoingOf(body.mMotion);
+        if (++mFrames > kMoveFrames || !body.mValid || body.mMove == Bot::Move::eDead || doing == SligBody::Doing::eHurt || (mLift && doing == SligBody::Doing::eAir))
+        {
+            return Bot::PilotStatus::eFailed;
+        }
+        const bool there = mLift ? std::abs(mY - body.mY) <= kLiftLetGo : mWent;
+        mWent = mWent || doing == SligBody::Doing::eAir;
+        if (there && doing == SligBody::Doing::eStanding)
+        {
+            return Bot::PilotStatus::eDone;
+        }
+        bits = there || mWent ? 0 : mLift ? (mY < body.mY ? Bot::Btn::eUp : Bot::Btn::eDown) : mBits;
+        return Bot::PilotStatus::eRunning;
+    }
+
+private:
+    u32 mBits;
+    s32 mY;
+    bool mLift;
+    s32 mFrames = 0;
+    bool mWent = false;
+};
+
+std::shared_ptr<Bot::BodyStep> SligPilot::OffOrLift(const Bot::NavEdge& edge, s32 toY)
+{
+    return std::make_shared<OffOrLiftDrive>(edge.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, toY, edge.mKind == Bot::EdgeKind::eLift);
+}
 
 std::shared_ptr<Bot::BodyStep> SligPilot::MoveTo(s32 x, bool run)
 {

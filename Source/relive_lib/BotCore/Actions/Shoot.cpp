@@ -102,7 +102,10 @@ void Shoot::Find(const View& view, Offers& offers)
         {
             if (!hunter.mEatsMeat && hunter.mCell >= 0)
             {
-                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true, !view.WalksTo(held, {PlaceKind::eShootFrom, hunter.mId}));
+                // (one on a floor it does not walk to is called to it, whatever lift or drop would bring the Slig there)
+                const std::vector<Cell> from = view.CellsOf({PlaceKind::eShootFrom, hunter.mId});
+                const bool walks = held.mFloorCell >= 0 && std::any_of(from.begin(), from.end(), [&](Cell cell) { return view.ByWalksAlone(held.mFloorCell, cell); });
+                offers.Add<Shoot>(held.mId, hunter.mId, NumberOfGuid(hunter.mGuid), true, !walks);
             }
         }
     }

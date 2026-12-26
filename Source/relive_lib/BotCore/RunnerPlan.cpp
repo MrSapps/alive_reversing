@@ -8,7 +8,7 @@ namespace BotCore {
 
 bool Runner::NeverIsOver(const Never& never, const View& view) const
 {
-    return std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey; });
+    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey; });
 }
 
 std::string Runner::InHand() const
@@ -33,8 +33,10 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
     }
     if (wanted && !changed && Observable(changes).empty())
     {
-        mNoLine[done.Text()] = view.CellOf(Who::Abe());
-        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here");
+        // (nor from where it began: from the next cell it would bring him back here, and so on without end)
+        mNoLine.insert({done.Text(), view.CellOf(Who::Abe())});
+        mNoLine.insert({done.Text(), mAtCell});
+        mAsk.Log("[core] " + done.Text() + " was done and changed nothing: of no use from here, nor from cell " + std::to_string(mAtCell));
     }
 }
 
@@ -42,8 +44,23 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
 void Runner::Replan(const View& view)
 {
     std::vector<Never> kept;
-    for (const Never& never : mNevers)
+    for (Never& never : mNevers)
     {
+        for (Never::Stopper& stopper : never.mStoppers)
+        {
+            // (said while the game had no object of it, its screen not loaded, and it has one now: that is no change of it but its state from here on)
+            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv) : 0;
+            const u64 unseen = stopper.mSwitch < 0 ? 0 : static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+            if (now > AskPort::kGoneForGood && stopper.mKey == unseen)
+            {
+                stopper.mObject = now;
+                stopper.mKey = KeyOf(stopper);
+            }
+            if (stopper.mScreen < 0 && KeyOf(stopper) != stopper.mKey)
+            {
+                mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
+            }
+        }
         if (!NeverIsOver(never, view))
         {
             kept.push_back(never);
@@ -81,6 +98,7 @@ bool Runner::LiftEarlyNevers()
         if (never.mEarly)
         {
             mResumeStage[never.mAction] = never.mAtStage;
+            mResumeHits[never.mAction] = never.mHits;
             mNothingToChange.insert(never.mAction);
             mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
             lifted = true;
@@ -141,6 +159,7 @@ void Runner::MakePlan(const View& view)
     const auto t0 = std::chrono::steady_clock::now();
     mOffers = Offers();
     mFind(view, mOffers);
+    mOffers.SetTurnedAway(mTurnedAway);
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)
     {
@@ -212,6 +231,7 @@ void Runner::BeginStep()
         if (resume != mResumeStage.end())
         {
             mStage = resume->second;
+            mHits = mResumeHits[resume->first]; // (the wider starts may all come after what ends him where he waits)
             mResumeStage.erase(resume);
         }
     }

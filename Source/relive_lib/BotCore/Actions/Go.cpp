@@ -96,7 +96,8 @@ static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s3
 }
 
 // To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
-// a mine after every one that is free
+// a mine after every one that is free. For what eats its own screen is not first: meat draws it to where it lies, and the nearest cell by the way is the
+// farthest from it
 static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
@@ -109,7 +110,7 @@ static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s
     const auto key = [&map, target, its](const std::pair<s32, Cell>& way) {
         const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
         const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
-        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
+        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
     };
     std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
 }

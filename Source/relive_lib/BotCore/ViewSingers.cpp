@@ -89,4 +89,20 @@ std::vector<Cell> View::ScreenCells(u32 thing) const
     return cells;
 }
 
+// What a timer turns the other way after a lever's switch (TimerTrigger toggles its outputs), of the switches no lever turns itself (HangingOn has what
+// hangs on those)
+Facts FollowsBy(const Bot::World& world, s32 input)
+{
+    Facts follow;
+    for (const Bot::Entity& timer : world.mEntities)
+    {
+        const bool turned = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&timer](const Bot::Entity& lever) { return lever.mKind == Bot::EntityKind::eLever && lever.mSwitch == timer.mSwitch; });
+        if (timer.mKind == Bot::EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == input && !turned)
+        {
+            follow.push_back(SwitchIs(timer.mSwitch, 1 - world.Switch(timer.mSwitch, true)));
+        }
+    }
+    return follow;
+}
+
 } // namespace BotCore

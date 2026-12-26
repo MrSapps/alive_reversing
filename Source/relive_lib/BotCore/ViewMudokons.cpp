@@ -143,20 +143,6 @@ static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const B
     }
 }
 
-static Facts FollowsBy(const Bot::World& world, s32 input)
-{
-    Facts follow;
-    for (const Bot::Entity& timer : world.mEntities)
-    {
-        const bool turned = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&timer](const Bot::Entity& lever) { return lever.mKind == Bot::EntityKind::eLever && lever.mSwitch == timer.mSwitch; });
-        if (timer.mKind == Bot::EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == input && !turned)
-        {
-            follow.push_back(SwitchIs(timer.mSwitch, 1 - world.Switch(timer.mSwitch, true)));
-        }
-    }
-    return follow;
-}
-
 void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever lever;
@@ -206,11 +192,11 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mSaws.push_back(under);
         }
     }
-    lever.mFollow = FollowsBy(world, e.mSwitch);
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;
     }
+    lever.mFollow = FollowsBy(world, e.mSwitch);
     mLevers.push_back(lever);
 }
 

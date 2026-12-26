@@ -17,6 +17,7 @@ static std::vector<relive::Path_TLV*> TlvsOfASave(BaseMap& map)
 {
     std::vector<relive::Path_TLV*> tlvs;
     std::vector<relive::Path_TLV*> last;
+    std::vector<relive::Path_TLV*> afterLast;
     for (auto& binaryPath : map.GetLoadedPaths())
     {
         for (auto& cam : binaryPath->GetCameras())
@@ -32,6 +33,9 @@ static std::vector<relive::Path_TLV*> TlvsOfASave(BaseMap& map)
                     case relive::QuiksaveAttribute::eKeepTlvFlagsLast_3:
                         last.push_back(pTlv.get());
                         break;
+                    case relive::QuiksaveAttribute::eKeepTlvFlagsAfterLast_4:
+                        afterLast.push_back(pTlv.get());
+                        break;
                     case relive::QuiksaveAttribute::eDoNothing_0:
                         break;
                 }
@@ -39,6 +43,7 @@ static std::vector<relive::Path_TLV*> TlvsOfASave(BaseMap& map)
         }
     }
     tlvs.insert(tlvs.end(), last.begin(), last.end());
+    tlvs.insert(tlvs.end(), afterLast.begin(), afterLast.end());
     return tlvs;
 }
 

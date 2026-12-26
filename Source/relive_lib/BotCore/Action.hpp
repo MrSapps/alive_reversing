@@ -3,6 +3,7 @@
 #include "Line.hpp"
 #include "View.hpp"
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,8 @@
 // May know: View, Facts, Line. About 120 lines (Action.cpp: Offers, the table, Cost, Text).
 namespace BotCore {
 
+static const s32 kTurnedAwayInVain = 3; // search: times one creature is fed or drawn off on a path for any need; after them only for an action that ends something
+static const s32 kTurnedAwayMost = 6; // search: times one creature is fed or drawn off on a path; then only what ends it is planned
 static const s32 kRoughCost = 100; // search: orders the plans only, until the frames of an action are taken from the map or its last try
 
 class Action
@@ -56,6 +59,8 @@ public:
     {
         return false;
     }
+    // What it starts may be the end of the Slig that does it (a lever that sets a bomb going where it stands): that Slig dying in it is no failure, the change is the proof
+    virtual bool MayBeItsEnd() const { return EndsPossession(); }
     // The way of doing it an order may ask for (How::eAny: none of them, it goes with each)
     virtual How DoneBy() const
     {
@@ -92,6 +97,16 @@ public:
     virtual bool WaitsThere() const
     {
         return false;
+    }
+    // It is about what is where he is now (what lies there): a no to it holds on the screen it was said on, as a no to a way does
+    virtual bool IsOfHisScreen() const
+    {
+        return false;
+    }
+    // The creature (the number its nevers name it by) it only turns away, alive and at large (fed, drawn off): each time on a path makes that dearer (0: none)
+    virtual u32 TurnsAway() const
+    {
+        return 0;
     }
     // The place the line ends in, for what moves Abe: where he is when it is done
     virtual bool Destination(Place& /*place*/) const
@@ -130,6 +145,8 @@ public:
     {
         mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->EndsPossession(); }), mActions.end());
     }
+    // How often each creature has been turned away on this path: the price of doing it again doubles each time, and after kTurnedAwayMost it is no offer
+    void SetTurnedAway(const std::map<u32, s32>& times) { mTurnedAway = times; }
     const std::vector<std::unique_ptr<Action>>& All() const
     {
         return mActions;
@@ -140,6 +157,7 @@ public:
 
 private:
     std::vector<std::unique_ptr<Action>> mActions;
+    std::map<u32, s32> mTurnedAway;
 };
 
 // Every action kind's Find, in the table: Go, Rescue, PullLever, Exit, TakeOver, Shoot, DropOn and the others
