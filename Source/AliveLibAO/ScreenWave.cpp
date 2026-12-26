@@ -96,6 +96,12 @@ struct ScreenWave::SaveState final : public SaveStateBase
     FP_Point mVelocity[kSpokes];
 };
 
+std::vector<BaseGameObject::NotStateMemory> ScreenWave::VNotStateMemory()
+{
+    // The quads are what it was last drawn with
+    return {{mQuads, sizeof(mQuads)}};
+}
+
 void ScreenWave::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     SaveState data;
