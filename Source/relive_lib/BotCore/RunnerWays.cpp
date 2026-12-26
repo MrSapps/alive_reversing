@@ -88,10 +88,6 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
 
 std::vector<s32> Runner::DearEdges() const
 {
-    if (mCloseUp >= 0)
-    {
-        return mNearest[static_cast<std::size_t>(mCloseUp)].mDear; // (it is that way that is looked at again)
-    }
     std::vector<s32> edges;
     for (const DearEdge& dear : mDearEdges)
     {
@@ -153,6 +149,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         mAlikeLater = false;
         mAlikeHits.clear();
         mHits.clear();
+        mNearest.clear();
     }
     return another;
 }

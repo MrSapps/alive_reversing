@@ -222,6 +222,12 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     {
         cells.push_back(way[i - kCellsOff]);
     }
+    if (mAsk.OnlyLooks())
+    {
+        // (a stop on the floor and the screen he is on already is no way on: he has only gone a little nearer to what ends him)
+        const s32 line = view.Map().Nodes()[static_cast<std::size_t>(way[0])].mLine;
+        cells.erase(std::remove_if(cells.begin(), cells.end(), [&](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mLine == line && view.ScreenOfCell(cell) == view.ScreenOfCell(way[0]); }), cells.end());
+    }
     if (cells.empty())
     {
         return false;
