@@ -143,31 +143,6 @@ static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const B
     }
 }
 
-// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
-std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
-{
-    std::vector<u32> hangs;
-    if (switchId < 2)
-    {
-        return hangs;
-    }
-    for (const Bot::NavFeature& f : map.Input().mFeatures)
-    {
-        if (f.mSwitch == switchId)
-        {
-            hangs.push_back(NumberOfGuid(f.mGuid));
-        }
-    }
-    for (const Bot::Entity& e : world.mEntities)
-    {
-        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
-        {
-            hangs.push_back(NumberOfGuid(e.mGuid));
-        }
-    }
-    return hangs;
-}
-
 static Facts FollowsBy(const Bot::World& world, s32 input)
 {
     Facts follow;

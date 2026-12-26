@@ -10,7 +10,7 @@
 namespace BotCore {
 
 // The way over the kinds of edge a line can hold; an edge of another kind is a cost no way may reach
-static const s32 kNoLine = 100000; // search: a cost no way may reach
+static const s32 kNoLine = 1000000; // search: a cost no way may reach through however many things (a tunnel of forty mines); what the map shuts costs as much (NavGraph::Shut)
 // Over a thing that has to be gone first (NavEdge::mClear: a mine in the cell) while it is there, or an edge no start got past: after every way round it. Only the order: the game refuses
 static const s32 kThroughAThing = 5000; // search: many times a walk
 // Over a trap door that opens and shuts by itself: what its switch says now is no matter, it is another by the time he is there; a jump over it is better. Only the order
@@ -97,7 +97,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         {
             return overThings ? kThroughAThing : kNoLine;
         }
-        if (GoesElsewhereNow(edge) || LiftIsAway(edge))
+        if (GoesElsewhereNow(edge) || LiftIsAway(edge) || DoorIsShut(edge))
         {
             return overThings ? kThroughAThing : kNoLine;
         }
@@ -125,6 +125,14 @@ bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
     return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
+// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does
+bool View::DoorIsShut(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
+}
+
 bool View::GoesThroughAThing(s32 frames)
 {
     return frames >= kThroughAThing;
@@ -140,7 +148,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? mMap.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : DoorIsShut(edge) ? edge.mFeature : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

@@ -439,10 +439,10 @@ void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    // (one asleep that a switch sets on him is a hunter in waiting: Slog's own anger switch. Exoddus only for now: in Oddysee it is one
+                    // (one asleep that a switch sets on him is a hunter in waiting: Slog's own anger switch. The game's side says whether: in Oddysee it is one
                     // more thing on the Stockyards' path 4 and another count of states in a plan after it, and Oddysee's log is to stay as it is)
-                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1);
-                    if (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || (GameSide::Now().ASleepingSlogWaitsForItsSwitch() && static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1);
+                    if (GameSide::Now().SleepingSlogsAreKeptByTheirNoise() && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
                         at.mX = (tlv.mTopLeftX + tlv.mBottomRightX) / 2;
@@ -742,7 +742,7 @@ void BuildEntities(BinaryPath& path, World& world)
                 world.mEntities.push_back(e);
                 world.mTlvs.push_back(&tlv);
             }
-            else if (e.mKind == EntityKind::eSlog && GetGameType() == GameType::eAo)
+            else if (e.mKind == EntityKind::eSlog && !GameSide::Now().SleepingSlogsAreKeptByTheirNoise())
             {
                 world.mAoSlogsAsleep.push_back(e);
                 world.mAoSlogAsleepTlvs.push_back(&tlv);

@@ -60,6 +60,14 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    bool ASleepingSlogWaitsForItsSwitch() const override
+    {
+        return true;
+    }
+    bool SleepingSlogsAreKeptByTheirNoise() const override
+    {
+        return true;
+    }
     void ReadWorld(Reading& reading) const override;
 
 private:

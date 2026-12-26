@@ -111,6 +111,7 @@ public:
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
+    bool DoorIsShut(const Bot::NavEdge& edge) const; // a door of the path its switch keeps shut
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one

@@ -76,6 +76,14 @@ public:
     {
         return false;
     }
+    bool ASleepingSlogWaitsForItsSwitch() const override
+    {
+        return false;
+    }
+    bool SleepingSlogsAreKeptByTheirNoise() const override
+    {
+        return false;
+    }
     void ReadWorld(Reading& reading) const override;
 };
 

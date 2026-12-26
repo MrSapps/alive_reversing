@@ -144,6 +144,10 @@ public:
     virtual s32 CellsAFollowerStopsFromHim() const = 0;
     // How many Mudokons come with him at once (Oddysee: while one listens no other answers)
     virtual s32 FollowAtOnce() const = 0;
+    // A Slog asleep that its own switch sets on him is a thing of the path, a hunter in waiting (Oddysee: not yet, its log is to stay as it is)
+    virtual bool ASleepingSlogWaitsForItsSwitch() const = 0;
+    // The Slogs asleep are kept by the noise each sleeps through (World::mSlogsAsleepAt); else as the things they are (World::mAoSlogsAsleep)
+    virtual bool SleepingSlogsAreKeptByTheirNoise() const = 0;
     // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
     virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
 

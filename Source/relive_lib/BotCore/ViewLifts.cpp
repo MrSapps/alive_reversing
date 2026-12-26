@@ -1,9 +1,10 @@
 #include "View.hpp"
+#include "ViewPlaces.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
 
-// Where the lifts stand now, as the game has them: the platform of a lift is a floor only at the stop the lift is at.
+// Where the lifts stand now, as the game has them: the platform of a lift is a floor only at the stop the lift is at. And what hangs on a switch.
 namespace BotCore {
 
 void View::NoteLifts(const Bot::World& world)
@@ -17,6 +18,46 @@ void View::NoteLifts(const Bot::World& world)
             mLiftsAway.push_back(static_cast<s32>(i));
         }
     }
+}
+
+// What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
+std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
+{
+    std::vector<u32> hangs;
+    if (switchId < 2)
+    {
+        return hangs;
+    }
+    for (const Bot::NavFeature& f : map.Input().mFeatures)
+    {
+        if (f.mSwitch == switchId)
+        {
+            hangs.push_back(NumberOfGuid(f.mGuid));
+        }
+    }
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
+        {
+            hangs.push_back(NumberOfGuid(e.mGuid));
+        }
+    }
+    // (and what hangs on a switch that is set once this one and its fellows are on: a door two levers open between them. One step, no further)
+    for (const Bot::Entity& all : world.mEntities)
+    {
+        const bool feeds = std::find(std::begin(all.mInputs), std::end(all.mInputs), switchId) != std::end(all.mInputs);
+        if (all.mKind == Bot::EntityKind::eSwitchLogic && !all.mHoldOnly && feeds && all.mSwitch > 1)
+        {
+            for (const Bot::NavFeature& f : map.Input().mFeatures)
+            {
+                if (f.mSwitch == all.mSwitch)
+                {
+                    hangs.push_back(NumberOfGuid(f.mGuid));
+                }
+            }
+        }
+    }
+    return hangs;
 }
 
 static const u32 kRopeIds = 0x200000; // packing: the ropes' ids begin above every thing's of the path's data (inside the 22 bits of a place's id)

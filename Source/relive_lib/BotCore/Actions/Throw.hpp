@@ -27,9 +27,10 @@ public:
     // The cells of the floor he is on that he walks to without leaving it, his own first, then the nearest
     static std::vector<Cell> CellsOfHisFloor(const View& view, std::size_t most) { return CellsOfFloor(view, view.CellOf(Who::Abe()), most); }
     // The same of the floor of another cell
-    static std::vector<Cell> CellsOfFloor(const View& view, Cell here, std::size_t most);
+    static std::vector<Cell> CellsOfFloor(const View& view, Cell here, std::size_t most, bool rolled = false);
 
 private:
+    void AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lines) const;
     Target mTarget;
     bool mLast;
 };

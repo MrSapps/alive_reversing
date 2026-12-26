@@ -19,6 +19,7 @@
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/View.hpp"
+#include "BotCore/ViewPlaces.hpp"
 #include "Bot/World.hpp"
 #include "PsxDisplay.hpp"
 #include <set>
@@ -252,6 +253,78 @@ TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceThe
     const BotCore::View gone(world, abe, map);
     const std::vector<s32> way = gone.WayEdges(map.NodeAt(300, 100, false), map.NodeAt(550, 100, false));
     EXPECT_TRUE(std::all_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eWalk; }));
+}
+
+// A door of the path that a switch keeps shut is no way while it is: the map names it as what bars the way, and what hangs on the switch two levers set
+// between them (a syncer of their two switches) hangs on each of them (Exoddus' Mines, Tunnel 3)
+TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTogether)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 400, 80, 424, 100);
+    door.mA = 1;
+    door.mB = 2;
+    door.mDestCamera = 0;
+    door.mSwitch = 152;
+    door.mStartClosed = true;
+    door.mGuid = Guid::NewGuid();
+    NavFeature out = Feature(FeatureKind::eDoor, 400, 280, 424, 300);
+    out.mA = 2;
+    out.mB = 1;
+    out.mDestCamera = 0;
+    in.mFeatures = {door, out};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(300, 100, false);
+    const BotCore::Cell to = map.NodeAt(550, 300, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    World world;
+    Entity all = MakeEntity(EntityKind::eSwitchLogic, 9, 0, 0, 24, 24);
+    all.mSwitch = 152;
+    all.mInputs[0] = 150;
+    all.mInputs[1] = 151;
+    world.mEntities.push_back(all);
+    AbeState abe;
+    {
+        const BotCore::View shut(world, abe, map);
+        EXPECT_TRUE(shut.WayEdges(from, to).empty());
+        const std::vector<s32> things = shut.ThingsBefore(from, {to});
+        ASSERT_EQ(things.size(), 1u);
+        EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(things[0])].mKind, FeatureKind::eDoor);
+        const std::vector<u32> hangs = BotCore::HangingOn(world, map, 150);
+        EXPECT_EQ(hangs, std::vector<u32>{BotCore::NumberOfGuid(door.mGuid)});
+        EXPECT_TRUE(BotCore::HangingOn(world, map, 149).empty());
+    }
+    world.mSwitches[152] = 1;
+    const BotCore::View open(world, abe, map);
+    EXPECT_FALSE(open.WayEdges(from, to).empty());
+}
+
+// However many things lie on a way it stays a way (each is blown up in its turn): Exoddus' Mines have forty mines in one tunnel
+TEST_F(BotCoreWays, AWayOverFortyMinesIsStillAWay)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 2400, 100, 0));
+    World world;
+    for (s32 i = 0; i < 40; i++)
+    {
+        const s32 x = 400 + i * 50;
+        NavFeature mine = Feature(FeatureKind::eHazard, x, 80, x + 24, 104);
+        mine.mSwitch = World::HazardSwitch(2000 + i);
+        in.mFeatures.push_back(mine);
+        Entity there = MakeEntity(EntityKind::eMine, static_cast<u32>(2000 + i), x, 80, x + 24, 104);
+        there.mSwitch = mine.mSwitch;
+        world.mEntities.push_back(there);
+    }
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    const BotCore::View view(world, abe, map);
+    const s32 frames = view.WalkFrames(map.NodeAt(300, 100, false), map.NodeAt(2380, 100, false));
+    EXPECT_GE(frames, 0);
+    EXPECT_TRUE(BotCore::View::GoesThroughAThing(frames));
 }
 
 TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)

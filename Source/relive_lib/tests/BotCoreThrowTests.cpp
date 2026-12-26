@@ -440,6 +440,45 @@ TEST(BotCoreThrow, UnderALowCeilingHeThrowsAsHeCrouches)
     }
 }
 
+// In a tunnel too low to stand in a throw is asked from the cells beyond its end too, rolled to: he can only aim where he stands (Exoddus' Mines, Tunnel 3)
+TEST(BotCoreThrow, FromALowTunnelTheStandingCellsBeyondItAreAskedByARoll)
+{
+    Bot::NavInput in = Floor();
+    in.mLines.push_back(Line(256, 60, 480, 60, static_cast<s32>(eLineTypes::eCeiling_3)));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell here = map.NodeAt(440, 100, false);
+    ASSERT_GE(here, 0);
+    ASSERT_TRUE(map.Nodes()[static_cast<std::size_t>(here)].mLow);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    const auto stands = [&map](BotCore::Cell cell) { return !map.Nodes()[static_cast<std::size_t>(cell)].mLow; };
+    // (the cells he walks to are what they were: his own; the ones a roll away are those he can stand in, and none from a cell he stands in himself)
+    EXPECT_EQ(BotCore::Throw::CellsOfHisFloor(view, 7), std::vector<BotCore::Cell>{here});
+    const std::vector<BotCore::Cell> cells = BotCore::Throw::CellsOfFloor(view, here, 7, true);
+    ASSERT_FALSE(cells.empty());
+    EXPECT_TRUE(std::all_of(cells.begin(), cells.end(), stands));
+    EXPECT_TRUE(BotCore::Throw::CellsOfFloor(view, cells[0], 7, true).empty());
+    BotCore::Target target = Bomb(4001);
+    target.mX = 600;
+    const BotCore::Lines lines = BotCore::Throw(target, true).Do(view);
+    // (the way out of the tunnel is the map's: a roll, never a run to a cell he can not run to)
+    const auto rolls = [&map](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [&map](const BotCore::Step& s) { return (s.mKind == BotCore::Step::Kind::eMoveTo && s.mGait == Bot::Gait::eRoll) || (s.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(s.mEdge)].mKind == Bot::EdgeKind::eRoll); }); };
+    const auto runsFirst = [](const BotCore::Line& line) { return line[0].mKind == BotCore::Step::Kind::eMoveTo && line[0].mGait == Bot::Gait::eRun; };
+    const auto aimsUp = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::eHoldUntil && (s.mBits & Bot::Btn::eUp) != 0; }); };
+    EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return rolls(line) && aimsUp(line); }));
+    EXPECT_TRUE(std::none_of(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return rolls(line) && runsFirst(line); }));
+    // (and where the roll ends he gets up before he turns to throw)
+    for (const BotCore::Line& line : lines)
+    {
+        for (std::size_t i = 0; i + 1 < line.size(); i++)
+        {
+            const bool rolledToStand = line[i].mKind == BotCore::Step::Kind::eMoveTo && line[i].mGait == Bot::Gait::eRoll && stands(line[i].mCell);
+            EXPECT_TRUE(!rolledToStand || (line[i + 1].mKind == BotCore::Step::Kind::ePress && line[i + 1].mBits == static_cast<u32>(Bot::Btn::eUp)));
+        }
+    }
+}
+
 // A lever is pulled on his feet (Abe::HandleDoAction is asked from the idle stand): a cell with no room to stand is none of its stands
 TEST(BotCoreLever, NoStandUnderALowCeiling)
 {

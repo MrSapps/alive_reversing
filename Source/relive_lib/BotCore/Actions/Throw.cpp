@@ -8,7 +8,9 @@ static const std::size_t kCellsTried = 7;              // search: cells of his f
 static const std::size_t kEveryOther = 2;              // search: every other one of them
 static const s32 kBurns[] = {0, 24, 48, 59};           // search: turns a grenade is held before it is let go of (it ticks every 16: the last is after the fourth tick)
 
-std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t most)
+// (rolled: not those, but the cells he can stand in that a roll along his floor takes him to from a cell too low to stand in: there he can only throw
+// crouched, and where he can aim is a roll away)
+std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t most, bool rolled)
 {
     std::vector<std::pair<s32, Cell>> found;
     if (here < 0)
@@ -17,13 +19,15 @@ std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t m
     }
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
-    for (std::size_t i = 0; i < nodes.size(); i++)
+    const auto kindOf = [&view](s32 edge) { return view.Map().Edges()[static_cast<std::size_t>(edge)].mKind; };
+    for (std::size_t i = 0; i < nodes.size() && (at.mLow || !rolled); i++)
     {
         const Bot::NavNode& node = nodes[i];
         const Cell cell = static_cast<Cell>(i);
         const std::vector<s32> way = node.mLine == at.mLine && node.mHalf == at.mHalf && !node.mRide && cell != here ? view.WayEdges(here, cell) : std::vector<s32>();
-        const bool onFoot = std::all_of(way.begin(), way.end(), [&view](s32 edge) { return view.Map().Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eWalk; });
-        if (cell == here || (!way.empty() && onFoot))
+        const bool onFoot = std::all_of(way.begin(), way.end(), [&](s32 edge) { return kindOf(edge) == Bot::EdgeKind::eWalk; });
+        const bool byARoll = !onFoot && !node.mLow && std::all_of(way.begin(), way.end(), [&](s32 edge) { return kindOf(edge) == Bot::EdgeKind::eWalk || kindOf(edge) == Bot::EdgeKind::eRoll; });
+        if (rolled ? byARoll : cell == here || (!way.empty() && onFoot))
         {
             found.push_back({std::abs(node.mX - at.mX), cell});
         }
@@ -69,8 +73,15 @@ static std::vector<std::pair<Cell, bool>> ThrownFrom(const std::vector<Cell>& ce
 Lines Throw::Do(const View& view) const
 {
     Lines lines;
+    // (the cells a roll away after all the others: what is asked from those he walks to stays as it was)
+    AddFrom(view, CellsOfHisFloor(view, kCellsTried), lines);
+    AddFrom(view, CellsOfFloor(view, view.CellOf(Who::Abe()), kCellsTried, true), lines);
+    return lines;
+}
+
+void Throw::AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lines) const
+{
     const Cell here = view.CellOf(Who::Abe());
-    const std::vector<Cell> cells = CellsOfHisFloor(view, kCellsTried);
     for (const s32 burn : kBurns)
     {
         if (burn > 0 && (!view.ThrowsBurn() || !mTarget.mLive || mTarget.mEats))
@@ -85,10 +96,17 @@ Lines Throw::Do(const View& view) const
             const bool left = (mTarget.mX < node.mX) != from.second;
             const u32 ahead = left ? Bot::Btn::eLeft : Bot::Btn::eRight;
             const u32 back = left ? Bot::Btn::eRight : Bot::Btn::eLeft;
-            Line begin;
-            if (cell != here)
+            // (a way with a roll in it is the map's own line: a run does not take him through what he can not stand in)
+            const std::vector<s32> way = cell != here ? view.WayEdges(here, cell) : std::vector<s32>();
+            const bool rolls = std::any_of(way.begin(), way.end(), [&view](s32 edge) { return view.Map().Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eRoll; });
+            Line begin = rolls ? WayLine(view.Map(), way, Bot::Gait::eRun) : Line();
+            if (cell != here && !rolls)
             {
                 begin.push_back(Step::MoveTo(cell, Bot::Gait::eRun));
+            }
+            if (rolls && !node.mLow && begin.back().mKind == Step::Kind::eMoveTo && begin.back().mGait == Bot::Gait::eRoll)
+            {
+                begin.push_back(Step::Press(Bot::Btn::eUp)); // (a roll ends crouched: he aims on his feet)
             }
             begin.push_back(Step::Face(left));
             // The key is held from the first turn on (let go of before the throw it is taken back), the aim comes on when he throws
@@ -113,7 +131,6 @@ Lines Throw::Do(const View& view) const
             add(crouched, ahead, node.mLow ? Line() : Line{Step::Press(Bot::Btn::eUp)});
         }
     }
-    return lines;
 }
 
 std::string Throw::Text() const
