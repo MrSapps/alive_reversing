@@ -255,6 +255,9 @@ public:
     TlvIterator TLV_First_Of_Type_In_Camera(ReliveTypes objectType, s16 camX);
     TlvIterator TLV_Get_At(TlvIterator pTlv, FP xpos, FP ypos, FP width, FP height);
     TlvIterator TLV_From_Offset_Lvl_Cam(const Guid& tlvId);
+    // For a load only: what came from another path (a possessed Slig, the TLV a creature met last there) is known by that path's TLV. In play one of
+    // another path is not found, as in the original.
+    TlvIterator TlvOfAnyLoadedPath(const Guid& tlvId);
     void Reset_TLVs(u16 pathId);
     // Every TLV of every loaded path is unspawned again, as if the paths were freshly loaded
     void Reset_AllLoadedPathTLVs();

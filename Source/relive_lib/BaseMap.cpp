@@ -331,8 +331,12 @@ bool BaseMap::SetActiveCam(EReliveLevelIds level, s16 path, s16 cam, CameraSwapE
 
 TlvIterator BaseMap::TLV_From_Offset_Lvl_Cam(const Guid& tlvId)
 {
+    return GetPath().TLV_From_Offset_Lvl_Cam(tlvId);
+}
+
+TlvIterator BaseMap::TlvOfAnyLoadedPath(const Guid& tlvId)
+{
     TlvIterator found = GetPath().TLV_From_Offset_Lvl_Cam(tlvId);
-    // (he keeps the one he met last when he has just come from another path: a load finds it there)
     for (std::size_t i = 0; !found.GetTlv() && i < mLoadedPaths.size(); i++)
     {
         found = mLoadedPaths[i]->TlvById(tlvId);
