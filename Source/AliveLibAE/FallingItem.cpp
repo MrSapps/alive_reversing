@@ -97,7 +97,8 @@ FallingItem::FallingItem(relive::Path_FallingItem* pTlv, const Guid& tlvId, Reso
      mResetSwitchIdAfterUse(static_cast<bool>(bResetIdAfterUse)),
      mTlvXPos(FP_FromInteger(xpos)),
      mTlvYPos(FP_FromInteger(ypos)),
-     mStartYPos(FP_FromInteger(ypos))
+     mStartYPos(FP_FromInteger(ypos)),
+     mTheme(theme)
 {
     SetType(ReliveTypes::eRockSpawner);
 
@@ -462,7 +463,16 @@ void FallingItem::VGetSaveState(SerializedObjectData& pSaveBuffer)
     // The sound channels it plays on are the sound output's, so not kept (a restored one doesn't play its air stream)
     data.mAirStreamSndChannels = 0;
     data.mCreatedGnFrame = mCreatedGnFrame;
+    data.mFromAnExplosionSet = !mTlvId.IsValid();
+    std::strncpy(data.mTheme, mTheme.c_str(), sizeof(data.mTheme) - 1);
     pSaveBuffer.Write(data);
+}
+
+void FallingItem::CreateFromSaveState(const FallingItemSaveState& state, ResourceManager& resMan, BaseMap& map)
+{
+    relive_new FallingItem(FP_GetExponent(state.mTlvXPos), FP_GetExponent(state.mTlvYPos), 0, state.mSwitchId, state.mFallInterval, state.mMaxFallingItems, state.mResetSwitchIdAfterUse, state.mTheme, resMan, map);
+    // It has been given the id it was saved with
+    RestoreFromSaveState(state);
 }
 
 void FallingItem::RestoreFromSaveState(const FallingItemSaveState& state)

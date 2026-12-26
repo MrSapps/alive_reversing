@@ -561,3 +561,11 @@ add_test(NAME automation_quickload_nothing_saved_ae
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_nothing_saved_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the rocks an explosion set has made are there after a quick load
+add_test(NAME automation_quickload_rocks_of_an_explosion_set_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_rocks_of_an_explosion_set_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

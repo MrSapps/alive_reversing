@@ -720,6 +720,8 @@ nlohmann::json WithTheFieldsOfVersion1(nlohmann::json j)
     };
     static const Field kFields[] = {
         {"rolling_ball_stopper", "has_wall", true},
+        {"falling_item", "from_an_explosion_set", false},
+        {"falling_item", "theme", ""},
     };
     if (j.contains("object_states"))
     {

@@ -822,6 +822,8 @@ inline void to_json(nlohmann::json& j, const FallingItemSaveState& p)
         {"hit_drill_or_mine_car", p.mHitDrillOrMineCar},
         {"air_stream_snd_channels", p.mAirStreamSndChannels},
         {"created_gn_frame", p.mCreatedGnFrame},
+        {"from_an_explosion_set", p.mFromAnExplosionSet},
+        {"theme", std::string(p.mTheme)},
     };
 }
 
@@ -844,6 +846,9 @@ inline void from_json(const nlohmann::json& j, FallingItemSaveState& p)
     j.at("hit_drill_or_mine_car").get_to(p.mHitDrillOrMineCar);
     j.at("air_stream_snd_channels").get_to(p.mAirStreamSndChannels);
     j.at("created_gn_frame").get_to(p.mCreatedGnFrame);
+    j.at("from_an_explosion_set").get_to(p.mFromAnExplosionSet);
+    const std::string theme = j.at("theme").get<std::string>();
+    std::strncpy(p.mTheme, theme.c_str(), sizeof(p.mTheme) - 1);
 }
 
 inline void to_json(nlohmann::json& j, const TeleporterSaveState& p)
