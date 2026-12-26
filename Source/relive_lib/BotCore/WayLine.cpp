@@ -6,7 +6,6 @@ namespace BotCore {
 
 static const std::size_t kCellsOfARoll = 3; // search: shorter walks are not rolled
 static const std::size_t kCellsOfARunUp = 40; // search: the jump's own run-up gives up after 200 turns
-static const std::size_t kCellsOfASlide = 4; // search: a slide is two cells long, and he has to be running
 static const s32 kDash = 6;                  // search: turns a direction and the run key are held for a dash
 
 // He runs from his first step (a MoveTo so short is only walked). True when there is a gap right behind it that the dash carries him over too: then the line goes
@@ -53,6 +52,14 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
     return kind == Bot::EdgeKind::ePortal || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
 }
 
+// A roll that comes to the end of its floor goes on over it and down: there is no stop in its last cell (upTo: the cell before that, -1: he is in it)
+static void RollOff(Line& line, Cell upTo, const Bot::NavEdge& fall)
+{
+    line.push_back(upTo >= 0 ? Step::MoveTo(upTo, Bot::Gait::eRoll) : Step::Press(Bot::Btn::eDown));
+    line.push_back(Step::HoldUntil(fall.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(fall.mTo)));
+    line.push_back(Step::MoveTo(fall.mTo, Bot::Gait::eWalk));
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -94,6 +101,12 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             runUp = next->mFrom;
             continue;
         }
+        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft && runUp < 0)
+        {
+            RollOff(line, i > first ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next);
+            i++;
+            continue;
+        }
         if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)
         {
             line.back().mWalksOn = true;
@@ -101,13 +114,6 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
         runUp = -1;
-        line.back().mSlides = by == Bot::Gait::eRun && next && next->mKind == Bot::EdgeKind::eHoistUp && i + 1 - first >= kCellsOfASlide; // (up from there: whoever is behind him has him at a walk)
-        for (std::size_t e = first; line.back().mSlides && e <= i; e++)
-        {
-            const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(edges[e])].mFrom)];
-            const s32 jumps = map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(edges[e])].mTo)].mX - from.mX;
-            line.back().mSeam += std::abs(jumps) > 2 * Bot::NavGraph::GridStep(from.mHalf) ? jumps : 0;
-        }
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
         {

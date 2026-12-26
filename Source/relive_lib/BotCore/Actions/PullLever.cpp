@@ -24,6 +24,18 @@ Facts PullLever::Changes() const
     return changes;
 }
 
+static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
+
+// It lets Slogs out at the Slig that pulls it, one after the other: it fires at where they come from until no more come
+Line PullLever::ThenFire(Line pull, const View& view) const
+{
+    const Cell here = view.CellOf(mWho);
+    pull.push_back(Step::Face(here >= 0 && mLever.mKennelX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX));
+    pull.push_back(Step::HoldUntil(Bot::Btn::eThrow, KennelsSpent(), kKennelAtMost));
+    pull.push_back(Step::Until(SligOnFloorOf(mWho.mId, here)));
+    return pull;
+}
+
 static const s32 kWaitsForThem = 20; // search: how long after the switch he chants, each a way of its own
 static const s32 kWaitStep = 16;         // search: turns between those
 
@@ -64,6 +76,10 @@ Lines PullLever::Do(const View& view) const
             line.push_back(Step::Until(LiftsRest(false)));
             line.push_back(Step::Until(LiftsRest()));
         }
+    }
+    if (mWho.mKind == Who::Kind::eSlig && mLever.mKennelX >= 0 && !lines.empty())
+    {
+        lines.insert(lines.begin(), ThenFire(lines[0], view));
     }
     return mBlast && !lines.empty() ? ThenBlast(lines[0], view) : lines;
 }

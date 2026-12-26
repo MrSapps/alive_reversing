@@ -2256,23 +2256,28 @@ TEST_F(BotCoreWays, AShutDoorIsNamedAndTheWayIsFreeWhenItsSwitchOpensIt)
     EXPECT_FALSE(open.WayEdges(from, to).empty());
 }
 
-// A run of some cells that ends under a hoist slides to a stand there; a walk does not, and there is no seam on one screen
-TEST(BotCoreLine, ARunToAHoistSlidesToAStandUnderIt)
+// A stretch he can only roll that comes to the end of its floor: he does not stop in its last cell but rolls on over the end and comes down on the floor below
+TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
 {
-    NavInput in = TwoFloors();
-    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
-    hoist.mDir = 2;
-    in.mFeatures.push_back(hoist);
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 260, 450, 260, 0), Line(400, 160, 610, 160, 0), Line(390, 120, 540, 120, 3)};
     NavGraph map;
     map.Build(in);
     std::vector<s32> way;
-    ASSERT_TRUE(map.FindPath(map.NodeAt(575, 260, false), map.NodeAt(300, 160, false), [](const NavEdge& edge) { return edge.mKind == EdgeKind::eWalk || edge.mKind == EdgeKind::eHoistUp ? edge.mCost : 100000; }, way));
-    const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
-    ASSERT_GE(run.size(), 2u);
-    ASSERT_EQ(run[0].mKind, BotCore::Step::Kind::eMoveTo);
-    EXPECT_TRUE(run[0].mSlides);
-    EXPECT_EQ(run[0].mSeam, 0);
-    EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eWalk)[0].mSlides);
+    ASSERT_TRUE(map.FindPath(map.NodeAt(575, 160, false), map.NodeAt(300, 260, false), nullptr, way));
+    const auto fall = std::find_if(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eFall; });
+    ASSERT_NE(fall, way.end());
+    ASSERT_NE(fall, way.begin());
+    ASSERT_EQ(map.Edges()[static_cast<std::size_t>(*(fall - 1))].mKind, EdgeKind::eRoll);
+    const BotCore::Line line = BotCore::WayLine(map, way, Gait::eWalk);
+    const auto over = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
+    ASSERT_NE(over, line.end());
+    EXPECT_EQ(over->mBits, static_cast<u32>(Btn::eLeft));
+    EXPECT_EQ(over->mFact, BotCore::OnFloorOf(map.Edges()[static_cast<std::size_t>(*fall)].mTo));
+    EXPECT_EQ((over - 1)->mGait, Gait::eRoll);
+    EXPECT_TRUE(std::none_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge; })); // (the drop is in it)
 }
 
 // A Scrab on a floor above sees him at the foot of the way to a rest: he stands there until it is after him and goes on. And each way of a lure is asked again

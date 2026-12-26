@@ -318,3 +318,43 @@ TEST(BotCoreCrew, WhatALeverSetsGoingIsBlownUpInTheSameBreath)
         EXPECT_TRUE(std::any_of(wait, line.end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Dead(6010); }));
     }
 }
+
+// A lever that lets the Slogs of a kennel out is pulled facing the kennel. The Slig that pulls it fires that way until no more come, and is asked to pull it alone after
+// that; Abe only pulls it
+TEST(BotCoreCrew, ASligThatOpensAKennelFiresAtItUntilNoMoreSlogsCome)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Bot::World world;
+    Bot::Entity lever = MakeEntity(Bot::EntityKind::eLever, 1, 400, 240, 460, 260);
+    lever.mSwitch = 20;
+    world.mEntities = {lever};
+    world.mSlogSpawners.push_back({300, 260, 20, 12});
+    world.mSlogSpawnersSpent.push_back(false);
+    const Bot::AbeState abe;
+    BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const BotCore::Lever& its = view.Levers()[0];
+    EXPECT_EQ(its.mKennelX, 300);
+    ASSERT_FALSE(its.mStands.empty());
+    for (const BotCore::Lever::Stand& stand : its.mStands)
+    {
+        EXPECT_TRUE(stand.mFaceLeft);
+    }
+    const auto fires = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil && step.mFact == BotCore::KennelsSpent(); }); };
+    const BotCore::Lines sligs = BotCore::PullLever(BotCore::Who::Slig(5), its).Do(view);
+    ASSERT_EQ(sligs.size(), 2u);
+    EXPECT_TRUE(fires(sligs[0]));
+    EXPECT_FALSE(fires(sligs[1]));
+    const BotCore::Lines abes = BotCore::PullLever(BotCore::Who::Abe(), its).Do(view);
+    ASSERT_EQ(abes.size(), 1u);
+    EXPECT_FALSE(fires(abes[0]));
+    // (no more come once it is spent and none is about)
+    world.mSwitches[20] = 1;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
+    world.mSlogSpawnersSpent[0] = true;
+    world.mSlogs.push_back({});
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
+    world.mSlogs.clear();
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::KennelsSpent()));
+}

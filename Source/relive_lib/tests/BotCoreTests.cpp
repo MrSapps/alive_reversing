@@ -2755,6 +2755,68 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     EXPECT_EQ(runner.Count().mSteps, 0); // nothing was played
 }
 
+// The same lever, and the map has a way back from it: what ends him beyond it may only begin as he comes there, so he goes, and every moment is asked from there
+TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromThere)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(256, 100, 624, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    bool alone = false; // the way there was asked with nothing after it
+    port.mRespond = [&alone](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        alone = alone || !ask.mThen;
+        if (!ask.mThen || !ask.mThen->mMakeThen)
+        {
+            return;
+        }
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        auto on = std::make_shared<Bot::Answer>();
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        on->mStops.push_back(dead);
+        on->mTried.push_back({0, false});
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        for (int asks = 0; then && asks < 100; asks++)
+        {
+            then = ask.mThen->mMakeThen(on.get());
+        }
+        pull->mThenAnswer = on;
+        answer.mThenAnswer = pull;
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {map.NodeAt(500, 100, false)};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 100, false)));
+    view.Refresh();
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 80 && !alone; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "Pull: to be asked again from where it is done"));
+    EXPECT_TRUE(alone);
+    EXPECT_FALSE(Logged(port, "never: Pull"));
+}
+
 // The same lever, and what ends him beyond it comes and goes: the way there does not pass at all from the second moment, and from the third there is a way on.
 // The moment that failed is not the last one asked: he sets out at the third
 TEST(BotCoreRunner, AMomentTheLineFailsAtIsNotTheLastOneAsked)

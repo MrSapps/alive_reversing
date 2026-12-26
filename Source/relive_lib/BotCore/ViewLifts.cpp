@@ -119,6 +119,30 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
     return hangs;
 }
 
+// Where the Slog kennel is that the lever's switch, or one that follows it, sets going (-1: none)
+static s32 KennelOf(const Bot::World& world, const Lever& lever)
+{
+    for (const auto& kennel : world.mSlogSpawners) // (its x, the floor's y, its switch, how many it has)
+    {
+        if (kennel[2] > 1 && (kennel[2] == lever.mSwitch || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(kennel[2], 1)) != lever.mFollow.end()))
+        {
+            return kennel[0];
+        }
+    }
+    return -1;
+}
+
+// Who pulls a lever that opens a Slog kennel does it facing the kennel, where there is a cell for that: to turn round first takes longer than the first Slog
+void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever)
+{
+    lever.mKennelX = KennelOf(world, lever);
+    const auto turned = [&](const Lever::Stand& stand) { return lever.mKennelX >= 0 && stand.mFaceLeft != (lever.mKennelX < map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX); };
+    if (!std::all_of(lever.mStands.begin(), lever.mStands.end(), turned))
+    {
+        lever.mStands.erase(std::remove_if(lever.mStands.begin(), lever.mStands.end(), turned), lever.mStands.end());
+    }
+}
+
 bool View::SetsALiftGoing(const Lever& lever) const
 {
     return std::any_of(mLiftsAway.begin(), mLiftsAway.end(), [this, &lever](s32 stop) {
@@ -164,6 +188,15 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
     if (fact.mKey == LiftsRest().mKey)
     {
         return LiftsRest(world, map) == (fact.mValue != 0);
+    }
+    if (fact.mKey == KennelsSpent().mKey)
+    {
+        bool comes = std::any_of(world.mSlogs.begin(), world.mSlogs.end(), [](const Bot::SlogAt& slog) { return !slog.mAsleep; });
+        for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+        {
+            comes = comes || (world.Switch(world.mSlogSpawners[i][2], true) != 0 && !world.mSlogSpawnersSpent[i]);
+        }
+        return comes != (fact.mValue != 0);
     }
     return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
 }

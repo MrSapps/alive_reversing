@@ -215,6 +215,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
         mHangSwitch[thing] = e.mSwitch;
     }
     lever.mFollow = FollowsBy(world, e.mSwitch);
+    KeepToTheSideOfItsKennel(world, map, lever);
     mLevers.push_back(lever);
 }
 

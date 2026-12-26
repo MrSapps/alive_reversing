@@ -31,6 +31,8 @@ bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot:
 bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& portal);
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen
+// (with where that kennel is: Lever::mKennelX)
+void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
 Facts FollowsBy(const Bot::World& world, s32 input); // (ViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
