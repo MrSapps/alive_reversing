@@ -101,7 +101,7 @@ private:
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
-    void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
+    void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);

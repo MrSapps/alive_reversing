@@ -163,6 +163,21 @@ static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Bot::Answer::Stop& s, const Bot::Answer::Stop& t) { return s.mKind == t.mKind && s.mStart == t.mStart && s.mFrame == t.mFrame && s.mX == t.mX && s.mY == t.mY; });
 }
 
+// Every way on from the switch is the end of him, at no moment another: another way of turning it may leave him elsewhere, and a lever is pulled from its other side
+// too, out of the way of what the pull lets loose
+bool Runner::DoesItOtherwise(const Action& action, const View& view)
+{
+    const bool way = !mChainAction && NextVariant(mVariant + 1, action.Do(view).size());
+    if (!way && !BarCell(action, view, mChainAction ? mChainCell : mAtCell))
+    {
+        return false;
+    }
+    mLater = 0;
+    mMoments = 0;
+    way ? mAsk.Log("[core] " + action.Text() + ": another way of it") : void();
+    return true;
+}
+
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
@@ -198,12 +213,8 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
         return;
     }
-    if (harmed && !mChainAction && NextVariant(mVariant + 1, action.Do(view).size()))
+    if (harmed && DoesItOtherwise(action, view))
     {
-        // (at no moment from where this way of it ends: another way of it may end elsewhere)
-        mLater = 0;
-        mMoments = 0;
-        mAsk.Log("[core] " + action.Text() + ": another way of it");
         return;
     }
     if (harmed)
