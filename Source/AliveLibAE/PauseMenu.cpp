@@ -1006,6 +1006,13 @@ void PauseMenu::Page_Load_Render(OrderingTable& ot, PauseMenuPage* pPage)
     Page_Base_Render(ot, pPage);
 }
 
+bool PauseMenu::PausingAllowed() const
+{
+    // In the frame a door has asked for its screen the world is half way: he is at the new door already, by his state, and the camera is still the old
+    // one. A save of that is in no place at all: loading it ended the game. The change is made at the end of this frame, so a key waits until the next.
+    return mMap.mCamState == BaseMap::CamChangeStates::eInactive_0;
+}
+
 void PauseMenu::VUpdate()
 {
     Abe* pHero = gAbe;
@@ -1023,7 +1030,8 @@ void PauseMenu::VUpdate()
     else
     {
         pControlledChar = sControlledCharacter;
-        if (!sControlledCharacter->GetTeleporting())
+        // (nor while a screen change is asked for: see PausingAllowed)
+        if (!sControlledCharacter->GetTeleporting() && PausingAllowed())
         {
             const eAbeMotions heroState = gAbe->mCurrentMotion;
             if (heroState != eAbeMotions::Motion_86_HandstoneBegin
@@ -1067,7 +1075,7 @@ void PauseMenu::VUpdate()
         }
     }
 
-    if (Input().mPads[sCurrentControllerIndex].mPressed & InputCommands::ePause)
+    if ((Input().mPads[sCurrentControllerIndex].mPressed & InputCommands::ePause) && PausingAllowed())
     {
         if (pHero->mHealth > FP_FromInteger(0)
             && !(pHero->GetElectrocuted())

@@ -659,9 +659,9 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return true;
     }
 
-    if (name == "quicksave")
+    if (name == "quicksave" || name == "press_f5" || name == "press_f6")
     {
-        return expectArgs(0, "quicksave");
+        return expectArgs(0, name.c_str());
     }
 
     if (name == "save_game" || name == "load_game")
@@ -1839,6 +1839,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         mHashLogFull = args.size() == 2;
         mHashLog.clear();
         LogHash(map);
+        return true;
+    }
+
+    if (name == "press_f5" || name == "press_f6")
+    {
+        // (what the key handler does, see Sys.cpp)
+        (name == "press_f5" ? gQuicksave_SaveNextFrame : gQuicksave_LoadNextFrame) = true;
         return true;
     }
 

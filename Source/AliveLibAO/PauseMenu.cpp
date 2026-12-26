@@ -129,8 +129,14 @@ void PauseMenu::BackToSaveName()
 
 void PauseMenu::VUpdate()
 {
-    // TODO: AO::QuikSave only saves/restores TLV bly flags so far, not
-    // per-object or world-position state - see AliveLibAO/QuikSave.cpp.
+    if (mMap.mCamState != BaseMap::CamChangeStates::eInactive_0)
+    {
+        // In the frame a door has asked for its screen the world is half way: he is at the new door already, by his state, and the camera is still the
+        // old one. The same after a death, with everything gone. A save of that is in no place at all: loading it ended the game. The change is made at
+        // the end of this frame, so the keys wait until the next.
+        return;
+    }
+
     if (gQuicksave_SaveNextFrame)
     {
         gQuicksave_SaveNextFrame = false;

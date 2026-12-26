@@ -7059,7 +7059,7 @@ void Abe::Motion_114_DoorEnter()
             mCurrentPath = mMap.mCurrentPath;
 
             TlvIterator doorTlvIterator = mMap.TLV_First_Of_Type_In_Camera(ReliveTypes::eDoor, 0);
-            while (doorTlvIterator.GetTlv<relive::Path_Door>()->mDoorId != field_1A0_door_id)
+            while (doorTlvIterator.GetTlv() && doorTlvIterator.GetTlv<relive::Path_Door>()->mDoorId != field_1A0_door_id)
             {
                 doorTlvIterator = Path::TLV_Next_Of_Type(doorTlvIterator, ReliveTypes::eDoor);
             }

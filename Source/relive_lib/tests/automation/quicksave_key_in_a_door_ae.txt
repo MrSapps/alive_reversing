@@ -1,0 +1,21 @@
+# Exoddus: the player's quick save key in the very frame in which a door asks for its screen (24 frames after Abe has begun to go in). The save had the old screen
+# and an Abe who is about to come out of the door of the new one: every load of it ended the game. It is made a frame later now, in the new screen.
+timeout 200
+start barracks 4 7 662 720
+wait_until in_game
+wait_frames 40
+invincible
+hold up 3
+wait_frames 24
+press_f5
+wait_frames 1
+wait_until camera barracks 2 1
+wait_frames 90
+expect_controlled eAbe
+expect_abe_near 700 420 40
+press_f6
+wait_frames 90
+wait_until camera barracks 2 1
+expect_controlled eAbe
+expect_abe_near 700 420 40
+quit

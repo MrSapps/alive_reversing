@@ -151,6 +151,8 @@ class ResourceManager;
 //   quickload
 //       Restore the last quicksave and wait for the camera to load. With hash_log, the lines after
 //       it should repeat the ones after the quicksave if a restore is exact.
+//   press_f5 / press_f6
+//       The player's quick save and quick load keys: unlike quicksave and quickload, done when and how the game does it for them.
 //   (A script runs with the frame skip off: the game never leaves a frame undrawn when it takes long, so screenshot gets the
 //   frame the script asked for on a loaded machine. With it on, 1 run in 6 with the CPU busy got the frame after.)
 //   draw <0|1>

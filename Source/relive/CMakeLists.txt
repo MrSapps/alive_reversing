@@ -465,3 +465,17 @@ add_test(NAME automation_save_menu_asks_before_overwriting_ao
         "-DREMOVE=RuptureFarms p15.json" "-DEXPECT_EMPTY=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
         -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_asks_before_overwriting_ao
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# The quick save key in the frame a door asks for its screen: the save can be loaded
+add_test(NAME automation_quicksave_key_in_a_door_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_key_in_a_door_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# The quick save key in the frame a door asks for its screen: the save can be loaded
+add_test(NAME automation_quicksave_key_in_a_door_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_key_in_a_door_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

@@ -75,6 +75,7 @@ public:
     };
 
 private:
+    bool PausingAllowed() const;
     void RestartPath();
     // From the save page's questions and errors to where the name is typed
     void BackToSaveName();
