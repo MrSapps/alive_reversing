@@ -85,6 +85,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     {
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
+        then.mPlayOn = next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mMakeThen = [this](const Bot::Answer* answer) {
             mWayOn = answer ? std::move(mWayOn) : WayOnFromHere();
             return mWayOn ? mWayOn->Next(answer) : nullptr;

@@ -83,6 +83,20 @@ s32 Oracle::PlayLength(s32 start, s32 endTurn, s32 goalTurn)
     return start + std::max(endTurn, goalTurn);
 }
 
+std::vector<u32> Oracle::ChainButtons(const std::vector<u32>& first, const std::vector<std::pair<bool, std::vector<u32>>>& links)
+{
+    std::vector<u32> buttons;
+    for (std::size_t i = 0; i < links.size() && links[i].first && !links[i].second.empty(); i++)
+    {
+        buttons.insert(buttons.end(), links[i].second.begin(), links[i].second.end());
+    }
+    if (!buttons.empty())
+    {
+        buttons.insert(buttons.begin(), first.begin(), first.end());
+    }
+    return buttons;
+}
+
 bool Oracle::InTail(bool goalDone, bool lineOver)
 {
     return goalDone && lineOver;

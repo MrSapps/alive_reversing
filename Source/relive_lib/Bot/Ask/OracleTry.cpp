@@ -122,6 +122,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     if ((mAsk.mThen || mAsk.mMakeThen) && mEndSaved)
     {
         // The next ask is made from the world where this line's goal was first true (or its tail over): it is put back there (mChain), then that ask begins
+        mAnswer.mToTheNextAsk.assign(mTry.mButtons.begin(), mTry.mButtons.begin() + static_cast<std::ptrdiff_t>(std::min(mKeptTurns, mTry.mButtons.size())));
         StartRestore(map, false, false);
         mState.mBeginThen = true;
         return;
@@ -135,6 +136,7 @@ void Oracle::KeepTheEnd(BaseMap& map)
     mChain.mCheckpoint.Save(map);
     mChain.mParts = StateHash::Compute(map, true); mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
     mChain.mStart = -2;
+    mKeptTurns = mTry.mButtons.size();
     mEndSaved = true;
 }
 
