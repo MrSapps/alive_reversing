@@ -39,7 +39,9 @@ public:
     }
     std::string Text() const override;
 
-    // The steps from the hello to the Mudokon standing by the portal, by the map's way to the cell, in a gait
+    // The hello and the follow me (where it does not follow him yet), and the map's way to the cell in a gait: it comes after him
+    static Line WithHim(const View& view, u32 mud, Cell to, Bot::Gait gait, bool hello);
+    // The same until the Mudokon stands by the portal
     static Line LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello);
     // The chant cells of the portal that have a way from where he stands, the nearest first
     static std::vector<Cell> CellsByWay(const View& view, Place chant);
