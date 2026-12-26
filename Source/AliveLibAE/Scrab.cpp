@@ -305,6 +305,12 @@ void Scrab::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& 
     }
 }
 
+std::vector<BaseGameObject::NotStateMemory> Scrab::VNotStateMemory()
+{
+    // The channels its sound plays on
+    return {{&field_160_sfx_bitmask, sizeof(field_160_sfx_bitmask)}};
+}
+
 void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     // An electrocuted one is saved too: the original left it out, as the electrocution holds a pointer to it
@@ -388,7 +394,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.field_6C_spotting_abe_timer = field_14C_pause_after_chase_timer;
     data.field_70_attack_delay_timer = field_150_attack_delay_timer;
     data.field_74_movement_timer = field_154_movement_timer;
-    data.field_78_sfx_bitmask = field_160_sfx_bitmask;
+    data.field_78_sfx_bitmask = 0; // (which voices play its sound is the sound output's: after a load none of them is this Scrab's)
     data.mPreventDepossession = mPreventDepossession;
     data.mAbeLevel = mAbeLevel;
     data.mAbePath = mAbePath;

@@ -197,6 +197,7 @@ public:
     virtual void VOnTlvCollision(TlvIterator tlvIterator) override;
 
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
+    virtual std::vector<NotStateMemory> VNotStateMemory() override;
 
     virtual GameSpeakListener* VListener() override
 
