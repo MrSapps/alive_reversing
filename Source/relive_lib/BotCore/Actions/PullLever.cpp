@@ -103,25 +103,16 @@ Lines PullLever::SayTheCode(Line line, const Fact& done) const
     return {line};
 }
 
-static const s32 kNoteHeld = 20;  // search: a press is one note however long it is; two of them wait their turn at most (ChimeLock::UpdateBall)
-static const s32 kBetweenTwo = 5; // search: the key is let go, or two of the same are one
-
-// Chant until he is in the bells, ring their song, and chant himself out again
+// Chant until he is in the bells. With their song known (the lever's need) the lock rings it by itself, hears no key, sets its switch at the
+// last note and lets him go (ChimeLock::VUpdate, VUnPosses); without it no note counts (ChimeLock::DoNote). So no note is pressed: a key
+// pressed after the song would move him
 Lines PullLever::RingBells() const
 {
     if (mLever.mNotes.empty())
     {
         return {}; // (the bells are made with their screen)
     }
-    Line line = {Step::HoldUntil(Bot::Btn::eChant, InBells())};
-    for (const u32 note : mLever.mNotes)
-    {
-        line.push_back(Step::Hold(note, kNoteHeld));
-        line.push_back(Step::Hold(0, kBetweenTwo));
-    }
-    line.push_back(Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)));
-    line.push_back(Step::HoldUntil(Bot::Btn::eChant, InBells(false)));
-    return {line};
+    return {{Step::HoldUntil(Bot::Btn::eChant, InBells()), Step::Until(SwitchIs(mLever.mSwitch, mLever.mValueAfterPull)), Step::Until(InBells(false))}};
 }
 
 std::string PullLever::Text() const

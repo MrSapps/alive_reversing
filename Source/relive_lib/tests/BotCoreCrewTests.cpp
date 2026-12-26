@@ -208,3 +208,26 @@ TEST(BotCoreCrew, TheWheelsAreThingsOfExoddusOnly)
     EXPECT_EQ(logic.mInputs[2], 0);
     EXPECT_GT(GameSide::Now().FollowAtOnce(), 1);
 }
+
+// Bells whose song is known ring it themselves: he chants until he is in them and presses no note (a key after the song would move him)
+TEST(BotCoreCrew, BellsAreRungByTheChantAloneAndNoNoteIsPressed)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    BotCore::Lever bells = Wheel(21, 38, map.NodeAt(500, 260, false));
+    bells.mKind = BotCore::Lever::Kind::eBells;
+    EXPECT_TRUE(BotCore::PullLever(BotCore::Who::Abe(), bells).Do(view).empty()); // (bells not made yet: their screen is not there)
+    bells.mNotes = {Btn::eLeft, Btn::eUp, Btn::eRight};
+    const BotCore::Line line = BotCore::PullLever(BotCore::Who::Abe(), bells).Do(view)[0];
+    ASSERT_EQ(line.size(), 3u);
+    EXPECT_EQ(line[0].mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(line[0].mBits, static_cast<u32>(Btn::eChant));
+    EXPECT_EQ(line[0].mFact, BotCore::InBells());
+    EXPECT_EQ(line[1].mFact, BotCore::SwitchIs(38, 1));
+    EXPECT_EQ(line[2].mFact, BotCore::InBells(false));
+    for (const BotCore::Step& step : line)
+    {
+        EXPECT_NE(step.mKind, BotCore::Step::Kind::eHold);
+    }
+}
