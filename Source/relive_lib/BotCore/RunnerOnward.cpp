@@ -216,7 +216,8 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         SayNever(next, then, true);
         return;
     }
-    if (!(next.WhoDoes() == mChainWho && BarCell(next, view, mChainCell)))
+    // (three cells of one floor failed alike: the place's cells of another floor are another matter, behind a wall or in the background)
+    if (!(next.WhoDoes() == mChainWho && (BarCell(next, view, mChainCell) || BarThisFloor(next, view, mChainCell))))
     {
         SayNever(next, then, false);
     }

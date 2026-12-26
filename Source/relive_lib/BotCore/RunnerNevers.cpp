@@ -21,8 +21,12 @@ static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are a
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
     Line line = action.Do(view)[variant];
-    const bool waits = !line.empty() && line.front().mKind == Step::Kind::eUntil; // (he goes on hanging)
+    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
     const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
+    if (mDucks && action.WaitsThere() && !line.empty() && !line.back().mHangs)
+    {
+        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
+    }
     line.insert(line.begin(), up.begin(), up.end());
     return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
@@ -165,6 +169,12 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 {
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
+    // (he came to a stop and could not stay there: the same way once more, to wait ducked: what flies over his head there may not reach him)
+    mDucks = !mDucks && answer.mVerdict == Bot::Verdict::eCantStay && action.WaitsThere();
+    if (mDucks)
+    {
+        return;
+    }
     NoteDyingEdges(action, view, answer);
     if (AfterACloserLook(action, answer) || StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
     {

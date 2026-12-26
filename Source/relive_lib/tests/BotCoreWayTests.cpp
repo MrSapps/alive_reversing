@@ -1282,6 +1282,30 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
 }
 
+// He waits ducked where he could stand: what he does next begins by getting up. Under a low ceiling the crouch is not his choice, and nothing is pressed
+TEST(BotCoreLine, FromADuckHeGetsUpFirstButNotUnderALowCeiling)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    const auto low = std::find_if(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mLow; });
+    ASSERT_NE(low, map.Nodes().end());
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
+    view.SetDucks();
+    const BotCore::Line up = BotCore::Hang::PullUp(view, BotCore::Who::Abe());
+    ASSERT_EQ(up.size(), 1u);
+    EXPECT_EQ(up[0].mKind, BotCore::Step::Kind::ePress);
+    EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+    view.PretendAt(BotCore::Who::Abe(), static_cast<BotCore::Cell>(low - map.Nodes().begin()));
+    view.SetDucks();
+    EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Abe()).empty());
+}
+
 // A running jump he runs out of holds up with the way and the run key until he stands on the far floor: one that came down short hangs there and pulls up
 TEST_F(BotCoreWays, ARunThroughJumpThatFallsShortPullsUp)
 {

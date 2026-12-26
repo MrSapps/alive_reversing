@@ -29,11 +29,16 @@ std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact&
 
 Line Hang::PullUp(const View& view, Who who)
 {
+    const Cell cell = view.CellOf(who);
+    // (or he waits ducked where he could stand: up first. Under a low ceiling the crouch is no choice of his)
+    if (who.mKind == Who::Kind::eAbe && view.Ducks() && cell >= 0 && !view.Map().Nodes()[static_cast<std::size_t>(cell)].mLow)
+    {
+        return {Step::Press(Bot::Btn::eUp)};
+    }
     if (!view.Hangs() || who.mKind != Who::Kind::eAbe)
     {
         return {};
     }
-    const Cell cell = view.CellOf(who);
     return {Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(cell)), Step::Until(OnFloorOf(cell))};
 }
 
