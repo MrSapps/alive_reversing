@@ -58,7 +58,6 @@ public:
     bool PullsALeverFrom(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridStep, bool facingLeft) const override;
     Placement::Game PlacementRules() const override;
     bool Hunts(BaseAliveGameObject& creature) const override;
-    bool IsLooseAfterHim(BaseGameObject& object) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
     const BaseGameObject* WhatHoldsTheMount() const override;

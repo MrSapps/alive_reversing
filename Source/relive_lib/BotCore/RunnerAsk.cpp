@@ -119,7 +119,6 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
     ask.mSafeAfter = TakesHisFloorAway(view, action) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
-    ask.mHoldLoose = ask.mSafeAfter > 0 ? Widen::Hold() : 0;
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && (mLater > 0 || mFrameByFrame))

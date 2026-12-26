@@ -198,9 +198,6 @@ struct Ask final
     // (below 0: the span of the starts, mStarts.mLast - mFirst: a pass is the line done AND him unhurt, and no Mudokon killed or lost, that long
     // after it, or until the path changes)
     s32 mSafeAfter = -1;
-    // Then as long again as something is loose after him that the try let loose (GameSide::LooseAfterHim: bees, a flying bomb, who hunts him; not what was after him
-    // when it began): until that has let go of him or has him. At most so many frames, against what never settles: he outlasted it
-    s32 mHoldLoose = 0;
     // Frames after the line's end he may take to be at rest where the goal is (pulling up from a ledge, landing)
     s32 mSettle = 0;
     // Tries at most this many, then eOverBudget

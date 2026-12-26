@@ -69,7 +69,6 @@ public:
         // Tries answered from memory (KeptTries); with RELIVE_ORACLE_COMPARE they are played too, and those that came out differently counted
         u32 mKept = 0;
         u32 mKeptDiffs = 0;
-        u32 mOutlasted = 0; // tries he stayed unhurt in to the end of Ask::mHoldLoose
         // Microseconds: the restores (from the load until the world is back), the hash that checks each, the asks as a whole
         u64 mRestoreUs = 0;
         u64 mRestoreHashUs = 0;
@@ -118,8 +117,6 @@ public:
     static bool InTail(bool goalDone, bool lineOver);
     // The stop is named by what killed a Mudokon in this try: a Mudokon killed, or a kept fact broken that names nobody itself (one that is dead follows no more)
     static bool NamedByTheKilled(StopKind kind, bool keepNamesWho, bool killed);
-    // The frames after the goal are over: he has stayed unhurt as long as is asked, and nothing is loose after him that was not when the ask began (base, now: both sorted)
-    static bool TailIsOver(const Ask& ask, s32 turns, const std::vector<Guid>& base, const std::vector<Guid>& now);
     // The answer when no start passed: eCantStay when a start got through the line to its goal and was hurt after, else eNoWay (eOverBudget first)
     static Verdict NoStartVerdict(bool overBudget, bool anyReachedTheGoal);
     static StopKind JudgeDriven(bool driven, bool seenControlled, bool released, bool alive, bool lineOver, bool lineEndsPossession);
@@ -177,7 +174,6 @@ private:
         u32 mFrame = 0;
         u64 mHash = 0;
         u64 mFramesAtBegin = 0; // the count of played frames when the ask began
-        std::vector<Guid> mLoose; // what was after him then
         s32 mHealth = 0;
         s32 mKilled = 0;
         s32 mRescued = 0;
@@ -287,7 +283,6 @@ private:
     bool TakeKept();
     void KeepTry(bool pass, bool traced);
     void EndRecording(BaseMap& map, bool pass, StopKind kind);
-    bool StaysUnhurt(s32 turns);
     // The turn of the line itself: false when the try ended in it
     bool LineTurn(BaseMap& map, const AbeState& abe, u32& bits);
     bool StopsFor(BaseMap& map, const AbeState& abe);

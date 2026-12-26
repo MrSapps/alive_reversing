@@ -323,8 +323,6 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOn
     EXPECT_EQ(asks[1].mLine.size() + 1, asks[0].mLine.size());
     EXPECT_NE(asks[0].mSafeAfter, 0);
     EXPECT_EQ(asks[1].mSafeAfter, 0); // (he does not stay)
-    EXPECT_GT(asks[0].mHoldLoose, 0);
-    EXPECT_EQ(asks[1].mHoldLoose, 0);
     EXPECT_TRUE(asks[1].mThenAtGoal);
     EXPECT_TRUE(asks[1].mMakeThen != nullptr);
     runner.Step(view); // the same end without the wait: nothing is cut twice

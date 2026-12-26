@@ -8,11 +8,6 @@
 
 namespace Bot {
 
-bool Oracle::TailIsOver(const Ask& ask, s32 turns, const std::vector<Guid>& base, const std::vector<Guid>& now)
-{
-    return turns >= ask.mSafeAfter && (turns >= ask.mSafeAfter + ask.mHoldLoose || std::includes(base.begin(), base.end(), now.begin(), now.end()));
-}
-
 const char* Oracle::TypeName(ReliveTypes type)
 {
     return ReliveTypeName(type);

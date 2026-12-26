@@ -70,11 +70,6 @@ public:
     virtual bool VIsFalling() override;
     virtual void VTimeToExplodeRandom() override;
 
-    // It is thrown and goes off by itself, or does so now
-    bool WillGoOff() const
-    {
-        return mState == GrenadeStates::eCountingDown_3 || mState == GrenadeStates::eFalling_4 || mState == GrenadeStates::eHitGround_5 || mState == GrenadeStates::eWaitForExplodeEnd_6 || mState == GrenadeStates::eFallingBlowUpOnGround_9;
-    }
 
     static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 

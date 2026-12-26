@@ -50,7 +50,7 @@ u64 KeptTries::KeyOf(u64 world, const Ask& ask, s32 start, s32 from)
 // And what has one once the line is over
 u64 KeptTries::GoalOf(const Ask& ask)
 {
-    return Mix(ask.mDone.mKey).Add(static_cast<u32>(ask.mSafeAfter)).Add(static_cast<u32>(ask.mHoldLoose)).Add(static_cast<u32>(ask.mSettle)).Value();
+    return Mix(ask.mDone.mKey).Add(static_cast<u32>(ask.mSafeAfter)).Add(static_cast<u32>(ask.mSettle)).Value();
 }
 
 // The facts asked are among those that were kept, in the same order: where each of them is there (empty: they are not)

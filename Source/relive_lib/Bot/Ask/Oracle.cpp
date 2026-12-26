@@ -3,7 +3,6 @@
 #include "../../BaseMap.hpp"
 #include "../../Movie.hpp"
 #include "../../../AliveLibAE/Input.hpp"
-#include "../World/GameSide.hpp"
 #include <algorithm>
 #include <cstdio>
 
@@ -14,8 +13,8 @@ static const std::size_t kFaultTextShown = 4000; // search: the part of the diff
 std::string Oracle::ReportLine() const
 {
     char buf[512] = {};
-    snprintf(buf, sizeof(buf), "oracle asks=%u tries=%u restores=%u restore_diffs=%u prediction_diffs=%u cant_ask=%u over_budget=%u frames=%llu watchdog=%u inferred_fails=%u kept=%u kept_diffs=%u outlasted=%u restore_ms=%llu hash_ms=%llu ask_ms=%llu", mCount.mAsks, mCount.mTries, mCount.mRestores, mCount.mRestoreDiffs, mCount.mPredictionDiffs, mCount.mCantAsk, mCount.mOverBudget,
-             static_cast<unsigned long long>(mCount.mFrames), mCount.mWatchdog, mCount.mInferredFails, mCount.mKept, mCount.mKeptDiffs, mCount.mOutlasted,
+    snprintf(buf, sizeof(buf), "oracle asks=%u tries=%u restores=%u restore_diffs=%u prediction_diffs=%u cant_ask=%u over_budget=%u frames=%llu watchdog=%u inferred_fails=%u kept=%u kept_diffs=%u restore_ms=%llu hash_ms=%llu ask_ms=%llu", mCount.mAsks, mCount.mTries, mCount.mRestores, mCount.mRestoreDiffs, mCount.mPredictionDiffs, mCount.mCantAsk, mCount.mOverBudget,
+             static_cast<unsigned long long>(mCount.mFrames), mCount.mWatchdog, mCount.mInferredFails, mCount.mKept, mCount.mKeptDiffs,
              static_cast<unsigned long long>(mCount.mRestoreUs / 1000), static_cast<unsigned long long>(mCount.mRestoreHashUs / 1000), static_cast<unsigned long long>(mCount.mAskUs / 1000));
     return buf;
 }
@@ -65,7 +64,6 @@ void Oracle::BeginSearch(BaseMap& map)
     mBase.mMudokons = counts.mLive;
     mBase.mHash = StateHash::Compute(map, false).mTotalNoAnimOrder;
     mBase.mFramesAtBegin = mCount.mFrames;
-    mBase.mLoose = GameSide::Now().LooseAfterHim();
     if (mBasePartsFrame != sGnFrame || mBasePartsHash != mBase.mHash)
     {
         // (once per decision: the asks of one decision start from the same world)
