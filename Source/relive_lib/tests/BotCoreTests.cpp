@@ -325,6 +325,28 @@ TEST(BotCoreRunner, ANeverIsOverWhenTheStoppersKeyHasChanged)
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
 }
 
+// A stopper named while its screen was not loaded has no object (key 0); the object the game makes of it when he comes there is no change of it
+TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
+{
+    Scene scene;
+    scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
+    scene.mPort.mAnswer.mNever.mKey = 0;
+    scene.mPort.mKey = 0;
+    const BotCore::View view(scene.mMap);
+    for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
+    {
+        scene.mRunner.Step(view);
+    }
+    const int before = scene.mPort.mPuts;
+    scene.mPort.mKey = 6; // its screen is loaded: there it is
+    EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eStuck);
+    EXPECT_EQ(scene.mPort.mPuts, before);
+    scene.mPort.mKey = 7; // and now it has changed
+    EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
+    EXPECT_EQ(scene.mPort.mPuts, before + 1);
+}
+
 TEST(BotCoreRunner, WithNoPlanTheSentenceWalksBackFromTheGoalToWhatNothingMakes)
 {
     Bot::NavGraph map;

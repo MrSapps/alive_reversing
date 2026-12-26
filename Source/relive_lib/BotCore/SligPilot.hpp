@@ -2,6 +2,7 @@
 
 #include "Line.hpp"
 #include "SligBody.hpp"
+#include "../Bot/NavGraph.hpp"
 #include <memory>
 
 // Steers a Slig Abe has taken over, the way Bot::Pilot steers Abe: by watching it. Its pad is Abe's pad (HandlePlayerControlled,
@@ -22,6 +23,9 @@ public:
     // Press the keys until the Slig starts something, then let it play out and stand: the shot, the lever's pull. It fails when the game
     // answers with a word instead (SpeakWhat: no lever here) or nothing starts.
     static std::shared_ptr<Bot::BodyStep> Press(u32 bits);
+
+    // One edge of the map that is no walk: off the end of a floor, or a lift's ride to the stop at toY
+    static std::shared_ptr<Bot::BodyStep> OffOrLift(const Bot::NavEdge& edge, s32 toY);
 
     // What the Slig does at the step's x (the cell of a MoveTo is given by the map's x): null for a step a Slig has no pilot for
     static std::shared_ptr<Bot::BodyStep> DriveOf(const Step& step, s32 x);

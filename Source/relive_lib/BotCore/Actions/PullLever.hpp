@@ -33,6 +33,7 @@ public:
     }
     std::string Text() const override;
     How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
+    bool MayBeItsEnd() const override { return mLever.mKind == Lever::Kind::eLever; }
     static void Find(const View& view, Offers& offers); // every lever
 
 private:

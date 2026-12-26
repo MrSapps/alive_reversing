@@ -161,7 +161,6 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id)
         return key;
     }
     // The game has no object of it: its screen is not loaded, or it is gone for good, which its TLV says (Entity::mGone: a mine blown up, a dead Slig)
-    static const u64 kGoneForGood = 1; // packing: no key of an object is that small
     Read();
     const std::vector<Bot::Entity>& things = mWorld->mEntities;
     return std::any_of(things.begin(), things.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv->second && e.mGone; }) ? kGoneForGood : key;

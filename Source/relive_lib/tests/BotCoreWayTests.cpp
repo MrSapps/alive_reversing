@@ -1252,8 +1252,8 @@ TEST_F(BotCoreWays, TheHeldSligShootsAHunterWhereItIsNow)
     EXPECT_TRUE(none.All().empty());
 }
 
-// The way of a Slig he holds has only walks in it: where his own way drops or hops there is none for it
-TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
+// The way of a Slig he holds: it walks and drops off a floor's end (and rides a lift), it neither hops nor climbs
+TEST_F(BotCoreWays, ASligsWayWalksAndDropsButDoesNotClimb)
 {
     NavGraph map;
     map.Build(TwoFloors());
@@ -1261,9 +1261,15 @@ TEST_F(BotCoreWays, ASligsWayIsWalkedOnly)
     const BotCore::Cell up = map.NodeAt(325, 160, false);
     const BotCore::Cell down = map.NodeAt(500, 260, false);
     const BotCore::Cell beside = map.NodeAt(300, 260, false);
-    ASSERT_FALSE(view.WayEdges(up, down).empty());
-    EXPECT_TRUE(view.SligsWay(up, down).empty());
+    EXPECT_TRUE(view.SligsWay(down, up).empty());
     EXPECT_FALSE(view.SligsWay(beside, down).empty());
+    const std::vector<s32> drops = view.SligsWay(up, down);
+    ASSERT_FALSE(drops.empty());
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    // (the drop is a step of its own pilot, and a walk to the cell the map lands it in)
+    const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Slig(1), BotCore::WayLine(map, drops, Bot::Gait::eWalk), map, live);
+    ASSERT_FALSE(steps.empty());
+    EXPECT_TRUE(std::all_of(steps.begin(), steps.end(), [](const Bot::LineStep& step) { return step.mDrive != nullptr; }));
 }
 
 // The game made a running jump the map reckons none of: it is the map's from then on, after the ways it has; where the map has one of that kind already the game's adds none
@@ -1313,22 +1319,29 @@ TEST_F(BotCoreWays, AChantIsOverWhenHeIsFreeOrASligIsHis)
     EXPECT_EQ(steps.size(), 2u);
 }
 
-// A held Slig only walks: it is not sent to a place on a floor it does not stand on (else he goes and takes over one that is no use to him)
-TEST_F(BotCoreWays, AHeldSligIsSentOnlyWhereItCanWalk)
+// A held Slig is sent only where its way leads: down to a floor below it, not up to one above (else he goes and takes over one that is no use to him)
+TEST_F(BotCoreWays, AHeldSligIsSentOnlyWhereItsWayLeads)
 {
     NavGraph map;
     map.Build(TwoFloors());
     BotCore::View view(map);
     view.NoteDrops();
     BotCore::Sligger held;
-    held.mFloorCell = map.NodeAt(300, 160, false);
+    held.mFloorCell = map.NodeAt(300, 260, false);
     BotCore::Sligger other;
     other.mId = 6;
-    other.mFloorCell = map.NodeAt(500, 260, false);
+    other.mFloorCell = map.NodeAt(300, 160, false);
     view.Add(other);
+    view.Refresh();
     EXPECT_FALSE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
-    held.mFloorCell = map.NodeAt(300, 260, false);
+    held.mFloorCell = map.NodeAt(300, 160, false);
     EXPECT_TRUE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 6}));
+    BotCore::Sligger below;
+    below.mId = 7;
+    below.mFloorCell = map.NodeAt(500, 260, false);
+    view.Add(below);
+    view.Refresh();
+    EXPECT_TRUE(view.WalksTo(held, {BotCore::PlaceKind::eShootFrom, 7}));
 }
 
 // The floor of a Slig whose screen is not loaded is the one the game will stand it on, under the top left of its rectangle, not the one its lower edge is near
@@ -1582,6 +1595,15 @@ TEST_F(BotCoreWays, WhatHangsOnASwitchATimerTurnsAfterALeversIsChangedByItsPull)
     const BotCore::Facts changes = BotCore::PullLever(BotCore::Who::Abe(), view.Levers()[0]).Changes();
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::SwitchIs(35, 1)), changes.end());
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(well.mGuid))), changes.end());
+}
+
+// A lever may set going what ends the Slig that pulled it (a bomb let loose where it stands): its death in that line is no failure. A rope is not so
+TEST(BotCorePullLever, APulledLeverMayBeTheEndOfTheSligThatPullsIt)
+{
+    BotCore::Lever lever;
+    EXPECT_TRUE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
+    lever.mKind = BotCore::Lever::Kind::eRope;
+    EXPECT_FALSE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
 }
 
 // He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way

@@ -258,12 +258,6 @@ Cell View::CellOf(Who who) const
     return mState.Get(At(who, 0).mKey) - 1;
 }
 
-bool View::WalksTo(const Sligger& slig, Place place) const
-{
-    const std::vector<Cell> cells = CellsOf(place);
-    return slig.mFloorCell >= 0 && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return StretchOf(cell) == StretchOf(slig.mFloorCell); });
-}
-
 bool View::OnScreenOf(const Sligger& slig) const
 {
     const Cell here = CellOf(Who::Abe());

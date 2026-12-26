@@ -20,7 +20,7 @@ static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
         const Guid object = view.SligObject(action.WhoDoes().mId);
         ask.mDriven = object;
         ask.mReadBody = SligBody::Reader(object);
-        ask.mEndsPossession = action.EndsPossession();
+        ask.mEndsPossession = action.MayBeItsEnd();
     }
 }
 
@@ -164,6 +164,7 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
         stopper.mGuid = thing.mGuid;
         stopper.mTlv = thing.mGuid;
         stopper.mSwitch = thing.mSwitch;
+        stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid); // (a lift's stop has its state whether its screen is loaded or not)
         stopper.mKey = KeyOf(stopper);
         stopper.mCount = 1;
         mStoppers.push_back(stopper);

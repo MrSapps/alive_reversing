@@ -44,8 +44,23 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
 void Runner::Replan(const View& view)
 {
     std::vector<Never> kept;
-    for (const Never& never : mNevers)
+    for (Never& never : mNevers)
     {
+        for (Never::Stopper& stopper : never.mStoppers)
+        {
+            // (said while the game had no object of it, its screen not loaded, and it has one now: that is no change of it but its state from here on)
+            const u64 now = stopper.mObject == 0 && stopper.mScreen < 0 ? mAsk.StopperKey(stopper.mType, stopper.mGuid) : 0;
+            const u64 unseen = stopper.mSwitch < 0 ? 0 : static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+            if (now > AskPort::kGoneForGood && stopper.mKey == unseen)
+            {
+                stopper.mObject = now;
+                stopper.mKey = KeyOf(stopper);
+            }
+            if (stopper.mScreen < 0 && KeyOf(stopper) != stopper.mKey)
+            {
+                mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
+            }
+        }
         if (!NeverIsOver(never, view))
         {
             kept.push_back(never);

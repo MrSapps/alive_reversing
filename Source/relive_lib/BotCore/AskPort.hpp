@@ -26,7 +26,8 @@ public:
     virtual std::function<s32()> AbeCell() = 0;
     // Who breaks a fact when it is broken, by the game's own rule (null: it has none for this one)
     virtual std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& /*fact*/) { return nullptr; }
-    // What a never holds under now (the stopper's state key: Oracle::KeyOfStopper)
+    // What a never holds under now (the stopper's state key: Oracle::KeyOfStopper); 0: the game has no object of it, kGoneForGood: and never will again
+    static constexpr u64 kGoneForGood = 1; // packing: no key of an object is that small
     virtual u64 StopperKey(ReliveTypes type, const Guid& id) = 0;
     // Frames of the chosen try played for real that came out differently than tried (Oracle's prediction diffs): must stay 0
     virtual s32 PredictionDiffs() const = 0;
