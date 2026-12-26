@@ -82,6 +82,7 @@ private:
     bool mQuitConfirmed = false;
     s32 mConnectedJoysticks = 0;
     static constexpr u32 kScriptedPumpInterval = 16;
+    static constexpr u32 kTryingPumpInterval = 4096; // (tens of thousands a second)
     bool mIsScripted = false;
     u32 mPumps = 0;
     std::vector<std::string> mPathReloadRequests;

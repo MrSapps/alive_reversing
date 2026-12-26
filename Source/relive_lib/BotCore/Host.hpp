@@ -51,7 +51,7 @@ public:
     std::string Report() override;
     std::string ReportWithOracle() override;
     std::string InputsText() override { return std::string(); }
-    std::string LogText() override;
+    const std::string& LogText() override;
     std::string Trace() override { return std::string(); }
     void StartTrace() override {}
     s32 Restores() override;

@@ -24,6 +24,32 @@ static std::vector<s32> RunSearch(::Bot::StartSearch& search, s32 first, s32 las
     return order;
 }
 
+// What a trace says of the game is kept as numbers: two turns that would read the same are the same, and the text is made of them when it is asked for
+TEST(BotOracle, AGameNoteIsNumbersUntilItIsShown)
+{
+    const auto of = [](s32 x, bool dead)
+    {
+        ::Bot::GameNote note;
+        note.Add(" slig #,# id @", {x, -7, Guid::FromString("{0123ABCD-1-2-3}").FirstPart()});
+        note.AddIf(dead, " dead");
+        return note;
+    };
+    EXPECT_EQ(of(5, true).Text(), " slig 5,-7 id " + Guid::FromString("{0123ABCD-1-2-3}").ToString().substr(0, 8) + " dead");
+    EXPECT_TRUE(of(5, true) == of(5, true));
+    EXPECT_FALSE(of(5, true) == of(5, false));
+    EXPECT_FALSE(of(5, true) == of(6, true));
+}
+
+// A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain
+TEST(QuickSave, ALinkToWhatIsGoneIsNotSaved)
+{
+    const Guid made = Guid::NewGuid();
+    const Guid ofATlv = Guid::FromTlvId(Guid::FromString("{12-0-0-0}"));
+    EXPECT_TRUE(BaseGameObject::LinkToSave(made) == Guid{});
+    EXPECT_TRUE(BaseGameObject::LinkToSave(ofATlv) == ofATlv);
+    EXPECT_TRUE(BaseGameObject::LinkToSave(Guid{}) == Guid{});
+}
+
 TEST(BotOracleSearch, EveryEighthStartFirstThenTheNeighboursOfTheFirstPassThenTheMiddleOfTheLongestRun)
 {
     std::set<s32> passing;
@@ -432,6 +458,37 @@ TEST(BotOracleJudge, WhereTheGameHasNoObjectTheDeathIsNamedByHowItWasAndNothingN
     ::Guid id;
     ::Guid tlv;
     EXPECT_FALSE(Oracle::HurtByOf(none, 0, type, id, tlv));
+}
+
+// An orb broke his chant off and he stood there still when a grenade ended him: the orb is why. Not when he had gone on to another step, and not when nothing struck him
+TEST(BotOracleJudge, WhoDiesInTheWaitHisChantWasBrokenOffInIsStoppedByWhatBrokeIt)
+{
+    using ::Bot::Oracle;
+    ::Bot::Answer::Stop stop;
+    stop.mKind = ::Bot::StopKind::eAbeDead;
+    stop.mBy = ReliveTypes::eAirExplosion;
+    stop.mPrim = 0;
+    Oracle::Struck orb;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    orb.mType = ReliveTypes::eSecurityOrb;
+    orb.mIn = 0;
+    EXPECT_TRUE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 1;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+    stop.mPrim = 0;
+    stop.mKind = ::Bot::StopKind::eKeepBroken;
+    EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
+}
+
+// What struck him is noted at him with the frame, and stays noted: a strike of some turns ago is not of the step he is in now
+TEST(BotOracleJudge, OnlyAStrikeOfThisTurnIsOfThisTry)
+{
+    using ::Bot::Oracle;
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 500));
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityClaw, 500, 501));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 502));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 900, 500));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSlig, 500, 500));
 }
 
 TEST(BotOracleJudge, AMudokonIsNeverTheKiller)

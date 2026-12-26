@@ -1,3 +1,4 @@
+#include "Hang.hpp"
 #include "Runner.hpp"
 #include <algorithm>
 
@@ -23,6 +24,19 @@ static std::string TextOf(const Bot::LineStep& step)
         text += " " + std::to_string(value);
     }
     return text;
+}
+
+std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
+{
+    Line line = action.Do(view)[variant];
+    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
+    const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
+    if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
+    {
+        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
+    }
+    line.insert(line.begin(), up.begin(), up.end());
+    return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
 
 // What the asks of two variants have in common besides the line: the starts and the facts kept

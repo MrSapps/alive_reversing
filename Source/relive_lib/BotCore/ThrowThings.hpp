@@ -25,6 +25,7 @@ struct Bomb final
     u32 mStopKey = 0;
     s32 mX = 0;
     std::vector<Cell> mStands;
+    std::vector<Cell> mHides; // where he is out of its blast (PlaceKind::eHide)
     bool mOn = true; // it blinks: whoever walks over it is blown up
     bool mTimed = false; // a timed one: turned on by hand it goes off by itself, with all that is near
 };

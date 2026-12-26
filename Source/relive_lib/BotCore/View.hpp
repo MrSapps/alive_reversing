@@ -94,9 +94,8 @@ public:
     void NoteDrops(); // (public for the unit tests)
     // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
     const std::vector<Drop>& DropsOfPath() const { return mDrops; }
+    bool WalksTo(const Sligger& slig, Place place) const; // a Slig's way (SligsWay) leads from its floor to a cell of the place
     // The stretch of floor of a cell (0: none)
-    // A Slig's way (SligsWay) leads from its floor to a cell of the place
-    bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
     s32 RescuedCount() const
@@ -123,6 +122,7 @@ public:
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
     bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
+    s32 WallThatIsOn(const Bot::NavEdge& edge) const; // what its switch has shut now: an electric wall, or a trap door he would fall through (its thing of the map, -1: none)
     bool GateIsShut(const Bot::NavEdge& edge, bool trapDoors = false) const; // a solid barrier (a slam door) its switch keeps shut
     bool IsGone(s32 feature) const { return std::find(mGoneFeatures.begin(), mGoneFeatures.end(), feature) != mGoneFeatures.end(); }
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them

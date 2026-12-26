@@ -53,7 +53,7 @@ std::vector<Cell> Lead::CellsByWay(const View& view, Place chant)
     return out;
 }
 
-Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello)
+Line Lead::WithHim(const View& view, u32 mud, Cell to, Bot::Gait gait, bool hello)
 {
     Line line;
     if (hello)
@@ -70,6 +70,12 @@ Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait ga
         }
         line.push_back(step);
     }
+    return line;
+}
+
+Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello)
+{
+    Line line = WithHim(view, mud, to, gait, hello);
     line.push_back(Step::Until(StandsBy(mud, portal)));
     return line;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Ask/GameNote.hpp"
 #include "../AbeState.hpp"
 #include "../World.hpp"
 #include "../../BotCore/Who.hpp"
@@ -127,6 +128,8 @@ public:
     virtual bool SligKnowsOfAbe(BaseAliveGameObject& slig) const = 0;
     // The game's ender has begun the ending
     virtual bool GameEnds() const = 0;
+    // The switch that ender waits for (-1: it waits for none)
+    virtual s32 SwitchOfTheEnd() const = 0;
     virtual s32 Rescued() const = 0;
     virtual s32 Killed() const = 0;
 
@@ -172,7 +175,7 @@ public:
         return {};
     }
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
-    virtual std::string ProbeText() const = 0;
+    virtual void Probe(GameNote& note) const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;
     virtual SligSays SligSaysOf(s16 motion) const = 0;
     // The key of a held Slig's "get him" (the third word in Oddysee, the fourth in Exoddus)

@@ -51,6 +51,10 @@ void GameView::ForgetWhatTheSligLocksWereDoing(Reading& reading)
 void GameView::ReadAoSligLocks(Reading& reading)
 {
     World& world = reading.mWorld;
+    if (std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Entity& e) { return e.mKind == EntityKind::eSligLock; }))
+    {
+        return;
+    }
 
     // (AO's, with fewer states: the success chime is its last, and no failure but the laugh. Zulag 2's start.)
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -85,32 +89,6 @@ void GameView::ReadAoSligLocks(Reading& reading)
                 case AO::SecurityDoorStates::eSuccessChime_1: e.mState = 4; break;
                 case AO::SecurityDoorStates::eLaughAtFailure_10: e.mState = 5; break;
             }
-        }
-    }
-}
-
-// Where each motion detector's beam is now.
-void GameView::ReadTheMotionDetectorBeams(Reading& reading)
-{
-
-    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-    {
-        BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        ::MotionDetector* pDetector = nullptr;
-        AO::MotionDetector* pAoDetector = pObj && !pObj->GetDead() ? dynamic_cast<AO::MotionDetector*>(pObj) : nullptr;
-        PSX_RECT laser = {};
-        BeamAt beam;
-        // (AO's has no greeter to go along with)
-        const bool on = pDetector ? pDetector->BeamNow(laser, beam.mMinX, beam.mMaxX, beam.mVel256, beam.mPause, beam.mDrift256) : pAoDetector && pAoDetector->BeamNow(laser, beam.mMinX, beam.mMaxX, beam.mVel256, beam.mPause);
-        if (on)
-        {
-            const BaseAnimatedWithPhysicsGameObject* pBody = pDetector ? static_cast<const BaseAnimatedWithPhysicsGameObject*>(pDetector) : pAoDetector;
-            beam.mX1 = laser.x;
-            beam.mY1 = laser.y;
-            beam.mX2 = laser.w;
-            beam.mY2 = laser.h;
-            beam.mHalf = pBody->GetSpriteScale() != FP_FromInteger(1);
-            beam.mEndPause = (pDetector ? ::MotionDetector::kEndPause : AO::MotionDetector::kEndPause) + 1;
         }
     }
 }

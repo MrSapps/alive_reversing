@@ -90,12 +90,13 @@ static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
     {
         return {};
     }
+    const std::vector<bool> hasLedge = Hang::WithALedge(map);
     const auto node = [&map](Cell cell) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(cell)]; };
     const Bot::NavNode& its = node(bomb.mStands[0]);
     std::vector<Cell> floors = CellsOfItsScreen(map, its.mX, its.mY);
     floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
     std::vector<Cell> ledges;
-    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&map](Cell cell) { return Hang::HasALedge(map, cell); });
+    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&hasLedge](Cell cell) { return hasLedge[static_cast<std::size_t>(cell)]; });
     std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
     floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
     return ledges.empty() ? floors : ledges;
@@ -114,7 +115,7 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     {
         if (bomb.mId == place.mId && (place.mKind == PlaceKind::eBesideBomb || place.mKind == PlaceKind::eHide))
         {
-            return place.mKind == PlaceKind::eHide ? HidesBy(mMap, bomb) : bomb.mStands;
+            return place.mKind == PlaceKind::eHide ? bomb.mHides : bomb.mStands;
         }
     }
     for (const Plate& plate : mPlates)
@@ -256,7 +257,8 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         }
         if (e.mKind == Bot::EntityKind::eTimedMine ? !e.mGone : e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {
-            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), {}, !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
+            mBombs.back().mHides = HidesBy(mMap, mBombs.back());
         }
         if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {

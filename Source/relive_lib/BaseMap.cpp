@@ -239,6 +239,12 @@ void BaseMap::Load_Path_Items(Camera* pCamera, relive::Factory::LoadMode loadMod
     {
         if (loadMode == relive::Factory::LoadMode::ConstructObject_0)
         {
+            if (gPsxDisplay.mTrying && pCamera->mItemsPended)
+            {
+                return; // (a rewind of the look-ahead: they are kept as long as the camera is)
+            }
+            pCamera->mItemsPended = true;
+
             // Async camera and FG1 load, Finish_Load_Cam and Create_FG1s use them once the main
             // loop has waited for them. A neighbouring camera's loads aren't waited for, they're
             // used if the camera becomes the current one.
@@ -276,6 +282,7 @@ void BaseMap::Free_Resources_For_Camera(Camera* pCamera)
     mResourceManager.FreeCam(pCamera->mLevel, pCamera->mPath, pCamera->mCameraNumber);
     mResourceManager.FreeFg1(pCamera->mLevel, pCamera->mPath, pCamera->mCameraNumber);
     mResourceManager.UnpinAnims(pCamera->mAnimPins);
+    pCamera->mItemsPended = false;
 }
 
 void BaseMap::GetCurrentCamCoords(PSX_Point* pPoint)
@@ -331,8 +338,12 @@ bool BaseMap::SetActiveCam(EReliveLevelIds level, s16 path, s16 cam, CameraSwapE
 
 TlvIterator BaseMap::TLV_From_Offset_Lvl_Cam(const Guid& tlvId)
 {
+    return GetPath().TLV_From_Offset_Lvl_Cam(tlvId);
+}
+
+TlvIterator BaseMap::TlvOfAnyLoadedPath(const Guid& tlvId)
+{
     TlvIterator found = GetPath().TLV_From_Offset_Lvl_Cam(tlvId);
-    // (he keeps the one he met last when he has just come from another path: a load finds it there)
     for (std::size_t i = 0; !found.GetTlv() && i < mLoadedPaths.size(); i++)
     {
         found = mLoadedPaths[i]->TlvById(tlvId);
@@ -507,25 +518,7 @@ void BaseMap::MakeMissingTlvObjects(const std::vector<Guid>& savedIds)
         relive::Path_TLV* pFound = nullptr;
         for (std::unique_ptr<BinaryPath>& pBinPath : GetLoadedPaths())
         {
-            if (!pBinPath || pFound)
-            {
-                continue;
-            }
-            for (auto& cam : pBinPath->GetCameras())
-            {
-                for (auto& pTlv : cam->mTlvs.mTlvs)
-                {
-                    if (Guid::FromTlvId(pTlv->mId) == id)
-                    {
-                        pFound = pTlv.get();
-                        break;
-                    }
-                }
-                if (pFound)
-                {
-                    break;
-                }
-            }
+            pFound = pBinPath && !pFound ? pBinPath->TlvOfFirstObject(id) : pFound;
         }
 
         if (pFound)

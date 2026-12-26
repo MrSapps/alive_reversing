@@ -108,7 +108,7 @@ void Runner::LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std
     mAsk.Log("[core] " + what + " line" + steps);
     for (const Bot::Answer::TraceRow& row : trace)
     {
-        mAsk.Log("[core] " + what + " trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + row.mMove + " motion " + std::to_string(row.mMotion) + " | " + row.mNote);
+        mAsk.Log("[core] " + what + " trace start " + std::to_string(row.mStart) + " turn " + std::to_string(row.mTurn) + " step " + std::to_string(row.mStep) + " x " + std::to_string(row.mX) + " y " + std::to_string(row.mY) + " " + Bot::MoveName(row.mMove) + " motion " + std::to_string(row.mMotion) + " | " + row.mNote.Text());
     }
 }
 

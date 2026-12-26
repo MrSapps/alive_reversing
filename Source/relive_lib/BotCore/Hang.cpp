@@ -20,6 +20,19 @@ bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
     return edge >= 0;
 }
 
+std::vector<bool> Hang::WithALedge(const Bot::NavGraph& map)
+{
+    std::vector<bool> cells(map.Nodes().size(), false);
+    for (std::size_t i = 0; i < map.Edges().size(); i++)
+    {
+        if (map.Edges()[i].mTo >= 0 && EndsOnALedge(map, static_cast<s32>(i)))
+        {
+            cells[static_cast<std::size_t>(map.Edges()[i].mTo)] = true;
+        }
+    }
+    return cells;
+}
+
 std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out(2);

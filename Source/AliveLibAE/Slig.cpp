@@ -588,7 +588,7 @@ pSaveBuffer.Write(data);
 void Slig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
 {
     const auto pState = pBuffer.ReadTmpPtr<SligSaveState>();
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->field_5C_tlvInfo).GetTlv<relive::Path_Slig>();
+    auto pTlv = map.TlvOfAnyLoadedPath(pState->field_5C_tlvInfo).GetTlv<relive::Path_Slig>();
 
     auto pSlig = relive_new Slig(pTlv, pState->field_5C_tlvInfo, resMan, map);
     if (pSlig)

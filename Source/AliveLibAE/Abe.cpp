@@ -1464,16 +1464,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         }
     }
 
-    pSaveState.mCircularFadeId = mCircularFadeId;
-
-    if (mCircularFadeId != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(mCircularFadeId);
-        if (pObj)
-        {
-            pSaveState.mCircularFadeId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mCircularFadeId = BaseGameObject::LinkToSave(mCircularFadeId);
     pSaveState.mOrbWhirlWindId = mOrbWhirlWindId;
 
     if (mOrbWhirlWindId != Guid{})

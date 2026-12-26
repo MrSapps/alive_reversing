@@ -26,6 +26,7 @@ public:
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
+    s32 SwitchOfTheEnd() const override { return -1; }
     s32 Rescued() const override;
     s32 Killed() const override;
     Word WordOf(s32 event) const override;
@@ -48,7 +49,7 @@ public:
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
-    std::string ProbeText() const override;
+    void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak4; }

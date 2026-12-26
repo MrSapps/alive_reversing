@@ -27,20 +27,22 @@ const BaseAliveGameObject* AoSide::WhomAChantTakes() const
     return AO::Abe::FindObjectToPossess();
 }
 
-std::string AoSide::ProbeText() const
+void AoSide::Probe(GameNote& note) const
 {
-    std::string out;
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
         if (pObj && pObj->Type() == ReliveTypes::eSlig)
         {
             const AO::Slig* pSlig = static_cast<const AO::Slig*>(pObj);
-            out += " slig " + std::to_string(FP_GetExponent(pSlig->mXPos)) + "," + std::to_string(FP_GetExponent(pSlig->mYPos)) + " motion " + std::to_string(static_cast<s32>(pSlig->mCurrentMotion)) + " sub " + std::to_string(pSlig->mBrainSubState) + (pSlig->GetDead() ? " dead" : "");
+            note.Add(" slig #,# motion # sub #", {FP_GetExponent(pSlig->mXPos), FP_GetExponent(pSlig->mYPos), static_cast<s32>(pSlig->mCurrentMotion), static_cast<s32>(pSlig->mBrainSubState)});
+            note.AddIf(pSlig->GetDead(), " dead");
         }
         if (pObj && (pObj->Type() == ReliveTypes::eScrab || pObj->Type() == ReliveTypes::eSlog))
         {
-            out += std::string(pObj->Type() == ReliveTypes::eScrab ? " scrab " : " slog ") + std::to_string(FP_GetExponent(pObj->mXPos)) + "," + std::to_string(FP_GetExponent(pObj->mYPos)) + (Hunts(*pObj) ? " hunts" : "") + (pObj->GetAnimation().GetFlipX() ? " left" : " right");
+            note.Add(pObj->Type() == ReliveTypes::eScrab ? " scrab #,#" : " slog #,#", {FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos)});
+            note.AddIf(Hunts(*pObj), " hunts");
+            note.Add(pObj->GetAnimation().GetFlipX() ? " left" : " right");
         }
     }
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -49,7 +51,9 @@ std::string AoSide::ProbeText() const
         if (pObj && pObj->Type() == ReliveTypes::eMudokon && !pObj->GetDead())
         {
             const AO::Mudokon* pMud = static_cast<const AO::Mudokon*>(pObj);
-            out += " mud " + pMud->VTlvId().ToString().substr(0, 8) + " " + std::to_string(FP_GetExponent(pMud->mXPos)) + " brain " + std::to_string(pMud->field_1B8_brain_state) + "/" + std::to_string(pMud->field_1BA_brain_sub_state) + " motion " + std::to_string(static_cast<s32>(pMud->mCurrentMotion)) + (pMud->mAlerted ? " alerted" : "") + (pMud->mDeaf ? " deaf" : ""); // packing: the first characters of an id, for the trace
+            note.Add(" mud @ # brain #/# motion #", {pMud->VTlvId().FirstPart(), FP_GetExponent(pMud->mXPos), pMud->field_1B8_brain_state, pMud->field_1BA_brain_sub_state, static_cast<s32>(pMud->mCurrentMotion)});
+            note.AddIf(pMud->mAlerted, " alerted");
+            note.AddIf(pMud->mDeaf, " deaf");
         }
     }
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -58,35 +62,36 @@ std::string AoSide::ProbeText() const
         if (pObj && pObj->Type() == ReliveTypes::eRollingBallStopper)
         {
             const auto& stop = static_cast<const ::RollingBallStopper&>(*pObj);
-            out += " stopper state " + std::to_string(static_cast<s32>(stop.mState)) + " sw " + std::to_string(SwitchStates_Get(stop.mStopperSwitchId)) + std::to_string(SwitchStates_Get(stop.mBallSwitchId));
+            note.Add(" stopper state # sw ##", {static_cast<s32>(stop.mState), SwitchStates_Get(stop.mStopperSwitchId), SwitchStates_Get(stop.mBallSwitchId)});
         }
         if (pObj && pObj->Type() == ReliveTypes::eFootSwitch)
         {
-            out += " plate";
+            note.Add(" plate");
         }
         if (pObj && pObj->Type() == ReliveTypes::eRollingBall)
         {
             const auto& ball = static_cast<const BaseAliveGameObject&>(*pObj);
-            out += " ball " + std::to_string(FP_GetExponent(ball.mXPos)) + "," + std::to_string(FP_GetExponent(ball.mYPos));
+            note.Add(" ball #,#", {FP_GetExponent(ball.mXPos), FP_GetExponent(ball.mYPos)});
         }
         if (pObj && (pObj->Type() == ReliveTypes::eParamite || pObj->Type() == ReliveTypes::eMeat))
         {
             const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(*pObj);
             const s32 hunger = pObj->Type() == ReliveTypes::eParamite ? ParamiteHunger(static_cast<BaseAliveGameObject&>(*pObj)) : 0;
-            out += (pObj->Type() == ReliveTypes::eParamite ? " paramite " : " meat ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos)) + (hunger == 1 ? " hunts" : hunger == 2 ? " after meat" : pObj->GetInteractive() ? " lies" : "") + (pObj->Type() == ReliveTypes::eParamite && static_cast<const BaseAliveGameObject&>(*pObj).mHealth <= FP_FromInteger(0) ? " dead" : "");
+            note.Add(pObj->Type() == ReliveTypes::eParamite ? " paramite #,#" : " meat #,#", {FP_GetExponent(thing.mXPos), FP_GetExponent(thing.mYPos)});
+            note.Add(hunger == 1 ? " hunts" : hunger == 2 ? " after meat" : pObj->GetInteractive() ? " lies" : "");
+            note.AddIf(pObj->Type() == ReliveTypes::eParamite && static_cast<const BaseAliveGameObject&>(*pObj).mHealth <= FP_FromInteger(0), " dead");
         }
         if (pObj && (pObj->Type() == ReliveTypes::eTimedMine || pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock))
         {
             const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(*pObj);
-            out += (pObj->Type() == ReliveTypes::eTimedMine ? " bomb " : " thrown ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos));
+            note.Add(pObj->Type() == ReliveTypes::eTimedMine ? " bomb #,#" : " thrown #,#", {FP_GetExponent(thing.mXPos), FP_GetExponent(thing.mYPos)});
         }
         if (pObj && pObj->Type() == ReliveTypes::eMeatSaw)
         {
             const AO::MeatSaw::BotView saw = static_cast<AO::MeatSaw*>(pObj)->ForBot();
-            out += " saw " + std::to_string((saw.mRect.x + saw.mRect.w) / 2) + " down " + std::to_string(saw.mDown) + " by " + std::to_string(saw.mSpeed);
+            note.Add(" saw # down # by #", {(saw.mRect.x + saw.mRect.w) / 2, saw.mDown, saw.mSpeed});
         }
     }
-    return out;
 }
 
 SligDoing AoSide::SligDoingOf(s16 motion) const

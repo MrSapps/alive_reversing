@@ -48,7 +48,7 @@ void Animation::DecompressFrame()
 
 void Animation::VRender(s32 xpos, s32 ypos, OrderingTable& ot, s16 width, s32 height)
 {
-    if (!GetRender())
+    if (!GetRender() || gPsxDisplay.mTrying) // (what it sets is read by who draws only)
     {
         return;
     }

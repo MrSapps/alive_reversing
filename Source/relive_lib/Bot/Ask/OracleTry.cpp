@@ -4,6 +4,7 @@
 #include "../World/GameSide.hpp"
 #include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 namespace Bot {
@@ -18,17 +19,11 @@ static bool NamesDifferences()
 void Oracle::BeginRun(s32 fromOffset)
 {
     BaseAliveGameObject::MudokonKilledBy() = {};
+    // (all of it but the start: what one try saw is nothing to the next)
+    const s32 start = mTry.mStart;
+    mTry = Try();
+    mTry.mStart = start;
     mTry.mFromChain = fromOffset;
-    mTry.mTurns = 0;
-    mTry.mHaveLastFrame = false;
-    mTry.mLine = LineProgress();
-    mTry.mDrivenSeen = false;
-    mTry.mStung = 0;
-    mTry.mHealthSeen = 0;
-    mTry.mKeepSeen.clear();
-    mTry.mTrace.clear();
-    mTry.mDrivenReleased = false;
-    mTry.mButtons.clear();
     if (mRec.mOn)
     {
         mRec.mHashes.clear();
@@ -82,6 +77,12 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && abeDied && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
+    }
+    if (DiedStruck(stop, mTry.mStruck))
+    {
+        stop.mBy = mTry.mStruck.mType;
+        stop.mById = mTry.mStruck.mId;
+        stop.mByTlv = mTry.mStruck.mTlvId;
     }
     stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
@@ -191,6 +192,10 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
         mTry.mStung += before - abe.mHealthFp;
     }
     mTry.mHealthSeen = abe.mHealthFp;
+    if (by.mSet && StruckNow(by.mType, by.mFrame, sGnFrame))
+    {
+        mTry.mStruck = {by.mType, by.mId, by.mTlvId, mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1};
+    }
     const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {
@@ -286,6 +291,24 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     return true;
 }
 
+std::string GameNote::Text() const
+{
+    std::string out;
+    for (std::size_t at = 0; at < mParts.size();)
+    {
+        for (const char* c = reinterpret_cast<const char*>(mParts[at++]); *c; c++)
+        {
+            char hex[9] = {}; // packing: as an id's own text begins
+            if (*c == '@')
+            {
+                snprintf(hex, sizeof(hex), "{%07X", static_cast<u32>(mParts[at++]));
+            }
+            out += *c == '@' ? hex : *c == '#' ? std::to_string(mParts[at++]) : std::string(1, *c);
+        }
+    }
+    return out;
+}
+
 // One row for each change of the line's step, his move or his motion (the log shows how far a try got and what he did there)
 void Oracle::NoteTrace(const AbeState& abe)
 {
@@ -294,8 +317,12 @@ void Oracle::NoteTrace(const AbeState& abe)
         return;
     }
     const s32 step = mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1;
-    const std::string note = mAsk.mTraceNote ? mAsk.mTraceNote() : std::string();
-    if (!mTry.mTrace.empty() && mTry.mTrace.back().mStep == step && mTry.mTrace.back().mMotion == abe.mMotion && mTry.mTrace.back().mMove == MoveName(abe.mMove) && mTry.mTrace.back().mNote == note)
+    mTry.mNote.Clear();
+    if (mAsk.mTraceNote)
+    {
+        mAsk.mTraceNote(mTry.mNote);
+    }
+    if (!mTry.mTrace.empty() && mTry.mTrace.back().mStep == step && mTry.mTrace.back().mMotion == abe.mMotion && mTry.mTrace.back().mMove == abe.mMove && mTry.mTrace.back().mNote == mTry.mNote)
     {
         return;
     }
@@ -304,10 +331,10 @@ void Oracle::NoteTrace(const AbeState& abe)
     row.mTurn = mTry.mFromChain + mTry.mTurns;
     row.mX = abe.mX;
     row.mY = abe.mY;
-    row.mMove = MoveName(abe.mMove);
+    row.mMove = abe.mMove;
     row.mMotion = abe.mMotion;
     row.mStep = step;
-    row.mNote = note;
+    row.mNote = mTry.mNote;
     mTry.mTrace.push_back(row);
 }
 

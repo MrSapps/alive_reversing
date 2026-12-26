@@ -2,6 +2,7 @@
 
 #include "../Pilot.hpp"
 #include "../AbeState.hpp"
+#include "GameNote.hpp"
 #include "../../data_conversion/guid.hpp"
 #include "../../ObjectTypes.hpp"
 #include <functional>
@@ -154,8 +155,8 @@ struct Ask final
     std::vector<LineStep> mLine;
     // Note what Abe does in the first try that fails (Answer::mTrace): a row each time the step of the line, his move or his motion changes
     bool mTrace = false;
-    // With it, a text of the game as it is (read each turn) is part of a row: a change of it makes a row too
-    std::function<std::string()> mTraceNote;
+    // With it, what the game is like (read each turn) is part of a row: a change of it makes a row too
+    std::function<void(GameNote&)> mTraceNote;
     Starts mStarts;
     // Frames a try may take from its start
     s32 mHorizon = 600;
@@ -252,10 +253,10 @@ struct Answer final
         s32 mTurn = 0; // turns since the ask's world
         s32 mX = 0;
         s32 mY = 0;
-        std::string mMove;
+        Move mMove = Move::eIdle;
         s16 mMotion = 0;
         s32 mStep = -1;
-        std::string mNote;
+        GameNote mNote;
     };
     std::vector<TraceRow> mTrace;
     // The same of the first try of each kind of stop and each kind of thing that did it (the first failed one may have ended otherwise: then what killed him,

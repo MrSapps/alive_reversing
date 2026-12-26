@@ -352,6 +352,22 @@ void BinaryPath::SetLevelInfo(const nlohmann::json& levelInfo)
     }
 }
 
+relive::Path_TLV* BinaryPath::TlvOfFirstObject(const Guid& objectId)
+{
+    if (mByFirstObject.empty())
+    {
+        for (auto& cam : mCameras)
+        {
+            for (auto& pTlv : cam->mTlvs.mTlvs)
+            {
+                mByFirstObject.emplace(Guid::FromTlvId(pTlv->mId), pTlv.get()); // (the first of two with one id stays)
+            }
+        }
+    }
+    const auto it = mByFirstObject.find(objectId);
+    return it == mByFirstObject.end() ? nullptr : it->second;
+}
+
 TlvIterator BinaryPath::TlvById(const Guid& id)
 {
     for (auto& cam : mCameras)

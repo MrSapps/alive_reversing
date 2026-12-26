@@ -32,23 +32,37 @@ static std::set<s32> SwitchesOfTheHubDoors(BaseMap& map)
     return wanted;
 }
 
-std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view)
+Order::Wish HubDoors::WishFor(s32 wanted, const View& view, const std::string& why)
+{
+    const auto turnsItOn = [wanted](const Lever& lever) {
+        return (lever.mSwitch == wanted && lever.mValueAfterPull == 1) || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(wanted, 1)) != lever.mFollow.end();
+    };
+    Order::Wish wish;
+    if (wanted > 1 && std::any_of(view.Levers().begin(), view.Levers().end(), turnsItOn)) // (0 and 1 are the game's constants)
+    {
+        wish.mGoal = SwitchIs(wanted, 1);
+        wish.mText = "switch " + std::to_string(wanted) + " 1 (" + why + ")";
+    }
+    return wish;
+}
+
+std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view, s32 theEnd)
 {
     std::vector<Order::Wish> wishes;
     mSwitches.clear();
     for (const s32 wanted : SwitchesOfTheHubDoors(map))
     {
-        const auto turnsItOn = [wanted](const Lever& lever) {
-            return (lever.mSwitch == wanted && lever.mValueAfterPull == 1) || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(wanted, 1)) != lever.mFollow.end();
-        };
-        if (wanted > 1 && std::any_of(view.Levers().begin(), view.Levers().end(), turnsItOn)) // (0 and 1 are the game's constants)
+        wishes.push_back(WishFor(wanted, view, "a door of the hub wants it"));
+        if (wishes.back().mText.empty())
         {
-            Order::Wish wish;
-            wish.mGoal = SwitchIs(wanted, 1);
-            wish.mText = "switch " + std::to_string(wanted) + " 1 (a door of the hub wants it)";
-            wishes.push_back(wish);
-            mSwitches.push_back(wanted);
+            wishes.pop_back();
+            continue;
         }
+        mSwitches.push_back(wanted);
+    }
+    if (const Order::Wish end = WishFor(theEnd, view, "the game ends"); !end.mText.empty())
+    {
+        wishes.push_back(end);
     }
     return wishes;
 }

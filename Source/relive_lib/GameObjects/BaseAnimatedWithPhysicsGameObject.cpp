@@ -16,6 +16,7 @@
 #include "../AliveLibAE/Math.hpp"
 #include "FixedPoint.hpp"
 #include "BaseMap.hpp"
+#include "../PsxDisplay.hpp"
 
 DynamicArrayT<BaseGameObject>* gObjListDrawables;
 
@@ -189,6 +190,10 @@ void BaseAnimatedWithPhysicsGameObject::VRender(OrderingTable& ot)
             }
 
             GetAnimation().SetRGB(r, g, b);
+            if (gPsxDisplay.mTrying)
+            {
+                return; // (no more than the picture and the place of its shadow is left)
+            }
 
             GetAnimation().VRender(
                 FP_GetExponent((FP_FromInteger(mXOffset) + mXPos - gScreenManager->CamXPos())),
