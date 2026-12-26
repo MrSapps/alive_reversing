@@ -3880,12 +3880,13 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
     ASSERT_GE(to, 0);
     struct Case final
     {
-        s32 mFirst; // where the first try ends without the stop (the others at 450)
+        s32 mFirst; // where the first try ends without the stop, by a saw (the others at 450, by the Slig)
         s32 mFirstFromIt;
         s32 mFromIt;
         bool mLeads;
+        bool mSawAgain = false; // from the stop too it is the saw that ends the first try
     };
-    for (const Case& c : {Case{450, 450, 450, false}, Case{450, 590, 590, true}, Case{300, 450, 450, true}, Case{300, 375, 450, false}})
+    for (const Case& c : {Case{450, 450, 450, false}, Case{450, 590, 590, true}, Case{300, 450, 450, true}, Case{300, 375, 450, false}, Case{300, 450, 450, false, true}})
     {
         const bool leads = c.mLeads;
         SCOPED_TRACE(std::to_string(c.mFirst) + " " + std::to_string(c.mFirstFromIt));
@@ -3912,7 +3913,8 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         view.Add(mud);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
         view.Refresh();
-        const auto dies = [](const Bot::Ask& ask, s32 first, s32 x) {
+        const Guid saw = Guid::NewGuid();
+        const auto dies = [&saw](const Bot::Ask& ask, s32 first, s32 x, bool bySaw) {
             Bot::Answer answer;
             answer.mVerdict = Bot::Verdict::eNoWay;
             answer.mNever.mKey = 5;
@@ -3921,7 +3923,8 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
                 Bot::Answer::Stop stop;
                 stop.mStart = ask.mStarts.mFirst + i * 8;
                 stop.mKind = Bot::StopKind::eAbeDead;
-                stop.mBy = ReliveTypes::eSlig;
+                stop.mBy = i == 0 && bySaw ? ReliveTypes::eMeatSaw : ReliveTypes::eSlig;
+                stop.mByTlv = i == 0 && bySaw ? saw : Guid();
                 stop.mPrim = 0;
                 stop.mX = i == 0 ? first : x;
                 stop.mY = 110;
@@ -3935,7 +3938,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
             if (ask.mSafeAfter <= BotCore::Widen::Tail())
             {
-                answer = dies(ask, c.mFirst, 450);
+                answer = dies(ask, c.mFirst, 450, true);
                 return;
             }
             // (a stop: it is safe there; what it was for is asked from its end)
@@ -3951,7 +3954,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
             for (int asks = 0; then; asks++)
             {
                 ASSERT_LT(asks, 100);
-                answer.mThenAnswer = std::make_shared<Bot::Answer>(dies(*then, c.mFirstFromIt, c.mFromIt));
+                answer.mThenAnswer = std::make_shared<Bot::Answer>(dies(*then, c.mFirstFromIt, c.mFromIt, c.mSawAgain));
                 then = ask.mMakeThen(answer.mThenAnswer.get());
             }
         };

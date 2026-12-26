@@ -115,6 +115,8 @@ std::size_t Runner::FarthestHit(const View& view, const std::vector<Cell>& way, 
     return hit;
 }
 
+static const s32 kMuchFarther = 4; // search: cells
+
 // From now on the action needs him to stand in one of the cells first (in the place of an older stop of it, which he has passed)
 void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
 {
@@ -122,7 +124,14 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
     need.mCellsLeft = CellsLeft(action, view, mHits);
-    need.mMostLeft = MostLeft(action, view, mHits);
+    const s32 best = CellsLeft(action, view, answer.mStops);
+    for (const Bot::Answer::Stop& stop : answer.mStops)
+    {
+        if (stop.mBy != ReliveTypes::eNone && CellsLeft(action, view, {stop}) >= best + kMuchFarther)
+        {
+            need.mComesAndGoes.push_back(stop.mByTlv);
+        }
+    }
     need.mSetOut = mNearest.empty() ? 0 : mNearest[0].mStart;
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);
