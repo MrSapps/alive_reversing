@@ -106,6 +106,7 @@ private:
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
+    static s32 MostLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     const Action* WaitedFor(const Action& action, const Never* need) const;
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then, s32 start);

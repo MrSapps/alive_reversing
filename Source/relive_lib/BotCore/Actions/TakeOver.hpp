@@ -13,10 +13,16 @@ namespace BotCore {
 class TakeOver final : public Action
 {
 public:
-    TakeOver(u32 sligId, u32 stopKey, std::vector<u32> others) : mId(sligId), mStopKey(stopKey), mOthers(std::move(others)) {}
+    // madeBy: the switch of a lever that lets it out of its spawner first (0: none)
+    TakeOver(u32 sligId, u32 stopKey, std::vector<u32> others, s32 madeBy = 0) : mId(sligId), mStopKey(stopKey), mOthers(std::move(others)), mMadeBy(madeBy) {}
     Who WhoDoes() const override { return Who::Abe(); }
     // He stands on its screen and it is the first Slig of that screen in the game's list (the one his chant takes), alive: what the plan kills before is not taken over
-    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eSligScreen, mId}), First(mId), Fact{Dead(mId).mKey, 0}}; }
+    Facts Needs() const override
+    {
+        Facts needs = {In(Who::Abe(), {PlaceKind::eSligScreen, mId}), First(mId), Fact{Dead(mId).mKey, 0}};
+        needs.insert(needs.end(), mMadeBy != 0 ? 1 : 0, SwitchIs(mMadeBy, 1));
+        return needs;
+    }
     // Another Slig taken instead fails the try: none of the others is held
     Facts Keeps(const View&) const override
     {
@@ -40,6 +46,7 @@ private:
     u32 mId;
     u32 mStopKey;
     std::vector<u32> mOthers;
+    s32 mMadeBy;
 };
 
 // Back in himself: the chant held at the Slig (it stands, the game's own end of a possession: Slig::Motion_37_Depossessing blows it up after 30

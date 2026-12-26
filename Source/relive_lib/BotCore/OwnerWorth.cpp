@@ -188,6 +188,7 @@ void Owner::LookAtHeld(const View& view)
     {
         mHeld = HeldId(view);
         mCheckWorth = mHeld != 0;
+        mTakenFor.reset();
     }
     if (mCheckWorth && !OnTheWayOut() && !mSubGoal && mRunner && mRunner->AtBoundary())
     {
@@ -211,18 +212,18 @@ bool Owner::TakeWorth(const View& view)
     };
     Offers probe;
     keepsIt(view, probe);
-    // (what he took it over for comes first, where only the way out is wanted: shooting may take it where it can not come back from)
-    if (!mSaves && mCurrent && Plan().Make(view, {mCurrent->mFact}, probe, {}).mFound)
-    {
-        return false;
-    }
+    // (what he took it over for comes first, where only the way out is wanted: shooting may take it where it can not come back from. But for a kennel of the list:
+    // its Slogs come as he goes by. Not one that only that goal's own switch sets going)
+    const std::optional<Goal> wanted = mCurrent ? mCurrent : mTakenFor;
+    const bool forThis = !mSaves && wanted && !view.IsTrue(wanted->mFact) && Plan().Make(view, {wanted->mFact}, probe, {}).mFound;
+    const auto comesFirst = [&](const Fact& goal) { return std::any_of(view.Kennels().begin(), view.Kennels().end(), [&](const Kennel& kennel) { return Dead(kennel.mId) == goal && !(SwitchIs(kennel.mSwitch, 1) == wanted->mFact); }); };
     const Facts world = WorldOf(view);
     const Fact* chosen = nullptr;
     s32 best = -1;
     for (const Fact& goal : mWorth)
     {
         const bool failed = std::any_of(mWorthFailed.begin(), mWorthFailed.end(), [&](const Failed& f) { return f.mFact == goal && f.mWorld == world; });
-        if (failed || view.IsTrue(goal) || goal == Dead(HeldId(view)))
+        if (failed || view.IsTrue(goal) || goal == Dead(HeldId(view)) || (forThis && !comesFirst(goal)))
         {
             continue;
         }
@@ -250,6 +251,7 @@ bool Owner::TakeWorth(const View& view)
     Begin(view, mSubFact, keepsIt, true);
     mSubGoal = true;
     mLookedAside = true;
+    mTakenFor = forThis ? wanted : std::nullopt;
     mCurrent.reset();
     return true;
 }

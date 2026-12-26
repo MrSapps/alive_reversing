@@ -12,6 +12,7 @@
 #include "BotCore/PortalWay.hpp"
 #include "BotCore/Runner.hpp"
 #include "BotCore/Actions/CallOff.hpp"
+#include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
 #include "BotCore/Actions/Lead.hpp"
@@ -2078,6 +2079,33 @@ TEST_F(BotCoreWays, ASligNotMadeYetStandsWhereTheGameWillPutIt)
     const BotCore::View view(world, AbeState(), map);
     ASSERT_EQ(view.Sligs().size(), 1u);
     EXPECT_EQ(view.Sligs()[0].mFloorCell, map.NodeAt(300, 160, false));
+}
+
+// A Slig that comes out of its spawner with a lever is taken over once that lever is pulled: before that it is not there
+TEST_F(BotCoreWays, ASligWhoseLeverIsNotPulledYetIsNotThereToBeTakenOver)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    World world;
+    Entity slig = MakeEntity(EntityKind::eSlig, 5, 500, 240, 524, 260);
+    slig.mSwitch = 25;
+    Entity lever = MakeEntity(EntityKind::eLever, 1, 300, 240, 324, 260);
+    lever.mSwitch = 25;
+    world.mEntities = {slig, lever};
+    const auto needsTheLever = [&] {
+        const BotCore::View view(world, AbeState(), map);
+        BotCore::Offers offers;
+        BotCore::TakeOver::Find(view, offers);
+        const BotCore::Facts needs = offers.All().size() == 1 ? offers.All()[0]->Needs() : BotCore::Facts();
+        EXPECT_FALSE(needs.empty());
+        return std::find(needs.begin(), needs.end(), BotCore::SwitchIs(25, 1)) != needs.end();
+    };
+    EXPECT_TRUE(needsTheLever());
+    world.mSwitches[25] = 1;
+    EXPECT_FALSE(needsTheLever());
+    world.mSwitches[25] = 0;
+    world.mEntities.pop_back(); // (nothing he can pull lets it out: what does is the game's)
+    EXPECT_FALSE(needsTheLever());
 }
 
 // A mine lies before his portal: no way goes there and the mine is named; once it is gone the way is free

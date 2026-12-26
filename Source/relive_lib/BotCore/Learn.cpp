@@ -74,7 +74,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     mNothingToChange.clear();
     mNoOtherLevel.clear();
     mNoStopAt.clear();
-    mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
+    mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one, and one that had no way round it there may have one)
+    mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mGoneRound; }), mDearEdges.end());
     FreeTheBarsOf(done);
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here; but what was seen to
     // pass from here is done)

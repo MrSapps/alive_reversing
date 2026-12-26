@@ -50,6 +50,11 @@ s32 Checkpoint::CantSaveReason(BaseMap& map)
         {
             return 3;
         }
+        // (AO: nor with who ends the game: a save has nothing of it, and the world put back would not end)
+        if (pObj && GetGameType() == GameType::eAo && pObj->Type() == ReliveTypes::eGameEnderController && !pObj->GetDead())
+        {
+            return 9;
+        }
     }
     if (!sControlledCharacter || !(sControlledCharacter->mHealth > FP_FromInteger(0)))
     {
