@@ -226,6 +226,11 @@ Fact Through(u32 leverId)
     return {Key(FactKind::eThrough, leverId), 1};
 }
 
+Fact Turned(u32 wheelId, bool yes)
+{
+    return {Key(FactKind::eThrough, wheelId, true), yes ? 1 : 0};
+}
+
 Fact ComesBy(u32 mudId, u32 leverId)
 {
     return {Key(FactKind::eComesBy, mudId), static_cast<s32>(leverId)};

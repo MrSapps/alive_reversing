@@ -35,7 +35,7 @@ enum class FactKind : u32
     eRidesWith, // the Mudokon stands on the lift he stands on
     eStandsOn, // the stretch of floor the Mudokon is on (Drops::Stretches): as far as it gets after him by itself
     eOnFloorOf, // Abe is on his feet on the stretch of floor of a cell, wherever on it
-    eThrough, // Abe stands on the floor under the trap door of a lever (its id)
+    eThrough, // Abe stands on the floor under the trap door of a lever (its id); with the other body's bit: a Mudokon turns the wheel of that id
     eWaitsAt, // the Mudokon stands in that cell and waits for a word
     eComesUpOn, // Abe stands on the stretch of floor of a cell, or pulls himself up on to it: the up key has done its work
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
@@ -156,7 +156,8 @@ Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: on
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
 static const s32 kOnALift = 4; // packing: the values of eHunts from the fifth on (0 to 3: it has lost him, is after him, eats, came to heel)
 inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)
-Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats it: he is nothing to it
+Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat, or a Slog at a bone, and eats it: he is nothing to it
+static const u32 kAnyHunter = 0; // (of no hunter: Eats of whichever Slog has got the bone)
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact AtEase(u32 mudId, bool yes = true); // the Mudokon is itself: neither sad, angry nor sick, so that it does what it is told
@@ -200,6 +201,7 @@ inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cas
 // The one he holds has come to x, going that way
 inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
+Fact Turned(u32 wheelId, bool yes = true); // a Mudokon turns that wheel now
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word

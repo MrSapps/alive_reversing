@@ -1,10 +1,12 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 
-// The Mudokons that sing (AO's ring and lift Mudokons): what each does once it has heard its code said back.
+// What works without his hand on it: the Mudokons that sing (AO's ring and lift Mudokons), and those that turn the wheels.
 namespace BotCore {
 
 // The lever it pulls: the one a step from it (Mudokon::Brain_6_LeverUse looks a cell ahead of where it stands)
@@ -54,6 +56,41 @@ void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const B
         mHangSwitch[thing] = singer.mSwitch;
     }
     mLevers.push_back(singer);
+}
+
+// What is set by stepping on it and by no key: the plates and the invisible zones of the path (Exoddus: Oddysee's plates are kept apart, View::NotePlates)
+static Lever StepOf(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    Lever step;
+    step.mId = e.mId;
+    step.mKind = Lever::Kind::eStep;
+    step.mSwitch = e.mSwitch;
+    step.mX = e.CentreX();
+    step.mY = e.mY1;
+    step.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
+    step.mByAnyone = e.mKind == Bot::EntityKind::eFootSwitch && e.mInputs[0] != 0;
+    const bool anyScale = e.mKind == Bot::EntityKind::eSwitchZone && e.mInputs[0] != 0;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && Inside(e, n) && (anyScale || n.mHalf == e.mHalf))
+        {
+            step.mStands.push_back({static_cast<Cell>(i), false});
+        }
+    }
+    step.mHangs = HangingOn(world, map, e.mSwitch);
+    step.mFollow = FollowsBy(world, e.mSwitch);
+    return step;
+}
+
+void View::NoteSteps(const Bot::World& world)
+{
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        const bool steps = (e.mKind == Bot::EntityKind::eFootSwitch || e.mKind == Bot::EntityKind::eSwitchZone) && e.mSwitch > 1;
+        const Lever step = steps ? StepOf(world, mMap, e) : Lever();
+        mSteps.insert(mSteps.end(), step.mStands.empty() ? 0 : 1, step);
+    }
 }
 
 // Those that are there still, by the screen each is on (in the order of the screens)
@@ -143,6 +180,71 @@ void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 sw
     lever.mFollow.insert(lever.mFollow.end(), switchId > 1 ? 1 : 0, SwitchIs(switchId, 1 - world.Switch(switchId, true)));
     lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
     lever.mLetsOut = LetOutBy(world, map, lever.mSwitch);
+}
+
+// What sets a switch once all of its inputs are on
+void View::NoteWorks(const Bot::World& world)
+{
+    for (const Bot::Entity& logic : world.mEntities)
+    {
+        Works works;
+        works.mSwitch = logic.mSwitch;
+        s32 inputs = 0;
+        for (const s32 input : logic.mInputs)
+        {
+            inputs += input > 1 ? 1 : 0;
+            const auto wheel = std::find_if(mLevers.begin(), mLevers.end(), [input](const Lever& lever) { return lever.mKind == Lever::Kind::eWheel && lever.mSwitch == input; });
+            if (input > 1 && wheel != mLevers.end())
+            {
+                works.mWheels.push_back(wheel->mId);
+                works.mAtOnce = works.mAtOnce || logic.mWithin > 0 || EntityOf(world, Bot::EntityKind::eWorkWheel, wheel->mId)->mHoldOnly; // (a controller puts the early ones back)
+            }
+            works.mInputs.insert(works.mInputs.end(), input > 1 ? 1 : 0, input);
+        }
+        if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 0)
+        {
+            works.mHangs = HangingOn(world, mMap, works.mSwitch);
+            mWorks.push_back(works);
+        }
+    }
+    NoteWhoTurns(world);
+}
+
+std::vector<std::vector<u32>> View::Crews() const
+{
+    std::map<s32, std::vector<u32>> byScreen;
+    for (const Mudokon& mud : mMuds)
+    {
+        if (mud.mAlive && !mud.mRescuedNow && mud.mTakesOrders)
+        {
+            byScreen[mud.mHomeScreen].push_back(mud.mId);
+        }
+    }
+    std::vector<std::vector<u32>> crews;
+    for (const auto& [screen, crew] : byScreen)
+    {
+        if (crew.size() > 1 && crew.size() <= static_cast<std::size_t>(Bot::GameSide::Now().FollowAtOnce()))
+        {
+            crews.push_back(crew);
+        }
+    }
+    return crews;
+}
+
+// A wheel sets its switch in each frame that somebody turns it (the game: WorkWheel::VUpdate), so who has been set to one holds it for as long as it takes the others
+void View::NoteWhoTurns(const Bot::World& world)
+{
+    for (const Lever& wheel : mLevers)
+    {
+        wheel.mKind == Lever::Kind::eWheel ? Put(Turned(wheel.mId).mKey, LiveMudokon(world, mMap, Turned(wheel.mId)) ? 1 : 0) : void();
+    }
+}
+
+// Some wheels that are not done yet want every Mudokon that is left: when one of them dies there is no way on
+bool View::NeedsEveryMudokon() const
+{
+    const std::size_t left = static_cast<std::size_t>(std::count_if(mMuds.begin(), mMuds.end(), [](const Mudokon& mud) { return mud.mAlive && !mud.mRescuedNow; }));
+    return left > 0 && std::any_of(mWorks.begin(), mWorks.end(), [&](const Works& works) { return works.mAtOnce && !IsTrue(SwitchIs(works.mSwitch, 1)) && works.mWheels.size() == left + 1; });
 }
 
 } // namespace BotCore

@@ -94,6 +94,8 @@ struct NavFeature final
     s32 mD = 0;
     s32 mSwitch = 0;
     bool mStartClosed = false;
+    // A door that takes away what he has on him to throw (Path_Door::mClearThrowables)
+    bool mTakesThrowables = false;
     // A barrier that is a wall while it is shut (a slam door): a rock comes back off it
     bool mSolid = false;
     // A trap door of ones that take turns for good (TrapCycle): a floor some of the time whatever is done, so no switch

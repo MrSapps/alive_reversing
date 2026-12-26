@@ -154,6 +154,8 @@ Lines PullLever::Pull(const View& view) const
             const Line slap = {Step::Face(faceLeft), Step::HoldUntil(Bot::Btn::eSpeak5, Dead(mLever.mId))}; // (it throws him back a cell or so as it breaks: that is after it)
             return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{slap};
         }
+        case Lever::Kind::eStep: // (nobody pulls that: StepOn)
+            return {};
         case Lever::Kind::eLever:
             break;
     }

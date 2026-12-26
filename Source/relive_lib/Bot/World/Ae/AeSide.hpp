@@ -3,6 +3,8 @@
 #include "../GameSide.hpp"
 #include "../../GameView.hpp"
 
+enum class SecurityDoorStates : s16;
+
 // Exoddus' side of the reader (GameSide.hpp): its Abe, its words, its map rules and its pieces of the world, by AE's own enums.
 // Its files include no header of Oddysee.
 namespace Bot {
@@ -53,7 +55,8 @@ public:
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak4; }
-    Talk TalkOf(const Guid& tlvGuid) const override;
+    Talk TalkOf(const Guid& tlvGuid) const override; // (Ae/AeTalk.cpp)
+    static Talk HowFar(::SecurityDoorStates state);
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;

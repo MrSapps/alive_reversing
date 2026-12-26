@@ -98,6 +98,8 @@ enum class EntityKind : u8
     eSpiritLock,
     // AE's Fleech, where the path makes it: it goes for whoever is about, down and up where he goes too. mAsleep: until something wakes it
     eFleech,
+    // AE's invisible switch: to stand in it sets mSwitch (mOp). mInputs[0]: 1 when it is for him at either scale. One that calls the alarm is no thing of the bot's
+    eSwitchZone,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -284,6 +286,8 @@ struct Entity final
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
+    // A Slog: it eats (a bone, or whom it has)
+    bool mEats = false;
     // A Slog: it has come to the Slig it listens to and waits for its word
     bool mHeels = false;
     // A Slog spawner (Oddysee's kennels, a hunter like a Slog): mSwitch sets it going, mMore is how many Slogs it has still to make (its own count), mLive that one
@@ -296,6 +300,10 @@ struct Entity final
     bool mSick = false;
     // A live Mudokon: what it is doing now, by its motion (observed)
     MudDoing mAct = MudDoing::eOther;
+    // A live Mudokon: the wheel it turns now (that entity's id; 0: none)
+    u32 mTurnsWheel = 0;
+    // (logic) all of its inputs have to come on within so many frames, else it puts them back (0: no such limit)
+    s32 mWithin = 0;
     // A Mudokon: how it feels (its TLV's until it is seen)
     MudMood mMood = MudMood::eNormal;
 
@@ -644,6 +652,8 @@ struct World final
     // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
+    // The sacks of the path give bones, which its Slogs eat (Exoddus)
+    bool mGivesBones = false;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount

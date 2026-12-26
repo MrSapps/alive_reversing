@@ -137,12 +137,6 @@ SligSays AeSide::SligSaysOf(s16 motion) const
     return m == M::Motion_29_SpeakWhat || m == M::Motion_31_Blurgh ? SligSays::eRefuses : m == M::Motion_17_GameSpeak ? SligSays::eSpeaks : SligSays::eNothing;
 }
 
-// NOT DONE: Exoddus' locks that listen to a Slig and its Mudokons that give a ring for a code (none on the way through the Mines) are read as not there
-Talk AeSide::TalkOf(const Guid&) const
-{
-    return Talk::eGone;
-}
-
 s32 AeSide::Carried() const
 {
     return ::gAbe ? ::gAbe->mBaseThrowableCount : 0;

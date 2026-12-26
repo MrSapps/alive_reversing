@@ -256,12 +256,10 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     }
     for (const Hunter& hunter : mHunters)
     {
-        if (hunter.mCell >= 0 && (hunter.mEatsMeat || mThrowsBurn)) // (meat for the one that eats it; at another only what blasts: a rock is nothing to it)
+        if (hunter.mCell >= 0 && (hunter.mEatsMeat || hunter.mEatsBones || mThrowsBurn)) // (meat for the one that eats it, bones for a Slog; at another only what blasts: a rock is nothing to it)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)];
-            Target target{hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid)};
-            target.mEats = hunter.mEatsMeat;
-            mTargets.push_back(target);
+            mTargets.push_back({hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid), false, hunter.mEatsMeat || hunter.mEatsBones, hunter.mEatsBones});
         }
     }
 }
