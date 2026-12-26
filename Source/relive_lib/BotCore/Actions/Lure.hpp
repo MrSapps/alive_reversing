@@ -27,6 +27,7 @@ public:
     u32 TurnsAway() const override { return mSlig ? 0 : NumberOfGuid(mHunter.mGuid); }
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
+    bool LeadsToTheNext(const View& view, std::size_t variant) const override { return !mSlig || variant < Do(view).size() / 2; } // (the second half does not wait for it to come)
     bool WaitsThere() const override { return mThrough < 0; }
     bool IsOfHisScreen() const override { return true; } // (its way in begins where he stands: from another screen it is another one)
     s32 Cost(const Bot::NavGraph&) const override;

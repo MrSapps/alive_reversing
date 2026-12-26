@@ -1531,6 +1531,12 @@ TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
     const BotCore::Lines lines = lure.Do(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mFact, onItsScreen);
+    // (he may leave it on a screen between: then the plan is made anew from there, and nothing of the old one is asked from the end of the line)
+    for (std::size_t i = 0; i < lines.size(); i++)
+    {
+        EXPECT_EQ(lure.LeadsToTheNext(view, i), lines[i].back().mFact == onItsScreen) << i;
+    }
+    EXPECT_FALSE(lure.LeadsToTheNext(view, lines.size() - 1));
     for (const auto& offer : offers.All())
     {
         const NavNode& rest = map.Nodes()[static_cast<std::size_t>(offer->EndCell(view, 0))];
