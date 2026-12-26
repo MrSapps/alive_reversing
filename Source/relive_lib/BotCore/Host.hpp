@@ -8,6 +8,7 @@
 #include "HubDoors.hpp"
 #include "Route.hpp"
 #include "WayBack.hpp"
+#include "Exoddus/BeastSurvey.hpp"
 #include "Exoddus/TrackSurvey.hpp"
 #include <memory>
 #include <string>
@@ -95,6 +96,7 @@ private:
     std::unique_ptr<Owner> mOwner;
     std::unique_ptr<Bot::MoveProbe> mProbe;
     WayBack mWayBack;
+    BeastSurvey mBeasts; // which rings a beast he takes over pulls, asked of the game where he stands on its screen
     TrackSurvey mSurvey; // where the rails take what goes on them, asked of the game where he stands by it
     u64 mTurn = 1; // of the game's loop
     Cell mCellBefore = -1; // where he was when the last line was asked for

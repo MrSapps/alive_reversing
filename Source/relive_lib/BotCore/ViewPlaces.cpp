@@ -56,6 +56,23 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
     return stands;
 }
 
+// Where he may slap a lock with a spirit in it: the point a cell before him is inside its picture (Abe::Motion_62_Punch), a cell off on either side
+std::vector<Lever::Stand> SpiritLockStands(const Bot::NavGraph& map, const Bot::Entity& lock)
+{
+    std::vector<Lever::Stand> stands;
+    const s32 step = Bot::NavGraph::GridStep(lock.mHalf);
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        const bool beside = std::abs(std::abs(n.mX - lock.CentreX()) - step) <= step / 2;
+        if (!n.mRide && !n.mLow && n.mHalf == lock.mHalf && beside && n.mY >= lock.mY1 && n.mY <= lock.mY2 + step)
+        {
+            stands.push_back({static_cast<Cell>(i), n.mX > lock.CentreX()});
+        }
+    }
+    return stands;
+}
+
 // The cells where a hello may be answered by this Mudokon: every cell of its camera (the game's test is the camera, not the floor: MudokonListens::HearsSpeech),
 // those of its own floor first, nearest it first. What does not change by itself: that it is the one that answers (the nearest to Abe, AnswersAHello) is
 // what the ask finds out (Until Answered), and that nobody is alerted is a fact (NobodyListens)

@@ -22,6 +22,7 @@ public:
             mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
         }
         mAsk->mPlayOn = on;
+        mAsk->mThenAtGoal = on; // (played to where it is done, not through the turns after it he was watched for: at the end of those whoever is after him is upon him)
         mAsk->mPlay = false;
         mAsk->mSafeAfter = mStays ? std::max(mAsk->mSafeAfter, Widen::Stay()) : mAsk->mSafeAfter;
         mAnswered = false;

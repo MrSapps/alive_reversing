@@ -96,5 +96,11 @@ void DoorBlocker::RestoreFromSaveState(const DoorBlockerSaveState& state)
         return;
     }
     DoorBlocker* p = static_cast<DoorBlocker*>(pObj);
+    // It was there in the saved world: with its switch on it is so until it has played its opening (the constructor makes none for a door that is open)
+    p->SetDead(false);
     p->mDone = state.mDone;
+    if (p->mDone)
+    {
+        p->GetAnimation().Set_Animation_Data(p->GetAnimRes(AnimId::Door_Lock_Open));
+    }
 }

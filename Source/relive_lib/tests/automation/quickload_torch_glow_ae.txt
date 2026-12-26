@@ -1,0 +1,17 @@
+# Exoddus: a torch that burns has a glow behind it, an object its update makes. A quicksave has it, and a load makes it again: without it the first
+# update after the load made another one, with the next id and other random numbers, and nothing was as in the saved game from there on.
+timeout 180
+start mudomo_vault 8 1
+wait_until in_game
+wait_frames 60
+switch 131 1
+wait_frames 60
+quicksave
+hash_mark saved
+wait_frames 40
+hash_mark later
+quickload
+expect_hash saved
+wait_frames 40
+expect_hash later
+quit

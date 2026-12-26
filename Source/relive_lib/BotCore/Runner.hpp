@@ -85,6 +85,7 @@ private:
     bool BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteAlike(const Bot::Answer& answer);
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
+    void NoteLandings(const Action& action, const View& view, const Bot::Answer& answer);
     bool AnotherWay(const Action& action, const View& view);
     std::vector<s32> DearEdges() const;
     static std::vector<Cell> WayOf(const Action& action, const View& view);

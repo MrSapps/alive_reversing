@@ -1257,6 +1257,14 @@ inline void to_json(nlohmann::json& j, const DoorFlameSaveState& p)
         }
         j["sparks"] = sparks;
     }
+    j["has_glow"] = p.mHasGlow;
+    if (p.mHasGlow)
+    {
+        j["glow_x"] = p.mGlowXPos;
+        j["glow_y"] = p.mGlowYPos;
+        j["glow_x_off"] = p.mGlowXOff;
+        j["glow_y_off"] = p.mGlowYOff;
+    }
 }
 
 inline void from_json(const nlohmann::json& j, DoorFlameSaveState& p)
@@ -1286,6 +1294,14 @@ inline void from_json(const nlohmann::json& j, DoorFlameSaveState& p)
             sparks.at(i).at("sprite_scale").get_to(p.mSparks[i].mSpriteScale);
             sparks.at(i).at("anim").get_to(p.mSparks[i].mAnim);
         }
+    }
+    p.mHasGlow = j.contains("has_glow") && j.at("has_glow").get<bool>();
+    if (p.mHasGlow)
+    {
+        j.at("glow_x").get_to(p.mGlowXPos);
+        j.at("glow_y").get_to(p.mGlowYPos);
+        j.at("glow_x_off").get_to(p.mGlowXOff);
+        j.at("glow_y_off").get_to(p.mGlowYOff);
     }
 }
 

@@ -80,6 +80,9 @@ private:
     static void ReadTheSlogs(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
     static void ReadTheMineCar(Reading& reading);
+    static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)
+    static void ReadTheBeasts(Reading& reading); // (Ae/AeBeasts.cpp)
+    static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
 };
 
 } // namespace Bot

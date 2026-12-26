@@ -73,6 +73,7 @@ enum class FeatureKind : u8
                   // (mA, mB: the frames it waits, at least and at most)
     eStartController, // AO: where a character walked over a camera's edge is put when there is no floor within 40 of
                       // his height there: the first floor in its rectangle's height (BaseAliveGameObject::VSetXSpawn)
+    eWeb,         // AE: a line of web a Paramite climbs (ParamiteWebLine): its rectangle is at its foot
 };
 
 // Something in the map that changes where Abe can go. From the path's TLVs, see GameView.
@@ -277,6 +278,8 @@ struct NavEdge final
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
+    // A teleporter that a plate in it sets off: he need only come on to the plate
+    bool mByAPlate = false;
 };
 
 // A grid cell of floor Abe can stand on
@@ -336,6 +339,21 @@ struct NavRide final
     s32 mToY = 0;
 };
 
+// What a beast he has taken over did with a row of keys, asked of the game (BotCore/Exoddus/BeastSurvey): the switch it turned. Each leg is a walk to a place
+// across the screen (mTo) or keys held until it stands again
+struct NavErrand final
+{
+    struct Leg final
+    {
+        u32 mKeys = 0;
+        s32 mTo = -1;       // (a walk: the x it is to come to)
+        bool mLeft = false;
+    };
+    u32 mBeast = 0;
+    s32 mSwitch = 0;
+    std::vector<Leg> mLegs;
+};
+
 // Where Abe can stand in a path and how he gets from one place to the next. Built from the lines and features alone:
 // it is a guess at what the game allows, which the bot corrects by doing (see Bot::LearnEdge).
 class NavGraph final
@@ -355,6 +373,8 @@ public:
     {
         return mEdges;
     }
+    // A way the game has shown and the map did not have (where a drop or a jump of its really comes down): it is one of the map's from now on. False: it has it
+    bool Learn(const NavEdge& edge) const;
     // A number about the map that is worked out once (what: whose number, index: of which edge or feature)
     s32 Once(s32 what, s32 index, const std::function<s32()>& work) const
     {
@@ -376,6 +396,15 @@ public:
     {
         mRideSpots.push_back({x, y});
         mRides.insert(mRides.end(), from.begin(), from.end());
+    }
+    // The errands of a beast, with the switches the path had when it was asked (a number of them): with others it is asked again
+    const std::vector<NavErrand>& Errands() const { return mErrands; }
+    bool ErrandsKnownOf(u32 beast, u64 switches) const { return std::find(mErrandsAsked.begin(), mErrandsAsked.end(), std::make_pair(beast, switches)) != mErrandsAsked.end(); }
+    void NoteErrands(u32 beast, u64 switches, const std::vector<NavErrand>& found) const
+    {
+        mErrandsAsked.push_back({beast, switches});
+        mErrands.erase(std::remove_if(mErrands.begin(), mErrands.end(), [beast](const NavErrand& e) { return e.mBeast == beast; }), mErrands.end());
+        mErrands.insert(mErrands.end(), found.begin(), found.end());
     }
     // The rides hold only while the same switches keep their gates shut on the rails: with others they are asked again
     void RidesHoldWhileShut(const std::vector<s32>& switches) const
@@ -476,6 +505,8 @@ public:
 private:
     mutable std::map<std::pair<s32, s32>, s32> mOnce;
     mutable std::vector<NavRide> mRides;
+    mutable std::vector<NavErrand> mErrands;
+    mutable std::vector<std::pair<u32, u64>> mErrandsAsked;
     mutable std::vector<s32> mRideGates;
     mutable std::vector<std::pair<s32, s32>> mRideSpots;
     mutable std::shared_ptr<ThrowMemo> mThrows;
@@ -540,7 +571,8 @@ private:
     mutable std::size_t mNodesByXFor = static_cast<std::size_t>(-1);
     // Where bats fly: the boxes of their tracks (x1, y1, x2, y2)
     std::vector<std::array<s32, 4>> mBatBoxes;
-    std::vector<NavEdge> mEdges;
+    mutable std::vector<NavEdge> mEdges;
+    mutable std::map<s32, std::vector<s32>> mLearned; // by cell: the ways out of it that were learned, which stand behind all the others
     std::vector<NavExit> mExits;
     // Per line: its first node and how many (in x order)
     std::vector<s32> mLineFirst;
