@@ -79,7 +79,8 @@ bool EdgeKindInLines(Bot::EdgeKind kind);
 // through `live` (one fact to a function of the game as it is each turn).
 using LiveFact = std::function<std::function<bool()>(const Fact&)>;
 // The way along these edges of the map (the edges of one floor in a row are ONE move by the gait, the other kinds as the map says)
-Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait);
+// isOpen: which of his own portals stand open now: by a run he goes on into those with no stop before them
+Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen = nullptr);
 Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);

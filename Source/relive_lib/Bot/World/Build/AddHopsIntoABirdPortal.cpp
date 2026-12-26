@@ -8,6 +8,7 @@
 namespace Bot {
 
 static const s32 kHopOut = 61; // (how far his hop takes him: from 1278 to 1339 out of the portal exit of Stock Yards' path 6 at 1303)
+static const s32 kHopOutEnds = 71; // (where the last turn of that flight ends: Abe::Motion_29_HopBegin and Motion_30_HopMid, 17 and four times 13.57)
 
 // A bird portal of Abe's own: hopped into from a few cells before it, out at its exit; or a way out of the path.
 void NavGraph::AddHopsIntoABirdPortal(Making& making)
@@ -97,8 +98,14 @@ void NavGraph::AddHopsIntoABirdPortal(Making& making)
                 // (the game puts him a cell to the other side of its left edge (Abe's eSetNewAbePosition_4, BirdPortal::VExitPortal) and he hops out from there: past the
                 // end of a short floor, on to the one below)
                 const s32 past = (out.mHalf ? kHopOut / 2 : kHopOut) - GridStep(out.mHalf);
-                const s32 cx = out.mX1 + (out.mDir == 0 ? -past : past);
-                const s32 line = FloorBelow(cx, out.mY1 - 20, out.mHalf, &fy);
+                const s32 lastTurn = (kHopOutEnds - kHopOut) / (out.mHalf ? 2 : 1);
+                const s32 end = out.mX1 + (out.mDir == 0 ? -past - lastTurn : past + lastTurn);
+                const s32 under = FloorBelow(end, out.mY1 - 20, out.mHalf, &fy);
+                // (a floor that ends before that turn does he goes past, down to the one under it: Stock Yards' path 4, out at 5499 over the floor that ends at 5537)
+                const s32 near = out.mX1 + (out.mDir == 0 ? -past : past);
+                const s32 first = FloorBelow(near, out.mY1 - 20, out.mHalf, &fy);
+                const s32 cx = under >= 0 && under != first ? end : near;
+                const s32 line = cx == end ? under : first;
                 if (line >= 0)
                 {
                     AddEdge(edges, from, NodeOnLine(line, cx), EdgeKind::ePortal, 3 * kWellCost, static_cast<s32>(k), portal.mDir != 0);

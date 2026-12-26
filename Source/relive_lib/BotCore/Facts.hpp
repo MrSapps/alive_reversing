@@ -103,7 +103,7 @@ enum class PlaceKind : u8
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
-    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
+    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him (of a portal of his own: every cell it hears him from)
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
     eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)

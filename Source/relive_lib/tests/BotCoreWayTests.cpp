@@ -25,6 +25,7 @@
 #include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
+#include "BotCore/Actions/OpenPortal.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/DashPull.hpp"
 #include "BotCore/Plan.hpp"
@@ -155,6 +156,82 @@ TEST_F(BotCoreWays, AWayGoesThroughAbesPortalToAFloorNothingElseLeadsTo)
         portal = portal || map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::ePortal;
     }
     EXPECT_TRUE(portal);
+}
+
+// He hops out of his portal past the end of a floor that ends before the flight does, down to the one under it (the Stockyards' path 4)
+TEST_F(BotCoreWays, OutOfHisPortalHeGoesPastAFloorThatEndsBeforeTheHopDoes)
+{
+    for (const s32 end : {1439, 1470})
+    {
+        NavInput in = WithAbesPortal();
+        in.mLines[2] = Line(1350, 260, end, 260, 0);
+        in.mLines.push_back(Line(1350, 360, 1700, 360, 0));
+        NavGraph map;
+        map.Build(in);
+        const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::ePortal; });
+        ASSERT_NE(through, map.Edges().end());
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(through->mTo)].mY, end == 1439 ? 360 : 260);
+    }
+}
+
+// Where the portal does not hear him (its doves mind him there) it is opened from another floor of its screen, where he goes first, before the way that leads through it
+// (the Stockyards' path 4: from the ledge over the Slog)
+TEST_F(BotCoreWays, HisPortalIsOpenedFromAnotherFloorOfItsScreenWhereItDoesNotHearHim)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    const auto needsAt = [&](s32 x) {
+        BotCore::View view(world, AbeState(), map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(x, 260, false));
+        EXPECT_EQ(BotCore::OpenPortal::OnTheWay(view, view.WayEdges(map.NodeAt(275, 260, false), map.NodeAt(1500, 260, false))), kPortal);
+        BotCore::Offers offers;
+        BotCore::OpenPortal::Find(view, offers);
+        return offers.All().size() == 1 ? offers.All()[0]->Needs() : BotCore::Facts();
+    };
+    EXPECT_EQ(needsAt(275), (BotCore::Facts{BotCore::BirdsAt(kPortal)}));
+    EXPECT_EQ(needsAt(475), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eChantFar, kPortal}), BotCore::BirdsAt(kPortal)}));
+}
+
+// The floor before it is too short to chant on, its doves mind him everywhere there: no way until it is opened from elsewhere on its screen, and then one
+// (the Stockyards' path 1: with nobody to rescue there any more he could not leave the secret area)
+TEST_F(BotCoreWays, APortalOnAFloorTooShortToChantOnIsAWayOnceItIsOpenedFromElsewhere)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines[1] = Line(440, 260, 610, 260, 0);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    BotCore::View view(world, AbeState(), map);
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mStands.push_back({map.NodeAt(1500, 260, false), true});
+    view.Add(lever);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(465, 260, false));
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1});
+    EXPECT_TRUE(go.Do(view).empty());
+    BotCore::Offers offers;
+    BotCore::Go::Find(view, offers);
+    EXPECT_TRUE(std::any_of(offers.All().begin(), offers.All().end(), [&go](const auto& offer) { return offer->Text().find(go.Text() + " by portal") == 0; }));
+    view.SetTrue(BotCore::PortalOpen(kPortal));
+    EXPECT_FALSE(go.Do(view).empty());
+}
+
+// Into his portal that stands open he runs with no stop before it: who is after him has him at a stop. Shut, he stops to chant
+TEST_F(BotCoreWays, IntoAPortalThatStandsOpenHeRunsWithNoStop)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::View view(map);
+    const std::vector<s32> way = view.WayEdges(map.NodeAt(275, 260, false), map.NodeAt(1500, 260, false));
+    const auto stops = [&](bool open) {
+        const BotCore::Line line = BotCore::WayLine(map, way, Gait::eRun, [open](u32) { return open; });
+        return line.empty() ? -1 : line[0].mKind == BotCore::Step::Kind::eMoveTo ? 1 : 0;
+    };
+    EXPECT_EQ(stops(false), 1);
+    EXPECT_EQ(stops(true), 0);
 }
 
 // Out of the path by a portal he hops in from beside it, or jumps in at a run from one cell farther off (over a mine that lies before it)

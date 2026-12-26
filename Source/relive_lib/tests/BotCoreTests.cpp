@@ -153,6 +153,17 @@ static bool Logged(const TablePort& port, const std::string& text)
     return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
 }
 
+// The whole log, for a test that failed
+static std::string AllOf(const TablePort& port)
+{
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line + "\n";
+    }
+    return all;
+}
+
 // An action with two variants, the second one step longer; and one that changes what stops it
 class DoTwoWays final : public BotCore::Action
 {
@@ -3631,6 +3642,66 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
         EXPECT_EQ(view.ScreenOfCell(stop), view.ScreenOfCell(to));
         EXPECT_LT(map.Nodes()[static_cast<std::size_t>(stop)].mX, hitX);
     }
+}
+
+// What was after him before he went through his portal does not come after him there: where it lets him out is the first place to stop in on a way that no start gets
+// through (the Stockyards' path 4: a Slog on this side, another on the way that goes on)
+TEST(BotCoreRunner, WhereHisPortalLetsHimOutIsTheFirstStopOnAWayThroughIt)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(1350, 260, 1600, 260, 0));
+    Bot::NavFeature portal = Feature(Bot::FeatureKind::ePortal, 500, 250, 524, 274);
+    portal.mId = 4015;
+    portal.mDestPath = -1;
+    portal.mDir = 0;
+    portal.mDestCamera = 7;
+    in.mFeatures.push_back(portal);
+    Bot::NavFeature exit = Feature(Bot::FeatureKind::ePortalExit, 1400, 250, 1424, 274);
+    exit.mCamera = 7;
+    in.mFeatures.push_back(exit);
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 260, false)));
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mStands.push_back({map.NodeAt(1590, 260, false), true});
+    view.Add(lever);
+    view.Refresh();
+    TablePort port;
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlog;
+            stop.mPrim = 0;
+            stop.mX = 1560;
+            stop.mY = 260;
+            stop.mFrame = 200; // (whenever he sets out)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, BotCore::Go::Find);
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1})});
+    for (int turn = 0; turn < 80 && !Logged(port, "no start gets past ("); turn++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "no start gets past (")) << AllOf(port);
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    ASSERT_GT(stops.size(), 1u);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::ePortal; });
+    ASSERT_NE(through, map.Edges().end());
+    EXPECT_EQ(stops[0], through->mTo);
 }
 
 // He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a

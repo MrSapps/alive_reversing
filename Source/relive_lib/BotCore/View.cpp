@@ -164,7 +164,10 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)
         {
-            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), {}, SpotOfPortal(map, e).mX});
+            std::vector<Cell> hears = ChantCells(map, e, true);
+            const std::vector<Cell> onItsFloor = ChantCells(map, e, false); // (or beyond a gap at its height)
+            hears.insert(hears.end(), onItsFloor.begin(), onItsFloor.end());
+            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), hears, SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
@@ -203,7 +206,10 @@ void View::NotePlaces()
         Put(In(Who::Abe(), {kind, id}).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
         Put(In(Who::Slig(0), {kind, id}).mKey, mHeldCell >= 0 && std::find(cells.begin(), cells.end(), mHeldCell) != cells.end() ? 1 : 0);
     };
-    const auto off = [&note](const Portal& portal) { note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false)); note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true)); };
+    const auto off = [&note](const Portal& portal) {
+        const std::vector<Place> places = {{PlaceKind::eChantFar, portal.mId}, {PlaceKind::eOffScreen, OffScreenId(portal.mId, false)}, {PlaceKind::eOffScreen, OffScreenId(portal.mId, true)}};
+        std::for_each(places.begin() + (portal.mFarChantCells.empty() ? 1 : 0), places.end(), [&note](const Place& place) { note(place.mKind, place.mId); });
+    };
     for (const Mudokon& mud : mMuds)
     {
         note(PlaceKind::eHello, mud.mId);
@@ -211,10 +217,6 @@ void View::NotePlaces()
     for (const Portal& portal : mPortals)
     {
         note(PlaceKind::eChant, portal.mId);
-        if (!portal.mFarChantCells.empty())
-        {
-            note(PlaceKind::eChantFar, portal.mId);
-        }
         off(portal);
     }
     std::for_each(mWayPortals.begin(), mWayPortals.end(), off);

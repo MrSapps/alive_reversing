@@ -46,6 +46,11 @@ static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, st
     return IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) || (IsNext(map, edges, i, Bot::EdgeKind::eFall, left) && RunsOn(map, edges, i));
 }
 
+static bool IntoAnOpenPortal(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left, const std::function<bool(u32)>& isOpen)
+{
+    return isOpen && IsNext(map, edges, i, Bot::EdgeKind::ePortal, left) && isOpen(map.Input().mFeatures[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(edges[i])].mFeature)].mId);
+}
+
 static const std::size_t kCellsToStop = 4; // search: a run needs this many to come to a stand
 
 // What a roll comes up into at a run, with no stop after it: a run long enough to stop in, the next roll, a jump or a drop the same way
@@ -93,7 +98,7 @@ static bool GoesOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
 }
 
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
-Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
+Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen)
 {
     Line line;
     Cell runUp = -1;
@@ -122,7 +127,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             i++;
             continue;
         }
-        if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && RunsInto(map, edges, i + 1, edge.mLeft))
+        if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && (RunsInto(map, edges, i + 1, edge.mLeft) || IntoAnOpenPortal(map, edges, i + 1, edge.mLeft, isOpen)))
         {
             continue; // (both begin with a run from where he stands)
         }

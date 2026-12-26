@@ -2,7 +2,7 @@
 #include "../Line.hpp"
 #include "../PortalWay.hpp"
 #include <algorithm>
-#include <set>
+#include <map>
 
 namespace BotCore {
 
@@ -18,31 +18,59 @@ static u32 PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
     return map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId;
 }
 
+static bool IsShut(const View& view, const Bot::NavEdge& edge)
+{
+    return edge.mKind == Bot::EdgeKind::ePortal && !view.IsTrue(PortalOpen(PortalOf(view.Map(), edge)));
+}
+
 static bool HearsHim(const View& view, const Bot::NavEdge& edge)
 {
     const Cell here = view.CellOf(Who::Abe());
-    return here >= 0 && edge.mKind == Bot::EdgeKind::ePortal && !view.IsTrue(PortalOpen(PortalOf(view.Map(), edge))) && PortalWay::HeardFrom(view.Map(), edge, here);
+    return here >= 0 && PortalWay::HeardFrom(view.Map(), edge, here);
+}
+
+static bool HearsHimElsewhere(const View& view, u32 portal)
+{
+    return !view.CellsOf({PlaceKind::eChantFar, portal}).empty();
 }
 
 u32 OpenPortal::OnTheWay(const View& view, const std::vector<s32>& edges)
 {
-    const auto portal = std::find_if(edges.begin(), edges.end(), [&view](s32 edge) { return HearsHim(view, view.Map().Edges()[static_cast<std::size_t>(edge)]); });
-    return portal == edges.end() ? 0 : PortalOf(view.Map(), view.Map().Edges()[static_cast<std::size_t>(*portal)]);
+    for (const s32 at : edges)
+    {
+        const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
+        if (IsShut(view, edge) && (HearsHim(view, edge) || HearsHimElsewhere(view, PortalOf(view.Map(), edge))))
+        {
+            return PortalOf(view.Map(), edge);
+        }
+    }
+    return 0;
+}
+
+bool OpenPortal::HasToBeFirst(const View& view, const std::vector<s32>& edges)
+{
+    return std::any_of(edges.begin(), edges.end(), [&view](s32 at) {
+        const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
+        return IsShut(view, edge) && !PortalWay::Taken(view.Map(), edge);
+    });
 }
 
 void OpenPortal::Find(const View& view, Offers& offers)
 {
-    std::set<u32> portals; // (the map has an edge for each cell he hops from)
+    std::map<u32, bool> portals; // (the map has an edge for each cell he hops from) -> whether it hears him from here
     for (const Bot::NavEdge& edge : view.Map().Edges())
     {
-        if (HearsHim(view, edge))
+        if (IsShut(view, edge))
         {
-            portals.insert(PortalOf(view.Map(), edge));
+            portals[PortalOf(view.Map(), edge)] |= HearsHim(view, edge);
         }
     }
-    for (const u32 portal : portals)
+    for (const auto& [portal, hears] : portals)
     {
-        offers.Add<OpenPortal>(portal);
+        if (hears || HearsHimElsewhere(view, portal))
+        {
+            offers.Add<OpenPortal>(portal, !hears);
+        }
     }
 }
 
