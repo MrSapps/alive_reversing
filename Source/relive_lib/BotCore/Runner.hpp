@@ -96,6 +96,7 @@ private:
     static std::vector<Cell> WayOf(const Action& action, const View& view);
     static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
     bool ComeNearer(const Action& action, const View& view, const Bot::Answer& answer);
+    bool NoStopIsOfUse(const Action& action, const std::vector<Cell>& way, std::size_t hit) const;
     bool StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer);
     void NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
     bool DropStop(const Action& action, s32 stage);

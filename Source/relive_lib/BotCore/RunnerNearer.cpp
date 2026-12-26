@@ -116,6 +116,14 @@ std::size_t Runner::FarthestHit(const View& view, const std::vector<Cell>& way, 
 }
 
 static const s32 kMuchFarther = 4; // search: cells
+static const s32 kFarther = 4;     // search: cells: a try that got so much farther than the last stops were made for is a reason for new ones
+
+// A stop on this way has been asked for from here and was of no use, and no try has got much farther since
+bool Runner::NoStopIsOfUse(const Action& action, const std::vector<Cell>& way, std::size_t hit) const
+{
+    const auto noStop = mNoStopAt.find(action.Text());
+    return noStop != mNoStopAt.end() && static_cast<s32>(way.size() - 1 - hit) + kFarther > noStop->second;
+}
 
 // From now on the action needs him to stand in one of the cells first (in the place of an older stop of it, which he has passed)
 void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
@@ -148,6 +156,10 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
         return false;
     }
     const std::size_t hit = FarthestHit(view, way, mAlikeHits);
+    if (NoStopIsOfUse(action, way, hit))
+    {
+        return false;
+    }
     const auto onItsScreen = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(way[hit]); };
     std::vector<Cell> cells, near;
     bool cameIn = false;
@@ -177,7 +189,6 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
     return true;
 }
 
-static const s32 kFarther = 4;             // search: cells: a try that got so much farther than the last stops were made for is a reason for new ones
 static const s32 kStopsOnAWay = 8;         // search: an action's way is cut this often at most
 static const std::size_t kBetweenStops = 2; // search: every other cell is one to stop in
 static const std::size_t kPastTheHit = 12;   // search: a shadow this many cells past the farthest try is still looked at
@@ -220,8 +231,7 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
         return false;
     }
     const std::size_t hit = FarthestHit(view, way, mHits);
-    const auto noStop = mNoStopAt.find(action.Text());
-    if (noStop != mNoStopAt.end() && static_cast<s32>(way.size() - 1 - hit) + kFarther > noStop->second)
+    if (NoStopIsOfUse(action, way, hit))
     {
         return false;
     }

@@ -3865,6 +3865,16 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
         EXPECT_EQ(view.ScreenOfCell(stop), view.ScreenOfCell(to));
         EXPECT_LT(map.Nodes()[static_cast<std::size_t>(stop)].mX, hitX);
     }
+    // (no stop is of use either: that is known from then on, and the way is not cut again and again until the plans run out)
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 4000 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    const auto cuts = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("its clock begins as he comes") != std::string::npos; });
+    EXPECT_EQ(cuts, 1);
+    EXPECT_EQ(runner.Why().find("replanned too often"), std::string::npos);
 }
 
 // He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a
