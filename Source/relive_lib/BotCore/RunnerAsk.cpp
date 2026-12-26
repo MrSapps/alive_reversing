@@ -37,14 +37,16 @@ void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, boo
         // (a kept fact holds until the line has done what it was for: the Mudokon the portal took is no longer with him, and the portal is gone)
         std::function<bool()> live = LiveOf(view, keep);
         std::vector<std::function<bool()>> ends;
+        Bot::Mix key(KeyOfLive(view, keep));
         for (const Fact& end : action.Ends(view))
         {
             ends.push_back(LiveOf(view, end));
+            key.Add(KeyOfLive(view, end));
         }
         ask.mKeeps.push_back({[live, ends]() {
                                   return live() || std::any_of(ends.begin(), ends.end(), [](const std::function<bool()>& end) { return end(); });
                               },
-                              FactText(keep), mAsk.WhoBreaks(keep)});
+                              FactText(keep), mAsk.WhoBreaks(keep), key.Value()});
         if (!then)
         {
             mKeepNames.push_back(FactText(keep));
@@ -145,6 +147,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         ask.mPlay = true;
     }
     std::vector<std::function<bool()>> done;
+    Bot::Mix key;
     // (a way inside the path may not lead over an exit's cells: only the action that leaves it may)
     ask.mMayLeavePath = false;
     const Facts later = action.ComesLater();
@@ -155,6 +158,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         if (IsObservable(fact) && KindOf(fact) != FactKind::eFirst && std::find(later.begin(), later.end(), fact) == later.end())
         {
             done.push_back(LiveOf(view, fact));
+            key.Add(KeyOfLive(view, fact));
             if (KindOf(fact) == FactKind::eHolds && fact.mValue != 0)
             {
                 ask.mStays = done.back();
@@ -162,7 +166,9 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
         }
     }
     ask.mDone.mKind = Bot::Goal::Kind::eFact;
-    ask.mDone.mFact = [done, owed = OwedBy(action)](bool lineOver) {
+    const std::vector<std::function<bool()>> owed = OwedBy(action);
+    ask.mDone.mKey = owed.empty() ? key.Add(done.size()).Value() : Bot::Goal::kOfItsOwn;
+    ask.mDone.mFact = [done, owed](bool lineOver) {
         return lineOver && std::all_of(done.begin(), done.end(), [](const auto& f) { return f(); }) && std::all_of(owed.begin(), owed.end(), [](const auto& f) { return f(); });
     };
     AddKeeps(ask, view, action, then);

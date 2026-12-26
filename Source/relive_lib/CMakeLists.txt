@@ -939,6 +939,7 @@ SET(relive_lib_src
     Bot/Ask/StartSearch.cpp
     Bot/Ask/Oracle.cpp
     Bot/Ask/OracleTry.cpp
+    Bot/Ask/KeptTries.cpp
     Bot/Ask/OracleJudge.cpp
     Bot/Ask/AskDesk.cpp
     BotCore/Action.cpp
