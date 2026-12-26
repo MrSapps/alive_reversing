@@ -547,6 +547,7 @@ void PauseMenu::Page_Main_Update()
             case MainPages::ePage_Load_5:
                 QuikSave::FindSaves(GetResMan().mFs);
                 mActiveMenu = sLoadMenuPage;
+                mLoadProblem = SaveFile::Problem::eNone;
                 SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
                 mSaveState = SaveState::ReadingInput_0;
                 return;
@@ -861,6 +862,10 @@ void PauseMenu::Page_Load_Update()
     }
 
     const u32 pressed = Input().mPads[sCurrentControllerIndex].mPressed;
+    if (pressed)
+    {
+        mLoadProblem = SaveFile::Problem::eNone;
+    }
 
     // Up one save
     if (pressed & InputCommands::eUp)
@@ -917,30 +922,29 @@ void PauseMenu::Page_Load_Update()
     // Load save (enter)
     if (pressed & InputCommands::eUnPause_OrConfirm)
     {
-        mActiveMenu = sMainMenuPage;
-
         if (QuikSave::gTotalSaveFilesCount)
         {
             strcpy(saveFileName, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
             strcat(saveFileName, ".json");
 
-            FileSystem fs;
-            std::string jsonStr = fs.LoadToString(saveFileName);
-
-            if (jsonStr.empty())
+            LOG_INFO("Save file: %s", saveFileName);
+            mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(saveFileName), SaveFile::Unversioned::eRefuse, GetResMan());
+            if (mLoadProblem != SaveFile::Problem::eNone)
             {
-                ALIVE_FATAL("Save file is empty");
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                return;
             }
 
-            nlohmann::json j = nlohmann::json::parse(jsonStr);
-            QuikSave::gActiveQuicksaveData = {};
-            from_json(j, QuikSave::gActiveQuicksaveData);
-
+            mActiveMenu = sMainMenuPage;
             gAbe->mXPos = FP_FromInteger(0);
             gAbe->mYPos = FP_FromInteger(0);
             QuikSave::LoadActive(mMap);
             mPauseRenderLoop = false;
             SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
+        }
+        else
+        {
+            mActiveMenu = sMainMenuPage;
         }
     }
     // Go back (esc)
@@ -980,7 +984,11 @@ void PauseMenu::Page_Load_Render(OrderingTable& ot, PauseMenuPage* pPage)
         saveIdx++;
     }
 
-    if (QuikSave::gTotalSaveFilesCount > 0)
+    if (mLoadProblem != SaveFile::Problem::eNone)
+    {
+        sLoadPageEntries[6].mText = SaveFile::Message(mLoadProblem);
+    }
+    else if (QuikSave::gTotalSaveFilesCount > 0)
     {
         // This has to be set every time there is at least one save,
         // otherwise a call to this function with no saves hides this row forever

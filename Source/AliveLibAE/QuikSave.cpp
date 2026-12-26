@@ -1459,6 +1459,30 @@ void QuikSave::SaveToMemory_4C91A0(Quicksave& pSave, BaseMap& map)
     }
 }
 
+SaveFile::Problem QuikSave::ReadText(const std::string& text, SaveFile::Unversioned unversioned, Quicksave& quicksave)
+{
+    auto read = std::make_unique<Quicksave>();
+    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAeSave, unversioned, [&read](const nlohmann::json& j) { from_json(j, *read); });
+    if (problem == SaveFile::Problem::eNone)
+    {
+        quicksave = *read;
+    }
+    return problem;
+}
+
+SaveFile::Problem QuikSave::ActivateText(const std::string& text, SaveFile::Unversioned unversioned, ResourceManager& resMan)
+{
+    auto read = std::make_unique<Quicksave>();
+    const Quicksave_WorldInfo& world = read->mWorldInfo;
+    SaveFile::Problem problem = ReadText(text, unversioned, *read);
+    problem = SaveFile::CheckPlace(problem, resMan, world.mLevel, world.mPath, world.mCam);
+    if (problem == SaveFile::Problem::eNone)
+    {
+        gActiveQuicksaveData = *read;
+    }
+    return problem;
+}
+
 static Quicksave sStashedQuicksave;
 
 void QuikSave::StashActive()

@@ -4,6 +4,8 @@
 #include "../../AliveLibAO/SaveGame.hpp"
 #include "EnumSerialization.hpp"
 #include "CommonTypesSerialization.hpp"
+#include "SaveFile.hpp"
+#include <stdexcept>
 
 // clang-format off
 
@@ -300,6 +302,7 @@ inline void to_json(nlohmann::json& j, const SaveData& p)
         {"current_controller_idx", p.mCurrentControllerIdx},
         {"save_buffer", p.field_2B0_pSaveBuffer},
     };
+    SaveFile::AddHeader(j, SaveFile::kAoSave);
     // What the count is of, written when something is carried (a save from before has none: it is the path's)
     if (p.mAbe_ThrowableType != PathThrowable::eNone)
     {
@@ -376,6 +379,10 @@ inline void from_json(const nlohmann::json& j, SaveData& p)
     j.at("restart_rupture_farms_killed_muds").get_to(p.mRestartRuptureFarmsKilledMuds);
     j.at("death_gas_timer").get_to(p.mDeathGasTimer);
     j.at("current_controller_idx").get_to(p.mCurrentControllerIdx);
+    if (j.at("save_buffer").size() != sizeof(p.field_2B0_pSaveBuffer))
+    {
+        throw std::length_error("save_buffer has " + std::to_string(j.at("save_buffer").size()) + " bytes");
+    }
     j.at("save_buffer").get_to(p.field_2B0_pSaveBuffer);
 }
 

@@ -1,5 +1,7 @@
 #include "AESaveSerialization.hpp"
+#include "SaveFile.hpp"
 #include "SwitchStates.hpp"
+#include <stdexcept>
 
 // TODO: Not AE specific move out of here
 static nlohmann::json WriteObjectBlyJson(const Quicksave& q)
@@ -41,6 +43,7 @@ void to_json(nlohmann::json& j, const Quicksave& p)
         {"object_states", WriteObjectStateJson(p.mObjectsStateData)}, 
         {"object_bly_data", WriteObjectBlyJson(p)}
     };
+    SaveFile::AddHeader(j, SaveFile::kAeSave);
 }
 
 template<typename T>
@@ -52,7 +55,7 @@ static void write_object_state(const nlohmann::json& j, SerializedObjectData& ob
 
 static void WriteObjectStateFromJsonImpl(const nlohmann::json& j, SerializedObjectData& object_states)
 {
-    const std::string type = j["type"].template get<std::string>();
+    const std::string type = j.at("type").template get<std::string>();
     if (type == "slig_spawner")
     {
         write_object_state<SligSpawnerSaveState>(j, object_states);
@@ -264,7 +267,7 @@ static void WriteObjectStateFromJsonImpl(const nlohmann::json& j, SerializedObje
     else
     {
         // The rest are named for what they are
-        switch (j["type"].template get<ReliveTypes>())
+        switch (j.at("type").template get<ReliveTypes>())
         {
             case ReliveTypes::eSpark:
                 write_object_state<SparkSaveState>(j, object_states);
@@ -540,7 +543,7 @@ static void WriteObjectStateFromJsonImpl(const nlohmann::json& j, SerializedObje
                 break;
 
             default:
-                ALIVE_FATAL("Unknown object type %s", type.c_str());
+                throw std::runtime_error("unknown object type " + type);
         }
     }
 }
@@ -571,15 +574,15 @@ static void WriteObjectStateFromJson(const nlohmann::json& j, SerializedObjectDa
 
 static void ReadObjectStateJson(const nlohmann::json& j, SerializedObjectData& object_data)
 {
-    for (const auto& state : j["object_states"]) 
+    for (const auto& state : j.at("object_states"))
     {
         try
         {
             WriteObjectStateFromJson(state, object_data);
         }
-        catch (const nlohmann::json::exception& e)
+        catch (const std::exception& e)
         {
-            ALIVE_FATAL("A saved object of type %s isn't what its json should be: %s", state.value("type", std::string("?")).c_str(), e.what());
+            throw std::runtime_error("a saved object isn't what its json should be: " + std::string(e.what()) + ": " + state.dump().substr(0, 200));
         }
     }
 }
@@ -587,19 +590,18 @@ static void ReadObjectStateJson(const nlohmann::json& j, SerializedObjectData& o
 // TODO: Not AE specific move out of here
 static void ReadObjectBlyJson(const nlohmann::json& j, Quicksave& q)
 {
-    // Remove the first element since it's the flags count and divide by 2 because 1 flag has 2 fields/elements
-    if (j.at("object_bly_data").empty())
+    // How many flags there are, then two elements for each
+    const nlohmann::json& flags = j.at("object_bly_data");
+    if (flags.empty() || flags.size() != 1 + 2 * flags.at(0).get<std::size_t>())
     {
-        return;
+        throw std::length_error("object_bly_data has " + std::to_string(flags.size()) + " elements");
     }
-    const u32 flagsCount = static_cast<u32>((j.at("object_bly_data").size() - 1) / 2);
 
     q.mObjectBlyData.WriteRewind();
-    q.mObjectBlyData.WriteU32(flagsCount);
-    for (size_t i = 1; i < j["object_bly_data"].size(); i++)
+    q.mObjectBlyData.WriteU32(flags.at(0).get<u32>());
+    for (size_t i = 1; i < flags.size(); i++)
     {
-        const auto& state = j["object_bly_data"].at(i);
-        q.mObjectBlyData.WriteU8(state);
+        q.mObjectBlyData.WriteU8(flags.at(i).get<u8>());
     }
 }
 

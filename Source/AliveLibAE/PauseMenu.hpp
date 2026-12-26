@@ -2,6 +2,7 @@
 
 #include "../relive_lib/Animation.hpp"
 #include "Font.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 
 
@@ -108,6 +109,9 @@ public:
         SaveFailed_9 = 9,
     };
     SaveState mSaveState = SaveState::ReadingInput_0;
+
+    // Why the save he picked wasn't loaded, shown until the next key
+    SaveFile::Problem mLoadProblem = SaveFile::Problem::eNone;
 
     s16 mPolyOffset = 0;
     PauseMenu::PauseMenuPage mActiveMenu = {};

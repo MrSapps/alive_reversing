@@ -555,6 +555,8 @@ SET(data_conversion_src
     data_conversion/data_conversion.cpp
     data_conversion/file_system.hpp
     data_conversion/file_system.cpp
+    data_conversion/SaveFile.hpp
+    data_conversion/SaveFile.cpp
     data_conversion/AutoFile.hpp
     data_conversion/AutoFile.cpp
     data_conversion/AnimationConverter.hpp
@@ -2421,6 +2423,7 @@ add_executable(relive_lib_tests
     tests/SerializedObjectDataTests.cpp
     tests/PlacementTests.cpp
     tests/DataDrivenTests.cpp
+    tests/SaveFileTests.cpp
     tests/LcdLayoutTests.cpp
     tests/MeterLayoutTests.cpp
     tests/LightLayoutTests.cpp

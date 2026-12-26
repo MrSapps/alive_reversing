@@ -408,3 +408,27 @@ add_test(NAME automation_save_menu_cannot_write_ao
         "-DSAVE_DIRS=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
         -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_cannot_write_ao
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# ...and to load them: any *.json in the game's folder is in the list, and one that is no save of this game and version is refused with a message
+set(BAD_SAVES
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/a_empty.json>a_empty.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/b_cut_off.json>b_cut_off.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/c_no_version.json>c_no_version.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/d_exoddus.json>d_exoddus.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/e_oddysee.json>e_oddysee.json)
+add_test(NAME automation_load_menus_refuse_bad_saves_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/load_menus_refuse_bad_saves_ae.txt
+        "-DSAVES=${BAD_SAVES}" -DEXPECT_MODAL=ePauseMenu
+        "-DEXPECT_PATTERN=Save file: it is" -DEXPECT_COUNT=10
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/load_menus_refuse_bad_saves_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_load_menu_refuses_bad_saves_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/load_menu_refuses_bad_saves_ao.txt
+        "-DSAVES=${BAD_SAVES}" "-DEXPECT_CAMERA=menu 1 1"
+        "-DEXPECT_PATTERN=Save file: it is" -DEXPECT_COUNT=5
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/load_menu_refuses_bad_saves_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)

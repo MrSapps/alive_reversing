@@ -103,15 +103,11 @@ static void CheatController_Cheat_PathSkip(BaseMap& map)
 
     std::string jsonStr = map.GetResourceManager().LoadPathSkipSave(nameBuffer);
 
-    if (jsonStr.empty())
-    {
-        ALIVE_FATAL("Save file is empty");
-    }
-
     LOG_INFO("Loading path skip cheat save %s", nameBuffer);
-    nlohmann::json j = nlohmann::json::parse(jsonStr);
-    QuikSave::gActiveQuicksaveData = {};
-    from_json(j, QuikSave::gActiveQuicksaveData);
+    if (QuikSave::ActivateText(jsonStr, SaveFile::Unversioned::eAllow, map.GetResourceManager()) != SaveFile::Problem::eNone)
+    {
+        ALIVE_FATAL("The path skip's save %s can't be read, see the log", nameBuffer);
+    }
 
     QuikSave::LoadActive(map);
 }

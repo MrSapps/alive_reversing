@@ -22,8 +22,6 @@ namespace AO {
 extern s16 gRescuedMudokons;
 extern s16 gKilledMudokons;
 
-static SaveData sSaveToLoadBuffer = {};
-
 SaveData gSaveBuffer = {};
 
 void Kill_Objects()
@@ -304,29 +302,36 @@ void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
 }
 
 
-s16 SaveGame::LoadFromFile(const char_type* name, BaseMap& map)
+SaveFile::Problem SaveGame::ReadText(const std::string& text, SaveFile::Unversioned unversioned, SaveData& data)
 {
-    char_type buffer[40] = {};
-
-    strcpy(buffer, name);
-    strcat(buffer, ".json");
-
-    FileSystem fs;
-    std::string jsonStr = fs.LoadToString(buffer);
-
-    if (jsonStr.empty())
+    auto read = std::make_unique<SaveData>();
+    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAoSave, unversioned, [&read](const nlohmann::json& j) { from_json(j, *read); });
+    if (problem == SaveFile::Problem::eNone)
     {
-        ALIVE_FATAL("Save file is empty");
+        data = *read;
     }
-
-    return LoadFromJson(jsonStr, map);
+    return problem;
 }
 
-s16 SaveGame::LoadFromJson(const std::string& jsonStr, BaseMap& map)
+SaveFile::Problem SaveGame::CheckFile(const std::string& name, ResourceManager& resMan)
 {
-    nlohmann::json j = nlohmann::json::parse(jsonStr);
-    from_json(j, sSaveToLoadBuffer);
-    gSaveBuffer = sSaveToLoadBuffer;
+    LOG_INFO("Save file: %s.json", name.c_str());
+    auto data = std::make_unique<SaveData>();
+    const SaveFile::Problem problem = ReadText(resMan.mFs.LoadToString((name + ".json").c_str()), SaveFile::Unversioned::eRefuse, *data);
+    return SaveFile::CheckPlace(problem, resMan, data->mCurrentLevel, data->mCurrentPath, data->mCurrentCamera);
+}
+
+s16 SaveGame::LoadFromFile(const std::string& name, BaseMap& map)
+{
+    return LoadFromJson(map.GetResourceManager().mFs.LoadToString((name + ".json").c_str()), SaveFile::Unversioned::eRefuse, map);
+}
+
+s16 SaveGame::LoadFromJson(const std::string& jsonStr, SaveFile::Unversioned unversioned, BaseMap& map)
+{
+    if (ReadText(jsonStr, unversioned, gSaveBuffer) != SaveFile::Problem::eNone)
+    {
+        return 0;
+    }
 
     LoadFromMemory(&gSaveBuffer, 1, map);
     gSaveBuffer.mCurrentCamera = gSaveBuffer.mAbe_ContinuePoint_Camera;

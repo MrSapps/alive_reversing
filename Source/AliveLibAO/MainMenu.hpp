@@ -3,6 +3,7 @@
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "../relive_lib/Primitives.hpp"
 #include "Font.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 
 enum class EReliveLevelIds : s16;
 
@@ -263,6 +264,8 @@ public:
     Guid mMenuFadeId2 = {};
     const char_type* field_1F4_text = nullptr;
     bool mLoadSave = false;
+    // Why the save he picked wasn't loaded, shown until the next key
+    SaveFile::Problem mLoadProblem = SaveFile::Problem::eNone;
     s16 field_204_flags = 0;
     s32 mCurrentCreditsCamera = 0;
     bool mUsingLvlSelectCheat = false;

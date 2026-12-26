@@ -2,6 +2,7 @@
 
 #include "../relive_lib/QuikSaveTypes.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "Abe.hpp"
 
 class BaseMap;
@@ -51,6 +52,8 @@ class QuikSave final
 public:
     static void DoQuicksave(BaseMap& map);
     static void LoadActive(BaseMap& map);
+    // A file save_world wrote, made the active one, which is as it was if there is a problem with the text
+    static SaveFile::Problem ActivateText(const std::string& text, SaveFile::Unversioned unversioned);
     // Keeps the active quicksave, and puts it back after a later one has replaced it
     static void StashActive();
     static void UnstashActive();

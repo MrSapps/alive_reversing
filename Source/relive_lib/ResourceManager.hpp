@@ -354,6 +354,9 @@ public:
     // The throwable path.json says for a path of a level whose paths may not be loaded (the next level at the start of a change of level): the file is read for it,
     // once per path. none if there is no such path.
     PathThrowable PeekThrowable(EReliveLevelIds level, u32 pathId);
+
+    // Whether the data has this camera, read from the path's file (nothing is loaded or reported)
+    bool HasCamera(EReliveLevelIds level, s32 pathId, s32 camera);
     // Whether the level's level_info.json says the sound channels go on into it (world_rules keep_sound_channels), read before the level is loaded
     bool PeekKeepSoundChannels(EReliveLevelIds level);
     // The tints and palettes a level says of its objects (what Abe takes from the next level on the way into it), read before the level is loaded

@@ -1,0 +1,88 @@
+# The load lists of the main menu and of the pause menu, with files in the game's folder that are no save of Exoddus and this version (an empty one, one
+# that is cut off, one from before there was a version, one with nothing in it, one of Oddysee). Each is picked: the first ended the game, now each is refused.
+timeout 300
+start mines 1 4
+wait_frames 40
+# Quit to the main menu
+hold pause 2
+wait_frames 4
+hold up 1
+wait_frames 2
+hold confirm 1
+wait_frames 4
+hold confirm 1
+wait_frames 120
+# Load: Begin is what is selected first
+hold down 1
+wait_frames 10
+hold down 1
+wait_frames 10
+hold confirm 1
+wait_frames 120
+hold confirm 1
+wait_frames 6
+screenshot ${OUT}/main_menu.png
+wait_frames 2
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+start mines 1 4
+wait_until in_game
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 6
+screenshot ${OUT}/pause_menu.png
+wait_frames 2
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+dump_state ${OUT}/state.json
+hold back 1
+wait_frames 6
+hold back 1
+wait_frames 6
+quit

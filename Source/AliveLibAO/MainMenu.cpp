@@ -1545,6 +1545,14 @@ void Menu::Load_Render(OrderingTable& ot)
         start++;
     }
 
+    if (mLoadProblem != SaveFile::Problem::eNone)
+    {
+        const char_type* message = SaveFile::Message(mLoadProblem);
+        const s32 messageX = (368 - mFont.MeasureScaledTextWidth(message, FP_FromInteger(1))) / 2;
+        polyOffset = mFont.DrawString(ot, message, messageX, 216, relive::TBlendModes::eBlend_0, 1, 0, Layer::eLayer_Above_FG1_39, 255, 218, 140, polyOffset, FP_FromInteger(1), 640, 0);
+        polyOffset = mFont.DrawString(ot, message, messageX + 2, 218, relive::TBlendModes::eBlend_0, 1, 0, Layer::eLayer_Above_FG1_39, 0, 0, 0, polyOffset, FP_FromInteger(1), 640, 0);
+    }
+
     for (s32 i = 0; i < 2; i++)
     {
         RenderElement(
@@ -3051,6 +3059,10 @@ void Menu::Load_Update()
 {
     if (Input().GetHeld(InputObject::PadIndex::First))
     {
+        if (mIdleInputCounter)
+        {
+            mLoadProblem = SaveFile::Problem::eNone;
+        }
         mIdleInputCounter = 0;
     }
     else
@@ -3115,6 +3127,12 @@ void Menu::Load_Update()
     {
         if (sSaveIdx)
         {
+            mLoadProblem = SaveGame::CheckFile(sSaveNames_9F1DD8[mSelectedButtonIndex.raw].field_0_mName, GetResMan());
+            if (mLoadProblem != SaveFile::Problem::eNone)
+            {
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                return;
+            }
             field_230_bGoBack = 0;
             pMenuTrans->StartTrans_436560(Layer::eLayer_FadeFlash_40, 1, 0, 16);
             mFnUpdate = &Menu::Load_BackToMainScreen_Update;

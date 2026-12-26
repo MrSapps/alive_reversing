@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "QuikSave.hpp"
+#include "QuikSaveJson.hpp"
 #include <optional>
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/BackgroundMusic.hpp"
@@ -181,6 +182,17 @@ void QuikSave::DoQuicksave(BaseMap& map)
 
         map.SaveQuicksaveBlyData(gActiveQuicksaveData.mObjectBlyData);
     }
+}
+
+SaveFile::Problem QuikSave::ActivateText(const std::string& text, SaveFile::Unversioned unversioned)
+{
+    auto read = std::make_unique<Quicksave>();
+    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAoWorld, unversioned, [&read](const nlohmann::json& j) { from_json(j, *read); });
+    if (problem == SaveFile::Problem::eNone)
+    {
+        gActiveQuicksaveData = *read;
+    }
+    return problem;
 }
 
 static Quicksave sStashedQuicksave;
