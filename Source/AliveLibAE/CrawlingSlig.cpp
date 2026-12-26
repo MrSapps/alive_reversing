@@ -1227,6 +1227,12 @@ void CrawlingSlig::Motion_1_UsingButton()
 {
     // Check for using a slig button which is a button than can trigger an id
     auto pSligButton = static_cast<CrawlingSligButton*>(sObjectIds.Find_Impl(mSligButtonId));
+    if (!pSligButton && !mTlvHeader)
+    {
+        // The locker is not part of a save. A slig that Abe controls looks it up only when he presses the key
+        mTlvHeader = FindPantsOrWings();
+    }
+
     if (pSligButton && GetAnimation().GetCurrentFrame() == 8)
     {
         pSligButton->UseButton();

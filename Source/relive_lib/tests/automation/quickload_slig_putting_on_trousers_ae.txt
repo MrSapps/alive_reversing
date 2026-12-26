@@ -1,0 +1,30 @@
+# AE: a quick save made while a naked Slig that Abe controls puts on its trousers. After the load it had forgotten the locker: it stood up again without them, and
+# the locker was used up for nothing.
+# (Barracks path 11: the security orb and the guard above would stop the chant. The Slig crawls to the locker cell by cell; at each it is told to use it and
+# the world is saved, loaded and compared.)
+timeout 200
+start barracks 11 1 1437 972
+wait_until in_game
+invincible
+wait_frames 20
+take_damage eSecurityOrb eGroundExplosion
+take_damage eSlig eGroundExplosion
+wait_frames 45
+hold chant 130
+wait_frames 60
+expect_controlled eCrawlingSlig
+hold right 14
+wait_frames 30
+hold up 2
+restore_check 30
+hold right 14
+wait_frames 30
+hold up 2
+restore_check 30
+hold right 14
+wait_frames 30
+hold up 2
+restore_check 30
+expect_restore_checks
+expect_controlled eSlig
+quit

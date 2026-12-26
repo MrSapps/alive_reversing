@@ -623,3 +623,11 @@ add_test(NAME automation_quicksave_grenade_thrower_gone_ae
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_grenade_thrower_gone_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a naked Slig that puts on its trousers goes on with it after a quick load
+add_test(NAME automation_quickload_slig_putting_on_trousers_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slig_putting_on_trousers_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
