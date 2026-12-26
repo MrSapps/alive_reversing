@@ -391,7 +391,7 @@ TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
     const s32 down = static_cast<s32>(map.Edges().size()) - 1;
     std::vector<s32> way;
     ASSERT_TRUE(map.FindPath(map.NodeAt(290, 260, false), well.mFrom, nullptr, way));
-    ASSERT_GE(way.size(), 6u);
+    ASSERT_GE(way.size(), 9u);
     way.push_back(down);
     const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
     ASSERT_EQ(run.size(), 1u);

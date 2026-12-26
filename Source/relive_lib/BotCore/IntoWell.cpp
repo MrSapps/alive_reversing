@@ -4,7 +4,7 @@
 
 namespace BotCore {
 
-static const std::size_t kCellsOfTheRun = 5; // search: a shorter one is walked at its end
+static const std::size_t kCellsOfTheRun = 8; // search: in a shorter one he is not at his pace yet where the keys are to be let go, or comes out of a roll beyond it: it is walked at its end
 static const s32 kOnIt = 2;                  // packing: the pixels he may stand beside the middle of the cell
 static const s32 kSlide2 = 7;                // search: twice the cells before the well at which the keys of the run are let go (they are read every second cell, and the slide is two cells long)
 
