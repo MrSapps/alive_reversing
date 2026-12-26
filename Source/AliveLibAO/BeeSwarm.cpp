@@ -92,7 +92,17 @@ std::vector<BaseGameObject::NotStateMemory> BeeSwarm::VNotStateMemory()
         result.push_back({&bee.field_10_anim.mPoly, sizeof(bee.field_10_anim.mPoly)});
         result.push_back({&bee.field_10_anim.mAnimRes, sizeof(bee.field_10_anim.mAnimRes)});
     }
+    result.push_back({&mHoleTlvId, sizeof(mHoleTlvId)}); // (found again whenever it is asked for: VTlvId)
     return result;
+}
+
+const Guid& BeeSwarm::VTlvId() const
+{
+    const s16 x = FP_GetExponent(field_D68_xpos);
+    const s16 y = FP_GetExponent(field_D6C_ypos);
+    const relive::Path_TLV* pHole = mMap.VTLV_Get_At_Of_Type(x, y, x, y, ReliveTypes::eBeeSwarmHole).GetTlv();
+    mHoleTlvId = pHole ? pHole->mId : mBaseGameObjectTlvInfo;
+    return mHoleTlvId;
 }
 
 void BeeSwarm::VGetSaveState(SerializedObjectData& pSaveBuffer)
