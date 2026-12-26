@@ -136,12 +136,14 @@ static s32 KennelOf(const Bot::World& world, const Lever& lever)
     return -1;
 }
 
-// Who pulls a lever that opens a Slog kennel does it facing the kennel, where there is a cell for that: to turn round first takes longer than the first Slog
+// The Slig he holds pulls a lever that opens a Slog kennel facing the kennel, where there is a cell for that: to turn round first takes longer than the first Slog.
+// He himself has nothing to fire: he pulls it from either side, and which of them he gets away from the game says
 void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever)
 {
     lever.mKennelX = KennelOf(world, lever);
     const auto turned = [&](const Lever::Stand& stand) { return lever.mKennelX >= 0 && stand.mFaceLeft != (lever.mKennelX < map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX); };
-    if (!std::all_of(lever.mStands.begin(), lever.mStands.end(), turned))
+    const bool held = std::any_of(world.mSligs.begin(), world.mSligs.end(), [](const Bot::SligAt& slig) { return slig.mPossessed; });
+    if (held && !std::all_of(lever.mStands.begin(), lever.mStands.end(), turned))
     {
         lever.mStands.erase(std::remove_if(lever.mStands.begin(), lever.mStands.end(), turned), lever.mStands.end());
     }

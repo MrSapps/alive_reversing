@@ -343,7 +343,7 @@ TEST(BotCoreCrew, WhatALeverSetsGoingIsBlownUpInTheSameBreath)
     }
 }
 
-// A lever that lets the Slogs of a kennel out is pulled facing the kennel. The Slig that pulls it fires that way until no more come, and is asked to pull it alone after
+// A lever that lets the Slogs of a kennel out is pulled facing the kennel by a Slig he holds. The Slig that pulls it fires that way until no more come, and is asked to pull it alone after
 // that; Abe only pulls it
 TEST(BotCoreCrew, ASligThatOpensAKennelFiresAtItUntilNoMoreSlogsCome)
 {
@@ -356,6 +356,16 @@ TEST(BotCoreCrew, ASligThatOpensAKennelFiresAtItUntilNoMoreSlogsCome)
     world.mSlogSpawners.push_back({300, 260, 20, 12});
     world.mSlogSpawnersSpent.push_back(false);
     const Bot::AbeState abe;
+    const auto turned = [](const BotCore::Lever& of) { return std::count_if(of.mStands.begin(), of.mStands.end(), [](const BotCore::Lever::Stand& stand) { return !stand.mFaceLeft; }); };
+    const BotCore::View alone(world, abe, map); // (with nobody held it is Abe's to pull, from either side)
+    ASSERT_EQ(alone.Levers().size(), 1u);
+    EXPECT_GT(turned(alone.Levers()[0]), 0);
+    Bot::SligAt held;
+    held.mId = 5;
+    held.mX = 500;
+    held.mY = 260;
+    held.mPossessed = true;
+    world.mSligs.push_back(held);
     BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Levers().size(), 1u);
     const BotCore::Lever& its = view.Levers()[0];
