@@ -237,6 +237,7 @@ TEST(BotCoreVault, ATeleporterWithAPlateInItIsAPartOfTheWay)
             p.mX2 = 524;
             in.mFeatures.push_back(p);
         }
+        in.mLines.push_back(Line(345, 20, 380, 20, 3)); // (a low ceiling right behind where it puts him)
         NavGraph map;
         map.Build(in);
         const BotCore::View view(World(), HeStandsAt(300), map);
@@ -245,6 +246,20 @@ TEST(BotCoreVault, ATeleporterWithAPlateInItIsAPartOfTheWay)
         ASSERT_NE(teleport, map.Edges().end());
         EXPECT_EQ(teleport->mByAPlate, plate);
         EXPECT_EQ(view.WalkFrames(map.NodeAt(300, 260, false), map.NodeAt(325, 60, false)) >= 0, plate);
+        // (he runs in, and goes down into the roll from where he comes out)
+        std::vector<s32> on;
+        ASSERT_TRUE(map.FindPath(teleport->mTo, map.NodeAt(390, 60, false), nullptr, on));
+        while (!on.empty() && map.Edges()[static_cast<std::size_t>(on[0])].mKind != EdgeKind::eRoll)
+        {
+            on.erase(on.begin());
+        }
+        ASSERT_FALSE(on.empty());
+        const s32 rollsFrom = map.Edges()[static_cast<std::size_t>(on[0])].mFrom;
+        on.insert(on.begin(), static_cast<s32>(teleport - map.Edges().begin()));
+        const BotCore::Line line = BotCore::WayLine(map, on, Gait::eRun);
+        ASSERT_GE(line.size(), 2u);
+        EXPECT_TRUE(line[0].mWalksOn);
+        EXPECT_EQ(line[1].mRunUp, rollsFrom);
     }
 }
 
@@ -342,8 +357,14 @@ TEST(BotCoreVault, ALeverThatOpensAGateLetsOutTheFleechesBehindIt)
     world.mEntities = {lever, fleech};
     const BotCore::View shut(world, HeStandsAt(map.Nodes()[1].mX), map);
     ASSERT_EQ(shut.Levers().size(), 1u);
-    const auto letsOut = [&fleech](const BotCore::View& view) { const auto& hangs = view.Levers()[0].mHangs; return std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(fleech.mGuid)) != hangs.end(); };
+    const auto letsOut = [&fleech](const BotCore::View& view) { const auto& hangs = view.Levers()[0].mLetsOut; return std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(fleech.mGuid)) != hangs.end(); };
     EXPECT_TRUE(letsOut(shut));
+    BotCore::Offers offers;
+    BotCore::PullLever::Find(shut, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const BotCore::Fact out = BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid));
+    EXPECT_TRUE(Has(offers.All()[0]->Changes(), out));
+    EXPECT_TRUE(Has(offers.All()[0]->ComesLater(), out)); // (not as the lever is down)
     world.mSwitches[121] = 1;
     EXPECT_FALSE(letsOut(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
 }

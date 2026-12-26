@@ -80,7 +80,9 @@ bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const
 std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
 {
     std::vector<std::function<bool()>> owed;
-    const Facts changes = action.Changes();
+    Facts changes = action.Changes();
+    const Facts later = action.ComesLater();
+    changes.erase(std::remove_if(changes.begin(), changes.end(), [&later](const Fact& fact) { return std::find(later.begin(), later.end(), fact) != later.end(); }), changes.end());
     for (const Never& never : mNevers)
     {
         for (const Never::Stopper& stopper : never.mStoppers)

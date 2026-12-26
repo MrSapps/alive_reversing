@@ -14,6 +14,7 @@
 #include "Actions/DropOn.hpp"
 #include "Exoddus/AllOn.hpp"
 #include "Exoddus/BeastErrand.hpp"
+#include "Exoddus/HangAside.hpp"
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/GoUnseen.hpp"
 #include "Exoddus/Vanish.hpp"
@@ -136,6 +137,7 @@ void FindAll(const View& view, Offers& offers)
     AllOn::Find(view, offers);
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
+    HangAside::Find(view, offers);
     GoUnseen::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);

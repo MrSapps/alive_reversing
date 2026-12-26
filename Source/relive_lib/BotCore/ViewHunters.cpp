@@ -180,6 +180,17 @@ std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t 
     return cells;
 }
 
+// The cell of a floor a Scrab or a Fleech is on this turn (-1: on none, in the air)
+Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id)
+{
+    if (const Bot::ScrabAt* scrab = ScrabNow(world, id))
+    {
+        return map.NodeAt(scrab->mX, scrab->mY, scrab->mHalf);
+    }
+    const auto e = std::find_if(world.mEntities.begin(), world.mEntities.end(), [id](const Bot::Entity& entity) { return entity.mId == id && entity.mKind == Bot::EntityKind::eFleech; });
+    return e == world.mEntities.end() ? -1 : e->mLive ? map.NodeAt(e->mLiveX, e->mLiveY, e->mHalf) : map.NodeAt(e->CentreX(), e->mY2, e->mHalf);
+}
+
 void View::NoteHunters(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
@@ -214,6 +225,7 @@ void View::NoteHunters(const Bot::World& world)
         }
         hunter.mEatsMeat = eatsMeat;
         hunter.mCanBeTaken = world.mBeastsAreTaken && (eatsMeat || e.mKind == Bot::EntityKind::eScrab);
+        hunter.mComesOver = world.mBeastsAreTaken && !eatsMeat && e.mKind != Bot::EntityKind::eSlog;
         hunter.mAsleep = e.mAsleep;
         mHunters.push_back(hunter);
         Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);

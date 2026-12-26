@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Exoddus/BeastErrand.hpp"
 #include "BotCore/Exoddus/BeastSurvey.hpp"
+#include "BotCore/Exoddus/HangAside.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include <algorithm>
@@ -106,9 +107,60 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
     EXPECT_EQ(lines[0].front().mBits, Btn::eChant);
     const auto chants = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mBits == Btn::eChant; });
     EXPECT_EQ(chants, 2);
+    // (it is his: the chant has done its work, though he stands there chanting; and it is up to a key only while it stands)
+    abe.mChanting = true;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    world.mHeldBeast = {7, 500, 260, true};
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::HoldsBeast(7)));
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::HoldsBeast(0)));
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::BeastReaches(490, false)));
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastReaches(490, true)));
+    world.mHeldBeast.mStands = false;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::HoldsBeast(7)));
     // (asked, and it turns another switch only: no offer)
     map.NoteErrands(7, BotCore::BeastErrand::SwitchesOf(view), {});
     BotCore::Offers none;
     BotCore::BeastErrand::Find(view, none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// Two floors, a Scrab on the upper one, he on the lower: he hangs from the ledge at its end until it is below
+TEST(BotCoreBeast, AScrabIsDrawnOverTheLedgeHeHangsFrom)
+{
+    NavInput in = AFloorWithAWeb();
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 290, 140, 310, 160);
+    scrab.mGuid = Guid::NewGuid();
+    world.mEntities = {scrab};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = 465;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::HangAside::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_EQ(lines.size(), 2u); // (seen up there first, or hung from below at once)
+    for (const BotCore::Line& line : lines)
+    {
+        EXPECT_TRUE(std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return BotCore::KindOf(step.mFact) == BotCore::FactKind::eHangsBy; }));
+        EXPECT_TRUE(std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return BotCore::KindOf(step.mFact) == BotCore::FactKind::eOnFloorOf && BotCore::IdOf(step.mFact) == 7; }));
+    }
+    // (Oddysee's do not)
+    world.mBeastsAreTaken = false;
+    BotCore::Offers none;
+    BotCore::HangAside::Find(BotCore::View(world, abe, map), none);
     EXPECT_TRUE(none.All().empty());
 }

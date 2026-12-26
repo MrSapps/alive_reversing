@@ -237,7 +237,7 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
         }
         return comes != (fact.mValue != 0);
     }
-    return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
+    return !abe.mChanting || world.mHeldBeast.mId != 0 || !LiveSlig(world, map, HoldsNobody());
 }
 
 } // namespace BotCore

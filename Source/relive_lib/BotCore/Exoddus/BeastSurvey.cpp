@@ -163,6 +163,11 @@ bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
             return true;
         }
         mTicket = 0;
+        if (mAsked == 0 && !answer->mStops.empty())
+        {
+            const Bot::Answer::Stop& stop = answer->mStops[0];
+            port.Log("[core] hunter#" + std::to_string(mBeast) + " is not taken over: stop kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + stop.mFact + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame));
+        }
         if (!Took(map, answer->mVerdict == Bot::Verdict::ePass ? *mSpot : Spot()))
         {
             view.Map().NoteErrands(mBeast, mSwitches, mFound);

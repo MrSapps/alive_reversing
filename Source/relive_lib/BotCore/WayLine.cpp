@@ -93,6 +93,18 @@ static bool GoesOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
     return (gait == Bot::Gait::eRun && RunsOn(map, edges, drop)) || IsNext(map, edges, drop + 1, Bot::EdgeKind::eWalk, left) || IsNext(map, edges, drop + 1, Bot::EdgeKind::eRoll, left);
 }
 
+// Out of a teleporter he goes down into a roll from where he is put, at the run he went in by: the cell the roll begins in (-1: there is none such)
+static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::NavEdge& roll)
+{
+    const bool out = roll.mKind == Bot::EdgeKind::eRoll && !line.empty() && line.back().mKind == Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(line.back().mEdge)].mKind == Bot::EdgeKind::eTeleport;
+    if (!out)
+    {
+        return -1;
+    }
+    line.back().mWalksOn = true;
+    return roll.mFrom;
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -130,9 +142,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         // (a run that comes to where he can only roll goes down into the roll with no stop: whoever is behind him has him at a stop)
         if (gait == Bot::Gait::eRun && by == gait && IsNext(map, edges, i + 1, Bot::EdgeKind::eRoll, edge.mLeft))
         {
-            runUp = map.Edges()[static_cast<std::size_t>(edges[i + 1])].mFrom;
+            OutOfATeleporter(map, line, map.Edges()[static_cast<std::size_t>(edges[i + 1])]), runUp = map.Edges()[static_cast<std::size_t>(edges[i + 1])].mFrom;
             continue;
         }
+        runUp = runUp < 0 && gait == Bot::Gait::eRun ? OutOfATeleporter(map, line, edge) : runUp;
         const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
         if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft)
         {
@@ -146,8 +159,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
         line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
-        runUp = -1;
-        line.back().mRunsOn = gait == Bot::Gait::eRun && by == Bot::Gait::eRoll && RunsOutInto(map, edges, i + 1, edge.mLeft);
+        runUp = -1, line.back().mRunsOn = gait == Bot::Gait::eRun && by == Bot::Gait::eRoll && RunsOutInto(map, edges, i + 1, edge.mLeft);
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && !line.back().mRunsOn && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
         {

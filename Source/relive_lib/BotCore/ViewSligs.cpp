@@ -74,7 +74,8 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         {
             return slig && SligBody::DoingOf(static_cast<s16>(slig->mMotion)) == SligBody::Doing::eAir;
         }
-        return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
+        const Cell at = slig ? map.NodeAt(slig->mX, slig->mY, slig->mHalf) : HunterAt(world, map, IdOf(fact)); // (a Scrab or a Fleech too)
+        return (!slig || Standing(*slig)) && at >= 0 && Drops::Joined(map, at, fact.mValue - 1);
     }
     const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
     if (KindOf(fact) == FactKind::eHangsBy && fact.mValue == 0)

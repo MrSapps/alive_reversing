@@ -27,9 +27,17 @@ Facts PullLever::Changes() const
     {
         changes.push_back(Dead(mLever.mId));
     }
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
     const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
+}
+
+Facts PullLever::ComesLater() const
+{
+    Facts later = mLever.mKind == Lever::Kind::eSpirit ? Facts{SwitchIs(mLever.mSwitch, 1)} : Facts();
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(later), [](u32 hunter) { return Changed(hunter); });
+    return later;
 }
 
 static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
