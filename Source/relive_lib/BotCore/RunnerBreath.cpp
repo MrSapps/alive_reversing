@@ -2,7 +2,7 @@
 
 // He gets there, and to stand there is the end of him (a Scrab on his heels): he may be gone again before that. The line is asked once more without the wait at its
 // end, and the next action of the plan from the moment the line is done, with the way on after it when it turns a switch: one moment to set out after the other,
-// until all of it passes (not before he was asked to wait a little by himself). Then he goes, and the next action is asked in hand from there with no frame lost.
+// until all of it passes (not before the line was asked with a later start by itself). Then all of it is played, with no frame lost.
 namespace BotCore {
 
 static const s32 kMomentsTried = 12; // search: how often a line is begun later

@@ -34,11 +34,11 @@ Lines Fry::Do(const View& view) const
         last = far;
         outs.push_back({WayLine(view.Map(), view.WayEdges(here, far, true), Bot::Gait::eRun), far});
     }
-    // (one that stands where its screen begins has him before he is at any of those: only until it is after him)
-    const std::vector<Cell> in = byLift && !past.empty() ? Lure::WayIn(view, mHunter, Bot::Gait::eRun) : std::vector<Cell>();
+    // (one that stands where its screen begins has him before he is at any of those: only until it is after him, at a walk, from which he turns at once)
+    const std::vector<Cell> in = byLift && !past.empty() ? Lure::WayIn(view, mHunter, Bot::Gait::eWalk) : std::vector<Cell>();
     if (in.size() > 1)
     {
-        outs.push_back({Lure::UntilItHunts(view, mHunter, in, Bot::Gait::eRun), in.back()});
+        outs.push_back({Lure::UntilItHunts(view, mHunter, in, Bot::Gait::eWalk), in.back()});
     }
     Lines lines;
     for (const auto& out : outs)

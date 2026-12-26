@@ -2422,6 +2422,17 @@ TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
     EXPECT_EQ(run[1].mKind, BotCore::Step::Kind::eHoldUntil);
     EXPECT_EQ(run[2].mGait, Gait::eRun);
     EXPECT_EQ(run[2].mCell, open.NodeAt(300, 260, false));
+    // (a stretch of one cell to roll as well: he is down in it by its run-up)
+    in.mLines[2] = Line(390, 120, 430, 120, 3);
+    NavGraph narrow;
+    narrow.Build(in);
+    ASSERT_TRUE(narrow.FindPath(narrow.NodeAt(590, 160, false), narrow.NodeAt(300, 260, false), nullptr, way));
+    const auto rolls = std::count_if(way.begin(), way.end(), [&narrow](s32 e) { return narrow.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eRoll; });
+    ASSERT_EQ(rolls, 1);
+    const BotCore::Line once = BotCore::WayLine(narrow, way, Gait::eRun);
+    ASSERT_EQ(once.size(), 3u);
+    EXPECT_EQ(once[0].mCell, once[0].mRunUp);
+    EXPECT_EQ(once[1].mKind, BotCore::Step::Kind::eHoldUntil);
 }
 
 // A Scrab on a floor above sees him at the foot of the way to a rest: he stands there until it is after him and goes on. And each way of a lure is asked again

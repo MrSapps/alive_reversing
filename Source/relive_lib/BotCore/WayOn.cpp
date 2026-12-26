@@ -15,11 +15,12 @@ public:
         mAsk = std::make_shared<Bot::Ask>(ask);
         mAsk->mThen.reset(); // (one step is enough, and the look-ahead looks no deeper)
         mAsk->mMakeThen = nullptr;
-        if (mPlayedOn)
+        const bool on = mPlayedOn && !ask.mMayLeavePath;
+        if (on)
         {
             mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
         }
-        mAsk->mPlayOn = mPlayedOn;
+        mAsk->mPlayOn = on;
         mAsk->mPlay = false;
         mAnswered = false;
         return ++mTicket;

@@ -95,17 +95,23 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
+    // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not. Not out of the path: another world begins there)
+    mPlaysAll = (mBreath || mMoments > 0) && !then.mMayLeavePath;
     if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
     {
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
-        const bool breath = mBreath != nullptr;
-        breath ? WithoutTheWait(then) : void();
-        then.mPlayOn = !breath && next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
-        then.mMakeThen = [this, breath](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(breath);
+        mBreath ? WithoutTheWait(then) : void();
+        then.mPlayOn = mPlaysAll || next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
+        then.mMakeThen = [this](const Bot::Answer* answer) {
+            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(mPlaysAll);
             return mWayOn ? mWayOn->Next(answer) : nullptr;
         };
+    }
+    else if (mPlaysAll)
+    {
+        then.mPlayOn = true;
+        then.mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
     }
     return std::make_shared<Bot::Ask>(std::move(then));
 }
@@ -114,6 +120,7 @@ void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
     // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
+    mPlaysAll = false;
     mChainAction = nullptr;
     mChainCell = -1;
     mChainWho = action.WhoDoes();

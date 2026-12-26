@@ -122,9 +122,9 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             continue;
         }
         const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft && (runUp < 0 || i > first))
+        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft)
         {
-            RollOff(line, i > first ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, runUp, gait == Bot::Gait::eRun && RunsOn(map, edges, i + 1));
+            RollOff(line, i > first || runUp >= 0 ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, runUp, gait == Bot::Gait::eRun && RunsOn(map, edges, i + 1));
             runUp = -1, i++;
             continue;
         }

@@ -2687,8 +2687,8 @@ TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
     EXPECT_FALSE(Logged(port, "never"));
 }
 
-// He gets to the lever and can not stay there: the way and the pull are asked in one breath, the way without its wait, from a later moment while they do not pass together.
-// Then he goes, and the pull in hand is asked without the wait too
+// He gets there and can not stay: the way and the next action are asked in one breath, the way without its wait, from a later moment while they do not pass together.
+// Then both are played as they were seen
 TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
 {
     Bot::NavGraph map;
@@ -2701,10 +2701,12 @@ TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
     });
     const s32 together = 41 + 24 + 24; // (the start from which both pass: the second width begins at 41, and each moment is 24 later)
     std::vector<s32> tails;
+    bool playsOn = false;
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
         tails.push_back(ask.mSafeAfter);
         answer.mStart = ask.mStarts.mFirst;
+        playsOn = ask.mThen && ask.mThen->mPlayOn;
         Bot::Answer::Stop stop;
         stop.mStart = ask.mStarts.mFirst;
         stop.mPrim = static_cast<s32>(ask.mLine.size());
@@ -2740,6 +2742,10 @@ TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
     EXPECT_EQ(tails[2], 0);
     EXPECT_EQ(tails[4], 0);
     EXPECT_EQ(port.mAsked[4].mFirst, together);
+    EXPECT_TRUE(playsOn); // (all of it is played, and he need not be where the first line ends: it is planned from where he is)
+    runner.Step(view);
+    EXPECT_EQ(runner.Why().find("did not do what it says"), std::string::npos) << runner.Why();
+    EXPECT_EQ(runner.Count().mSteps, 1);
 }
 
 // The same switch at hand, but an action changes who ends him after it (a Paramite he can feed): no fault, the pull's never, and that action is planned first
