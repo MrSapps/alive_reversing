@@ -3,6 +3,7 @@
 #include "Counts.hpp"
 #include "AskPort.hpp"
 #include "Plan.hpp"
+#include "RunnerParts.hpp"
 #include <set>
 #include <string>
 
@@ -73,7 +74,8 @@ public:
     {
         std::string mAction;
         Place mPlace;
-        Cell mCell = -1; std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
+        Cell mCell = -1;
+        std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
         bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
     const std::vector<Bar>& Barred() const { return mBarred; }
@@ -223,14 +225,6 @@ private:
     std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
     std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
     std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
-    // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
-    struct DearEdge final
-    {
-        s32 mEdge = -1;
-        Never::Stopper mStopper;
-        bool mInForce = false;
-        bool mGoneRound = false; // every way round it has failed too: it is let go
-    };
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
@@ -256,23 +250,6 @@ private:
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
-    // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
-    struct Near final
-    {
-        std::size_t mVariant = 0;
-        s32 mStart = 0;
-        s32 mStepsLeft = 0;
-        s32 mLived = 0;
-    };
-    struct FromAStop final
-    {
-        const Action* mAction = nullptr; // what the stop is for
-        std::size_t mVariant = 0;
-        s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
-        bool mFarther = false; // one from the stop got farther than that
-        Near mNearest; // the try from there that got furthest (mLived 0: none did)
-        bool mLooksClose = false; // every start around that one is asked
-    };
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     bool mEndsBeforeTheWait = false; // of this step: its line is asked without the wait at its end, and the way on from there is played on with it

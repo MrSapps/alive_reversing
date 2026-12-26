@@ -1,0 +1,38 @@
+#pragma once
+
+#include "Plan.hpp"
+
+// What the Runner keeps of the tries of a step: plain values, no logic (Runner.hpp says who writes them).
+namespace BotCore {
+
+class Action;
+
+// An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
+struct DearEdge final
+{
+    s32 mEdge = -1;
+    Never::Stopper mStopper;
+    bool mInForce = false;
+    bool mGoneRound = false; // every way round it has failed too: it is let go
+};
+
+// A try that got far: its way, its start, the steps of the line it had left and the frames it lived
+struct Near final
+{
+    std::size_t mVariant = 0;
+    s32 mStart = 0;
+    s32 mStepsLeft = 0;
+    s32 mLived = 0;
+};
+
+struct FromAStop final
+{
+    const Action* mAction = nullptr; // what the stop is for
+    std::size_t mVariant = 0;
+    s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
+    bool mFarther = false; // one from the stop got farther than that
+    Near mNearest; // the try from there that got furthest (mLived 0: none did)
+    bool mLooksClose = false; // every start around that one is asked
+};
+
+} // namespace BotCore
