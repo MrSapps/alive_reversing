@@ -1,0 +1,27 @@
+# AO: a security claw that was blown up takes its motion detectors with it for good. A load from before that brought back the claw and not them: it hung there
+# blind, for as long as the level stayed loaded.
+timeout 120
+start stock_yards_return 4 1 4300 215
+draw 0
+wait_until in_game
+invincible
+wait_frames 20
+quicksave
+wait_frames 1
+hold left 60
+wait_until camera stock_yards_return 4 3
+wait_frames 5
+expect_objects eMotionDetector 3
+expect_objects eSecurityClaw 1
+take_damage eSecurityClaw eAirExplosion
+wait_frames 10
+expect_objects eSecurityClaw 0
+expect_objects eMotionDetector 0
+quickload
+wait_frames 2
+hold left 60
+wait_until camera stock_yards_return 4 3
+wait_frames 5
+expect_objects eSecurityClaw 1
+expect_objects eMotionDetector 3
+quit

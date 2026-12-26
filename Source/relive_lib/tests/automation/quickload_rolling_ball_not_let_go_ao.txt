@@ -1,0 +1,30 @@
+# AO: a quick save made before a rolling ball was let go, loaded after it. The ball's stopper keeps in its map object that it has moved, which was not
+# in the save: after the load the stopper was still open while the ball's switch was off again, and the ball could never be let go any more.
+# (Paramonia Temple path 2: the plate's switch 119 moves the stopper, the stopper turns on switch 120, and that lets go the ball.
+# invincible: Paramites are about.)
+timeout 250
+start paramonia_temple 2 9 2330 310
+wait_until in_game
+invincible
+wait_frames 30
+quicksave
+start paramonia_temple 2 12 5720 316
+wait_until in_game
+wait_frames 30
+expect_objects eRollingBallStopper 1
+expect_switch 120 0
+switch 119 1
+wait_frames 30
+expect_switch 120 1
+quickload
+expect_switch 120 0
+start paramonia_temple 2 12 5720 316
+wait_until in_game
+wait_frames 30
+expect_objects eRollingBallStopper 1
+expect_objects eRollingBall 1
+expect_switch 120 0
+switch 119 1
+wait_frames 30
+expect_switch 120 1
+quit

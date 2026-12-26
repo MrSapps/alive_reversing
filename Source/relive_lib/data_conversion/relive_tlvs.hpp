@@ -63,6 +63,7 @@ enum TlvFlags
 
 enum class QuiksaveAttribute
 {
+    // (in no save of the original game; in ours they are the last, as they are)
     eDoNothing_0 = 0,
     eClearTlvFlags_1 = 1,
     eKeepTlvFlags_2 = 2,
