@@ -156,6 +156,11 @@ bool AoSide::GameEnds() const
     return false;
 }
 
+s32 AoSide::SwitchOfTheEnd() const
+{
+    return AO::GameEnderController::kEndSwitchId;
+}
+
 MapRules AoSide::Rules() const
 {
     MapRules rules;

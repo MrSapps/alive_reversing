@@ -5,6 +5,7 @@
 #include "BotCore/WayOn.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/HubDoors.hpp"
 #include "BotCore/Order.hpp"
 #include "BotCore/Route.hpp"
 #include "BotCore/Owner.hpp"
@@ -4996,4 +4997,24 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
         owner.Step(first);
     }
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
+}
+
+// The switch the game's end waits for is wanted where a lever turns it on, by itself or by what follows on it; nowhere else, and not when the lever turns it off
+TEST(BotCoreHubDoors, TheSwitchOfTheEndIsWantedWhereALeverTurnsItOn)
+{
+    Bot::NavGraph map;
+    BotCore::View none(map);
+    EXPECT_TRUE(BotCore::HubDoors::WishFor(70, none, "the game ends").mText.empty());
+    BotCore::Lever lever;
+    lever.mId = 8013;
+    lever.mSwitch = 70;
+    lever.mValueAfterPull = 1;
+    BotCore::View there(map);
+    there.Add(lever);
+    EXPECT_EQ(BotCore::HubDoors::WishFor(70, there, "the game ends").mGoal, BotCore::SwitchIs(70, 1));
+    EXPECT_TRUE(BotCore::HubDoors::WishFor(-1, there, "the game ends").mText.empty());
+    lever.mValueAfterPull = 0;
+    BotCore::View off(map);
+    off.Add(lever);
+    EXPECT_TRUE(BotCore::HubDoors::WishFor(70, off, "the game ends").mText.empty());
 }
