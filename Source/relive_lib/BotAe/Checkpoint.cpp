@@ -3,7 +3,9 @@
 #include "../Engine.hpp"
 #include "../GameType.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
+#include "../../AliveLibAE/Abe.hpp"
 #include "../../AliveLibAE/QuikSave.hpp"
+#include "../../AliveLibAO/Abe.hpp"
 #include "../../AliveLibAO/QuikSave.hpp"
 
 extern s16 gNumCamSwappers; // Engine.cpp
@@ -55,6 +57,12 @@ s32 Checkpoint::CantSaveReason(BaseMap& map)
         }
     }
     if (!sControlledCharacter || !(sControlledCharacter->mHealth > FP_FromInteger(0)))
+    {
+        return 4;
+    }
+    // (nor with him dead while a creature of his lives on: the game does not save then, and what was saved last would be taken for it)
+    const BaseAliveGameObject* pAbe = GetGameType() == GameType::eAe ? static_cast<const BaseAliveGameObject*>(::gAbe) : AO::gAbe;
+    if (!pAbe || !(pAbe->mHealth > FP_FromInteger(0)))
     {
         return 4;
     }
