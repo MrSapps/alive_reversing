@@ -334,6 +334,7 @@ TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
     scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
     scene.mPort.mAnswer.mNever.mKey = 0;
+    scene.mPort.mAnswer.mNever.mFirstTried = 0; // (its own starts were tried)
     scene.mPort.mKey = 0;
     const BotCore::View view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
@@ -347,6 +348,23 @@ TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
     scene.mPort.mKey = 7; // and now it has changed
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
     EXPECT_EQ(scene.mPort.mPuts, before + 1);
+}
+
+// But a never without a start of its own (it came of a look at what would follow, from far off) ends when its stopper comes in sight
+TEST(BotCoreRunner, ANeverSaidFromFarOffEndsWhenItsStopperComesInSight)
+{
+    Scene scene;
+    scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
+    scene.mPort.mAnswer.mNever.mKey = 0;
+    scene.mPort.mKey = 0;
+    const BotCore::View view(scene.mMap);
+    for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
+    {
+        scene.mRunner.Step(view);
+    }
+    scene.mPort.mKey = 6; // its screen is loaded: there it is
+    EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
 }
 
 // (the game's object of a Slig that was blown up is gone: only its TLV says that it is dead, so the key is asked with it, whichever answer named the stopper)
