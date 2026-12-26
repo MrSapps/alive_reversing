@@ -103,6 +103,15 @@ add_test(NAME automation_old_save_ao_world
         -DWORK_DIR=${CMAKE_BINARY_DIR}/old_save_ao_world
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
 
+# Faults of the save that were mended: each script says at its top what went wrong, and fails if it does again
+foreach(scenario quickload_honey_on_another_screen_ao quickload_claw_and_its_detectors_ao)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
+
 # A quicksave from before the looks of the sacks were themes (old_saves/, made by the old build) still loads (DATA_DRIVEN.md 15.8)
 add_test(NAME automation_old_save_rock_sack
     COMMAND ${CMAKE_COMMAND}
