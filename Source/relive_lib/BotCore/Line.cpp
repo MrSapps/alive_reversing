@@ -128,7 +128,16 @@ static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridd
         keys |= ridden ? 0 : Bot::Btn::eUp;
     }
     const Fact lands = OnFloorOf(edge.mTo);
-    out.push_back(Bot::LineStep::HoldUntil(keys, live(lands), kUntilCap, FactText(lands)));
+    if (edge.mKind != Bot::EdgeKind::eFall)
+    {
+        out.push_back(Bot::LineStep::HoldUntil(keys, live(lands), kUntilCap, FactText(lands)));
+        return out;
+    }
+    // (off a floor's end at a run he may catch a ledge the map has him fall past: up only then, a run with up held is a jump)
+    const auto over = [stands = live(lands), hangs = live(HangsBy(-1))]() { return stands() || hangs(); };
+    out.push_back(Bot::LineStep::HoldUntil(keys, over, kUntilCap, FactText(lands)));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(edge.mTo)), kUntilCap, FactText(ComesUpOn(edge.mTo))));
+    out.push_back(Bot::LineStep::Until(live(lands), kUntilCap, FactText(lands)));
     return out;
 }
 

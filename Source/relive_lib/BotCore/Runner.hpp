@@ -43,10 +43,7 @@ public:
     void BeginToStandIn(const View& view, Cell cell); // the goal is to stand there
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
     Turn Step(const View& view);
-    const Counts& Count() const
-    {
-        return mCount;
-    }
+    const Counts& Count() const { return mCount; }
     // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
     // The Sligs that must live through whatever is done (Dead(id) = 0): the order takes them over yet
     void SetSpared(const Facts& alive) { mSpared = alive; }
@@ -70,10 +67,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
-    const std::string& Why() const
-    {
-        return mWhy;
-    }
+    const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)
     const std::string& WhyShort() const
     {
@@ -86,10 +80,7 @@ public:
         Place mPlace;
         Cell mCell = -1;
     };
-    const std::vector<Bar>& Barred() const
-    {
-        return mBarred;
-    }
+    const std::vector<Bar>& Barred() const { return mBarred; }
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view, Cell from = -1);
@@ -111,6 +102,9 @@ private:
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
     std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false);
+    bool TriesInOneBreath(const Action& action, const Bot::Answer& answer);
+    void NotInOneBreath(const View& view, s32 start, bool again = true);
+    s32 NextMoment(s32 start);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
     bool SomebodyIsAfterHim() const;
@@ -205,6 +199,8 @@ private:
     std::size_t mAt = 0;
     std::size_t mVariant = 0;
     std::unique_ptr<Bot::Answer> mStood; // the stop in hand could not be stayed in on his feet (the answer that said so): its way is asked once more with a duck at its end
+    std::unique_ptr<Bot::Answer> mBreath; // the step in hand is asked in one breath with the next: its own answer, that he can not stay where it ends
+    bool mBreathTried = false;            // that was asked once
     std::map<Bot::StopKind, s32> mKinds;   // the kinds of stop of this step of the plan, with how often
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
@@ -287,6 +283,7 @@ private:
         s32 mStart = 0;
         s32 mStepsLeft = 0;
         s32 mLived = 0;
+        std::vector<s32> mDear; // the edges that were dear then: which way its way was
     };
     std::vector<Near> mNearest; // of this step of the plan
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)

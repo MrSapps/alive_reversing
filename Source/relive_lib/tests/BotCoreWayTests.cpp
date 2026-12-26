@@ -1375,6 +1375,49 @@ TEST_F(BotCoreWays, AHunterOnALiftIsSentOffByTheLeverThatMovesIt)
     }
 }
 
+// The hunter stands where its screen begins, next door: one way more goes on to its screen only until it is after him, and back to the lever
+TEST_F(BotCoreWays, AHunterNextDoorIsCalledOnToTheLiftFromTheEdgeOfItsScreen)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 450, 260, 0));
+    in.mLines.push_back(Line(524, 260, 1600, 260, 0));
+    NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+    here.mA = 1;
+    NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+    below.mSwitch = 27;
+    in.mFeatures.push_back(here);
+    in.mFeatures.push_back(below);
+    NavGraph map;
+    map.Build(in);
+    for (const s32 x : {600, 1400})
+    {
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = 27;
+        world.mEntities.push_back(lever);
+        Entity scrab = MakeEntity(EntityKind::eScrab, 8000, x - 12, 240, x + 12, 260);
+        scrab.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(scrab);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Lines lines = offers.All()[0]->Do(view);
+        ASSERT_FALSE(lines.empty());
+        const BotCore::Line& last = lines.back();
+        const auto until = std::find_if(last.begin(), last.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::eHoldUntil && s.mFact == BotCore::Hunts(8000); });
+        EXPECT_EQ(until != last.end(), x == 1400);
+        EXPECT_EQ(last.back().mFact, BotCore::LiftsRest());
+    }
+}
+
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,
 // and rests until the Slig stands on the screen he is on; its own calm is not kept, and it is another thing then
 TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)
@@ -1597,6 +1640,25 @@ TEST_F(BotCoreWays, ARunThroughJumpThatFallsShortPullsUp)
     const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(jump - map.Edges().begin()), true)}, map, live);
     ASSERT_EQ(steps.size(), 2u);
     EXPECT_EQ(steps[1].mUntilBits, static_cast<u32>(Btn::eRun | Btn::eRight | Btn::eUp));
+}
+
+// A run off a floor's end that catches a ledge the map has him fall past: the run's keys go until he stands or hangs, and with his hands on it up is held
+TEST(BotCoreLine, ARunOffAFloorsEndPullsUpWhereItCatchesALedge)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall; });
+    ASSERT_NE(fall, map.Edges().end());
+    bool hangs = false;
+    const auto live = [&hangs](const BotCore::Fact& fact) { return [&hangs, fact]() { return hangs && fact == BotCore::HangsBy(-1); }; };
+    const std::vector<Bot::LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(fall - map.Edges().begin()), true)}, map, live);
+    ASSERT_EQ(steps.size(), 3u);
+    EXPECT_EQ(steps[0].mUntilBits & Btn::eUp, 0u);
+    EXPECT_FALSE(steps[0].mUntil());
+    hangs = true;
+    EXPECT_TRUE(steps[0].mUntil());
+    EXPECT_EQ(steps[1].mUntilBits, static_cast<u32>(Btn::eUp));
+    EXPECT_FALSE(steps[1].mUntil());
 }
 
 // Down on a floor he goes on from where he landed: only when no walk comes next does he go to the edge's own cell first
@@ -2348,6 +2410,18 @@ TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
     EXPECT_EQ(over->mFact, BotCore::OnFloorOf(map.Edges()[static_cast<std::size_t>(*fall)].mTo));
     EXPECT_EQ((over - 1)->mGait, Gait::eRoll);
     EXPECT_TRUE(std::none_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge; })); // (the drop is in it)
+    // (by a run with a run-up to it as well: down into the roll, over the end, and on from where he comes down with no walk to the map's cell between)
+    in.mLines[2] = Line(390, 120, 480, 120, 3);
+    NavGraph open;
+    open.Build(in);
+    ASSERT_TRUE(open.FindPath(open.NodeAt(590, 160, false), open.NodeAt(300, 260, false), nullptr, way));
+    const BotCore::Line run = BotCore::WayLine(open, way, Gait::eRun);
+    ASSERT_EQ(run.size(), 3u);
+    EXPECT_EQ(run[0].mGait, Gait::eRoll);
+    EXPECT_GE(run[0].mRunUp, 0);
+    EXPECT_EQ(run[1].mKind, BotCore::Step::Kind::eHoldUntil);
+    EXPECT_EQ(run[2].mGait, Gait::eRun);
+    EXPECT_EQ(run[2].mCell, open.NodeAt(300, 260, false));
 }
 
 // A Scrab on a floor above sees him at the foot of the way to a rest: he stands there until it is after him and goes on. And each way of a lure is asked again

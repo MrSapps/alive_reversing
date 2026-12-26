@@ -1138,7 +1138,7 @@ TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNe
 class FakeAction final : public BotCore::Action
 {
 public:
-    FakeAction(std::string text, BotCore::Facts needs, BotCore::Facts changes, std::size_t length) : mText(std::move(text)), mNeeds(std::move(needs)), mChanges(std::move(changes)), mLength(length) {}
+    FakeAction(std::string text, BotCore::Facts needs, BotCore::Facts changes, std::size_t length, std::size_t ways = 1) : mText(std::move(text)), mNeeds(std::move(needs)), mChanges(std::move(changes)), mLength(length), mWays(ways) {}
     BotCore::Who WhoDoes() const override
     {
         return BotCore::Who::Abe();
@@ -1153,7 +1153,12 @@ public:
     }
     BotCore::Lines Do(const BotCore::View&) const override
     {
-        return {BotCore::Line(mLength, BotCore::Step::Press(Bot::Btn::eChant))};
+        BotCore::Lines lines;
+        for (std::size_t way = 0; way < mWays; way++)
+        {
+            lines.push_back(BotCore::Line(mLength + way, BotCore::Step::Press(Bot::Btn::eChant))); // (each way a step longer than the one before)
+        }
+        return lines;
     }
     s32 Cost(const Bot::NavGraph&) const override
     {
@@ -1169,6 +1174,7 @@ private:
     BotCore::Facts mNeeds;
     BotCore::Facts mChanges;
     std::size_t mLength;
+    std::size_t mWays;
 };
 
 TEST(BotCoreRunner, WhenAStepScaredTheBirdsOffTheNextStepsNeedIsMissingAndTheSearchIsMadeAgainWithTheRestoringAction)
@@ -2639,6 +2645,103 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
     }
 }
 
+// Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said
+TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Sing", BotCore::Facts{}, BotCore::Facts{switched}, 4u, 2u); });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    port.mRespond = [&port](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        ASSERT_TRUE(ask.mMakeThen);
+        std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        const bool wayOn = ask.mLine.size() == 5u;
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = wayOn ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+        answer.mThenAnswer->mNever.mKey = port.mKey;
+        while (!wayOn && then)
+        {
+            then = ask.mMakeThen(answer.mThenAnswer.get());
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {switched});
+    for (int i = 0; i < 60 && !Logged(port, "the next action passes"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "Sing: another way of it"));
+    EXPECT_TRUE(Logged(port, "the next action passes"));
+    EXPECT_FALSE(Logged(port, "never"));
+}
+
+// He gets to the lever and can not stay there: the way and the pull are asked in one breath, the way without its wait, from a later moment while they do not pass together.
+// Then he goes, and the pull in hand is asked without the wait too
+TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 3u);
+        o.Add<FakeAction>("Say", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+    });
+    const s32 together = 41 + 24 + 24; // (the start from which both pass: the second width begins at 41, and each moment is 24 later)
+    std::vector<s32> tails;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        tails.push_back(ask.mSafeAfter);
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop stop;
+        stop.mStart = ask.mStarts.mFirst;
+        stop.mPrim = static_cast<s32>(ask.mLine.size());
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        if (ask.mSafeAfter > 0 && ask.mThen)
+        {
+            answer.mVerdict = Bot::Verdict::eCantStay;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+            return;
+        }
+        answer.mVerdict = Bot::Verdict::ePass;
+        if (ask.mThen)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = answer.mStart >= together ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            answer.mThenAnswer->mStops.push_back(stop);
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20 && !Logged(port, "the next action passes"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "Go: he gets there and can not stay: asked in one breath with Say"));
+    EXPECT_TRUE(Logged(port, "the next action passes"));
+    EXPECT_FALSE(Logged(port, "never"));
+    ASSERT_EQ(tails.size(), 5u); // (alone at both widths, and in one breath from 41, 65 and 89)
+    EXPECT_GT(tails[1], 0);
+    EXPECT_EQ(tails[2], 0);
+    EXPECT_EQ(tails[4], 0);
+    EXPECT_EQ(port.mAsked[4].mFirst, together);
+}
+
 // The same switch at hand, but an action changes who ends him after it (a Paramite he can feed): no fault, the pull's never, and that action is planned first
 TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
 {
@@ -3392,6 +3495,66 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
     EXPECT_TRUE(Logged(port, "a closer look around start"));
 }
 
+// The way that got furthest was given up for another one after the first widths, and its gap lay between two of its starts: before the never it is looked at again
+TEST(BotCoreRunner, AWayGivenUpForAnotherIsLookedAtCloserBeforeTheNever)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(325, 110, 500, 110, 0));
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(450, 110, false);
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    const auto fallsLeft = [&]() {
+        const std::vector<s32> way = view.WayEdges(from, to);
+        return std::any_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk && map.Edges()[static_cast<std::size_t>(edge)].mLeft; });
+    };
+    bool wentLeft = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        const bool left = fallsLeft();
+        wentLeft = wentLeft || left;
+        for (s32 start = ask.mStarts.mFirst; start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            if (!left && start == 28)
+            {
+                answer.mVerdict = Bot::Verdict::ePass;
+                return;
+            }
+            Bot::Answer::Stop stop;
+            stop.mStart = start;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMeatSaw;
+            stop.mPrim = left ? 1 : 2;
+            stop.mFrame = start + 40 + (start * start) % 37 + (!left && std::abs(start - 28) <= 4 ? 100 : 0); // (never alike, and beside the gap he lives longest)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 300 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(wentLeft);
+    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
+    EXPECT_FALSE(fallsLeft());
+    EXPECT_TRUE(Logged(port, "a closer look around start"));
+}
+
 // Something kills him in frame 42 where he stands. No later start is worth a try: he leaves before that, and being noticed is no reason to stay
 TEST(BotCoreRunner, WithNoTimeToWaitHeLeavesNoticedOrNot)
 {
@@ -3663,6 +3826,26 @@ TEST(BotCoreRoute, GoesOnToTheNextOfThePathsHeComesThroughTwice)
     EXPECT_TRUE(route.In("b", 3).mPlays);
     EXPECT_EQ(route.In("b", 3).mNextPath, -1) << "the last one";
     EXPECT_FALSE(route.In("c", 1).mPlays);
+}
+
+// A torch was left out: from the hall the way leads through the same door again, a few times at most, and then on
+TEST(BotCoreRoute, FromTheHallItLeadsToTheSamePathAgainWhileTheHubWantsSomethingOfIt)
+{
+    BotCore::Route route;
+    route.Set({}, {"a/8", "a/2", "a/8", "a/3", "a/8", "b/3"});
+    EXPECT_EQ(route.In("a", 8).mNextPath, 2);
+    int again = 0;
+    EXPECT_EQ(route.In("a", 2).mNextPath, 8);
+    while (again < 10 && route.Again())
+    {
+        again++;
+        EXPECT_EQ(route.In("a", 8).mNextPath, 2);
+        EXPECT_EQ(route.In("a", 2).mNextPath, 8);
+    }
+    EXPECT_EQ(again, 3);
+    EXPECT_EQ(route.In("a", 8).mNextPath, 3);
+    EXPECT_EQ(route.In("a", 3).mNextPath, 8);
+    EXPECT_TRUE(route.Again()) << "each door has its own times";
 }
 
 TEST(BotCoreRoute, APartOfTheGameFromTheProfile)

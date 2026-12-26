@@ -10,13 +10,19 @@ class BaseMap;
 // May know: the TLVs of the loaded paths (HubDoors.cpp only).
 namespace BotCore {
 
+class AskPort;
 class View;
 
 class HubDoors final
 {
 public:
     // The switches the doors want that something of this path turns on, as goals
-    static std::vector<Order::Wish> WantedHere(BaseMap& map, const View& view);
+    std::vector<Order::Wish> WantedHere(BaseMap& map, const View& view);
+    // One of those is not on (the path is left without it)
+    bool StillWant(AskPort& game) const;
+
+private:
+    std::vector<s32> mSwitches; // of the path they were last asked for
 };
 
 } // namespace BotCore

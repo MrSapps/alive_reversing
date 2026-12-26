@@ -1,4 +1,5 @@
 #include "HubDoors.hpp"
+#include "AskPort.hpp"
 #include "View.hpp"
 #include "../BaseMap.hpp"
 #include "../BinaryPath.hpp"
@@ -34,6 +35,7 @@ static std::set<s32> SwitchesOfTheHubDoors(BaseMap& map)
 std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view)
 {
     std::vector<Order::Wish> wishes;
+    mSwitches.clear();
     for (const s32 wanted : SwitchesOfTheHubDoors(map))
     {
         const auto turnsItOn = [wanted](const Lever& lever) {
@@ -45,9 +47,15 @@ std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view)
             wish.mGoal = SwitchIs(wanted, 1);
             wish.mText = "switch " + std::to_string(wanted) + " 1 (a door of the hub wants it)";
             wishes.push_back(wish);
+            mSwitches.push_back(wanted);
         }
     }
     return wishes;
+}
+
+bool HubDoors::StillWant(AskPort& game) const
+{
+    return std::any_of(mSwitches.begin(), mSwitches.end(), [&game](s32 wanted) { return game.SwitchValue(wanted) != 1; });
 }
 
 } // namespace BotCore

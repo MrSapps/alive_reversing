@@ -68,12 +68,17 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
     return kind == Bot::EdgeKind::ePortal || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
 }
 
-// A roll that comes to the end of its floor goes on over it and down: there is no stop in its last cell (upTo: the cell before that, -1: he is in it)
-static void RollOff(Line& line, Cell upTo, const Bot::NavEdge& fall)
+// A roll that comes to the end of its floor goes on over it and down: there is no stop in its last cell (upTo: the cell before that, -1: he is in it; runUp: where a run
+// goes down into it, -1: he stands). One that runs on from where he comes down does so without the walk to the map's cell: whoever is behind him has him at a stop
+static void RollOff(Line& line, Cell upTo, const Bot::NavEdge& fall, Cell runUp, bool runsOn)
 {
     line.push_back(upTo >= 0 ? Step::MoveTo(upTo, Bot::Gait::eRoll) : Step::Press(Bot::Btn::eDown));
+    line.back().mRunUp = runUp;
     line.push_back(Step::HoldUntil(fall.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(fall.mTo)));
-    line.push_back(Step::MoveTo(fall.mTo, Bot::Gait::eWalk));
+    if (!runsOn)
+    {
+        line.push_back(Step::MoveTo(fall.mTo, Bot::Gait::eWalk));
+    }
 }
 
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
@@ -117,10 +122,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             continue;
         }
         const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft && runUp < 0)
+        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft && (runUp < 0 || i > first))
         {
-            RollOff(line, i > first ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next);
-            i++;
+            RollOff(line, i > first ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, runUp, gait == Bot::Gait::eRun && RunsOn(map, edges, i + 1));
+            runUp = -1, i++;
             continue;
         }
         if (!line.empty() && LandsNearItsCell(map, line.back()) && by != Bot::Gait::eRoll)

@@ -29,9 +29,11 @@ public:
     bool WaitsThere() const override { return mThrough < 0; }
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override { return (mSlig ? "Lure Slig#" : "Lure hunter#") + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest) + (mThrough < 0 ? "" : " by edge " + std::to_string(mThrough)); }
+    // As far as the last cell before its screen (way: his cells to it, WayIn), and on by the key until it is after him
+    static Line UntilItHunts(const View& view, const Hunter& hunter, const std::vector<Cell>& way, Bot::Gait gait);
+    static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
     static void Find(const View& view, Offers& offers); // each hunter there is, with each of the nearest floors to rest on
 private:
-    static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
     Line AwaitedAtTheFoot(const View& view, Bot::Gait gait) const;
     Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;

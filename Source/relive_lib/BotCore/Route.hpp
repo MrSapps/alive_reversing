@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Types.hpp"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -23,12 +24,15 @@ public:
     void Set(const std::vector<std::string>& parts, const std::vector<std::string>& whole);
     // He is in this path now: the route goes on to it when it is the next (or a later one), and says where to from there
     Stop In(const std::string& level, s32 path);
+    // What a door further on wants of the last path is not done: the route is back before it, so from where he is now it leads there once more. False: it did so often enough
+    bool Again();
 
 private:
     static Stop PartOf(const std::string& entry);
     std::vector<std::string> mParts;
     std::vector<std::string> mWhole;
     std::size_t mAt = 0;
+    std::map<std::size_t, s32> mAgain; // a place of the route -> how often it was gone back to
 };
 
 } // namespace BotCore

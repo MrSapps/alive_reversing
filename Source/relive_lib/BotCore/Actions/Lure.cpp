@@ -27,19 +27,22 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
     return meets(way.back()) ? way : std::vector<Cell>();
 }
 
-// As far as the last cell before its screen, on by the key until it is after him (how far that is it decides), and back
-Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
+Line Lure::UntilItHunts(const View& view, const Hunter& hunter, const std::vector<Cell>& way, Bot::Gait gait)
 {
     const Cell last = way[way.size() - 2];
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const bool left = nodes[static_cast<std::size_t>(way.back())].mX < nodes[static_cast<std::size_t>(last)].mX;
     const bool byRun = gait == Bot::Gait::eRun;
+    Line line = WayLine(view.Map(), view.WayEdges(way[0], last, byRun), gait);
+    line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(hunter.mId)));
+    return line;
+}
+
+// In until it is after him (how far that is it decides), and back
+Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
+{
     // (a Slig sees him as he comes on to its screen and shoots soon after: to the first cell of it and back at once, and the wait at the end says whether it came)
-    Line line = WayLine(view.Map(), view.WayEdges(way[0], mSlig ? way.back() : last, byRun), gait);
-    if (!mSlig)
-    {
-        line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
-    }
+    Line line = mSlig ? WayLine(view.Map(), view.WayEdges(way[0], way.back(), gait == Bot::Gait::eRun), gait) : UntilItHunts(view, mHunter, way, gait);
     const Line back = WayLine(view.Map(), view.WayEdges(way.back(), mRest, true), Bot::Gait::eRun);
     line.insert(line.end(), back.begin(), back.end());
     return line;

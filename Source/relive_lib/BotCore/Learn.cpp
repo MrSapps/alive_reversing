@@ -76,6 +76,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here; but what was seen to
     // pass from here is done)
     mAt++;
+    const bool breath = mBreath != nullptr;
     mHavePlan = !mProven.empty() && mAt < mPlan.mSteps.size() && mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() == mProven;
     if (mHavePlan)
     {
@@ -83,6 +84,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
+        mEndsBeforeTheWait = breath && TurnsASwitch(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]); // (it was seen to pass so)
     }
     mProven.clear();
     return true;

@@ -90,7 +90,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mCount.mTries += static_cast<s32>(answer.mTried.size());
     mCount.mAskMicros += answer.mWallUs;
     mStepTries += static_cast<s32>(answer.mTried.size());
-    mStepFrames += answer.mFrames;
+    mStepFrames += mBreath ? 0 : answer.mFrames; // (that has its own end)
     mCount.mFrames += answer.mFrames;
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
@@ -99,7 +99,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     {
         return;
     }
-    if (answer.mVerdict != Bot::Verdict::ePass && !mStood) // (not the ducked ask of a stop: when it fails too the stand's answer stands)
+    if (answer.mVerdict != Bot::Verdict::ePass && !mStood && !mBreath) // (not the ducked ask of a stop, nor one in one breath with the next: when it fails too the first answer stands)
     {
         NoteStoppers(answer, view);
         NoteAlike(answer);
@@ -131,7 +131,14 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
                 mAsk.Log("[core] " + InHand() + ": the wait at the end of its line is the end of him: asked without it, and the way on from that moment is played on with it");
                 break;
             }
-            GiveUpLine(view, answer);
+            if (mBreath)
+            {
+                NotInOneBreath(view, answer.mStart, false); // (not even alone)
+            }
+            else if (!TriesInOneBreath(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], answer))
+            {
+                GiveUpLine(view, answer);
+            }
             CheckBudget(answer, view);
             break;
     }

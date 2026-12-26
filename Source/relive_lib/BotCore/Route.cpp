@@ -3,11 +3,14 @@
 
 namespace BotCore {
 
+static const s32 kAgainAtMost = 3; // search: another time the creatures of it stand elsewhere
+
 void Route::Set(const std::vector<std::string>& parts, const std::vector<std::string>& whole)
 {
     mParts = parts;
     mWhole = whole;
     mAt = 0;
+    mAgain.clear();
 }
 
 Route::Stop Route::PartOf(const std::string& entry)
@@ -25,6 +28,17 @@ Route::Stop Route::PartOf(const std::string& entry)
         stop.mNextPath = std::stoi(slash == std::string::npos ? next : next.substr(slash + 1));
     }
     return stop;
+}
+
+bool Route::Again()
+{
+    if (!mParts.empty() || mAt == 0 || mAgain[mAt] >= kAgainAtMost)
+    {
+        return false;
+    }
+    mAgain[mAt]++;
+    mAt--;
+    return true;
 }
 
 Route::Stop Route::In(const std::string& level, s32 path)

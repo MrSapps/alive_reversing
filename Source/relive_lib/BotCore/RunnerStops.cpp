@@ -7,7 +7,7 @@ namespace BotCore {
 
 static const s32 kFarther = 4;      // search: cells
 static const s32 kLatest = 640;     // search: the starts from the stop
-static const s32 kStartsApart = 16; // search: every so many of them is tried
+static const s32 kStartsApart = 17; // search: every so many of them is tried (odd: a mine that comes round every 128 turns stood in the same eight places at every start 16 apart)
 
 const Never* Runner::NeedOf(const Action& stop) const
 {
