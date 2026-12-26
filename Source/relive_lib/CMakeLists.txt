@@ -955,6 +955,7 @@ SET(relive_lib_src
     BotCore/Exoddus/Work.cpp
     BotCore/Exoddus/AllOn.cpp
     BotCore/Exoddus/Vanish.cpp
+    BotCore/Exoddus/GoUnseen.cpp
     BotCore/Exoddus/WalkIn.cpp
     BotCore/Exoddus/RideTo.cpp
     BotCore/Exoddus/TeleportTo.cpp

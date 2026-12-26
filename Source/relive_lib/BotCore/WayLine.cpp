@@ -57,7 +57,7 @@ static bool RunsOutInto(const Bot::NavGraph& map, const std::vector<s32>& edges,
     return i == stands || IsNext(map, edges, i, Bot::EdgeKind::eRoll, left) || RunsInto(map, edges, i, left);
 }
 
-// A jump, a drop or a portal puts him down on a floor, a cell or two from where the map says
+// A jump, a drop, a portal or a teleporter puts him down on a floor, a cell or two from where the map says
 static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
 {
     if (step.mKind != Step::Kind::eEdge)
@@ -65,7 +65,7 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
         return false;
     }
     const Bot::EdgeKind kind = map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind;
-    return kind == Bot::EdgeKind::ePortal || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
+    return kind == Bot::EdgeKind::ePortal || kind == Bot::EdgeKind::eTeleport || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
 }
 
 // A roll that comes to the end of its floor goes on over it and down: there is no stop in its last cell (upTo: the cell before that, -1: he is in it; runUp: where a run

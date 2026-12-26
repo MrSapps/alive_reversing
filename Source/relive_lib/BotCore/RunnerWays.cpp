@@ -106,8 +106,10 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
     for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, map, none).size());
-        const auto here = std::find_if(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends; });
-        const Cell stands = step.mEdge < 0 || here == answer.mStops.end() ? -1 : map.NodeAt(here->mX, here->mY, here->mHalf);
+        // (every start of it came down there: once it may have been a blast, or somebody, that sent him elsewhere)
+        const auto cellOf = [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends ? map.NodeAt(stop.mX, stop.mY, stop.mHalf) : -1; };
+        const Cell first = step.mEdge < 0 || answer.mStops.size() < 2 ? -1 : cellOf(answer.mStops.front());
+        const Cell stands = std::all_of(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return cellOf(stop) == first; }) ? first : -1;
         if (stands >= 0)
         {
             Bot::NavEdge edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
