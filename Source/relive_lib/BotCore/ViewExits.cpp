@@ -75,12 +75,12 @@ bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
     return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
-// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does
+// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does. (A mine in its cell is what bars that way, not the door: ThingsBefore)
 bool View::DoorIsShut(const Bot::NavEdge& edge) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+    return edge.mKind == Bot::EdgeKind::eDoor && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
 // A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
