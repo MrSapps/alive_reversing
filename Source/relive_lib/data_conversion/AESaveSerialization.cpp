@@ -723,6 +723,10 @@ nlohmann::json WithTheFieldsOfVersion1(nlohmann::json j)
         {"falling_item", "from_an_explosion_set", false},
         {"falling_item", "theme", ""},
         {"drill", "stroke_on_off_speed", false},
+        {"slam_door", "state_saved", false},
+        {"slam_door", "closed", false},
+        {"slam_door", "last_frame", false},
+        {"slam_door", "shut_in_play", false},
     };
     if (j.contains("object_states"))
     {

@@ -5501,6 +5501,10 @@ inline void to_json(nlohmann::json& j, const SlamDoorSaveState& p)
         {"type", p.mType},
         {"tlv_info", p.mTlvInfo},
         {"anim", p.mAnim},
+        {"state_saved", p.mStateSaved},
+        {"closed", p.mClosed},
+        {"last_frame", p.mLastFrame},
+        {"shut_in_play", p.mShutInPlay},
     };
 }
 
@@ -5512,6 +5516,10 @@ inline void from_json(const nlohmann::json& j, SlamDoorSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
+    j.at("state_saved").get_to(p.mStateSaved);
+    j.at("closed").get_to(p.mClosed);
+    j.at("last_frame").get_to(p.mLastFrame);
+    j.at("shut_in_play").get_to(p.mShutInPlay);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(eSligMotions, {
