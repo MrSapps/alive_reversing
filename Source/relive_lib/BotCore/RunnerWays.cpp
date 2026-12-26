@@ -215,6 +215,33 @@ bool Runner::AnotherWay(const Action& action, const View& view)
     return another;
 }
 
+// The other way has failed at every start too. The first one was asked at the first widths only, and what was his end there (a bomb that swings over it) may be gone
+// later: it has its later starts before the never. Once: nothing is dear after that
+bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
+{
+    const Lines before = action.Do(view);
+    for (DearEdge& dear : mDearEdges)
+    {
+        dear.mGoneRound = dear.mGoneRound || dear.mInForce;
+        dear.mInForce = false;
+    }
+    view.SetDearEdges(DearEdges());
+    if (SameLines(before, action.Do(view)))
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": the other way fails at every start too: the first one again, with later starts");
+    mStage = from;
+    mVariant = 0;
+    mBadVariants.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
+    mHits.clear();
+    mNearest.clear();
+    return true;
+}
+
 // He walks along a floor and one that hunts there is the end of him at every start: the map's way that is not over that one's floor comes before it is woken, drawn off
 // or gone nearer to (one that is after him follows him: that is another matter). What bars that way may be a thing an action changes (a well that leads elsewhere): then the never is about that
 bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer)

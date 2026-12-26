@@ -2593,6 +2593,77 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     EXPECT_EQ(runner.Count().mNevers, 0);
 }
 
+// The same two ways, and by the other one he is dead before he has set out, at every start: nothing of that way is to blame. The first was asked at the first widths only:
+// before the never it is asked at the later ones
+TEST(BotCoreRunner, WhereTheOtherWayFailsTooTheFirstOneHasItsLaterStarts)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(440, 110, 465, 110, 0)); // (too short to stop anywhere on it)
+    in.mLines.push_back(Line(250, 210, 610, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto above = std::find_if(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& node) { return node.mY == 110; });
+    ASSERT_NE(above, map.Nodes().end());
+    const BotCore::Cell from = static_cast<BotCore::Cell>(above - map.Nodes().begin());
+    const BotCore::Cell to = map.NodeAt(590, 210, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::View& now, BotCore::Offers& o) { BotCore::Go::Find(now, o); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    const auto falls = [&]() {
+        for (const s32 edge : view.WayEdges(from, to))
+        {
+            if (map.Edges()[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk)
+            {
+                return map.Edges()[static_cast<std::size_t>(edge)].mLeft ? std::string("left") : std::string("right");
+            }
+        }
+        return std::string("none");
+    };
+    ASSERT_EQ(falls(), "right");
+    bool passed = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        if (falls() == "right" && ask.mStarts.mFirst > 80)
+        {
+            passed = true; // (what hung over the way is gone by then)
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            return;
+        }
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMeatSaw;
+            stop.mPrim = falls() == "left" ? -1 : 2; // (in the fall; by the other way before the line has begun)
+            stop.mFrame = stop.mStart + 40 + i * 25; // (neither at one moment nor so long after each start)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 2000 && !passed; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(passed);
+    EXPECT_TRUE(std::any_of(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("the other way fails at every start too") != std::string::npos; }));
+    EXPECT_EQ(runner.Count().mNevers, 0);
+}
+
 // A Slog holds the floor between him and where he goes, and a door leads round it. Open, he is asked by the door; shut, what opens it is asked before the wide starts
 // past the Slog; and shut with nothing that opens it, the way past the Slog is asked at every width as ever
 TEST(BotCoreRunner, TheWayRoundAFloorAHunterHoldsComesBeforeTheNever)

@@ -833,6 +833,83 @@ TEST(BotCoreFacts, WhatAHunterDoesHasAValueOfItsOwnForEach)
     }
 }
 
+// A row of mines before the way out: the map lists the farthest first, and he throws at the nearest first, from whichever side he comes
+TEST(BotCoreThrow, OfARowOfMinesTheNearestIsThrownAtFirst)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    for (const bool fromTheLeft : {true, false})
+    {
+        BotCore::View view(map);
+        const std::vector<Bot::NavNode>& nodes = map.Nodes();
+        const auto last = std::max_element(nodes.begin(), nodes.end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; });
+        const auto first = std::min_element(nodes.begin(), nodes.end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; });
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), static_cast<BotCore::Cell>((fromTheLeft ? first : last) - nodes.begin())));
+        for (const auto& [id, x] : std::vector<std::pair<u32, s32>>{{2003, 520}, {2004, 490}, {2005, 460}, {2006, 430}})
+        {
+            BotCore::Target mine = Bomb(id);
+            mine.mX = x;
+            mine.mY = 100;
+            view.Add(mine);
+        }
+        BotCore::Offers offers;
+        BotCore::Throw::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 4u);
+        const auto cheapest = std::min_element(offers.All().begin(), offers.All().end(), [&map](const auto& a, const auto& b) { return a->Cost(map) < b->Cost(map); });
+        EXPECT_EQ((*cheapest)->Text(), fromTheLeft ? "Throw at bomb#2006" : "Throw at bomb#2003");
+    }
+}
+
+// Only what the tries ended by is thrown at: a mine that is nearer still and in nobody's way is left alone
+TEST(BotCoreThrow, ANearerMineThatIsNotInTheWayIsLeftAlone)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    ASSERT_GE(map.Nodes().size(), 8u);
+    const BotCore::Cell far = static_cast<BotCore::Cell>(map.Nodes().size() - 1);
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = far;
+    mud.mTalkCells = {far};
+    view.Add(mud);
+    const BotCore::Place there{BotCore::PlaceKind::eHello, 7};
+    BotCore::Never never;
+    never.mAction = BotCore::Go(BotCore::Who::Abe(), there).Text();
+    never.mStopperId = 77;
+    for (const auto& [id, x] : std::vector<std::pair<u32, s32>>{{2003, 520}, {2006, 430}, {1000, 300}})
+    {
+        const Guid guid = Guid::NewGuid();
+        BotCore::Target mine = Bomb(id);
+        mine.mStopKey = BotCore::NumberOfGuid(guid);
+        mine.mX = x;
+        mine.mY = 100;
+        view.Add(mine);
+        if (id != 1000)
+        {
+            never.mStoppers.push_back({});
+            never.mStoppers.back().mTlv = guid;
+        }
+    }
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), 0));
+    view.SetTrue(BotCore::Thrown(BotCore::Throwing::eCarries));
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::FindAll(view, offers);
+    const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::In(BotCore::Who::Abe(), there)}, offers, {never});
+    ASSERT_TRUE(plan.mFound);
+    std::vector<std::string> thrown;
+    for (const s32 step : plan.mSteps)
+    {
+        const std::string text = offers.All()[static_cast<std::size_t>(step)]->Text();
+        if (text.rfind("Throw at", 0) == 0)
+        {
+            thrown.push_back(text);
+        }
+    }
+    EXPECT_EQ(thrown, std::vector<std::string>{"Throw at bomb#2006"});
+}
+
 // A Slog that is awake is of use to the Slig he could take over: a throw at it is dearer than that. One asleep is of none, and with no Slig alive neither is
 TEST(BotCoreThrow, WhatAHeldSligCanSendIsBlownUpLast)
 {

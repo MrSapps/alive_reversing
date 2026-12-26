@@ -91,6 +91,7 @@ private:
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteLandings(const Action& action, const View& view, const Bot::Answer& answer);
     bool AnotherWay(const Action& action, const View& view);
+    bool TheFirstWayLater(const Action& action, const View& view, s32 from);
     std::vector<s32> DearEdges() const;
     static std::vector<Cell> WayOf(const Action& action, const View& view);
     static std::size_t FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
