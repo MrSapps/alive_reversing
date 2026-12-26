@@ -99,14 +99,8 @@ public:
     bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
-    s32 RescuedCount() const
-    {
-        return mRescued;
-    }
-    s32 KilledCount() const
-    {
-        return mKilled;
-    }
+    s32 RescuedCount() const { return mRescued; }
+    s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
     // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
@@ -128,6 +122,7 @@ public:
     bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
+    s32 ShutTrapDoorOf(const Bot::NavEdge& edge) const; // the trap door (the map's feature) the edge drops through, while its switch keeps it shut (-1: none)
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
     // The switch and value a barrier of the edge waits on, if it has one
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
@@ -276,7 +271,7 @@ private:
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
-    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
+    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them the cells off their screen (its doves are back when it is loaded again) and those of its other floors
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
