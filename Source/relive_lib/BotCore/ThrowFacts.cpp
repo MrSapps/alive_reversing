@@ -102,12 +102,4 @@ bool ThrowFacts::Now(Throwing what)
     return false;
 }
 
-bool ThrowFacts::OnAFloorWithAMine(const Bot::NavGraph& map, const std::vector<Target>& things, Cell cell)
-{
-    return std::any_of(things.begin(), things.end(), [&](const Target& thing) {
-        const Cell under = thing.mSlig || thing.mHere ? -1 : map.NodeAt(thing.mX, thing.mY, thing.mHalf);
-        return under >= 0 && map.Nodes()[static_cast<std::size_t>(under)].mLine == map.Nodes()[static_cast<std::size_t>(cell)].mLine;
-    });
-}
-
 } // namespace BotCore

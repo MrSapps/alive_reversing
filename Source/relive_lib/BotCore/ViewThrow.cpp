@@ -230,7 +230,6 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
     return tlv && (!tlv->mTlvFlags.Get(relive::eBit2_Destroyed) || tlv->mTlvFlags.Get(relive::eBit1_Created));
 }
 
-
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
@@ -277,7 +276,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     }
     for (const Sligger& slig : mSligs)
     {
-        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && (mThrowsBurn || ThrowFacts::OnAFloorWithAMine(mMap, mTargets, slig.mFloorCell))) // (a rock is nothing to it: only what blasts, or a mine on its floor that the rock sets off)
+        if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(slig.mFloorCell)];
             mTargets.push_back({slig.mId, slig.StopperKey(), at.mX, at.mY, at.mHalf, true, ThrowFacts::HasObject(slig.mGuid)});
