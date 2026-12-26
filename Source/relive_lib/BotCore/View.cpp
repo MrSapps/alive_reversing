@@ -250,7 +250,7 @@ void View::NotePlaces()
             note(PlaceKind::eShootFrom, slig.mId);
         }
     }
-    std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId); });
+    std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId), hunter.mCanBeTaken ? note(PlaceKind::eSligScreen, hunter.mId) : void(); });
     std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {

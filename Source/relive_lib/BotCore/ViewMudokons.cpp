@@ -206,7 +206,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     Lever lever;
     lever.mId = e.mId;
     lever.mSwitch = e.mSwitch;
-    lever.mX = e.CentreX();
+    lever.mX = e.CentreX(), lever.mY = e.mY1;
     lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
     NoteKindAndStands(world, map, e, lever);
     lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);

@@ -181,6 +181,10 @@ inline Fact RidesStillAt(s32 x, s32 y)
 {
     return {RidesStill().mKey, 2 + y * 65536 + x}; // packing
 }
+// He has taken over that Paramite or Scrab, and it is up to a key (it stands); 0: he holds none, he is himself again
+inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cast<s32>(hunterId)}; }
+// The one he holds has come to x, going that way
+inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody

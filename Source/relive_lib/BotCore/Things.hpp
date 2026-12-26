@@ -36,6 +36,7 @@ struct Lever final
     s32 mValueAfterPull = 0;
     std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
     s32 mX = 0; // where it hangs, to face it
+    s32 mY = 0;
     std::vector<Cell> mSaws; // the cells of the saws its switch sets going, and those the rock it lets go falls on: who walks that floor then is cut up, or under it
     struct Stand final
     {
@@ -99,6 +100,7 @@ struct Hunter final
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
+    bool mCanBeTaken = false; // a chant takes it over (Exoddus' Scrabs and Paramites)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
 // A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off

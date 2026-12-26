@@ -2,6 +2,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Exoddus/AllOn.hpp"
+#include "BotCore/Exoddus/GoUnseen.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
@@ -245,4 +246,79 @@ TEST(BotCoreVault, ATeleporterWithAPlateInItIsAPartOfTheWay)
         EXPECT_EQ(teleport->mByAPlate, plate);
         EXPECT_EQ(view.WalkFrames(map.NodeAt(300, 260, false), map.NodeAt(325, 60, false)) >= 0, plate);
     }
+}
+
+// A running jump at a hoist over the same floor: with a slam door under the flight he runs into it while it is shut
+TEST(BotCoreVault, AJumpThroughASlamDoorWaitsForItToOpen)
+{
+    for (const bool withDoor : {true, false})
+    {
+        NavInput in;
+        in.mPath = 5;
+        in.mCamW = 375;
+        in.mCamH = 260;
+        in.mGrid = {12, 362, 6, 370, 12, 6, 0, 375, 0, 260, 375, 260}; // (Exoddus' screens lie side by side)
+        in.mLines = {Line(3400, 1500, 4100, 1500, 0), Line(3975, 1420, 4099, 1420, 0)};
+        NavFeature hoist = Feature(FeatureKind::eHoist, 3975, 1420, 4000, 1501);
+        hoist.mDir = 1;
+        NavFeature door = Feature(FeatureKind::eBarrier, 3925, 1480, 3949, 1504);
+        door.mSwitch = 229;
+        door.mStartClosed = true;
+        door.mSolid = true;
+        in.mFeatures = {hoist};
+        if (withDoor)
+        {
+            in.mFeatures.push_back(door);
+        }
+        NavGraph map;
+        map.Build(in);
+        s32 jumps = 0;
+        for (const NavEdge& edge : map.Edges())
+        {
+            const bool up = edge.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY == 1420 && map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX < 3925;
+            if (!up)
+            {
+                continue;
+            }
+            jumps++;
+            s32 which = 0;
+            s32 open = 0;
+            EXPECT_EQ(map.Condition(edge, &which, &open), withDoor);
+            EXPECT_EQ(which, withDoor ? 229 : 0);
+            EXPECT_EQ(open, withDoor ? 1 : 0);
+        }
+        EXPECT_GT(jumps, 0);
+    }
+}
+
+// The power lasts a while only: he goes to a turn of the way, chants there and goes on unseen
+TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
+{
+    NavInput in = OneFloor();
+    in.mLines = {Line(250, 260, 420, 260, 0), Line(400, 340, 760, 340, 0)}; // (off the end of the one onto the other)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mInvisCharge = true;
+    world.mEntities.push_back(LockAt(map.Nodes()[map.Nodes().size() - 3].mX, 21, 40, false));
+    world.mEntities[0].mY1 = 320;
+    world.mEntities[0].mY2 = 340;
+    const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::Offers offers;
+    BotCore::GoUnseen::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    for (const BotCore::Line& line : lines)
+    {
+        const auto chant = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mBits == Btn::eChant; });
+        EXPECT_NE(chant, line.end());
+        EXPECT_NE(chant, line.begin());
+        EXPECT_GT(line.end() - chant, 2);
+    }
+    // (with no power there is nothing to be unseen by)
+    world.mInvisCharge = false;
+    BotCore::Offers none;
+    BotCore::GoUnseen::Find(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map), none);
+    EXPECT_TRUE(none.All().empty());
 }

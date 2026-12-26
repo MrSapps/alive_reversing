@@ -1,6 +1,7 @@
 #include "AeSide.hpp"
 #include "../../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../data_conversion/relive_tlvs.hpp"
+#include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/Fleech.hpp"
 #include "../../../../AliveLibAE/Paramite.hpp"
 #include "../../../../AliveLibAE/Scrab.hpp"
@@ -49,9 +50,23 @@ static void ReadAParamite(World& world, const Entity* e, ::Paramite& game)
     world.mParamites.push_back(paramite);
 }
 
+// It takes a key: it stands on a floor or hangs still in a web
+bool AeSide::BeastTakesAKey(BaseAliveGameObject& beast)
+{
+    if (beast.Type() != ReliveTypes::eParamite && beast.Type() != ReliveTypes::eScrab)
+    {
+        return false;
+    }
+    const s16 motion = beast.VGetMotion(eMotionType::eCurrentMotion);
+    const bool web = beast.Type() == ReliveTypes::eParamite && motion == static_cast<s16>(::eParamiteMotions::Motion_35_WebIdle);
+    return web || motion == (beast.Type() == ReliveTypes::eParamite ? static_cast<s16>(::eParamiteMotions::Motion_0_Idle) : static_cast<s16>(::eScrabMotions::Motion_0_Stand));
+}
+
 void AeSide::ReadTheBeasts(Reading& reading)
 {
     World& world = reading.mWorld;
+    world.mHeldBeast = World::HeldBeast();
+    world.mBeastsAreTaken = true;
     world.mScrabs.clear();
     world.mParamites.clear();
     for (Entity& e : world.mEntities)
@@ -78,6 +93,10 @@ void AeSide::ReadTheBeasts(Reading& reading)
         if (dead)
         {
             continue;
+        }
+        if (e && type != ReliveTypes::eFleech && sControlledCharacter == pObj)
+        {
+            world.mHeldBeast = {e->mId, FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos), BeastTakesAKey(*pObj)};
         }
         if (type == ReliveTypes::eScrab)
         {

@@ -213,6 +213,7 @@ void View::NoteHunters(const Bot::World& world)
             hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
         }
         hunter.mEatsMeat = eatsMeat;
+        hunter.mCanBeTaken = world.mBeastsAreTaken && (eatsMeat || e.mKind == Bot::EntityKind::eScrab);
         hunter.mAsleep = e.mAsleep;
         mHunters.push_back(hunter);
         Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);

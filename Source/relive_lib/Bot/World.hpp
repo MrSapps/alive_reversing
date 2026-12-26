@@ -704,6 +704,16 @@ struct World final
         return 800000 + static_cast<s32>(i);
     }
     std::vector<UxbAt> mUxbs;
+    // The beast he has taken over with a chant (Exoddus' Paramite or Scrab): which of the path's it is, where, and whether it stands and takes a key (in its web too)
+    struct HeldBeast final
+    {
+        u32 mId = 0; // (0: he holds none)
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mStands = false;
+    };
+    HeldBeast mHeldBeast;
+    bool mBeastsAreTaken = false; // a chant takes a Scrab or a Paramite over (in Exoddus)
     // The doors that shut behind him for good (Exoddus' "close on exit", Door.cpp), by their TLVs
     std::vector<Guid> mShutForGood;
     // The switches that the spirits on their way out of broken locks will set (eSpiritLock)

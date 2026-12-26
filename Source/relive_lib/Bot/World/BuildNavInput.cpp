@@ -228,6 +228,13 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 case ReliveTypes::eGlukkonSwitch:
                     voice.push_back(static_cast<const relive::Path_GlukkonSwitch&>(tlv).mOkSwitchId);
                     break;
+                case ReliveTypes::eParamiteWebLine:
+                {
+                    NavFeature f = MakeFeature(FeatureKind::eWeb, tlv, camera, id);
+                    f.mHalf = static_cast<const relive::Path_ParamiteWebLine&>(tlv).mScale == relive::reliveScale::eHalf;
+                    in.mFeatures.push_back(f);
+                    break;
+                }
                 case ReliveTypes::eTeleporter:
                 {
                     const auto& t = static_cast<const relive::Path_Teleporter&>(tlv);
