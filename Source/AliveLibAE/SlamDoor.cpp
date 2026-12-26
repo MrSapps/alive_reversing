@@ -339,6 +339,7 @@ void SlamDoor::CreateFromSaveState(SerializedObjectData& pData, ResourceManager&
         pSlamDoor->TakeWallsAway();
         pSlamDoor->mClosed = pSaveState->mClosed;
         pSlamDoor->mLastFrame = pSaveState->mLastFrame;
+        pSlamDoor->mShutInPlay = pSaveState->mShutInPlay;
         if (pSaveState->mClosed)
         {
             pSlamDoor->MakeWalls(pSaveState->mShutInPlay);
