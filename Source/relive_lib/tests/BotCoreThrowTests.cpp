@@ -832,3 +832,26 @@ TEST(BotCoreFacts, WhatAHunterDoesHasAValueOfItsOwnForEach)
         }
     }
 }
+
+// A Slog that is awake is of use to the Slig he could take over: a throw at it is dearer than that. One asleep is of none, and with no Slig alive neither is
+TEST(BotCoreThrow, WhatAHeldSligCanSendIsBlownUpLast)
+{
+    for (const s32 which : {0, 1, 2})
+    {
+        Bot::NavGraph map;
+        BotCore::View view(map);
+        view.Add(Bomb(1003));
+        BotCore::Hunter slog;
+        slog.mId = 1003;
+        slog.mAsleep = which == 1;
+        view.Add(slog);
+        BotCore::Sligger slig;
+        slig.mId = 2001;
+        slig.mAlive = which != 2;
+        view.Add(slig);
+        BotCore::Offers offers;
+        BotCore::Throw::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        EXPECT_EQ(offers.All()[0]->Cost(map) > 3 * BotCore::Throw(Bomb(1), true).Cost(map), which == 0) << which;
+    }
+}

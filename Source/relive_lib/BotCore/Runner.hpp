@@ -63,6 +63,8 @@ public:
     void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); }
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
+    // The next step of the plan takes him out of the path
+    bool NextLeaves() const;
     const std::vector<Never>& Nevers() const { return mNevers; }
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
@@ -119,6 +121,7 @@ private:
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
     static bool TurnsASwitch(const Action& action);
+    static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
@@ -130,6 +133,8 @@ private:
     void NoLine(const Action& action, const View& view);
     bool ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things);
     bool AWallIsOnBeforeIt(const Action& action, const View& view);
+    bool IsAboutThoseAlone(const Action& action, const View& view, const std::vector<s32>& things);
+    bool RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer);
     bool NoWayOnceHeLetsGo(const Action& action, const View& view);
     bool ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells);
     bool VerifyPassedLine(const View& view, Turn& turn);
@@ -166,6 +171,8 @@ private:
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);
+    bool OnlyForWhatItMoves(const Facts& seen) const;
+    std::map<std::string, s32> mDoneForNothing; // how often it was done for something that was as before after it
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
