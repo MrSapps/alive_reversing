@@ -899,6 +899,11 @@ SET(relive_lib_src
     Bot/World/Ae/AeCar.cpp
     Bot/World/Ae/AeLocks.cpp
     Bot/World/Ae/AeBeasts.cpp
+    Bot/World/Ae/AeBodies.cpp
+    Bot/World/Ae/AeBrew.cpp
+    Bot/World/Ae/AeFliers.cpp
+    Bot/World/Ae/AeGlukkons.cpp
+    Bot/World/Ae/AeTalk.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
     Bot/World/Read/AoBatsAndBalls.cpp
@@ -940,6 +945,7 @@ SET(relive_lib_src
     BotCore/Actions/Exit.cpp
     BotCore/Actions/Go.cpp
     BotCore/Actions/PullLever.cpp
+    BotCore/Actions/Slap.cpp
     BotCore/Actions/Lead.cpp
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/LeadOn.cpp
@@ -964,6 +970,17 @@ SET(relive_lib_src
     BotCore/Exoddus/RideTo.cpp
     BotCore/Exoddus/TeleportTo.cpp
     BotCore/Exoddus/TrackSurvey.cpp
+    BotCore/Exoddus/AirMap.cpp
+    BotCore/Exoddus/FlyerPilot.cpp
+    BotCore/Exoddus/GlukkonPilot.cpp
+    BotCore/Exoddus/Fly.cpp
+    BotCore/Exoddus/Drink.cpp
+    BotCore/Exoddus/Soothe.cpp
+    BotCore/Exoddus/Heal.cpp
+    BotCore/Exoddus/TakeGlukkon.cpp
+    BotCore/Exoddus/Answer.cpp
+    BotCore/Exoddus/Order.cpp
+    BotCore/Exoddus/NakedButton.cpp
     BotCore/Actions/ShootBelow.cpp
     BotCore/Actions/EmptyKennel.cpp
     BotCore/Drops.cpp

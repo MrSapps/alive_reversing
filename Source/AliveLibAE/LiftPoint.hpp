@@ -26,6 +26,7 @@ struct LiftPointSaveState final : public SaveStateBase
     AnimationSaveState mPulleyAnim;
     // False for a save from the original game's, which has none of the platform's variables
     bool mPlatformBaseSaved;
+    bool mIgnoreLiftMover = false;
     s16 mPlatformBaseXOffset;
     s16 mPlatformBaseWidthOffset;
     s16 mPlatformBaseYOffset;

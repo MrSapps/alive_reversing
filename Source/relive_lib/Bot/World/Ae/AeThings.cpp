@@ -52,6 +52,15 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             thing.mKind = EntityKind::eMineCar;
             thing.mHalf = static_cast<const relive::Path_MineCar&>(tlv).mScale == relive::reliveScale::eHalf;
             return true;
+        // (a TV or a stone that shows a film: read like a hand stone, by the up key, Abe::Motion_86_HandstoneBegin, and it sets its switch as that does)
+        case ReliveTypes::eMovieHandStone:
+        {
+            const auto& film = static_cast<const relive::Path_MovieStone&>(tlv);
+            thing.mKind = EntityKind::eHandStone;
+            thing.mHalf = film.mScale == relive::reliveScale::eHalf;
+            thing.mSwitch = film.mTriggerSwitchId;
+            return film.mTriggerSwitchId > 1;
+        }
         // (SlapLock::VTakeDamage: with a spirit in it the second of its tomb switches comes on when the spirit is at its door, SlapLockWhirlWind)
         case ReliveTypes::eSlapLock:
         {

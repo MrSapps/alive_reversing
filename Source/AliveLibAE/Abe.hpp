@@ -304,6 +304,7 @@ struct AbeSaveState final : public SaveStateBase
     u16 mHandStoneCam1;
     u16 mHandStoneCam2;
     u16 mHandStoneCam3;
+    char mFmvName[48] = {}; // the film of the stone or the TV he reads
     bool mHasEvilFart;
     EReliveLevelIds mDstWellLevel;
     u16 mDstWellPath;

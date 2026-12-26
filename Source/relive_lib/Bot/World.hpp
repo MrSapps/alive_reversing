@@ -800,6 +800,7 @@ struct World final
     bool mInvisible = false;
     // He has the Shrykull's power: a chant where he stands turns him into it (Abe::Motion_0_Idle_44EEB0)
     bool mShrykull = false;
+    bool mHeals = false; // his next chant heals the sick on his screen (Exoddus: a ring gave him that)
     // The frames of it that are left (0 when he is not): what is left on its timer and the 140 he takes to come
     // back into sight after (measured: the timer out at f=1727, seen again at 1869)
     s32 mInvisLeft = 0;

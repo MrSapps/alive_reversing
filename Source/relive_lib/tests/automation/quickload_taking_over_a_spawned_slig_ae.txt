@@ -1,0 +1,22 @@
+# Exoddus: the orbs of his chant fly to a flying Slig that a spawner let out, saved and loaded: it is that Slig he takes over then. The spawner is made
+# from the same TLV and stands before it in the list, and was what the link went to.
+timeout 300
+invincible
+start barracks 1 9 2112 860
+wait_until in_game
+wait_frames 30
+switch 159 1
+wait_frames 40
+hold chant 105
+expect_controlled eAbe
+quicksave
+hash_mark saved
+hold chant 50
+expect_controlled eFlyingSlig
+hash_mark later
+quickload
+expect_hash saved
+hold chant 50
+expect_controlled eFlyingSlig
+expect_hash later
+quit

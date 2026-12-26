@@ -157,7 +157,7 @@ void RollingBall::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mRollingBallShakerId);
         if (pObj)
         {
-            data.mRollingBallShakerId = pObj->mBaseGameObjectTlvInfo;
+            data.mRollingBallShakerId = pObj->mBaseGameObjectId;
         }
     }
 

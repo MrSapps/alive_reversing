@@ -370,7 +370,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mTargetGuid);
         if (pObj)
         {
-            data.field_54_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_54_obj_id = pObj->mBaseGameObjectId;
         }
     }
 
@@ -380,7 +380,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mFightTargetId);
         if (pObj)
         {
-            data.field_58_target_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_58_target_obj_id = pObj->mBaseGameObjectId;
         }
     }
 

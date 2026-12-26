@@ -2677,7 +2677,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId);
         if (pObj)
         {
-            pSaveState.mPlatformId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPlatformId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2713,7 +2713,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mFadeId);
         if (pObj)
         {
-            pSaveState.mFadeId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mFadeId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2723,7 +2723,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(field_15C_pThrowable);
         if (pObj)
         {
-            pSaveState.mSlappableOrPickupId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mSlappableOrPickupId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2733,7 +2733,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mPullRingRope);
         if (pObj)
         {
-            pSaveState.mPullRingRopeId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPullRingRopeId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2745,7 +2745,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mOrbWhirlWindId);
         if (pObj)
         {
-            pSaveState.mOrbWhirlWindId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mOrbWhirlWindId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2755,7 +2755,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(field_18C_pObjToPossess);
         if (pObj)
         {
-            pSaveState.mPossessedObjectId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPossessedObjectId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2765,7 +2765,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mThrowable);
         if (pObj)
         {
-            pSaveState.mThrowableId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mThrowableId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2813,7 +2813,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mPortalId = Guid{};
     if (field_1A0_portal)
     {
-        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectTlvInfo;
+        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectId;
     }
 }
 

@@ -49,6 +49,7 @@ public:
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
     void Probe(GameNote& note) const override;
+    HeldBody Held() const override; // (Ae/AeBodies.cpp)
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak4; }
@@ -63,6 +64,10 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    bool AStoneIsLeftByAKey() const override
+    {
+        return true;
+    }
     bool JumpsOutOfARoll() const override
     {
         return false;

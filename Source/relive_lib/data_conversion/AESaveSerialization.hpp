@@ -2987,6 +2987,9 @@ inline void to_json(nlohmann::json & j, const DrillSaveState& p)
         {"xyoff", p.mXYOff},
         {"toggle_start_state_saved", p.mToggleStartStateSaved},
         {"toggle_start_state_start_on", p.mToggleStartState_StartOn},
+        {"stroke_saved", p.mStrokeSaved},
+        {"stroke_on_off_speed", p.mStrokeOnOffSpeed},
+        {"stroke_speed_raw", p.mStrokeSpeedRaw},
     };
 }
 
@@ -2999,6 +3002,9 @@ inline void from_json(const nlohmann::json& j, DrillSaveState& p)
     j.at("xyoff").get_to(p.mXYOff);
     p.mToggleStartStateSaved = j.value("toggle_start_state_saved", false);
     p.mToggleStartState_StartOn = j.value("toggle_start_state_start_on", false);
+    p.mStrokeSaved = j.value("stroke_saved", false);
+    p.mStrokeOnOffSpeed = j.value("stroke_on_off_speed", false);
+    p.mStrokeSpeedRaw = j.value("stroke_speed_raw", 0);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(FartStates, {
@@ -3386,6 +3392,9 @@ inline void to_json(nlohmann::json& j, const FlyingSligSaveState& p)
         {"last_line_y_pos", p.field_34_lastLineYPos},
         {"line_idx", p.field_36_line_idx},
         {"launch_switch_id", p.field_38_launch_switch_id},
+        {"acceleration_saved", p.mAccelerationSaved},
+        {"max_slow_down", p.mMaxSlowDown},
+        {"max_speed_up", p.mMaxSpeedUp},
         {"possessed", p.mPossessed},
         {"throw_grenade", p.mThrowGrenade},
         {"alerted_and_not_facing_abe", p.mAlertedAndNotFacingAbe},
@@ -3449,6 +3458,9 @@ inline void from_json(const nlohmann::json& j, FlyingSligSaveState& p)
     j.at("last_line_y_pos").get_to(p.field_34_lastLineYPos);
     j.at("line_idx").get_to(p.field_36_line_idx);
     j.at("launch_switch_id").get_to(p.field_38_launch_switch_id);
+    p.mAccelerationSaved = j.value("acceleration_saved", false);
+    p.mMaxSlowDown = j.value("max_slow_down", FP{});
+    p.mMaxSpeedUp = j.value("max_speed_up", FP{});
     j.at("possessed").get_to(p.mPossessed);
     j.at("throw_grenade").get_to(p.mThrowGrenade);
     j.at("alerted_and_not_facing_abe").get_to(p.mAlertedAndNotFacingAbe);
@@ -4190,6 +4202,7 @@ inline void to_json(nlohmann::json& j, const AbeSaveState& p)
         {"shadow_at_bottom", p.mShadowAtBottom},
         {"previous_motion", p.mPreviousMotion},
         {"anim", p.mAnim},
+        {"film_name", std::string(p.mFmvName)},
     };
     // What the count is of, written when something is carried (a save from before has none: it is the path's)
     if (p.mThrowableType != PathThrowable::eNone)
@@ -4306,6 +4319,8 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
+    const std::string film = j.value("film_name", std::string());
+    std::strncpy(p.mFmvName, film.c_str(), sizeof(p.mFmvName) - 1);
 }
 inline void to_json(nlohmann::json& j, const LiftPointSaveState& p)
 {
@@ -4332,6 +4347,7 @@ inline void to_json(nlohmann::json& j, const LiftPointSaveState& p)
         {"platform_base_y_offset", p.mPlatformBaseYOffset},
         {"platform_base_height_offset", p.mPlatformBaseHeightOffset},
         {"platform_base_count", p.mPlatformBaseCount},
+        {"ignore_lift_mover", p.mIgnoreLiftMover},
     };
 }
 
@@ -4366,6 +4382,7 @@ inline void from_json(const nlohmann::json& j, LiftPointSaveState& p)
             j.at("platform_base_count").get_to(p.mPlatformBaseCount);
         }
     }
+    p.mIgnoreLiftMover = j.value("ignore_lift_mover", false);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(MudAction, {
@@ -5514,6 +5531,10 @@ inline void to_json(nlohmann::json& j, const SlamDoorSaveState& p)
         {"type", p.mType},
         {"tlv_info", p.mTlvInfo},
         {"anim", p.mAnim},
+        {"state_saved", p.mStateSaved},
+        {"closed", p.mClosed},
+        {"last_frame", p.mLastFrame},
+        {"shut_in_play", p.mShutInPlay},
     };
 }
 
@@ -5525,6 +5546,10 @@ inline void from_json(const nlohmann::json& j, SlamDoorSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
+    p.mStateSaved = j.value("state_saved", false);
+    p.mClosed = j.value("closed", false);
+    p.mLastFrame = j.value("last_frame", false);
+    p.mShutInPlay = j.value("shut_in_play", false);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(eSligMotions, {

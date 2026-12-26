@@ -556,7 +556,7 @@ void Slig::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pGlukkon = sObjectIds.Find_Impl(field_208_glukkon_obj_id);
         if (pGlukkon)
         {
-            data.field_94_glukkon_id = pGlukkon->mBaseGameObjectTlvInfo;
+            data.field_94_glukkon_id = pGlukkon->mBaseGameObjectId;
         }
     }
     data.field_98_state_after_speak = field_20C_state_after_speak;

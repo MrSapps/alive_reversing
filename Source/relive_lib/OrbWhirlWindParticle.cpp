@@ -52,7 +52,7 @@ OrbWhirlWindParticleState OrbWhirlWindParticle::GetState() const
     OrbWhirlWindParticleState state;
     std::memset(static_cast<void*>(&state), 0, sizeof(state));
     state.mAnim = mAnim.GetSaveState();
-    state.mRingTargetId = mRingTargetObjId ? mRingTargetObjId->mBaseGameObjectId : Guid{};
+    state.mRingTargetId = mRingTargetId;
     state.mXPosRenderOffset = mXPosRenderOffset;
     state.mYPosRenderOffset = mYPosRenderOffset;
     state.mRenderAsScale = mRenderAsScale;
@@ -86,7 +86,7 @@ OrbWhirlWindParticleState OrbWhirlWindParticle::GetState() const
 void OrbWhirlWindParticle::SetState(const OrbWhirlWindParticleState& state)
 {
     mAnim.RestoreSaveState(state.mAnim);
-    mRestoredRingTargetId = state.mRingTargetId;
+    mRingTargetId = state.mRingTargetId;
     mXPosRenderOffset = state.mXPosRenderOffset;
     mYPosRenderOffset = state.mYPosRenderOffset;
     mRenderAsScale = state.mRenderAsScale;
@@ -116,10 +116,15 @@ void OrbWhirlWindParticle::SetState(const OrbWhirlWindParticleState& state)
     mIsActive = state.mIsActive;
 }
 
-void OrbWhirlWindParticle::ResolveTarget()
+BaseGameObject* OrbWhirlWindParticle::Target() const
 {
-    mRingTargetObjId = mRestoredRingTargetId.IsValid() ? sObjectIds.Find_Impl(mRestoredRingTargetId) : nullptr;
-    mRestoredRingTargetId = Guid{};
+    return sObjectIds.Find_Impl(mRingTargetId);
+}
+
+bool OrbWhirlWindParticle::TargetIsGone() const
+{
+    const BaseGameObject* pTarget = Target();
+    return mRingTargetId.IsValid() && (!pTarget || pTarget->GetDead());
 }
 
 s32 OrbWhirlWindParticle::IsActive()
@@ -131,7 +136,7 @@ void OrbWhirlWindParticle::Spin(FP xpos, FP ypos, FP scale, BaseGameObject* pObj
 {
     mPositionTimer = BaseGameObject::MakeTimer(Math_RandomRange(0, 16));
     mState = State::eSpin;
-    mRingTargetObjId = pObj;
+    mRingTargetId = pObj ? pObj->mBaseGameObjectId : Guid{};
 
     mYPosIncrement = (mCurrentScale * (mMoveY - mYPosMid)) / FP_FromInteger(16);
     mXPos = xpos;
@@ -166,7 +171,7 @@ void OrbWhirlWindParticle::Update()
             }
             else
             {
-                if (mRingTargetObjId && mRingTargetObjId->GetDead())
+                if (TargetIsGone())
                 {
                     ToStop();
                 }
@@ -185,7 +190,7 @@ void OrbWhirlWindParticle::Update()
             break;
 
         case State::eFlyToTarget:
-            if (mRingTargetObjId && mRingTargetObjId->GetDead())
+            if (TargetIsGone())
             {
                 ToStop();
             }
@@ -193,9 +198,9 @@ void OrbWhirlWindParticle::Update()
             {
                 FP xpos = {};
                 FP ypos = {};
-                if (mRingTargetObjId)
+                if (BaseGameObject* pTarget = Target())
                 {
-                    const PSX_RECT bRect = static_cast<BaseAnimatedWithPhysicsGameObject*>(mRingTargetObjId)->VGetBoundingRect();
+                    const PSX_RECT bRect = static_cast<BaseAnimatedWithPhysicsGameObject*>(pTarget)->VGetBoundingRect();
 
                     xpos = FP_FromInteger((bRect.x + bRect.w) / 2);
                     ypos = FP_FromInteger((bRect.y + bRect.h) / 2);
