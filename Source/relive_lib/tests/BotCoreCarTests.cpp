@@ -172,6 +172,24 @@ TEST(BotCoreCar, ARideToAPlaceHisFeetDoNotReachIsOfferedAndItsLineHoldsEachKeyTo
     EXPECT_TRUE(offers.All().empty());
 }
 
+// One search from a cell gives the frames to every cell that a search for each of them gives
+TEST(BotCoreCar, TheFramesToAllCellsAreThoseToEach)
+{
+    NavGraph map;
+    map.Build(TwoFloorsApart());
+    const BotCore::View view(World(), HeAt(300, 160), map);
+    const BotCore::Cell from = map.NodeAt(300, 160, false);
+    ASSERT_GE(from, 0);
+    const std::vector<s32> all = view.FramesFrom(from);
+    ASSERT_EQ(all.size(), map.Nodes().size());
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+        EXPECT_EQ(all[i], static_cast<BotCore::Cell>(i) == from ? 0 : view.WalkFrames(from, static_cast<BotCore::Cell>(i)));
+    }
+    EXPECT_GE(all[static_cast<std::size_t>(map.NodeAt(500, 260, false))], 0);
+    EXPECT_TRUE(view.FramesFrom(-1).empty());
+}
+
 // A slam door across the rails, shut, and its lever: the ride needs it open, and what was measured while it was shut is asked again
 TEST(BotCoreCar, AShutGateAcrossTheRailsIsANeedOfTheRideAndItsOpeningMakesTheRidesStale)
 {

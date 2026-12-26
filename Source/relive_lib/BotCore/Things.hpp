@@ -36,7 +36,7 @@ struct Lever final
     s32 mValueAfterPull = 0;
     std::vector<u32> mHangs; // the things of the path that hang on its switch (their Guid numbers): a saw, a barrier, a trap door, a drill
     s32 mX = 0; // where it hangs, to face it
-    std::vector<Cell> mSaws; // the cells of the saws its switch sets going: who walks that floor then is cut up
+    std::vector<Cell> mSaws; // the cells of the saws its switch sets going, and those the rock it lets go falls on: who walks that floor then is cut up, or under it
     struct Stand final
     {
         Cell mCell = -1;
@@ -60,6 +60,7 @@ struct Lever final
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
     Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
+    s32 mKennelX = -1;       // where the Slog kennel is that its switch, or one that follows it, sets going (-1: none)
     Facts mNeeds;            // the song has to be learned first
     std::vector<u32> mNotes; // the keys of the song or the code, one after the other (the song's are read from the bells once they are there)
 };
@@ -82,6 +83,7 @@ struct Sligger final
     Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
+    s32 mMadeBy = 0;                  // the switch its spawner waits for: it is not there before (0: it is there, or that switch is on)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
 // A creature that runs after him on its floor and can not be driven: a Scrab, a Slog
@@ -91,6 +93,35 @@ struct Hunter final
     Guid mGuid;      // its TLV's own id, by which a never names it
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
+    bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
+};
+// A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off
+struct FloorMine final
+{
+    u32 mId = 0;
+    Guid mGuid; // its TLV's own id, by which a never names it
+    Cell mCell = -1;
+};
+// A kennel: it makes Slogs once its switch is on (the game's Slog spawner, while its screen is loaded), so many and no more
+struct Kennel final
+{
+    u32 mId = 0;
+    Guid mGuid;      // its TLV's own id, by which a never names it when one of its Slogs was the end
+    Cell mCell = -1; // the cell they come out by
+    s32 mMore = 0;   // how many it has still to make
+    s32 mSwitch = 0; // sets it going
+};
+// A foot switch that brings rocks down on the floor to one side of it: who comes after him over that floor is under them as he steps on it.
+// Or one that lets a ball go that lies to one side of it: it rolls over the switch and on, over whoever is on its floor
+struct Plate final
+{
+    s32 mSwitch = 0;
+    Cell mBefore = -1; // the cell beside it on the rocks' (the ball's) side
+    Cell mOn = -1;
+    Cell mBeyond = -1; // the cell beside it on the other side
+    u32 mBall = 0;     // the ball it lets go (Dead(id): it rolls no more), 0: rocks
+    u32 mPlugs = 0;    // the number of the Guid of the bee hole the ball's own data has it end in: no swarm comes out of it then
+    std::vector<Cell> mFrom; // the cells of its screen beyond it: to a ball's side meat is thrown from there, and he sets out from a floor of another level (the place eThrowFrom of the ball)
 };
 
 } // namespace BotCore

@@ -1,6 +1,8 @@
 #include "AoSide.hpp"
 #include "../../../Events.hpp"
 #include "../../../GameObjects/ThrowableArray.hpp"
+#include "../../../GameObjects/RollingBallStopper.hpp"
+#include "../../../SwitchStates.hpp"
 #include "../../../../AliveLibAO/MeatSaw.hpp"
 #include "../../../../AliveLibAO/Paramite.hpp"
 #include "../../../../AliveLibAO/SecurityDoor.hpp"
@@ -53,11 +55,30 @@ std::string AoSide::ProbeText() const
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (pObj && pObj->Type() == ReliveTypes::eRollingBallStopper)
+        {
+            const auto& stop = static_cast<const ::RollingBallStopper&>(*pObj);
+            out += " stopper state " + std::to_string(static_cast<s32>(stop.mState)) + " sw " + std::to_string(SwitchStates_Get(stop.mStopperSwitchId)) + std::to_string(SwitchStates_Get(stop.mBallSwitchId));
+        }
+        if (pObj && pObj->Type() == ReliveTypes::eFootSwitch)
+        {
+            out += " plate";
+        }
+        if (pObj && pObj->Type() == ReliveTypes::eRollingBall)
+        {
+            const auto& ball = static_cast<const BaseAliveGameObject&>(*pObj);
+            out += " ball " + std::to_string(FP_GetExponent(ball.mXPos)) + "," + std::to_string(FP_GetExponent(ball.mYPos));
+        }
         if (pObj && (pObj->Type() == ReliveTypes::eParamite || pObj->Type() == ReliveTypes::eMeat))
         {
             const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(*pObj);
             const s32 hunger = pObj->Type() == ReliveTypes::eParamite ? ParamiteHunger(static_cast<BaseAliveGameObject&>(*pObj)) : 0;
-            out += (pObj->Type() == ReliveTypes::eParamite ? " paramite " : " meat ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos)) + (hunger == 1 ? " hunts" : hunger == 2 ? " after meat" : pObj->GetInteractive() ? " lies" : "");
+            out += (pObj->Type() == ReliveTypes::eParamite ? " paramite " : " meat ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos)) + (hunger == 1 ? " hunts" : hunger == 2 ? " after meat" : pObj->GetInteractive() ? " lies" : "") + (pObj->Type() == ReliveTypes::eParamite && static_cast<const BaseAliveGameObject&>(*pObj).mHealth <= FP_FromInteger(0) ? " dead" : "");
+        }
+        if (pObj && (pObj->Type() == ReliveTypes::eTimedMine || pObj->Type() == ReliveTypes::eGrenade || pObj->Type() == ReliveTypes::eRock))
+        {
+            const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(*pObj);
+            out += (pObj->Type() == ReliveTypes::eTimedMine ? " bomb " : " thrown ") + std::to_string(FP_GetExponent(thing.mXPos)) + "," + std::to_string(FP_GetExponent(thing.mYPos));
         }
         if (pObj && pObj->Type() == ReliveTypes::eMeatSaw)
         {

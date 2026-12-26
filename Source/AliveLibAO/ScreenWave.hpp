@@ -23,8 +23,13 @@ public:
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
     virtual void VRender(OrderingTable& ot) override;
+    // A quick save holds the ring as it is: where its points have got to, and how far it goes
+    virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
+    static void CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map);
 
 private:
+    struct SaveState;
+
     // The ring is made of spokes going out from the centre, with points along each. Neighbouring
     // spokes' points make the quads, each drawing a piece of the frame from the source points onto
     // the destination points.

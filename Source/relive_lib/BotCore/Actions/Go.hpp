@@ -8,11 +8,14 @@
 // May know: the map's way (View::WayEdges), the place's cells. About 70 lines in all (Go.cpp).
 namespace BotCore {
 
+static const s32 kTimesByAKennel = 12; // search: dearer than to fetch what does away with the Slogs first
+
 class Go final : public Action
 {
 public:
     // portal: one of his own on the way there that is to be opened first (0: none)
-    Go(Who who, Place place, u32 portal = 0) : mWho(who), mPlace(place), mPortal(portal) {}
+    // byAKennel: the way passes a kennel that has Slogs left: only when no other plan does
+    Go(Who who, Place place, u32 portal = 0, bool byAKennel = false) : mWho(who), mPlace(place), mPortal(portal), mByAKennel(byAKennel) {}
 
     Who WhoDoes() const override
     {
@@ -42,7 +45,7 @@ public:
     // (with the portal to open first it is the better way still: the plain one, which opens it on the way, is for when he can not chant here)
     s32 Cost(const Bot::NavGraph&) const override
     {
-        return mPortal != 0 ? 0 : kRoughCost;
+        return mPortal != 0 ? 0 : mByAKennel ? kTimesByAKennel * kRoughCost : kRoughCost;
     }
     std::string Text() const override;
 
@@ -56,6 +59,7 @@ private:
     Who mWho;
     Place mPlace;
     u32 mPortal;
+    bool mByAKennel;
 };
 
 } // namespace BotCore

@@ -149,6 +149,7 @@ void AeSide::ReadTheSlogs(Reading& reading)
             {
                 e.mLive = true;
                 e.mAfterHim = slog.mChasing;
+                e.mAsleep = slog.mAsleep;
             }
         }
     }

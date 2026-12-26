@@ -1,4 +1,5 @@
 #include "ThrowFacts.hpp"
+#include "ThrowThings.hpp"
 #include "../GameObjects/BaseAliveGameObject.hpp"
 #include "../GameObjects/Mine.hpp"
 #include "../GameObjects/ThrowableArray.hpp"
@@ -65,8 +66,22 @@ s32 ThrowFacts::Carried()
     return Bot::GameSide::Now().Carried();
 }
 
+std::vector<Throwing> ThrowFacts::Asked()
+{
+    std::vector<Throwing> asked = {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull};
+    for (s32 number = 1; number <= kMostGiven; number++)
+    {
+        asked.push_back(static_cast<Throwing>(static_cast<s32>(Throwing::eSoMany) + number));
+    }
+    return asked;
+}
+
 bool ThrowFacts::Now(Throwing what)
 {
+    if (what > Throwing::eSoMany)
+    {
+        return Carried() >= static_cast<s32>(what) - static_cast<s32>(Throwing::eSoMany);
+    }
     switch (what)
     {
         case Throwing::eCarries:
@@ -81,6 +96,8 @@ bool ThrowFacts::Now(Throwing what)
             return AnyObject(Busy);
         case Throwing::eShrykull:
             return Bot::GameSide::Now().HasShrykull();
+        case Throwing::eSoMany:
+            break;
     }
     return false;
 }

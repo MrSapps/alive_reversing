@@ -2,6 +2,7 @@
 #include "../Hang.hpp"
 #include "../Line.hpp"
 #include "Defuse.hpp"
+#include "Throw.hpp"
 #include <algorithm>
 #include <iterator>
 
@@ -10,6 +11,7 @@ namespace BotCore {
 static const s32 kTimesAWalk = 3;         // search: dearer than a way round it, cheaper than a Lure
 static const std::size_t kStandsTried = 2; // search: the nearest cells beside the bomb
 static const std::size_t kHidesTried = 2;  // search: the nearest ledges to go back to
+static const std::size_t kFloorOfAScreen = 40; // search: more cells than a floor has on one screen
 static const s32 kABeat = 1200;           // search: the turns a Slig is given to come by
 static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eSneak}; // (a run is heard)
 
@@ -44,6 +46,40 @@ static void Append(Line& line, const Line& more)
     line.insert(line.end(), more.begin(), more.end());
 }
 
+// From his crouch by the bomb by a roll off the end of the floor and down (to get up first is to be seen), and on along the floor he comes down on as far as
+// the screen goes: the blast may set off what lies below
+static Line OffAndAway(const View& view, Cell bomb, Cell below)
+{
+    const auto x = [&view](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mX; };
+    Cell off = below;
+    for (const s32 edge : view.WayEdges(bomb, below, true))
+    {
+        const Cell next = view.Map().Edges()[static_cast<std::size_t>(edge)].mTo;
+        off = view.StretchOf(next) == view.StretchOf(bomb) ? next : off;
+    }
+    const bool left = x(off) < x(bomb);
+    Cell away = below;
+    for (std::size_t i = 0; i < view.Map().Nodes().size(); i++)
+    {
+        const Cell cell = static_cast<Cell>(i);
+        const bool there = !view.Map().Nodes()[i].mRide && view.StretchOf(cell) == view.StretchOf(below) && view.ScreenOfCell(cell) == view.ScreenOfCell(below);
+        away = there && (left ? x(cell) < x(away) : x(cell) > x(away)) ? cell : away;
+    }
+    return {Step::HoldUntil(left ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(below)), Step::MoveTo(away, Bot::Gait::eRun)};
+}
+
+// The cells of the floor he turns a timed bomb on from that are on the bomb's screen and on the side away from the hunter, the farthest first
+static std::vector<Cell> AwayOnItsScreen(const View& view, Cell stand, Cell hunter)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const auto x = [&nodes](Cell cell) { return nodes[static_cast<std::size_t>(cell)].mX; };
+    std::vector<Cell> cells = Throw::CellsOfFloor(view, stand, kFloorOfAScreen);
+    cells.erase(std::remove_if(cells.begin(), cells.end(), [&](Cell cell) { return view.ScreenOfCell(cell) != view.ScreenOfCell(stand) || (x(cell) < x(stand)) != (x(stand) < x(hunter)); }), cells.end());
+    std::reverse(cells.begin(), cells.end());
+    cells.resize(std::min(cells.size(), kHidesTried + 1));
+    return cells;
+}
+
 Lines Ambush::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
@@ -60,14 +96,26 @@ Lines Ambush::Do(const View& view) const
     Lines lines;
     for (const Cell stand : Nearest(view, here, bomb->mStands, kStandsTried))
     {
-        for (const Cell hide : Nearest(view, stand, view.CellsOf({PlaceKind::eHide, mBomb}), kHidesTried))
+        for (const Cell hide : mAt >= 0 ? AwayOnItsScreen(view, stand, mAt) : Nearest(view, stand, view.CellsOf({PlaceKind::eHide, mBomb}), kHidesTried))
         {
             for (const Bot::Gait gait : kGaitsIn)
             {
                 Line line = WayLine(view.Map(), view.WayEdges(here, stand, gait == Bot::Gait::eRun), gait);
                 Append(line, Defuse::Press(view, *bomb, stand, Armed(mBomb)));
-                Append(line, WayLine(view.Map(), Hang::WayTo(view, stand, hide, true), Bot::Gait::eRun));
-                line.back().mHangs = line.back().mKind == Step::Kind::eEdge;
+                if (mAt >= 0)
+                {
+                    Append(line, WayLine(view.Map(), view.WayEdges(stand, hide, true), Bot::Gait::eRun));
+                }
+                else if (const std::vector<s32> toLedge = Hang::WayTo(view, stand, hide, true); !toLedge.empty())
+                {
+                    Append(line, WayLine(view.Map(), toLedge, Bot::Gait::eRun));
+                    line.back().mHangs = line.back().mKind == Step::Kind::eEdge;
+                }
+                else
+                {
+                    line.pop_back(); // (he stays down)
+                    Append(line, OffAndAway(view, stand, hide));
+                }
                 Append(line, dead);
                 lines.push_back(line);
             }
@@ -88,9 +136,24 @@ void Ambush::Find(const View& view, Offers& offers)
         for (const Bomb& bomb : view.Bombs())
         {
             const auto itsFloor = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(slig.mFloorCell); };
-            if (slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && std::any_of(bomb.mStands.begin(), bomb.mStands.end(), itsFloor))
+            if (!bomb.mTimed && slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && std::any_of(bomb.mStands.begin(), bomb.mStands.end(), itsFloor))
             {
                 offers.Add<Ambush>(slig, bomb.mId);
+            }
+        }
+    }
+}
+
+void Ambush::FindTimed(const View& view, Offers& offers)
+{
+    for (const Hunter& hunter : view.Hunters())
+    {
+        for (const Bomb& bomb : view.Bombs())
+        {
+            const auto itsFloor = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(hunter.mCell); };
+            if (bomb.mTimed && hunter.mCell >= 0 && std::any_of(bomb.mStands.begin(), bomb.mStands.end(), itsFloor))
+            {
+                offers.Add<Ambush>(hunter, bomb.mId);
             }
         }
     }

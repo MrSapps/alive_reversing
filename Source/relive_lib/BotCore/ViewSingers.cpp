@@ -55,24 +55,21 @@ void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const B
     mLevers.push_back(singer);
 }
 
-// What takes its end from the ring of a chant (the game's VTakeDamage of each: Mine, UXB, MovingBomb, SecurityClaw)
-bool GoesOffByARing(const Bot::Entity& thing)
-{
-    return CanBeBlownUp(thing) || thing.mKind == Bot::EntityKind::eMovingBomb;
-}
-
 // Those that are there still, by the screen each is on (in the order of the screens)
 void View::NoteRingTargets(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (GoesOffByARing(e) && !e.mGone)
+        if (CanBeBlownUp(e) && !e.mGone) // (the game's VTakeDamage of each: Mine, UXB, MovingBomb, SecurityClaw)
         {
             mRingTargets.push_back({e.mId, NumberOfGuid(e.mGuid), static_cast<u32>(mMap.CameraOf(e.CentreX(), e.mY1))});
         }
-        if (e.mKind == Bot::EntityKind::eMovingBomb)
+    }
+    for (const Sligger& slig : mSligs) // (and Slig: a Slig on the screen the ring is let go on)
+    {
+        if (slig.mAlive && !slig.mHeld && slig.mCamera >= 0)
         {
-            Put(Dead(e.mId).mKey, e.mGone ? 1 : 0);
+            mRingTargets.push_back({slig.mId, slig.StopperKey(), static_cast<u32>(slig.mCamera)});
         }
     }
     std::stable_sort(mRingTargets.begin(), mRingTargets.end(), [](const RingTarget& a, const RingTarget& b) { return a.mScreen < b.mScreen; });
@@ -97,6 +94,22 @@ std::vector<Cell> View::ScreenCells(u32 thing) const
         }
     }
     return cells;
+}
+
+// What a timer turns the other way after a lever's switch (TimerTrigger toggles its outputs), of the switches no lever turns itself (HangingOn has what
+// hangs on those)
+Facts FollowsBy(const Bot::World& world, s32 input)
+{
+    Facts follow;
+    for (const Bot::Entity& timer : world.mEntities)
+    {
+        const bool turned = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&timer](const Bot::Entity& lever) { return lever.mKind == Bot::EntityKind::eLever && lever.mSwitch == timer.mSwitch; });
+        if (timer.mKind == Bot::EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == input && !turned)
+        {
+            follow.push_back(SwitchIs(timer.mSwitch, 1 - world.Switch(timer.mSwitch, true)));
+        }
+    }
+    return follow;
 }
 
 } // namespace BotCore

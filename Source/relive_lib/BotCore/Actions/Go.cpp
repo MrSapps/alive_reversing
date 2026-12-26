@@ -96,7 +96,8 @@ static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s3
 }
 
 // To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
-// a mine after every one that is free
+// a mine after every one that is free. For what eats its own screen is not first: meat draws it to where it lies, and the nearest cell by the way is the
+// farthest from it
 static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
@@ -109,7 +110,7 @@ static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s
     const auto key = [&map, target, its](const std::pair<s32, Cell>& way) {
         const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
         const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
-        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
+        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
     };
     std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
 }
@@ -201,11 +202,35 @@ Cell Go::EndCell(const View& view, std::size_t variant) const
     return way < ways.size() ? ways[way].second : -1;
 }
 
+static const s32 kStepsToGetOff = 12; // search: turns of the map's way the beast may walk before he gets off it
+
+// On foot from where he rides, by the nearest cell he can get off in: where he came in to the path there may be none (empty: there is none near)
+static std::vector<s32> OffAndOnFoot(const View& view, Cell from, Cell to)
+{
+    const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
+    std::vector<s32> best;
+    s32 nearest = kStepsToGetOff + 1;
+    for (std::size_t i = 0; view.Map().Nodes()[static_cast<std::size_t>(from)].mRide && i < edges.size(); i++)
+    {
+        const s32 frames = edges[i].mKind == Bot::EdgeKind::eDismount ? view.WalkFrames(from, edges[i].mFrom) : -1;
+        const std::vector<s32> onFoot = frames >= 0 && frames < nearest ? view.WayEdges(edges[i].mTo, to, false, true) : std::vector<s32>();
+        if (!onFoot.empty())
+        {
+            nearest = frames;
+            best = view.WayEdges(from, edges[i].mFrom);
+            best.push_back(static_cast<s32>(i));
+            best.insert(best.end(), onFoot.begin(), onFoot.end());
+        }
+    }
+    return best;
+}
+
 // A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first), and the ridden way else
 static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait)
 {
     const bool own = gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll;
-    const std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
+    onFoot = own && onFoot.empty() ? OffAndOnFoot(view, from, to) : onFoot;
     return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
 }
 
@@ -221,7 +246,7 @@ Lines Go::Do(const View& view) const
         {
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
-            const std::vector<s32> toLedge = WaitsThere() && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
+            const std::vector<s32> toLedge = WaitsThere() && mWho.mKind == Who::Kind::eAbe && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
             lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
@@ -245,15 +270,15 @@ void Go::Find(const View& view, Offers& offers)
     const bool anyPortal = !portals.All().empty(); // (else no way needs one)
     for (const Place& place : view.Places())
     {
-        offers.Add<Go>(Who::Abe(), place);
+        offers.Add<Go>(Who::Abe(), place, 0, view.GoesByAKennel(place));
         const std::vector<Cell> cells = anyPortal ? view.CellsOf(place) : std::vector<Cell>();
         const u32 portal = cells.empty() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), cells[0]));
         if (portal != 0)
         {
             offers.Add<Go>(Who::Abe(), place, portal);
         }
-        // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from
-        if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom)
+        // the Slig he holds goes where it can do something: to a lever's stand, to a cell to shoot from, or to a stop on its way there
+        if (place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom || place.mKind == PlaceKind::eNearer)
         {
             for (const Sligger& slig : view.Sligs())
             {

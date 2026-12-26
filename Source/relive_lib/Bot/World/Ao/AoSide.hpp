@@ -62,6 +62,7 @@ public:
     std::string ProbeText() const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
+    u32 SligGetHimKey() const override { return Btn::eSpeak3; } // (AO's Input.cpp makes the pad's third speak key its GameSpeak4)
     Talk TalkOf(const Guid& tlvGuid) const override;
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;
@@ -71,15 +72,9 @@ public:
         return 1;
     }
     s32 CellsAFollowerStopsFromHim() const override;
-    // (none: what Oddysee has is all in the reader's own list, Things.cpp)
-    bool ThingOf(const relive::Path_TLV&, Entity&) const override
-    {
-        return false;
-    }
-    bool ASleepingSlogWaitsForItsSwitch() const override
-    {
-        return false;
-    }
+    // (a Slog spawner is a hunter; what else Oddysee has is all in the reader's own list, Things.cpp)
+    bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const override;
     bool SleepingSlogsAreKeptByTheirNoise() const override
     {
         return false;

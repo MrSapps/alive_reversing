@@ -11,6 +11,8 @@
 // The places of throwing: where a machine is used, and from where a throw at a thing is asked.
 namespace BotCore {
 
+static const std::size_t kRestsOfABall = 1; // search: the nearest floor of another level from which he sets out to throw meat beyond a ball's switch, and is back on
+
 // Every cell he can stand in on the thing's screen, the ones beside it and those above them (what he throws falls): the game says from which it is hit
 static std::vector<Cell> ThrowFromCells(const Bot::NavGraph& map, const Target& target)
 {
@@ -43,6 +45,10 @@ void View::NoteThrowPlaces()
         places.push_back({PlaceKind::eBesideBomb, bomb.mId});
         places.push_back({PlaceKind::eHide, bomb.mId});
     }
+    for (const Plate& plate : mPlates)
+    {
+        places.push_back({PlaceKind::eThrowFrom, plate.mBall}); // (of no ball: no cells)
+    }
     for (const Target& target : mTargets)
     {
         places.push_back({PlaceKind::eThrowFrom, target.mId});
@@ -56,41 +62,43 @@ void View::NoteThrowPlaces()
     {
         const std::vector<Cell> cells = CellsOf(place);
         mPlaces.push_back(place);
-        const bool there = std::find(cells.begin(), cells.end(), here) != cells.end() && (place.mKind != PlaceKind::eHide || mHangs); // (he hides hanging)
+        const bool there = std::find(cells.begin(), cells.end(), here) != cells.end() && (place.mKind != PlaceKind::eHide || mHangs || !Hang::HasALedge(mMap, here)); // (he hides hanging where he can)
         Put(In(Who::Abe(), place).mKey, there ? 1 : 0);
     }
 }
 
-// The ledges he can hang from on a bomb's screen, but those of its own floor
-static std::vector<Cell> HidesBy(const View& view, const Bomb& bomb)
-{
-    std::vector<Cell> cells;
-    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
-    const auto screen = [&](Cell cell) { return view.Map().CameraOf(nodes[static_cast<std::size_t>(cell)].mX, nodes[static_cast<std::size_t>(cell)].mY); };
-    for (std::size_t i = 0; i < view.Map().Edges().size() && !bomb.mStands.empty(); i++)
-    {
-        const Cell to = view.Map().Edges()[i].mTo;
-        const bool known = std::find(cells.begin(), cells.end(), to) != cells.end();
-        if (!known && Hang::EndsOnALedge(view.Map(), static_cast<s32>(i)) && screen(to) == screen(bomb.mStands[0]) && nodes[static_cast<std::size_t>(to)].mLine != nodes[static_cast<std::size_t>(bomb.mStands[0])].mLine)
-        {
-            cells.push_back(to);
-        }
-    }
-    return cells;
-}
+static const std::size_t kCellsToGoUpFrom = 8; // search: the cells of other floors looked at, a screen's floor has about fifteen
 
-static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, const Target& target)
+static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, s32 x, s32 y)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(target.mX, target.mY))
+        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(x, y))
         {
             cells.push_back(static_cast<Cell>(i));
         }
     }
     return cells;
+}
+
+// The ledges he can hang from on a bomb's screen, but those of its own floor; where there is none, the cells of its other floors nearest to it
+static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
+{
+    if (bomb.mStands.empty())
+    {
+        return {};
+    }
+    const auto node = [&map](Cell cell) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(cell)]; };
+    const Bot::NavNode& its = node(bomb.mStands[0]);
+    std::vector<Cell> floors = CellsOfItsScreen(map, its.mX, its.mY);
+    floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
+    std::vector<Cell> ledges;
+    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&map](Cell cell) { return Hang::HasALedge(map, cell); });
+    std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
+    floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
+    return ledges.empty() ? floors : ledges;
 }
 
 std::vector<Cell> View::CellsToThrow(Place place) const
@@ -104,13 +112,16 @@ std::vector<Cell> View::CellsToThrow(Place place) const
     }
     for (const Bomb& bomb : mBombs)
     {
-        if (place.mKind == PlaceKind::eBesideBomb && bomb.mId == place.mId)
+        if (bomb.mId == place.mId && (place.mKind == PlaceKind::eBesideBomb || place.mKind == PlaceKind::eHide))
         {
-            return bomb.mStands;
+            return place.mKind == PlaceKind::eHide ? HidesBy(mMap, bomb) : bomb.mStands;
         }
-        if (place.mKind == PlaceKind::eHide && bomb.mId == place.mId)
+    }
+    for (const Plate& plate : mPlates)
+    {
+        if (place.mKind == PlaceKind::eThrowFrom && plate.mBall == place.mId)
         {
-            return HidesBy(*this, bomb);
+            return Rests(plate.mOn, plate.mBeyond, false, kRestsOfABall);
         }
     }
     for (const Target& target : mTargets)
@@ -121,7 +132,7 @@ std::vector<Cell> View::CellsToThrow(Place place) const
         }
         if (place.mKind == PlaceKind::eScreenOf && target.mId == place.mId)
         {
-            return CellsOfItsScreen(mMap, target);
+            return CellsOfItsScreen(mMap, target.mX, target.mY);
         }
     }
     return {};
@@ -153,7 +164,7 @@ static std::vector<Cell> GiverStands(const Bot::NavGraph& map, const Bot::Entity
 // under its box than the room he stands in) that pass where it hangs. Which of them touch it the game says
 static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool sack)
 {
-    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}};
+    Giver giver{e.mId, GiverStands(map, e, sack), sack, false, {}, -1, std::min(e.mInputs[0], kMostGiven)}; // packing: how many, as the reader keeps it
     // (a mine in the cell under it: he can not jump up at it there, and the jumps over the mine along that floor pass it too)
     const auto mined = std::find_if(giver.mStands.begin(), giver.mStands.end(), [&map](Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mHazard; });
     const s32 minedFloor = sack && mined != giver.mStands.end() ? map.Nodes()[static_cast<std::size_t>(*mined)].mLine : -1;
@@ -195,14 +206,16 @@ static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
 
 static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
 
-static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb)
+// (a cell another bomb lay in is one of them once that bomb is off)
+static std::vector<Cell> BesideBomb(const Bot::NavGraph& map, const Bot::Entity& bomb, const std::vector<s32>& gone)
 {
     std::vector<Cell> cells;
     const s32 reach = bomb.mHalf ? kReachOfHisHand / 2 : kReachOfHisHand;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && !n.mLow && !n.mHazard && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
+        const bool free = !n.mHazard || std::find(gone.begin(), gone.end(), n.mClear) != gone.end();
+        if (!n.mRide && !n.mLow && free && n.mHalf == bomb.mHalf && std::abs(n.mX - bomb.CentreX()) <= reach && std::abs(n.mY - bomb.mY2) <= reach / 2)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -220,18 +233,18 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
-    for (const Throwing what : {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull})
+    for (const Throwing what : ThrowFacts::Asked())
     {
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
     mCarried = ThrowFacts::Carried();
-    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0)
+    // (while one eats, what lies is its meal)
+    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0 && std::none_of(mHunters.begin(), mHunters.end(), [this](const Hunter& hunter) { return IsTrue(Eats(hunter.mId)); }))
     {
-        s32 x = 0;
-        s32 y = 0;
+        s32 x = 0, y = 0;
         bool half = false;
-        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : CellOf(Who::Abe()); // (in the air still: it comes down near him)
-        mGivers.push_back({0, NearOnItsFloor(mMap, lies), false, true, {}});
+        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1; // (in the air still: it comes down near him)
+        mGivers.push_back({0, NearOnItsFloor(mMap, lies >= 0 ? lies : CellOf(Who::Abe())), false, true, {}, lies});
     }
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
@@ -241,9 +254,9 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         {
             Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
         }
-        if (e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
+        if (e.mKind == Bot::EntityKind::eTimedMine ? !e.mGone : e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {
-            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e), !e.mGone});
+            mBombs.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), BesideBomb(mMap, e, mGoneFeatures), !e.mGone && e.mKind == Bot::EntityKind::eUxb, e.mKind == Bot::EntityKind::eTimedMine});
         }
         if (e.mKind == Bot::EntityKind::eRockSack && i < world.mTlvs.size())
         {
@@ -271,11 +284,11 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     }
     for (const Hunter& hunter : mHunters)
     {
-        if (hunter.mEatsMeat && hunter.mCell >= 0)
+        if (hunter.mCell >= 0 && (hunter.mEatsMeat || mThrowsBurn)) // (meat for the one that eats it; at another only what blasts: a rock is nothing to it)
         {
             const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)];
             Target target{hunter.mId, NumberOfGuid(hunter.mGuid), at.mX, at.mY, at.mHalf, false, ThrowFacts::HasObject(hunter.mGuid)};
-            target.mEats = true;
+            target.mEats = hunter.mEatsMeat;
             mTargets.push_back(target);
         }
     }

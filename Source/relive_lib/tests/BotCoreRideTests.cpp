@@ -307,3 +307,86 @@ TEST(BotCoreRide, AJumpOfTwoIsOneRun)
     // (on foot he stops where he comes down)
     EXPECT_EQ(BotCore::RunJumpOf(jump, false).mX2, 0);
 }
+
+// A way that would get off the beast and then hop a gap on his own feet rides over it instead: he gets off beyond it
+TEST(BotCoreRide, HeDoesNotGetOffTheBeastToJumpWhatItJumps)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mPath = 3;
+    in.mRide = true;
+    in.mLines.push_back(Line(250, 260, 400, 260, 0));
+    in.mLines.push_back(Line(475, 260, 610, 260, 0)); // (beyond a gap both jump)
+    NavGraph map;
+    map.Build(in);
+    AbeState abe = AbeAt(290, 260);
+    abe.mRiding = true;
+    World world;
+    world.mMount = BeastAt(290, 260);
+    const BotCore::View view(world, abe, map);
+    const BotCore::Cell from = view.CellOf(BotCore::Who::Abe());
+    const BotCore::Cell to = map.NodeAt(590, 260, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const std::vector<s32> way = view.WayEdges(from, to);
+    ASSERT_FALSE(way.empty());
+    bool off = false;
+    for (const s32 at : way)
+    {
+        const EdgeKind kind = map.Edges()[static_cast<std::size_t>(at)].mKind;
+        EXPECT_FALSE(off && (kind == EdgeKind::eRunJump || kind == EdgeKind::eHop));
+        off = off || kind == EdgeKind::eDismount;
+    }
+    EXPECT_TRUE(off);
+}
+
+// He chants on his own feet: no riding cell is a place to take a Slig over from, however near it is by the way
+TEST(BotCoreRide, ASligIsNotTakenOverFromTheBeast)
+{
+    NavGraph map;
+    map.Build(FloorsWithABeast());
+    ASSERT_TRUE(std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& n) { return n.mRide; }));
+    BotCore::View view(map);
+    BotCore::Sligger slig;
+    slig.mId = 5;
+    slig.mFloorCell = map.NodeAt(500, 260, false);
+    slig.mCamera = map.CameraOf(500, 260);
+    view.Add(slig);
+    view.Refresh();
+    const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eSligScreen, 5});
+    ASSERT_FALSE(cells.empty());
+    EXPECT_TRUE(std::none_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mRide; }));
+}
+
+// He comes in to a path riding, in a cell the map does not let him off in: by a sneak he rides on to the nearest cell it does, and is on foot from there
+TEST(BotCoreRide, ASneakBeginsWithTheStepsToWhereHeCanGetOff)
+{
+    NavInput in = FloorsWithABeast();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 288, 160, 312, 260); // (up is for that ledge there)
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    const auto letsOff = [&map](s32 cell) { return EdgeOf(map, EdgeKind::eDismount, cell) != nullptr; };
+    s32 riding = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        riding = map.Nodes()[i].mRide && map.Nodes()[i].mY == 260 && map.Nodes()[i].mX < 330 && !letsOff(static_cast<s32>(i)) ? static_cast<s32>(i) : riding;
+    }
+    ASSERT_GE(riding, 0);
+    BotCore::View view(map);
+    BotCore::Sligger slig;
+    slig.mId = 5;
+    slig.mFloorCell = map.NodeAt(575, 260, false);
+    slig.mCamera = map.CameraOf(575, 260);
+    view.Add(slig);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), riding));
+    view.Refresh();
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 5});
+    const BotCore::Lines lines = go.Do(view);
+    ASSERT_GE(lines.size(), 4u);
+    const BotCore::Line& sneak = lines[2];
+    const auto off = std::find_if(sneak.begin(), sneak.end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eDismount; });
+    EXPECT_NE(off, sneak.end());
+}

@@ -36,6 +36,7 @@ static const s32 kBeastComes = 9;    // search: the beast's walk to him when he 
 static const s32 kFramesOfACell = 6; // search: a runner's price of what he runs through, for each cell it covers: that of a walk edge
 static const s32 kStop = 20;         // search: what a hop or a climb costs him more: he stops before it
 static const s32 kPullsUp = 40;      // search: a running jump that ends with his hands on a ledge: he pulls himself up
+static const s32 kOnFootIsDear = 4;  // search: what his own steps cost more in a way that keeps to the beast (Beast::Way::eRidesFar)
 static const s32 kSpecialJump = 400; // search: the map's price of a jump that is only a way out of need (MapRunJumps.cpp): as it is
 
 // By a run what he runs into and out of costs the ground it covers, and what he has to stop for costs the stop; the map's own prices are for one who stands
@@ -79,7 +80,9 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
     return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, beast, this](const Bot::NavEdge& edge) {
         // (on his own feet: nothing ridden but getting off)
         const bool ridden = edge.mKind == Bot::EdgeKind::eMount || (edge.mKind != Bot::EdgeKind::eDismount && map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide);
-        if ((ridden && beast == Beast::Way::eOnFoot) || (beast == Beast::Way::eWalksOnly && edge.mKind != Bot::EdgeKind::eWalk))
+        // (a Slig walks, goes off a floor's end and rides a lift: Slig::Motion_39_OutToFall, Slig::OperateLift)
+        const bool sligs = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eLift || (edge.mKind == Bot::EdgeKind::eFall && !edge.mHung);
+        if ((ridden && beast == Beast::Way::eOnFoot) || (beast == Beast::Way::eSligs && !sligs))
         {
             return kNoLine;
         }
@@ -113,24 +116,9 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && map.Once(eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || std::find(dear.begin(), dear.end(), static_cast<s32>(&edge - map.Edges().data())) != dear.end();
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
-        return EdgeKindInLines(edge.mKind) ? CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0) : kNoLine;
+        const s32 cost = CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0);
+        return EdgeKindInLines(edge.mKind) ? cost * (beast == Beast::Way::eRidesFar && !ridden ? kOnFootIsDear : 1) : kNoLine;
     };
-}
-
-// A well that leads there only with its switch the other way
-bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
-{
-    s32 switchId = 0;
-    s32 value = 0;
-    return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
-}
-
-// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does
-bool View::DoorIsShut(const Bot::NavEdge& edge) const
-{
-    s32 switchId = 0;
-    s32 value = 0;
-    return edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
 // The solid barriers (a slam door: it kills nobody and stops who walks into it, so no try names it; the map does) that their switches keep shut on the
@@ -164,15 +152,6 @@ Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
     return open;
 }
 
-// A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
-bool View::GateIsShut(const Bot::NavEdge& edge) const
-{
-    s32 switchId = 0;
-    s32 value = 0;
-    const bool solid = edge.mClear < 0 && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid;
-    return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
-}
-
 bool View::GoesThroughAThing(s32 frames)
 {
     return frames >= kThroughAThing;
@@ -188,7 +167,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to) cons
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : LiftIsAway(edge) ? LiftStopOf(edge) : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : -1;
+            const s32 thing = edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : DoorIsShut(edge) || GateIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);
@@ -214,6 +193,21 @@ s32 View::WalkFrames(Cell from, Cell to) const
     return mMap.FindPath(from, to, LineCost(), edges, &total) && total < kNoLine ? total : -1;
 }
 
+// (FindPath calls the goal as it comes to a cell for good, and the cost for the edges out of it next: what it has there is what is kept here)
+std::vector<s32> View::FramesFrom(Cell from) const
+{
+    std::vector<s32> best(from < 0 ? 0 : mMap.Nodes().size(), kNoLine);
+    const Bot::NavGraph::EdgeCost cost = LineCost();
+    std::vector<s32> edges;
+    mMap.FindPath(from, [&](s32 cell) { best[static_cast<std::size_t>(cell)] = cell == from ? 0 : best[static_cast<std::size_t>(cell)]; return false; }, [&](const Bot::NavEdge& edge) {
+        const s32 one = cost(edge);
+        s32& to = best[static_cast<std::size_t>(edge.mTo)];
+        to = one < 0 ? to : std::min(to, best[static_cast<std::size_t>(edge.mFrom)] + one);
+        return one; }, edges);
+    std::replace_if(best.begin(), best.end(), [](s32 frames) { return frames >= kNoLine; }, -1);
+    return best;
+}
+
 std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) const
 {
     std::vector<s32> edges;
@@ -222,14 +216,39 @@ std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) con
     {
         edges.clear();
     }
-    return edges;
+    // Off the beast and then over a gap on his own feet: it would have carried him over, and it is left behind. The way that rides as far as it can instead
+    bool off = false;
+    bool jumps = false;
+    for (const s32 at : edges)
+    {
+        const Bot::EdgeKind kind = mMap.Edges()[static_cast<std::size_t>(at)].mKind;
+        off = off || kind == Bot::EdgeKind::eDismount;
+        jumps = jumps || (off && (kind == Bot::EdgeKind::eRunJump || kind == Bot::EdgeKind::eHop));
+    }
+    std::vector<s32> ridden;
+    return jumps && mMap.FindPath(from, to, LineCost(byRun, false, Beast::Way::eRidesFar), ridden, &total) && total < kNoLine ? ridden : edges;
 }
 
 std::vector<s32> View::SligsWay(Cell from, Cell to) const
 {
     std::vector<s32> edges;
     s32 total = 0;
-    return mMap.FindPath(from, to, LineCost(false, false, Beast::Way::eWalksOnly), edges, &total) && total < kNoLine ? edges : std::vector<s32>();
+    return mMap.FindPath(from, to, LineCost(false, false, Beast::Way::eSligs), edges, &total) && total < kNoLine ? edges : std::vector<s32>();
+}
+
+bool View::ByWalksAlone(Cell from, Cell to) const
+{
+    const std::vector<s32> way = SligsWay(from, to);
+    return from == to || (!way.empty() && std::all_of(way.begin(), way.end(), [this](s32 at) { return mMap.Edges()[static_cast<std::size_t>(at)].mKind == Bot::EdgeKind::eWalk; }));
+}
+
+bool View::WalksTo(const Sligger& slig, Place place) const
+{
+    const std::vector<Cell> cells = CellsOf(place);
+    std::vector<s32> edges;
+    s32 total = 0;
+    const auto there = [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); };
+    return slig.mFloorCell >= 0 && mMap.FindPath(slig.mFloorCell, there, LineCost(false, false, Beast::Way::eSligs), edges, &total) && total < kNoLine;
 }
 
 // Those of the cells from which the way to the nearest of the others (as WayEdges takes it) passes no cell that spoils it: one search back from all of them

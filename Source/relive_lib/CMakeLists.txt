@@ -903,6 +903,7 @@ SET(relive_lib_src
     Bot/World/Read/AoCreatures.cpp
     Bot/World/Read/Lifts.cpp
     Bot/World/Read/MinesAndLasers.cpp
+    Bot/World/Read/AoKennels.cpp
     Bot/World/Read/MovingBombsRingsAndBells.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
     Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
@@ -939,6 +940,7 @@ SET(relive_lib_src
     BotCore/Actions/PullLever.cpp
     BotCore/Actions/Lead.cpp
     BotCore/Actions/CallOff.cpp
+    BotCore/Actions/DrawOver.cpp
     BotCore/Actions/DropOn.cpp
     BotCore/Exoddus/DropMud.cpp
     BotCore/Actions/RunIn.cpp
@@ -954,6 +956,7 @@ SET(relive_lib_src
     BotCore/Exoddus/TeleportTo.cpp
     BotCore/Exoddus/TrackSurvey.cpp
     BotCore/Actions/ShootBelow.cpp
+    BotCore/Actions/EmptyKennel.cpp
     BotCore/Drops.cpp
     BotCore/Actions/Rescue.cpp
     BotCore/Actions/Shoot.cpp
@@ -982,9 +985,11 @@ SET(relive_lib_src
     BotCore/TalkFacts.cpp
     BotCore/Route.cpp
     BotCore/Maps.cpp
+    BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
     BotCore/Actions/Fry.cpp
     BotCore/Actions/Lure.cpp
+    BotCore/Actions/Crush.cpp
     BotCore/Actions/OpenPortal.cpp
     BotCore/Actions/WaitItOut.cpp
     BotCore/SligBody.cpp

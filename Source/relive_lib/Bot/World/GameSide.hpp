@@ -139,6 +139,8 @@ public:
     virtual std::string ProbeText() const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;
     virtual SligSays SligSaysOf(s16 motion) const = 0;
+    // The key of a held Slig's "get him" (the third word in Oddysee, the fourth in Exoddus)
+    virtual u32 SligGetHimKey() const = 0;
     virtual Talk TalkOf(const Guid& tlvGuid) const = 0;
     // What he carries to throw, whether his hand lets go of it this frame, and whether he has the Shrykull's power
     virtual s32 Carried() const = 0;
@@ -149,12 +151,16 @@ public:
     virtual s32 CellsAFollowerStopsFromHim() const = 0;
     // How many Mudokons come with him at once (Oddysee: while one listens no other answers)
     virtual s32 FollowAtOnce() const = 0;
-    // A Slog asleep that its own switch sets on him is a thing of the path, a hunter in waiting (Oddysee: not yet, its log is to stay as it is)
-    virtual bool ASleepingSlogWaitsForItsSwitch() const = 0;
-    // The Slogs asleep are kept by the noise each sleeps through (World::mSlogsAsleepAt); else as the things they are (World::mAoSlogsAsleep)
+    // The Slogs asleep are kept by the noise each sleeps through (World::mSlogsAsleepAt), and only one that its own switch sets on him is a hunter in waiting;
+    // else each of them is one
     virtual bool SleepingSlogsAreKeptByTheirNoise() const = 0;
     // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
     virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
+    // The thing of the path that made an object which has none of its own (a Slog its spawner): the id a stopper is named by. Else its own
+    virtual Guid MakerOf(ReliveTypes, const Guid&, const Guid& tlvId) const
+    {
+        return tlvId;
+    }
 
     // One read of the game into the world: this game's pieces in their order
     virtual void ReadWorld(Reading& reading) const = 0;

@@ -1,11 +1,15 @@
 #include "Action.hpp"
 #include "Plan.hpp"
 #include <algorithm>
+#include "Actions/Ambush.hpp"
+#include "Actions/EmptyKennel.hpp"
 #include "Actions/Exit.hpp"
 #include "Actions/Go.hpp"
 #include "Actions/PullLever.hpp"
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
+#include "Actions/Crush.hpp"
+#include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/WalkIn.hpp"
@@ -31,14 +35,29 @@
 
 namespace BotCore {
 
+// The action of that text makes something dead
+static bool EndsSomething(const std::vector<std::unique_ptr<Action>>& actions, const std::string& text)
+{
+    return std::any_of(actions.begin(), actions.end(), [&text](const std::unique_ptr<Action>& other) {
+        const Facts changes = other->Changes();
+        return other->Text() == text && std::any_of(changes.begin(), changes.end(), [](const Fact& f) { return KindOf(f) == FactKind::eDead && f.mValue != 0; });
+    });
+}
+
 std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> out;
     s32 index = 0;
     for (const auto& action : mActions)
     {
+        const auto turned = mTurnedAway.find(action->TurnsAway());
+        const s32 times = turned == mTurnedAway.end() ? 0 : turned->second;
         Bot::Goap::Action a;
         a.mTag = index++;
+        if (times >= kTurnedAwayMost)
+        {
+            continue;
+        }
         a.mName = action->Text();
         a.mPre = action->Needs();
         // What Abe does is done with the pad his: the search puts the Leave in before it when it is a Slig's
@@ -47,21 +66,30 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             a.mPre.push_back(HoldsNobody());
         }
         a.mEffects = action->Changes();
-        a.mCost = action->Cost(view.Map());
+        // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
+        const bool worn = times >= kTurnedAwayInVain;
+        const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
+        // (the need of what ends something is its own, the set's number and one: what is worn makes that one alone)
+        const auto setOf = [&endsSomething](const Never& never) { return endsSomething(never.mAction) ? never.mStopperId + 1 : never.mStopperId; };
+        if (worn)
+        {
+            a.mEffects.erase(std::remove(a.mEffects.begin(), a.mEffects.end(), Changed(action->TurnsAway())), a.mEffects.end());
+        }
+        a.mCost = (action->Cost(view.Map()) << times);
         for (const Never& never : nevers)
         {
             if (never.mAction == a.mName)
             {
-                a.mPre.push_back(never.mNearer >= 0 ? In(Who::Abe(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(never.mStopperId));
+                a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
             for (const Never::Stopper& stopper : never.mStoppers)
             {
                 for (const Fact& effect : action->Changes())
                 {
-                    if (effect.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey)
+                    if (effect.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey && (!worn || endsSomething(never.mAction)))
                     {
-                        a.mEffects.push_back(Changed(never.mStopperId));
+                        a.mEffects.push_back(Changed(setOf(never)));
                     }
                 }
             }
@@ -82,7 +110,11 @@ void FindAll(const View& view, Offers& offers)
     CallOff::Find(view, offers);
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);
+    Ambush::Find(view, offers);
+    Ambush::FindTimed(view, offers);
     Fry::Find(view, offers);
+    Crush::Find(view, offers);
+    DrawOver::Find(view, offers);
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);
@@ -103,8 +135,10 @@ void FindAll(const View& view, Offers& offers)
     Leave::Find(view, offers);
     Shoot::Find(view, offers);
     ShootBelow::Find(view, offers);
+    EmptyKennel::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
+    ThrowAway::Find(view, offers);
     BeShrykull::Find(view, offers);
 }
 

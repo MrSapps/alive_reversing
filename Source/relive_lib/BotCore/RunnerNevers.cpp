@@ -21,8 +21,12 @@ static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are a
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
     Line line = action.Do(view)[variant];
-    const bool waits = !line.empty() && line.front().mKind == Step::Kind::eUntil; // (he goes on hanging)
+    const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
     const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
+    if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
+    {
+        line.push_back(Step::Press(Bot::Btn::eDown)); // (a stop he can not stay in on his feet: he waits there ducked)
+    }
     line.insert(line.begin(), up.begin(), up.end());
     return ToAskLine(action.WhoDoes(), line, view.Map(), [this, &view](const Fact& fact) { return LiveOf(view, fact); });
 }
@@ -54,7 +58,7 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
     for (const u32 slig : view.CalmSligs())
     {
-        if (action.MindsBeingSeen() && (taken == 0 || slig != taken))
+        if (!action.IsHeard() && (taken == 0 || slig != taken))
         {
             keeps.push_back(Calm(slig));
         }
@@ -136,7 +140,10 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     {
         return false;
     }
-    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true))
+    // (or the ways themselves were at fault, each start alike: one round the edges they ended in comes before the never)
+    // (a Slig he drives that ended the same time after each start: it stops on that thing's screen first, as he does)
+    const bool driven = action.WhoDoes().mKind == Who::Kind::eSlig;
+    if (GiveUpTheWishes(action, view, false) || GiveUpTheWishes(action, view, true) || AnotherWay(action, view) || (driven && mNoStopAt.count(action.Text()) == 0 && ComeNearer(action, view, answer)))
     {
         return true;
     }
@@ -153,7 +160,8 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
     mFaultyAction = "FAULT: every variant of " + action.Text() + " failed alike at every start and nothing in the game stopped it: widening can not help (the action's own fault); ";
     mAsk.Log("[core] " + mFaultyAction);
     mCount.mFaults++;
-    mNoLine[action.Text()] = view.CellOf(Who::Abe());
+    mNoLine.erase(action.Text());
+    mNoLine.insert({action.Text(), view.CellOf(Who::Abe())});
     mHavePlan = false;
     return true;
 }
@@ -163,8 +171,20 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 {
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
-    NoteDyingEdges(action, view, answer);
-    if (AfterACloserLook(action, answer) || StandsTillItEnds(action, answer) || NoWayLeft(action, view, answer))
+    // (he came to a stop and could not stay there: the same way once more, to wait ducked: what flies over his head there may not reach him)
+    const std::unique_ptr<Bot::Answer> stood = std::move(mStood);
+    if (!stood && answer.mVerdict == Bot::Verdict::eCantStay && action.WaitsThere())
+    {
+        mStood = std::make_unique<Bot::Answer>(answer);
+        return;
+    }
+    const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
+    NoteDyingEdges(action, view, said);
+    if (mCloseUp >= 0)
+    {
+        NoteTheRow(view); // (its never may come now)
+    }
+    if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
     }
@@ -173,12 +193,12 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
     // plan: that wish is given up only when every width of every way has been tried.
     const bool wayDone = (mVariant + 1) % action.GaitsPerWay() == 0;
-    if (mStage == 0 && wayDone && OnlyKeepsStopped() && GiveUpTheWishes(action, view, false))
+    if (mStage == 0 && wayDone && OnlyKeepsStopped() && (AnotherWay(action, view) || GiveUpTheWishes(action, view, false)))
     {
         return;
     }
     // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
-    NoteFailedLine(answer);
+    NoteFailedLine(said);
     bool another = NextVariant(mVariant + 1, variants);
     while (another && BeginsAsAFailedOne(view, action, mVariant))
     {
@@ -186,9 +206,23 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     if (!another)
     {
+        // (the gaits left out begin as one that failed: with them the whole way is done, and one round what breaks the keep comes before the wish is given up)
+        if (mStage == 0 && !wayDone && OnlyKeepsStopped() && AnotherWay(action, view))
+        {
+            return;
+        }
         NextVariant(0, variants);
-        GiveUpWidth(action, view, answer);
+        GiveUpWidth(action, view, said);
     }
+}
+
+// He does it standing, and all that ended him there were hunters
+static bool HuntersHaveHimWhereHeStands(const Action& action, const View& view, const std::vector<Never::Stopper>& stoppers)
+{
+    Place place;
+    return action.WhoDoes().mKind == Who::Kind::eAbe && !action.Destination(place) && std::all_of(stoppers.begin(), stoppers.end(), [&view](const Never::Stopper& stopper) {
+               return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stopper](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv; });
+           });
 }
 
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
@@ -211,13 +245,20 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     }
     // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on)
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
-    if ((mStage == kWidthsBeforeTheLever && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
+    // (nor is another way before every moment of this one, where it is a matter of the moment)
+    if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
     {
         return;
     }
     // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
     // (not for what is a matter of the moment: every moment is tried before another plan is)
     const bool early = mStage == kWidthsBeforeTheLever && !action.IsAMatterOfWhen() && !NewChangeableStoppers(action).empty();
+    if (early && mNoOtherLevel.count(action.Text()) == 0 && HuntersHaveHimWhereHeStands(action, view, mStoppers) && BarThisFloor(action, view))
+    {
+        // (they do not follow him to another level: what he does here he does from there, if a cell of the place is on one, before anything is done about them)
+        std::for_each(mBarred.begin(), mBarred.end(), [&action](Bar& bar) { bar.mGuess = bar.mGuess || bar.mAction == action.Text(); });
+        return;
+    }
     // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
     // stopped the tries is of this cell (nothing named, or he died standing there) and no action changes it
     if (!early && mStage >= kWidthsBeforeTheLever && BarWhereHeStood(action, view, answer))
@@ -236,33 +277,12 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    SayNever(action, answer, early);
-}
-
-// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
-Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
-{
-    Never never;
-    never.mAction = action.Text();
-    never.mStoppers = mStoppers;
-    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
-    if (never.mStoppers.empty())
+    NoteTheScreenOfItsSlig(action, view);
+    if (!early)
     {
-        Never::Stopper stopper;
-        stopper.mType = answer.mNever.mType;
-        stopper.mGuid = answer.mNever.mId;
-        stopper.mTlv = answer.mNever.mId;
-        stopper.mKey = answer.mNever.mKey;
-        stopper.mObject = answer.mNever.mKey;
-        never.mStoppers.push_back(stopper);
+        NoteTheRow(view);
     }
-    std::vector<Guid> guids;
-    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
-    never.mStopperId = NumberOfGuids(guids);
-    never.mFirstTried = answer.mNever.mFirstTried;
-    never.mLastTried = answer.mNever.mLastTried;
-    never.mTries = answer.mNever.mTries;
-    return never;
+    SayNever(action, answer, early);
 }
 
 } // namespace BotCore

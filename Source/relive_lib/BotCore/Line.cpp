@@ -23,6 +23,14 @@ Step Step::Face(bool left)
     return step;
 }
 
+Step Step::RunJump(Cell takeOff, bool left)
+{
+    Step step = Face(left);
+    step.mKind = Kind::eRunJump;
+    step.mCell = takeOff;
+    return step;
+}
+
 Step Step::Say(Speak what)
 {
     Step step;
@@ -128,11 +136,35 @@ static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridd
         keys |= ridden ? 0 : Bot::Btn::eUp;
     }
     const Fact lands = OnFloorOf(edge.mTo);
-    out.push_back(Bot::LineStep::HoldUntil(keys, live(lands), kUntilCap, FactText(lands)));
+    if (edge.mKind != Bot::EdgeKind::eFall)
+    {
+        out.push_back(Bot::LineStep::HoldUntil(keys, live(lands), kUntilCap, FactText(lands)));
+        return out;
+    }
+    // (off a floor's end at a run he may catch a ledge the map has him fall past: up only then, a run with up held is a jump)
+    const auto over = [stands = live(lands), hangs = live(HangsBy(-1))]() { return stands() || hangs(); };
+    out.push_back(Bot::LineStep::HoldUntil(keys, over, kUntilCap, FactText(lands)));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(edge.mTo)), kUntilCap, FactText(ComesUpOn(edge.mTo))));
+    out.push_back(Bot::LineStep::Until(live(lands), kUntilCap, FactText(lands)));
     return out;
 }
 
-// The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves (it has no hop, fall or hoist: a line
+// With the cells of its level, by which the run is counted: between two screens there is a stretch with none
+static std::shared_ptr<Bot::BodyStep> RunsIn(const Bot::NavGraph& map, Cell to)
+{
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(to)];
+    std::vector<s32> cells;
+    for (const Bot::NavNode& node : map.Nodes())
+    {
+        if (node.mHalf == at.mHalf && !node.mRide && std::abs(node.mY - at.mY) < Bot::NavGraph::GridStep(at.mHalf))
+        {
+            cells.push_back(node.mX);
+        }
+    }
+    return SligPilot::RunIn(at.mX, cells);
+}
+
+// The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves, a fall and a lift its own (it has no hop or hoist: a line
 // with one is none)
 static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
@@ -150,11 +182,17 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                if (edge.mKind != Bot::EdgeKind::eWalk)
+                const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+                if (edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift)
+                {
+                    ask.mDrive = SligPilot::OffOrLift(edge, to.mY);
+                    out.push_back(ask);
+                }
+                else if (edge.mKind != Bot::EdgeKind::eWalk)
                 {
                     return false;
                 }
-                ask.mDrive = SligPilot::MoveTo(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, true);
+                ask.mDrive = SligPilot::MoveTo(to.mX, true);
                 out.push_back(ask);
                 continue;
             }
@@ -165,7 +203,7 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
             default:
                 break;
         }
-        ask.mDrive = SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
+        ask.mDrive = step.mWhereItEnds ? RunsIn(map, step.mCell) : SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
         if (!ask.mDrive)
         {
             return false;
@@ -191,9 +229,12 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
         {
             case Step::Kind::eMoveTo:
                 ask.mPrim = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
+                ask.mPrim.mRunOut = step.mRunsOn;
+                ask.mPrim.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
                 break;
             case Step::Kind::eFace:
-                ask.mPrim = Bot::Prim::Face(step.mLeft);
+            case Step::Kind::eRunJump:
+                ask.mPrim = step.mCell < 0 ? Bot::Prim::Face(step.mLeft) : Bot::Prim::RunJump(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mLeft);
                 break;
             case Step::Kind::eSay:
                 if (step.mHasListener)
@@ -222,7 +263,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : Hang::LetsGo(map, edge) ? Hang::LetGoSteps(edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 if (step.mWalksOn && steps.size() > kStepsToItsCell)
                 {
                     steps.resize(steps.size() - kStepsToItsCell);

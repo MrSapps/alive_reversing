@@ -67,15 +67,13 @@ TEST(BotSide, TheSameNumberIsAnotherMotionOfAbeInTheOtherGame)
 }
 
 // What the reader does with a Slog asleep is each side's answer, asked by name (Things.cpp asks no game)
-TEST(BotSide, ASleepingSlogIsAThingOfThePathInExoddusOnly)
+TEST(BotSide, SleepingSlogsAreKeptByTheirNoiseInExoddusOnly)
 {
     {
         const SideOf game(GameType::eAo);
-        EXPECT_FALSE(GameSide::Now().ASleepingSlogWaitsForItsSwitch());
         EXPECT_FALSE(GameSide::Now().SleepingSlogsAreKeptByTheirNoise());
     }
     const SideOf game(GameType::eAe);
-    EXPECT_TRUE(GameSide::Now().ASleepingSlogWaitsForItsSwitch());
     EXPECT_TRUE(GameSide::Now().SleepingSlogsAreKeptByTheirNoise());
 }
 

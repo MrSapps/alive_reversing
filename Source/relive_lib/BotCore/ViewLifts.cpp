@@ -20,6 +20,86 @@ void View::NoteLifts(const Bot::World& world)
     }
 }
 
+static const u32 kRopeIds = 0x200000; // packing: the ropes' ids begin above every thing's of the path's data (inside the 22 bits of a place's id)
+
+// The rope of each lift that stands where he can get on: a ride on foot to each stop it is away from brings it there.
+// And a lever that sends a lift to a stop takes it back when its switch is turned again (the game's LiftMover): the shaft's other stops hang on it too
+void View::NoteRopes()
+{
+    const auto away = [this](s32 stop) { return std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end(); };
+    for (Lever& lever : mLevers)
+    {
+        for (std::size_t i = 0; lever.mKind == Lever::Kind::eLever && i < mMap.Nodes().size(); i++)
+        {
+            const s32 from = mMap.Nodes()[i].mLiftStop;
+            const u32 stop = from < 0 ? 0 : NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(from)].mGuid);
+            if (from >= 0 && SendsTheLiftOf(lever, static_cast<Cell>(i)) >= 0 && std::find(lever.mHangs.begin(), lever.mHangs.end(), stop) == lever.mHangs.end())
+            {
+                lever.mHangs.push_back(stop);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < mMap.Edges().size(); i++)
+    {
+        const Bot::NavEdge& ride = mMap.Edges()[i];
+        const Bot::NavNode& from = mMap.Nodes()[static_cast<std::size_t>(ride.mFrom)];
+        const s32 to = mMap.Nodes()[static_cast<std::size_t>(ride.mTo)].mLiftStop;
+        if (ride.mKind == Bot::EdgeKind::eLift && !from.mRide && from.mLiftStop >= 0 && to >= 0 && !away(from.mLiftStop) && away(to))
+        {
+            Lever rope;
+            rope.mId = kRopeIds + static_cast<u32>(to);
+            rope.mKind = Lever::Kind::eRope;
+            rope.mX = from.mX;
+            rope.mStands = {{ride.mFrom, false}};
+            rope.mHangs = {NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(to)].mGuid)};
+            rope.mRide = static_cast<s32>(i);
+            // (the stops beyond hang on it too, as on a lever: the ride to the next stop is the first of the rides to them. Each once: a stop can have a ride to
+            // every other of its shaft, and they lead round)
+            std::vector<Cell> reached = {ride.mTo};
+            for (std::size_t k = 0; k < reached.size(); k++)
+            {
+                for (const Bot::NavEdge& on : mMap.Edges())
+                {
+                    const s32 beyond = on.mKind == Bot::EdgeKind::eLift && on.mFrom == reached[k] ? mMap.Nodes()[static_cast<std::size_t>(on.mTo)].mLiftStop : -1;
+                    const u32 stop = beyond < 0 ? 0 : NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(beyond)].mGuid);
+                    if (beyond >= 0 && away(beyond) && std::find(rope.mHangs.begin(), rope.mHangs.end(), stop) == rope.mHangs.end())
+                    {
+                        rope.mHangs.push_back(stop);
+                        reached.push_back(on.mTo);
+                    }
+                }
+            }
+            mLevers.push_back(rope);
+        }
+    }
+}
+
+static const s32 kSlideCells = 2; // the game: a running jump comes down in a slide of 50 (the map's measure, MapRunJumps.cpp)
+
+// The lift stop an edge needs its lift at (-1: none): the one it leads on to, or the one the slide after a running jump ends on
+s32 View::LiftStopOf(const Bot::NavEdge& edge) const
+{
+    const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    if (to.mLiftStop >= 0 || edge.mKind != Bot::EdgeKind::eRunJump)
+    {
+        return to.mLiftStop;
+    }
+    const Cell slide = mMap.NodeAt(to.mX + (edge.mLeft ? -kSlideCells : kSlideCells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
+    return slide < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(slide)].mLiftStop;
+}
+
+// (from a cell of the same platform he is on it, and a ride ends on it. Down a shaft or over it is the other way round: only while the lift is away from the stop)
+bool View::LiftIsAway(const Bot::NavEdge& edge) const
+{
+    if (edge.mShaft >= 0 && std::find(mLiftsAway.begin(), mLiftsAway.end(), edge.mShaft) == mLiftsAway.end())
+    {
+        return true;
+    }
+    const s32 stop = LiftStopOf(edge);
+    const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
+    return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
+}
+
 // What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
 {
@@ -28,16 +108,28 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
     {
         return hangs;
     }
+    // (with the switches that follow it by a timer: what hangs on those hangs on it)
+    std::vector<s32> switches = {switchId};
+    for (const Bot::Entity& e : world.mEntities)
+    {
+        if (e.mKind == Bot::EntityKind::eSwitchLogic && e.mHoldOnly && e.mInputs[0] == switchId && e.mSwitch > 1)
+        {
+            switches.push_back(e.mSwitch);
+        }
+    }
+    const auto on = [&switches](s32 id) { return std::find(switches.begin(), switches.end(), id) != switches.end(); };
     for (const Bot::NavFeature& f : map.Input().mFeatures)
     {
-        if (f.mSwitch == switchId)
+        if (on(f.mSwitch))
         {
             hangs.push_back(NumberOfGuid(f.mGuid));
         }
     }
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (e.mSwitch == switchId && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
+        // (and a moving bomb that stands until the switch sets it going: MovingBomb::VUpdate, its mStartMovingSwitchId)
+        const bool setGoing = e.mKind == Bot::EntityKind::eMovingBomb && on(e.mInputs[0]);
+        if ((on(e.mSwitch) || setGoing) && e.mKind != Bot::EntityKind::eLever && e.mKind != Bot::EntityKind::eMudokon)
         {
             hangs.push_back(NumberOfGuid(e.mGuid));
         }
@@ -60,51 +152,28 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
     return hangs;
 }
 
-static const u32 kRopeIds = 0x200000; // packing: the ropes' ids begin above every thing's of the path's data (inside the 22 bits of a place's id)
-
-// The rope of each lift that stands where he can get on: a ride on foot to each stop it is away from brings it there
-void View::NoteRopes()
+// Where the Slog kennel is that the lever's switch, or one that follows it, sets going (-1: none)
+static s32 KennelOf(const Bot::World& world, const Lever& lever)
 {
-    const auto away = [this](s32 stop) { return std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end(); };
-    for (std::size_t i = 0; i < mMap.Edges().size(); i++)
+    for (const auto& kennel : world.mSlogSpawners) // (its x, the floor's y, its switch, how many it has)
     {
-        const Bot::NavEdge& ride = mMap.Edges()[i];
-        const Bot::NavNode& from = mMap.Nodes()[static_cast<std::size_t>(ride.mFrom)];
-        const s32 to = mMap.Nodes()[static_cast<std::size_t>(ride.mTo)].mLiftStop;
-        if (ride.mKind == Bot::EdgeKind::eLift && !from.mRide && from.mLiftStop >= 0 && to >= 0 && !away(from.mLiftStop) && away(to))
+        if (kennel[2] > 1 && (kennel[2] == lever.mSwitch || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(kennel[2], 1)) != lever.mFollow.end()))
         {
-            Lever rope;
-            rope.mId = kRopeIds + static_cast<u32>(to);
-            rope.mKind = Lever::Kind::eRope;
-            rope.mX = from.mX;
-            rope.mStands = {{ride.mFrom, false}};
-            rope.mHangs = {NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(to)].mGuid)};
-            rope.mRide = static_cast<s32>(i);
-            mLevers.push_back(rope);
+            return kennel[0];
         }
     }
+    return -1;
 }
 
-static const s32 kSlideCells = 2; // the game: a running jump comes down in a slide of 50 (the map's measure, MapRunJumps.cpp)
-
-// The lift stop an edge needs its lift at (-1: none): the one it leads on to, or the one the slide after a running jump ends on
-s32 View::LiftStopOf(const Bot::NavEdge& edge) const
+// Who pulls a lever that opens a Slog kennel does it facing the kennel, where there is a cell for that: to turn round first takes longer than the first Slog
+void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever)
 {
-    const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
-    if (to.mLiftStop >= 0 || edge.mKind != Bot::EdgeKind::eRunJump)
+    lever.mKennelX = KennelOf(world, lever);
+    const auto turned = [&](const Lever::Stand& stand) { return lever.mKennelX >= 0 && stand.mFaceLeft != (lever.mKennelX < map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX); };
+    if (!std::all_of(lever.mStands.begin(), lever.mStands.end(), turned))
     {
-        return to.mLiftStop;
+        lever.mStands.erase(std::remove_if(lever.mStands.begin(), lever.mStands.end(), turned), lever.mStands.end());
     }
-    const Cell slide = mMap.NodeAt(to.mX + (edge.mLeft ? -kSlideCells : kSlideCells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
-    return slide < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(slide)].mLiftStop;
-}
-
-// (from a cell of the same platform he is on it, and a ride ends on it)
-bool View::LiftIsAway(const Bot::NavEdge& edge) const
-{
-    const s32 stop = LiftStopOf(edge);
-    const bool onto = stop >= 0 && edge.mKind != Bot::EdgeKind::eLift && mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLiftStop != stop;
-    return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
 }
 
 bool View::SetsALiftGoing(const Lever& lever) const
@@ -113,6 +182,18 @@ bool View::SetsALiftGoing(const Lever& lever) const
         const u32 number = NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(stop)].mGuid);
         return std::find(lever.mHangs.begin(), lever.mHangs.end(), number) != lever.mHangs.end();
     });
+}
+
+s32 View::SendsTheLiftOf(const Lever& lever, Cell cell) const
+{
+    const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
+    const s32 on = cell < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(cell)].mLiftStop;
+    const auto to = std::find_if(things.begin(), things.end(), [&](const Bot::NavFeature& stop) {
+        const bool follows = std::any_of(lever.mFollow.begin(), lever.mFollow.end(), [&stop](const Fact& f) { return f == SwitchIs(stop.mSwitch, f.mValue); });
+        const Bot::NavFeature& at = things[static_cast<std::size_t>(std::max(on, 0))];
+        return on >= 0 && stop.mKind == Bot::FeatureKind::eLiftStop && stop.mSwitch > 1 && (stop.mSwitch == lever.mSwitch || follows) && Bot::World::SameLiftStop({stop.mX1, stop.mX2, at.mY1}, at.mX1, at.mX2, at.mY1);
+    });
+    return to == things.end() ? -1 : static_cast<s32>(to - things.begin());
 }
 
 // Every lift that is about stands at a stop of the map
@@ -140,6 +221,15 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
     if (fact.mKey == LiftsRest().mKey)
     {
         return LiftsRest(world, map) == (fact.mValue != 0);
+    }
+    if (fact.mKey == KennelsSpent().mKey)
+    {
+        bool comes = std::any_of(world.mSlogs.begin(), world.mSlogs.end(), [](const Bot::SlogAt& slog) { return !slog.mAsleep; });
+        for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+        {
+            comes = comes || (world.Switch(world.mSlogSpawners[i][2], true) != 0 && !world.mSlogSpawnersSpent[i]);
+        }
+        return comes != (fact.mValue != 0);
     }
     return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
 }

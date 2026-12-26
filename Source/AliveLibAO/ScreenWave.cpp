@@ -1,6 +1,8 @@
 #include "stdafx_ao.h"
 #include "ScreenWave.hpp"
 #include "Map.hpp"
+#include "../relive_lib/SaveStateBase.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
 #include "Math.hpp"
 #include "../relive_lib/GameObjects/ScreenManager.hpp"
 #include "../relive_lib/PsxDisplay.hpp"
@@ -72,6 +74,65 @@ ScreenWave::ScreenWave(FP xpos, FP ypos, Layer layer, FP width, FP speed, s32 ra
         mVelocity[spoke].y = dirY * speed;
         spokeAngle += 256 / kSpokes;
     }
+}
+
+struct ScreenWave::SaveState final : public SaveStateBase
+{
+    SaveState()
+        : SaveStateBase(ReliveTypes::eScreenWave, sizeof(*this))
+    { }
+    Layer mLayer;
+    FP mXPos;
+    FP mYPos;
+    EReliveLevelIds mLevel;
+    s16 mPath;
+    s16 mScreenX;
+    s16 mScreenY;
+    FP mRadius;
+    FP mSpeed;
+    s16 mMaxRadius;
+    FP_Point mSource[kSpokes][kPointsPerSpoke];
+    FP_Point mDest[kSpokes][kPointsPerSpoke];
+    FP_Point mVelocity[kSpokes];
+};
+
+void ScreenWave::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    SaveState data;
+    data.mLayer = mLayer;
+    data.mXPos = mXPos;
+    data.mYPos = mYPos;
+    data.mLevel = mLevel;
+    data.mPath = mPath;
+    data.mScreenX = mScreenX;
+    data.mScreenY = mScreenY;
+    data.mRadius = mRadius;
+    data.mSpeed = mSpeed;
+    data.mMaxRadius = mMaxRadius;
+    std::copy(&mSource[0][0], &mSource[0][0] + kSpokes * kPointsPerSpoke, &data.mSource[0][0]);
+    std::copy(&mDest[0][0], &mDest[0][0] + kSpokes * kPointsPerSpoke, &data.mDest[0][0]);
+    std::copy(std::begin(mVelocity), std::end(mVelocity), std::begin(data.mVelocity));
+    pSaveBuffer.Write(data);
+}
+
+void ScreenWave::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
+{
+    const SaveState& state = *pData.ReadTmpPtr<SaveState>();
+    // What it reckons when it is made is all put over
+    ScreenWave* p = relive_new ScreenWave(state.mXPos, state.mYPos, state.mLayer, FP_FromInteger(1), state.mSpeed, 0, resMan, map);
+    if (!p)
+    {
+        return;
+    }
+    p->mLevel = state.mLevel;
+    p->mPath = state.mPath;
+    p->mScreenX = state.mScreenX;
+    p->mScreenY = state.mScreenY;
+    p->mRadius = state.mRadius;
+    p->mMaxRadius = state.mMaxRadius;
+    std::copy(&state.mSource[0][0], &state.mSource[0][0] + kSpokes * kPointsPerSpoke, &p->mSource[0][0]);
+    std::copy(&state.mDest[0][0], &state.mDest[0][0] + kSpokes * kPointsPerSpoke, &p->mDest[0][0]);
+    std::copy(std::begin(state.mVelocity), std::end(state.mVelocity), std::begin(p->mVelocity));
 }
 
 ScreenWave::~ScreenWave()

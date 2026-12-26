@@ -76,12 +76,12 @@ s32 PortalWay::ThingBefore(const Bot::NavGraph& map, const Bot::NavEdge& edge, c
     return -1;
 }
 
-// The first cell on his way to the portal from which a hop takes him in (Abe::kCellsAHopIntoAPortal), on the floor he chants from; -1: none
-static Cell FirstToHopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+// The first cell on his way to the portal from which a jump that reaches so many cells takes him in (Abe::kCellsAHopIntoAPortal), on the floor he chants from; -1: none
+static Cell FirstToJumpFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, s32 reachesCells)
 {
     const s32 x = SpotOfFeature(map, PortalOf(map, edge)).mX;
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
-    const s32 reach = FP_GetExponent(ScaleToGridSize(ScaleOf(from.mHalf)) * FP_FromInteger(Bot::GameSide::Now().CellsAHopIntoAPortal()));
+    const s32 reach = FP_GetExponent(ScaleToGridSize(ScaleOf(from.mHalf)) * FP_FromInteger(reachesCells));
     Cell best = -1;
     s32 farthest = -1;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
@@ -99,11 +99,8 @@ static Cell FirstToHopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 
 Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
-    if (edge.mTo < 0)
-    {
-        return FirstToHopFrom(map, edge); // (EdgeOut: none of the map's own)
-    }
-    return map.Once(eHopFrom, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FirstToHopFrom(map, edge); });
+    const auto first = [&]() { return FirstToJumpFrom(map, edge, Bot::GameSide::Now().CellsAHopIntoAPortal()); };
+    return edge.mTo < 0 ? first() : map.Once(eHopFrom, static_cast<s32>(&edge - map.Edges().data()), first); // (EdgeOut: none of the map's own)
 }
 
 bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell)
@@ -193,7 +190,14 @@ Lines PortalWay::StepsOut(const Bot::NavGraph& map, s32 exitIndex)
 {
     const Bot::NavEdge edge = EdgeOut(map, exitIndex);
     const Cell hop = HopFrom(map, edge);
-    return hop < 0 ? Lines() : Lines{{Step::HoldUntil(Bot::Btn::eChant, PortalOpen(PortalOf(map, edge).mId)), Step::MoveTo(hop, Bot::Gait::eRun), Step::Face(edge.mLeft), Step::HoldUntil(Bot::Btn::eHop, Left(exitIndex))}};
+    if (hop < 0)
+    {
+        return {};
+    }
+    const Step open = Step::HoldUntil(Bot::Btn::eChant, PortalOpen(PortalOf(map, edge).mId));
+    // (a running jump goes in from farther off: over a mine that lies before it)
+    const Cell takeOff = FirstToJumpFrom(map, edge, Bot::GameSide::Now().CellsARunJumpIntoAPortal());
+    return {{open, Step::MoveTo(hop, Bot::Gait::eRun), Step::Face(edge.mLeft), Step::HoldUntil(Bot::Btn::eHop, Left(exitIndex))}, {open, Step::RunJump(takeOff, edge.mLeft), Step::Until(Left(exitIndex))}};
 }
 
 } // namespace BotCore

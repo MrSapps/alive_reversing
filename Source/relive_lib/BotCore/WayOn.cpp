@@ -1,4 +1,5 @@
 #include "WayOn.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -9,23 +10,31 @@ static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner
 class WayOn::Port final : public AskPort
 {
 public:
-    explicit Port(AskPort& game) : mGame(game) {}
+    Port(AskPort& game, bool playedOn) : mGame(game), mPlayedOn(playedOn) {}
     u32 Put(const Bot::Ask& ask) override
     {
         mAsk = std::make_shared<Bot::Ask>(ask);
         mAsk->mThen.reset(); // (one step is enough, and the look-ahead looks no deeper)
         mAsk->mMakeThen = nullptr;
+        const bool on = mPlayedOn && !ask.mMayLeavePath;
+        if (on)
+        {
+            mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
+        }
+        mAsk->mPlayOn = on;
         mAsk->mPlay = false;
+        mAsk->mSafeAfter = mStays ? std::max(mAsk->mSafeAfter, Widen::Stay()) : mAsk->mSafeAfter;
         mAnswered = false;
         return ++mTicket;
     }
     const Bot::Answer* Get(u32) override { return mAnswered ? &mAnswer : nullptr; }
     bool CanAsk() const override { return true; }
+    bool OnlyLooks() const override { return true; }
     std::function<bool()> Live(const Fact& fact) override { return mGame.Live(fact); }
     std::function<s32()> AbeCell() override { return mGame.AbeCell(); }
     std::function<s32()> HeldCell() override { return mGame.HeldCell(); }
     std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& fact) override { return mGame.WhoBreaks(fact); }
-    u64 StopperKey(ReliveTypes type, const Guid& id) override { return mGame.StopperKey(type, id); }
+    u64 StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv) override { return mGame.StopperKey(type, id, tlv); }
     s32 PredictionDiffs() const override { return mGame.PredictionDiffs(); }
     std::string Costs() const override { return mGame.Costs(); }
     s32 RescuedCount() override { return mGame.RescuedCount(); }
@@ -33,7 +42,10 @@ public:
     s32 SwitchValue(s32 switchId) override { return mGame.SwitchValue(switchId); }
     std::unique_ptr<View> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)
+    void Say(const std::string& text) { mGame.Log(text); }
     std::shared_ptr<Bot::Ask> Taken() { return std::move(mAsk); }
+    // Hunters are with him: a line after which they have him all the same (fed one, and the other comes) is no way on
+    void SetStays(bool stays) { mStays = stays; }
     void Answered(const Bot::Answer& answer)
     {
         mAnswer = answer;
@@ -42,19 +54,26 @@ public:
 
 private:
     AskPort& mGame;
+    bool mPlayedOn;
+    bool mStays = false;
     std::shared_ptr<Bot::Ask> mAsk;
     Bot::Answer mAnswer;
     bool mAnswered = false;
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned) : mPort(std::make_unique<Port>(port)), mWanted(wanted), mLearned(learned) {}
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::string& done, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned)
+{
+    mDone.mAction = done;
+}
 
 WayOn::~WayOn() = default;
 
-std::string WayOn::Goal() const
+// A hunter is on his screen, awake (it may be after him in the next turn): a way on that is open now is shut a few turns later
+bool WayOn::AHunterIsWithHim(const View& now)
 {
-    return mAt < mWanted.size() ? FactText(mWanted[mAt].mFact) : "nothing";
+    const Cell here = now.CellOf(Who::Abe());
+    return here >= 0 && std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); });
 }
 
 bool WayOn::Begin(const View& now)
@@ -66,6 +85,7 @@ bool WayOn::Begin(const View& now)
     mRunner = std::make_unique<Runner>(*mPort, mOffers, mWanted[mAt].mFind);
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
+    mRunner->Owe({mDone});
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }
@@ -77,6 +97,11 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     {
         return nullptr;
     }
+    if (mOver >= 0 && now->CellOf(Who::Abe()) < 0)
+    {
+        now->PretendAt(Who::Abe(), mOver);
+    }
+    mPort->SetStays(AHunterIsWithHim(*now));
     if (answer)
     {
         mPort->Answered(*answer);
@@ -90,6 +115,13 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         {
             if (std::shared_ptr<Bot::Ask> ask = mPort->Taken())
             {
+                // (the last one said before the line is played is the one that passed)
+                const std::string by = FactText(mWanted[mAt].mFact) + " by " + mRunner->InHand();
+                if (by != mSaid)
+                {
+                    mSaid = by;
+                    mPort->Say("[core] a way on from there: " + by);
+                }
                 return ask;
             }
         }

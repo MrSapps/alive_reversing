@@ -35,7 +35,9 @@ static bool GoalOf(std::istringstream& words, const std::string& word, Order::Wi
             goal = Through(id);
             break;
         case FactKind::eThrown:
-            goal = Thrown(Throwing::eCarries);
+            words >> id; // (with no number: anything)
+            words.clear();
+            goal = id != 0 ? CarriesSoMany(id) : Thrown(Throwing::eCarries);
             break;
         case FactKind::eWaitsBy:
             goal = WaitsBy(id, static_cast<u32>(value));
@@ -80,7 +82,7 @@ bool Order::Parse(const std::string& text, Order& order, std::string& error)
         }
         else
         {
-            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, bring <id> <lever>, switch or flip <id> <value>, carry)";
+            error = "not a line of an order: '" + line + "' (<level>/<path>, then rescue <id>, dead <id>, throw <id>, drop <id>, defuse <id>, take <id>, in <id>, bring <id> <lever>, switch or flip <id> <value>, carry [<number>])";
             return false;
         }
     }

@@ -31,7 +31,11 @@ bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot:
 bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& portal);
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen
+// (with where that kennel is: Lever::mKennelX)
+void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
+Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (ViewHunters.cpp)
+Facts FollowsBy(const Bot::World& world, s32 input); // (ViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far);
 std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& portal);
@@ -41,7 +45,6 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
 // What a blast does away with for good, besides a Slig: a mine, a UXB, the claw that watches for a chant (the game deletes its TLV:
 // SecurityClaw::VTakeDamage; the other orb, SecurityOrb, is made again with its screen and is no target)
 bool CanBeBlownUp(const Bot::Entity& thing);
-bool GoesOffByARing(const Bot::Entity& thing); // those, and a flying mine (ViewSingers.cpp)
 bool IsOrb(const Bot::Entity& thing);
 bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb); // now: blown up, and he has not left its screen
 

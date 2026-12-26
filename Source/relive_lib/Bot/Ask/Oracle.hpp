@@ -123,6 +123,13 @@ public:
     // Mudokons of the first are not loaded (unloaded is not gone), and there a death is told by the killed count alone (Judge). The game has no
     // other word on a Mudokon it has unloaded.
     static bool MudokonsLost(bool sameScreen, s32 liveNow, s32 rescuedSince, s32 liveAtStart);
+    // How many asks may come before the one asked (a chain of Ask::mThen): the next ask of the last of them is not asked
+    static constexpr std::size_t kChainDeep = 3;
+    // Whether the ask in hand may have a next ask of its own, so many being before it
+    static bool MayGoOn(std::size_t before) { return before < kChainDeep; }
+    // The buttons of a chain that passed: the first line as far as the world its next ask began in, then each next ask that is played on with it (Ask::mPlayOn)
+    // as far as its own next ask, in their order; the first that is not ends it. Empty: none is, and the first line is played as it is
+    static std::vector<u32> ChainButtons(const std::vector<u32>& first, const std::vector<std::pair<bool, std::vector<u32>>>& links);
     // What a stop's mBy was, in words ("" for what does not hurt him)
     static const char* TypeName(ReliveTypes type);
     // How Abe died where the game has no object that hurt him, from the motion he died in: "pit" (the death drop), "fall" (landing from too
@@ -284,11 +291,16 @@ private:
     Play mPlay;
     AskState mState;
     Watch mWatch;
-    // The ask that comes first while its next ask (Ask::mThen) is asked: its base, its answer, the ask itself
-    Base mOuter;
-    Answer mHold;
-    Ask mAskFirst;
-    bool mThenOn = false;
+    // An ask that came before while its next ask (Ask::mThen) is asked: its base, its answer, the ask itself. The first of the chain first: a next ask may have
+    // a next ask of its own (kChainDeep at most), and each begins in the world the one before ended in
+    struct Link final
+    {
+        Base mBase;
+        Answer mAnswer;
+        Ask mAsk;
+    };
+    std::vector<Link> mOuter;
+    std::size_t mKeptTurns = 0; // the buttons the recorded try had played when that world was kept
     bool mEndSaved = false; // the world where the recorded line's goal is first true is kept in mChain
 };
 

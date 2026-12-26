@@ -144,18 +144,17 @@ static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const B
     }
 }
 
-static Facts FollowsBy(const Bot::World& world, s32 input)
+// Where what falls from a thing comes down first
+static Cell FirstFloorUnder(const Bot::NavGraph& map, const Bot::Entity& e)
 {
-    Facts follow;
-    for (const Bot::Entity& timer : world.mEntities)
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    Cell first = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
     {
-        const bool turned = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&timer](const Bot::Entity& lever) { return lever.mKind == Bot::EntityKind::eLever && lever.mSwitch == timer.mSwitch; });
-        if (timer.mKind == Bot::EntityKind::eSwitchLogic && timer.mHoldOnly && timer.mInputs[0] == input && !turned)
-        {
-            follow.push_back(SwitchIs(timer.mSwitch, 1 - world.Switch(timer.mSwitch, true)));
-        }
+        const bool under = !nodes[i].mRide && nodes[i].mHalf == e.mHalf && std::abs(nodes[i].mX - e.CentreX()) <= Bot::NavGraph::GridStep(e.mHalf) / 2 && nodes[i].mY > e.mY2;
+        first = under && (first < 0 || nodes[i].mY < nodes[static_cast<std::size_t>(first)].mY) ? static_cast<Cell>(i) : first;
     }
-    return follow;
+    return first;
 }
 
 void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
@@ -207,11 +206,17 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mSaws.push_back(under);
         }
     }
-    lever.mFollow = FollowsBy(world, e.mSwitch);
+    for (const Bot::Entity& rock : world.mEntities)
+    {
+        const Cell under = rock.mKind == Bot::EntityKind::eDropper && rock.mSwitch == e.mSwitch && e.mSwitch > 1 ? FirstFloorUnder(map, rock) : -1;
+        lever.mSaws.insert(lever.mSaws.end(), under >= 0 ? 1 : 0, under);
+    }
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;
     }
+    lever.mFollow = FollowsBy(world, e.mSwitch);
+    KeepToTheSideOfItsKennel(world, map, lever);
     mLevers.push_back(lever);
 }
 

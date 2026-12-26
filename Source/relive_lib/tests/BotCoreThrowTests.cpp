@@ -91,6 +91,43 @@ TEST(BotCoreThrow, TwoBombsWithOneInHandNeedTheMachineInBetween)
     const BotCore::TakeThrowable take(view.Givers()[0]);
     const BotCore::Facts needs = take.Needs();
     EXPECT_FALSE(view.AreTrue(needs)); // the machine gives none while he has one
+    // (with none on him and one still out, a meal or a fuse, it is asked: the line waits for that to be gone)
+    BotCore::View thrown(map);
+    thrown.Add(BotCore::Giver{2004, {}});
+    thrown.SetTrue(Thrown(Throwing::eGiven));
+    thrown.Refresh();
+    const BotCore::Facts need = BotCore::TakeThrowable(thrown.Givers()[0]).Needs();
+    EXPECT_NE(std::find(need.begin(), need.end(), Thrown(Throwing::eCarries, false)), need.end());
+    EXPECT_EQ(std::find(need.begin(), need.end(), Thrown(Throwing::eGiven, false)), need.end());
+}
+
+// He has one and is to have three: the machine gives none to who has some, so that one is thrown away first. With none on him he just takes them
+TEST(BotCoreThrow, WhoHasTooFewThrowsThemAwayBeforeTheMachineGivesMore)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    for (const bool hasOne : {true, false})
+    {
+        BotCore::View view(map);
+        view.Add(BotCore::Giver{2004, {map.NodeAt(300, 100, false)}, false, false, {}, -1, 9});
+        view.SetTrue(Thrown(Throwing::eCarries, hasOne));
+        view.SetTrue(Thrown(Throwing::eGiven, hasOne));
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 100, false)));
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::FindAll(view, offers);
+        offers.Add<BotCore::ThrowAway>(1);
+        const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(3)}, offers, {});
+        ASSERT_TRUE(plan.mFound);
+        ASSERT_EQ(plan.mSteps.size(), hasOne ? 2u : 1u);
+        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), hasOne ? "Throw away what he has" : "Take what machine#2004 gives");
+        const Bot::Goap::Plan tooMany = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(10)}, offers, {});
+        EXPECT_FALSE(tooMany.mFound);
+        const BotCore::Lines lines = BotCore::ThrowAway(2).Do(view);
+        ASSERT_FALSE(lines.empty());
+        const auto thrown = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
+        EXPECT_EQ(thrown, 2);
+    }
 }
 
 // What stopped a line is done away with by a throw at it: the bomb's never is the throw's change
@@ -253,6 +290,84 @@ TEST(BotCoreThrow, ASackOverAMineIsTakenByTheJumpsOverTheMine)
             EXPECT_NE(std::find(giver.mStands.begin(), giver.mStands.end(), over.mFrom), giver.mStands.end());
         }
     }
+}
+
+// A flying bomb goes off by what is thrown at it, as a mine does (the game's VTakeDamage of each): he who carries something has it to throw at
+TEST(BotCoreThrow, AFlyingBombIsSomethingToThrowAt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    const Bot::AbeState abe;
+    Bot::Entity bomb;
+    bomb.mKind = Bot::EntityKind::eMovingBomb;
+    bomb.mId = 1008;
+    bomb.mX1 = 480;
+    bomb.mX2 = 500;
+    bomb.mY1 = 80;
+    bomb.mY2 = 100;
+    EXPECT_TRUE(BotCore::CanBeBlownUp(bomb));
+    Bot::World world;
+    world.mEntities = {bomb};
+    world.mTlvs = {nullptr};
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(1008)));
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(1008)));
+}
+
+// What a timer turns when a lever has started it hangs on that lever too: the lever's switch goes into the timer, the thing has the timer's
+TEST(BotCoreLever, WhatATimerTurnsHangsOnTheLeverThatStartsIt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    Bot::Entity timer;
+    timer.mKind = Bot::EntityKind::eSwitchLogic;
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 5;
+    timer.mSwitch = 7;
+    Bot::Entity wall;
+    wall.mKind = Bot::EntityKind::eDrill;
+    wall.mGuid = Guid::NewGuid();
+    wall.mSwitch = 7;
+    Bot::Entity other = wall;
+    other.mGuid = Guid::NewGuid();
+    other.mSwitch = 8;
+    Bot::World world;
+    world.mEntities = {timer, wall, other};
+    const std::vector<u32> hangs = BotCore::HangingOn(world, map, 5);
+    EXPECT_NE(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(wall.mGuid)), hangs.end());
+    EXPECT_EQ(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(other.mGuid)), hangs.end());
+    EXPECT_EQ(BotCore::HangingOn(world, map, 5), BotCore::HangingOn(world, map, 7));
+}
+
+// Two bombs side by side: the cell the first lies in is nowhere to stand while it blinks; once it is off, it is a stand to turn the second off from
+TEST(BotCoreDefuse, TheCellOfABombThatIsOffIsAStandForTheNextBomb)
+{
+    Bot::NavInput in = Floor();
+    relive::Path_UXB tlvs[2];
+    Bot::World world;
+    for (int i = 0; i < 2; i++)
+    {
+        Bot::NavFeature there = Feature(Bot::FeatureKind::eHazard, 475 + 25 * i, 80, 499 + 25 * i, 104);
+        there.mSwitch = Bot::World::HazardSwitch(static_cast<u32>(6001 + i));
+        in.mFeatures.push_back(there);
+        Bot::Entity uxb = MakeEntity(Bot::EntityKind::eUxb, static_cast<u32>(6001 + i), 475 + 25 * i, 80, 499 + 25 * i, 100);
+        uxb.mSwitch = there.mSwitch;
+        world.mEntities.push_back(uxb);
+        tlvs[i].mTlvType = ReliveTypes::eUXB;
+        world.mTlvs.push_back(&tlvs[i]);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    const Bot::AbeState abe;
+    const auto standsInTheFirst = [&map](const BotCore::View& view) {
+        const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eBesideBomb, 6002});
+        return std::any_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mClear == 0; });
+    };
+    const bool hasCell = std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& n) { return n.mHazard && n.mClear == 0; });
+    ASSERT_TRUE(hasCell);
+    EXPECT_FALSE(standsInTheFirst(BotCore::View(world, abe, map)));
+    world.mEntities[0].mGone = true;
+    EXPECT_TRUE(standsInTheFirst(BotCore::View(world, abe, map)));
 }
 
 // A blinking bomb is turned off by hand from beside it, with nothing to throw; one that is off is offered no more
@@ -420,8 +535,9 @@ TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
     {
         const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {}, sack}).Do(view);
         ASSERT_FALSE(lines.empty());
-        EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
-        EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
+        EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eGiven, false)); // (what is out is gone first: it gives nothing before)
+        EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
+        EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
     }
 }
 
@@ -440,10 +556,37 @@ TEST(BotCoreThrow, ASackOverAPitIsFlownThrough)
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), fall->mFrom));
     const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {fall->mFrom}, true, false, {edge}}).Do(view);
     ASSERT_FALSE(lines.empty());
-    EXPECT_EQ(lines[0][0].mKind, BotCore::Step::Kind::eEdge);
-    EXPECT_EQ(lines[0][0].mEdge, edge);
-    EXPECT_EQ(lines[0][1].mFact, Thrown(Throwing::eLies));
-    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][2].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
+    EXPECT_EQ(lines[0][0].mFact, Thrown(Throwing::eGiven, false));
+    EXPECT_EQ(lines[0][1].mKind, BotCore::Step::Kind::eEdge);
+    EXPECT_EQ(lines[0][1].mEdge, edge);
+    EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lines[0][3].mCell)].mY, map.Nodes()[static_cast<std::size_t>(fall->mTo)].mY);
+}
+
+// What lies where he can not crouch down anew (he is crouched there already, under a low ceiling) is taken from the cell beside it: crouched,
+// turned to it, with the action key (the game takes what lies one cell ahead of a crouched one)
+TEST(BotCoreThrow, WhatLiesThereIsAlsoTakenCrouchedFromBesideIt)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    const BotCore::Cell at = map.NodeAt(540, 100, false);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), at));
+    BotCore::Giver lies{0, {at}, false, true};
+    const std::size_t without = BotCore::TakeThrowable(lies).Do(view).size();
+    lies.mAt = at;
+    const BotCore::Lines lines = BotCore::TakeThrowable(lies).Do(view);
+    ASSERT_EQ(lines.size(), without + 2); // (from the left of it and from the right)
+    for (std::size_t i = without; i < lines.size(); i++)
+    {
+        const BotCore::Line& line = lines[i];
+        ASSERT_EQ(line.size(), 7u);
+        EXPECT_NE(line[1].mCell, at);
+        EXPECT_EQ(line[2].mKind, BotCore::Step::Kind::eFace);
+        EXPECT_EQ(line[2].mLeft, map.Nodes()[static_cast<std::size_t>(at)].mX < map.Nodes()[static_cast<std::size_t>(line[1].mCell)].mX);
+        EXPECT_EQ(line[3].mBits, static_cast<u32>(Bot::Btn::eDown));
+        EXPECT_EQ(line[4].mBits, static_cast<u32>(Bot::Btn::eAction));
+    }
 }
 
 // What lies there already is picked up from near it, with no sack and no button; it is out, so no other is asked for
@@ -514,12 +657,12 @@ TEST(BotCoreThrow, FromALowTunnelTheStandingCellsBeyondItAreAskedByARoll)
     const auto aimsUp = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& s) { return s.mKind == BotCore::Step::Kind::eHoldUntil && (s.mBits & Bot::Btn::eUp) != 0; }); };
     EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return rolls(line) && aimsUp(line); }));
     EXPECT_TRUE(std::none_of(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return rolls(line) && runsFirst(line); }));
-    // (and where the roll ends he gets up before he turns to throw)
+    // (and where the roll ends he gets up before he turns to throw, or comes up out of it at a run)
     for (const BotCore::Line& line : lines)
     {
         for (std::size_t i = 0; i + 1 < line.size(); i++)
         {
-            const bool rolledToStand = line[i].mKind == BotCore::Step::Kind::eMoveTo && line[i].mGait == Bot::Gait::eRoll && stands(line[i].mCell);
+            const bool rolledToStand = line[i].mKind == BotCore::Step::Kind::eMoveTo && line[i].mGait == Bot::Gait::eRoll && !line[i].mRunsOn && stands(line[i].mCell);
             EXPECT_TRUE(!rolledToStand || (line[i + 1].mKind == BotCore::Step::Kind::ePress && line[i + 1].mBits == static_cast<u32>(Bot::Btn::eUp)));
         }
     }
@@ -579,5 +722,82 @@ TEST(BotCoreLever, NoStandUnderALowCeiling)
         map.Build(in);
         const Bot::Entity lever = MakeEntity(Bot::EntityKind::eLever, 9, 420, 80, 470, 104);
         EXPECT_EQ(BotCore::LeverStands(map, lever).empty(), low);
+    }
+}
+
+// What was said no to about a thing that lay on one screen is no word about what lies on another; a no to a giver is of that giver
+TEST(BotCoreThrow, ANoToWhatLayThereIsOfItsScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 3824, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 3500;
+    abe.mY = 100;
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    Bot::Entity far;
+    far.mKind = Bot::EntityKind::eRockSack;
+    far.mId = 2004;
+    far.mX1 = 340;
+    far.mX2 = 390;
+    far.mY1 = 60;
+    far.mY2 = 110;
+    Bot::Entity near = far;
+    near.mId = 2009;
+    near.mX1 = 3340;
+    near.mX2 = 3390;
+    Bot::World world;
+    world.mEntities = {far, near};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Givers().size(), 2u);
+    EXPECT_TRUE(BotCore::TakeThrowable(BotCore::Giver{0, {}, false, true}).IsOfHisScreen());
+    EXPECT_FALSE(BotCore::TakeThrowable(view.Givers()[0]).IsOfHisScreen());
+}
+
+// The cells to throw from come in another order for what eats than for what blows up: a bomb is thrown at from its own screen first, meat from the nearest
+// cell by the way, which is the farthest from the eater (it comes to the meat, and he is not in its reach yet)
+TEST(BotCoreThrow, MeatIsThrownFromTheNearestCellAndABombFromItsOwnScreen)
+{
+    Bot::NavGraph map;
+    Bot::NavInput in = Floor();
+    in.mLines = {Line(256, 100, 1960, 100, 0)};
+    map.Build(in);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 1500;
+    abe.mY = 100;
+    const auto firstCellFor = [&](bool eats) {
+        const Bot::World world;
+        BotCore::View view(world, abe, map);
+        BotCore::Target target = Bomb(4001);
+        target.mX = 400;
+        target.mY = 100;
+        target.mEats = eats;
+        view.Add(target);
+        view.Refresh();
+        const BotCore::Cell first = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 4001}).EndCell(view, 0);
+        EXPECT_GE(first, 0) << "he is in cell " << view.CellOf(BotCore::Who::Abe()) << ", the place has " << view.CellsOf({BotCore::PlaceKind::eThrowFrom, 4001}).size() << " cells";
+        return first < 0 ? -1 : map.Nodes()[static_cast<std::size_t>(first)].mX;
+    };
+    EXPECT_LT(firstCellFor(false), 1024);
+    EXPECT_GT(firstCellFor(true), 1024);
+}
+
+// What a hunter does is one fact with several values: no two of them may be the same one
+TEST(BotCoreFacts, WhatAHunterDoesHasAValueOfItsOwnForEach)
+{
+    const std::vector<BotCore::Fact> all = {BotCore::Hunts(7, false), BotCore::Hunts(7), BotCore::Eats(7), BotCore::Heels(7), BotCore::OnALift(7, 0), BotCore::OnALift(7, 1)};
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+        for (std::size_t j = i + 1; j < all.size(); j++)
+        {
+            EXPECT_FALSE(all[i] == all[j]) << i << " and " << j;
+        }
     }
 }

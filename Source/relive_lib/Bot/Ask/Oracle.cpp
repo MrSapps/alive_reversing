@@ -43,7 +43,7 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
         mCount.mCantAsk++;
         return;
     }
-    mThenOn = false;
+    mOuter.clear();
     mEndSaved = false;
     BeginSearch(map);
 }
@@ -82,7 +82,7 @@ void Oracle::BeginSearch(BaseMap& map)
     Step(map, true);
 }
 
-// The recorded line of the first ask passed and the world is back at its goal (mChain): the next ask is made from there
+// The recorded line of an ask passed and the world is back at its goal (mChain): the next ask is made from there. It may have a next ask of its own
 void Oracle::BeginThen(BaseMap& map)
 {
     if (mAsk.mMakeThen)
@@ -91,22 +91,26 @@ void Oracle::BeginThen(BaseMap& map)
     }
     if (!mAsk.mThen)
     {
-        StartRestore(map, true, true);
+        FinishThen(map);
         return;
     }
-    mHold = mAnswer;
-    mAskFirst = mAsk;
-    std::swap(mOuter, mBase);
-    mAsk = *mAskFirst.mThen;
-    mAsk.mThen.reset();
+    const std::chrono::steady_clock::time_point t0 = mBase.mT0;
+    mOuter.push_back({std::move(mBase), mAnswer, mAsk});
+    mBase = Base();
+    mAsk = *mOuter.back().mAsk.mThen;
+    if (!MayGoOn(mOuter.size()))
+    {
+        mAsk.mThen.reset();
+        mAsk.mMakeThen = nullptr;
+    }
     mAnswer = Answer();
     if (mAsk.mSafeAfter < 0)
     {
         mAsk.mSafeAfter = std::max(0, mAsk.mStarts.mLast - mAsk.mStarts.mFirst);
     }
-    mThenOn = true;
     mCount.mAsks++;
-    mBase.mT0 = mOuter.mT0;
+    mBase.mT0 = t0;
+    mEndSaved = false;
     BeginSearch(map);
 }
 
@@ -114,7 +118,7 @@ void Oracle::BeginThen(BaseMap& map)
 void Oracle::BeginNextThen(BaseMap& map)
 {
     mAnswer.mFrames = mCount.mFrames - mBase.mFramesAtBegin;
-    const std::shared_ptr<Ask> next = mAskFirst.mMakeThen(&mAnswer);
+    const std::shared_ptr<Ask> next = mOuter.back().mAsk.mMakeThen(&mAnswer);
     if (!next)
     {
         FinishThen(map);
@@ -126,16 +130,28 @@ void Oracle::BeginNextThen(BaseMap& map)
     BeginSearch(map);
 }
 
-// The next ask has its answer: the first base is put back, the first ask answers with it, and its line is played only when the next ask passed
+// The last ask of the chain has its answer: each ask before it answers with the answer of its next one (the last link first), the first base is put back,
+// and the first line is played only when every link passed
 void Oracle::FinishThen(BaseMap& map)
 {
-    auto then = std::make_shared<Answer>(mAnswer);
     const bool passed = mAnswer.mVerdict == Verdict::ePass;
-    mAnswer = mHold;
-    mAnswer.mThenAnswer = then;
-    mAsk = mAskFirst;
-    std::swap(mOuter, mBase);
-    mThenOn = false;
+    std::vector<std::pair<bool, std::vector<u32>>> links; // each next ask of the chain, the last first: whether it is played on, and its buttons as far as its own next ask
+    while (!mOuter.empty())
+    {
+        auto then = std::make_shared<Answer>(std::move(mAnswer));
+        links.push_back({passed && mAsk.mPlayOn, then->mToTheNextAsk});
+        mAnswer = std::move(mOuter.back().mAnswer);
+        mAnswer.mThenAnswer = then;
+        mAsk = std::move(mOuter.back().mAsk);
+        mBase = std::move(mOuter.back().mBase);
+        mOuter.pop_back();
+    }
+    const std::vector<u32> chain = ChainButtons(mAnswer.mToTheNextAsk, {links.rbegin(), links.rend()});
+    if (!chain.empty())
+    {
+        mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), mAnswer.mToTheNextAsk.size() + 1)); // (what the first try saw after that world was never the chain's)
+        mAnswer.mButtons = chain;
+    }
     mRec.mOn = false;
     StartRestore(map, true, true);
     mState.mSkipPlay = !passed;
@@ -197,13 +213,13 @@ void Oracle::Finish(BaseMap& map)
 {
     mAnswer.mTried = mSearch.Tried();
     const s32 chosen = mSearch.Chosen();
-    if (mThenOn)
+    if (!mOuter.empty() && (chosen < 0 || !(mAsk.mThen || mAsk.mMakeThen)))
     {
-        // (the next ask: its verdict is all that is wanted, the chosen start is not played again here)
+        // (the last ask of a chain: its verdict is all that is wanted, the chosen start is not played again here)
         mAnswer.mVerdict = chosen < 0 ? NoStartVerdict(mState.mOverBudget, !mAnswer.mReached.empty()) : Verdict::ePass;
         mAnswer.mStart = chosen;
         mCount.mOverBudget += chosen < 0 && mState.mOverBudget ? 1 : 0;
-        if (chosen < 0 && mAskFirst.mMakeThen)
+        if (chosen < 0 && mOuter.back().mAsk.mMakeThen)
         {
             StartRestore(map, true, false);
             mState.mBeginNextThen = true;
@@ -305,9 +321,8 @@ bool Oracle::Watchdog(BaseMap& map)
         mPhase = Phase::eDone;
         return true;
     }
-    mRec.mOn = false;
+    FinishThen(map); // (the first base of a chain)
     mAsk.mPlay = false;
-    StartRestore(map, true, true);
     return true;
 }
 

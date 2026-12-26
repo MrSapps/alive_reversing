@@ -23,7 +23,7 @@ public:
     Facts Leaves(const View& view) const override;
     Lines Do(const View& view) const override;
     std::size_t GaitsPerWay() const override { return 2; }
-    bool MindsBeingSeen() const override { return false; } // (in the car nothing hurts him)
+    bool IsHeard() const override { return true; } // (and seen: in the car nothing hurts him)
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the cell of the place the game lets him reach)
     s32 Cost(const Bot::NavGraph&) const override { return 2 * kRoughCost; } // (dearer than a Go: his feet first)
     std::string Text() const override { return "Ride to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId); }
@@ -38,6 +38,7 @@ public:
     };
     // The ways from the spot it stands on to a place, the fewest rides first (public for the unit tests)
     static std::vector<Way> Ways(const View& view, Place place);
+    static std::vector<Way> Ways(const View& view, const std::vector<Cell>& cells, class OnFoot& onFeet); // the same, the map's ways on foot shared by many places
     // Each place his feet do not reach from where he stands, while what goes on rails stands in this path: by the rides the game has shown, or, where they do
     // not bring him there or are not known yet, with a shut gate across the rails opened first (one after another, each plan the next)
     static void Find(const View& view, Offers& offers);

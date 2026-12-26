@@ -237,6 +237,8 @@ public:
     {
         return mBrainState == 2;
     }
+    // (read by the bot: it has come to the Slig it listens to and waits for its word: one said before it is there finds nobody to go for)
+    bool WaitsByItsSlig() const;
 
 private:
     s16 mBrainState = 0;

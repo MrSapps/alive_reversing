@@ -58,7 +58,7 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
         return false;
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
-    return std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
+    return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
         return e.mKind == Bot::EntityKind::eSlig && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }
@@ -76,6 +76,10 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
         return slig && Standing(*slig) && Drops::Joined(map, map.NodeAt(slig->mX, slig->mY, slig->mHalf), fact.mValue - 1);
     }
     const bool there = KindOf(fact) == FactKind::eHangsBy ? abe.Hangs() : abe.OnHisFeet() || (KindOf(fact) == FactKind::eComesUpOn && abe.mPullsUp);
+    if (KindOf(fact) == FactKind::eHangsBy && fact.mValue == 0)
+    {
+        return there; // (HangsBy(-1): from any ledge)
+    }
     const Cell here = there ? Ride::CellOf(map, abe) : -1;
     if (KindOf(fact) == FactKind::eOnFloorOf || KindOf(fact) == FactKind::eComesUpOn || KindOf(fact) == FactKind::eHangsBy)
     {
@@ -124,7 +128,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || GoesOffByARing(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || CanBeBlownUp(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }
@@ -223,7 +227,8 @@ void View::NoteTakeOverOrder()
 static Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
 {
     const s32 half = SligInit::Rule().mRayLength / 2;
-    return map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+    const Cell cell = map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+    return cell >= 0 ? cell : CellNear(map, slig.mX1, slig.mY2, slig.mHalf); // (a spawner beyond the last cell of its floor: it comes on to it)
 }
 
 void View::NoteSligs(const Bot::World& world)
@@ -243,6 +248,7 @@ void View::NoteSligs(const Bot::World& world)
         slig.mChases = e.mInputs[1] != 0;
         slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : StartsOn(mMap, e);
         slig.mCamera = ScreenOf(mMap, e, now);
+        slig.mMadeBy = !now && e.mSwitch > 1 && world.Switch(e.mSwitch) == 0 ? e.mSwitch : 0;
         mSligs.push_back(slig);
         Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);
         Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);

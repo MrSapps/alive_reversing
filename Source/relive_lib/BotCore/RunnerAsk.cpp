@@ -20,7 +20,7 @@ static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
         const Guid object = view.SligObject(action.WhoDoes().mId);
         ask.mDriven = object;
         ask.mReadBody = SligBody::Reader(object);
-        ask.mEndsPossession = action.EndsPossession();
+        ask.mEndsPossession = action.MayBeItsEnd();
     }
 }
 
@@ -63,7 +63,19 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
     }
 }
 
-// What the action changes that is owed (WayBack): its line has done it when the creature is on another screen than it was, or gone: the look-ahead says so,
+// The creature that is owed is on another screen than it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
+// (whether there is time for that is asked with it); to a place beyond he comes back when it has long eaten
+bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
+{
+    const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
+    return now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
+               Place place;
+               const std::vector<Cell> cells = offer->Text() == never.mAction && offer->Destination(place) ? now.CellsOf(place) : std::vector<Cell>();
+               return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return now.ScreenOfCell(cell) == stopper.mScreen; });
+           }));
+}
+
+// What the action changes that is owed (WayBack): its line has done it when the creature is on another screen than it was, or gone, or his: the look-ahead says so,
 // and nothing is played that leaves it where it was (meat thrown where it only eats on the spot)
 std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
 {
@@ -75,14 +87,25 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
         {
             if (stopper.mScreen >= 0 && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end())
             {
-                owed.push_back([this, stopper]() {
+                owed.push_back([this, never, stopper]() {
                     const std::unique_ptr<View> now = mAsk.Look();
-                    return now && now->ScreenOfCreature(stopper.mTlv) != stopper.mScreen;
+                    return now && (OwedIsDone(never, stopper, *now) || std::any_of(now->Sligs().begin(), now->Sligs().end(), [&stopper](const Sligger& slig) { return slig.mHeld && slig.mGuid == stopper.mTlv; }));
                 });
             }
         }
     }
     return owed;
+}
+
+// The action turns the switch of the trap door he stands on: where he comes down is no place he was asked to stay in, the way on from there is asked instead
+static bool TakesHisFloorAway(const View& view, const Action& action)
+{
+    const Cell here = view.CellOf(action.WhoDoes());
+    const s32 door = here < 0 || static_cast<std::size_t>(here) >= view.Map().Nodes().size() ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
+    const Facts changes = action.Changes();
+    return door >= 0 && std::any_of(changes.begin(), changes.end(), [&](const Fact& change) {
+               return KindOf(change) == FactKind::eSwitch && static_cast<s32>(IdOf(change)) == view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch;
+           });
 }
 
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
@@ -91,15 +114,13 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
-    ask.mSafeAfter = action.WaitsThere() ? Widen::Stay() : Widen::Tail();
+    ask.mSafeAfter = TakesHisFloorAway(view, action) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
-    if (!then && mLater > 0)
+    if (!then && (mLater > 0 || mFrameByFrame))
     {
-        ask.mStarts = Widen::StartsOf(0);
-        ask.mStarts.mFirst += mLater;
-        ask.mStarts.mLast += mLater;
-        ask.mMaxTries = Widen::TriesOf(0);
+        ask.mStarts = LaterStarts();
+        ask.mMaxTries = Widen::TriesOf(ask.mStarts);
     }
     SetOutAsTheBestDid(ask, then || stage != 1 ? nullptr : NeedOf(action));
     if (!then && mCloseUp >= 0)
@@ -115,6 +136,9 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     if (!then)
     {
         mLastLine = ask.mLine;
+        const Line line = action.Do(view)[variant];
+        const auto wait = std::find_if(line.begin(), line.end(), [&view](const auto& step) { return step.mKind == BotCore::Step::Kind::eUntil && !view.IsTrue(step.mFact); });
+        mFirstWait = wait == line.end() ? Fact() : wait->mFact;
         LogAsk(view, action);
         ask.mPlay = true;
     }
@@ -190,7 +214,8 @@ void Runner::NoLine(const Action& action, const View& view)
     {
         return;
     }
-    mNoLine[action.Text()] = mAtCell;
+    mNoLine.erase(action.Text());
+    mNoLine.insert({action.Text(), mAtCell});
     mAsk.Log("[core] no line for " + action.Text() + " from cell " + std::to_string(mAtCell) + " " + action.WhyNoLine(view));
     mCount.mNoLines++;
     mHavePlan = false;

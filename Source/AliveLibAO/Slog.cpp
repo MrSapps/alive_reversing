@@ -722,6 +722,14 @@ s16 Slog::IsPlayerNear()
 }
 
 
+bool Slog::WaitsByItsSlig() const
+{
+    // (Brain_0_ListeningToSlig hears words in its state 2, standing; from more than 4 cells off the cell before the Slig it runs on)
+    const auto pSlig = static_cast<::BaseAliveGameObject*>(sObjectIds.Find_Impl(mListeningToSligId));
+    return pSlig && mBrainState == 0 && mBrainSubState == 2 && mCurrentMotion == eSlogMotions::Motion_0_Idle
+        && FP_Abs(pSlig->mXPos - mXPos) <= ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(5);
+}
+
 void Slog::VRender(OrderingTable& ot)
 {
     if (UpdateDelay() == 0)

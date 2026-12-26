@@ -40,9 +40,9 @@ enum class FactKind : u32
     eComesUpOn, // Abe stands on the stretch of floor of a cell, or pulls himself up on to it: the up key has done its work
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
     eWaitsBy, // the Mudokon stands by a lever (its id) and follows nobody
-    eHunts, // a Scrab or a Slog is after somebody: its own brain says so
+    eHunts, // a Scrab or a Slog is after somebody: its own brain says so (and two more values: it eats, it stands on a lift's platform)
     eChantOver, // of Abe himself (His): he chants no more, or the chant has given him a Slig; he has the ring's power
-    eHangsBy, // Abe hangs from the ledge of the floor of a cell
+    eHangsBy, // Abe hangs from the ledge of the floor of a cell (value 0: from any ledge)
     eTalk, // how far a talk with who wants to hear a code is (Talking); the id is its own
     eBeast, // the beast he rides (AO's Elum) stands still with nobody on it: on his screen (id 0), or on the spot where he stands in a cell (id 1); or it is in this path at all (id 2); or he sits on it and it stands (id 3)
     eCount, // (the last: how many there are)
@@ -56,6 +56,7 @@ enum class Throwing : u8
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
     eShrykull, // no thing, but his to use once: the power to be the Shrykull
+    eSoMany,   // (the last: this and a number, he has that many on him, or more: CarriesSoMany)
 };
 // The facts of Abe himself, which share a kind
 enum class His : u8
@@ -64,6 +65,7 @@ enum class His : u8
     eRing, // the ring's power is on him (a Mudokon gave it): his next chant blows up what the game lets it (AbilityRing)
     eLiftsRest, // (of where he is) every lift about stands at one of its stops: none is on its way
     eInWell, // a well has him: it takes him in, carries him or throws him out
+    eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -96,14 +98,14 @@ enum class PlaceKind : u8
     eExit,
     eOffScreen, // the cells whose screen is not the portal's, on one side of it (OffScreenPlace): the game makes its object anew when it loads the portal's screen again
     eSligScreen, // every cell of the screen a Slig is on: Abe's chant takes a Slig only on his own screen
-    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach)
+    eShootFrom, // cells of the floor of a Slig, from which the held Slig is asked to shoot it (the game says which reach); of a kennel those just off its screen too: it runs in from there (EmptyKennel)
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
-    eHide, // ledges by a bomb to hang from, on another floor than its own (Ambush); the id is the bomb's
+    eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
     eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
     eMount, // the cell what he rides stands in, where it goes on rails and comes to no call: he gets in there
@@ -140,9 +142,13 @@ Fact BirdsAt(u32 portalId);              // the portal's birds are not scared aw
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
-Fact Eats(u32 hunterId);                 // a Paramite is at meat and eats it: he is nothing to it
+static const s32 kOnALift = 4; // packing: the values of eHunts from the fifth on (0 to 3: it has lost him, is after him, eats, came to heel)
+inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)
+Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats it: he is nothing to it
+inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
+inline Fact CarriesSoMany(u32 number) { return Thrown(static_cast<Throwing>(static_cast<u32>(Throwing::eSoMany) + number)); } // that many to throw on him, or more
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
@@ -156,10 +162,11 @@ Fact OfHim(His what, bool yes = true);
 inline Fact ChantOver() { return OfHim(His::eChantOver); } // the chant has come to its end: he is free again, or a Slig is his
 inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the ring's power is on him
 inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
+inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
-Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor
+Fact HangsBy(Cell cell);                 // he hangs from the ledge of that floor (-1: from any ledge)
 Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor of that cell
 Fact BeastBy();                           // the beast stands still on his screen: it hears a word
 Fact BeastCame();                         // the beast is alive in this path (its bell has brought it, or it came along)

@@ -6,13 +6,13 @@
 
 namespace BotCore {
 
-// Every cell of the screen a Slig is on
+// Every cell of the screen a Slig is on that he can chant in: not on the beast
 static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger& slig)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if (map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
+        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -21,13 +21,16 @@ static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger
 }
 
 // Every cell of the floor of the Slig, on its screen, but its own: the game says from which of them a shot reaches
-static Cell CellOfHunter(const std::vector<Hunter>& hunters, u32 id)
+template <class Thing>
+static Cell CellOfThing(const std::vector<Thing>& things, u32 id)
 {
-    const auto hunter = std::find_if(hunters.begin(), hunters.end(), [id](const Hunter& h) { return h.mId == id; });
-    return hunter == hunters.end() ? -1 : hunter->mCell;
+    const auto thing = std::find_if(things.begin(), things.end(), [id](const Thing& t) { return t.mId == id; });
+    return thing == things.end() ? -1 : thing->mCell;
 }
 
-// (of a Slig or a hunter: the other cells of the floor it is on, on its screen)
+static const s32 kLevel = 4; // search: floors no further apart in height are level: a shot flies over the gap between them
+
+// (of a Slig or a hunter: the other cells of the floor it is on and of those level with it, on its screen)
 static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
 {
     std::vector<Cell> cells;
@@ -35,9 +38,29 @@ static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
     for (std::size_t i = 0; target >= 0 && i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& node = map.Nodes()[i];
-        if (node.mLine == at.mLine && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
+        if (std::abs(node.mY - at.mY) <= kLevel && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
         {
             cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+static const s32 kRunUpToAKennel = 10; // search: cells before its screen from which a Slig runs in
+
+// (the cells of its floor on its screen, and those a walk of a few cells brings on to it)
+static std::vector<Cell> BeforeKennelCells(const Bot::NavGraph& map, Cell kennel)
+{
+    std::vector<Cell> cells = ShootFromCells(map, kennel);
+    for (s32 i = 0; i < kRunUpToAKennel; i++)
+    {
+        for (const Bot::NavEdge& edge : map.Edges())
+        {
+            const bool from = edge.mKind == Bot::EdgeKind::eWalk && std::find(cells.begin(), cells.end(), edge.mTo) != cells.end();
+            if (from && edge.mFrom != kennel && std::find(cells.begin(), cells.end(), edge.mFrom) == cells.end())
+            {
+                cells.push_back(edge.mFrom);
+            }
         }
     }
     return cells;
@@ -103,9 +126,11 @@ std::vector<Cell> View::CellsOf(Place place) const
 
 void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
 {
+    std::vector<std::pair<Place, Cell>> changed = mBarred; // (a cell that is free again is in its place again)
+    changed.insert(changed.end(), bars.begin(), bars.end());
     mBarred = bars;
     const Cell here = CellOf(Who::Abe());
-    for (const auto& bar : mBarred)
+    for (const auto& bar : changed)
     {
         const std::vector<Cell> cells = CellsOf(bar.first);
         mState.Set(In(Who::Abe(), bar.first).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
@@ -122,6 +147,7 @@ void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
         const Place place{PlaceKind::eNearer, static_cast<u32>(i)};
         mPlaces.push_back(place);
         mState.Set(In(Who::Abe(), place).mKey, std::find(mNearer[i].begin(), mNearer[i].end(), here) != mNearer[i].end() ? 1 : 0);
+        mState.Set(In(Who::Slig(0), place).mKey, mHeldCell >= 0 && std::find(mNearer[i].begin(), mNearer[i].end(), mHeldCell) != mNearer[i].end() ? 1 : 0);
     }
 }
 
@@ -199,8 +225,9 @@ std::vector<Place> View::PlacesApartFrom(const Place& place) const
 std::vector<Cell> View::CellsOfAll(Place place) const
 {
     const auto portalOf = [this](u32 id) -> const Portal* {
-        const auto it = std::find_if(mPortals.begin(), mPortals.end(), [id](const Portal& p) { return p.mId == id; });
-        return it == mPortals.end() ? nullptr : &*it;
+        const auto is = [id](const Portal& p) { return p.mId == id; };
+        const auto it = std::find_if(mPortals.begin(), mPortals.end(), is), way = std::find_if(mWayPortals.begin(), mWayPortals.end(), is);
+        return it != mPortals.end() ? &*it : way != mWayPortals.end() ? &*way : nullptr;
     };
     const auto sligOf = [this](u32 id) -> const Sligger* {
         const auto it = std::find_if(mSligs.begin(), mSligs.end(), [id](const Sligger& s) { return s.mId == id; });
@@ -235,7 +262,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eSligScreen:
             return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
-            return ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfHunter(mHunters, place.mId));
+            return CellOfThing(mKennels, place.mId) >= 0 ? BeforeKennelCells(mMap, CellOfThing(mKennels, place.mId)) : ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfThing(mHunters, place.mId));
         case PlaceKind::eGiver:
         case PlaceKind::eBesideBomb:
         case PlaceKind::eHide:
@@ -251,8 +278,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
         case PlaceKind::eNearer:
             return place.mId < mNearer.size() ? mNearer[place.mId] : std::vector<Cell>();
         case PlaceKind::eMount: // (CellsOf: the beast's own)
-        case PlaceKind::eCount:
-            break;
+        case PlaceKind::eCount: break;
         case PlaceKind::eExit:
             return place.mId < mMap.Exits().size() && mMap.Exits()[place.mId].mNode >= 0 ? CellsOfAnExit(mMap, place.mId) : std::vector<Cell>();
     }

@@ -10,6 +10,16 @@ bool Hang::EndsOnALedge(const Bot::NavGraph& map, s32 edge)
     return jumps && jump.mFeature >= 0 && map.Input().mFeatures[static_cast<std::size_t>(jump.mFeature)].mKind == Bot::FeatureKind::eEdge;
 }
 
+bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
+{
+    s32 edge = static_cast<s32>(map.Edges().size()) - 1;
+    while (edge >= 0 && !(map.Edges()[static_cast<std::size_t>(edge)].mTo == cell && EndsOnALedge(map, edge)))
+    {
+        edge--;
+    }
+    return edge >= 0;
+}
+
 std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out(2);
@@ -27,13 +37,35 @@ std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact&
     return out;
 }
 
+static const s32 kLetGoDrop = 30; // search: the floor he lands on is at least this far under the one he hopped from (a ledge level with it is pulled up on to)
+
+bool Hang::LetsGo(const Bot::NavGraph& map, const Bot::NavEdge& edge)
+{
+    return edge.mKind == Bot::EdgeKind::eHop && edge.mHung && edge.mFeature < 0 && map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY > map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY + kLetGoDrop;
+}
+
+std::vector<Bot::LineStep> Hang::LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live)
+{
+    std::vector<Bot::LineStep> out(2);
+    out[0].mPrim = Bot::Prim::Face(edge.mLeft);
+    out[1].mPrim = Bot::Prim::Press(Bot::Btn::eHop);
+    out.push_back(Bot::LineStep::Until(live(HangsBy(-1)), kUntilCap, FactText(HangsBy(-1))));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eDown, live(At(Who::Abe(), edge.mTo)), kUntilCap, FactText(At(Who::Abe(), edge.mTo))));
+    return out;
+}
+
 Line Hang::PullUp(const View& view, Who who)
 {
+    const Cell cell = view.CellOf(who);
+    // (or he waits ducked where he could stand: up first. Under a low ceiling the crouch is no choice of his)
+    if (who.mKind == Who::Kind::eAbe && view.Ducks() && cell >= 0 && !view.Map().Nodes()[static_cast<std::size_t>(cell)].mLow)
+    {
+        return {Step::Press(Bot::Btn::eUp)};
+    }
     if (!view.Hangs() || who.mKind != Who::Kind::eAbe)
     {
         return {};
     }
-    const Cell cell = view.CellOf(who);
     return {Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(cell)), Step::Until(OnFloorOf(cell))};
 }
 
@@ -70,14 +102,9 @@ std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way,
     std::vector<Cell> cells;
     for (std::size_t i = std::min(way.size(), upTo + 1); i-- > 1;)
     {
-        const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
-        for (std::size_t e = 0; e < edges.size(); e++)
+        if (HasALedge(view.Map(), way[i]))
         {
-            if (edges[e].mTo == way[i] && EndsOnALedge(view.Map(), static_cast<s32>(e)))
-            {
-                cells.push_back(way[i]);
-                break;
-            }
+            cells.push_back(way[i]);
         }
     }
     return cells;

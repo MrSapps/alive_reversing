@@ -26,8 +26,10 @@ public:
     virtual std::function<s32()> AbeCell() = 0;
     // Who breaks a fact when it is broken, by the game's own rule (null: it has none for this one)
     virtual std::function<const BaseAliveGameObject*()> WhoBreaks(const Fact& /*fact*/) { return nullptr; }
-    // What a never holds under now (the stopper's state key: Oracle::KeyOfStopper)
-    virtual u64 StopperKey(ReliveTypes type, const Guid& id) = 0;
+    // What a never holds under now (the stopper's state key: Oracle::KeyOfStopper); 0: the game has no object of it, kGoneForGood: its TLV says it is gone and never
+    // will be again
+    static constexpr u64 kGoneForGood = 1; // packing: no key of an object is that small
+    virtual u64 StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv) = 0;
     // Frames of the chosen try played for real that came out differently than tried (Oracle's prediction diffs): must stay 0
     virtual s32 PredictionDiffs() const = 0;
     // Where the time of the asks went (restores, frames), for the report
@@ -41,6 +43,8 @@ public:
     }
     // The picture of the game as it is now, in the middle of a try too (null: a port with no game)
     virtual std::unique_ptr<View> Look();
+    // Nothing is played of what is asked here: one line that passes is only to say that there is a way on (WayOn)
+    virtual bool OnlyLooks() const { return false; }
     // The game's own state of what an ask is about, for the log (bird portals: their state and whether their doves exist)
     virtual std::string Probe() = 0;
     // A switch of the path as it is now (the value its levers set), read from the game

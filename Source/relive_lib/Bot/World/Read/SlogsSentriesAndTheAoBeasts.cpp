@@ -28,17 +28,19 @@ void GameView::ReadTheSlogsAndWhatWakesThem(Reading& reading)
             slog.mWaking = slog.mAsleep && anger > 1 && (SwitchStates_Get(anger) != 0 || anger == soonOn);
             slog.mChasing = static_cast<AO::Slog*>(pObj)->ChasingAbe();
             world.mSlogs.push_back(slog);
-            // (and its entity, the one of its TLV: there, and after him or not)
+            // (and its entity, the one of its TLV: there, and after him or not. The Slog's own word for its TLV: its mBaseGameObjectTlvInfo is not that)
             for (std::size_t k = 0; k < world.mEntities.size(); k++)
             {
                 Entity& e = world.mEntities[k];
-                if (e.mKind == EntityKind::eSlog && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->mBaseGameObjectTlvInfo)
+                if (e.mKind == EntityKind::eSlog && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == pObj->VTlvId())
                 {
                     e.mLive = true;
                     e.mLiveX = slog.mX;
                     e.mLiveY = slog.mY;
                     e.mState = slog.mChasing ? 1 : 0;
                     e.mAfterHim = slog.mChasing;
+                    e.mAsleep = slog.mAsleep;
+                    e.mHeels = static_cast<AO::Slog*>(pObj)->WaitsByItsSlig();
                 }
             }
         }

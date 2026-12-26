@@ -1,4 +1,5 @@
 #include "TakeOver.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -28,7 +29,8 @@ void TakeOver::Find(const View& view, Offers& offers)
                     others.push_back(other.mId);
                 }
             }
-            offers.Add<TakeOver>(slig.mId, slig.StopperKey(), others);
+            const bool byALever = std::any_of(view.Levers().begin(), view.Levers().end(), [&slig](const Lever& lever) { return lever.mSwitch == slig.mMadeBy; });
+            offers.Add<TakeOver>(slig.mId, slig.StopperKey(), others, byALever ? slig.mMadeBy : 0);
         }
     }
 }

@@ -5,6 +5,7 @@
 #include "../Bot/Profile.hpp"
 #include "Maps.hpp"
 #include "Order.hpp"
+#include "HubDoors.hpp"
 #include "Route.hpp"
 #include "WayBack.hpp"
 #include "Exoddus/TrackSurvey.hpp"
@@ -89,6 +90,7 @@ private:
     std::unique_ptr<Bot::AbeState> mAbe;
     Maps mMaps;
     Route mRoute;
+    HubDoors mHubDoors;
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
     std::unique_ptr<Bot::MoveProbe> mProbe;

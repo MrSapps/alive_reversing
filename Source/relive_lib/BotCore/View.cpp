@@ -79,10 +79,11 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
         case FactKind::eDead:
         {
             const Bot::Entity* orb = EntityOf(world, Bot::EntityKind::eSecurityOrb, IdOf(fact));
-            return orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
+            const Bot::Entity* ball = EntityOf(world, Bot::EntityKind::eRollingBall, IdOf(fact));
+            return ball ? BallLies(world, *ball) == (fact.mValue != 0) : orb && IsOrb(*orb) ? OrbGone(world, abe, *orb) : LiveSlig(world, map, fact);
         }
         case FactKind::eHunts:
-            return LiveHunter(world, fact);
+            return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);
         case FactKind::eChantOver:
             return LiveOfHim(world, abe, map, fact);
         default:
@@ -136,6 +137,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
 {
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
+    mDucks = abe.mValid && abe.mMove == Bot::Move::eCrouch;
     NoteBeast(world, abe);
     Put(HasRing().mKey, world.mRing ? 1 : 0);
     NoteSwitches(world);
@@ -162,6 +164,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)
         {
+            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), {}, SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
@@ -179,8 +182,9 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteWorks(world);
     NoteSligs(world);
     NoteHunters(world);
-    NoteThrowing(world, abe);
+    NotePlates(world);
     NoteWhatIsGone(world);
+    NoteThrowing(world, abe);
     NoteLifts(world);
     NoteRopes();
     NoteRingTargets(world);
@@ -199,6 +203,7 @@ void View::NotePlaces()
         Put(In(Who::Abe(), {kind, id}).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);
         Put(In(Who::Slig(0), {kind, id}).mKey, mHeldCell >= 0 && std::find(cells.begin(), cells.end(), mHeldCell) != cells.end() ? 1 : 0);
     };
+    const auto off = [&note](const Portal& portal) { note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false)); note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true)); };
     for (const Mudokon& mud : mMuds)
     {
         note(PlaceKind::eHello, mud.mId);
@@ -210,9 +215,9 @@ void View::NotePlaces()
         {
             note(PlaceKind::eChantFar, portal.mId);
         }
-        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, false));
-        note(PlaceKind::eOffScreen, OffScreenId(portal.mId, true));
+        off(portal);
     }
+    std::for_each(mWayPortals.begin(), mWayPortals.end(), off);
     for (const Lever& lever : mLevers)
     {
         note(PlaceKind::eLeverStand, lever.mId);
@@ -232,9 +237,8 @@ void View::NotePlaces()
             note(PlaceKind::eScreenOf, mRingTargets[i].mId);
         }
     }
-    for (const Sligger& slig : mSligs)
+    for (const Sligger& slig : mSligs) // (the places hold what does not change by itself: its screen and floor, not whether it is awake or standing now)
     {
-        // (the places hold what does not change by itself: its screen and floor, not whether it is awake or standing now)
         if (slig.mAlive)
         {
             note(PlaceKind::eSligScreen, slig.mId);
@@ -242,6 +246,7 @@ void View::NotePlaces()
         }
     }
     std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId); });
+    std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {
         if (mDrops[i].mEdge >= 0)
@@ -257,16 +262,10 @@ Cell View::CellOf(Who who) const
     return mState.Get(At(who, 0).mKey) - 1;
 }
 
-bool View::WalksTo(const Sligger& slig, Place place) const
-{
-    const std::vector<Cell> cells = CellsOf(place);
-    return slig.mFloorCell >= 0 && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return StretchOf(cell) == StretchOf(slig.mFloorCell); });
-}
-
 bool View::OnScreenOf(const Sligger& slig) const
 {
     const Cell here = CellOf(Who::Abe());
-    return here >= 0 && slig.mCamera == mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(here)].mX, mMap.Nodes()[static_cast<std::size_t>(here)].mY);
+    return here >= 0 && slig.mCamera == ScreenOfCell(here);
 }
 
 } // namespace BotCore

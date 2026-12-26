@@ -53,13 +53,17 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     stop.mY = mTry.mAbeY;
     stop.mHalf = mTry.mAbeHalf;
     BaseAliveGameObject* pVictim = nullptr;
-    if (kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead)
+    // (what never came true because something struck him in the wait, an orb that broke his chant off, is that thing's doing)
+    const bool abeDied = kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead;
+    if (abeDied || kind == StopKind::eFactNotTrue)
     {
         pVictim = GameSide::Now().Abe();
     }
     else if (kind == StopKind::eDrivenDead)
     {
         pVictim = FindObject(mAsk.mDriven);
+        stop.mX = pVictim ? FP_GetExponent(pVictim->mXPos) : stop.mX; // (where it was)
+        stop.mY = pVictim ? FP_GetExponent(pVictim->mYPos) : stop.mY;
     }
     const BaseAliveGameObject::HurtBy& killer = BaseAliveGameObject::MudokonKilledBy();
     if (NamedByTheKilled(kind, keep >= 0 && mAsk.mKeeps[static_cast<std::size_t>(keep)].mWho, killer.mSet))
@@ -75,10 +79,11 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
         stop.mById = pWho ? pWho->mBaseGameObjectId : Guid{};
         stop.mByTlv = pWho ? pWho->VTlvId() : Guid{};
     }
-    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && pVictim == GameSide::Now().Abe() && pVictim)
+    if (!HurtByOf(pVictim, mBase.mFrame, stop.mBy, stop.mById, stop.mByTlv) && abeDied && pVictim)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
     }
+    stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
 }
 
@@ -115,18 +120,19 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
     // (nothing is asked from the end of the game)
-    if (mAsk.mMakeThen && Checkpoint::CanSave(map) && !GameView::GameEnds())
+    if (mAsk.mMakeThen && !mAsk.mThenAtGoal && Checkpoint::CanSave(map) && !GameView::GameEnds())
     {
         KeepTheEnd(map);
     }
     if ((mAsk.mThen || mAsk.mMakeThen) && mEndSaved)
     {
         // The next ask is made from the world where this line's goal was first true (or its tail over): it is put back there (mChain), then that ask begins
+        mAnswer.mToTheNextAsk.assign(mTry.mButtons.begin(), mTry.mButtons.begin() + static_cast<std::ptrdiff_t>(std::min(mKeptTurns, mTry.mButtons.size())));
         StartRestore(map, false, false);
         mState.mBeginThen = true;
         return;
     }
-    StartRestore(map, true, true);
+    FinishThen(map); // (it is the last of its chain, or alone: the first base is put back)
 }
 
 // The world as it is now is where the next ask begins
@@ -135,6 +141,7 @@ void Oracle::KeepTheEnd(BaseMap& map)
     mChain.mCheckpoint.Save(map);
     mChain.mParts = StateHash::Compute(map, true); mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
     mChain.mStart = -2;
+    mKeptTurns = mTry.mButtons.size();
     mEndSaved = true;
 }
 
@@ -254,7 +261,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         line.mGoalDone = true;
         line.mGoalTurn = line.mTurns;
         // The world here is where the next ask begins (the recorded run of the chosen start only; the tries chain from their starts)
-        if (mRec.mOn && mAsk.mThen && !mThenOn && Checkpoint::CanSave(map))
+        if (mRec.mOn && (mAsk.mThen || mAsk.mThenAtGoal) && Checkpoint::CanSave(map))
         {
             KeepTheEnd(map);
         }

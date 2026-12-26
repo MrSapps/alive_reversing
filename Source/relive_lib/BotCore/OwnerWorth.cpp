@@ -62,6 +62,13 @@ void Owner::NoteWorth(const View& view)
                     mPort.Log("[core] worth doing with a held Slig: " + FactText(dead));
                 }
             }
+            for (const Kennel& kennel : view.Kennels())
+            {
+                if (NumberOfGuid(stopper.mTlv) == NumberOfGuid(kennel.mGuid))
+                {
+                    AddWorth(Dead(kennel.mId));
+                }
+            }
             // (and the hunters that did: a Slog falls to a shot)
             for (const Hunter& hunter : view.Hunters())
             {
@@ -69,6 +76,100 @@ void Owner::NoteWorth(const View& view)
                 {
                     AddWorth(Dead(hunter.mId));
                 }
+            }
+        }
+    }
+}
+
+// The Slig he holds gets to where it can shoot that one only by a lift: the lift stays where the Slig got off it, and his own way may want it
+static bool OnlyByALift(const View& view, u32 target)
+{
+    bool byALift = false;
+    for (const Sligger& held : view.Sligs())
+    {
+        for (const Cell cell : held.mHeld ? view.CellsOf({PlaceKind::eShootFrom, target}) : std::vector<Cell>())
+        {
+            const std::vector<s32> way = view.SligsWay(held.mFloorCell, cell);
+            const bool rides = std::any_of(way.begin(), way.end(), [&view](s32 edge) { return view.Map().Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eLift; });
+            if (!rides && (!way.empty() || cell == held.mFloorCell))
+            {
+                return false;
+            }
+            byALift = byALift || rides;
+        }
+    }
+    return byALift;
+}
+
+// Who stands alive on the screens that the map's way from his cell to a place passes (to the first cell of it that he has a way to): Dead(id) of each, but not
+// one that would cost him a lift
+Facts Owner::OnTheWayTo(const View& view, Place place)
+{
+    Facts found;
+    const Cell here = view.CellOf(Who::Abe());
+    for (const Cell cell : view.CellsOf(place))
+    {
+        const std::vector<s32> way = here >= 0 ? view.WayEdges(here, cell) : std::vector<s32>();
+        const auto passed = [&](Cell at) {
+            return at >= 0 && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.ScreenOfCell(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == view.ScreenOfCell(at); });
+        };
+        for (const Sligger& slig : view.Sligs())
+        {
+            if (slig.mAlive && !slig.mHeld && passed(slig.mFloorCell) && !OnlyByALift(view, slig.mId))
+            {
+                found.push_back(Dead(slig.mId));
+            }
+        }
+        for (const Hunter& hunter : view.Hunters())
+        {
+            if (!hunter.mEatsMeat && passed(hunter.mCell) && !OnlyByALift(view, hunter.mId))
+            {
+                found.push_back(Dead(hunter.mId));
+            }
+        }
+        for (const Kennel& kennel : view.Kennels())
+        {
+            if (passed(kennel.mCell))
+            {
+                found.push_back(Dead(kennel.mId));
+            }
+        }
+        if (!way.empty())
+        {
+            break;
+        }
+    }
+    return found;
+}
+
+// With only the way out wanted nothing is worth a shot that stopped nothing yet, but who stands on the way to the goal in hand will: the plan for it from here
+// says where he is to go, and they are shot before the Slig is let go (once it is, they are his to pass unarmed)
+void Owner::NoteWorthOnTheWay(const View& view)
+{
+    if (mSaves || (!mExitGoal && !mCurrent))
+    {
+        return;
+    }
+    Offers all;
+    mFind(view, all);
+    const Bot::Goap::Plan plan = Plan().Make(view, {mExitGoal ? Left(mExit) : mCurrent->mFact}, all, {});
+    for (const s32 step : plan.mSteps)
+    {
+        // (and the switches it turns: a Slig he holds may be able to pull that lever, on a floor he would be shot on)
+        for (const Fact& change : all.All()[static_cast<std::size_t>(step)]->Changes())
+        {
+            if (KindOf(change) == FactKind::eSwitch)
+            {
+                AddWorth(change);
+            }
+        }
+        Place place;
+        for (const Fact& dead : all.All()[static_cast<std::size_t>(step)]->Destination(place) ? OnTheWayTo(view, place) : Facts())
+        {
+            if (std::find(mWorth.begin(), mWorth.end(), dead) == mWorth.end())
+            {
+                mWorth.push_back(dead);
+                mPort.Log("[core] worth doing with a held Slig, it stands on the way: " + FactText(dead));
             }
         }
     }
@@ -87,10 +188,12 @@ void Owner::LookAtHeld(const View& view)
     {
         mHeld = HeldId(view);
         mCheckWorth = mHeld != 0;
+        mTakenFor.reset();
     }
     if (mCheckWorth && !OnTheWayOut() && !mSubGoal && mRunner && mRunner->AtBoundary())
     {
         mCheckWorth = false;
+        NoteWorthOnTheWay(view);
         TakeWorth(view);
     }
 }
@@ -109,19 +212,26 @@ bool Owner::TakeWorth(const View& view)
     };
     Offers probe;
     keepsIt(view, probe);
+    // (what he took it over for comes first, where only the way out is wanted: shooting may take it where it can not come back from. But for a kennel of the list:
+    // its Slogs come as he goes by. Not one that only that goal's own switch sets going)
+    const std::optional<Goal> wanted = mCurrent ? mCurrent : mTakenFor;
+    const bool forThis = !mSaves && wanted && !view.IsTrue(wanted->mFact) && Plan().Make(view, {wanted->mFact}, probe, {}).mFound;
+    const auto comesFirst = [&](const Fact& goal) { return std::any_of(view.Kennels().begin(), view.Kennels().end(), [&](const Kennel& kennel) { return Dead(kennel.mId) == goal && !(SwitchIs(kennel.mSwitch, 1) == wanted->mFact); }); };
     const Facts world = WorldOf(view);
     const Fact* chosen = nullptr;
     s32 best = -1;
     for (const Fact& goal : mWorth)
     {
         const bool failed = std::any_of(mWorthFailed.begin(), mWorthFailed.end(), [&](const Failed& f) { return f.mFact == goal && f.mWorld == world; });
-        if (failed || view.IsTrue(goal) || goal == Dead(HeldId(view)))
+        if (failed || view.IsTrue(goal) || goal == Dead(HeldId(view)) || (forThis && !comesFirst(goal)))
         {
             continue;
         }
         const Bot::Goap::Plan plan = Plan().Make(view, {goal}, probe, {});
         const bool asleep = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& s) { return Dead(s.mId) == goal && !s.mAwake; });
-        const s32 rank = plan.mCost + (asleep ? kAsleepLast : 0);
+        // (a hunter is shot after the Sligs: until then it may be set on one)
+        const bool hound = std::any_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& h) { return Dead(h.mId) == goal && !h.mEatsMeat; });
+        const s32 rank = plan.mCost + (asleep || hound ? kAsleepLast : 0);
         if (!plan.mFound)
         {
             mPort.Log("[core] worth: " + FactText(goal) + " with Slig#" + std::to_string(HeldId(view)) + ": no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal}, {}));
@@ -141,6 +251,7 @@ bool Owner::TakeWorth(const View& view)
     Begin(view, mSubFact, keepsIt, true);
     mSubGoal = true;
     mLookedAside = true;
+    mTakenFor = forThis ? wanted : std::nullopt;
     mCurrent.reset();
     return true;
 }

@@ -4,6 +4,7 @@
 namespace BotCore {
 
 static const std::size_t kCellsLookedAt = 7; // search: the cells of the floor nearest the machine, his own first
+static const s32 kGone = 300;                 // search: turns for what is out to be gone before a giver is asked (a fuse, a meal)
 static const s32 kComesToRest = 150;         // search: turns for what a sack he flew through dropped to lie still; a jump that missed it fails by then
 
 Lines TakeThrowable::Do(const View& view) const
@@ -15,7 +16,7 @@ Lines TakeThrowable::Do(const View& view) const
         const Bot::NavEdge& through = view.Map().Edges()[static_cast<std::size_t>(edge)];
         for (const Cell cell : through.mFrom == here ? Throw::CellsOfFloor(view, through.mTo, kCellsLookedAt) : std::vector<Cell>())
         {
-            lines.push_back({Step::Edge(edge), Step::Until(Thrown(Throwing::eLies), kComesToRest), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+            lines.push_back({Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Edge(edge), Step::Until(Thrown(Throwing::eLies), kComesToRest), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
         }
     }
     if (!lines.empty())
@@ -24,10 +25,10 @@ Lines TakeThrowable::Do(const View& view) const
     }
     for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsLookedAt))
     {
-        Line line = {Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};
+        Line line = {Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Press(Bot::Btn::eDown), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)};
         if (mGiver.mLies)
         {
-            line.erase(line.begin());
+            line.erase(line.begin(), line.begin() + 2);
         }
         if (cell != here)
         {
@@ -35,7 +36,27 @@ Lines TakeThrowable::Do(const View& view) const
         }
         lines.push_back(line);
     }
+    // (the game: he who crouches down takes what lies where he is, he who is crouched what lies one cell ahead of him. Where he can not stand,
+    // under a low ceiling, it is taken so, from the cell beside it)
+    for (const Cell cell : mGiver.mAt >= 0 ? Throw::CellsOfHisFloor(view, kCellsLookedAt) : std::vector<Cell>())
+    {
+        if (cell != mGiver.mAt && view.WayEdges(cell, mGiver.mAt).size() == 1)
+        {
+            const bool left = view.Map().Nodes()[static_cast<std::size_t>(mGiver.mAt)].mX < view.Map().Nodes()[static_cast<std::size_t>(cell)].mX;
+            lines.push_back({Step::Until(Thrown(Throwing::eLies)), Step::MoveTo(cell), Step::Face(left), Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp)});
+        }
+    }
     return lines;
+}
+
+Facts TakeThrowable::Changes() const
+{
+    Facts changes = {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)};
+    for (s32 number = 1; number <= mGiver.mGives; number++)
+    {
+        changes.push_back(CarriesSoMany(static_cast<u32>(number)));
+    }
+    return changes;
 }
 
 std::string TakeThrowable::Text() const

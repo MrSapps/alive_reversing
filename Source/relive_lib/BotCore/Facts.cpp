@@ -114,9 +114,9 @@ Fact RidesWith(u32 mudId)
 
 static const s32 kEats = 2; // packing: the third value of eHunts
 
-Fact Eats(u32 hunterId)
+Fact Eats(u32 hunterId, bool heels)
 {
-    return {Key(FactKind::eHunts, hunterId), kEats};
+    return {Key(FactKind::eHunts, hunterId), kEats + (heels ? 1 : 0)}; // (packing: Heels is the fourth value, OnALift the ones after it)
 }
 
 Fact Ducks(u32 mudId)

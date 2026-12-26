@@ -296,10 +296,12 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
             {
                 return PilotStatus::eDone;
             }
-            // Down, as a tap (or at the low ceiling, which ducks him)
+            // The key that crouches, as a tap (or at the low ceiling, which ducks him). In AO that is a key of its own: down on a ledge climbs down from
+            // it, and down on a lift takes the rope. In AE the key of the roll farts where he stands
             if (mPhase == 0)
             {
-                bits = mPrim.mWalkIn ? dirBit : static_cast<u32>(Btn::eDown);
+                const u32 crouch = GetGameType() == GameType::eAo ? Btn::eFartOrRoll : Btn::eDown;
+                bits = mPrim.mWalkIn ? dirBit : crouch;
             }
             mPhase = 1 - mPhase;
             return PilotStatus::eRunning;

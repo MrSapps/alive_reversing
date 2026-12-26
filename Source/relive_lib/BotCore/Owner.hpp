@@ -65,6 +65,7 @@ private:
     Offers mOffers;
     bool mOneAtATime = false;
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
+    std::vector<s32> mWaysOut; // all of them: from another place each is another matter
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
     // Where he has stood on this path, the last one last, and where no plan was left (OwnerElsewhere.cpp)
@@ -94,8 +95,10 @@ private:
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
+    static Facts OnTheWayTo(const View& view, Place place);
 private:
     void LookAtHeld(const View& view);
+    void NoteWorthOnTheWay(const View& view);
     bool PauseForWorth(const View& view) const;
     // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
     const Parked* NearerNow(const View& view) const;
@@ -105,6 +108,7 @@ private:
     Facts mWorth;
     std::vector<Failed> mWorthFailed;
     u32 mHeld = 0;          // the Slig held at the last look
+    std::optional<Goal> mTakenFor; // the goal it was taken over for, while a kennel is dealt with first
     bool mCheckWorth = false;
     s32 mExit = -1;         // the way out in hand
     bool mLookedAside = false; // a goal of a held Slig came before the one in hand

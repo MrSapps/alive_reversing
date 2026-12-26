@@ -65,19 +65,19 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
                 after.push_back({next.mFact, FindFor(next)});
             }
         }
-        if (mCurrent && !mExits.empty())
+        for (const s32 exit : mExits)
         {
-            after.push_back({Left(mExits.front()), mFind}); // (nothing else is wanted: the way out)
+            if (mCurrent)
+            {
+                after.push_back({Left(exit), mFind}); // (nothing else is wanted: a way out, and the first may have none once the goal is made)
+            }
         }
         return after;
     });
     if (last)
     {
         mSpent.Add(last->Count());
-    }
-    if (last && learned)
-    {
-        mRunner->TakeLearnedFrom(*last);
+        mRunner->TakeLearnedFrom(*last, learned);
     }
     mRunner->Owe(mOwed);
 }
@@ -213,7 +213,8 @@ Turn Owner::StepGoals(const View& view)
         if (mElsewhere && (turn == Turn::eDone || turn == Turn::eStuck))
         {
             mElsewhere = false;
-            Begin(view, Left(mExit), mFind, false); // (from wherever he is now: a way back that failed half way is another place too)
+            mExits = mWaysOut; // (from wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted)
+            NextExit(view);
             continue;
         }
         if (turn == Turn::eDone && mExitGoal && !mSubGoal)
@@ -231,6 +232,7 @@ Turn Owner::StepGoals(const View& view)
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);
             mCurrent.reset();
+            mCheckWorth = mHeld != 0;
             continue;
         }
         if (turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart) && GoOnFromStuck(view))

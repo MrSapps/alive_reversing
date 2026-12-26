@@ -1,4 +1,5 @@
 #include "RideTo.hpp"
+#include "OnFoot.hpp"
 #include "TrackSurvey.hpp"
 #include <algorithm>
 #include <set>
@@ -26,23 +27,13 @@ Facts RideTo::Leaves(const View& view) const
     return left;
 }
 
-// The nearest cell of the place by the map's way on foot from a cell (false: none)
-static bool WalkOn(const View& view, Place place, RideTo::Way& way)
+std::vector<RideTo::Way> RideTo::Ways(const View& view, Place place)
 {
-    way.mTo = -1;
-    for (const Cell cell : view.CellsOf(place))
-    {
-        const s32 frames = cell == way.mOut ? 0 : view.WalkFrames(way.mOut, cell);
-        if (frames >= 0 && (way.mTo < 0 || frames < way.mFrames))
-        {
-            way.mTo = cell;
-            way.mFrames = frames;
-        }
-    }
-    return way.mTo >= 0;
+    OnFoot onFeet(view);
+    return Ways(view, view.CellsOf(place), onFeet);
 }
 
-std::vector<RideTo::Way> RideTo::Ways(const View& view, Place place)
+std::vector<RideTo::Way> RideTo::Ways(const View& view, const std::vector<Cell>& cells, OnFoot& onFeet)
 {
     const Bot::NavGraph& map = view.Map();
     std::vector<Way> ways;
@@ -63,7 +54,8 @@ std::vector<RideTo::Way> RideTo::Ways(const View& view, Place place)
             next.mRides.push_back(ride);
             open.push_back(next);
             next.mOut = map.NodeAt(ride.mToX, ride.mToY, false);
-            if (next.mOut >= 0 && WalkOn(view, place, next))
+            next.mTo = onFeet.Nearest(next.mOut, cells, next.mFrames);
+            if (next.mTo >= 0)
             {
                 ways.push_back(next);
             }
@@ -103,19 +95,19 @@ void RideTo::Find(const View& view, Offers& offers)
     {
         return;
     }
+    OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());
     const Facts gates = TrackSurvey::FirstShutGate(view);
     const bool known = view.Map().RidesKnownFrom(beast.mX, beast.mY);
     for (const Place& place : view.Places())
     {
         const std::vector<Cell> cells = view.CellsOf(place);
-        const bool onFoot = std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return cell == here || (here >= 0 && view.WalkFrames(here, cell) >= 0); });
         // (before the game has been asked where the rails go, it is offered for each such place: he goes to it, and the game is asked there)
-        if (place.mKind == PlaceKind::eMount || cells.empty() || onFoot)
+        if (place.mKind == PlaceKind::eMount || cells.empty() || onFeet.ToAny(here, cells))
         {
             continue;
         }
-        const bool rides = known && !Ways(view, place).empty();
+        const bool rides = known && !Ways(view, cells, onFeet).empty();
         if (rides || !known || !gates.empty())
         {
             offers.Add<RideTo>(place, rides ? Facts() : gates);

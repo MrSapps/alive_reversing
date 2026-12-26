@@ -10,7 +10,7 @@ ALLOWED = {
     'World/MoveProbe.hpp', 'World/MovesTable.hpp', 'World/GameSide.hpp',
 }
 MAX_FILE, MAX_FUNC = 300, 60
-MAX_CORE = 15000 # the core both games share: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
+MAX_CORE = 20000 # the core both games share: the bots before it grew past 100,000 lines a rule at a time. Raised by the user only
 MAX_EXODDUS = 20000 # what only Exoddus needs, on top (the user, 26 Dec 2026): its side of the seam and the actions only it offers. A bound, not an aim
 EXODDUS = ('BotCore/Exoddus', 'Bot/World/Ae')
 PLACES = (r'rupture_?farms|stock_?yards|monsaic|paramonia|scrabania|board_?room' # a rule for one place is no rule

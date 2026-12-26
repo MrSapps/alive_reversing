@@ -8,13 +8,19 @@ namespace BotCore {
 
 static const std::size_t kNamesShown = 60; // packing: enough of the edges for the log
 
-// He came to his end in the edge itself, not on the run-up to it (a jump's own step begins where he stands, which may be screens away)
+// He came to his end in the edge itself, not on the run-up to it (a jump's own step begins where he stands, which may be screens away). A jump that comes down
+// short or long ends past its far cell: the side the run-up is not on is open
 static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot::Answer::Stop& stop)
 {
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
     const s32 step = Bot::NavGraph::GridStep(from.mHalf);
-    return edge.mKind != Bot::EdgeKind::eRunJump || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
+    if (edge.mKind != Bot::EdgeKind::eRunJump)
+    {
+        return true;
+    }
+    const bool past = edge.mLeft ? stop.mX < from.mX - step : stop.mX > from.mX + step;
+    return past || (stop.mX >= std::min(from.mX, to.mX) - step && stop.mX <= std::max(from.mX, to.mX) + step);
 }
 
 // The same jump: over the same gap from the same floor to the same, whatever cell of it he begins from or comes down in (the map has one for each).
@@ -24,6 +30,12 @@ static bool SameJump(const Bot::NavGraph& map, const Bot::NavEdge& a, const Bot:
     const auto line = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mLine; };
     const bool jumps = (a.mKind == Bot::EdgeKind::eRunJump || a.mKind == Bot::EdgeKind::eHop) && (line(a.mFrom) != line(a.mTo) || a.mX == b.mX);
     return jumps && b.mKind == a.mKind && a.mLeft == b.mLeft && line(a.mFrom) == line(b.mFrom) && line(a.mTo) == line(b.mTo);
+}
+
+// One that hunts him on its floor (a Scrab, a Slog, a Paramite) was the end of that try
+bool Runner::ByAHunter(const View& view, const Bot::Answer::Stop& stop)
+{
+    return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stop](const Hunter& hunter) { return hunter.mGuid == stop.mByTlv; });
 }
 
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
@@ -36,13 +48,19 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
     s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), none).size());
+    Cell stood = view.CellOf(action.WhoDoes()); // the cell that floor began in for him
+    s32 floor = begins; // where the floor before this jump or climb began: a hunter that has him on it has him on the way to that, and another leaves the floor elsewhere
     for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, view.Map(), none).size());
+        const bool edge = step.mKind == BotCore::Step::Kind::eEdge;
         for (const Bot::Answer::Stop& stop : answer.mStops)
         {
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
-            if (step.mKind == BotCore::Step::Kind::eEdge && begins <= stop.mPrim && stop.mPrim < ends && stop.mKind != Bot::StopKind::eKeepBroken && !known && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))
+            const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < begins && ByAHunter(view, stop);
+            // (birds that the way itself scares off, before the chant that needs them: round that edge first)
+            const bool scares = stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eBirdsAt;
+            if (edge && (scares || stop.mKind != Bot::StopKind::eKeepBroken) && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
             {
                 DearEdge dear;
                 dear.mEdge = step.mEdge;
@@ -50,12 +68,13 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 dear.mStopper.mGuid = stop.mById;
                 dear.mStopper.mTlv = stop.mByTlv;
                 dear.mStopper.mSwitch = stop.mBy == ReliveTypes::eNone ? -1 : view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById);
+                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById, stop.mByTlv);
                 dear.mStopper.mKey = stop.mBy == ReliveTypes::eNone ? 0 : KeyOf(dear.mStopper);
                 mDearEdges.push_back(dear);
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
                 {
-                    if (static_cast<s32>(i) != step.mEdge && SameJump(view.Map(), view.Map().Edges()[i], view.Map().Edges()[static_cast<std::size_t>(step.mEdge)]))
+                    const Bot::NavEdge& off = view.Map().Edges()[static_cast<std::size_t>(step.mEdge)];
+                    if (static_cast<s32>(i) != step.mEdge && (SameJump(view.Map(), view.Map().Edges()[i], off) || (onTheFloor && CameAlong(view.Map(), view.Map().Edges()[i], off, stood))))
                     {
                         dear.mEdge = static_cast<s32>(i);
                         mDearEdges.push_back(dear);
@@ -63,12 +82,18 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 }
             }
         }
+        floor = edge ? ends : floor;
+        stood = edge ? view.Map().Edges()[static_cast<std::size_t>(step.mEdge)].mTo : stood;
         begins = ends;
     }
 }
 
 std::vector<s32> Runner::DearEdges() const
 {
+    if (mCloseUp >= 0)
+    {
+        return mNearest[static_cast<std::size_t>(mCloseUp)].mDear; // (it is that way that is looked at again)
+    }
     std::vector<s32> edges;
     for (const DearEdge& dear : mDearEdges)
     {
@@ -130,7 +155,6 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         mAlikeLater = false;
         mAlikeHits.clear();
         mHits.clear();
-        mNearest.clear();
     }
     return another;
 }

@@ -32,11 +32,8 @@ void Runner::NoteApart(const Action& action, const Facts& wishes)
 // What the Runner has learned goes into the view each turn: the cells that were no use, the places nearer to a thing
 void Runner::GiveWhatIsLearned(const View& view) const
 {
-    std::vector<std::pair<Place, Cell>> bars;
-    for (const Bar& bar : mBarred)
-    {
-        bars.push_back({bar.mPlace, bar.mCell});
-    }
+    std::vector<std::pair<Place, Cell>> bars(mBarred.size());
+    std::transform(mBarred.begin(), mBarred.end(), bars.begin(), [](const Bar& bar) { return std::make_pair(bar.mPlace, bar.mCell); });
     view.SetBars(bars);
     view.SetApart(mApart);
     view.SetNearer(mNearer);
@@ -50,12 +47,22 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
 {
     mVerify = false;
     const Action& done = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (!view.AreTrue(Observable(done.Changes())))
+    // (where all of the chain was played with it he is past what it was for: what is to do is planned from here)
+    if (mPlaysAll)
+    {
+        mProven.clear();
+    }
+    else if (!view.AreTrue(Observable(done.Changes())))
     {
         turn = VerifyFailed(view, done);
         return false;
     }
     mCount.mSteps++;
+    if (const u32 away = done.TurnsAway())
+    {
+        const s32 times = ++mTurnedAway[away];
+        mAsk.Log("[core] " + done.Text() + ": turned away " + std::to_string(times) + " times on this path" + (times >= kTurnedAwayMost ? ", and no more: only what ends it is planned now" : ""));
+    }
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
     NoteOfNoUse(done, view);
     KeepWhatHeCameFor(mNevers, StillToCome(), view.CellOf(Who::Abe()));
@@ -65,8 +72,10 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mNoOtherLevel.clear();
     mNoStopAt.clear();
-    mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
+    mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one, and one that had no way round it there may have one)
+    mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mGoneRound; }), mDearEdges.end());
     FreeTheBarsOf(done);
     // (the rest of the plan was made from where he was before: what it needs, and which way it goes, may be another matter from here; but what was seen to
     // pass from here is done)
@@ -76,7 +85,10 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     {
         mNothingToChange.insert(mProven);
         BeginStep();
+        // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
+        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();
     return true;
@@ -90,6 +102,14 @@ bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
         const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= 0;
         return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
     });
+}
+
+// Those that stopped this step and are not gone for good (a bomb that is off may have ended him all the same)
+std::vector<Never::Stopper> Runner::StoppersThere() const
+{
+    std::vector<Never::Stopper> there;
+    std::copy_if(mStoppers.begin(), mStoppers.end(), std::back_inserter(there), [this](const Never::Stopper& s) { return !IsGone(s); });
+    return there;
 }
 
 // A never is said FROM WHERE HE STANDS: the action needs a place, he stands in one of its cells, the game said no from there and other cells of the place
@@ -121,7 +141,7 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
         {
             continue;
         }
-        mBarred.push_back({action.Text(), place, here});
+        mBarred.push_back({action.Text(), place, here, StoppersThere()});
         mAsk.Log("[core] never from cell " + std::to_string(here) + ": " + action.Text() + " fails from there; the place has " + std::to_string(cells.size() - 1) + " cells left, the next one is tried");
         mHavePlan = false;
         return true;
@@ -129,16 +149,18 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
-// An action that tried the floor he is on from end to end: all of the place's cells there are barred, as long as another floor has some
-bool Runner::BarThisFloor(const Action& action, const View& view)
+// An action that tried the floor he is on (or the one of the cell given) from end to end: all of the place's cells there are barred, as long as another floor has some
+bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
 {
-    const Cell here = view.CellOf(action.WhoDoes());
+    const Cell here = from >= 0 ? from : view.CellOf(action.WhoDoes());
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     for (const Fact& need : action.Needs())
     {
         Who who;
         Place place;
-        if (here < 0 || !AsIn(need, who, place) || !(who == action.WhoDoes()))
+        // (a floor that is barred already and tried again is no news: then it is the action's never)
+        const bool again = from >= 0 && std::any_of(mBarred.begin(), mBarred.end(), [&](const Bar& bar) { return bar.mAction == action.Text() && bar.mCell == here; });
+        if (here < 0 || static_cast<std::size_t>(here) >= nodes.size() || again || !AsIn(need, who, place) || !(who == action.WhoDoes()))
         {
             continue;
         }
@@ -156,7 +178,7 @@ bool Runner::BarThisFloor(const Action& action, const View& view)
         {
             if (!elsewhere(cell))
             {
-                mBarred.push_back({action.Text(), place, cell});
+                mBarred.push_back({action.Text(), place, cell, StoppersThere()});
             }
         }
         mAsk.Log("[core] never from this floor (" + std::to_string(at.mX) + "," + std::to_string(at.mY) + "): " + action.Text() + "; the place has other floors, the next one is tried");
@@ -166,8 +188,13 @@ bool Runner::BarThisFloor(const Action& action, const View& view)
     return false;
 }
 
-void Runner::TakeLearnedFrom(const Runner& from)
+void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld)
 {
+    mTurnedAway = from.mTurnedAway;
+    if (!sameWorld)
+    {
+        return;
+    }
     mNevers = from.mNevers;
     mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
     mDearEdges = from.mDearEdges;
@@ -195,27 +222,14 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 // Every stop of this step of the plan so far was a kept fact that broke
 bool Runner::OnlyKeepsStopped() const
 {
-    s32 all = 0;
-    for (const auto& kind : mKinds)
-    {
-        all += kind.second;
-    }
-    const auto keeps = mKinds.find(Bot::StopKind::eKeepBroken);
-    return keeps != mKinds.end() && keeps->second == all;
+    return mKinds.count(Bot::StopKind::eKeepBroken) != 0 && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eKeepBroken; });
 }
 
 // The answer's starts all failed alike and nothing in the game did it: the action's own fault. A kept fact broken (the birds scared, the Mudokon
 // lost, a Slig that noticed him) is the game's doing, whatever the starts.
 bool Runner::AnswerIsFault(const Bot::Answer& answer) const
 {
-    for (const Bot::Answer::Stop& stop : answer.mStops)
-    {
-        if (stop.mKind == Bot::StopKind::eKeepBroken)
-        {
-            return false;
-        }
-    }
-    return Widen::IsFault(answer);
+    return std::none_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken; }) && Widen::IsFault(answer);
 }
 
 std::string Runner::PlansText() const

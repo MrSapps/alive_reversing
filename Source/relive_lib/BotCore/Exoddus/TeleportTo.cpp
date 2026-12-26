@@ -1,4 +1,5 @@
 #include "TeleportTo.hpp"
+#include "OnFoot.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -26,27 +27,11 @@ Cell TeleportTo::Lands(const View& view, const Lever& lever, Cell stand)
     return -1;
 }
 
-// The nearest cell of the place by the map's way on foot from a cell (-1: none)
-static Cell WalkOn(const View& view, Place place, Cell from)
-{
-    Cell to = -1;
-    s32 best = 0;
-    for (const Cell cell : view.CellsOf(place))
-    {
-        const s32 frames = cell == from ? 0 : view.WalkFrames(from, cell);
-        if (frames >= 0 && (to < 0 || frames < best))
-        {
-            to = cell;
-            best = frames;
-        }
-    }
-    return to;
-}
-
 // He may stand on the lever's other side, outside the teleporter: in the same line he first goes on foot to the stand that is in it
 Lines TeleportTo::Do(const View& view) const
 {
     Lines lines;
+    OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());
     const auto onFoot = [&view](Cell from, Cell to, Bot::Gait gait) { return from == to ? Line() : WayLine(view.Map(), view.WayEdges(from, to, gait == Bot::Gait::eRun), gait); };
     for (const Lever& lever : view.Levers())
@@ -56,7 +41,8 @@ Lines TeleportTo::Do(const View& view) const
         for (std::size_t i = 0; byIt && i < stands.size(); i++)
         {
             const Cell lands = Lands(view, lever, stands[i].mCell);
-            const Cell to = lands >= 0 ? WalkOn(view, mPlace, lands) : -1;
+            s32 frames = 0;
+            const Cell to = lands >= 0 ? onFeet.Nearest(lands, view.CellsOf(mPlace), frames) : -1;
             if (to < 0 || (stands[i].mCell != here && view.WalkFrames(here, stands[i].mCell) < 0))
             {
                 continue;
@@ -76,19 +62,20 @@ Lines TeleportTo::Do(const View& view) const
 
 void TeleportTo::Find(const View& view, Offers& offers)
 {
+    OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());
     for (const Lever& lever : view.Levers())
     {
         std::vector<Cell> lands;
         for (const Lever::Stand& stand : lever.mStands)
         {
-            lands.push_back(Lands(view, lever, stand.mCell));
+            const Cell to = Lands(view, lever, stand.mCell);
+            lands.insert(lands.end(), to >= 0 ? 1 : 0, to);
         }
-        for (const Place& place : view.Places())
+        for (const Place& place : lands.empty() ? std::vector<Place>() : view.Places())
         {
             const std::vector<Cell> cells = view.CellsOf(place);
-            const bool onFoot = std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return cell == here || (here >= 0 && view.WalkFrames(here, cell) >= 0); });
-            if (!onFoot && std::any_of(lands.begin(), lands.end(), [&](Cell from) { return from >= 0 && WalkOn(view, place, from) >= 0; }))
+            if (!onFeet.ToAny(here, cells) && std::any_of(lands.begin(), lands.end(), [&](Cell from) { return onFeet.ToAny(from, cells); }))
             {
                 offers.Add<TeleportTo>(lever.mId, place);
             }

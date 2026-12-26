@@ -39,10 +39,14 @@ public:
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
+    static bool BallLies(const Bot::World& world, const Bot::Entity& ball);
     static bool LiveHunter(const Bot::World& world, const Fact& fact);
+    static bool HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     // Whether a pull of it sets a lift going: a stop the lift is away from hangs on it
     bool SetsALiftGoing(const Lever& lever) const;
+    // The stop a pull of it sends the lift to on whose platform the cell is: that stop of the shaft hangs on its switch, or on one that follows it (-1: none)
+    s32 SendsTheLiftOf(const Lever& lever, Cell cell) const;
     static bool LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
@@ -54,6 +58,8 @@ public:
     Cell CellOf(Who who) const;
     bool Hangs() const { return mHangs; } // he hangs from a ledge: his cell is the one he would pull himself up to
     void SetHangs() { mHangs = true; }
+    bool Ducks() const { return mDucks; } // he is down in a crouch
+    void SetDucks() { mDucks = true; }
     const Beast& TheBeast() const { return mBeast; }
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
@@ -70,6 +76,12 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
+    const std::vector<Kennel>& Kennels() const { return mKennels; }
+    const std::vector<FloorMine>& FloorMines() const { return mMines; }
+    bool GoesByAKennel(Place place) const; // his way there
+    const std::vector<Plate>& Plates() const { return mPlates; }
+    // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
+    std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
@@ -83,9 +95,10 @@ public:
     // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
     const std::vector<Drop>& DropsOfPath() const { return mDrops; }
     // The stretch of floor of a cell (0: none)
-    // A Slig only walks: the place has a cell on the stretch of floor it is on
+    // A Slig's way (SligsWay) leads from its floor to a cell of the place
     bool WalksTo(const Sligger& slig, Place place) const;
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
+    s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
     s32 RescuedCount() const
     {
         return mRescued;
@@ -94,25 +107,24 @@ public:
     {
         return mKilled;
     }
-    s32 Path() const
-    {
-        return mPath;
-    }
+    s32 Path() const { return mPath; }
 
     // The cells of a place (see Facts.hpp), none picked; without the ones barred (SetBars)
     std::vector<Cell> CellsOf(Place place) const;
     // The map's cheapest way from a cell to another, in frames (-1: none) and its edges in order
     s32 WalkFrames(Cell from, Cell to) const;
+    std::vector<s32> FramesFrom(Cell from) const; // the same to every cell of the map, by one search (empty: he is in no cell)
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
     // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
     std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
-    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds (none: empty)
+    std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds: by lifts and off the ends of floors too (none: empty)
+    bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
+    bool DoorIsShut(const Bot::NavEdge& edge) const;
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
-    bool DoorIsShut(const Bot::NavEdge& edge) const; // a door of the path its switch keeps shut
     bool GateIsShut(const Bot::NavEdge& edge) const; // a solid barrier (a slam door) its switch keeps shut
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to) const;
@@ -163,14 +175,19 @@ public:
         }
     }
     void Add(const Works& works) { mWorks.push_back(works); }
+    void Add(const Hunter& hunter) { mHunters.push_back(hunter); }
+    void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
+    void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(const Bomb& bomb) { mBombs.push_back(bomb); }
     void Add(const Target& target) { mTargets.push_back(target); }
+    void Add(const RingTarget& thing) { mRingTargets.push_back(thing); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
     void PretendAt(Who who, Cell cell)
     {
         mState.Set(At(who, 0).mKey, cell + 1);
         mHangs = mHangs && who.mKind != Who::Kind::eAbe;
+        mDucks = mDucks && who.mKind != Who::Kind::eAbe;
         Refresh();
     }
     // After the Adds: the places and where Abe is in them
@@ -214,12 +231,14 @@ public:
 
 private:
     bool mHangs = false;
+    bool mDucks = false;
     Beast mBeast;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
     void NoteHunters(const Bot::World& world);
+    void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
@@ -257,9 +276,13 @@ private:
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
+    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
+    std::vector<Kennel> mKennels;
+    std::vector<FloorMine> mMines;
+    std::vector<Plate> mPlates;
     std::vector<Giver> mGivers;
     std::vector<Bomb> mBombs;
     std::vector<Target> mTargets;

@@ -439,9 +439,8 @@ void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    // (one asleep that a switch sets on him is a hunter in waiting: Slog's own anger switch. The game's side says whether: in Oddysee it is one
-                    // more thing on the Stockyards' path 4 and another count of states in a plan after it, and Oddysee's log is to stay as it is)
-                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || (GameSide::Now().ASleepingSlogWaitsForItsSwitch() && static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1);
+                    // (one asleep is a hunter in waiting: it wakes as he passes. Where they are kept by their noise only one that a switch sets on him, Slog's own anger switch)
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || !GameSide::Now().SleepingSlogsAreKeptByTheirNoise() || static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1;
                     if (GameSide::Now().SleepingSlogsAreKeptByTheirNoise() && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
@@ -461,6 +460,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = static_cast<const relive::Path_Slog&>(tlv).mBoneEatingTime;
                     // (and the switch that sets it on him, SwitchZoneTask)
                     e.mInputs[5] = static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId;
+                    e.mAsleep = static_cast<const relive::Path_Slog&>(tlv).mAsleep;
                     break;
                 case ReliveTypes::eMeatSack:
                     // (a sack like the other: what it gives is meat)
@@ -579,7 +579,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     world.mSlogSpawnerTlvs.push_back(&tlv);
                     world.mSlogSpawnAt.push_back(GameView::KennelSpawn(static_cast<const relive::Path_SlogSpawner&>(tlv)));
                     world.mSlogSpawnersSpent.push_back(false);
-                    keep = false; // (listed there, no thing of its own)
+                    keep = GameSide::Now().ThingOf(tlv, e); // (listed there; a thing of its own where the game's side makes it one)
                     break;
                 case ReliveTypes::eScrabBoundLeft:
                     world.mScrabBoundsLeft.push_back({(tlv.mTopLeftX + tlv.mBottomRightX) / 2, tlv.mBottomRightY});
@@ -688,6 +688,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     // (one that starts out after him shoots as it comes, whether it sees him or not:
                     // Slig::Brain_18_StartChasing)
                     e.mInputs[0] = t.mStartState == relive::Path_Slig::StartState::Chase ? 1 : 0;
+                    e.mInputs[1] = t.mStartState == relive::Path_Slig::StartState::Chase || t.mChaseAbeWhenSpotted ? 1 : 0; // (as of a Slig of the map)
                     // (AO: one that comes out to walk, not to chase, keeps between the bounds of its number on the floor it drops
                     // onto, under where it is made: its beat, as a Slig of the map has. The Rupture Farms return's path 15: the four
                     // of switch 60 made at 1056 over the floor of 1175, two between 5561 and 5610, two between 5660 and 5710.)

@@ -81,13 +81,14 @@ bool Runner::StandsTillItEnds(const Action& action, const Bot::Answer& answer)
 static const std::size_t kNearestKept = 4; // search: the tries that came nearest to the end of their line
 static const s32 kCloseUp = 7;             // search: the starts to each side of one that are looked at frame by frame: the wide widths try every 8th
 
-// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time
+// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time. The ways given up for another one count too:
+// each was tried at the first widths only
 void Runner::NoteNearest(const Bot::Answer& answer)
 {
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
-        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
+        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart, DearEdges()};
+        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && n.mDear == near.mDear && std::abs(n.mStart - near.mStart) <= kCloseUp; });
         if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
         {
             mNearest.push_back(near);
@@ -166,20 +167,9 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 u64 Runner::KeyOf(const Never::Stopper& stopper) const
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
-}
-
-// What begins in a place of its own (it needs him there) begins there wherever he comes from: its no is no way's, and holds from every screen
-bool Runner::BeginsInItsOwnPlace(const Action& action)
-{
-    const Facts needs = action.Needs();
-    return std::any_of(needs.begin(), needs.end(), [](const Fact& need) {
-        Who who;
-        Place begins;
-        return AsIn(need, who, begins) && who.mKind == Who::Kind::eAbe;
-    });
 }
 
 // The action has no line at any width: the never of it, kept under its stoppers
@@ -192,13 +182,55 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     Never never = MakeNever(action, answer);
     never.mEarly = early;
     never.mAtStage = mStage;
+    never.mHits = early ? mHits : never.mHits;
+    // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
+    never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();
     Place place;
-    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && !BeginsInItsOwnPlace(action) ? mAtCell : -1;
+    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && ((action.Destination(place) && !BeginsInItsOwnPlace(action)) || action.IsOfHisScreen()) ? mAtCell : -1;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
     mNevers.push_back(never);
     mCount.mNevers++;
     mHavePlan = false;
+}
+
+// What it does with a Slig ran out of its wait and nobody hurt him: it is about that Slig on the screen it is on now (what breaks a chant off hangs there, or the Slig
+// goes off it as he chants). On another screen, where a Lure may draw it, it is another matter
+void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
+{
+    const auto slig = std::find_if(view.Sligs().begin(), view.Sligs().end(), [&action](const Sligger& s) { return s.mId == action.TakesSlig(); });
+    if (slig != view.Sligs().end() && mKinds[Bot::StopKind::eAbeDead] + mKinds[Bot::StopKind::eAbeHurt] == 0)
+    {
+        Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eSlig;
+        stopper.mGuid = view.SligObject(slig->mId);
+        stopper.mTlv = slig->mGuid;
+        stopper.mScreen = view.ScreenOfCreature(slig->mGuid);
+        mStoppers.push_back(stopper);
+    }
+}
+
+// The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
+void Runner::NoteTheRow(const View& view)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (std::size_t i = 0; i < mStoppers.size(); i++)
+    {
+        const auto its = std::find_if(view.FloorMines().begin(), view.FloorMines().end(), [&](const FloorMine& mine) { return mine.mGuid == mStoppers[i].mTlv && mine.mCell >= 0; });
+        for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
+        {
+            const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
+            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
+            if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
+            {
+                Never::Stopper stopper;
+                stopper.mType = ReliveTypes::eMine;
+                stopper.mGuid = stopper.mTlv = other.mGuid;
+                stopper.mKey = KeyOf(stopper);
+                mStoppers.push_back(stopper);
+            }
+        }
+    }
 }
 
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
@@ -219,7 +251,7 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
             stopper.mGuid = stop.mById;
             stopper.mTlv = stop.mByTlv;
             stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid);
+            stopper.mObject = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
             stopper.mKey = KeyOf(stopper);
             mStoppers.push_back(stopper);
             found = mStoppers.end() - 1;
@@ -233,6 +265,32 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
     {
         mStoppers.erase(std::remove_if(mStoppers.begin(), mStoppers.end(), [](const Never::Stopper& s) { return s.mHurts == 0; }), mStoppers.end());
     }
+}
+
+// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
+Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
+{
+    Never never;
+    never.mAction = action.Text();
+    never.mStoppers = mStoppers;
+    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
+    if (never.mStoppers.empty())
+    {
+        Never::Stopper stopper;
+        stopper.mType = answer.mNever.mType;
+        stopper.mGuid = answer.mNever.mId;
+        stopper.mTlv = answer.mNever.mId;
+        stopper.mKey = answer.mNever.mKey;
+        stopper.mObject = answer.mNever.mKey;
+        never.mStoppers.push_back(stopper);
+    }
+    std::vector<Guid> guids;
+    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
+    never.mStopperId = NumberOfGuids(guids);
+    never.mFirstTried = answer.mNever.mFirstTried;
+    never.mLastTried = answer.mNever.mLastTried;
+    never.mTries = answer.mNever.mTries;
+    return never;
 }
 
 } // namespace BotCore

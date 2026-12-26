@@ -74,6 +74,17 @@ std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
     return mAsk.Live(fact);
 }
 
+// The first link of the chain after this answer that did not pass (null: every one did, or there was none)
+const Bot::Answer* Runner::FailedLink(const Bot::Answer& answer)
+{
+    const Bot::Answer* link = answer.mThenAnswer.get();
+    while (link && link->mVerdict == Bot::Verdict::ePass)
+    {
+        link = link->mThenAnswer.get();
+    }
+    return link;
+}
+
 void Runner::Absorb(const Bot::Answer& answer, const View& view)
 {
     mCount.mTries += static_cast<s32>(answer.mTried.size());
@@ -88,7 +99,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     {
         return;
     }
-    if (answer.mVerdict != Bot::Verdict::ePass)
+    if (answer.mVerdict != Bot::Verdict::ePass && !mStood) // (not the ducked ask of a stop: when it fails too the stand's answer stands)
     {
         NoteStoppers(answer, view);
         NoteAlike(answer);
@@ -97,9 +108,9 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     switch (answer.mVerdict)
     {
         case Bot::Verdict::ePass:
-            if (answer.mThenAnswer && answer.mThenAnswer->mVerdict != Bot::Verdict::ePass && (mChainAction || mWayOn || mFromStop.mAction))
+            if (const Bot::Answer* failed = FailedLink(answer); failed && (mChainAction || mWayOn || mFromStop.mAction))
             {
-                ChainFailed(*answer.mThenAnswer, view, answer.mStart);
+                ChainFailed(*failed, view, answer.mStart);
                 break;
             }
             if (answer.mThenAnswer)
@@ -114,31 +125,16 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             mCount.mCantAsk++;
             break;
         default:
+            if (!mEndsBeforeTheWait && DiedInTheLastWait(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], answer, mLastLine))
+            {
+                mEndsBeforeTheWait = true;
+                mAsk.Log("[core] " + InHand() + ": the wait at the end of its line is the end of him: asked without it, and the way on from that moment is played on with it");
+                break;
+            }
             GiveUpLine(view, answer);
             CheckBudget(answer, view);
             break;
     }
-}
-
-static const s32 kStepTriesBudget = 20000;      // search: a step of the plan that costs more is a flood, said as a sentence
-static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
-
-// A step of the plan that has cost more tries or more frames than the budget: it is let go, with the sentence saying where the tries went
-void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
-{
-    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
-    {
-        return;
-    }
-    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const std::size_t variants = action.Do(view).size();
-    const std::string spent = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
-           std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
-    mAsk.Log("[core] " + spent);
-    mCount.mBudgets++;
-    // (it is this action that is given up, not the goal: the plan goes on without it)
-    mOverBudget = true;
-    SayNever(action, answer, false);
 }
 
 // The answer to the question that is out, if there is one: false while there is none, or when it leaves nothing more to do this turn (the turn is in `turn`)

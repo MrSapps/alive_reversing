@@ -553,3 +553,24 @@ TEST(BotPilot, AWalkThatEndsHangingPullsUp)
     EXPECT_EQ(pilot.Step(abe, bits), ::Bot::PilotStatus::eRunning);
     EXPECT_EQ(bits, static_cast<u32>(::Bot::Btn::eUp));
 }
+
+// A next ask may have a next ask of its own: so many asks may come before one, and the next ask of the last is not asked
+TEST(BotOracle, AChainOfNextAsksIsBoundedInItsDepth)
+{
+    EXPECT_TRUE(Bot::Oracle::MayGoOn(0));
+    EXPECT_TRUE(Bot::Oracle::MayGoOn(Bot::Oracle::kChainDeep - 1));
+    EXPECT_FALSE(Bot::Oracle::MayGoOn(Bot::Oracle::kChainDeep));
+}
+
+// A chain that passed is played button for button as far as it was seen: the first line to where its next ask began, then the links marked so (a pull that
+// leaves him where he stands), each to where its own next ask began. A link that is not marked ends it, and with none marked the first line is played as it is
+TEST(BotOracle, AChainThatPassedIsPlayedOnThroughTheLinksThatAreMarkedSo)
+{
+    const std::vector<u32> go = {1, 1, 1};
+    const std::vector<u32> pull = {0, 32};
+    EXPECT_EQ(Bot::Oracle::ChainButtons(go, {{true, pull}, {false, {}}}), (std::vector<u32>{1, 1, 1, 0, 32}));
+    EXPECT_TRUE(Bot::Oracle::ChainButtons(go, {{false, pull}, {false, {}}}).empty());
+    EXPECT_TRUE(Bot::Oracle::ChainButtons(go, {{false, {}}}).empty());
+    EXPECT_EQ(Bot::Oracle::ChainButtons(go, {{true, pull}, {false, {7}}, {true, {9}}}), (std::vector<u32>{1, 1, 1, 0, 32}));
+    EXPECT_TRUE(Bot::Oracle::ChainButtons(go, {{true, {}}}).empty()); // (the last of a chain was never recorded)
+}

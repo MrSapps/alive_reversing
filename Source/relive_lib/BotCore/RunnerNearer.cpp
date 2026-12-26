@@ -74,24 +74,18 @@ static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const
     return cells;
 }
 
-static s32 ScreenOf(const View& view, Cell cell)
-{
-    const Bot::NavNode& node = view.Map().Nodes()[static_cast<std::size_t>(cell)];
-    return view.Map().CameraOf(node.mX, node.mY);
-}
-
-// The cells of the action's nearest way from where he stands, that one first (none: it is no way of his, or it ends where he waits:
+// The cells of the action's nearest way from where he (or the Slig that goes) stands, that one first (none: it is no way, or it ends where he waits:
 // such a stop, which is not cut in two again, or what comes after him is meant to)
 std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
 {
-    const Cell from = view.CellOf(Who::Abe());
+    const Cell from = view.CellOf(action.WhoDoes());
     const Cell to = action.EndCell(view, 0);
-    if (from < 0 || to < 0 || action.WhoDoes().mKind != Who::Kind::eAbe || action.WaitsThere())
+    if (from < 0 || to < 0 || action.WaitsThere())
     {
         return {};
     }
     std::vector<Cell> way = {from};
-    for (const s32 edge : view.WayEdges(from, to))
+    for (const s32 edge : action.WhoDoes().mKind == Who::Kind::eSlig ? view.SligsWay(from, to) : view.WayEdges(from, to))
     {
         way.push_back(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo);
     }
@@ -128,6 +122,7 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
     Never need = MakeNever(action, answer);
     need.mNearer = static_cast<s32>(mNearer.size());
     need.mCellsLeft = CellsLeft(action, view, mHits);
+    need.mMostLeft = MostLeft(action, view, mHits);
     need.mSetOut = mNearest.empty() ? 0 : mNearest[0].mStart;
     mAsk.Log("[core] " + action.Text() + ": " + why + " (" + NeverText(need) + "): " + std::to_string(cells.size()) + " cells to stop in first");
     mNearer.push_back(cells);
@@ -144,14 +139,22 @@ bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answe
         return false;
     }
     const std::size_t hit = FarthestHit(view, way, mAlikeHits);
-    const auto onItsScreen = [&](Cell cell) { return ScreenOf(view, cell) == ScreenOf(view, way[hit]); };
-    std::vector<Cell> cells;
-    for (std::size_t i = 0; i + kCellsOff < hit; i++)
+    const auto onItsScreen = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(way[hit]); };
+    std::vector<Cell> cells, near;
+    bool cameIn = false;
+    for (std::size_t i = 0; i < hit; i++)
     {
-        if (onItsScreen(way[i]))
+        // (the cell he comes in to a screen by is passed, not stood in: the game puts him down beyond it)
+        const bool comesIn = i > 0 && onItsScreen(way[i]) && !onItsScreen(way[i - 1]);
+        cameIn = cameIn || comesIn;
+        if (onItsScreen(way[i]) && !comesIn)
         {
-            cells.push_back(way[i]);
+            (i + kCellsOff < hit ? cells : near).push_back(way[i]);
         }
+    }
+    if (cells.empty() && cameIn)
+    {
+        cells = near; // (right before where he was hit: the ask says whether he can stand there)
     }
     if (cells.empty())
     {
@@ -219,6 +222,12 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     for (std::size_t i = hit; i > kCellsOff; i -= std::min(i, kBetweenStops))
     {
         cells.push_back(way[i - kCellsOff]);
+    }
+    if (mAsk.OnlyLooks())
+    {
+        // (a stop on the floor and the screen he is on already is no way on: he has only gone a little nearer to what ends him)
+        const s32 line = view.Map().Nodes()[static_cast<std::size_t>(way[0])].mLine;
+        cells.erase(std::remove_if(cells.begin(), cells.end(), [&](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mLine == line && view.ScreenOfCell(cell) == view.ScreenOfCell(way[0]); }), cells.end());
     }
     if (cells.empty())
     {
