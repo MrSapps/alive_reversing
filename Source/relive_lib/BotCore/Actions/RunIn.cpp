@@ -1,8 +1,17 @@
 #include "RunIn.hpp"
 #include "PullLever.hpp"
 #include "../Drops.hpp"
+#include <algorithm>
+#include <iterator>
 
 namespace BotCore {
+
+Facts RunIn::Changes() const
+{
+    Facts changes = {Through(mLever.mId)};
+    std::transform(mLever.mHangs.begin(), mLever.mHangs.end(), std::back_inserter(changes), [](u32 thing) { return Changed(thing); });
+    return changes;
+}
 
 Lines RunIn::Do(const View& view) const
 {

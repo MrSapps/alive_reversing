@@ -746,6 +746,7 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     BotCore::Lever lever;
     lever.mId = 1;
     lever.mSwitch = 15;
+    lever.mHangs = {77};
     const BotCore::Cell stand = map.NodeAt(275, 160, false);
     lever.mStands.push_back({stand, true});
     view.Add(lever);
@@ -760,6 +761,8 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     ASSERT_EQ(line.size(), 3u);
     EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
     EXPECT_EQ(line[2].mFact, BotCore::Through(1));
+    const BotCore::Facts changes = offers.All()[0]->Changes(); // (what was no way with the door shut is another from there)
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(77)), changes.end());
 }
 
 // A ring is jumped up to, and the run is held as he comes down from it: he lands running
