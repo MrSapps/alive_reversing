@@ -72,11 +72,9 @@ public:
         return 1;
     }
     s32 CellsAFollowerStopsFromHim() const override;
-    // (none: what Oddysee has is all in the reader's own list, Things.cpp)
-    bool ThingOf(const relive::Path_TLV&, Entity&) const override
-    {
-        return false;
-    }
+    // (a Slog spawner is a hunter; what else Oddysee has is all in the reader's own list, Things.cpp)
+    bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const override;
     void ReadWorld(Reading& reading) const override;
 };
 

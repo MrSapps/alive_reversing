@@ -79,6 +79,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     {
         stop.mHow = DeathWithoutObject(pVictim->VGetMotion(eMotionType::eCurrentMotion));
     }
+    stop.mByTlv = GameSide::Now().MakerOf(stop.mBy, stop.mById, stop.mByTlv);
     mAnswer.mStops.push_back(stop);
 }
 

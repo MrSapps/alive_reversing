@@ -209,6 +209,30 @@ TEST(BotCoreCrew, TheWheelsAreThingsOfExoddusOnly)
     EXPECT_GT(GameSide::Now().FollowAtOnce(), 1);
 }
 
+// Oddysee's side reads a Slog kennel as a hunter like a Slog that has its switch and the count of Slogs it can make; Exoddus' side does not. A stopper with
+// a TLV of its own keeps it
+TEST(BotCoreCrew, AKennelIsAHunterOfOddysseeAndAStopperKeepsItsOwnTlv)
+{
+    relive::Path_SlogSpawner kennel;
+    kennel.mSpawnerSwitchId = 81;
+    kennel.mMaxSlogs = 18;
+    kennel.mScale = relive::reliveScale::eHalf;
+    Entity thing;
+    {
+        const SideOf game(GameType::eAe);
+        EXPECT_FALSE(GameSide::Now().ThingOf(kennel, thing));
+    }
+    const SideOf game(GameType::eAo);
+    ASSERT_TRUE(GameSide::Now().ThingOf(kennel, thing));
+    EXPECT_EQ(thing.mKind, EntityKind::eSlog);
+    EXPECT_TRUE(thing.mSpawner);
+    EXPECT_TRUE(thing.mHalf);
+    EXPECT_EQ(thing.mInputs[1], 18);
+    EXPECT_EQ(thing.mInputs[5], 81);
+    const Guid own = Guid::NewGuid();
+    EXPECT_EQ(GameSide::Now().MakerOf(ReliveTypes::eSlog, Guid::NewGuid(), own), own);
+}
+
 // Bells whose song is known ring it themselves: he chants until he is in them and presses no note (a key after the song would move him)
 TEST(BotCoreCrew, BellsAreRungByTheChantAloneAndNoNoteIsPressed)
 {

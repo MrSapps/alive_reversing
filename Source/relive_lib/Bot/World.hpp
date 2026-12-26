@@ -279,6 +279,10 @@ struct Entity final
     bool mAsleep = false;
     // A Slog: it has come to the Slig it listens to and waits for its word
     bool mHeels = false;
+    // A Slog spawner (Oddysee's kennels, a hunter like a Slog): mSwitch sets it going, mMore is how many Slogs it has still to make (its own count), mLive that one
+    // it made is about (the nearest to who is driven). It is gone when it has made all and none of them lives
+    bool mSpawner = false;
+    s32 mMore = 0;
     // The way a live Mudokon faces
     bool mLiveFacingLeft = false;
     // A Mudokon the map makes sick (its TLV): only a chant with the healing power cures it (World::mHealing)

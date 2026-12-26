@@ -902,6 +902,7 @@ SET(relive_lib_src
     Bot/World/Read/AoCreatures.cpp
     Bot/World/Read/Lifts.cpp
     Bot/World/Read/MinesAndLasers.cpp
+    Bot/World/Read/AoKennels.cpp
     Bot/World/Read/MovingBombsRingsAndBells.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
     Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
