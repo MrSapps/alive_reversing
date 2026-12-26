@@ -3,6 +3,7 @@
 #include "../Ask/GameNote.hpp"
 #include "../AbeState.hpp"
 #include "../World.hpp"
+#include "../../BotCore/Who.hpp"
 #include "ScreenGrid.hpp"
 #include <string>
 #include "../../FixedPoint.hpp"
@@ -61,6 +62,32 @@ enum class SligSays : u8
     eNothing,
     eRefuses, // a word for a press it can not do (no lever here, a key it has no use for)
     eSpeaks,
+};
+
+// What a body does, by its class's own motions or state
+enum class BodyDoing : u8
+{
+    eStands, // it takes any key
+    eMoves,
+    eSpeaks,
+    ePulls, // a lever, a button
+    eFalls,
+    eHurt, // knocked back, shot, blowing up
+    eOther,
+};
+
+// The body he drives now, read from the game (GameSide::Held). eAbe: his own, and nothing else is filled
+struct HeldBody final
+{
+    BotCore::Who::Kind mBody = BotCore::Who::Kind::eAbe;
+    Guid mTlv; // the TLV it was made from (a spawner's own for one it let out; a fart has none)
+    s32 mX = 0;
+    s32 mY = 0;
+    s32 mVelXFp = 0; // as the game has it (FP::fpValue)
+    s32 mVelYFp = 0;
+    bool mFacingLeft = false;
+    bool mHalf = false;
+    BodyDoing mDoing = BodyDoing::eOther;
 };
 
 // How far a talk is with who wants to hear a code (a sentry, a lock, a Mudokon that sings)
@@ -125,8 +152,11 @@ public:
     // The cells ahead of him a portal is looked for when he hops, and when he jumps running
     virtual s32 CellsAHopIntoAPortal() const = 0;
     virtual s32 CellsARunJumpIntoAPortal() const = 0;
+    // A hand stone shows its screens until a key is pressed at each, and lets him go after the last (Oddysee: the pad's own keys do it)
+    virtual bool AStoneIsLeftByAKey() const = 0;
     // He comes up out of a roll at a run and jumps from the next cell (Exoddus: he misses that jump at every start; he stands up and runs up to it)
     virtual bool JumpsOutOfARoll() const = 0;
+    virtual bool SlidesIntoAWell() const = 0; // out of a run, with up held while he slides to a stand (IntoWell)
     // A Mudokon hears a word said to it
     virtual bool MudokonHearsSpeech(bool inCurrentCamera, bool deaf) const = 0;
     // Stood at x in a lever's TLV (its left and right edge) and facing that way, the action key pulls it
@@ -140,6 +170,11 @@ public:
     virtual s32 ParamiteHunger(BaseAliveGameObject& paramite) const = 0;
     // Whom his chant would take over now (null: nobody)
     virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
+    // The body he drives now (Exoddus: AeBodies.cpp)
+    virtual HeldBody Held() const
+    {
+        return {};
+    }
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
     virtual void Probe(GameNote& note) const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;

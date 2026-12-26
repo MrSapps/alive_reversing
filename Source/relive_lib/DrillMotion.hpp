@@ -82,7 +82,21 @@ public:
     {
         return mState;
     }
-    // Restoring a save (the speed and the "off speed stroke" flag are not part of it)
+    // The stroke it is in: its speed, and whether it is one at the off speed (the pause after it is the off one then)
+    s32 CurrentSpeedRaw() const
+    {
+        return mCurrentSpeedRaw;
+    }
+    bool OnOffSpeed() const
+    {
+        return mSpeedChange;
+    }
+    void RestoreStroke(s32 speedRaw, bool onOffSpeed)
+    {
+        mCurrentSpeedRaw = speedRaw;
+        mSpeedChange = onOffSpeed;
+    }
+    // Restoring a save (RestoreStroke: the rest of it, where the save has that)
     void Restore(State state, s32 offTimer, s32 offsetRaw)
     {
         mState = state;

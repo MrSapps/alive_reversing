@@ -144,8 +144,7 @@ bool Host::PlayPath(BaseMap& map)
     *mAbe = Bot::GameView::ReadAbe(map);
     LeavePath(map);
     const Bot::AbeState& abe = *mAbe;
-    // (a path is entered when nothing dead waits to go: the world at its door is saved as it is)
-    const Route::Stop stop = abe.mValid && !abe.mTransition && (mOwner || Bot::Checkpoint::TheDeadAreGone()) ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
+    const Route::Stop stop = abe.mValid && !abe.mTransition && (mOwner || Bot::Checkpoint::TheDeadAreGone()) ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop(); // (entered when nothing dead waits to go: the world at the door is saved as it is)
     if (!stop.mPlays || (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
     {
         return mOwner != nullptr;
@@ -168,6 +167,7 @@ bool Host::PlayPath(BaseMap& map)
         mWayBack.Note(view, mCellBefore, here, mOwner->TheRunner().InHand(), [this]() { return mWayBack.KeepsALine() ? mWayBack.TakeLine() : TakeWorldBefore(); });
         mCellBefore = here;
     }
+    mBeasts.TakeNews() ? mOwner->ForgetNoLines() : void();
     BotCore::Turn turn = mSurvey.Step(view, *mPort, mOwner->TheRunner().AtBoundary()) || mBeasts.Step(view, *mPort, mOwner->TheRunner().AtBoundary()) ? BotCore::Turn::eAsking : mOwner->Step(view); // (the rails are asked about first)
     if (abe.mGameEnds && turn != BotCore::Turn::eDone)
     {

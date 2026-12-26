@@ -370,7 +370,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mTargetGuid);
         if (pObj)
         {
-            data.field_54_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_54_obj_id = pObj->mBaseGameObjectId;
         }
     }
 
@@ -380,7 +380,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mFightTargetId);
         if (pObj)
         {
-            data.field_58_target_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_58_target_obj_id = pObj->mBaseGameObjectId;
         }
     }
 
@@ -388,7 +388,7 @@ void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.field_6C_spotting_abe_timer = field_14C_pause_after_chase_timer;
     data.field_70_attack_delay_timer = field_150_attack_delay_timer;
     data.field_74_movement_timer = field_154_movement_timer;
-    data.field_78_sfx_bitmask = field_160_sfx_bitmask;
+    data.field_78_sfx_bitmask = 0; // (which voices play its sound is the sound output's: after a load none of them is this Scrab's)
     data.mPreventDepossession = mPreventDepossession;
     data.mAbeLevel = mAbeLevel;
     data.mAbePath = mAbePath;

@@ -258,6 +258,21 @@ void BaseGameObject::ReorderObjects(const std::vector<Guid>& idsInOrder)
     }
 }
 
+void BaseGameObject::TakeSavedId(const Guid& id)
+{
+    if (!id.IsValid() || id == mBaseGameObjectId)
+    {
+        return;
+    }
+    sObjectIds.Remove(mBaseGameObjectId, this);
+    if (mBaseGameObjectTlvInfo == mBaseGameObjectId)
+    {
+        mBaseGameObjectTlvInfo = id; // (it has no TLV: its own id stands there)
+    }
+    mBaseGameObjectId = id;
+    sObjectIds.Insert(id, this);
+}
+
 void BaseGameObject::ApplySavedHeader(const SaveStateBase& header)
 {
     if (!header.mObjectId.IsValid())
@@ -348,7 +363,7 @@ Guid BaseGameObject::LinkToSave(Guid& link)
     {
         link = Guid{};
     }
-    return pObj ? pObj->mBaseGameObjectTlvInfo : link;
+    return pObj ? pObj->mBaseGameObjectId : link;
 }
 
 void BaseGameObject::ResolveLink(Guid& link, const BaseGameObject* owner, const char* member)
@@ -1291,9 +1306,15 @@ ReliveTypes BaseGameObject::Type() const
     return mBaseGameObjectTypeId;
 }
 
-Guid BaseGameObject::RefreshId(const Guid& objectId)
+Guid BaseGameObject::RefreshId(const Guid& objectId, ReliveTypes onlyType)
 {
     static Guid nullGuid;
+    // Every object keeps its id over a load, and a link is saved as that. In a save of the original game (and of versions before) it is the TLV
+    // the object was made from, which a creature shares with the spawner that let it out and with the next one it lets out
+    if (sObjectIds.Find_Impl(objectId))
+    {
+        return objectId;
+    }
     if (objectId != nullGuid)
     {
         for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
@@ -1304,7 +1325,7 @@ Guid BaseGameObject::RefreshId(const Guid& objectId)
                 break;
             }
 
-            if (pObj->mBaseGameObjectTlvInfo == objectId)
+            if (pObj->mBaseGameObjectTlvInfo == objectId && (onlyType == ReliveTypes::eNone || pObj->Type() == onlyType))
             {
                 return pObj->mBaseGameObjectId;
             }

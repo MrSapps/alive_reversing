@@ -63,6 +63,7 @@ struct Lever final
     bool mGivesRing = false; // (a singer) it gives him the ring's power
     bool mHidesHim = false;  // (a lock with a spirit) it gives him what makes him unseen: as it is slapped, and once it is broken each time he is on its screen without it
     bool mBroken = false;    // (such a lock) there is nothing more to slap
+    std::vector<u32> mLetsOut; // the hunters behind the gate it opens (the numbers of their guids): they come out, some while after
     Facts mFollow;           // what a timer turns the other way after it (TimerTrigger toggles its outputs), of the switches no lever turns itself: a torch, the door of a hub
     s32 mKennelX = -1;       // where the Slog kennel is that its switch, or one that follows it, sets going (-1: none)
     Facts mNeeds;            // the song has to be learned first
@@ -101,6 +102,7 @@ struct Hunter final
     Cell mCell = -1; // the cell of the floor it is on now, else of its place in the path's data
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
     bool mCanBeTaken = false; // a chant takes it over (Exoddus' Scrabs and Paramites)
+    bool mComesOver = false; // it goes over a floor's end after him, and down (Exoddus' Scrabs and Fleeches)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };
 // A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off

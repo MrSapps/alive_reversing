@@ -284,6 +284,12 @@ void FlyingSlig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMana
             pFlyingSlig->field_2B8_max_speed_up = (FP_FromDouble(0.7) * pFlyingSlig->GetSpriteScale());
         }
 
+        if (pSaveState->mAccelerationSaved)
+        {
+            pFlyingSlig->field_2B4_max_slow_down = pSaveState->mMaxSlowDown;
+            pFlyingSlig->field_2B8_max_speed_up = pSaveState->mMaxSpeedUp;
+        }
+
         pFlyingSlig->field_17C_launch_switch_id = pSaveState->field_38_launch_switch_id;
 
 
@@ -368,6 +374,9 @@ void FlyingSlig::VGetSaveState(SerializedObjectData& pSaveBuffer)
     }
 
     data.field_38_launch_switch_id = field_17C_launch_switch_id;
+    data.mAccelerationSaved = true;
+    data.mMaxSlowDown = field_2B4_max_slow_down;
+    data.mMaxSpeedUp = field_2B8_max_speed_up;
 
     data.mPossessed = this == sControlledCharacter;
     data.mThrowGrenade = mThrowGrenade;
@@ -398,7 +407,7 @@ void FlyingSlig::VGetSaveState(SerializedObjectData& pSaveBuffer)
         auto pObj = sObjectIds.Find_Impl(field_158_obj_id);
         if (pObj)
         {
-            data.field_58_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_58_obj_id = pObj->mBaseGameObjectId;
         }
     }
 
@@ -496,23 +505,7 @@ void FlyingSlig::VPostRestore()
         }
     }
 
-    if (field_158_obj_id != Guid{})
-    {
-        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-        {
-            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-            if (!pObj)
-            {
-                break;
-            }
-
-            if (pObj->mBaseGameObjectTlvInfo == field_158_obj_id)
-            {
-                field_158_obj_id = pObj->mBaseGameObjectId;
-                break;
-            }
-        }
-    }
+    BaseGameObject::ResolveLink(field_158_obj_id, this, "field_158_obj_id");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

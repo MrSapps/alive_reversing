@@ -712,7 +712,11 @@ void Abe::VPostRestoreFromTlv()
     }
     BaseAliveGameObjectCollisionLineType = 0;
 
-    // The bird portal he was in, and the stone he stands at (the TLV he is in)
+    // The bird portal he was in, and the stone he stands at (the TLV he is in). He is restored in place: what he had when the save was loaded is another world's
+    field_1A0_portal = nullptr;
+    mHandStone = nullptr;
+    mMovieStone = nullptr;
+    mBellsongStone = nullptr;
     if (mPortalLinkId.IsValid())
     {
         field_1A0_portal = dynamic_cast<IBirdPortal*>(sObjectIds.Find_Impl(mPortalLinkId));
@@ -2757,7 +2761,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mPortalId = Guid{};
     if (field_1A0_portal)
     {
-        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectTlvInfo;
+        pSaveState.mPortalId = field_1A0_portal->mBaseGameObjectId;
     }
 }
 

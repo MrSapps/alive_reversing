@@ -1,4 +1,5 @@
 #include "PullLever.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include "RingBlast.hpp"
 #include "../Drops.hpp"
 
@@ -28,9 +29,17 @@ Facts PullLever::Changes() const
     {
         changes.push_back(Dead(mLever.mId));
     }
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
     const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
+}
+
+Facts PullLever::ComesLater() const
+{
+    Facts later = mLever.mKind == Lever::Kind::eSpirit ? Facts{SwitchIs(mLever.mSwitch, 1)} : Facts();
+    std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(later), [](u32 hunter) { return Changed(hunter); });
+    return later;
 }
 
 static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
@@ -132,7 +141,7 @@ Lines PullLever::Pull(const View& view) const
         case Lever::Kind::eWheel:
             return {{Step::HoldUntil(Bot::Btn::eUp, pulled)}};
         case Lever::Kind::eStone:
-            return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
+            return ReadStone(pulled, here);
         case Lever::Kind::eBells:
             return RingBells();
         case Lever::Kind::eSentry:
@@ -141,14 +150,31 @@ Lines PullLever::Pull(const View& view) const
             return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
         // (the spirit takes its time and needs nobody: he stays for it, or is on his way as soon as the lock is broken)
         case Lever::Kind::eSpirit:
-        {
-            const Line slap = {Step::Face(faceLeft), Step::HoldUntil(Bot::Btn::eSpeak5, Dead(mLever.mId))}; // (it throws him back a cell or so as it breaks: that is after it)
-            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{slap};
-        }
+            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{Slap(view, faceLeft)};
         case Lever::Kind::eLever:
             break;
     }
     return {{Step::Face(faceLeft), Step::Press(Bot::Btn::eAction), Step::Until(pulled)}};
+}
+
+static const s32 kLooksAtAStone = 12; // search: presses: a stone has three screens at most, each fades out and in and hears no key meanwhile
+static const s32 kBetweenLooks = 20;  // search: turns between two presses
+
+// Its switch is set as he lays his hand on it. Where its screens wait for a key he presses it until he stands there again: the key does nothing else
+Lines PullLever::ReadStone(const Fact& pulled, Cell here)
+{
+    if (!Bot::GameSide::Now().AStoneIsLeftByAKey())
+    {
+        return {{Step::Press(Bot::Btn::eUp), Step::Until(pulled)}};
+    }
+    Line line = {Step::Hold(Bot::Btn::eUp, 2), Step::Until(pulled)};
+    for (s32 look = 0; look < kLooksAtAStone; look++)
+    {
+        line.push_back(Step::Hold(Bot::Btn::eConfirm, 2));
+        line.push_back(Step::Hold(0, kBetweenLooks));
+    }
+    line.push_back(Step::Until(At(Who::Abe(), here)));
+    return {line};
 }
 
 // A hello face to face, its code said back, and it has done its part: the ring is his, its lever is pulled, or it has brought its lift and is gone.

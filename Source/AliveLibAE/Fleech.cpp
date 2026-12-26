@@ -329,7 +329,7 @@ void Fleech::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId);
         if (pObj)
         {
-            data.mPlatformId = pObj->mBaseGameObjectTlvInfo;
+            data.mPlatformId = pObj->mBaseGameObjectId;
         }
     }
     else
@@ -342,7 +342,7 @@ void Fleech::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mFoodObjId);
         if (pObj)
         {
-            data.mFoodObjId = pObj->mBaseGameObjectTlvInfo;
+            data.mFoodObjId = pObj->mBaseGameObjectId;
         }
     }
     else
@@ -399,7 +399,7 @@ void Fleech::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mScrabOrParamite);
         if (pObj)
         {
-            data.mScrabOrParamite = pObj->mBaseGameObjectTlvInfo;
+            data.mScrabOrParamite = pObj->mBaseGameObjectId;
         }
     }
     else

@@ -220,6 +220,10 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
     {
         return (fact.mKey == Unseen().mKey ? world.mInvisible : world.mInvisCharge) == (fact.mValue != 0);
     }
+    if (fact.mKey == HasBrew().mKey || fact.mKey == Heals().mKey)
+    {
+        return (fact.mKey == HasBrew().mKey ? world.mBrew : world.mHeals) == (fact.mValue != 0);
+    }
     if (fact.mKey == InWell().mKey)
     {
         return (abe.mThrough == Bot::Through::eWell) == (fact.mValue != 0);
@@ -237,7 +241,7 @@ bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bo
         }
         return comes != (fact.mValue != 0);
     }
-    return !abe.mChanting || !LiveSlig(world, map, HoldsNobody());
+    return !abe.mChanting || world.mHeldBeast.mId != 0 || !LiveSlig(world, map, HoldsNobody());
 }
 
 } // namespace BotCore

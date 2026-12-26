@@ -111,6 +111,10 @@ struct FlyingSligSaveState final : public SaveStateBase
     s32 field_A4_bobbing_values_index;
     FP field_A8_bobbing_value;
     s16 field_15C_voice_pitch_min;
+    // How it brakes and speeds up: one that was a naked Slig has others than one taken over in the air (false: a save without them)
+    bool mAccelerationSaved = false;
+    FP mMaxSlowDown = {};
+    FP mMaxSpeedUp = {};
 };
 
 class FlyingSlig final : public BaseAliveGameObject

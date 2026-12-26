@@ -1,0 +1,19 @@
+# Exoddus: a Scrab he holds spins, saved while it does: which voices play its sound is the sound output's and no part of the save
+timeout 180
+start mudanchee_vault 7 4
+wait_until in_game
+wait_frames 40
+hold chant 150
+wait_frames 20
+expect_controlled eScrab
+hold speak1 4
+wait_frames 90
+quicksave
+hash_mark saved
+hold action 60
+hash_mark later
+quickload
+expect_hash saved
+hold action 60
+expect_hash later
+quit

@@ -230,6 +230,7 @@ private:
         s32 mAbeX = 0;
         s32 mAbeY = 0;
         bool mAbeHalf = false;
+        bool mAbeHangs = false;
         // The health bees took from him in this try: a sting neither stops nor turns him and the health comes back; only the last of several kills, and that is a stop
         s32 mStung = 0;
         s32 mHealthSeen = 0;

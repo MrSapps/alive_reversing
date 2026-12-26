@@ -1,5 +1,6 @@
 #include "Hang.hpp"
 #include <algorithm>
+#include <cstdlib>
 
 namespace BotCore {
 
@@ -18,6 +19,19 @@ bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
         edge--;
     }
     return edge >= 0;
+}
+
+std::vector<bool> Hang::WithALedge(const Bot::NavGraph& map)
+{
+    std::vector<bool> cells(map.Nodes().size(), false);
+    for (std::size_t i = 0; i < map.Edges().size(); i++)
+    {
+        if (map.Edges()[i].mTo >= 0 && EndsOnALedge(map, static_cast<s32>(i)))
+        {
+            cells[static_cast<std::size_t>(map.Edges()[i].mTo)] = true;
+        }
+    }
+    return cells;
 }
 
 std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
@@ -108,6 +122,50 @@ std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way,
         }
     }
     return cells;
+}
+
+void Hang::RollsOff(u32 keys, Cell to, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    const Fact lands = OnFloorOf(to);
+    const auto over = [stands = live(lands), hangs = live(HangsBy(-1))]() { return stands() || hangs(); };
+    out.push_back(Bot::LineStep::HoldUntil(keys, over, kUntilCap, FactText(lands)));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(to)), kUntilCap, FactText(ComesUpOn(to))));
+    out.push_back(Bot::LineStep::Until(live(lands), kUntilCap, FactText(lands)));
+}
+
+static const std::size_t kCellsToGoUpFrom = 8; // search: the cells of other floors looked at, a screen's floor has about fifteen
+
+std::vector<Cell> Hang::CellsOfItsScreen(const Bot::NavGraph& map, s32 x, s32 y)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && !n.mLow && map.CameraOf(n.mX, n.mY) == map.CameraOf(x, y))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+// The ledges he can hang from on a bomb's screen, but those of its own floor; where there is none, the cells of its other floors nearest to it
+std::vector<Cell> Hang::HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
+{
+    if (bomb.mStands.empty())
+    {
+        return {};
+    }
+    const std::vector<bool> hasLedge = WithALedge(map);
+    const auto node = [&map](Cell cell) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(cell)]; };
+    const Bot::NavNode& its = node(bomb.mStands[0]);
+    std::vector<Cell> floors = CellsOfItsScreen(map, its.mX, its.mY);
+    floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
+    std::vector<Cell> ledges;
+    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&hasLedge](Cell cell) { return hasLedge[static_cast<std::size_t>(cell)]; });
+    std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
+    floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
+    return ledges.empty() ? floors : ledges;
 }
 
 } // namespace BotCore

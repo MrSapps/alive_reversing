@@ -1227,6 +1227,11 @@ void CrawlingSlig::Motion_1_UsingButton()
 {
     // Check for using a slig button which is a button than can trigger an id
     auto pSligButton = static_cast<CrawlingSligButton*>(sObjectIds.Find_Impl(mSligButtonId));
+    // (a load leaves the locker to be found again: one Abe holds has looked for it only when the up key was pressed)
+    if (!pSligButton && !mTlvHeader)
+    {
+        mTlvHeader = FindPantsOrWings();
+    }
     if (pSligButton && GetAnimation().GetCurrentFrame() == 8)
     {
         pSligButton->UseButton();

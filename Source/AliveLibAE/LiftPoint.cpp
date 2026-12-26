@@ -777,6 +777,7 @@ void LiftPoint::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mMoveToFloorLevel = mMoveToFloorLevel;
     data.mKeepOnMiddleFloor = mKeepOnMiddleFloor;
     data.mPlatformBaseSaved = true;
+    data.mIgnoreLiftMover = mIgnoreLiftMover;
     data.mPlatformBaseXOffset = mPlatformBaseXOffset;
     data.mPlatformBaseWidthOffset = mPlatformBaseWidthOffset;
     data.mPlatformBaseYOffset = mPlatformBaseYOffset;
@@ -819,6 +820,7 @@ void LiftPoint::CreateFromSaveState(SerializedObjectData& pData, ResourceManager
         pLiftPoint->mFloorLevelY = pState->mFloorLevelY;
         pLiftPoint->mLiftPointStopType = pState->mLiftPointStopType;
 
+        pLiftPoint->mIgnoreLiftMover = pState->mIgnoreLiftMover;
         pLiftPoint->mMoving = pState->mMoving;
         pLiftPoint->mTopFloor = pState->mTopFloor;
         pLiftPoint->mMiddleFloor = pState->mMiddleFloor;

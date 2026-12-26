@@ -49,6 +49,7 @@ Answer::Stop Oracle::StopOf(StopKind kind, s32 keep) const
     stop.mX = mTry.mAbeX;
     stop.mY = mTry.mAbeY;
     stop.mHalf = mTry.mAbeHalf;
+    stop.mHangs = mTry.mAbeHangs;
     BaseAliveGameObject* pVictim = nullptr;
     // (what never came true because something struck him in the wait, an orb that broke his chant off, is that thing's doing)
     const bool abeDied = kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead;
@@ -119,6 +120,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mLineLen = PlayLength(mTry.mStart, mTry.mLine.mEndTurn, mTry.mLine.mGoalTurn);
     const std::size_t len = static_cast<std::size_t>(std::max(0, mAnswer.mLineLen));
     mAnswer.mHashes = mRec.mHashes;
+    mAnswer.mParts = NamesDifferences() ? std::make_shared<std::vector<StateHash>>(mRec.mParts) : nullptr;
     mAnswer.mHashes.resize(std::min(mAnswer.mHashes.size(), len + 1));
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
@@ -176,6 +178,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     mTry.mAbeX = abe.mX;
     mTry.mAbeY = abe.mY;
     mTry.mAbeHalf = abe.mHalfScale;
+    mTry.mAbeHangs = abe.Hangs();
     const MudokonCounts counts = MudokonCounts::Read();
     const BaseAliveGameObject::HurtBy& by = GameSide::Now().Abe()->mHurtBy;
     const s32 before = mTry.mHealthSeen > 0 ? mTry.mHealthSeen : mBase.mHealth;

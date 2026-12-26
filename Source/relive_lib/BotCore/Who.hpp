@@ -8,13 +8,18 @@ namespace BotCore {
 
 struct Who final
 {
+    // (of the bodies a chant takes over only one is driven at a time: whose it is, is the id of its TLV)
     enum class Kind : u8
     {
         eAbe,
-        eSlig, // a Slig Abe has taken over (a possession), by the id of its TLV
+        eSlig,    // on foot, with its trousers
+        eFlier,   // a flying Slig
+        eFart,    // what a brew lets him steer
+        eGlukkon,
+        eNaked,   // a Slig without its trousers
     };
     Kind mKind = Kind::eAbe;
-    u32 mId = 0; // eSlig: the Slig's id (camera x 1000 + TLV index, as Bot::Entity::mId)
+    u32 mId = 0; // whose it is (camera x 1000 + TLV index, as Bot::Entity::mId; Abe and his fart: 0)
 
     static Who Abe()
     {

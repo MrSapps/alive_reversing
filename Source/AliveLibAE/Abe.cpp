@@ -674,6 +674,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mHandStoneCams[0] = pData.mHandStoneCam1;
     gAbe->mHandStoneCams[1] = pData.mHandStoneCam2;
     gAbe->mHandStoneCams[2] = pData.mHandStoneCam3;
+    gAbe->mFmvName = pData.mFmvName;
 
     gAbe->mHasEvilFart = pData.mHasEvilFart;
     gAbe->mDstWellLevel = pData.mDstWellLevel;
@@ -1425,7 +1426,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId);
         if (pObj)
         {
-            pSaveState.mPlatformId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPlatformId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1459,7 +1460,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mFadeId);
         if (pObj)
         {
-            pSaveState.mDeathFadeOutId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mDeathFadeOutId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1471,7 +1472,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mOrbWhirlWindId);
         if (pObj)
         {
-            pSaveState.mOrbWhirlWindId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mOrbWhirlWindId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1482,7 +1483,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mPossessedObjectId);
         if (pObj)
         {
-            pSaveState.mPossessedObjectId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPossessedObjectId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1493,7 +1494,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mThrowableId);
         if (pObj)
         {
-            pSaveState.mThrowableId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mThrowableId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1504,7 +1505,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mPullRingRopeId);
         if (pObj)
         {
-            pSaveState.mPullRingRopeId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mPullRingRopeId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1515,7 +1516,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mSlappableOrPickupId);
         if (pObj)
         {
-            pSaveState.mSlappableOrPickupId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mSlappableOrPickupId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1526,7 +1527,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mWorkWheelId);
         if (pObj)
         {
-            pSaveState.mWorkWheelId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mWorkWheelId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1537,7 +1538,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         auto pObj = sObjectIds.Find_Impl(mBirdPortalId);
         if (pObj)
         {
-            pSaveState.mBirdPortalId = pObj->mBaseGameObjectTlvInfo;
+            pSaveState.mBirdPortalId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -1550,6 +1551,8 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mHandStoneCam1 = mHandStoneCams[0];
     pSaveState.mHandStoneCam2 = mHandStoneCams[1];
     pSaveState.mHandStoneCam3 = mHandStoneCams[2];
+    std::memset(pSaveState.mFmvName, 0, sizeof(pSaveState.mFmvName));
+    std::strncpy(pSaveState.mFmvName, mFmvName.c_str(), sizeof(pSaveState.mFmvName) - 1);
     pSaveState.mHasEvilFart = mHasEvilFart;
     pSaveState.mDstWellLevel = mDstWellLevel;
     pSaveState.mDstWellPath = mDstWellPath;

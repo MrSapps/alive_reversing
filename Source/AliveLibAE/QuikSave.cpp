@@ -1299,8 +1299,13 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
             continue;
         }
         // The object made takes the id it was saved with, and what its constructor makes the ids that come from it.
-        // Not Abe, who is restored in place and keeps his id
-        if (pSaveStateBase->mObjectId.IsValid() && pSaveStateBase->mType != ReliveTypes::eAbe)
+        // An Abe who is there is restored in place: he takes the id he was saved with, which is another one in another run of the game
+        const bool inPlace = pSaveStateBase->mType == ReliveTypes::eAbe && gAbe;
+        if (inPlace)
+        {
+            gAbe->TakeSavedId(pSaveStateBase->mObjectId);
+        }
+        if (pSaveStateBase->mObjectId.IsValid() && !inPlace)
         {
             Guid::CreationScope idScope(pSaveStateBase->mObjectId);
             RestoreObjectState(pSaveStateBase->mType, pSaveData.mObjectsStateData, resMan, map, blobStates);
