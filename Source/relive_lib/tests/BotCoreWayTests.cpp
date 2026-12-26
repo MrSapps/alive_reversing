@@ -666,6 +666,95 @@ TEST_F(BotCoreWays, AHunterIsDrawnAndLeftBelowAnotherFloor)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lure.EndCell(view, 0))].mY, 160);
 }
 
+// A Slog that sleeps is not drawn off (to go to it is to wake it); awake it is. With a machine that gives grenades either is a thing to throw at and is not fed;
+// where the path's throwable is a rock it is none
+TEST_F(BotCoreWays, ASleepingSlogIsNotDrawnOffAndOnlyWhatBlastsIsThrownAtOne)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    relive::Path_BoomMachine machineTlv;
+    machineTlv.mTlvType = ReliveTypes::eBoomMachine;
+    World world;
+    Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+    slog.mGuid = Guid::NewGuid();
+    world.mEntities = {slog, MakeEntity(EntityKind::eRockSack, 2004, 300, 110, 350, 160)};
+    world.mTlvs = {&machineTlv, &machineTlv};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    for (const bool asleep : {false, true})
+    {
+        world.mEntities[0].mAsleep = asleep;
+        world.mRealRocks = false;
+        const BotCore::View view(world, abe, map);
+        ASSERT_EQ(view.Hunters().size(), 1u);
+        EXPECT_EQ(view.Hunters()[0].mAsleep, asleep);
+        BotCore::Offers offers;
+        BotCore::Lure::Find(view, offers);
+        EXPECT_EQ(offers.All().empty(), asleep);
+        ASSERT_EQ(view.Targets().size(), 1u);
+        EXPECT_EQ(view.Targets()[0].mId, 8000u);
+        EXPECT_FALSE(view.Targets()[0].mEats);
+        world.mRealRocks = true;
+        EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+    }
+}
+
+// A lever on the lower floor whose pull puts on a beam across that floor, and a Slog: the Slog can be fried, by going past the beam, back, and the pull. A beam
+// that the pull puts off is no trap
+TEST_F(BotCoreWays, AHunterIsFriedInTheBeamALeverPutsOn)
+{
+    for (const bool onAtFirst : {false, true})
+    {
+        NavInput in = TwoFloors();
+        NavFeature wall = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+        wall.mSwitch = 26;
+        wall.mBeam = true;
+        wall.mStartClosed = onAtFirst;
+        in.mFeatures.push_back(wall);
+        NavGraph map;
+        map.Build(in);
+        World world;
+        Entity lever = MakeEntity(EntityKind::eLever, 9, 300, 236, 350, 260);
+        lever.mSwitch = 26;
+        world.mEntities.push_back(lever);
+        Entity slog = MakeEntity(EntityKind::eSlog, 8000, 560, 240, 584, 260);
+        slog.mGuid = Guid::NewGuid();
+        world.mEntities.push_back(slog);
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mX = 325;
+        abe.mY = 260;
+        const BotCore::View view(world, abe, map);
+        BotCore::Offers offers;
+        BotCore::Fry::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), onAtFirst ? 0u : 1u);
+        if (!onAtFirst)
+        {
+            const BotCore::Action& fry = *offers.All()[0];
+            EXPECT_EQ(fry.Changes(), (BotCore::Facts{BotCore::Dead(8000), BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))}));
+            const BotCore::Lines lines = fry.Do(view);
+            ASSERT_FALSE(lines.empty());
+            EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(8000));
+            EXPECT_EQ(lines[0][lines[0].size() - 2].mKind, BotCore::Step::Kind::ePress); // (the pull, and at once the wait for its death)
+            // (pulled from the stand nearest the beam, wherever he set out from)
+            s32 nearest = 0;
+            for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
+            {
+                nearest = std::max(nearest, map.Nodes()[static_cast<std::size_t>(stand.mCell)].mX);
+            }
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(fry.EndCell(view, 0))].mX, nearest);
+        }
+    }
+}
+
 // A Slig on the lower floor, on its own screen, that comes after whom it has seen (its data says so): he goes to it, back to a floor of another screen and level,
 // and rests until the Slig stands on the screen he is on; its own calm is not kept, and it is another thing then
 TEST_F(BotCoreWays, ASligIsDrawnOffItsScreenToWhereHeRests)

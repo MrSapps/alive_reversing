@@ -439,7 +439,8 @@ void BuildEntities(BinaryPath& path, World& world)
                     break;
                 case ReliveTypes::eSlog:
                     e.mKind = EntityKind::eSlog;
-                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep;
+                    // (one asleep is a hunter in waiting: it wakes as he passes. In Exoddus only one that a switch sets on him for now, Slog's own anger switch)
+                    keep = !static_cast<const relive::Path_Slog&>(tlv).mAsleep || GetGameType() != GameType::eAe || static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId > 1;
                     if (GetGameType() == GameType::eAe && static_cast<const relive::Path_Slog&>(tlv).mAsleep)
                     {
                         RockAt at;
@@ -459,6 +460,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mInputs[0] = static_cast<const relive::Path_Slog&>(tlv).mBoneEatingTime;
                     // (and the switch that sets it on him, SwitchZoneTask)
                     e.mInputs[5] = static_cast<const relive::Path_Slog&>(tlv).mAngerSwitchId;
+                    e.mAsleep = static_cast<const relive::Path_Slog&>(tlv).mAsleep;
                     break;
                 case ReliveTypes::eMeatSack:
                     // (a sack like the other: what it gives is meat)
