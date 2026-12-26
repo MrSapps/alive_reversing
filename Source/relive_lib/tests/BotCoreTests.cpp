@@ -2766,9 +2766,8 @@ TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
     EXPECT_FALSE(Logged(port, "never"));
 }
 
-// He gets there and can not stay: the way and the next action are asked in one breath, the way without its wait, from a later moment while they do not pass together.
-// Then both are played as they were seen
-TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
+// What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
+TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
 {
     Bot::NavGraph map;
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
@@ -2778,53 +2777,33 @@ TEST(BotCoreRunner, WhereHeCanNotStayTheNextActionIsAskedInTheSameBreath)
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 3u);
         o.Add<FakeAction>("Say", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
     });
-    const s32 together = 41 + 24 + 24; // (the start from which both pass: the second width begins at 41, and each moment is 24 later)
-    std::vector<s32> tails;
-    bool playsOn = false;
-    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
-        answer = Bot::Answer();
-        tails.push_back(ask.mSafeAfter);
-        answer.mStart = ask.mStarts.mFirst;
-        playsOn = ask.mThen && ask.mThen->mPlayOn;
-        Bot::Answer::Stop stop;
-        stop.mStart = ask.mStarts.mFirst;
-        stop.mPrim = static_cast<s32>(ask.mLine.size());
-        stop.mKind = Bot::StopKind::eAbeDead;
-        stop.mBy = ReliveTypes::eScrab;
-        if (ask.mSafeAfter > 0 && ask.mThen)
-        {
-            answer.mVerdict = Bot::Verdict::eCantStay;
-            answer.mStops.push_back(stop);
-            answer.mTried.push_back({stop.mStart, false});
-            return;
-        }
-        answer.mVerdict = Bot::Verdict::ePass;
-        if (ask.mThen)
-        {
-            answer.mThenAnswer = std::make_shared<Bot::Answer>();
-            answer.mThenAnswer->mVerdict = answer.mStart >= together ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
-            answer.mThenAnswer->mStops.push_back(stop);
-        }
-    };
     BotCore::View view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
+    const s32 seenAt = 301;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        if (ask.mLine.size() == 3u)
+        {
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+            answer.mThenAnswer->mStart = seenAt;
+            view.SetTrue(there);
+            return;
+        }
+        const s32 gap = seenAt - 2;
+        const bool passes = ask.mStarts.mFirst <= gap && gap <= ask.mStarts.mLast && (gap - ask.mStarts.mFirst) % ask.mStarts.mCoarse == 0;
+        answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+    };
     runner.Begin(view, {BotCore::Rescued(7)});
-    for (int i = 0; i < 20 && !Logged(port, "the next action passes"); i++)
+    for (int i = 0; i < 10 && port.mAsked.size() < 3; i++)
     {
         runner.Step(view);
     }
-    EXPECT_TRUE(Logged(port, "Go: he gets there and can not stay: asked in one breath with Say"));
-    EXPECT_TRUE(Logged(port, "the next action passes"));
-    EXPECT_FALSE(Logged(port, "never"));
-    ASSERT_EQ(tails.size(), 5u); // (alone at both widths, and in one breath from 41, 65 and 89)
-    EXPECT_GT(tails[1], 0);
-    EXPECT_EQ(tails[2], 0);
-    EXPECT_EQ(tails[4], 0);
-    EXPECT_EQ(port.mAsked[4].mFirst, together);
-    EXPECT_TRUE(playsOn); // (all of it is played, and he need not be where the first line ends: it is planned from where he is)
-    runner.Step(view);
-    EXPECT_EQ(runner.Why().find("did not do what it says"), std::string::npos) << runner.Why();
-    EXPECT_EQ(runner.Count().mSteps, 1);
+    ASSERT_EQ(port.mAsked.size(), 3u);
+    EXPECT_EQ(port.mAsked[1].mCoarse, 8);
+    EXPECT_EQ(port.mAsked[2].mCoarse, 1);
+    EXPECT_EQ(port.mAnswer.mVerdict, Bot::Verdict::ePass);
 }
 
 // Draws a hunter off to one of two places and waits there: the second is dearer, and its line is a step longer

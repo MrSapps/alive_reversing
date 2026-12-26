@@ -86,6 +86,8 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
+        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();
     return true;
@@ -219,13 +221,7 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 // Every stop of this step of the plan so far was a kept fact that broke
 bool Runner::OnlyKeepsStopped() const
 {
-    s32 all = 0;
-    for (const auto& kind : mKinds)
-    {
-        all += kind.second;
-    }
-    const auto keeps = mKinds.find(Bot::StopKind::eKeepBroken);
-    return keeps != mKinds.end() && keeps->second == all;
+    return mKinds.count(Bot::StopKind::eKeepBroken) != 0 && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eKeepBroken; });
 }
 
 // The answer's starts all failed alike and nothing in the game did it: the action's own fault. A kept fact broken (the birds scared, the Mudokon
