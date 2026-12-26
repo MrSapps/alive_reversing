@@ -2543,7 +2543,7 @@ void Paramite::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mMeat);
         if (pObj)
         {
-            data.mMeatId = pObj->mBaseGameObjectTlvInfo;
+            data.mMeatId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -2553,7 +2553,7 @@ void Paramite::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mParamiteWeb);
         if (pObj)
         {
-            data.mParamiteWebId = pObj->mBaseGameObjectTlvInfo;
+            data.mParamiteWebId = pObj->mBaseGameObjectId;
         }
     }
 

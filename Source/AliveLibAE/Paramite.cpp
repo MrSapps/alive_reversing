@@ -290,7 +290,7 @@ static Guid ResolveId(Guid objId)
         BaseGameObject* pObj = sObjectIds.Find_Impl(objId);
         if (pObj)
         {
-            return pObj->mBaseGameObjectTlvInfo;
+            return pObj->mBaseGameObjectId;
         }
     }
     return Guid{};

@@ -454,7 +454,7 @@ void SecurityClaw::VGetSaveState(SerializedObjectData& pSaveBuffer)
             BaseGameObject* pObj = sObjectIds.Find_Impl(mMotionDetectorArray[i]);
             if (pObj)
             {
-                data.mMotionDetectorArray[i] = pObj->mBaseGameObjectTlvInfo;
+                data.mMotionDetectorArray[i] = pObj->mBaseGameObjectId;
             }
         }
     }

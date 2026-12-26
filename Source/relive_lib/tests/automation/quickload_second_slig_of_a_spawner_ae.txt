@@ -1,0 +1,21 @@
+# AE: a Slig spawner still knows which Slig is its own after a quick load. The save named it by the spawner's map object, which every Slig of the
+# spawner has: with a dead one still about, the load took that one, and the spawner turned its switch off, free to make another.
+# (Brewery path 1, switch 141. A Slig that is blown up stays an object for 40 frames.)
+timeout 200
+start brewery 1 11 2325 872
+wait_until in_game
+invincible
+wait_frames 20
+switch 141 1
+wait_frames 10
+expect_objects eSlig 1
+take_damage eSlig eGroundExplosion
+wait_frames 3
+expect_switch 141 0
+switch 141 1
+wait_frames 3
+expect_objects eSlig 2
+restore_check 15
+expect_restore_checks
+expect_switch 141 1
+quit

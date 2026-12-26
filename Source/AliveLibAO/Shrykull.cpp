@@ -352,7 +352,7 @@ void Shrykull::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mZapLineId);
         if (pObj)
         {
-            data.mZapLineId = pObj->mBaseGameObjectTlvInfo;
+            data.mZapLineId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -362,7 +362,7 @@ void Shrykull::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mZapTargetId);
         if (pObj)
         {
-            data.mZapTargetId = pObj->mBaseGameObjectTlvInfo;
+            data.mZapTargetId = pObj->mBaseGameObjectId;
         }
     }
 

@@ -398,7 +398,7 @@ void FlyingSlig::VGetSaveState(SerializedObjectData& pSaveBuffer)
         auto pObj = sObjectIds.Find_Impl(field_158_obj_id);
         if (pObj)
         {
-            data.field_58_obj_id = pObj->mBaseGameObjectTlvInfo;
+            data.field_58_obj_id = pObj->mBaseGameObjectId;
         }
     }
 
@@ -496,23 +496,7 @@ void FlyingSlig::VPostRestore()
         }
     }
 
-    if (field_158_obj_id != Guid{})
-    {
-        for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-        {
-            BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-            if (!pObj)
-            {
-                break;
-            }
-
-            if (pObj->mBaseGameObjectTlvInfo == field_158_obj_id)
-            {
-                field_158_obj_id = pObj->mBaseGameObjectId;
-                break;
-            }
-        }
-    }
+    BaseGameObject::ResolveLink(field_158_obj_id, this, "field_158_obj_id");
 
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)

@@ -23,6 +23,19 @@ static std::vector<s32> RunSearch(::Bot::StartSearch& search, s32 first, s32 las
     return order;
 }
 
+// A save keeps no link to an object that is gone for good (the circle that closed over a stone he read, long ago): every restore looked for it in vain
+TEST(QuickSave, ALinkToWhatIsGoneIsNotSaved)
+{
+    Guid made = Guid::NewGuid();
+    Guid ofATlv = Guid::FromTlvId(Guid::FromString("{12-0-0-0}"));
+    Guid none;
+    EXPECT_TRUE(BaseGameObject::LinkToSave(made) == Guid{});
+    EXPECT_TRUE(made == Guid{}); // (who had it forgets it)
+    EXPECT_TRUE(BaseGameObject::LinkToSave(ofATlv) == ofATlv);
+    EXPECT_TRUE(ofATlv.IsFirstOfTlv());
+    EXPECT_TRUE(BaseGameObject::LinkToSave(none) == Guid{});
+}
+
 TEST(BotOracleSearch, EveryEighthStartFirstThenTheNeighboursOfTheFirstPassThenTheMiddleOfTheLongestRun)
 {
     std::set<s32> passing;

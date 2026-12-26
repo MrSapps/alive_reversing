@@ -593,7 +593,7 @@ void AbilityRing::VGetSaveState(SerializedObjectData& pSaveBuffer)
     BaseGameObject* pTargetObj = sObjectIds.Find_Impl(mRingTargetObjId);
     if (pTargetObj)
     {
-        data.mRingTlvInfo = pTargetObj->mBaseGameObjectTlvInfo;
+        data.mRingTlvInfo = pTargetObj->mBaseGameObjectId;
     }
     pSaveBuffer.Write(data);
 }

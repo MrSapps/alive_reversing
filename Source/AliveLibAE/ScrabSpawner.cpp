@@ -59,41 +59,12 @@ void ScrabSpawner::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.field_4_tlvInfo = mTlvId;
     data.field_8_state = field_38_state;
     data.field_C_spawned_scrab_id = field_3C_spawned_scrab_id;
-
-    if (field_3C_spawned_scrab_id != Guid{})
-    {
-        BaseGameObject* pSpawnedScrab = sObjectIds.Find_Impl(field_3C_spawned_scrab_id);
-        if (pSpawnedScrab)
-        {
-            data.field_C_spawned_scrab_id = pSpawnedScrab->mBaseGameObjectTlvInfo;
-        }
-    }
     pSaveBuffer.Write(data);
 }
 
 void ScrabSpawner::VPostRestore()
 {
-    // The save has the TLV info of the scrab it spawned
-    {
-        if (field_3C_spawned_scrab_id != Guid{})
-        {
-            for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
-            {
-                BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-                if (!pObj)
-                {
-                    break;
-                }
-
-                if (pObj->Type() == ReliveTypes::eScrab && pObj->mBaseGameObjectTlvInfo == field_3C_spawned_scrab_id)
-                {
-                    // Redundant ??
-                    field_3C_spawned_scrab_id = pObj->mBaseGameObjectId;
-                    break;
-                }
-            }
-        }
-    }
+    field_3C_spawned_scrab_id = RefreshId(field_3C_spawned_scrab_id, ReliveTypes::eScrab);
 }
 
 std::vector<BaseGameObject::NotStateMemory> ScrabSpawner::VNotStateMemory()

@@ -94,6 +94,11 @@ public:
     // Sets what the last frame's drawing left on every object that is drawn (see Engine::RunFrame)
     static void MarkDrawnObjects();
 
+    // A link to another object as a save keeps it: that object's own id, which it is made with again. None when the object is gone for good: an id out of the
+    // counter is never given out again (one a TLV made may be made again with its camera, that link is kept). Who asks forgets it as well: the world
+    // is then the one its save makes
+    static Guid LinkToSave(Guid& link);
+
     // Looks for the links ResolveLink could not resolve again (their objects are made by the camera), then calls VPostRestoreFromTlv on every object
     static void PostRestoreAllFromTlv();
 
@@ -130,8 +135,9 @@ public:
     ReliveTypes Type() const;
 
 protected:
-    static Guid RefreshId(const Guid& objectId);
-    // A link to another object, as a restore leaves it: the TLV id of the object it was (see RefreshId). Called in VPostRestore; a link whose
+    // The id of the object a saved link names: by its own id, or in an old save by the TLV it was made from (onlyType: of that type only)
+    static Guid RefreshId(const Guid& objectId, ReliveTypes onlyType = {});
+    // A link to another object, as a restore leaves it (see RefreshId). Called in VPostRestore; a link whose
     // object the camera makes only after the objects of a save (a bird portal, a lift, a pull ring, a motion detector ...) is looked for again
     // by PostRestoreAllFromTlv, and one that is not found then is logged as an error. Never put the member of an object that goes away in it
     static void ResolveLink(Guid& link, const BaseGameObject* owner, const char* member);

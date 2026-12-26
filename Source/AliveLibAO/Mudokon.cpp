@@ -4336,7 +4336,7 @@ void Mudokon::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mLiftPointId);
         if (pObj)
         {
-            data.mLiftPointId = pObj->mBaseGameObjectTlvInfo;
+            data.mLiftPointId = pObj->mBaseGameObjectId;
         }
     }
 
@@ -4346,7 +4346,7 @@ void Mudokon::VGetSaveState(SerializedObjectData& pSaveBuffer)
         BaseGameObject* pObj = sObjectIds.Find_Impl(mBirdPortalId);
         if (pObj)
         {
-            data.mBirdPortalId = pObj->mBaseGameObjectTlvInfo;
+            data.mBirdPortalId = pObj->mBaseGameObjectId;
         }
     }
 
