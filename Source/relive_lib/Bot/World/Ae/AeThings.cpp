@@ -100,6 +100,20 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             thing.mHalf = static_cast<const relive::Path_Fleech&>(tlv).mScale == relive::reliveScale::eHalf;
             thing.mAsleep = static_cast<const relive::Path_Fleech&>(tlv).mAsleep;
             return true;
+        // (what is left in it is read each time: AeBrew.cpp)
+        case ReliveTypes::eBrewMachine:
+            thing.mKind = EntityKind::eBrewMachine;
+            return true;
+        case ReliveTypes::eFlyingSlig:
+        case ReliveTypes::eFlyingSligSpawner:
+        {
+            const auto& flier = static_cast<const relive::Path_FlyingSlig&>(tlv);
+            thing.mKind = EntityKind::eFlier;
+            thing.mHalf = flier.mScale == relive::reliveScale::eHalf;
+            thing.mSpawner = tlv.mTlvType == ReliveTypes::eFlyingSligSpawner;
+            thing.mSwitch = thing.mSpawner ? static_cast<s32>(flier.mSpawnerSwitchId) : 0;
+            return true;
+        }
         default:
             return false;
     }

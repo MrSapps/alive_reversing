@@ -100,6 +100,10 @@ enum class EntityKind : u8
     eFleech,
     // AE's invisible switch: to stand in it sets mSwitch (mOp). mInputs[0]: 1 when it is for him at either scale. One that calls the alarm is no thing of the bot's
     eSwitchZone,
+    // AE's brew machine: a drink of it makes his next fart one he can steer. mMore: the brews it has left
+    eBrewMachine,
+    // AE's flying Slig, or (mSpawner) what lets one out each time its switch mSwitch is on. mLive: one is about, at mLiveX, mLiveY; mAfterHim as a Slog's
+    eFlier,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -383,15 +387,31 @@ struct SligAt final
 
 
 
-// The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
-// pixel (it is drawn under that point, and bobbing)
+// What he flies now (Exoddus: his fart after a brew, or a flying Slig he has taken over), read from the game (GameSide::Flown). Its place is the point the game's own
+// tests for walls go from (a fart is drawn under it, a flying Slig over it and bobbing)
 struct FlownAt final
 {
-    bool mLive = false;
+    bool mLive = false; // it is his and takes a key
+    bool mFart = false;
+    u32 mId = 0; // the flying Slig's entity (World::mFlown only; a fart has none)
+    s32 mX = 0;
+    s32 mY = 0;
+    s32 mVelX100 = 0; // hundredths of a pixel a frame
+    s32 mVelY100 = 0;
+    bool mStill = false; // its speed is nought both ways: only then does a chant blow up a fart
     bool mHalf = false;
     bool mFacingLeft = false;
-    // The game's motion number (0: idle, the only one a lever is pulled from)
-    s32 mMotion = 0;
+    bool mIdles = false; // (a flying Slig) in the one motion a lever is pulled from
+    bool mSpeaks = false;
+    bool mHurt = false; // something has hit it and it is done for
+};
+
+// How far what flies reaches from that point (Exoddus): to each side, up and down
+struct AirRoom final
+{
+    s32 mSide = 0;
+    s32 mOver = 0;
+    s32 mUnder = 0;
 };
 
 // A Slog that is about. Awake it runs Abe down wherever he is.

@@ -6,6 +6,7 @@
 #include "Things.hpp"
 #include "ThrowThings.hpp"
 #include "ViewBeast.hpp"
+#include "Exoddus/AirThings.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -62,6 +63,8 @@ public:
     void SetDucks() { mDucks = true; }
     const Beast& TheBeast() const { return mBeast; }
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
+    const AirThings& Air() const { return mAir; }
+    AirThings& Air() { return mAir; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const
     {
@@ -101,10 +104,7 @@ public:
     // The stretch of floor of a cell (0: none)
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
-    s32 RescuedCount() const
-    {
-        return mRescued;
-    }
+    s32 RescuedCount() const { return mRescued; }
     s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
@@ -143,10 +143,7 @@ public:
     {
         return mState.HasAll(facts);
     }
-    const Bot::Goap::State& Now() const
-    {
-        return mState;
-    }
+    const Bot::Goap::State& Now() const { return mState; }
 
     // For the unit tests
     void SetTrue(const Fact& fact)
@@ -190,6 +187,7 @@ public:
         mPlaces.clear();
         mPut.clear();
         NotePlaces();
+        NoteAirPlaces();
     }
 
     // The switch a thing of the path hangs on (by its Guid's number), -1 when it hangs on none
@@ -226,6 +224,9 @@ public:
 private:
     bool mHangs = false, mDucks = false;
     Beast mBeast;
+    AirThings mAir;
+    void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/ViewAir.cpp)
+    void NoteAirPlaces();
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);

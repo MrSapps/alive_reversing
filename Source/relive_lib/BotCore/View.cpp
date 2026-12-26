@@ -193,12 +193,14 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NotePlates(world);
     NoteWhatIsGone(world);
     NoteThrowing(world, abe);
+    NoteAir(world, abe);
     NoteLifts(world);
     NoteRopes();
     NoteRingTargets(world);
     KeepOffCellsWithAClearWay(world);
     NoteDrops();
     NotePlaces();
+    NoteAirPlaces();
 }
 
 // The places there are now, each with whether Abe is in it

@@ -70,6 +70,8 @@ enum class His : u8
     eBrew,  // he has a brew in him: his fart is one he can steer (Exoddus)
     eHeals, // his next chant heals the sick on his screen (a ring gave him that)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
+    eFlies,      // what he flies takes a key: his fart, or a flying Slig he has taken over (whose: the value, Flies)
+    eFlyerWhole, // nothing has hit what he flies
 };
 // The facts of the beast he rides, which share a kind
 enum class OfTheBeast : u8
@@ -180,6 +182,10 @@ inline Fact CanVanish() { return OfHim(His::eCanVanish); }
 inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
+inline Fact Flies(u32 flierId) { return {OfHim(His::eFlies).mKey, static_cast<s32>(flierId) + 1}; } // he flies that flying Slig (kHisFart: his fart)
+static const u32 kHisFart = 0; // packing: no flying Slig of a path has that id
+inline Fact FliesNothing() { return OfHim(His::eFlies, false); } // it has blown up, or he has not begun
+inline Fact FlyerWhole() { return OfHim(His::eFlyerWhole); } // what he flies has not been shot, bombed or fried
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is

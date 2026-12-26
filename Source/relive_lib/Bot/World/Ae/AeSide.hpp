@@ -50,6 +50,8 @@ public:
     bool Hunts(BaseAliveGameObject& creature) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     const BaseAliveGameObject* WhomAChantTakes() const override;
+    FlownAt Flown() const override; // (Ae/AeFliers.cpp)
+    AirRoom AirRoomOf(bool fart) const override;
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
     void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
@@ -92,6 +94,8 @@ private:
     static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)
     static void ReadTheBeasts(Reading& reading); // (Ae/AeBeasts.cpp)
     static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
+    static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
+    static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
 };
 
 } // namespace Bot

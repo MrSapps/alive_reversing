@@ -24,6 +24,9 @@ enum class Speak : u8
     eSorry, // (Exoddus only)
 };
 
+// One fact to a function of the game as it is each turn
+using LiveFact = std::function<std::function<bool()>(const Fact&)>;
+
 struct Step final
 {
     enum class Kind : u8
@@ -36,6 +39,7 @@ struct Step final
         eUntil,   // wait with no key until the fact is true in the game (read each turn), at most mMaxFrames: else the try fails
         eHoldUntil, // hold mBits until the fact is true in the game (a chant until the Mudokon is through the portal), at most mMaxFrames: else the try fails
         eRunJump, // run to the cell's side and jump as he comes to it
+        eByItsPilot, // what another body does in the middle of Abe's line (what he flies): its own pilot makes the step (mMade)
         eEdge,    // take one edge of the map as the map's kind says (a hop, a roll, a hoist, a lift: Bot::Prim by EdgeKind)
     };
     Kind mKind = Kind::eMoveTo;
@@ -57,6 +61,8 @@ struct Step final
     bool mEndsLow = false; // eMoveTo by a roll: he is crouched when it is done, also where he was there already
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
+    std::function<Bot::LineStep(const LiveFact&)> mMade; // eByItsPilot
+
     static Step MoveTo(Cell cell, Bot::Gait gait = Bot::Gait::eWalk);
     static Step Face(bool left);
     static Step RunJump(Cell takeOff, bool left);
@@ -68,6 +74,13 @@ struct Step final
     static Step Until(const Fact& fact, s32 maxFrames = kUntilCap);
     static Step HoldUntil(u32 bits, const Fact& fact, s32 maxFrames = kUntilCap);
     static Step Edge(s32 edgeIndex, bool runsOn = false);
+    static Step ByItsPilot(const std::function<Bot::LineStep(const LiveFact&)>& made)
+    {
+        Step step;
+        step.mKind = Kind::eByItsPilot;
+        step.mMade = made;
+        return step;
+    }
 };
 
 using Line = std::vector<Step>;
@@ -78,8 +91,7 @@ bool EdgeKindInLines(Bot::EdgeKind kind);
 inline bool EdgeInLines(const Bot::NavEdge& edge) { return EdgeKindInLines(edge.mKind) || edge.mByAPlate; } // (a teleporter by its lever is an action of its own)
 
 // The Ask's line for a line of steps of who: Abe's go through Bot::Prim, a held Slig's through SligPilot. An Until step reads the live game
-// through `live` (one fact to a function of the game as it is each turn).
-using LiveFact = std::function<std::function<bool()>(const Fact&)>;
+// through `live`.
 // The way along these edges of the map (the edges of one floor in a row are ONE move by the gait, the other kinds as the map says)
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait);
 Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
