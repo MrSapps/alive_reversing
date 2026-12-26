@@ -51,10 +51,54 @@ bool Owner::StandElsewhere(const View& view)
             mRunner->BeginToStandIn(view, back);
             mUsedUp.push_back(back);
             mElsewhere = true;
+            mGivenUpIn = here;
             return true;
         }
     }
     return false;
+}
+
+// The Slig can get to where it shoots one of those that stopped the tries, or is one of them itself
+static bool ReachesOneOf(const View& view, const Sligger& slig, const std::vector<Never::Stopper>& stoppers)
+{
+    const auto stopped = [&stoppers](u32 number) { return std::any_of(stoppers.begin(), stoppers.end(), [number](const Never::Stopper& s) { return NumberOfGuid(s.mTlv) == number; }); };
+    const auto shoots = [&view, &slig](u32 id) { return view.WalksTo(slig, {PlaceKind::eShootFrom, id}); };
+    return stopped(slig.StopperKey()) || std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& other) { return other.mAlive && stopped(other.StopperKey()) && shoots(other.mId); }) ||
+           std::any_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return stopped(NumberOfGuid(hunter.mGuid)) && shoots(hunter.mId); }) ||
+           std::any_of(view.Kennels().begin(), view.Kennels().end(), [&](const Kennel& kennel) { return stopped(NumberOfGuid(kennel.mGuid)) && shoots(kennel.mId); });
+}
+
+// Nobody of those left can be got to past who stopped him: before the way out he takes over a Slig that can deal with one of them, the cheapest to get first. What it is worth
+// is done while he holds it (OwnerWorth.cpp), and then those left are gone for again. Each Slig once until another Mudokon is saved
+bool Owner::ArmsHimself(const View& view)
+{
+    if (!mSaves || mOpen == 0 || !view.IsTrue(HoldsNobody()))
+    {
+        return false;
+    }
+    const std::vector<Never::Stopper> stoppers = StoppedBy(view);
+    Offers probe;
+    mFind(view, probe);
+    s32 best = -1;
+    u32 chosen = 0;
+    for (const Sligger& slig : view.Sligs())
+    {
+        if (slig.mAlive && mTakenToArm.count(slig.mId) == 0 && ReachesOneOf(view, slig, stoppers))
+        {
+            const Bot::Goap::Plan plan = Plan().Make(view, {Holds(slig.mId)}, probe, {});
+            chosen = plan.mFound && (best < 0 || plan.mCost < best) ? slig.mId : chosen;
+            best = chosen == slig.mId ? plan.mCost : best;
+        }
+    }
+    if (best < 0)
+    {
+        return false;
+    }
+    mTakenToArm.insert(chosen);
+    mCurrent = Goal{Holds(chosen)};
+    mPort.Log("[core] nobody left can be got to: Slig#" + std::to_string(chosen) + " is gone for, to clear the way");
+    Begin(view, mCurrent->mFact, mFind, true);
+    return true;
 }
 
 } // namespace BotCore

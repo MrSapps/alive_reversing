@@ -55,7 +55,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner->SetMindsMudokons(mSaves);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v); });
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v) || WantsToLookBack(v); });
     mRunner->SetAfterwards([this](const View& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, Wanted(there)))
@@ -86,7 +86,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 bool Owner::ChooseGoal(const View& view)
 {
     mCurrent.reset();
-    std::pair<u32, s32> best; // its line (none: after all of them), the plan's cost
+    std::pair<u32, s32> best; // its line (none: after all of them), the plan's cost and how far off it is
     for (const Goal& goal : mScript.Open(view, Wanted(view)))
     {
         const u32 place = static_cast<u32>(goal.mLine); // (-1 is the last of all)
@@ -101,9 +101,9 @@ bool Owner::ChooseGoal(const View& view)
         {
             Park(goal, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal.mFact}, {}), view);
         }
-        else if (!mCurrent || std::make_pair(place, plan.mCost) < best)
+        else if (const std::pair<u32, s32> cost = {place, plan.mCost + FarOff(view, goal)}; !mCurrent || cost < best)
         {
-            best = {place, plan.mCost};
+            best = cost;
             mCurrent = goal;
         }
     }
@@ -142,7 +142,7 @@ bool Owner::NextGoal(const View& view)
         Unpark([](const Goal& goal) { return KindOf(goal.mFact) != FactKind::eRescued; }); // (what was only to help them)
     }
     const bool open = !mScript.Open(view, Wanted(view)).empty() || !mParked.empty();
-    return (open && ChooseGoal(view)) || NextExit(view);
+    return (open && ChooseGoal(view)) || ArmsHimself(view) || NextExit(view);
 }
 
 // The goal in hand can not be reached: it is parked, or it was a way out and the next one is tried. False when there is none
@@ -182,6 +182,46 @@ bool Owner::AfterTheSubGoal(const View& view, Turn turn)
     return true;
 }
 
+// From wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted. Those left behind first: what was in the way
+// to them comes and goes (a ball, a Slig on its beat). Not where he has not got away from the place they were given up in
+void Owner::TryEverythingAgain(const View& view, bool elsewhere)
+{
+    mElsewhere = false;
+    mExits = mWaysOut;
+    if (Wanted(view).empty() || !elsewhere)
+    {
+        NextExit(view);
+        return;
+    }
+    Unpark([](const Goal&) { return true; });
+    mTimesParked.clear();
+    mExitGoal = false;
+    mCurrent.reset();
+}
+
+// He stands at the way out and somebody is left behind: he goes for them once more before he leaves. What was in the way to them when they were given up is elsewhere by
+// now, and once he is out there is no way back. Once, until another one is saved
+bool Owner::WantsToLookBack(const View& view) const
+{
+    return mExitGoal && !mSubGoal && !mLookedBack && mOpen > 0 && view.IsTrue(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)}));
+}
+
+// On the way out, between two lines: one that was given up is much nearer now, or he is about to leave
+void Owner::GoBackForThem(const View& view)
+{
+    const bool now = mExitGoal && mRunner && mRunner->AtBoundary();
+    if (now && NearerNow(view))
+    {
+        TurnBackFor(*NearerNow(view));
+    }
+    else if (now && WantsToLookBack(view))
+    {
+        mLookedBack = true;
+        mPort.Log("[core] at the way out: " + std::to_string(mOpen) + " Mudokons are left behind, he goes for them once more");
+        TryEverythingAgain(view, true);
+    }
+}
+
 Turn Owner::StepGoals(const View& view)
 {
     const s32 open = static_cast<s32>(Wanted(view).size());
@@ -194,13 +234,11 @@ Turn Owner::StepGoals(const View& view)
         // (one that was given up may have gone through a portal opened for another: it is off the list)
         Unpark([&view](const Goal& goal) { return view.IsTrue(goal.mFact); });
         mScript.CrossOff(view, mCurrent ? &*mCurrent : nullptr, [this, &view](const Goal& goal) { return Eligible(goal, view); });
-        if (mExitGoal && mRunner && mRunner->AtBoundary() && NearerNow(view))
-        {
-            TurnBackFor(*NearerNow(view));
-        }
+        GoBackForThem(view);
         if (mExitGoal && mLookedAside && !mSubGoal)
         {
-            Begin(view, Left(mExit), mFind, true); // (what the Slig he held was worth is done: on to the way out)
+            // (what the Slig he held was worth is done: on to the way out, or to those left behind that it stood before)
+            mOpen > 0 ? TryEverythingAgain(view, true) : Begin(view, Left(mExit), mFind, true);
             mLookedAside = false;
         }
         if (!mCurrent && !mExitGoal && !mSubGoal && !NextGoal(view))
@@ -212,22 +250,19 @@ Turn Owner::StepGoals(const View& view)
         NoteWorth(view);
         if (mElsewhere && (turn == Turn::eDone || turn == Turn::eStuck))
         {
-            mElsewhere = false;
-            mExits = mWaysOut; // (from wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted)
-            NextExit(view);
+            TryEverythingAgain(view, view.CellOf(Who::Abe()) != mGivenUpIn);
             continue;
         }
-        if (turn == Turn::eDone && mExitGoal && !mSubGoal)
-        {
-            return Turn::eDone;
-        }
-        if (mSubGoal && AfterTheSubGoal(view, turn))
+        const bool left = turn == Turn::eDone && mExitGoal && !mSubGoal;
+        if (!left && mSubGoal && AfterTheSubGoal(view, turn))
         {
             continue;
         }
-        if (turn == Turn::eDone)
+        if (turn == Turn::eDone && !left)
         {
             mStoppedBy.clear();
+            mLookedBack = false;
+            KindOf(mCurrent->mFact) == FactKind::eRescued ? mTakenToArm.clear() : void();
             mTimesParked.clear();
             Unpark([this](const Goal& goal) { return goal == *mCurrent; });
             mScript.Reached(*mCurrent);

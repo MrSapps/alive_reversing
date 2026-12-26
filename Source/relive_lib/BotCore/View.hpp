@@ -205,6 +205,7 @@ public:
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
     void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    const std::vector<s32>& DearEdges() const { return mDearEdges; }
     // Pairs of places the game has shown to be apart though they share cells: no way into the first ended in the second (Runner::GiveUpTheWishes)
     void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mApart = apart; }
     // Whether some cell is in both places
