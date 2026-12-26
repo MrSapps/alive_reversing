@@ -41,7 +41,7 @@ Grenade::Grenade(FP xpos, FP ypos, s16 numGrenades, bool bBlowUpOnCollision, Bas
         mExplodeCountdown = kExplodeCountdown;
     }
 
-    mGrenadeOwner = pOwner;
+    mGrenadeOwnerId = pOwner ? pOwner->mBaseGameObjectId : Guid{};
 }
 
 void Grenade::Init(FP xpos, FP ypos)
@@ -131,9 +131,6 @@ void Grenade::VPostRestore()
 
     // Only holds the line type between a save and its restore (it is 0 in a running game)
     BaseAliveGameObjectCollisionLineType = 0;
-
-    mGrenadeOwner = sObjectIds.Find_Impl(mGrenadeOwnerRestoreId);
-    mGrenadeOwnerRestoreId = Guid{};
 }
 
 void Grenade::VUpdate()
@@ -638,7 +635,7 @@ Grenade::~Grenade()
 
 bool Grenade::OnCollision_InstantExplode(BaseGameObject* pHit)
 {
-    if (pHit == mGrenadeOwner)
+    if (pHit->mBaseGameObjectId == mGrenadeOwnerId)
     {
         // Don't do anything if hit the person who threw it
         return true;
@@ -693,7 +690,7 @@ void Grenade::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager
     pGrenade->mExplodeCountdown = pState->mExplodeCountdown;
     pGrenade->mBaseThrowableDead = pState->mBaseThrowableDead;
     pGrenade->mExplosionId = pState->mExplosionId;
-    pGrenade->mGrenadeOwnerRestoreId = pState->mGrenadeOwnerId;
+    pGrenade->mGrenadeOwnerId = pState->mGrenadeOwnerId;
 }
 
 void Grenade::VGetSaveState(SerializedObjectData& pSaveBuffer)
@@ -740,7 +737,7 @@ void Grenade::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mExplodeCountdown = mExplodeCountdown;
     data.mBaseThrowableDead = mBaseThrowableDead;
     data.mExplosionId = mExplosionId;
-    data.mGrenadeOwnerId = mGrenadeOwner ? mGrenadeOwner->mBaseGameObjectId : Guid{};
+    data.mGrenadeOwnerId = mGrenadeOwnerId;
 
     pSaveBuffer.Write(data);
 }
