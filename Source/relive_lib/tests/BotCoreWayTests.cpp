@@ -15,6 +15,7 @@
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/Actions/Crush.hpp"
 #include "BotCore/Actions/DropOn.hpp"
+#include "BotCore/Exoddus/DropMud.hpp"
 #include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/Ambush.hpp"
 #include "BotCore/Actions/DrawOver.hpp"
@@ -30,6 +31,7 @@
 #include "BotCore/Drops.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/View.hpp"
+#include "BotCore/ViewPlaces.hpp"
 #include "Bot/World.hpp"
 #include "PsxDisplay.hpp"
 #include <set>
@@ -308,6 +310,78 @@ TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceThe
     EXPECT_TRUE(std::all_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eWalk; }));
 }
 
+// A door of the path that a switch keeps shut is no way while it is: the map names it as what bars the way, and what hangs on the switch two levers set
+// between them (a syncer of their two switches) hangs on each of them (Exoddus' Mines, Tunnel 3)
+TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTogether)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 400, 80, 424, 100);
+    door.mA = 1;
+    door.mB = 2;
+    door.mDestCamera = 0;
+    door.mSwitch = 152;
+    door.mStartClosed = true;
+    door.mGuid = Guid::NewGuid();
+    NavFeature out = Feature(FeatureKind::eDoor, 400, 280, 424, 300);
+    out.mA = 2;
+    out.mB = 1;
+    out.mDestCamera = 0;
+    in.mFeatures = {door, out};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(300, 100, false);
+    const BotCore::Cell to = map.NodeAt(550, 300, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    World world;
+    Entity all = MakeEntity(EntityKind::eSwitchLogic, 9, 0, 0, 24, 24);
+    all.mSwitch = 152;
+    all.mInputs[0] = 150;
+    all.mInputs[1] = 151;
+    world.mEntities.push_back(all);
+    AbeState abe;
+    {
+        const BotCore::View shut(world, abe, map);
+        EXPECT_TRUE(shut.WayEdges(from, to).empty());
+        const std::vector<s32> things = shut.ThingsBefore(from, {to});
+        ASSERT_EQ(things.size(), 1u);
+        EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(things[0])].mKind, FeatureKind::eDoor);
+        const std::vector<u32> hangs = BotCore::HangingOn(world, map, 150);
+        EXPECT_EQ(hangs, std::vector<u32>{BotCore::NumberOfGuid(door.mGuid)});
+        EXPECT_TRUE(BotCore::HangingOn(world, map, 149).empty());
+    }
+    world.mSwitches[152] = 1;
+    const BotCore::View open(world, abe, map);
+    EXPECT_FALSE(open.WayEdges(from, to).empty());
+}
+
+// However many things lie on a way it stays a way (each is blown up in its turn): Exoddus' Mines have forty mines in one tunnel
+TEST_F(BotCoreWays, AWayOverFortyMinesIsStillAWay)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 2400, 100, 0));
+    World world;
+    for (s32 i = 0; i < 40; i++)
+    {
+        const s32 x = 400 + i * 50;
+        NavFeature mine = Feature(FeatureKind::eHazard, x, 80, x + 24, 104);
+        mine.mSwitch = World::HazardSwitch(2000 + i);
+        in.mFeatures.push_back(mine);
+        Entity there = MakeEntity(EntityKind::eMine, static_cast<u32>(2000 + i), x, 80, x + 24, 104);
+        there.mSwitch = mine.mSwitch;
+        world.mEntities.push_back(there);
+    }
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    const BotCore::View view(world, abe, map);
+    const s32 frames = view.WalkFrames(map.NodeAt(300, 100, false), map.NodeAt(2380, 100, false));
+    EXPECT_GE(frames, 0);
+    EXPECT_TRUE(BotCore::View::GoesThroughAThing(frames));
+}
+
 TEST_F(BotCoreWays, AfterAFallHeWalksToTheCellTheWayGoesOnFrom)
 {
     NavEdge edge;
@@ -353,7 +427,8 @@ TEST(BotCoreFacts, EveryKindOfPlaceHasANameInTheLog)
     for (u32 kind = 0; kind < static_cast<u32>(BotCore::PlaceKind::eCount); kind++)
     {
         const std::string text = BotCore::FactText(BotCore::In(BotCore::Who::Abe(), {static_cast<BotCore::PlaceKind>(kind), 3}));
-        EXPECT_NE(text.find("#3)=1"), std::string::npos) << text;
+        // (the mount's place is one: it has no id of its own)
+        EXPECT_NE(text.find(static_cast<BotCore::PlaceKind>(kind) == BotCore::PlaceKind::eMount ? "#0)=1" : "#3)=1"), std::string::npos) << text;
     }
 }
 
@@ -461,6 +536,55 @@ TEST(BotCoreDropOn, ASligIsDroppedThroughTheTrapDoorOfItsOwnFloor)
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Text(), "Drop Slig#5 by lever#1");
     EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, BotCore::Dead(5));
+}
+
+// A Mudokon that walks on past him, on the floor a lever's trap door is in: it is called from the lever's stand and dropped to the floor below. One that
+// stops by him, or one of another floor, is not
+TEST(BotCoreDropMud, AMudokonThatWalksOnIsDroppedThroughTheTrapDoorOfItsFloor)
+{
+    NavInput in = TwoFloors();
+    NavFeature door = Feature(FeatureKind::eTrapDoor, 300, 160, 350, 180);
+    door.mSwitch = 15;
+    door.mStartClosed = true;
+    in.mFeatures.push_back(door);
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.NoteDrops();
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mSwitch = 15;
+    lever.mStands.push_back({map.NodeAt(275, 160, false), true});
+    view.Add(lever);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = map.NodeAt(262, 160, false);
+    ASSERT_GE(mud.mCell, 0);
+    mud.mWalksOn = true;
+    view.Add(mud);
+    mud.mId = 8;
+    mud.mWalksOn = false;
+    view.Add(mud);
+    mud.mId = 9;
+    mud.mWalksOn = true;
+    mud.mCell = map.NodeAt(500, 260, false);
+    view.Add(mud);
+    BotCore::Offers offers;
+    BotCore::DropMud::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Call Mudokon#7 to lever#1");
+    EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Following(7)});
+    EXPECT_EQ(offers.All()[1]->Text(), "Drop Mudokon#7 by lever#1");
+    const s32 below = BotCore::Drops::StretchOf(map, map.NodeAt(500, 260, false));
+    EXPECT_EQ(offers.All()[1]->Changes(), BotCore::Facts{BotCore::StandsOn(7, below)});
+    EXPECT_EQ(offers.All()[1]->Needs()[1], BotCore::Following(7));
+    EXPECT_EQ(offers.All()[1]->Do(view)[0].back().mFact, BotCore::StandsOn(7, below));
+    EXPECT_TRUE(offers.All()[1]->IsAMatterOfWhen());
+    // (with a portal of the floor below in the game's reach of where it lands, the line waits until it stands by it: it is on that floor's cells before it has landed)
+    const std::vector<u32> by = {31};
+    const BotCore::DropMud toAPortal(lever, 7, BotCore::Drops::StretchOf(map, mud.mCell), below, by);
+    EXPECT_EQ(toAPortal.Do(view)[0].back().mFact, BotCore::StandsBy(7, 31));
+    EXPECT_EQ(toAPortal.Changes(), (BotCore::Facts{BotCore::StandsOn(7, below), BotCore::StandsBy(7, 31)}));
 }
 
 // A lever whose switch sets a saw going in the floor a Slig walks on is offered the same way; for a Slig of another floor it is not
@@ -904,6 +1028,49 @@ TEST(BotCoreWay, ALiveElectricWallIsNoOpenFloor)
     const s32 open = view.WalkFrames(from, to);
     view.SetTrue(BotCore::SwitchIs(26, off == 0 ? 1 : 0));
     EXPECT_GT(view.WalkFrames(from, to), open + 1000);
+}
+
+// A slam door that its switch keeps shut between a Mudokon and the portal: it kills nobody, so no try would name it. The map does: the switch that opens it
+// is a need of the Lead. Open, or an electric wall (that one kills, and the try names it), it is none
+TEST(BotCoreWay, AShutSlamDoorOnAMudokonsWayIsANeedOfItsLead)
+{
+    for (const bool solid : {true, false})
+    {
+        NavInput in = TwoFloors();
+        NavFeature gate = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
+        gate.mSwitch = 26;
+        gate.mSolid = solid;
+        in.mFeatures.push_back(gate);
+        NavGraph map;
+        map.Build(in);
+        const s32 from = map.NodeAt(300, 260, false);
+        const s32 to = map.NodeAt(550, 260, false);
+        s32 open = -1;
+        for (const s32 edge : BotCore::View(map).WayEdges(from, to))
+        {
+            s32 id = 0;
+            s32 value = 0;
+            open = map.Condition(map.Edges()[static_cast<std::size_t>(edge)], &id, &value) && id == 26 ? value : open;
+        }
+        ASSERT_GE(open, 0);
+        BotCore::View view(map);
+        view.SetTrue(BotCore::SwitchIs(26, open == 0 ? 1 : 0));
+        const BotCore::Facts shut = view.ShutGatesOn(from, {to});
+        ASSERT_EQ(shut.size(), solid ? 1u : 0u);
+        EXPECT_TRUE(view.ShutGatesOn(to, {map.NodeAt(575, 260, false)}).empty());
+        if (solid)
+        {
+            EXPECT_EQ(shut[0], BotCore::SwitchIs(26, open));
+            EXPECT_EQ(BotCore::Lead(7, 9, true, 1, 0, shut).Needs().back(), shut[0]);
+            // (and for him it is no way: the map names the gate before any try walks into it)
+            EXPECT_LT(view.WalkFrames(from, to), 0);
+            EXPECT_EQ(view.ThingsBefore(from, {to}).size(), 1u);
+            view.SetTrue(shut[0]);
+            EXPECT_TRUE(view.ShutGatesOn(from, {to}).empty());
+            EXPECT_GE(view.WalkFrames(from, to), 0);
+            EXPECT_TRUE(view.ThingsBefore(from, {to}).empty());
+        }
+    }
 }
 
 // A roll ends crouched: he gets up before what comes next
@@ -2427,6 +2594,46 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     EXPECT_FALSE(back.Choose(map, {stopper}, what));
     back.Clear();
     EXPECT_TRUE(back.Owed(view).empty());
+}
+
+// He is dead at the end of a line that was played: that line is a never from where he stood, under who ended him, whether it took him through a passage or not;
+// nothing is put back that was not kept, and not for ever
+TEST_F(BotCoreWays, TheLineThatWasHisEndIsANeverFromWhereHeStoodUnderWhoEndedHim)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    const World world = WithAPlateAndAParamite(paramite);
+    const BotCore::View view(world, AbeAt(300, 260), map);
+    BotCore::WayBack back;
+    std::string what;
+    Bot::Answer::Stop by;
+    by.mBy = ReliveTypes::eParamite;
+    by.mById = paramite;
+    by.mByTlv = paramite;
+    EXPECT_FALSE(back.ChooseAfterHisEnd(view, by, what)); // (nothing was played yet)
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    back.Keep(Bot::Checkpoint(), "Pull lever#4000", from);
+    ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
+    EXPECT_NE(what.find("eParamite"), std::string::npos);
+    EXPECT_NE(what.find("Pull lever#4000"), std::string::npos);
+    const std::vector<BotCore::Never> owed = back.Owed(view);
+    ASSERT_EQ(owed.size(), 1u);
+    EXPECT_EQ(owed[0].mAction, "Pull lever#4000");
+    EXPECT_EQ(owed[0].mWayFrom, from);
+    EXPECT_EQ(owed[0].mStoppers[0].mScreen, view.ScreenOfCreature(paramite));
+    EXPECT_FALSE(back.ChooseAfterHisEnd(view, by, what)); // (the same line is not taken back twice)
+    s32 times = 1;
+    for (; times < 100; times++)
+    {
+        back.Keep(Bot::Checkpoint(), "Pull lever#4000", from);
+        if (!back.ChooseAfterHisEnd(view, Bot::Answer::Stop(), what))
+        {
+            break;
+        }
+    }
+    EXPECT_LT(times, 10);
+    EXPECT_TRUE(back.Owed(view).back().mStoppers.empty()); // (nobody the game names: the never has nothing that ends it)
 }
 
 // A lever whose switch a timer passes on to another one, and a well that hangs on that other: the pull changes the well, so that a way the well stopped

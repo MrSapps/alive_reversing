@@ -2,7 +2,7 @@
 #include "ViewPlaces.hpp"
 #include <algorithm>
 
-// Where a way out of the path is taken from
+// Where a way out of the path is taken from, and the doors, gates and wells inside it that their switches keep shut
 namespace BotCore {
 
 // Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
@@ -65,6 +65,31 @@ std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index)
         }
     }
     return cells;
+}
+
+// A well that leads there only with its switch the other way
+bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
+}
+
+// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does
+bool View::DoorIsShut(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+}
+
+// A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
+bool View::GateIsShut(const Bot::NavEdge& edge) const
+{
+    s32 switchId = 0;
+    s32 value = 0;
+    const bool solid = edge.mClear < 0 && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid;
+    return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
 } // namespace BotCore

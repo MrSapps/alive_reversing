@@ -21,6 +21,7 @@ public:
     {
         return nullptr;
     }
+    bool MountStands(s32& x, s32& y) const override;
     void StandAbeIdle() const override;
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
@@ -61,6 +62,10 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    bool SleepingSlogsAreKeptByTheirNoise() const override
+    {
+        return true;
+    }
     void ReadWorld(Reading& reading) const override;
 
 private:
@@ -70,6 +75,7 @@ private:
     static void ReadTheUxbs(Reading& reading);
     static void ReadTheSlogs(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
+    static void ReadTheMineCar(Reading& reading);
 };
 
 } // namespace Bot

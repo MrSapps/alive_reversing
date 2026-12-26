@@ -191,6 +191,7 @@ void AeSide::ReadWorld(Reading& reading) const
     GameView::ForgetWhatTheSligLocksWereDoing(reading);
     ReadTheSlogs(reading);
     ReadTheMudokons(reading);
+    ReadTheMineCar(reading);
 }
 
 } // namespace Bot

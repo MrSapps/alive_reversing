@@ -47,6 +47,11 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             AllOf(thing, all.mOutputSwitchId, {all.mInputSwitchId1, all.mInputSwitchId2, all.mInputSwitchId3, all.mInputSwitchId4, all.mInputSwitchId5, all.mInputSwitchId6});
             return all.mAction == relive::reliveSwitchOp::eSetTrue;
         }
+        // (where it stands is read with the game's own placing of it: AeCar.cpp)
+        case ReliveTypes::eMineCar:
+            thing.mKind = EntityKind::eMineCar;
+            thing.mHalf = static_cast<const relive::Path_MineCar&>(tlv).mScale == relive::reliveScale::eHalf;
+            return true;
         default:
             return false;
     }

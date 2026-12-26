@@ -668,8 +668,12 @@ static void RestoreObjectState(ReliveTypes type, SerializedObjectData& pData, Re
 
         case ::ReliveTypes::eFallingItem:
         {
-            // Made by the camera (from its TLV), so it is put back once that has
             const FallingItemSaveState state = *pData.ReadTmpPtr<FallingItemSaveState>();
+            if (state.mFromAnExplosionSet)
+            {
+                return FallingItem::CreateFromSaveState(state, resMan, map);
+            }
+            // Made by the camera (from its TLV), so it is put back once that has
             afterCamera.push_back([state]() { FallingItem::RestoreFromSaveState(state); });
             return;
         }

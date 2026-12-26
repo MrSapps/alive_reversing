@@ -33,6 +33,12 @@ public:
     const std::string& RewindFault() const;
     // The world the last question was asked in, taken from the Oracle (it saves another with the next question)
     Checkpoint TakeWorldBefore();
+    // The last answer's line was played for real (that of a question that only looks, or of a failed one, is not)
+    bool WasPlayed() const;
+    // What ended Abe, as the game has it of him (mBy eNone: it names nobody)
+    static Answer::Stop WhoEndedHim();
+    // The question queued is not wanted any more: whoever put it is gone
+    void DropTheQueued() { mQueued = false; }
     // How many questions the Oracle has answered in this run
     s32 Asks() const;
     // What the core's port and host read of the Oracle, so that they need not include it: frames of the chosen try that came out differently than tried,

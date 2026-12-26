@@ -81,6 +81,7 @@ public:
     {
         return std::exchange(mBase.mCheckpoint, Checkpoint());
     }
+    bool WasPlayed() const { return mAsk.mPlay && mAnswer.mVerdict == Verdict::ePass && !mState.mSkipPlay; }
     const std::string& RewindFault() const
     {
         return mRewindFault;
@@ -110,6 +111,8 @@ public:
     static s32 PlayLength(s32 start, s32 endTurn, s32 goalTurn);
     // Whether a stop is in the tail: the line was done and its goal true before it
     static bool InTail(bool goalDone, bool lineOver);
+    // The stop is named by what killed a Mudokon in this try: a Mudokon killed, or a kept fact broken that names nobody itself (one that is dead follows no more)
+    static bool NamedByTheKilled(StopKind kind, bool keepNamesWho, bool killed);
     // The answer when no start passed: eCantStay when a start got through the line to its goal and was hurt after, else eNoWay (eOverBudget first)
     static Verdict NoStartVerdict(bool overBudget, bool anyReachedTheGoal);
     static StopKind JudgeDriven(bool driven, bool seenControlled, bool released, bool alive, bool lineOver, bool lineEndsPossession);

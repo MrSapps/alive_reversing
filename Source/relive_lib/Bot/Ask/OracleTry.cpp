@@ -66,7 +66,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
         stop.mY = pVictim ? FP_GetExponent(pVictim->mYPos) : stop.mY;
     }
     const BaseAliveGameObject::HurtBy& killer = BaseAliveGameObject::MudokonKilledBy();
-    if (kind == StopKind::eMudokonKilled && killer.mSet)
+    if (NamedByTheKilled(kind, keep >= 0 && mAsk.mKeeps[static_cast<std::size_t>(keep)].mWho, killer.mSet))
     {
         stop.mBy = killer.mType;
         stop.mById = killer.mId;

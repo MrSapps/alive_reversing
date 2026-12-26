@@ -41,6 +41,7 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eBeeHole: return "BeeHole";
         case EntityKind::eTimedMine: return "TimedMine";
         case EntityKind::eWorkWheel: return "WorkWheel";
+        case EntityKind::eMineCar: return "MineCar";
     }
     return "?";
 }

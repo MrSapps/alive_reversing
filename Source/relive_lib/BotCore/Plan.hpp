@@ -27,6 +27,7 @@ struct Never final
         s32 mScreen = -1; // owed from beyond a passage (WayBack): the screen it was on then. Only another screen ends that, or its death: a state of the moment is long over there
     };
     std::vector<Stopper> mStoppers;
+    static Stopper OfThing(const Bot::NavFeature& thing); // a thing of the map that bars a way (a lift that is away, a shut door, a mine): no key yet
     u32 mStopperId = 0;  // the number of the set of the stoppers' Guids (27 bits): what Changed(id) is about; 0 when the answers named none
     s32 mFirstTried = -1; // the starts that were tried (the answer's): a never from a coarse grid is not proven for the starts between
     s32 mLastTried = -1;

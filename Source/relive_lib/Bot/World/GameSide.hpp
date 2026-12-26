@@ -87,6 +87,11 @@ public:
     virtual bool LetsDownMotion(s16 motion) const = 0;
     // The beast the pad drives with him on it (null: he is on foot)
     virtual BaseAliveGameObject* Mount() const = 0;
+    // What he rides stands still with him on it, and where (false: he rides nothing that stands; asked of the game as it is now)
+    virtual bool MountStands(s32& /*x*/, s32& /*y*/) const
+    {
+        return false;
+    }
     // Stands him idle where he was put (the move probe stands him in a cell)
     virtual void StandAbeIdle() const = 0;
     // How he died when nothing did it, by his motion ("pit", "fall", "gas"; "" when the motion says nothing)
@@ -146,6 +151,9 @@ public:
     virtual s32 CellsAFollowerStopsFromHim() const = 0;
     // How many Mudokons come with him at once (Oddysee: while one listens no other answers)
     virtual s32 FollowAtOnce() const = 0;
+    // The Slogs asleep are kept by the noise each sleeps through (World::mSlogsAsleepAt), and only one that its own switch sets on him is a hunter in waiting;
+    // else each of them is one
+    virtual bool SleepingSlogsAreKeptByTheirNoise() const = 0;
     // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
     virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
     // The thing of the path that made an object which has none of its own (a Slog its spawner): the id a stopper is named by. Else its own

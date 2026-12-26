@@ -234,4 +234,10 @@ bool View::GoesByAKennel(Place place) const
     });
 }
 
+bool View::ByWalksAlone(Cell from, Cell to) const
+{
+    const std::vector<s32> way = SligsWay(from, to);
+    return from == to || (!way.empty() && std::all_of(way.begin(), way.end(), [this](s32 at) { return mMap.Edges()[static_cast<std::size_t>(at)].mKind == Bot::EdgeKind::eWalk; }));
+}
+
 } // namespace BotCore

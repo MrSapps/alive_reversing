@@ -163,12 +163,12 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
 static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 
 // The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
-u64 Runner::KeyOf(const Never::Stopper& stopper) const
+u64 Runner::KeyOf(AskPort& game, const Never::Stopper& stopper)
 {
     // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = mAsk.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
+    const u64 now = game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
-    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(mAsk.SwitchValue(stopper.mSwitch) + 1);
+    return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(game.SwitchValue(stopper.mSwitch) + 1);
 }
 
 // The action has no line at any width: the never of it, kept under its stoppers
@@ -185,7 +185,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
     never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();
     Place place;
-    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && (action.Destination(place) || action.IsOfHisScreen()) ? mAtCell : -1;
+    never.mWayFrom = action.WhoDoes().mKind == Who::Kind::eAbe && ((action.Destination(place) && !BeginsInItsOwnPlace(action)) || action.IsOfHisScreen()) ? mAtCell : -1;
     mAsk.Log("[core] never" + std::string(early ? " (early: an action changes a stopper, the wider starts wait)" : "") + ": " + NeverText(never) + " | stops by kind: " + KindsText() +
              (mOverBudget ? " (NOT PROVEN: an ask of it ran out of tries before every start was looked at)" : ""));
     mNevers.push_back(never);

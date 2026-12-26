@@ -8,6 +8,7 @@
 #include "HubDoors.hpp"
 #include "Route.hpp"
 #include "WayBack.hpp"
+#include "Exoddus/TrackSurvey.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -76,7 +77,7 @@ private:
     void EnterPath(BaseMap& map, const View& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
     std::string Report(const Owner& owner) const;
-    bool IsOver(const Bot::AbeState& abe);
+    bool IsOver(BaseMap& map, const View& view);
     void End(const std::string& why);
 
     Bot::Profile mProfile;
@@ -94,6 +95,7 @@ private:
     std::unique_ptr<Owner> mOwner;
     std::unique_ptr<Bot::MoveProbe> mProbe;
     WayBack mWayBack;
+    TrackSurvey mSurvey; // where the rails take what goes on them, asked of the game where he stands by it
     u64 mTurn = 1; // of the game's loop
     Cell mCellBefore = -1; // where he was when the last line was asked for
     s32 mOwnerLevel = -1;

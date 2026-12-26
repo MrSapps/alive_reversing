@@ -18,7 +18,7 @@ Cell Ride::Under(const Bot::NavGraph& map, s32 x, s32 y, bool half)
 Cell Ride::CellOf(const Bot::NavGraph& map, const Bot::AbeState& abe)
 {
     // (getting on or off he is in neither cell: the game has him on the beast until he stands beside it)
-    const bool nowhere = !abe.mValid || abe.mThrough == Bot::Through::eMount;
+    const bool nowhere = !abe.mValid || abe.mThrough == Bot::Through::eMount || abe.mThrough == Bot::Through::eMineCar;
     const Cell foot = nowhere ? -1 : abe.mRiding && abe.mOnGround ? Under(map, abe.mX, abe.mY, abe.mHalfScale) : map.NodeAt(abe.mX, abe.mY, abe.mHalfScale);
     return foot >= 0 && abe.mRiding ? map.Nodes()[static_cast<std::size_t>(foot)].mTwin : foot;
 }

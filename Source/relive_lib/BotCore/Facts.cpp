@@ -30,15 +30,15 @@ u32 IdOf(const Fact& fact)
     return fact.mKey & kIdMask;
 }
 
-// The cell is kept as cell + 1: a fact that is not in the state is 0
+// The cell is kept as cell + 1: a fact that is not in the state is 0. The one place with no id of its own (the mount's) takes the last id of the last kind: kIdMask
 static const u32 kPlaceShift = 22;                // packing
 static const u32 kPlaceIdMask = 0x3FFFFF;         // packing
 static const u32 kPlaceKindMask = 0xF;            // packing
-static_assert(static_cast<u32>(PlaceKind::eCount) <= kPlaceKindMask + 1, "a place's kind no longer fits its key");
+static_assert(static_cast<u32>(PlaceKind::eMount) == kPlaceKindMask + 1 && static_cast<u32>(PlaceKind::eCount) == kPlaceKindMask + 2, "a place's kind no longer fits its key");
 
 Fact In(Who who, Place place)
 {
-    return {Key(FactKind::eIn, (static_cast<u32>(place.mKind) << kPlaceShift) | (place.mId & kPlaceIdMask), who.mKind == Who::Kind::eSlig), 1};
+    return {Key(FactKind::eIn, place.mKind == PlaceKind::eMount ? kIdMask : (static_cast<u32>(place.mKind) << kPlaceShift) | (place.mId & kPlaceIdMask), who.mKind == Who::Kind::eSlig), 1};
 }
 
 bool AsIn(const Fact& fact, Who& who, Place& place)
@@ -48,8 +48,8 @@ bool AsIn(const Fact& fact, Who& who, Place& place)
         return false;
     }
     who = (fact.mKey & (1u << kSligBit)) ? Who::Slig(0) : Who::Abe();
-    place.mKind = static_cast<PlaceKind>((IdOf(fact) >> kPlaceShift) & kPlaceKindMask);
-    place.mId = IdOf(fact) & kPlaceIdMask;
+    place.mKind = IdOf(fact) == kIdMask ? PlaceKind::eMount : static_cast<PlaceKind>((IdOf(fact) >> kPlaceShift) & kPlaceKindMask);
+    place.mId = IdOf(fact) == kIdMask ? 0 : IdOf(fact) & kPlaceIdMask;
     return true;
 }
 

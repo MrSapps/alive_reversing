@@ -12,13 +12,17 @@
 #include "Actions/Crush.hpp"
 #include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
+#include "Exoddus/DropMud.hpp"
+#include "Exoddus/WalkIn.hpp"
+#include "Exoddus/RideTo.hpp"
+#include "Exoddus/TeleportTo.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
 #include "Actions/BeShrykull.hpp"
 #include "Actions/Bring.hpp"
-#include "Actions/Gather.hpp"
-#include "Actions/Work.hpp"
+#include "Exoddus/Gather.hpp"
+#include "Exoddus/Work.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
 #include "Actions/Lure.hpp"
@@ -117,12 +121,16 @@ void FindAll(const View& view, Offers& offers)
     PullLever::Find(view, offers);
     DashPull::Find(view, offers);
     DropOn::Find(view, offers);
+    DropMud::Find(view, offers);
+    WalkIn::Find(view, offers);
     RunIn::Find(view, offers);
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);
     Gather::Find(view, offers);
     Work::Find(view, offers);
+    RideTo::Find(view, offers);
+    TeleportTo::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

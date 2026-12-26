@@ -187,8 +187,8 @@ void PullLever::Find(const View& view, Offers& offers)
 {
     for (const Lever& lever : view.Levers())
     {
-        // (not a lever that only sets its switch to what it is: pulled, it changes nothing)
-        const bool isSet = lever.mKind == Lever::Kind::eLever && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
+        // (not a lever that only sets its switch to what it is, nor a wheel that is on: pulled, it changes nothing)
+        const bool isSet = (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eWheel) && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
         std::vector<RingTarget> setsGoing;
         std::copy_if(view.RingTargets().begin(), view.RingTargets().end(), std::back_inserter(setsGoing), [&lever](const RingTarget& mine) { return std::find(lever.mHangs.begin(), lever.mHangs.end(), mine.mStopKey) != lever.mHangs.end(); });
         const bool blast = !setsGoing.empty() && view.IsTrue(HasRing()) && !lever.mStands.empty() && static_cast<u32>(view.ScreenOfCell(lever.mStands[0].mCell)) == setsGoing[0].mScreen;

@@ -91,6 +91,11 @@ void Oracle::BeginThen(BaseMap& map)
     }
     if (!mAsk.mThen)
     {
+        if (mAsk.mOnlyWithThen && mOuter.empty())
+        {
+            mAnswer.mThenAnswer = std::make_shared<Answer>();
+            mAnswer.mThenAnswer->mVerdict = Verdict::eNoWay;
+        }
         FinishThen(map);
         return;
     }
@@ -134,7 +139,7 @@ void Oracle::BeginNextThen(BaseMap& map)
 // and the first line is played only when every link passed
 void Oracle::FinishThen(BaseMap& map)
 {
-    const bool passed = mAnswer.mVerdict == Verdict::ePass;
+    const bool passed = mAnswer.mVerdict == Verdict::ePass && !(mAnswer.mThenAnswer && mAnswer.mThenAnswer->mVerdict != Verdict::ePass);
     std::vector<std::pair<bool, std::vector<u32>>> links; // each next ask of the chain, the last first: whether it is played on, and its buttons as far as its own next ask
     while (!mOuter.empty())
     {

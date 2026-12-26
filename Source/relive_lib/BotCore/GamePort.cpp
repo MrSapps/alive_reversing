@@ -15,7 +15,7 @@
 
 namespace BotCore {
 
-GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)), mTurn(turn) {}
+GamePort::GamePort(Bot::AskDesk& desk, const std::function<void(const std::string&)>& log, const Bot::World& world, const u64& turn, BaseMap& map, const Bot::NavGraph& nav) : mDesk(desk), mLog(log), mWorld(std::make_unique<Bot::World>(world)), mTurn(turn), mMap(&map), mNav(&nav) {}
 
 GamePort::~GamePort() = default;
 
@@ -78,10 +78,10 @@ std::function<s32()> GamePort::AbeCell()
 
 static bool RunsAbout(ReliveTypes type)
 {
-    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite;
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFlyingSlig;
 }
 
-// Of a Scrab, a Slog or a Paramite the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
+// Of a Scrab, a Slog, a Paramite or a flying Slig the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
 u64 GamePort::HunterKey(const Guid& id) const
 {
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
@@ -138,7 +138,7 @@ u64 GamePort::LiftKey(const Guid& stop)
 
 u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
 {
-    const u64 lift = type == ReliveTypes::eLiftPoint && mNav ? LiftKey(id) : 0;
+    const u64 lift = type == ReliveTypes::eLiftPoint ? LiftKey(id) : 0;
     if (lift != 0)
     {
         return lift;
@@ -146,10 +146,6 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
     static const u64 kHunterFactor = 1009; // packing: more than three times the screens of any path
     const u64 object = Bot::AskDesk::StopperKey(type, id);
     const u64 key = object != 0 && RunsAbout(type) ? object * kHunterFactor + HunterKey(id) : object;
-    if (!mMap)
-    {
-        return key;
-    }
     // It is gone for good when its TLV says so (Entity::mGone: a mine blown up, a dead Slig), whether the game has an object of it or not: its screen may not
     // be loaded, a bomb turned off by hand is there still, and so is, for a while, the body of a Slig that was blown up
     Read();

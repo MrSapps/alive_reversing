@@ -3,6 +3,7 @@
 #include "Counts.hpp"
 #include "AskPort.hpp"
 #include "Plan.hpp"
+#include "RunnerParts.hpp"
 #include <set>
 #include <string>
 
@@ -13,8 +14,7 @@
 // its line he stands unhurt and none dies for W frames, W = the span of starts the next ask may use (Starts::mLast); the next ask is put in
 // the turn the line ends. Changes already true before an ask: the action is skipped (one chant can take two). A never nothing offered can
 // change: the action's other lines, the other way, the goal last; then eStuck with a sentence naming the stopper. Never wait-and-ask-again.
-// No wait, no margin, no retry counter, no flee: the played frames are the tried ones.
-// The Runner never rewrites or joins lines.
+// No wait, no margin, no retry counter, no flee: the played frames are the tried ones. The Runner never rewrites or joins lines.
 // May know: Action, AskPort, View, Plan. About 330 lines (Runner.cpp), the one place that has a state machine.
 namespace BotCore {
 
@@ -31,7 +31,9 @@ class Runner final
 {
 public:
     // Which of the nevers hold from where he stands
+    static u64 KeyOf(AskPort& game, const Never::Stopper& stopper);
     static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
+    static bool BeginsInItsOwnPlace(const Action& action); // (its never holds from every screen: RunnerTried.cpp)
     // The nevers that one of these changes would end go on holding from this cell: he came here to do just that
     static void KeepWhatHeCameFor(std::vector<Never>& nevers, const Facts& toCome, Cell here);
     // find: what the level offers (FindAll); a test gives its own
@@ -72,7 +74,8 @@ public:
     {
         std::string mAction;
         Place mPlace;
-        Cell mCell = -1; std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
+        Cell mCell = -1;
+        std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
         bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
     const std::vector<Bar>& Barred() const { return mBarred; }
@@ -101,7 +104,7 @@ private:
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
-    void WayOnFailed(const Bot::Answer& then, const View& view, s32 start);
+    void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
@@ -175,7 +178,7 @@ private:
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
-    u64 KeyOf(const Never::Stopper& stopper) const;
+    u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
     void NoteTried(const Action& action);
@@ -222,14 +225,6 @@ private:
     std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
     std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
     std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
-    // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
-    struct DearEdge final
-    {
-        s32 mEdge = -1;
-        Never::Stopper mStopper;
-        bool mInForce = false;
-        bool mGoneRound = false; // every way round it has failed too: it is let go
-    };
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
@@ -255,23 +250,6 @@ private:
     const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
-    // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
-    struct Near final
-    {
-        std::size_t mVariant = 0;
-        s32 mStart = 0;
-        s32 mStepsLeft = 0;
-        s32 mLived = 0;
-    };
-    struct FromAStop final
-    {
-        const Action* mAction = nullptr; // what the stop is for
-        std::size_t mVariant = 0;
-        s32 mCellsLeft = -1; // of its way where the farthest try without the stop ended
-        bool mFarther = false; // one from the stop got farther than that
-        Near mNearest; // the try from there that got furthest (mLived 0: none did)
-        bool mLooksClose = false; // every start around that one is asked
-    };
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     bool mEndsBeforeTheWait = false; // of this step: its line is asked without the wait at its end, and the way on from there is played on with it

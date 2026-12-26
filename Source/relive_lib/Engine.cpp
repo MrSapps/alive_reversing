@@ -1076,7 +1076,7 @@ void Engine::Run()
     CmdLineRenderInit(mActiveModDisplayName);
     if (mAutomation && mOptions.mAutomationScript)
     {
-        mSys->IgnoreJoystickHotplug();
+        mSys->SetScripted();
     }
 
     // Another hack till refactor branch replaces master
