@@ -145,6 +145,8 @@ public:
         Guid mTlvId;
         s32 mIn = -1;
     };
+    // It struck him in this very turn. (What is noted at him stays noted: later it is not of the step he is in then)
+    static bool StruckNow(ReliveTypes by, u32 frame, u32 now);
     // He died in the very wait in which his chant was broken off: that is why he still stood there (what killed him, a Slig's grenade, may be nobody's the game names)
     static bool DiedStruck(const Answer::Stop& stop, const Struck& struck);
     // What the game says hurt the victim since the ask began (its mHurtBy), or none

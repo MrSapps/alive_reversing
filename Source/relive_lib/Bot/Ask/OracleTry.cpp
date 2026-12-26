@@ -18,17 +18,11 @@ static bool NamesDifferences()
 void Oracle::BeginRun(s32 fromOffset)
 {
     BaseAliveGameObject::MudokonKilledBy() = {};
+    // (all of it but the start: what one try saw is nothing to the next)
+    const s32 start = mTry.mStart;
+    mTry = Try();
+    mTry.mStart = start;
     mTry.mFromChain = fromOffset;
-    mTry.mTurns = 0;
-    mTry.mHaveLastFrame = false;
-    mTry.mLine = LineProgress();
-    mTry.mDrivenSeen = false;
-    mTry.mStung = 0;
-    mTry.mHealthSeen = 0;
-    mTry.mKeepSeen.clear();
-    mTry.mTrace.clear();
-    mTry.mDrivenReleased = false;
-    mTry.mButtons.clear();
     if (mRec.mOn)
     {
         mRec.mHashes.clear();
@@ -196,7 +190,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
         mTry.mStung += before - abe.mHealthFp;
     }
     mTry.mHealthSeen = abe.mHealthFp;
-    if (by.mSet && by.mFrame >= mBase.mFrame && (by.mType == ReliveTypes::eSecurityOrb || by.mType == ReliveTypes::eSecurityClaw))
+    if (by.mSet && StruckNow(by.mType, by.mFrame, sGnFrame))
     {
         mTry.mStruck = {by.mType, by.mId, by.mTlvId, mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1};
     }

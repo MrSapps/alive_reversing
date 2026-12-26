@@ -454,6 +454,17 @@ TEST(BotOracleJudge, WhoDiesInTheWaitHisChantWasBrokenOffInIsStoppedByWhatBrokeI
     EXPECT_FALSE(Oracle::DiedStruck(stop, orb));
 }
 
+// What struck him is noted at him with the frame, and stays noted: a strike of some turns ago is not of the step he is in now
+TEST(BotOracleJudge, OnlyAStrikeOfThisTurnIsOfThisTry)
+{
+    using ::Bot::Oracle;
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 500));
+    EXPECT_TRUE(Oracle::StruckNow(ReliveTypes::eSecurityClaw, 500, 501));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 500, 502));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSecurityOrb, 900, 500));
+    EXPECT_FALSE(Oracle::StruckNow(ReliveTypes::eSlig, 500, 500));
+}
+
 TEST(BotOracleJudge, AMudokonIsNeverTheKiller)
 {
     ::Bot::Ask ask;
