@@ -110,4 +110,13 @@ std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way,
     return cells;
 }
 
+void Hang::RollsOff(u32 keys, Cell to, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    const Fact lands = OnFloorOf(to);
+    const auto over = [stands = live(lands), hangs = live(HangsBy(-1))]() { return stands() || hangs(); };
+    out.push_back(Bot::LineStep::HoldUntil(keys, over, kUntilCap, FactText(lands)));
+    out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(ComesUpOn(to)), kUntilCap, FactText(ComesUpOn(to))));
+    out.push_back(Bot::LineStep::Until(live(lands), kUntilCap, FactText(lands)));
+}
+
 } // namespace BotCore

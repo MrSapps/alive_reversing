@@ -4,6 +4,7 @@
 namespace BotCore {
 
 static const s32 kAcross = 600; // search: turns a walk to a place across the screen may take
+static const s32 kTimesHisOwn = 4; // search: dearer than his own way to it
 static const s32 kStands = 300; // search: turns until it stands again after a jump, a pull or a climb
 static const s32 kBegins = 6;   // search: the frames a key is held for it to begin something
 static const u64 kMix = 1099511628211ull; // packing: a hash's factor
@@ -19,7 +20,13 @@ Line BeastErrand::TheLeg(u32 beast, const Bot::NavErrand::Leg& leg)
     {
         return {Step::HoldUntil(leg.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, BeastReaches(leg.mTo, leg.mLeft), kAcross), Step::Until(HoldsBeast(beast), kStands)};
     }
-    return {Step::Hold(leg.mKeys, kBegins), Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands)};
+    Line line = {Step::Hold(leg.mKeys, kBegins), Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands)};
+    if (leg.mTwice)
+    {
+        line.push_back(Step::Hold(0, kBegins)); // (let go between the two: the game wants them pressed)
+        line.insert(line.end(), {line[0], line[1]});
+    }
+    return line;
 }
 
 Line BeastErrand::LetItGo()
@@ -57,21 +64,22 @@ Lines BeastErrand::Do(const View& view) const
         line.insert(line.end(), back.begin(), back.end());
         lines.push_back(line);
     }
+    if (lines.empty() && !view.Map().ErrandsKnownOf(mBeast, SwitchesOf(view)))
+    {
+        view.Map().WantErrands(mBeast);
+    }
     return lines;
 }
 
-std::vector<Lever> BeastErrand::RingsOutOfReach(const View& view)
+s32 BeastErrand::Cost(const Bot::NavGraph&) const
+{
+    return (mHimself ? kTimesHisOwn : 1) * kRoughCost;
+}
+
+std::vector<Lever> BeastErrand::RingsNotPulled(const View& view)
 {
     std::vector<Lever> rings;
-    const std::vector<s32> frames = view.FramesFrom(view.CellOf(Who::Abe()));
-    for (const Lever& ring : view.Levers())
-    {
-        const bool his = std::any_of(ring.mStands.begin(), ring.mStands.end(), [&frames](const Lever::Stand& stand) { return !frames.empty() && frames[static_cast<std::size_t>(stand.mCell)] >= 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(stand.mCell)]); });
-        if (ring.mKind == Lever::Kind::eRing && ring.mSwitch > 1 && !his && !view.IsTrue(SwitchIs(ring.mSwitch, ring.mValueAfterPull)))
-        {
-            rings.push_back(ring);
-        }
-    }
+    std::copy_if(view.Levers().begin(), view.Levers().end(), std::back_inserter(rings), [&view](const Lever& ring) { return ring.mKind == Lever::Kind::eRing && ring.mSwitch > 1 && !view.IsTrue(SwitchIs(ring.mSwitch, ring.mValueAfterPull)); });
     return rings;
 }
 
@@ -93,7 +101,8 @@ void BeastErrand::Find(const View& view, Offers& offers)
         return;
     }
     const Bot::NavInput& in = view.Map().Input();
-    const std::vector<Lever> rings = RingsOutOfReach(view);
+    const std::vector<Lever> rings = RingsNotPulled(view);
+    const std::vector<s32> frames = view.FramesFrom(view.CellOf(Who::Abe()));
     const u64 switches = SwitchesOf(view);
     for (const Hunter& hunter : view.Hunters())
     {
@@ -105,7 +114,8 @@ void BeastErrand::Find(const View& view, Offers& offers)
             const bool can = std::any_of(errands.begin(), errands.end(), [&](const Bot::NavErrand& e) { return e.mBeast == hunter.mId && e.mSwitch == ring.mSwitch; });
             if (can || (near && !view.Map().ErrandsKnownOf(hunter.mId, switches)))
             {
-                offers.Add<BeastErrand>(hunter.mId, ring);
+                const bool himself = std::any_of(ring.mStands.begin(), ring.mStands.end(), [&frames](const Lever::Stand& stand) { return !frames.empty() && frames[static_cast<std::size_t>(stand.mCell)] >= 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(stand.mCell)]); });
+                offers.Add<BeastErrand>(hunter.mId, ring, himself);
             }
         }
     }

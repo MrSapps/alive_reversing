@@ -1,5 +1,6 @@
 #include "Line.hpp"
 #include "Hang.hpp"
+#include "IntoWell.hpp"
 #include "PortalWay.hpp"
 #include "Ride.hpp"
 #include "SligPilot.hpp"
@@ -225,6 +226,18 @@ static Bot::Prim MoveOf(const Step& step, const Bot::NavGraph& map)
     return move;
 }
 
+static void AddHoldUntil(const Step& step, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
+{
+    if (step.mEdge >= 0)
+    {
+        Hang::RollsOff(step.mBits, map.Edges()[static_cast<std::size_t>(step.mEdge)].mTo, live, out);
+        return;
+    }
+    out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+    // (the chant's key is let go, the chant may go on: one that has begun to take over a Slig does so to its end)
+    step.mBits == Bot::Btn::eChant ? out.push_back(Bot::LineStep::Until(live(ChantOver()), kUntilCap, FactText(ChantOver()))) : void();
+}
+
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
@@ -258,12 +271,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
                 ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
                 break;
             case Step::Kind::eHoldUntil:
-                out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
-                if (step.mBits == Bot::Btn::eChant)
-                {
-                    // (the key is let go, the chant may go on: one that has begun to take over a Slig does so to its end)
-                    out.push_back(Bot::LineStep::Until(live(ChantOver()), kUntilCap, FactText(ChantOver())));
-                }
+                AddHoldUntil(step, map, live, out);
                 continue;
             case Step::Kind::eUntil:
                 out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
@@ -271,7 +279,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : Hang::LetsGo(map, edge) ? Hang::LetGoSteps(edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live) : Hang::LetsGo(map, edge) ? Hang::LetGoSteps(edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::eWell && step.mRunsOn ? IntoWell::Steps(map, edge, step.mLeft, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
                 if (step.mWalksOn && steps.size() > kStepsToItsCell)
                 {
                     steps.resize(steps.size() - kStepsToItsCell);

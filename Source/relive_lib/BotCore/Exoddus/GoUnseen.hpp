@@ -7,7 +7,7 @@
 // May know: the map's way (View). About 60 lines (GoUnseen.cpp).
 namespace BotCore {
 
-static const s32 kOnTheWay = 4; // search: dearer than to be unseen from here and go: that is tried first
+static const s32 kOnTheWay2 = 3; // search: twice its price: dearer than to go, cheaper than to be unseen here and go then
 
 class GoUnseen final : public Action
 {
@@ -25,7 +25,7 @@ public:
     Lines Do(const View& view) const override;
     std::size_t GaitsPerWay() const override { return 2; }
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the cell of the place the game lets him reach)
-    s32 Cost(const Bot::NavGraph&) const override { return kOnTheWay * kRoughCost; }
+    s32 Cost(const Bot::NavGraph&) const override { return kOnTheWay2 * kRoughCost / 2; }
     std::string Text() const override { return "Be unseen on the way to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId); }
     static void Find(const View& view, Offers& offers); // each lever's stand and way out he has a way to, while he has the power
 

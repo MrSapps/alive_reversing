@@ -197,6 +197,12 @@ TEST(BotCoreVault, TheMapLearnsWhereADropReallyComesDown)
     drop.mCost = 30;
     const std::size_t before = map.Edges().size();
     ASSERT_TRUE(map.Learn(drop));
+    EXPECT_TRUE(map.HasShown(static_cast<s32>(before)));
+    EXPECT_FALSE(map.HasShown(0));
+    NavEdge first = map.Edges()[0];
+    EXPECT_TRUE(map.Learn(first)); // (one the map had: what the game showed is news once)
+    EXPECT_TRUE(map.HasShown(0));
+    EXPECT_FALSE(map.Learn(first));
     EXPECT_FALSE(map.Learn(drop)); // (once)
     ASSERT_EQ(map.Edges().size(), before + 1);
     ASSERT_TRUE(map.FindPath(upper, lower, onlyWalks, way));
@@ -367,4 +373,97 @@ TEST(BotCoreVault, ALeverThatOpensAGateLetsOutTheFleechesBehindIt)
     EXPECT_TRUE(Has(offers.All()[0]->ComesLater(), out)); // (not as the lever is down)
     world.mSwitches[121] = 1;
     EXPECT_FALSE(letsOut(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
+}
+
+// A run with a well at its end: he lets go before it and slides into it with up held; walked there, or from too near, he stops at it first
+TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(250, 60, 400, 60, 0));
+    NavGraph map;
+    map.Build(in);
+    NavEdge well;
+    well.mKind = EdgeKind::eWell;
+    well.mFrom = map.NodeAt(540, 260, false);
+    well.mTo = map.NodeAt(340, 60, false);
+    well.mCost = 60;
+    ASSERT_TRUE(map.Learn(well));
+    const s32 down = static_cast<s32>(map.Edges().size()) - 1;
+    std::vector<s32> way;
+    ASSERT_TRUE(map.FindPath(map.NodeAt(290, 260, false), well.mFrom, nullptr, way));
+    ASSERT_GE(way.size(), 6u);
+    way.push_back(down);
+    const BotCore::Line run = BotCore::WayLine(map, way, Gait::eRun);
+    ASSERT_EQ(run.size(), 1u);
+    EXPECT_TRUE(run[0].mRunsOn);
+    EXPECT_FALSE(run[0].mLeft);
+    const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+    const std::vector<LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), run, map, live);
+    ASSERT_GE(steps.size(), 3u);
+    EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Btn::eRun | Btn::eRight));
+    EXPECT_EQ(steps[1].mUntilBits, static_cast<u32>(Btn::eUp));
+    EXPECT_EQ(BotCore::WayLine(map, way, Gait::eWalk).size(), 2u);
+    way.erase(way.begin(), way.end() - 3);
+    EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eRun).back().mRunsOn);
+}
+
+// The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about
+TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures = {hoist};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity scrab = LockAt(560, 7, 0, false);
+    scrab.mKind = EntityKind::eScrab;
+    BotCore::Works works;
+    works.mSwitch = 605003;
+    works.mInputs = {213, 214};
+    const BotCore::AllOn allOn(works, -1);
+    const AbeState he = HeStandsAt(map.Nodes()[6].mX);
+    EXPECT_EQ(allOn.Do(BotCore::View(world, he, map)).size(), 1u);
+    world.mEntities = {scrab};
+    const BotCore::View view(world, he, map);
+    const BotCore::Lines lines = allOn.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[1].back().mFact, BotCore::SwitchIs(605003, 1));
+    EXPECT_GT(lines[1].size(), 1u);
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(allOn.EndCell(view, 1))].mY, 160);
+    EXPECT_EQ(allOn.EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
+}
+
+// A Scrab is about on the lock's floor: slapped, he is off to a floor it does not come to, in the same breath
+TEST(BotCoreVault, WithAScrabOnItsFloorTheLockIsSlappedAndLeft)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    in.mFeatures = {hoist};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = LockAt(600, 7, 0, false);
+    scrab.mKind = EntityKind::eScrab;
+    world.mEntities = {LockAt(map.Nodes()[7].mX, 21, 40, false), scrab};
+    for (const bool about : {true, false})
+    {
+        if (!about)
+        {
+            world.mEntities.pop_back();
+        }
+        const BotCore::View view(world, HeStandsAt(map.Nodes()[6].mX), map);
+        BotCore::Offers offers;
+        BotCore::PullLever::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Lines lines = offers.All()[0]->Do(view);
+        ASSERT_EQ(lines.size(), 1u);
+        EXPECT_EQ(lines[0].size() > 2, about);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 0))].mY, about ? 160 : 260);
+    }
 }

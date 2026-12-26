@@ -116,10 +116,12 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
             const bool sameLevel = std::abs(map.Nodes()[static_cast<std::size_t>(stands)].mY - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY) <= kSameLevel;
             const bool rolled = step.mKind == BotCore::Step::Kind::eHoldUntil;
             const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
-            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel))
+            // (off a floor he can only roll along every drop is a roll's)
+            const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow;
+            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel || low))
             {
                 edge.mTo = stands;
-                edge.mKind = rolled ? Bot::EdgeKind::eRoll : edge.mKind;
+                edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
                 edge.mFeature = rolled ? -1 : edge.mFeature;
                 found.push_back(edge);
                 DearEdge dear;

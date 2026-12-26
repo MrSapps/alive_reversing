@@ -1,4 +1,5 @@
 #include "Line.hpp"
+#include "IntoWell.hpp"
 #include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
@@ -43,7 +44,7 @@ static bool IsNext(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
 // What a run goes into without a stop before it: whoever is behind him has him at a stop
 static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left)
 {
-    return IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) || (IsNext(map, edges, i, Bot::EdgeKind::eFall, left) && RunsOn(map, edges, i));
+    return IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) || (IsNext(map, edges, i, Bot::EdgeKind::eFall, left) && RunsOn(map, edges, i)) || IntoWell::FromARun(map, edges, i);
 }
 
 static const std::size_t kCellsToStop = 4; // search: a run needs this many to come to a stand
@@ -115,7 +116,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
         if (edge.mKind != Bot::EdgeKind::eWalk && edge.mKind != Bot::EdgeKind::eRoll)
         {
-            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i))));
+            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i) || IntoWell::FromARun(map, edges, i)))), line.back().mLeft = i > 0 && map.Edges()[static_cast<std::size_t>(edges[i - 1])].mLeft; // (the way he comes to it)
             continue;
         }
         const std::size_t first = i;

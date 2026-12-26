@@ -40,9 +40,12 @@ public:
     std::string Text() const override;
     How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
     bool MayBeItsEnd() const override { return mLever.mKind == Lever::Kind::eLever; }
+    Cell EndCell(const View& view, std::size_t variant) const override;
     static void Find(const View& view, Offers& offers); // every lever
 
 private:
+    Cell AwayTo(const View& view) const;
+    Line Slap(const View& view, bool faceLeft) const;
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;

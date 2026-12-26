@@ -99,6 +99,14 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
         const s32 x = fact.mValue / 2; // packing: BeastReaches
         return world.mHeldBeast.mId != 0 && (fact.mValue % 2 != 0 ? world.mHeldBeast.mX <= x : world.mHeldBeast.mX >= x);
     }
+    if (fact.mKey == HeReaches(0, false).mKey)
+    {
+        return abe.mValid && (fact.mValue % 2 != 0 ? abe.mX <= fact.mValue / 2 : abe.mX >= fact.mValue / 2); // packing: HeReaches
+    }
+    if (fact == HeStands())
+    {
+        return abe.mValid && abe.mMove == Bot::Move::eIdle;
+    }
     // (on it, he gets off when it stands: the down key is taken in its idle only, Abe::Motion_103_ElumIdle)
     if (fact.mKey == RidesStill().mKey)
     {

@@ -1008,6 +1008,7 @@ SET(relive_lib_src
     BotCore/Facts.cpp
     BotCore/Line.cpp
     BotCore/PortalWay.cpp
+    BotCore/IntoWell.cpp
     BotCore/Owner.cpp
     BotCore/Plan.cpp
     BotCore/Runner.cpp

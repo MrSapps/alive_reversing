@@ -38,6 +38,7 @@ private:
     };
     Bot::Ask AskOf(const View& view, AskPort& port) const;
     std::vector<Bot::NavErrand::Leg> InHand() const;
+    void LogLeg(const Bot::Answer& answer, AskPort& port) const;
     u32 mBeast = 0;
     u64 mSwitches = 0;
     std::vector<Lever> mRings;
