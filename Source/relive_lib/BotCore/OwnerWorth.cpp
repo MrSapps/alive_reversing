@@ -211,6 +211,11 @@ bool Owner::TakeWorth(const View& view)
     };
     Offers probe;
     keepsIt(view, probe);
+    // (what he took it over for comes first, where only the way out is wanted: shooting may take it where it can not come back from)
+    if (!mSaves && mCurrent && Plan().Make(view, {mCurrent->mFact}, probe, {}).mFound)
+    {
+        return false;
+    }
     const Facts world = WorldOf(view);
     const Fact* chosen = nullptr;
     s32 best = -1;

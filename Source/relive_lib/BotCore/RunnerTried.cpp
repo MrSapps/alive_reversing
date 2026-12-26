@@ -81,13 +81,14 @@ bool Runner::StandsTillItEnds(const Action& action, const Bot::Answer& answer)
 static const std::size_t kNearestKept = 4; // search: the tries that came nearest to the end of their line
 static const s32 kCloseUp = 7;             // search: the starts to each side of one that are looked at frame by frame: the wide widths try every 8th
 
-// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time
+// The tries that got furthest: with the fewest steps left, then the ones that lived longest; one for each way and time. The ways given up for another one count too:
+// each was tried at the first widths only
 void Runner::NoteNearest(const Bot::Answer& answer)
 {
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
-        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
+        const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart, DearEdges()};
+        const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && n.mDear == near.mDear && std::abs(n.mStart - near.mStart) <= kCloseUp; });
         if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
         {
             mNearest.push_back(near);
@@ -241,6 +242,32 @@ void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
     {
         mStoppers.erase(std::remove_if(mStoppers.begin(), mStoppers.end(), [](const Never::Stopper& s) { return s.mHurts == 0; }), mStoppers.end());
     }
+}
+
+// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
+Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
+{
+    Never never;
+    never.mAction = action.Text();
+    never.mStoppers = mStoppers;
+    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
+    if (never.mStoppers.empty())
+    {
+        Never::Stopper stopper;
+        stopper.mType = answer.mNever.mType;
+        stopper.mGuid = answer.mNever.mId;
+        stopper.mTlv = answer.mNever.mId;
+        stopper.mKey = answer.mNever.mKey;
+        stopper.mObject = answer.mNever.mKey;
+        never.mStoppers.push_back(stopper);
+    }
+    std::vector<Guid> guids;
+    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
+    never.mStopperId = NumberOfGuids(guids);
+    never.mFirstTried = answer.mNever.mFirstTried;
+    never.mLastTried = answer.mNever.mLastTried;
+    never.mTries = answer.mNever.mTries;
+    return never;
 }
 
 } // namespace BotCore

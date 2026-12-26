@@ -63,7 +63,19 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
     }
 }
 
-// What the action changes that is owed (WayBack): its line has done it when the creature is on another screen than it was, or gone: the look-ahead says so,
+// The creature that is owed is on another screen than it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
+// (whether there is time for that is asked with it); to a place beyond he comes back when it has long eaten
+bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
+{
+    const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
+    return now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
+               Place place;
+               const std::vector<Cell> cells = offer->Text() == never.mAction && offer->Destination(place) ? now.CellsOf(place) : std::vector<Cell>();
+               return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return now.ScreenOfCell(cell) == stopper.mScreen; });
+           }));
+}
+
+// What the action changes that is owed (WayBack): its line has done it when the creature is on another screen than it was, or gone, or his: the look-ahead says so,
 // and nothing is played that leaves it where it was (meat thrown where it only eats on the spot)
 std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
 {
@@ -75,9 +87,9 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
         {
             if (stopper.mScreen >= 0 && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end())
             {
-                owed.push_back([this, stopper]() {
+                owed.push_back([this, never, stopper]() {
                     const std::unique_ptr<View> now = mAsk.Look();
-                    return now && now->ScreenOfCreature(stopper.mTlv) != stopper.mScreen;
+                    return now && (OwedIsDone(never, stopper, *now) || std::any_of(now->Sligs().begin(), now->Sligs().end(), [&stopper](const Sligger& slig) { return slig.mHeld && slig.mGuid == stopper.mTlv; }));
                 });
             }
         }
@@ -163,7 +175,7 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
     {
         const Bot::NavFeature& thing = view.Map().Input().mFeatures[static_cast<std::size_t>(at)];
         Never::Stopper stopper;
-        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : ReliveTypes::eMine;
+        stopper.mType = thing.mKind == Bot::FeatureKind::eWellLocal ? ReliveTypes::eWellLocal : thing.mKind == Bot::FeatureKind::eWellExpress ? ReliveTypes::eWellExpress : thing.mKind == Bot::FeatureKind::eLiftStop ? ReliveTypes::eLiftPoint : thing.mKind == Bot::FeatureKind::eDoor ? ReliveTypes::eDoor : ReliveTypes::eMine;
         stopper.mGuid = thing.mGuid;
         stopper.mTlv = thing.mGuid;
         stopper.mSwitch = thing.mSwitch;

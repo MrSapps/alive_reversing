@@ -149,4 +149,30 @@ void Runner::LogKindTraces(const Bot::Answer& answer, bool firstIsShown)
     }
 }
 
+static const s32 kStepTriesBudget = 20000;      // search: a step of the plan that costs more is a flood, said as a sentence
+static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
+
+// A step of the plan that has cost more tries or more frames than the budget: it is let go, with the sentence saying where the tries went
+void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
+{
+    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
+    {
+        return;
+    }
+    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    const std::size_t variants = action.Do(view).size();
+    const std::string spent = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
+           std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
+    mAsk.Log("[core] " + spent);
+    mCount.mBudgets++;
+    // (what tries a whole floor has had the no of this one: the place may have others)
+    if (action.WhatItTries() == Action::Tried::eFloor && StopsAreOfThisCell(answer) && BarThisFloor(action, view))
+    {
+        return;
+    }
+    // (it is this action that is given up, not the goal: the plan goes on without it)
+    mOverBudget = true;
+    SayNever(action, answer, false);
+}
+
 } // namespace BotCore

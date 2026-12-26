@@ -30,20 +30,35 @@ bool Runner::SomebodyIsAfterHim() const
            });
 }
 
-// What is wanted from here: the rest of the goal in hand, then what comes after it
-std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn)
+// What is wanted from here: the rest of the goal in hand, then what comes after it (playedOn: the way that passes is played on with the line before it; whenHunted: if a
+// hunter is with him there)
+std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
 {
     const std::unique_ptr<View> now = mAsk.Look();
     if (!now)
     {
         return nullptr;
     }
+    playedOn = playedOn || (whenHunted && WayOn::AHunterIsWithHim(*now));
     std::vector<Wanted> wanted = mAfterwards ? mAfterwards(*now) : std::vector<Wanted>();
     if (mAt + (mChainAction ? 2 : 1) < mPlan.mSteps.size() && !mGoal.empty())
     {
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
-    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, playedOn ? mAtCell : -1);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, !playedOn ? -1 : mChainAction ? mChainCell : mAtCell);
+}
+
+// The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
+static bool EndsInAWait(const std::vector<Bot::LineStep>& line)
+{
+    return line.size() > 2 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil;
+}
+
+// The line ends before that wait, and what comes next is asked from that very moment
+static void WithoutTheWait(Bot::Ask& ask)
+{
+    ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
+    ask.mSafeAfter = 0;
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -66,7 +81,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     {
         there.SetHangs();
     }
-    if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
+    if ((!mBreath && mSafeEnds.count({next.Text(), end}) != 0) || next.Do(there).size() != 1)
     {
         return nullptr;
     }
@@ -82,64 +97,57 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
+    // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not. Not out of the path: another world begins there)
+    mPlaysAll = (mBreath || (mMoments > 0 && TurnsASwitch(next))) && !then.mMayLeavePath;
     if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
     {
         // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
-        then.mPlayOn = next.EndCell(there, 0) == end; // (he stays where the line left him: the pull is played on with it, at the moment the way on was seen from)
-        then.mMakeThen = [this](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere();
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        mBreath ? WithoutTheWait(then) : void();
+        const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
+        then.mPlayOn = mPlaysAll || stays;
+        then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
+    }
+    else if (mPlaysAll)
+    {
+        // (as far as it is done, not the turns he is to stay there after: what comes next is asked from that moment and played on with it)
+        then.mPlayOn = true;
+        then.mThenAtGoal = true;
+        then.mMakeThen = mNoWayOnAsked ? [](const Bot::Answer*) { return std::shared_ptr<Bot::Ask>(); } : WayOnFromTheEnd(true, true);
     }
     return std::make_shared<Bot::Ask>(std::move(then));
-}
-
-// The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
-static bool EndsInAWait(const std::vector<Bot::LineStep>& line)
-{
-    return line.size() > 2 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil;
 }
 
 void Runner::Put(const View& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
     // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
+    mPlaysAll = false;
     mChainAction = nullptr;
     mChainCell = -1;
     mChainWho = action.WhoDoes();
     const Never* need = NeedOf(action);
     const bool forGood = TurnsASwitch(action);
     ask.mThen = need || mEndsBeforeTheWait || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
+    ask.mSafeAfter = mBreath && ask.mThen ? 0 : ask.mSafeAfter;
     mWayOn.reset();
     mFromStop = {};
-    if (need && !mNoWayOnAsked)
+    if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
     {
-        ask.mMakeThen = OnFromTheStop(*need);
+        ask.mMakeThen = OnFromTheStop(WaitedFor(action, need), need ? need->mCellsLeft : -1);
     }
     const Facts changes = action.Changes();
     const bool leaves = std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eLeft; }); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        ask.mMakeThen = [this, forGood](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : forGood || SomebodyIsAfterHim() ? WayOnFromHere() : nullptr;
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        ask.mMakeThen = WayOnFromTheEnd(forGood, false);
     }
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
-        ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
-        ask.mSafeAfter = 0;
+        WithoutTheWait(ask);
         ask.mThenAtGoal = true;
-        ask.mMakeThen = nullptr;
-    }
-    if (mEndsBeforeTheWait && !mNoWayOnAsked)
-    {
-        ask.mMakeThen = [this](const Bot::Answer* answer) {
-            mWayOn = answer ? std::move(mWayOn) : WayOnFromHere(true);
-            return mWayOn ? mWayOn->Next(answer) : nullptr;
-        };
+        ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
     }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
@@ -154,29 +162,52 @@ bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, 
            std::all_of(answer.mStops.begin(), answer.mStops.end(), [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; });
 }
 
-static const s32 kMomentsTried = 12; // search: how often a line is begun later when what comes after it is a matter of the moment
-static const s32 kMomentStep = 24;   // search: turns between those beginnings
-
-// No line gets past from a later moment: the next one is asked (what stops it comes and goes); after the last it is asked from the first on again, and what comes
-// after it then is asked from where he stands. False when it was no later one
-bool Runner::NoLaterMoment()
+// Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun
+static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<Bot::Answer::Stop>& b)
 {
-    const bool later = mLater > 0;
-    mMoments += later ? 1 : 0;
-    mLater = later && mMoments < kMomentsTried ? mLater + kMomentStep : 0;
-    return later;
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Bot::Answer::Stop& s, const Bot::Answer::Stop& t) { return s.mKind == t.mKind && s.mStart == t.mStart && s.mFrame == t.mFrame && s.mX == t.mX && s.mY == t.mY; });
 }
 
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (mWayOn->Harmed() && mMoments < kMomentsTried)
+    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds); // (who ends him begins with him, whenever that is: another moment is the same)
+    mWayOnEnds = then.mStops;
+    if (const s32 next = mWayOn->Harmed() && !alike ? NextMoment(start) : 0)
     {
         // (a Slig has him there: another time it may be elsewhere. Nothing of it is played yet, so no switch is turned, whether it is a link of the chain or the step in hand)
-        mMoments++;
-        mLater = start + kMomentStep;
+        mLater = next;
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
+        return;
+    }
+    if (mWayOn->Harmed() && mChainAction)
+    {
+        // (first what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan)
+        NoteStoppers(then, view);
+        if (!NewChangeableStoppers(action).empty())
+        {
+            NoteTried(action);
+            SayNever(action, then, true);
+            return;
+        }
+    }
+    const Cell here = view.CellOf(Who::Abe());
+    if (mWayOn->Harmed() && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
+    {
+        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
+        // him, and every moment is asked from there)
+        mSafeEnds.insert({action.Text(), mChainCell});
+        mLater = 0;
+        mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+        return;
+    }
+    if (mWayOn->Harmed() && !mChainAction && NextVariant(mVariant + 1, action.Do(view).size()))
+    {
+        // (at no moment from where this way of it ends: another way of it may end elsewhere)
+        mLater = 0;
+        mMoments = 0;
+        mAsk.Log("[core] " + action.Text() + ": another way of it");
         return;
     }
     if (mWayOn->Harmed())
@@ -204,6 +235,13 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
 void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
+    if (mBreath)
+    {
+        mAsk.Log("[core] not together from start " + std::to_string(start) + (mWayOn ? ": no way on after it" : ""));
+        LogAnswer(then);
+        NotInOneBreath(view, start);
+        return;
+    }
     if (mWayOn)
     {
         WayOnFailed(then, view, start);
@@ -211,7 +249,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     }
     if (mFromStop.mAction)
     {
-        StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then);
+        StopLedNowhere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], view, then, start);
         return;
     }
     const Action& next = *mChainAction;
@@ -227,13 +265,12 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
     // (or what the path's data has nothing of ended him: it was made on the way, a swarm out of its hole, and is not there for ever)
     const bool hunted = std::any_of(then.mStops.begin(), then.mStops.end(), [&view](const Bot::Answer::Stop& stop) { return ByAHunter(view, stop) || (stop.mBy != ReliveTypes::eNone && stop.mByTlv == stop.mById); });
-    if ((next.IsAMatterOfWhen() || (harmed && hunted)) && next.WhoDoes() == mChainWho && mMoments < kMomentsTried)
+    const bool mayPass = (next.IsAMatterOfWhen() || (harmed && hunted)) && next.WhoDoes() == mChainWho;
+    mLater = mayPass ? NextMoment(start) : 0;
+    if (mLater > 0)
     {
-        mMoments++;
-        mLater = start + kMomentStep;
         return;
     }
-    mLater = 0;
     if (!harmed && next.WhoDoes() == mChainWho)
     {
         mSafeEnds.insert({next.Text(), mChainCell});

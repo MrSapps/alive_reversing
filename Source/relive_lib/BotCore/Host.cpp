@@ -1,6 +1,5 @@
 #include "Host.hpp"
 #include "GamePort.hpp"
-#include "HubDoors.hpp"
 #include "Owner.hpp"
 #include "View.hpp"
 #include "../Bot/Checkpoint.hpp"
@@ -109,6 +108,10 @@ void Host::LeavePath(BaseMap& map)
     {
         Bot::GameView::ReadWorld(map, *mWorld);
         Log("[core] left " + Bot::GameView::LevelName(mOwnerLevel) + " " + std::to_string(mOwnerPath) + ": " + Report(*mOwner));
+        if (mOwnerLevel == mAbe->mLevel && mHubDoors.StillWant(*mPort) && mRoute.Again())
+        {
+            Log("[core] a door of the hub still wants something of path " + std::to_string(mOwnerPath) + ": there again");
+        }
         mWayBack.Clear();
         mCellBefore = -1;
         mOwner.reset();
@@ -129,7 +132,7 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
     std::vector<Order::Wish> wishes = mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves());
-    const std::vector<Order::Wish> forTheHub = HubDoors::WantedHere(map, view);
+    const std::vector<Order::Wish> forTheHub = mHubDoors.WantedHere(map, view);
     wishes.insert(wishes.end(), forTheHub.begin(), forTheHub.end());
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view));
@@ -204,10 +207,7 @@ bool Host::PlayPath(BaseMap& map)
     }
 }
 
-bool Host::OracleTrying()
-{
-    return Trying();
-}
+bool Host::OracleTrying() { return Trying(); }
 
 IBotDriver::State Host::GetState()
 {

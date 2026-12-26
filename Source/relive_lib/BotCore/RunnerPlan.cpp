@@ -18,7 +18,7 @@ bool Runner::HasChanged(const Never::Stopper& stopper, const View& view) const
 
 bool Runner::NeverIsOver(const Never& never, const View& view) const
 {
-    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return HasChanged(stopper, view); });
+    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
 std::string Runner::InHand() const
@@ -86,6 +86,7 @@ void Runner::Replan(const View& view)
     const std::vector<Never> guessed = mNevers;
     if (!mPlan.mFound && LiftEarlyNevers())
     {
+        GiveWhatIsLearned(view);
         MakePlan(view);
         mNevers = mPlan.mFound ? mNevers : guessed; // (it was not they that left no plan: they hold for whoever plans next, a goal beside this one)
     }
@@ -123,6 +124,10 @@ bool Runner::LiftEarlyNevers()
             kept.push_back(never);
         }
     }
+    const auto guess = std::stable_partition(mBarred.begin(), mBarred.end(), [](const Bar& bar) { return !bar.mGuess; });
+    std::for_each(guess, mBarred.end(), [this](const Bar& bar) { mNoOtherLevel.insert(bar.mAction); });
+    lifted = lifted || guess != mBarred.end();
+    mBarred.erase(guess, mBarred.end());
     mNevers = kept;
     return lifted;
 }
@@ -217,9 +222,12 @@ void Runner::BeginStep()
     mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mStopper.mType == ReliveTypes::eScrab || dear.mStopper.mType == ReliveTypes::eSlog; }), mDearEdges.end());
     mVariant = 0;
     mStood.reset();
+    mBreath.reset();
+    mBreathTried = false;
     mStage = 0;
     mLater = 0;
     mMoments = 0;
+    mWayOnEnds.clear();
     mTracesShown.clear();
     mOverBudget = false;
     mBadVariants.clear();

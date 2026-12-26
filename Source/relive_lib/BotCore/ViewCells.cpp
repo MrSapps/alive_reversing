@@ -6,13 +6,13 @@
 
 namespace BotCore {
 
-// Every cell of the screen a Slig is on
+// Every cell of the screen a Slig is on that he can chant in: not on the beast
 static std::vector<Cell> SligScreenCells(const Bot::NavGraph& map, const Sligger& slig)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if (map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
+        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == slig.mCamera)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -126,9 +126,11 @@ std::vector<Cell> View::CellsOf(Place place) const
 
 void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
 {
+    std::vector<std::pair<Place, Cell>> changed = mBarred; // (a cell that is free again is in its place again)
+    changed.insert(changed.end(), bars.begin(), bars.end());
     mBarred = bars;
     const Cell here = CellOf(Who::Abe());
-    for (const auto& bar : mBarred)
+    for (const auto& bar : changed)
     {
         const std::vector<Cell> cells = CellsOf(bar.first);
         mState.Set(In(Who::Abe(), bar.first).mKey, std::find(cells.begin(), cells.end(), here) != cells.end() ? 1 : 0);

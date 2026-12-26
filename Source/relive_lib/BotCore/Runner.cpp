@@ -90,7 +90,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     mCount.mTries += static_cast<s32>(answer.mTried.size());
     mCount.mAskMicros += answer.mWallUs;
     mStepTries += static_cast<s32>(answer.mTried.size());
-    mStepFrames += answer.mFrames;
+    mStepFrames += mBreath ? 0 : answer.mFrames; // (that has its own end)
     mCount.mFrames += answer.mFrames;
     mCount.mPredictionDiffs = mAsk.PredictionDiffs();
     LogAnswer(answer);
@@ -99,7 +99,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
     {
         return;
     }
-    if (answer.mVerdict != Bot::Verdict::ePass && !mStood) // (not the ducked ask of a stop: when it fails too the stand's answer stands)
+    if (answer.mVerdict != Bot::Verdict::ePass && !mStood && !mBreath) // (not the ducked ask of a stop, nor one in one breath with the next: when it fails too the first answer stands)
     {
         NoteStoppers(answer, view);
         NoteAlike(answer);
@@ -131,31 +131,17 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
                 mAsk.Log("[core] " + InHand() + ": the wait at the end of its line is the end of him: asked without it, and the way on from that moment is played on with it");
                 break;
             }
-            GiveUpLine(view, answer);
+            if (mBreath)
+            {
+                NotInOneBreath(view, answer.mStart, false); // (not even alone)
+            }
+            else if (!TriesInOneBreath(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], answer))
+            {
+                GiveUpLine(view, answer);
+            }
             CheckBudget(answer, view);
             break;
     }
-}
-
-static const s32 kStepTriesBudget = 20000;      // search: a step of the plan that costs more is a flood, said as a sentence
-static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
-
-// A step of the plan that has cost more tries or more frames than the budget: it is let go, with the sentence saying where the tries went
-void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
-{
-    if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
-    {
-        return;
-    }
-    const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const std::size_t variants = action.Do(view).size();
-    const std::string spent = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
-           std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
-    mAsk.Log("[core] " + spent);
-    mCount.mBudgets++;
-    // (it is this action that is given up, not the goal: the plan goes on without it)
-    mOverBudget = true;
-    SayNever(action, answer, false);
 }
 
 // The answer to the question that is out, if there is one: false while there is none, or when it leaves nothing more to do this turn (the turn is in `turn`)

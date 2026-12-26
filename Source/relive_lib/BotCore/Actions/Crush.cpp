@@ -24,24 +24,35 @@ static std::vector<s32>::const_iterator OffTheScreen(const View& view, const std
     return leaves != way.end() && leaves != way.begin() ? leaves - 1 : leaves;
 }
 
-// In to that cell at a run and back over the switch at a run; chased: he first stands near the edge of its screen until it is after him
-Line Crush::Drawn(const View& view, Cell in, bool chased) const
+// It eats, and no other of its kind is on its screen: two of them hunt, one alone only follows
+bool Crush::OnlyFollows(const View& view) const
+{
+    return mHunter.mEatsMeat && !view.IsTrue(Hunts(mHunter.mId)) && std::none_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& other) {
+               return other.mId != mHunter.mId && other.mEatsMeat && other.mCell >= 0 && view.ScreenOfCell(other.mCell) == view.ScreenOfCell(mHunter.mCell);
+           });
+}
+
+// In to that cell at a run and back over the switch: at a run, or at a walk to the farthest cell of the switch's screen beyond it
+Line Crush::Drawn(const View& view, Cell in, Back how) const
 {
     const Bot::NavGraph& map = view.Map();
+    const auto off = [&](Cell cell) { return std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - map.Nodes()[static_cast<std::size_t>(mPlate.mOn)].mX); };
+    const Bot::Gait gait = how == Back::eWalked ? Bot::Gait::eWalk : Bot::Gait::eRun;
+    const auto far = std::max_element(mPlate.mFrom.begin(), mPlate.mFrom.end(), [&off](Cell a, Cell b) { return off(a) < off(b); });
     Line line = WayLine(map, view.WayEdges(view.CellOf(Who::Abe()), in, true), Bot::Gait::eRun);
-    const std::vector<s32> back = view.WayEdges(in, mPlate.mBeyond, true);
+    const std::vector<s32> back = view.WayEdges(in, how == Back::eWalked && far != mPlate.mFrom.end() ? *far : mPlate.mBeyond, how != Back::eWalked);
     auto leaves = back.begin();
-    if (chased)
+    if (how == Back::eChased)
     {
         leaves = OffTheScreen(view, back, in);
         if (leaves == back.end())
         {
             return {}; // (the switch is on its screen: there is no edge to stand by)
         }
-        Append(line, WayLine(map, std::vector<s32>(back.begin(), leaves), Bot::Gait::eRun));
+        Append(line, WayLine(map, std::vector<s32>(back.begin(), leaves), gait));
         line.push_back(Step::Until(Hunts(mHunter.mId)));
     }
-    Append(line, WayLine(map, std::vector<s32>(leaves, back.end()), Bot::Gait::eRun));
+    Append(line, WayLine(map, std::vector<s32>(leaves, back.end()), gait));
     line.push_back(Step::Until(Dead(mHunter.mId)));
     return line;
 }
@@ -103,15 +114,9 @@ Lines Crush::Do(const View& view) const
     {
         return Fed(view);
     }
-    const Step dead = Step::Until(Dead(mHunter.mId));
-    const s32 toBeyond = here == mPlate.mBeyond ? 0 : view.WalkFrames(here, mPlate.mBeyond);
-    if (view.IsTrue(Hunts(mHunter.mId)) && toBeyond >= 0 && toBeyond < view.WalkFrames(here, mPlate.mBefore))
-    {
-        lines.push_back(here == mPlate.mBeyond ? Line{Step::MoveTo(mPlate.mOn), dead} : Line{Step::MoveTo(mPlate.mBeyond, Bot::Gait::eRun), Step::MoveTo(mPlate.mOn), dead});
-    }
     const std::vector<Cell> about = Throw::CellsOfFloor(view, mHunter.mCell, kCellsIn);
     const s32 step = 2 * Bot::NavGraph::GridStep(view.Map().Nodes()[static_cast<std::size_t>(mHunter.mCell)].mHalf);
-    for (const bool chased : {true, false})
+    for (const Back how : {OnlyFollows(view) ? Back::eWalked : Back::eChased, Back::eAtOnce})
     {
         for (const Cell in : about)
         {
@@ -120,11 +125,19 @@ Lines Crush::Do(const View& view) const
             {
                 continue;
             }
-            if (const Line line = Drawn(view, in, chased); !line.empty())
+            if (const Line line = Drawn(view, in, how); !line.empty())
             {
                 lines.push_back(line);
             }
         }
+    }
+    // (beyond the switch already: one that is after him comes under the rocks, one that only follows him comes to rest some way from him, it may be under them)
+    const s32 toBeyond = here == mPlate.mBeyond ? 0 : view.WalkFrames(here, mPlate.mBeyond);
+    if (toBeyond >= 0 && toBeyond < view.WalkFrames(here, mPlate.mBefore))
+    {
+        Line stepOn = {Step::MoveTo(mPlate.mBeyond, Bot::Gait::eRun), Step::MoveTo(mPlate.mOn), Step::Until(Dead(mHunter.mId))};
+        stepOn.erase(stepOn.begin(), stepOn.begin() + (here == mPlate.mBeyond ? 1 : 0));
+        lines.insert(view.IsTrue(Hunts(mHunter.mId)) ? lines.begin() : lines.end(), stepOn);
     }
     return lines;
 }

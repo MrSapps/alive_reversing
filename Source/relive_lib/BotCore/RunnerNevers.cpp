@@ -207,6 +207,15 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
 }
 
+// He does it standing, and all that ended him there were hunters
+static bool HuntersHaveHimWhereHeStands(const Action& action, const View& view, const std::vector<Never::Stopper>& stoppers)
+{
+    Place place;
+    return action.WhoDoes().mKind == Who::Kind::eAbe && !action.Destination(place) && std::all_of(stoppers.begin(), stoppers.end(), [&view](const Never::Stopper& stopper) {
+               return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stopper](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv; });
+           });
+}
+
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
 void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
 {
@@ -227,13 +236,20 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     }
     // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on)
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && NewChangeableStoppers(action).empty());
-    if ((mStage == kWidthsBeforeTheLever && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
+    // (nor is another way before every moment of this one, where it is a matter of the moment)
+    if ((mStage == (action.IsAMatterOfWhen() ? WidthsOf(action) : kWidthsBeforeTheLever) && AnotherWay(action, view)) || (stops && StopOnTheWay(action, view, answer)))
     {
         return;
     }
     // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
     // (not for what is a matter of the moment: every moment is tried before another plan is)
     const bool early = mStage == kWidthsBeforeTheLever && !action.IsAMatterOfWhen() && !NewChangeableStoppers(action).empty();
+    if (early && mNoOtherLevel.count(action.Text()) == 0 && HuntersHaveHimWhereHeStands(action, view, mStoppers) && BarThisFloor(action, view))
+    {
+        // (they do not follow him to another level: what he does here he does from there, if a cell of the place is on one, before anything is done about them)
+        std::for_each(mBarred.begin(), mBarred.end(), [&action](Bar& bar) { bar.mGuess = bar.mGuess || bar.mAction == action.Text(); });
+        return;
+    }
     // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
     // stopped the tries is of this cell (nothing named, or he died standing there) and no action changes it
     if (!early && mStage >= kWidthsBeforeTheLever && BarWhereHeStood(action, view, answer))
@@ -254,32 +270,6 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     }
     NoteTheScreenOfItsSlig(action, view);
     SayNever(action, answer, early);
-}
-
-// The never of an action: all the stoppers of its failed tries, the one that stopped him most first (none named: the last answer's)
-Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
-{
-    Never never;
-    never.mAction = action.Text();
-    never.mStoppers = mStoppers;
-    std::stable_sort(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& a, const Never::Stopper& b) { return a.mCount > b.mCount; });
-    if (never.mStoppers.empty())
-    {
-        Never::Stopper stopper;
-        stopper.mType = answer.mNever.mType;
-        stopper.mGuid = answer.mNever.mId;
-        stopper.mTlv = answer.mNever.mId;
-        stopper.mKey = answer.mNever.mKey;
-        stopper.mObject = answer.mNever.mKey;
-        never.mStoppers.push_back(stopper);
-    }
-    std::vector<Guid> guids;
-    std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
-    never.mStopperId = NumberOfGuids(guids);
-    never.mFirstTried = answer.mNever.mFirstTried;
-    never.mLastTried = answer.mNever.mLastTried;
-    never.mTries = answer.mNever.mTries;
-    return never;
 }
 
 } // namespace BotCore

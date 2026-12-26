@@ -32,11 +32,8 @@ void Runner::NoteApart(const Action& action, const Facts& wishes)
 // What the Runner has learned goes into the view each turn: the cells that were no use, the places nearer to a thing
 void Runner::GiveWhatIsLearned(const View& view) const
 {
-    std::vector<std::pair<Place, Cell>> bars;
-    for (const Bar& bar : mBarred)
-    {
-        bars.push_back({bar.mPlace, bar.mCell});
-    }
+    std::vector<std::pair<Place, Cell>> bars(mBarred.size());
+    std::transform(mBarred.begin(), mBarred.end(), bars.begin(), [](const Bar& bar) { return std::make_pair(bar.mPlace, bar.mCell); });
     view.SetBars(bars);
     view.SetApart(mApart);
     view.SetNearer(mNearer);
@@ -50,7 +47,12 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
 {
     mVerify = false;
     const Action& done = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    if (!view.AreTrue(Observable(done.Changes())))
+    // (where all of the chain was played with it he is past what it was for: what is to do is planned from here)
+    if (mPlaysAll)
+    {
+        mProven.clear();
+    }
+    else if (!view.AreTrue(Observable(done.Changes())))
     {
         turn = VerifyFailed(view, done);
         return false;
@@ -70,6 +72,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mNoOtherLevel.clear();
     mNoStopAt.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one)
     FreeTheBarsOf(done);

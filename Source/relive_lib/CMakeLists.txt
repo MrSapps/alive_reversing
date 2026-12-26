@@ -978,6 +978,7 @@ SET(relive_lib_src
     BotCore/TalkFacts.cpp
     BotCore/Route.cpp
     BotCore/Maps.cpp
+    BotCore/RunnerBreath.cpp
     BotCore/RunnerSame.cpp
     BotCore/Actions/Fry.cpp
     BotCore/Actions/Lure.cpp

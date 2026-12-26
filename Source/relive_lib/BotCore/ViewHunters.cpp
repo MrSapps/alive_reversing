@@ -138,7 +138,7 @@ void View::NotePlates(const Bot::World& world)
         if (oneSide && side != 0 && found.mBefore >= 0 && found.mOn >= 0 && found.mBeyond >= 0)
         {
             const Bot::NavNode& on = mMap.Nodes()[static_cast<std::size_t>(found.mOn)];
-            for (std::size_t i = 0; found.mBall != 0 && i < mMap.Nodes().size(); i++)
+            for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
             {
                 const Bot::NavNode& n = mMap.Nodes()[i];
                 if (n.mLine == on.mLine && n.mHalf == on.mHalf && (n.mX - on.mX) * side < 0 && ScreenOfCell(static_cast<Cell>(i)) == ScreenOfCell(found.mOn))
@@ -155,12 +155,12 @@ void View::NotePlates(const Bot::World& world)
 // (a Slig is drawn off its screen: on it a Go has him already)
 std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const
 {
-    std::map<s32, std::pair<s32, Cell>> nearest; // the stretch of floor -> the frames there, the cell
+    std::map<std::pair<s32, s32>, std::pair<s32, Cell>> nearest; // the stretch of floor and the row of screens (a lift joins the floors it goes to) -> the frames there, the cell
     for (std::size_t i = 0; in >= 0 && i < mMap.Nodes().size(); i++)
     {
         const Cell cell = static_cast<Cell>(i);
-        const s32 stretch = StretchOf(cell);
         const Bot::NavNode& node = mMap.Nodes()[i];
+        const std::pair<s32, s32> stretch = {StretchOf(cell), node.mY / std::max(1, mMap.Input().mCamH)};
         const bool sameLevel = std::abs(node.mY - mMap.Nodes()[static_cast<std::size_t>(its)].mY) < Bot::NavGraph::GridStep(node.mHalf);
         const bool onIts = offItsScreen && ScreenOfCell(cell) == ScreenOfCell(its);
         const s32 frames = sameLevel || node.mRide || onIts ? -1 : WalkFrames(in, cell);
@@ -203,7 +203,7 @@ void View::NoteHunters(const Bot::World& world)
         Hunter hunter;
         hunter.mId = e.mId;
         hunter.mGuid = e.mGuid;
-        hunter.mCell = scrab ? mMap.NodeAt(scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellNear(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellNear(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
+        hunter.mCell = scrab ? CellNear(mMap, scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellNear(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellNear(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
         if (const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr)
         {
             hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
@@ -213,6 +213,21 @@ void View::NoteHunters(const Bot::World& world)
         mHunters.push_back(hunter);
         Put(Hunts(e.mId).mKey, eatsMeat && LiveHunter(world, Eats(e.mId)) ? Eats(e.mId).mValue : HuntsNow(world, e) ? 1 : 0);
     }
+}
+
+// The map's way to a lever or a way out passes, or ends on, the screen and the floor of a kennel (to where he chants or throws from he need not go by it)
+bool View::GoesByAKennel(Place place) const
+{
+    const bool goesBy = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit;
+    std::vector<Cell> cells = mKennels.empty() || !goesBy ? std::vector<Cell>() : CellsOf(place);
+    const Cell here = CellOf(Who::Abe());
+    for (const s32 edge : cells.empty() || here < 0 ? std::vector<s32>() : WayEdges(here, cells[0]))
+    {
+        cells.push_back(mMap.Edges()[static_cast<std::size_t>(edge)].mTo);
+    }
+    return std::any_of(mKennels.begin(), mKennels.end(), [&](const Kennel& kennel) {
+        return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return ScreenOfCell(cell) == ScreenOfCell(kennel.mCell) && StretchOf(cell) == StretchOf(kennel.mCell); });
+    });
 }
 
 } // namespace BotCore

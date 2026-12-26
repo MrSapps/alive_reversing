@@ -7,7 +7,9 @@
 namespace BotCore {
 
 static const s32 kTimesAWalk = 4;       // search: dearer than any way round it
+static const s32 kTimesAMeal = 12;      // search: for one that eats: dearer than any plan with a meal for it (that keeps it busy while he does what he came for)
 static const std::size_t kRestsTried = 8; // search: the nearest floors to run back to (a portal that stands open brings some near that are far)
+static const std::size_t kRestsFromOneThatEats = 2; // search: the same for a Paramite: each is asked with every way of fetching it
 
 // The cells of his way to it, as far as the first of its floor on its screen: from another floor it may never see him (none: he has no way there)
 std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait gait)
@@ -27,19 +29,22 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
     return meets(way.back()) ? way : std::vector<Cell>();
 }
 
-// As far as the last cell before its screen, on by the key until it is after him (how far that is it decides), and back
-Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
+Line Lure::UntilItHunts(const View& view, const Hunter& hunter, const std::vector<Cell>& way, Bot::Gait gait)
 {
     const Cell last = way[way.size() - 2];
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const bool left = nodes[static_cast<std::size_t>(way.back())].mX < nodes[static_cast<std::size_t>(last)].mX;
     const bool byRun = gait == Bot::Gait::eRun;
+    Line line = WayLine(view.Map(), view.WayEdges(way[0], last, byRun), gait);
+    line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(hunter.mId)));
+    return line;
+}
+
+// In until it is after him (how far that is it decides), and back
+Line Lure::InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const
+{
     // (a Slig sees him as he comes on to its screen and shoots soon after: to the first cell of it and back at once, and the wait at the end says whether it came)
-    Line line = WayLine(view.Map(), view.WayEdges(way[0], mSlig ? way.back() : last, byRun), gait);
-    if (!mSlig)
-    {
-        line.push_back(Step::HoldUntil((byRun ? Bot::Btn::eRun : 0) | (left ? Bot::Btn::eLeft : Bot::Btn::eRight), Hunts(mHunter.mId)));
-    }
+    Line line = mSlig ? WayLine(view.Map(), view.WayEdges(way[0], way.back(), gait == Bot::Gait::eRun), gait) : UntilItHunts(view, mHunter, way, gait);
     const Line back = WayLine(view.Map(), view.WayEdges(way.back(), mRest, true), Bot::Gait::eRun);
     line.insert(line.end(), back.begin(), back.end());
     return line;
@@ -52,6 +57,27 @@ Line Lure::DownAndOn(const View& view, Cell down, Bot::Gait gait) const
     const std::vector<s32> on = view.WayEdges(down, mRest, true);
     edges.insert(edges.end(), on.begin(), on.end());
     return WayLine(view.Map(), edges, gait);
+}
+
+// To its screen and as far as the foot of the last climb, ride or jump of the way to the rest. There he stands until it is after him, and goes on: one on a floor
+// above sees him, comes down, and he is up by then (empty: that foot is on another screen, or on its own floor)
+Line Lure::AwaitedAtTheFoot(const View& view, Bot::Gait gait) const
+{
+    std::vector<s32> way = view.WayEdges(view.CellOf(Who::Abe()), mRest, gait == Bot::Gait::eRun);
+    const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
+    const auto last = std::find_if(way.rbegin(), way.rend(), [&edges](s32 edge) { return edges[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk; });
+    const Cell foot = last == way.rend() ? -1 : edges[static_cast<std::size_t>(*last)].mFrom;
+    if (foot < 0 || mHunter.mCell < 0 || view.ScreenOfCell(foot) != view.ScreenOfCell(mHunter.mCell) || view.StretchOf(foot) == view.StretchOf(mHunter.mCell))
+    {
+        return {};
+    }
+    const std::vector<s32> on(last.base() - 1, way.end());
+    way.erase(last.base() - 1, way.end());
+    Line line = WayLine(view.Map(), way, gait);
+    line.push_back(Step::Until(Hunts(mHunter.mId)));
+    const Line up = WayLine(view.Map(), on, Bot::Gait::eRun);
+    line.insert(line.end(), up.begin(), up.end());
+    return line;
 }
 
 static const s32 kCallAtMost = 60;       // search: one that hears a chant is after him in about ten turns
@@ -108,12 +134,39 @@ Line Lure::CalledThroughAWell(const View& view) const
 
 static const Bot::Gait kGaitsIn[] = {Bot::Gait::eRun, Bot::Gait::eWalk}; // (from a walk he turns at once, a run slides on)
 
+// It is after him already, where it stands: far from him it does nothing at all, not even lose him. So he waits for that on the rest, or goes first as far as one of the
+// screens on the way to it, until it comes, and back. How far is enough the game says
+Lines Lure::Fetched(const View& view) const
+{
+    Lines lines;
+    for (const Bot::Gait gait : kGaitsIn)
+    {
+        const std::vector<Cell> in = WayIn(view, mHunter, gait);
+        for (std::size_t i = 0; i < in.size(); i++)
+        {
+            if (i == 0 || view.ScreenOfCell(in[i]) != view.ScreenOfCell(in[i - 1]))
+            {
+                Line line = WayLine(view.Map(), view.WayEdges(in[0], in[i], gait == Bot::Gait::eRun), gait);
+                const Line back = WayLine(view.Map(), view.WayEdges(in[i], mRest, true), Bot::Gait::eRun);
+                line.insert(line.end(), back.begin(), back.end());
+                line.push_back(Step::Until(Over()));
+                lines.push_back(line);
+            }
+        }
+    }
+    return lines;
+}
+
 Lines Lure::Do(const View& view) const
 {
     if (mThrough >= 0)
     {
         const Line called = CalledThroughAWell(view);
         return called.empty() ? Lines() : Lines{called};
+    }
+    if (mHunter.mEatsMeat)
+    {
+        return Fetched(view);
     }
     Lines lines;
     for (const Bot::Gait gait : kGaitsIn)
@@ -126,6 +179,18 @@ Lines Lure::Do(const View& view) const
             line.push_back(Step::Until(Over()));
             lines.push_back(line);
         }
+        const Line awaited = mSlig ? Line() : AwaitedAtTheFoot(view, gait);
+        if (!awaited.empty())
+        {
+            lines.push_back(awaited);
+            lines.back().push_back(Step::Until(Over()));
+        }
+    }
+    // (one that stands under him and does not lose him while it sees him there has come away from where it was all the same, if he can stay)
+    for (std::size_t i = 0, ways = mSlig ? 0 : lines.size(); i < ways; i++)
+    {
+        lines.push_back(lines[i]);
+        lines.back().pop_back();
     }
     // (a Slig that did not come as far as his screen may be off its own all the same: the plan goes on from where he and it are then)
     const std::size_t most = mSlig ? lines.size() : 0;
@@ -138,24 +203,26 @@ Lines Lure::Do(const View& view) const
 
 s32 Lure::Cost(const Bot::NavGraph&) const
 {
-    return kTimesAWalk * kRoughCost + mPlace;
+    return (mHunter.mEatsMeat ? kTimesAMeal : kTimesAWalk) * kRoughCost + mPlace;
 }
 
 void Lure::Find(const View& view, Offers& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {
-        if (hunter.mEatsMeat || hunter.mAsleep)
+        // (one that sleeps is left asleep; Throw feeds the one that eats, but not one that is after him and far off: it looks for no meat then, it only stands so)
+        const bool farOff = view.IsTrue(Hunts(hunter.mId)) && view.ScreenOfCell(hunter.mCell) != view.ScreenOfCell(view.CellOf(Who::Abe()));
+        if (hunter.mAsleep || (hunter.mEatsMeat && !farOff))
         {
-            continue; // (Throw feeds it; one that sleeps is left asleep)
+            continue;
         }
         const std::vector<Cell> in = WayIn(view, hunter, Bot::Gait::eRun);
         s32 place = 0;
-        for (const s32 well : in.empty() ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
+        for (const s32 well : in.empty() || hunter.mEatsMeat ? std::vector<s32>() : WellsBack(view, hunter, in.back()))
         {
             offers.Add<Lure>(hunter, view.Map().Edges()[static_cast<std::size_t>(well)].mTo, place++, well);
         }
-        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, kRestsTried))
+        for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, hunter.mEatsMeat ? kRestsFromOneThatEats : kRestsTried))
         {
             offers.Add<Lure>(hunter, rest, place++);
         }

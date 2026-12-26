@@ -105,6 +105,7 @@ void FindAll(const View& view, Offers& offers)
     CallOff::Find(view, offers);
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);
+    Ambush::Find(view, offers);
     Ambush::FindTimed(view, offers);
     Fry::Find(view, offers);
     Crush::Find(view, offers);

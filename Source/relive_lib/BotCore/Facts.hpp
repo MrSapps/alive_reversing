@@ -64,6 +64,7 @@ enum class His : u8
     eRing, // the ring's power is on him (a Mudokon gave it): his next chant blows up what the game lets it (AbilityRing)
     eLiftsRest, // (of where he is) every lift about stands at one of its stops: none is on its way
     eInWell, // a well has him: it takes him in, carries him or throws him out
+    eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -103,7 +104,7 @@ enum class PlaceKind : u8
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
-    eHide, // ledges by a bomb to hang from, on another floor than its own (Ambush); the id is the bomb's
+    eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
     eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
     eBesideLever, // cells by a lever, whether it can be pulled from there or not: a Mudokon is called to it
     eCount, // (the last: how many there are)
@@ -158,6 +159,7 @@ Fact OfHim(His what, bool yes = true);
 inline Fact ChantOver() { return OfHim(His::eChantOver); } // the chant has come to its end: he is free again, or a Slig is his
 inline Fact HasRing(bool yes = true) { return OfHim(His::eRing, yes); } // the ring's power is on him
 inline Fact LiftsRest(bool yes = true) { return OfHim(His::eLiftsRest, yes); } // no lift is on its way
+inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)

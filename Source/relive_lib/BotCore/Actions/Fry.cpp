@@ -1,4 +1,5 @@
 #include "Fry.hpp"
+#include "Lure.hpp"
 #include "../Line.hpp"
 #include <algorithm>
 #include <iterator>
@@ -21,7 +22,7 @@ Lines Fry::Do(const View& view) const
     s32 to = -1;
     const std::vector<Cell> past = byLift ? PastItsLift(view, here, from, to) : mPast;
     const Lever::Stand stand = byLift ? *std::find_if(mLever.mStands.begin(), mLever.mStands.end(), [here](const Lever::Stand& s) { return s.mCell == here; }) : PullsFrom(view);
-    Lines lines;
+    std::vector<std::pair<Line, Cell>> outs; // his way out, and the cell he turns back from
     Cell last = -1;
     for (std::size_t i = 1; i <= kDepthsTried && !past.empty(); i++)
     {
@@ -31,8 +32,19 @@ Lines Fry::Do(const View& view) const
             continue;
         }
         last = far;
-        Line line = WayLine(view.Map(), view.WayEdges(here, far, true), Bot::Gait::eRun);
-        const Line back = WayLine(view.Map(), view.WayEdges(far, stand.mCell, true), Bot::Gait::eRun);
+        outs.push_back({WayLine(view.Map(), view.WayEdges(here, far, true), Bot::Gait::eRun), far});
+    }
+    // (one that stands where its screen begins has him before he is at any of those: only until it is after him, at a walk, from which he turns at once)
+    const std::vector<Cell> in = byLift && !past.empty() ? Lure::WayIn(view, mHunter, Bot::Gait::eWalk) : std::vector<Cell>();
+    if (in.size() > 1)
+    {
+        outs.push_back({Lure::UntilItHunts(view, mHunter, in, Bot::Gait::eWalk), in.back()});
+    }
+    Lines lines;
+    for (const auto& out : outs)
+    {
+        Line line = out.first;
+        const Line back = WayLine(view.Map(), view.WayEdges(out.second, stand.mCell, true), Bot::Gait::eRun);
         line.insert(line.end(), back.begin(), back.end());
         if (!back.empty() && back.back().mKind == Step::Kind::eMoveTo && back.back().mGait == Bot::Gait::eRoll)
         {

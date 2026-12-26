@@ -143,6 +143,19 @@ static void NoteBells(const Bot::World& world, const Bot::NavGraph& map, const B
     }
 }
 
+// Where what falls from a thing comes down first
+static Cell FirstFloorUnder(const Bot::NavGraph& map, const Bot::Entity& e)
+{
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    Cell first = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        const bool under = !nodes[i].mRide && nodes[i].mHalf == e.mHalf && std::abs(nodes[i].mX - e.CentreX()) <= Bot::NavGraph::GridStep(e.mHalf) / 2 && nodes[i].mY > e.mY2;
+        first = under && (first < 0 || nodes[i].mY < nodes[static_cast<std::size_t>(first)].mY) ? static_cast<Cell>(i) : first;
+    }
+    return first;
+}
+
 void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever lever;
@@ -192,11 +205,17 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
             lever.mSaws.push_back(under);
         }
     }
+    for (const Bot::Entity& rock : world.mEntities)
+    {
+        const Cell under = rock.mKind == Bot::EntityKind::eDropper && rock.mSwitch == e.mSwitch && e.mSwitch > 1 ? FirstFloorUnder(map, rock) : -1;
+        lever.mSaws.insert(lever.mSaws.end(), under >= 0 ? 1 : 0, under);
+    }
     for (const u32 thing : lever.mHangs)
     {
         mHangSwitch[thing] = e.mSwitch;
     }
     lever.mFollow = FollowsBy(world, e.mSwitch);
+    KeepToTheSideOfItsKennel(world, map, lever);
     mLevers.push_back(lever);
 }
 
