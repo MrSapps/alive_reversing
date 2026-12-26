@@ -36,4 +36,21 @@ private:
     bool mLast;
 };
 
+// Throw away all he has, where it harms nobody: a machine gives nothing to who has some, and he needs more than that
+class ThrowAway final : public Action
+{
+public:
+    explicit ThrowAway(s32 number) : mNumber(number) {}
+    Who WhoDoes() const override { return Who::Abe(); }
+    Facts Needs() const override { return {Thrown(Throwing::eCarries)}; }
+    Facts Changes() const override { return {Thrown(Throwing::eCarries, false), Thrown(Throwing::eGiven, false)}; }
+    Lines Do(const View& view) const override;
+    s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * mNumber; }
+    std::string Text() const override { return "Throw away what he has"; }
+    static void Find(const View& view, Offers& offers);
+
+private:
+    s32 mNumber;
+};
+
 } // namespace BotCore

@@ -49,6 +49,16 @@ Lines TakeThrowable::Do(const View& view) const
     return lines;
 }
 
+Facts TakeThrowable::Changes() const
+{
+    Facts changes = {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)};
+    for (s32 number = 1; number <= mGiver.mGives; number++)
+    {
+        changes.push_back(CarriesSoMany(static_cast<u32>(number)));
+    }
+    return changes;
+}
+
 std::string TakeThrowable::Text() const
 {
     return mGiver.mLies ? "Pick up what lies there" : std::string("Take what ") + (mGiver.mSack ? "sack#" : "machine#") + std::to_string(mGiver.mId) + " gives";

@@ -129,4 +129,32 @@ void Throw::Find(const View& view, Offers& offers)
     }
 }
 
+// One after the other, each when the last has blown up: to the one side, or to the other
+Lines ThrowAway::Do(const View& view) const
+{
+    Lines lines;
+    for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsTried))
+    {
+        for (const u32 aim : {static_cast<u32>(Bot::Btn::eLeft), static_cast<u32>(Bot::Btn::eRight)})
+        {
+            Line line = {Step::MoveTo(cell), Step::Face(aim == Bot::Btn::eLeft)};
+            for (s32 i = 0; i < mNumber; i++)
+            {
+                line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(Thrown(Throwing::eBusy, false))});
+            }
+            lines.push_back(line);
+        }
+    }
+    return lines;
+}
+
+void ThrowAway::Find(const View& view, Offers& offers)
+{
+    const bool givesMore = std::any_of(view.Givers().begin(), view.Givers().end(), [&view](const Giver& giver) { return !giver.mLies && giver.mGives > view.Carried(); });
+    if (view.Carried() > 0 && givesMore && view.ThrowsBurn()) // (a rock lies there after, and the giver gives none while it does)
+    {
+        offers.Add<ThrowAway>(view.Carried());
+    }
+}
+
 } // namespace BotCore

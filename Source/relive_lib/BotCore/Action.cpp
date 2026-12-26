@@ -128,6 +128,7 @@ void FindAll(const View& view, Offers& offers)
     EmptyKennel::Find(view, offers);
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
+    ThrowAway::Find(view, offers);
     BeShrykull::Find(view, offers);
 }
 

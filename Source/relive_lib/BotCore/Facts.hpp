@@ -56,6 +56,7 @@ enum class Throwing : u8
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
     eShrykull, // no thing, but his to use once: the power to be the Shrykull
+    eSoMany,   // (the last: this and a number, he has that many on him, or more: CarriesSoMany)
 };
 // The facts of Abe himself, which share a kind
 enum class His : u8
@@ -146,6 +147,7 @@ Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats i
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact Thrown(Throwing what, bool yes = true); // what the game says of the things he throws
+inline Fact CarriesSoMany(u32 number) { return Thrown(static_cast<Throwing>(static_cast<u32>(Throwing::eSoMany) + number)); } // that many to throw on him, or more
 Fact RidesWith(u32 mudId);              // the Mudokon stands on the lift he stands on: it rides with him
 Fact Following(u32 mudId);               // the Mudokon follows Abe
 Fact Rescued(u32 mudId);                 // through its portal, seen in the game (World::mRescued)
