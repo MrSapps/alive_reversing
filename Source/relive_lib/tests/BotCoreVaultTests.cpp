@@ -4,6 +4,8 @@
 #include "BotCore/Exoddus/AllOn.hpp"
 #include "BotCore/Exoddus/GoUnseen.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
+#include "BotCore/IntoWell.hpp"
+#include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include "GameType.hpp"
@@ -411,6 +413,96 @@ TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
     way.erase(way.begin(), way.end() - 3);
     EXPECT_FALSE(BotCore::WayLine(map, way, Gait::eRun).back().mRunsOn);
     SetGameType(was);
+}
+
+// He as the game walks him (Abe::Motion_1_WalkLoop): nine turns a stride, and with four of them left (as Mines 2 showed: let go 11 pixels before the cell he went on) the key of the turn before says whether another one follows. The well
+// has him when he stands on its cell with up held
+struct StridesToTheWell final
+{
+    static const s32 kStride = 9;
+    static const s32 kDecides = 4;
+    s32 mCell; // from the well, the one he stands on or is on his way to
+    s32 mGrid;
+    s32 mWay = 0;
+    s32 mLeft = 0; // turns of the stride
+    u32 mHeld = 0;
+    bool mInWell = false;
+
+    s32 Off() const { return mCell * mGrid - mWay * mGrid * mLeft / kStride; } // pixels from the well
+    bool Stands() const { return mLeft == 0; }
+    void Turn(u32 bits)
+    {
+        const s32 way = (mHeld & Btn::eLeft) ? -1 : (mHeld & Btn::eRight) ? 1 : 0;
+        mInWell = mInWell || (Stands() && mCell == 0 && (mHeld & Btn::eUp) != 0);
+        if (Stands() && way != 0)
+        {
+            mWay = way;
+            mCell += way;
+            mLeft = kStride;
+        }
+        else if (!Stands())
+        {
+            mGoesOn = mLeft == kDecides ? way == mWay : mGoesOn;
+            mLeft--;
+            if (mLeft == 0 && mGoesOn)
+            {
+                mCell += mWay;
+                mLeft = kStride;
+            }
+        }
+        mHeld = bits;
+    }
+
+private:
+    bool mGoesOn = false;
+};
+
+// Where the slide ends a cell before the well, or beyond it, he walks to it and stops on it (Mines 2: he let go too late, walked past and hopped there for ever)
+TEST(BotCoreVault, ASlideThatEndsBesideTheWellIsWalkedToItsEnd)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(250, 60, 400, 60, 0));
+    NavGraph map;
+    map.Build(in);
+    NavEdge well;
+    well.mKind = EdgeKind::eWell;
+    well.mFrom = map.NodeAt(440, 260, false);
+    well.mTo = map.NodeAt(340, 60, false);
+    const s32 at = map.Nodes()[static_cast<std::size_t>(well.mFrom)].mX;
+    const s32 grid = NavGraph::GridStep(false);
+    for (const bool left : {false, true})
+    {
+        for (const s32 cells : {-2, -1, 0, 1, 2})
+        {
+            StridesToTheWell him;
+            him.mCell = cells;
+            him.mGrid = grid;
+            const auto live = [&him, at](const BotCore::Fact& fact) {
+                const s32 x = fact.mValue / 2; // packing: HeReaches
+                const bool goesLeft = fact.mValue % 2 != 0;
+                if (fact.mKey == BotCore::HeReaches(0, false).mKey)
+                {
+                    return std::function<bool()>([&him, at, x, goesLeft]() { return goesLeft ? at + him.Off() <= x : at + him.Off() >= x; });
+                }
+                return fact == BotCore::HeStands() ? std::function<bool()>([&him]() { return him.Stands(); }) : std::function<bool()>([&him]() { return him.mInWell; });
+            };
+            std::vector<LineStep> steps = BotCore::IntoWell::Steps(map, well, left, live);
+            const auto slid = std::find_if(steps.begin(), steps.end(), [](const LineStep& step) { return step.mUntilName == "slid into the well"; });
+            ASSERT_NE(slid, steps.end());
+            steps.erase(steps.begin(), slid + 1);
+            LinePlayer player;
+            player.Begin(steps);
+            for (s32 turn = 0; turn < 200 && !him.mInWell; turn++)
+            {
+                u32 bits = 0;
+                AbeState abe = HeStandsAt(at + him.Off());
+                abe.mY = 260;
+                player.Turn(abe, bits);
+                him.Turn(bits);
+            }
+            EXPECT_TRUE(him.mInWell) << (left ? "left " : "right ") << cells << " cells off, he is at " << him.Off();
+        }
+    }
 }
 
 // The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about
