@@ -52,6 +52,7 @@ void Oracle::NoteStop(StopKind kind, s32 keep)
     stop.mX = mTry.mAbeX;
     stop.mY = mTry.mAbeY;
     stop.mHalf = mTry.mAbeHalf;
+    stop.mHangs = mTry.mAbeHangs;
     BaseAliveGameObject* pVictim = nullptr;
     // (what never came true because something struck him in the wait, an orb that broke his chant off, is that thing's doing)
     const bool abeDied = kind == StopKind::eAbeHurt || kind == StopKind::eAbeDead;
@@ -183,6 +184,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     mTry.mAbeX = abe.mX;
     mTry.mAbeY = abe.mY;
     mTry.mAbeHalf = abe.mHalfScale;
+    mTry.mAbeHangs = abe.Hangs();
     const MudokonCounts counts = MudokonCounts::Read();
     const BaseAliveGameObject::HurtBy& by = GameSide::Now().Abe()->mHurtBy;
     const s32 before = mTry.mHealthSeen > 0 ? mTry.mHealthSeen : mBase.mHealth;

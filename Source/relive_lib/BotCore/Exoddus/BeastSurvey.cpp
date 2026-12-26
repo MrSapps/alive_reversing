@@ -183,6 +183,7 @@ bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
         if (!Took(map, answer->mVerdict == Bot::Verdict::ePass ? *mSpot : Spot()))
         {
             view.Map().NoteErrands(mBeast, mSwitches, mFound);
+            mNews = !mFound.empty();
             port.Log("[core] hunter#" + std::to_string(mBeast) + " taken over, asked of the game: " + std::to_string(mReached.size()) + " places, " + std::to_string(mAsked) + " asks, " + std::to_string(mFound.size()) + " of " + std::to_string(mRings.size()) + " rings");
             std::string stood;
             std::for_each(mReached.begin(), mReached.end(), [&stood](const Reach& reach) { stood += " " + std::to_string(reach.mSpot.mX) + "," + std::to_string(reach.mSpot.mY); });

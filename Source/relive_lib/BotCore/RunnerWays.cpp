@@ -110,6 +110,11 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
         const auto cellOf = [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends ? map.NodeAt(stop.mX, stop.mY, stop.mHalf) : -1; };
         const Cell first = step.mEdge < 0 || answer.mStops.size() < 2 ? -1 : cellOf(answer.mStops.front());
         const Cell stands = std::all_of(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return cellOf(stop) == first; }) ? first : -1;
+        if (stands < 0 && step.mEdge >= 0 && answer.mStops.size() > 1 && answer.mStops.front().mKind == Bot::StopKind::eFactNotTrue && begins <= answer.mStops.front().mPrim && answer.mStops.front().mPrim < ends)
+        {
+            const Bot::Answer::Stop& stop = answer.mStops.front();
+            mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + (stop.mHalf ? " half" : "") + (stop.mHangs ? " hung" : ""));
+        }
         if (stands >= 0)
         {
             Bot::NavEdge edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
@@ -123,6 +128,7 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
                 edge.mTo = stands;
                 edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
                 edge.mFeature = rolled ? -1 : edge.mFeature;
+                edge.mHung = answer.mStops.front().mHangs;
                 found.push_back(edge);
                 DearEdge dear;
                 dear.mEdge = step.mEdge;

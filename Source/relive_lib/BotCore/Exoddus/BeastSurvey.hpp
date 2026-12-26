@@ -3,6 +3,7 @@
 #include "../AskPort.hpp"
 #include "../View.hpp"
 #include <memory>
+#include <utility>
 
 // Which rings a Paramite or a Scrab he takes over can pull, and by which keys: asked of the game, never reckoned. He stands on its screen: in the look-ahead he
 // takes it over, and from each place it comes to stand in each leg is tried (a walk to under a ring, to a web, to the end of its floor; up, down, a hop, a step to
@@ -23,6 +24,8 @@ public:
     };
     // One turn: true while it asks the game. mayBegin: nothing else is asked or played now
     bool Step(const View& view, AskPort& port, bool mayBegin);
+    // Something was found since it was last asked for: what had no line then has one now
+    bool TakeNews() { return std::exchange(mNews, false); }
     // (public for the unit tests) the legs worth a try from a place, and the taking of an answer: false when there is nothing left to ask
     static std::vector<Bot::NavErrand::Leg> LegsFrom(const Bot::NavInput& map, const std::vector<Lever>& rings, s32 x, s32 y);
     void Begin(const Bot::NavInput& map, u32 beast, const std::vector<Lever>& rings);
@@ -47,6 +50,7 @@ private:
     std::size_t mLeg = 0;
     s32 mAsked = 0;
     std::vector<Bot::NavErrand> mFound;
+    bool mNews = false;
     std::shared_ptr<Spot> mSpot;
     u32 mTicket = 0;
 };

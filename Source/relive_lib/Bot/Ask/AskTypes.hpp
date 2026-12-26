@@ -239,6 +239,7 @@ struct Answer final
         s32 mX = 0;
         s32 mY = 0;
         bool mHalf = false;
+        bool mHangs = false; // his hands were on a ledge
         // The line was done and its goal true before it (a stop in the tail)
         bool mInTail = false;
         // eFactNotTrue: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to
