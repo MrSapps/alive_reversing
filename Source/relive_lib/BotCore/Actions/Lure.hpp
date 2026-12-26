@@ -20,18 +20,17 @@ public:
     Facts Needs() const override { return {}; }
     Facts Changes() const override { return {Changed(NumberOfGuid(mHunter.mGuid))}; }
     u32 TakesSlig() const override { return mSlig ? mHunter.mId : 0; }
+    u32 TurnsAway() const override { return mSlig ? 0 : NumberOfGuid(mHunter.mGuid); }
     Lines Do(const View& view) const override;
     Cell EndCell(const View&, std::size_t) const override { return mRest; }
     bool WaitsThere() const override { return true; }
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override { return (mSlig ? "Lure Slig#" : "Lure hunter#") + std::to_string(mHunter.mId) + " from cell " + std::to_string(mRest); }
     static void Find(const View& view, Offers& offers); // each hunter there is, with each of the nearest floors to rest on
-
 private:
     static std::vector<Cell> WayIn(const View& view, const Hunter& hunter, Bot::Gait gait);
     Line InAndBack(const View& view, const std::vector<Cell>& way, Bot::Gait gait) const;
     Line DownAndOn(const View& view, Cell down, Bot::Gait gait) const;
-    static std::vector<Cell> Rests(const View& view, const Hunter& hunter, Cell in, bool offItsScreen);
     // It is where the line was to have it (it has lost him, or the Slig is on his screen)
     Fact Over() const { return mSlig ? In(Who::Abe(), {PlaceKind::eSligScreen, mHunter.mId}) : Hunts(mHunter.mId, false); }
     Hunter mHunter;

@@ -1244,3 +1244,105 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     back.Clear();
     EXPECT_TRUE(back.Owed(view).empty());
 }
+
+// A foot switch that lets a ball go that lies beyond it: he does not step on it. One that eats is drawn over it by meat: from a floor of another level (the place he
+// sets out from) he runs to a cell on the other side of the switch, on its screen, throws it towards the ball each way the game has him throw and runs back
+// to where he was, and the line ends when the game
+// says the hunter is dead and then that the ball lies still. It needs meat on him, and it stops up the bee hole the ball's own data has it end in. A ball
+// that lies in its hole (the game's state of it), or whose switch is on while there is no object of it, rolls no more
+TEST_F(BotCoreWays, WhoEatsIsDrawnOverTheSwitchOfABallByMeat)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    floors.mCamW = 375;
+    NavFeature hoist = Feature(FeatureKind::eHoist, 251, 160, 275, 260);
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    Entity ball = MakeEntity(EntityKind::eRollingBall, 3001, 340, 230, 360, 260);
+    ball.mSwitch = 10;
+    ball.mInputs[1] = 9;
+    world.mEntities[0] = ball;
+    Entity hole = MakeEntity(EntityKind::eBeeHole, 5001, 100, 400, 120, 420);
+    hole.mGuid = Guid::NewGuid();
+    hole.mSwitch = 10;
+    world.mEntities.push_back(hole);
+    const BotCore::View below(world, AbeAt(262, 260), map);
+    ASSERT_EQ(below.Plates().size(), 1u);
+    const BotCore::Plate plate = below.Plates()[0];
+    EXPECT_EQ(plate.mBall, 3001u);
+    EXPECT_EQ(plate.mPlugs, BotCore::NumberOfGuid(hole.mGuid));
+    EXPECT_EQ(plate.mFrom, (std::vector<BotCore::Cell>{plate.mBeyond}));
+    EXPECT_FALSE(below.IsTrue(BotCore::Dead(3001)));
+    const std::vector<BotCore::Cell> rests = below.CellsOf({BotCore::PlaceKind::eThrowFrom, 3001});
+    ASSERT_EQ(rests.size(), 1u);
+    const NavNode& rest = map.Nodes()[static_cast<std::size_t>(rests[0])];
+    EXPECT_EQ(rest.mY, 160);
+    const BotCore::View view(world, AbeAt(rest.mX, rest.mY), map);
+    BotCore::Offers offers;
+    BotCore::Crush::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& crush = *offers.All()[0];
+    EXPECT_EQ(crush.Needs(), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 3001}), BotCore::Thrown(BotCore::Throwing::eCarries)}));
+    EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 3001})));
+    EXPECT_TRUE(crush.Do(below).empty()); // (from its own floor there is no line: he goes to the place first)
+    const BotCore::Lines lines = crush.Do(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines.size(), 3u); // (down, towards the ball, up, from the one cell beyond the switch)
+    for (const BotCore::Line& line : lines)
+    {
+        EXPECT_EQ(line.back().mFact, BotCore::Dead(3001));
+        EXPECT_EQ(line[line.size() - 2].mFact, BotCore::Dead(8000));
+        const auto thrown = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
+        ASSERT_NE(thrown, line.end());
+        EXPECT_FALSE((thrown - 2)->mLeft); // (he faces the ball)
+        for (auto step = line.begin(); step != line.end(); ++step)
+        {
+            if (step->mKind == BotCore::Step::Kind::eMoveTo)
+            {
+                EXPECT_LT(map.Nodes()[static_cast<std::size_t>(step->mCell)].mX, 300); // (never on to the switch, before the throw or after it)
+            }
+        }
+        // (he is on the switch's screen until the game says it is trodden on: it is gone with its screen. Then back up to the floor he came from)
+        const auto trodden = std::find_if(thrown, line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::SwitchIs(9, 1); });
+        ASSERT_NE(trodden, line.end());
+        EXPECT_NE(std::find_if(thrown, line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge; }), line.end()); // (here the floor is on its screen too)
+    }
+    world.mEntities[0].mLive = true;
+    world.mEntities[0].mState = 1;
+    EXPECT_TRUE(BotCore::View(world, AbeAt(262, 260), map).IsTrue(BotCore::Dead(3001)));
+    world.mEntities[0].mLive = false;
+    EXPECT_FALSE(BotCore::View(world, AbeAt(262, 260), map).IsTrue(BotCore::Dead(3001)));
+    world.mSwitches[10] = 1;
+    EXPECT_TRUE(BotCore::View(world, AbeAt(262, 260), map).IsTrue(BotCore::Dead(3001)));
+}
+
+// The ball's Crush is offered only for who can come over its switch at all: one that eats and whose floor is the switch's by walks alone, however far off
+// it is. Not one on a floor that only a climb joins to it, and nobody once the ball has rolled
+TEST_F(BotCoreWays, TheBallIsOnlyForWhoCanComeOverItsSwitch)
+{
+    Guid paramite;
+    World world = WithAPlateAndAParamite(paramite);
+    Entity ball = MakeEntity(EntityKind::eRollingBall, 3001, 340, 230, 360, 260);
+    ball.mSwitch = 10;
+    ball.mInputs[1] = 9;
+    world.mEntities[0] = ball;
+    const auto offered = [&world](s32 camW) {
+        NavGraph map;
+        NavInput floors = TwoFloors();
+        floors.mCamW = camW;
+        floors.mFeatures.push_back(Feature(FeatureKind::eHoist, 251, 160, 275, 260));
+        map.Build(floors);
+        BotCore::Offers offers;
+        BotCore::Crush::Find(BotCore::View(world, AbeAt(262, 160), map), offers);
+        return offers.All().size();
+    };
+    EXPECT_EQ(offered(375), 1u); // (the Paramite at 560 is on the screen beside the switch's at 300)
+    EXPECT_EQ(offered(100), 1u); // (two screens off, on the same floor: the game has no limit of distance for it)
+    world.mSwitches[10] = 1;
+    EXPECT_EQ(offered(375), 0u); // (the ball has rolled)
+    world.mSwitches[10] = 0;
+    world.mEntities[1] = MakeEntity(EntityKind::eParamite, 8000, 348, 140, 372, 160); // (on the upper floor: only the hoist joins it)
+    EXPECT_EQ(offered(375), 0u);
+}

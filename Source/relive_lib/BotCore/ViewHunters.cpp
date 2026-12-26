@@ -2,6 +2,7 @@
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
+#include <map>
 #include <iterator>
 
 // The Scrabs, the Slogs and the Paramites of the path. Where each is and whether it is after somebody the game says; what it sees and how it runs is nobody's to reckon.
@@ -84,7 +85,14 @@ s32 View::ScreenOfCreature(const Guid& creature) const
     return ScreenOfCell(hunter->mCell);
 }
 
-// A foot switch with rocks that fall to one side of it (in one game the path's things hold them, in the other a list of their own)
+// A ball rolls no more: it lies in its hole (the game's state of it while there is an object of it), else its own switch is on
+bool View::BallLies(const Bot::World& world, const Bot::Entity& ball)
+{
+    return ball.mLive ? ball.mState == 1 : world.Switch(ball.mSwitch, true) != 0;
+}
+
+// A foot switch with rocks that fall to one side of it, or with a ball on one side that it lets go (in one game the path's things hold them, in the other a
+// list of their own)
 void View::NotePlates(const Bot::World& world)
 {
     std::vector<Bot::Entity> plates = world.mAoPlates;
@@ -93,23 +101,74 @@ void View::NotePlates(const Bot::World& world)
     {
         s32 side = 0; // of the rocks: left -1, right 1
         bool oneSide = plate.mSwitch > 1 && !plate.mGone;
+        Plate found;
         for (const Bot::Entity& e : world.mEntities)
         {
-            if (e.mKind == Bot::EntityKind::eDropper && !e.mGone && e.mSwitch == plate.mSwitch && e.mHalf == plate.mHalf)
+            // (a ball's mInputs[1]: the switch that lets it go in the end, its stopper's where it has one)
+            const bool ball = e.mKind == Bot::EntityKind::eRollingBall && e.mInputs[1] == plate.mSwitch && e.mSwitch > 1;
+            if ((ball || (e.mKind == Bot::EntityKind::eDropper && e.mSwitch == plate.mSwitch)) && !e.mGone && e.mHalf == plate.mHalf)
             {
                 const s32 its = e.CentreX() < plate.CentreX() ? -1 : 1;
                 oneSide = oneSide && (side == 0 || side == its);
                 side = its;
             }
+            if (ball)
+            {
+                found.mBall = e.mId;
+                Put(Dead(e.mId).mKey, BallLies(world, e) ? 1 : 0);
+                const auto hole = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& h) { return h.mKind == Bot::EntityKind::eBeeHole && h.mSwitch == e.mSwitch; });
+                found.mPlugs = hole != world.mEntities.end() ? NumberOfGuid(hole->mGuid) : 0; // (the world gives a hole its ball's switch only where the ball's data has it end there)
+            }
         }
         const s32 step = side * Bot::NavGraph::GridStep(plate.mHalf);
         const auto cell = [&](s32 off) { return mMap.NodeAt(plate.CentreX() + off, plate.mY2, plate.mHalf, 2 * std::abs(step)); }; // (its box reaches under the floor)
-        const Plate found{plate.mSwitch, cell(step), cell(0), cell(-step)};
+        found.mSwitch = plate.mSwitch;
+        found.mBefore = cell(step);
+        found.mOn = cell(0);
+        found.mBeyond = cell(-step);
         if (oneSide && side != 0 && found.mBefore >= 0 && found.mOn >= 0 && found.mBeyond >= 0)
         {
+            const Bot::NavNode& on = mMap.Nodes()[static_cast<std::size_t>(found.mOn)];
+            for (std::size_t i = 0; found.mBall != 0 && i < mMap.Nodes().size(); i++)
+            {
+                const Bot::NavNode& n = mMap.Nodes()[i];
+                if (n.mLine == on.mLine && n.mHalf == on.mHalf && (n.mX - on.mX) * side < 0 && ScreenOfCell(static_cast<Cell>(i)) == ScreenOfCell(found.mOn))
+                {
+                    found.mFrom.push_back(static_cast<Cell>(i));
+                }
+            }
             mPlates.push_back(found);
         }
     }
+}
+
+// The nearest cell of each floor on another level than a creature's own (what lies beyond a hole in its own is a jump away for it), the nearest floor first
+// (a Slig is drawn off its screen: on it a Go has him already)
+std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const
+{
+    std::map<s32, std::pair<s32, Cell>> nearest; // the stretch of floor -> the frames there, the cell
+    for (std::size_t i = 0; in >= 0 && i < mMap.Nodes().size(); i++)
+    {
+        const Cell cell = static_cast<Cell>(i);
+        const s32 stretch = StretchOf(cell);
+        const Bot::NavNode& node = mMap.Nodes()[i];
+        const bool sameLevel = std::abs(node.mY - mMap.Nodes()[static_cast<std::size_t>(its)].mY) < Bot::NavGraph::GridStep(node.mHalf);
+        const bool onIts = offItsScreen && ScreenOfCell(cell) == ScreenOfCell(its);
+        const s32 frames = sameLevel || node.mRide || onIts ? -1 : WalkFrames(in, cell);
+        if (frames >= 0 && (nearest.count(stretch) == 0 || frames < nearest[stretch].first))
+        {
+            nearest[stretch] = {frames, cell};
+        }
+    }
+    std::vector<std::pair<s32, Cell>> found;
+    std::transform(nearest.begin(), nearest.end(), std::back_inserter(found), [](const auto& at) { return at.second; });
+    std::sort(found.begin(), found.end());
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < std::min(found.size(), most); i++)
+    {
+        cells.push_back(found[i].second);
+    }
+    return cells;
 }
 
 void View::NoteHunters(const Bot::World& world)
