@@ -1,0 +1,11 @@
+# Exoddus: the world is saved to a file while Abe's picture closes before the film of a stone.
+timeout 200
+start barracks 2 1 650 455
+wait_until in_game
+invincible
+wait_frames 40
+hold up 3
+wait_frames 32
+expect_objects eMovie 0
+save_world %WORLD%
+quit

@@ -727,19 +727,28 @@ nlohmann::json WithTheFieldsOfVersion1(nlohmann::json j)
         {"slam_door", "closed", false},
         {"slam_door", "last_frame", false},
         {"slam_door", "shut_in_play", false},
+        {"abe", "film_name", ""},
+    };
+    const auto addTo = [](nlohmann::json& state)
+    {
+        for (const Field& field : kFields)
+        {
+            if (state.value("type", std::string()) == field.mType && !state.contains(field.mKey))
+            {
+                state[field.mKey] = field.mValue;
+            }
+        }
     };
     if (j.contains("object_states"))
     {
         for (nlohmann::json& state : j.at("object_states"))
         {
-            for (const Field& field : kFields)
-            {
-                if (state.value("type", std::string()) == field.mType && !state.contains(field.mKey))
-                {
-                    state[field.mKey] = field.mValue;
-                }
-            }
+            addTo(state);
         }
+    }
+    if (j.contains("restart_path_abe_state"))
+    {
+        addTo(j.at("restart_path_abe_state"));
     }
     return j;
 }

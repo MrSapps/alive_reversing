@@ -674,6 +674,7 @@ void Abe::CreateFromSaveState(const AbeSaveState& pData, ResourceManager& resMan
     gAbe->mHandStoneCams[0] = pData.mHandStoneCam1;
     gAbe->mHandStoneCams[1] = pData.mHandStoneCam2;
     gAbe->mHandStoneCams[2] = pData.mHandStoneCam3;
+    gAbe->mFmvName = pData.mFmvName;
 
     gAbe->mHasEvilFart = pData.mHasEvilFart;
     gAbe->mDstWellLevel = pData.mDstWellLevel;
@@ -1550,6 +1551,8 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mHandStoneCam1 = mHandStoneCams[0];
     pSaveState.mHandStoneCam2 = mHandStoneCams[1];
     pSaveState.mHandStoneCam3 = mHandStoneCams[2];
+    std::memset(pSaveState.mFmvName, 0, sizeof(pSaveState.mFmvName));
+    std::strncpy(pSaveState.mFmvName, mFmvName.c_str(), sizeof(pSaveState.mFmvName) - 1);
     pSaveState.mHasEvilFart = mHasEvilFart;
     pSaveState.mDstWellLevel = mDstWellLevel;
     pSaveState.mDstWellPath = mDstWellPath;

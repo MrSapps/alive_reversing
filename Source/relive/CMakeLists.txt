@@ -693,3 +693,12 @@ add_test(NAME automation_glukkon_without_floor_ae
         "-DOLD=\"ypos\":{\"fp_value\":23642112}" "-DNEW=\"ypos\":{\"fp_value\":19251200}"
         -DWORK_DIR=${CMAKE_BINARY_DIR}/glukkon_without_floor_ae
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AE: a film that was about to begin is shown when the save is loaded in another run of the game
+add_test(NAME automation_film_about_to_begin_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/film_about_to_begin_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/film_about_to_begin_load_ae.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/film_about_to_begin_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
