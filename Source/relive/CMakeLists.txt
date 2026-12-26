@@ -313,7 +313,7 @@ add_test(NAME automation_ao_restart_after_start
 
 # Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"): carried across a path of another type and thrown as it was, no pick up of another
 # type, the pick up of his own, the pick up of what lies when he carries none, and a quicksave that keeps the type
-foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_nothing_saved_ae quickload_from_another_level_ae quickload_torch_glow_ae quickload_paramite_web_ae quickload_door_lock_opens_ae quickload_animation_order_ae quickload_spirit_under_way_ae)
+foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_nothing_saved_ae quickload_from_another_level_ae quickload_torch_glow_ae quickload_paramite_web_ae quickload_door_lock_opens_ae quickload_animation_order_ae quickload_spirit_under_way_ae quickload_scrab_spins_ae)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
