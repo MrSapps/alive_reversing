@@ -10,6 +10,7 @@
 #include "Actions/Lead.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/Crush.hpp"
+#include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Defuse.hpp"
@@ -110,6 +111,7 @@ void FindAll(const View& view, Offers& offers)
     Ambush::FindTimed(view, offers);
     Fry::Find(view, offers);
     Crush::Find(view, offers);
+    DrawOver::Find(view, offers);
     OpenPortal::Find(view, offers);
     Rescue::Find(view, offers);
     PullLever::Find(view, offers);

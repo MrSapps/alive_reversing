@@ -172,7 +172,7 @@ private:
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
-    void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view);
+    void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const;
     std::string KindsText() const;

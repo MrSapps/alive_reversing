@@ -180,6 +180,10 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
+    if (mCloseUp >= 0)
+    {
+        NoteTheRow(view); // (its never may come now)
+    }
     if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
@@ -202,6 +206,11 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     }
     if (!another)
     {
+        // (the gaits left out begin as one that failed: with them the whole way is done, and one round what breaks the keep comes before the wish is given up)
+        if (mStage == 0 && !wayDone && OnlyKeepsStopped() && AnotherWay(action, view))
+        {
+            return;
+        }
         NextVariant(0, variants);
         GiveUpWidth(action, view, said);
     }
@@ -269,6 +278,10 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
         return;
     }
     NoteTheScreenOfItsSlig(action, view);
+    if (!early)
+    {
+        NoteTheRow(view);
+    }
     SayNever(action, answer, early);
 }
 
