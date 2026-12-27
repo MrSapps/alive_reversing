@@ -6011,6 +6011,65 @@ TEST(BotCoreRunner, AVariantThatBeginsAsAFailedOneIsNotAsked)
     EXPECT_EQ(runner.Count().mSame, 1);
 }
 
+// Three ways while the answers are read, and one once the next ask is made: what was learned of the last way takes the others out of the map
+class LosesItsWays final : public BotCore::Action
+{
+public:
+    explicit LosesItsWays(const TablePort& port) : mPort(port) {}
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override
+    {
+        mLost = mPort.mPuts >= 2; // (read just before the ask)
+        return {};
+    }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override
+    {
+        const BotCore::Step chant = BotCore::Step::Press(Bot::Btn::eChant);
+        const BotCore::Step hop = BotCore::Step::Press(Bot::Btn::eHop);
+        return mLost ? BotCore::Lines{{chant}} : BotCore::Lines{{chant}, {hop, chant}, {hop, hop, chant}};
+    }
+    s32 Cost(const Bot::NavGraph&) const override { return 10; }
+    std::string Text() const override { return "Lose its ways"; }
+
+private:
+    const TablePort& mPort;
+    mutable bool mLost = false;
+};
+
+TEST(BotCoreRunner, AWayThatIsGoneWhenItsTurnComesIsNotAsked)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&port](const BotCore::View&, BotCore::Offers& o) { o.Add<LosesItsWays>(port); });
+    port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    port.mAnswer.mNever.mKey = 5;
+    for (int i = 0; i < 4; i++)
+    {
+        Bot::Answer::Stop stop;
+        stop.mStart = i * 8;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eSlig;
+        stop.mPrim = 0;
+        stop.mFrame = 40 + i * i * 20;
+        port.mAnswer.mStops.push_back(stop);
+        port.mAnswer.mTried.push_back({i * 8, false});
+    }
+    const BotCore::View view(map);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 2000 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    ASSERT_GE(port.mLineLens.size(), 3u);
+    EXPECT_EQ(port.mLineLens[1], 2u);
+    EXPECT_EQ(port.mLineLens[2], 1u) << AllOf(port);
+    EXPECT_TRUE(Logged(port, "is not there any more"));
+    EXPECT_NE(turn, BotCore::Turn::eAsking) << "it comes to an end";
+}
+
 TEST(BotCoreRoute, GoesOnToTheNextOfThePathsHeComesThroughTwice)
 {
     BotCore::Route route;

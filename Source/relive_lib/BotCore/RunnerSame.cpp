@@ -106,7 +106,8 @@ u64 Runner::KeyOfLive(const View& view, const Fact& fact)
 
 std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
 {
-    Line line = action.Do(view)[variant];
+    const Lines lines = action.Do(view);
+    Line line = variant < lines.size() ? lines[variant] : Line(); // (they are made anew each time, from where he stands and what was learned: there may be fewer)
     const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
     const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
     if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)

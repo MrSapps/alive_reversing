@@ -39,8 +39,12 @@ static const s32 kLevel = 4; // search: floors no further apart in height are le
 static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
 {
     std::vector<Cell> cells;
-    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(std::max(target, 0))];
-    for (std::size_t i = 0; target >= 0 && i < map.Nodes().size(); i++)
+    if (target < 0 || static_cast<std::size_t>(target) >= map.Nodes().size())
+    {
+        return cells;
+    }
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(target)];
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& node = map.Nodes()[i];
         if (std::abs(node.mY - at.mY) <= kLevel && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))

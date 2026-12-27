@@ -254,11 +254,19 @@ void Runner::AskFor(const View& view, const Action& action)
     if (!mAsk.CanAsk())
     {
         mCount.mCantAsk++;
+        return;
     }
-    else if (action.Do(view).empty() || AskLineOf(view, action, 0).empty())
+    const std::size_t ways = action.Do(view).size();
+    if (ways == 0 || AskLineOf(view, action, 0).empty())
     {
         mAtCell = view.CellOf(Who::Abe());
         NoLine(action, view);
+    }
+    else if (mVariant >= ways)
+    {
+        // (what was learned of the last way took it out of the map, and this one with it)
+        mAsk.Log("[core] way " + std::to_string(mVariant) + " of " + action.Text() + " is not there any more: planned again from here");
+        mHavePlan = false;
     }
     else if (!NoWayOnceHeLetsGo(action, view))
     {
