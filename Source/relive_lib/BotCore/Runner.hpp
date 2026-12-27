@@ -151,11 +151,6 @@ private:
     std::string AskedHow() const;
     void NoteFailedLine(const Bot::Answer& answer);
     bool BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant);
-    struct FailedLine final
-    {
-        std::string mHow;
-        std::vector<u64> mSteps; // as far as it came (LineStep::Key)
-    };
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
 public:

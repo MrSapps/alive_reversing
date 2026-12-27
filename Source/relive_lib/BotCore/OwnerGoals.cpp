@@ -214,23 +214,6 @@ bool Owner::AfterTheSubGoal(const View& view, Turn turn)
     return true;
 }
 
-// From wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted. Those left behind first: what was in the way
-// to them comes and goes (a ball, a Slig on its beat). Not where he has not got away from the place they were given up in
-void Owner::TryEverythingAgain(const View& view, bool elsewhere)
-{
-    mElsewhere = false;
-    mExits = mWaysOut;
-    if (Wanted(view).empty() || !elsewhere)
-    {
-        NextExit(view);
-        return;
-    }
-    Unpark([](const Goal&) { return true; });
-    mTimesParked.clear();
-    mExitGoal = false;
-    mCurrent.reset();
-}
-
 // He stands at the way out and somebody is left behind: he goes for them once more before he leaves. What was in the way to them when they were given up is elsewhere by
 // now, and once he is out there is no way back. Once, until another one is saved
 bool Owner::WantsToLookBack(const View& view) const

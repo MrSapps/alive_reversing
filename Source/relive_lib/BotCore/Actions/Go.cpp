@@ -276,10 +276,7 @@ void Go::Find(const View& view, Offers& offers)
     for (const Place& place : view.Places())
     {
         offers.Add<Go>(Who::Abe(), place, 0, view.GoesByAKennel(place));
-        // (the first of its cells that he has a way to: a word reaches a Mudokon on a ledge from below, and its own ledge comes first in the list)
-        const std::vector<Cell> cells = frames.empty() ? std::vector<Cell>() : view.CellsOf(place);
-        const auto to = std::find_if(cells.begin(), cells.end(), [&frames](Cell cell) { return frames[static_cast<std::size_t>(cell)] >= 0; });
-        const u32 portal = to == cells.end() ? 0 : OpenPortal::OnTheWay(view, view.WayEdges(here, *to));
+        const u32 portal = frames.empty() ? 0 : OpenPortal::OnTheWayTo(view, place, frames);
         if (portal != 0)
         {
             offers.Add<Go>(Who::Abe(), place, portal);

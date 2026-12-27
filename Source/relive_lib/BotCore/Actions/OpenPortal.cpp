@@ -47,6 +47,14 @@ u32 OpenPortal::OnTheWay(const View& view, const std::vector<s32>& edges)
     return 0;
 }
 
+// (a word reaches a Mudokon on a ledge from below, and its own ledge comes first in the list)
+u32 OpenPortal::OnTheWayTo(const View& view, Place place, const std::vector<s32>& frames)
+{
+    const std::vector<Cell> cells = view.CellsOf(place);
+    const auto to = std::find_if(cells.begin(), cells.end(), [&frames](Cell cell) { return frames[static_cast<std::size_t>(cell)] >= 0; });
+    return to == cells.end() ? 0 : OnTheWay(view, view.WayEdges(view.CellOf(Who::Abe()), *to));
+}
+
 bool OpenPortal::HasToBeFirst(const View& view, const std::vector<s32>& edges)
 {
     return std::any_of(edges.begin(), edges.end(), [&view](s32 at) {

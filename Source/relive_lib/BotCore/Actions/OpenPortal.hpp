@@ -23,6 +23,8 @@ public:
     static void Find(const View& view, Offers& offers);
     // The first portal of his own on the way that is shut and hears him from where he stands or from elsewhere on its screen (0: none)
     static u32 OnTheWay(const View& view, const std::vector<s32>& edges);
+    // The same for the way to a place: to the first of its cells that he has a way to, by the frames to each cell of the map (View::FramesFrom)
+    static u32 OnTheWayTo(const View& view, Place place, const std::vector<s32>& frames);
     // The way leads through one that can not be opened from where he would hop in: it is no way before that is done
     static bool HasToBeFirst(const View& view, const std::vector<s32>& edges);
 

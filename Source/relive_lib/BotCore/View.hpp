@@ -153,18 +153,9 @@ public:
     {
         mState.Set(fact.mKey, 0);
     }
-    void Add(const Sligger& slig)
-    {
-        mSligs.push_back(slig);
-    }
-    void Add(const Mudokon& mud)
-    {
-        mMuds.push_back(mud);
-    }
-    void Add(const Portal& portal)
-    {
-        mPortals.push_back(portal);
-    }
+    void Add(const Sligger& slig) { mSligs.push_back(slig); }
+    void Add(const Mudokon& mud) { mMuds.push_back(mud); }
+    void Add(const Portal& portal) { mPortals.push_back(portal); }
     void Add(const Lever& lever)
     {
         mLevers.push_back(lever);

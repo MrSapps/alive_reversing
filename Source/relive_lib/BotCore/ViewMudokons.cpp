@@ -276,25 +276,4 @@ void View::NoteWorks(const Bot::World& world)
     }
 }
 
-std::vector<std::vector<u32>> View::Crews() const
-{
-    std::map<s32, std::vector<u32>> byScreen;
-    for (const Mudokon& mud : mMuds)
-    {
-        if (mud.mAlive && !mud.mRescuedNow && mud.mTakesOrders)
-        {
-            byScreen[mud.mHomeScreen].push_back(mud.mId);
-        }
-    }
-    std::vector<std::vector<u32>> crews;
-    for (const auto& [screen, crew] : byScreen)
-    {
-        if (crew.size() > 1 && crew.size() <= static_cast<std::size_t>(Bot::GameSide::Now().FollowAtOnce()))
-        {
-            crews.push_back(crew);
-        }
-    }
-    return crews;
-}
-
 } // namespace BotCore

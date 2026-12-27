@@ -58,6 +58,23 @@ bool Owner::StandElsewhere(const View& view)
     return false;
 }
 
+// From wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted. Those left behind first: what was in the way
+// to them comes and goes (a ball, a Slig on its beat). Not where he has not got away from the place they were given up in
+void Owner::TryEverythingAgain(const View& view, bool elsewhere)
+{
+    mElsewhere = false;
+    mExits = mWaysOut;
+    if (Wanted(view).empty() || !elsewhere)
+    {
+        NextExit(view);
+        return;
+    }
+    Unpark([](const Goal&) { return true; });
+    mTimesParked.clear();
+    mExitGoal = false;
+    mCurrent.reset();
+}
+
 // He walked in: the walked-through way out on his screen, on a floor he can walk to it on, is the one he came by. (A door or a well he came out of is none of these:
 // what lies beyond a door the hub's wishes say, and a well lands him where it likes)
 s32 Owner::CameInBy(const View& view, const std::vector<s32>& exits)

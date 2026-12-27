@@ -3,7 +3,6 @@
 #include "IntoWell.hpp"
 #include "PortalWay.hpp"
 #include "Ride.hpp"
-#include "SligPilot.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -158,70 +157,6 @@ static std::vector<Bot::LineStep> RunThrough(const Bot::NavEdge& edge, bool ridd
     return out;
 }
 
-// With the cells of its level, by which the run is counted: between two screens there is a stretch with none
-static std::shared_ptr<Bot::BodyStep> RunsIn(const Bot::NavGraph& map, Cell to)
-{
-    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(to)];
-    std::vector<s32> cells;
-    for (const Bot::NavNode& node : map.Nodes())
-    {
-        if (node.mHalf == at.mHalf && !node.mRide && std::abs(node.mY - at.mY) < Bot::NavGraph::GridStep(at.mHalf))
-        {
-            cells.push_back(node.mX);
-        }
-    }
-    return SligPilot::RunIn(at.mX, cells);
-}
-
-// The line of a Slig Abe holds: the steps of its own pilot (SligPilot); the walk edges of the map are moves, a fall and a lift its own (it has no hop or hoist: a line
-// with one is none)
-static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
-{
-    for (const Step& step : line)
-    {
-        Bot::LineStep ask;
-        switch (step.mKind)
-        {
-            case Step::Kind::eUntil:
-                out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
-                continue;
-            case Step::Kind::eHoldUntil:
-                out.push_back(Bot::LineStep::HoldUntil(step.mBits, SoOrNoLonger(step.mFact, step.mWhile, live), step.mMaxFrames, FactText(step.mFact)));
-                continue;
-            case Step::Kind::eEdge:
-            {
-                const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-                const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
-                if (edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift)
-                {
-                    ask.mDrive = SligPilot::OffOrLift(edge, to.mY);
-                    out.push_back(ask);
-                }
-                else if (edge.mKind != Bot::EdgeKind::eWalk)
-                {
-                    return false;
-                }
-                ask.mDrive = SligPilot::MoveTo(to.mX, true);
-                out.push_back(ask);
-                continue;
-            }
-            case Step::Kind::eHold:
-                ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
-                out.push_back(ask);
-                continue;
-            default:
-                break;
-        }
-        ask.mDrive = step.mWhereItEnds ? RunsIn(map, step.mCell) : SligPilot::DriveOf(step, step.mKind == Step::Kind::eMoveTo ? map.Nodes()[static_cast<std::size_t>(step.mCell)].mX : 0);
-        if (!ask.mDrive)
-        {
-            return false;
-        }
-        out.push_back(ask);
-    }
-    return true;
-}
-
 static const std::size_t kStepsToItsCell = 2; // packing: a jump, a drop and a portal end with a walk to their cell and the wait until he is there
 
 // A walk, a run or a roll to a cell; of a roll how it begins and how it ends
@@ -251,7 +186,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
     std::vector<Bot::LineStep> out;
     if (who.mKind == Who::Kind::eSlig)
     {
-        return SligSteps(who, line, map, live, out) ? out : std::vector<Bot::LineStep>{};
+        return SligSteps(line, map, live, out) ? out : std::vector<Bot::LineStep>{};
     }
     for (const Step& step : line)
     {

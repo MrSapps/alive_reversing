@@ -1,10 +1,11 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 #include <cstdlib>
 
-// The Mudokons that sing (AO's ring and lift Mudokons): what each does once it has heard its code said back.
+// The Mudokons that sing (AO's ring and lift Mudokons): what each does once it has heard its code said back. And those that are called together.
 namespace BotCore {
 
 // The lever it pulls: the one a step from it (Mudokon::Brain_6_LeverUse looks a cell ahead of where it stands)
@@ -143,6 +144,27 @@ void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 sw
     lever.mFollow.insert(lever.mFollow.end(), switchId > 1 ? 1 : 0, SwitchIs(switchId, 1 - world.Switch(switchId, true)));
     lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
     lever.mLetsOut = LetOutBy(world, map, lever.mSwitch);
+}
+
+std::vector<std::vector<u32>> View::Crews() const
+{
+    std::map<s32, std::vector<u32>> byScreen;
+    for (const Mudokon& mud : mMuds)
+    {
+        if (mud.mAlive && !mud.mRescuedNow && mud.mTakesOrders)
+        {
+            byScreen[mud.mHomeScreen].push_back(mud.mId);
+        }
+    }
+    std::vector<std::vector<u32>> crews;
+    for (const auto& [screen, crew] : byScreen)
+    {
+        if (crew.size() > 1 && crew.size() <= static_cast<std::size_t>(Bot::GameSide::Now().FollowAtOnce()))
+        {
+            crews.push_back(crew);
+        }
+    }
+    return crews;
 }
 
 } // namespace BotCore

@@ -30,6 +30,13 @@ struct Near final
     s32 mLived = 0;
 };
 
+// A variant whose every start failed: how it was asked, and its steps
+struct FailedLine final
+{
+    std::string mHow;
+    std::vector<u64> mSteps; // as far as it came (LineStep::Key)
+};
+
 struct FromAStop final
 {
     const Action* mAction = nullptr; // what the stop is for
