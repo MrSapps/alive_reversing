@@ -127,6 +127,7 @@ private:
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
+    static bool ByOneOnItsOwnRound(const View& view, const Bot::Answer& answer);
     bool NoLaterMoment();
     bool BarCell(const Action& action, const View& view, Cell cell); bool IsGone(const Never::Stopper& s) const; std::vector<Never::Stopper> StoppersThere() const;
     void Absorb(const Bot::Answer& answer, const View& view);
