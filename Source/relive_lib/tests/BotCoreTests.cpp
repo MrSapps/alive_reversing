@@ -7411,6 +7411,67 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [saves](const std::string& line) { return line.find(saves ? "ask Rescue 7" : "ask Out 0") != std::string::npos; })) << AllOf(port);
 }
 
+// The first way out has no plan where he comes in. On the way to the second he comes down where there is no way back from, and it fails there: the first is tried from there
+// before he is stuck (Mudanchee's fourth vault: through the door of the first half, given up for the second half's lever that he had no way to before it)
+TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)
+{
+    Bot::NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(380, 260, 620, 260, 0)); // (nothing to climb up by)
+    for (const s32 x : {430, 580})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 200, x + 20, 264);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const s32 up = map.NodeAt(300, 100, false);
+    const s32 down = map.NodeAt(500, 260, false);
+    ASSERT_GE(up, 0);
+    ASSERT_GE(down, 0);
+    TablePort port;
+    BotCore::Owner owner(port, [&](const BotCore::View& view, BotCore::Offers& o) {
+        if (view.CellOf(BotCore::Who::Abe()) == down)
+        {
+            o.Add<FakeAction>("Out A", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 4u);
+        }
+        o.Add<FakeAction>("Out B", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+    });
+    BotCore::View above(map);
+    above.PretendAt(BotCore::Who::Abe(), up);
+    BotCore::View below(map);
+    below.PretendAt(BotCore::Who::Abe(), down);
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool passes = ask.mLine.size() == 4u;
+        answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mPrim = 1;
+        answer.mStops.insert(answer.mStops.end(), passes ? 0 : 1, dead);
+        answer.mTried.push_back({ask.mStarts.mFirst, passes});
+        passes ? below.SetTrue(BotCore::Left(1)) : void();
+    };
+    owner.Enter(above, -1, 20, false, 0);
+    for (int i = 0; i < 20 && !Logged(port, "that way out failed, the next one is tried"); i++)
+    {
+        owner.Step(above);
+    }
+    ASSERT_TRUE(Logged(port, "that way out failed, the next one is tried")) << port.Said();
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 300 && turn != BotCore::Turn::eDone && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = owner.Step(below);
+    }
+    EXPECT_TRUE(Logged(port, "all of them once more from here")) << port.Said();
+    EXPECT_EQ(turn, BotCore::Turn::eDone) << port.Said();
+}
+
 // A lift he calls comes with a Slig on it: who ended him where he waits is wanted to be another, a saw or who only noticed him is not
 TEST(BotCoreRunner, WhoEndsHimWhereHeWaitsIsToBeDealtWith)
 {
