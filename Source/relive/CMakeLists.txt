@@ -727,3 +727,17 @@ add_test(NAME automation_quickload_scrab_spins_ae
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_scrab_spins_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a Slig he has taken over dies in the frame it leaves the screen (its way there is played, no script command hurts it)
+add_test(NAME automation_slig_dies_as_it_leaves_the_screen_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_dies_as_it_leaves_the_screen_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the same, with a shock of the script's
+add_test(NAME automation_slig_dies_as_it_leaves_the_screen_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_dies_as_it_leaves_the_screen_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

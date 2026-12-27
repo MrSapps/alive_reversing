@@ -903,10 +903,14 @@ void Map::FinishPathTransition()
             break;
     }
 
-    mAliveObj->VOnPathTransition(
-        mPath.mPathData->mGridWidth * mCamIdxOnX,
-        mPath.mPathData->mGridHeight * mCamIdxOnY,
-        remapped);
+    // (null once it is deleted: then there is nobody to place there)
+    if (mAliveObj)
+    {
+        mAliveObj->VOnPathTransition(
+            mPath.mPathData->mGridWidth * mCamIdxOnX,
+            mPath.mPathData->mGridHeight * mCamIdxOnY,
+            remapped);
+    }
 }
 
 void Map::VCollectPurpleLightObjects(DynamicArrayT<BaseAnimatedWithPhysicsGameObject>& objects, DynamicArrayT<Particle>& lights)
