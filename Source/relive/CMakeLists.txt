@@ -561,6 +561,13 @@ add_test(NAME automation_quickload_lift_called_down_ao
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_lift_called_down_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AE: the killed Mudokons of each area are known after a quick load from another level
+add_test(NAME automation_quickload_killed_in_the_area_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_killed_in_the_area_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # AE: a quick load does nothing while nothing is quick saved
 add_test(NAME automation_quickload_nothing_saved_ae
     COMMAND ${CMAKE_COMMAND}

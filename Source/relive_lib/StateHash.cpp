@@ -26,6 +26,9 @@ extern "C" std::size_t __sanitizer_get_allocated_size(const volatile void* p);
 #include "BinaryPath.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "../AliveLibAE/ColourfulMeter.hpp"
+#include "../AliveLibAE/LCDStatusBoard.hpp"
+#include "../AliveLibAE/MainMenu.hpp"
 
 extern u32 sGnFrame;
 extern u8 sRandomSeed; // Math.cpp
@@ -561,6 +564,21 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
             }
         }
         addPart("tlvs", h.Value(), text);
+    }
+    if (GetGameType() == GameType::eAe)
+    {
+        // The area he is in, and what has been killed in each (AO keeps no such counts)
+        Hasher h;
+        h.Bytes(&gMudokonsInArea, sizeof(gMudokonsInArea));
+        h.Bytes(&gZulagNumber, sizeof(gZulagNumber));
+        h.Bytes(&gTotalMeterBars, sizeof(gTotalMeterBars));
+        h.Bytes(gSavedKilledMudsPerZulag.mData, sizeof(gSavedKilledMudsPerZulag.mData));
+        std::string text = perPart ? "area " + std::to_string(gZulagNumber) + " of " + std::to_string(gMudokonsInArea) + " meters " + std::to_string(gTotalMeterBars) + " killed" : "";
+        for (const s8 killed : gSavedKilledMudsPerZulag.mData)
+        {
+            text += perPart ? " " + std::to_string(killed) : "";
+        }
+        addPart("area", h.Value(), text);
     }
     {
         // The numbers the lifts gave the floors they stopped at
