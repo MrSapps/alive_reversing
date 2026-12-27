@@ -28,6 +28,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 {
     NavInput in;
     in.mPath = pathId;
+    in.mLevel = level;
     const std::set<s32> cycling = CyclingTrapSwitches(path);
     std::vector<std::array<s32, 3>> movers;
     std::set<s32> setters;

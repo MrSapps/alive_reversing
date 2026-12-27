@@ -7,7 +7,8 @@
 namespace BotCore {
 
 static const s32 kMostGiven = 9; // packing: the number over his head has one digit (ThrowableTotalIndicator)
-// A boom machine or a sack: it drops what he throws beside it, only while none is out or on him (Thrown(eGiven))
+// A boom machine or a sack: it drops what he throws beside it. The game's rule, for both: none gives anything while one is on him or lies about, however few that is and of
+// whatever kind (gThrowableArray->mCount: BoomMachine::VUpdate puts its button out, RockSack and MeatSack only shake). Who has one and wants three throws it away first (ThrowAway)
 struct Giver final
 {
     u32 mId = 0;

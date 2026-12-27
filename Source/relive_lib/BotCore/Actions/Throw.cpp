@@ -262,10 +262,12 @@ Lines ThrowAway::Do(const View& view) const
 
 void ThrowAway::Find(const View& view, Offers& offers)
 {
-    const bool givesMore = std::any_of(view.Givers().begin(), view.Givers().end(), [&view](const Giver& giver) { return !giver.mLies && giver.mGives > view.Carried(); });
-    if (view.Carried() > 0 && givesMore && view.ThrowsBurn()) // (a rock lies there after, and the giver gives none while it does)
+    for (const Giver& giver : view.Givers())
     {
-        offers.Add<ThrowAway>(view.Carried());
+        if (view.Carried() > 0 && !giver.mLies && giver.mGives > view.Carried() && view.ThrowsBurn()) // (a rock lies there after, and the giver gives none while it does)
+        {
+            offers.Add<ThrowAway>(view.Carried(), giver.mId);
+        }
     }
 }
 

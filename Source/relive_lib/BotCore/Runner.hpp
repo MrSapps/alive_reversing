@@ -61,6 +61,7 @@ public:
     };
     void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
     void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); }
+    void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, and nothing is fed or drawn off for it)
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
     // The next step of the plan takes him out of the path
@@ -271,7 +272,7 @@ private:
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
-    bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
+    bool mOnlyAWish = false; bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
     bool mEndsBeforeTheWait = false; // of this step: its line is asked without the wait at its end, and the way on from there is played on with it
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;

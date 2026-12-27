@@ -17,12 +17,35 @@ static bool SomebodyHasHim(const View& view)
            });
 }
 
-// The next thing he does is leave, he has nothing to throw, and here is something that gives, not out of his reach. What he fetched may go into what lies before the very
+// What he wants of a giver before he leaves: something to throw, or more than the last one he has where something here gives more at a take (no fact: nothing). With two or more on
+// him he goes on: to throw all that away for a few more costs time, and what lies on the way to the giver costs some of it
+static Fact MoreToThrow(const View& view)
+{
+    if (!view.IsTrue(Thrown(Throwing::eCarries)))
+    {
+        return view.Givers().empty() ? Fact() : Thrown(Throwing::eCarries);
+    }
+    const bool gives = std::any_of(view.Givers().begin(), view.Givers().end(), [](const Giver& giver) { return giver.mGives > 1; });
+    return gives && !view.IsTrue(CarriesSoMany(2)) ? CarriesSoMany(2) : Fact();
+}
+
+// The way out leads into another level: the game empties his pockets at that door (both games, Abe as the level has changed), so nothing taken here is his any more
+static bool LeavesTheLevel(const View& view, s32 exit)
+{
+    const Bot::NavInput& in = view.Map().Input();
+    const Bot::NavFeature& way = in.mFeatures[static_cast<std::size_t>(view.Map().Exits()[static_cast<std::size_t>(exit)].mFeature)];
+    const bool on = way.mSwitch > 1 && way.mOnDestLevel >= 0 && view.IsTrue(SwitchIs(way.mSwitch, 1)); // (a well leads elsewhere with its switch on)
+    const s32 to = on ? way.mOnDestLevel : way.mDestLevel;
+    return in.mLevel >= 0 && to >= 0 && to != in.mLevel;
+}
+
+// The next thing he does is leave, he has nothing to throw or his last one, and what gives more is not out of his reach. What he fetched may go into what lies before the very
 // way out: then he goes again, as long as there is less left to throw at each time
 bool Owner::FillsUpFirst(const View& view) const
 {
-    return mExitGoal && view.Targets().size() < mTargetsWhenFilled && mRunner && mRunner->NextLeaves() && !view.Givers().empty() && !view.IsTrue(Thrown(Throwing::eCarries)) && !SomebodyHasHim(view) &&
-           std::none_of(mParked.begin(), mParked.end(), [](const Parked& parked) { return parked.mGoal.mFact == Thrown(Throwing::eCarries); });
+    const Fact more = MoreToThrow(view);
+    return mExitGoal && view.Targets().size() < mTargetsWhenFilled && mRunner && mRunner->NextLeaves() && more.mKey != 0 && !LeavesTheLevel(view, mExit) && !SomebodyHasHim(view) &&
+           std::none_of(mParked.begin(), mParked.end(), [&more](const Parked& parked) { return parked.mGoal.mFact == more; });
 }
 
 // The way out on the beast was given up, and on foot he has got to the other one: what barred the first may be gone by now, and out there he is without it for good
@@ -64,12 +87,14 @@ void Owner::PutOffTheWayOut(const View& view)
     }
     if (FillsUpFirst(view))
     {
-        mPort.Log("[core] the way out is open and he has nothing to throw: first what this path gives");
+        mPort.Log("[core] the way out is open and he has nothing to throw or his last one: first what this path gives | carries " + std::to_string(view.Carried()));
         mTargetsWhenFilled = view.Targets().size();
         mExits.insert(mExits.begin(), mExit);
         mExitGoal = false;
-        mCurrent = Goal{Thrown(Throwing::eCarries)};
+        mCurrent = Goal{MoreToThrow(view)};
         Begin(view, mCurrent->mFact, mFind, true);
+        // (with something on him already it is only a wish. With nothing it is worth a way round: what comes next may want a throw)
+        view.IsTrue(Thrown(Throwing::eCarries)) ? mRunner->SetOnlyAWish() : void();
     }
 }
 

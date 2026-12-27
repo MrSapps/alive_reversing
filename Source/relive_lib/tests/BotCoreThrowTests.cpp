@@ -116,18 +116,40 @@ TEST(BotCoreThrow, WhoHasTooFewThrowsThemAwayBeforeTheMachineGivesMore)
         view.Refresh();
         BotCore::Offers offers;
         BotCore::FindAll(view, offers);
-        offers.Add<BotCore::ThrowAway>(1);
+        offers.Add<BotCore::ThrowAway>(1, 2004);
         const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(3)}, offers, {});
         ASSERT_TRUE(plan.mFound);
         ASSERT_EQ(plan.mSteps.size(), hasOne ? 2u : 1u);
-        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), hasOne ? "Throw away what he has" : "Take what machine#2004 gives");
+        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), hasOne ? "Throw away what he has at giver#2004" : "Take what machine#2004 gives");
         const Bot::Goap::Plan tooMany = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(10)}, offers, {});
         EXPECT_FALSE(tooMany.mFound);
-        const BotCore::Lines lines = BotCore::ThrowAway(2).Do(view);
+        const BotCore::Lines lines = BotCore::ThrowAway(2, 2004).Do(view);
         ASSERT_FALSE(lines.empty());
         const auto thrown = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
         EXPECT_EQ(thrown, 2);
     }
+}
+
+// The one he has is not given up before he is where he gets more: the way to the machine may be shut
+TEST(BotCoreThrow, HeGoesToTheMachineBeforeHeThrowsAwayWhatHeHas)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    view.Add(BotCore::Giver{2004, {map.NodeAt(300, 100, false)}, false, false, {}, -1, 3});
+    view.SetTrue(Thrown(Throwing::eCarries));
+    view.SetTrue(Thrown(Throwing::eGiven));
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(200, 100, false));
+    view.Refresh();
+    BotCore::Offers offers;
+    BotCore::FindAll(view, offers);
+    offers.Add<BotCore::ThrowAway>(1, 2004);
+    const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::CarriesSoMany(2)}, offers, {});
+    ASSERT_TRUE(plan.mFound);
+    ASSERT_EQ(plan.mSteps.size(), 3u);
+    EXPECT_NE(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text().find("Go to place"), std::string::npos);
+    EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[1])]->Text(), "Throw away what he has at giver#2004");
+    EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[2])]->Text(), "Take what machine#2004 gives");
 }
 
 // What stopped a line is done away with by a throw at it: the bomb's never is the throw's change

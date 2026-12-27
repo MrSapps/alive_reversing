@@ -195,8 +195,9 @@ struct NavInput final
     // too): over the top of a wall that comes down to below his knees. Scrabania's path 9, off the rock at 1529,217 over
     // the wall at 1576 (196..267) to the arch at 1581,257.
     bool mHopHighWallRay = false;
-    // The path it is of (-1: not said)
+    // The path it is of, and its level (-1: not said)
     s32 mPath = -1;
+    s32 mLevel = -1;
     // The moves the game made there (MovesTable), when it has been measured
     bool mMeasured = false;
     std::vector<MadeMove> mMade;

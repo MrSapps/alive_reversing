@@ -45,21 +45,22 @@ private:
     bool mNoMore;
 };
 
-// Throw away all he has, where it harms nobody: a machine gives nothing to who has some, and he needs more than that
+// Throw away all he has, where it harms nobody: a machine gives nothing to who has some, and he needs more than that. He does it where that machine is, once he has got there
 class ThrowAway final : public Action
 {
 public:
-    explicit ThrowAway(s32 number) : mNumber(number) {}
+    ThrowAway(s32 number, u32 giver) : mNumber(number), mGiver(giver) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {Thrown(Throwing::eCarries)}; }
+    Facts Needs() const override { return {Thrown(Throwing::eCarries), In(Who::Abe(), {PlaceKind::eGiver, mGiver})}; }
     Facts Changes() const override { return {Thrown(Throwing::eCarries, false), Thrown(Throwing::eGiven, false)}; }
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * mNumber; }
-    std::string Text() const override { return "Throw away what he has"; }
+    std::string Text() const override { return "Throw away what he has at giver#" + std::to_string(mGiver); }
     static void Find(const View& view, Offers& offers);
 
 private:
     s32 mNumber;
+    u32 mGiver;
 };
 
 } // namespace BotCore

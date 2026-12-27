@@ -5716,8 +5716,8 @@ TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
     EXPECT_EQ(waysOn[0], 6u); // the line of the second way out: the first has no plan in that world
 }
 
-// The way out is open and he has nothing to throw, and the path has a sack: he takes what it gives before he leaves, once. With something on him, with nothing that
-// gives, or while a hunter is after him, he leaves at once; and what the sack gives may be out of reach
+// The way out is open and he has nothing to throw, and the path has a sack: he takes what it gives before he leaves, once. So he does with one on him where the sack gives
+// three (Rupture Farms, path 7: he left with one, and the next path took two). With as many on him as it gives, with two or more, with nothing that gives, or while a hunter is after him, he leaves at once; and what the sack gives may be out of reach
 TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
 {
     Bot::NavInput in;
@@ -5726,19 +5726,21 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
     in.mLines.push_back(Line(0, 100, 700, 100, 0));
     Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
     way.mDestPath = 20;
+    way.mDestLevel = 4;
     in.mFeatures.push_back(way);
-    Bot::NavGraph map;
-    map.Build(in);
-    ASSERT_EQ(map.Exits().size(), 1u);
     const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
-    enum class Case : u8 { eEmpty, eCarries, eNoSack, eHunted, eOutOfReach };
-    for (const Case now : {Case::eEmpty, Case::eCarries, Case::eNoSack, Case::eHunted, Case::eOutOfReach})
+    enum class Case : u8 { eEmpty, eCarries, eCarriesLess, eCarriesTwo, eNoSack, eHunted, eOutOfReach, eToAnotherLevel };
+    for (const Case now : {Case::eEmpty, Case::eCarries, Case::eCarriesLess, Case::eCarriesTwo, Case::eNoSack, Case::eHunted, Case::eOutOfReach, Case::eToAnotherLevel})
     {
+        in.mLevel = now == Case::eToAnotherLevel ? 3 : 4; // (his pockets are emptied at the door of another level)
+        Bot::NavGraph map;
+        map.Build(in);
+        ASSERT_EQ(map.Exits().size(), 1u);
         TablePort port;
         BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
             if (now != Case::eOutOfReach)
             {
-                o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries}, 4u);
+                o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries, BotCore::CarriesSoMany(2)}, 4u);
             }
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
         });
@@ -5746,6 +5748,7 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
         BotCore::Giver sack;
         sack.mId = 3;
         sack.mSack = true;
+        sack.mGives = now == Case::eCarriesLess || now == Case::eCarriesTwo ? 3 : 1;
         if (now != Case::eNoSack)
         {
             view.Add(sack);
@@ -5758,10 +5761,11 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
         {
             view.SetTrue(BotCore::Hunts(9));
         }
-        if (now == Case::eCarries)
+        if (now == Case::eCarries || now == Case::eCarriesLess || now == Case::eCarriesTwo)
         {
             view.SetTrue(carries);
         }
+        now == Case::eCarriesTwo ? view.SetTrue(BotCore::CarriesSoMany(2)) : void();
         view.PretendAt(BotCore::Who::Abe(), 5);
         std::vector<std::size_t> played; // the lines, by their length
         port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5770,12 +5774,69 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
             answer.mStart = ask.mStarts.mFirst;
             played.push_back(ask.mLine.size());
             view.SetTrue(ask.mLine.size() == 4u ? carries : BotCore::Left(0));
+            ask.mLine.size() == 4u && sack.mGives > 1 ? view.SetTrue(BotCore::CarriesSoMany(2)) : void();
         };
         owner.Enter(view, -1, 20, false, 0);
         for (int i = 0; i < 12 && owner.Step(view) == BotCore::Turn::eAsking; i++)
         {
         }
-        EXPECT_EQ(played, now == Case::eEmpty ? (std::vector<std::size_t>{4u, 5u}) : (std::vector<std::size_t>{5u})) << static_cast<s32>(now);
+        EXPECT_EQ(played, now == Case::eEmpty || now == Case::eCarriesLess ? (std::vector<std::size_t>{4u, 5u}) : (std::vector<std::size_t>{5u})) << static_cast<s32>(now);
+    }
+}
+
+// It is only a wish: what is in the way of it is not fed or drawn off for it, he leaves (Paramonia's temple, path 9 of the escape: the way out was open, he went back for what a sack gives,
+// past Paramites that he meant to feed, and had no way from there any more). With nothing on him he goes round what is in the way, as ever
+TEST(BotCoreOwner, WithOneOnHimHeLetsTheFillUpGoAtTheFirstNever)
+{
+    for (const bool hasOne : {true, false})
+    {
+        Bot::NavInput in;
+        in.mCamW = 1000;
+        in.mCamH = 1000;
+        in.mLines.push_back(Line(0, 100, 700, 100, 0));
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+        Bot::NavGraph map;
+        map.Build(in);
+        const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
+        const Guid paramite = Guid::NewGuid();
+        TablePort port;
+        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries, BotCore::CarriesSoMany(2)}, 4u);
+            o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 6u);
+            o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+        });
+        BotCore::View view(map);
+        BotCore::Giver sack;
+        sack.mId = 3;
+        sack.mSack = true;
+        sack.mGives = 3;
+        view.Add(sack);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        hasOne ? view.SetTrue(carries) : void();
+        std::vector<std::size_t> asked; // the lines, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            asked.push_back(ask.mLine.size());
+            const bool fails = ask.mLine.size() == 4u;
+            answer.mVerdict = fails ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eParamite;
+            stop.mById = stop.mByTlv = paramite;
+            fails ? answer.mStops.push_back(stop) : ask.mLine.size() == 5u ? view.SetTrue(BotCore::Left(0)) : void();
+            answer.mTried.push_back({0, !fails});
+        };
+        owner.Enter(view, -1, 20, false, 0);
+        for (int i = 0; i < 80 && owner.Step(view) == BotCore::Turn::eAsking; i++)
+        {
+        }
+        EXPECT_NE(std::find(asked.begin(), asked.end(), 4u), asked.end()) << port.Said();
+        EXPECT_EQ(std::find(asked.begin(), asked.end(), 6u) == asked.end(), hasOne) << port.Said();
+        ASSERT_FALSE(asked.empty());
+        EXPECT_TRUE(!hasOne || asked.back() == 5u) << port.Said();
     }
 }
 

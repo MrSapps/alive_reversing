@@ -109,6 +109,7 @@ void Runner::Replan(const View& view)
     {
         MakePlan(view, true);
     }
+    mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0);
     mHavePlan = mPlan.mFound;
     mAt = 0;
     BeginStep();
