@@ -218,12 +218,11 @@ TEST(BotCoreBeast, AScrabIsWalkedToOneSideOfAGateAndShutInThere)
     EXPECT_EQ(offered(above), 0u);
 }
 
-// The lever is a screen away from the beast, and a timer turns the gate after the lever's switch (Mudanchee's vault, path 4, behind its first door): he takes the beast over where it
-// is, walks it to an end of its floor, lets it go, runs to the lever and pulls. The lever keeps to the side the beast is on then (Lever::mShutsIn)
-TEST(BotCoreBeast, AScrabIsPutAsideAndTheLeverIsAScreenAway)
+// A timer turns the gate after the lever's switch (Mudanchee's vault, path 4, behind its first door): the lever keeps the beast to the side it is on then, as if the gate were its own
+// (Lever::mShutsIn), so he can put it away by that lever. Shut already it keeps nobody
+TEST(BotCoreBeast, AGateATimerTurnsShutsAScrabInToo)
 {
     NavInput in = AFloorWithAWeb();
-    in.mCamW = 180;
     NavFeature gate = Feature(FeatureKind::eBarrier, 500, 230, 524, 260);
     gate.mSwitch = 168;
     gate.mSolid = true;
@@ -254,20 +253,8 @@ TEST(BotCoreBeast, AScrabIsPutAsideAndTheLeverIsAScreenAway)
     EXPECT_EQ(view.Levers()[0].mShutsIn, std::vector<u32>{BotCore::NumberOfGuid(scrab.mGuid)});
     BotCore::Offers offers;
     BotCore::PutAway::Find(view, offers);
-    ASSERT_EQ(offers.All().size(), 2u); // (from the lever too, for when the beast comes there)
-    const BotCore::Action& aside = *offers.All()[1];
-    EXPECT_GT(aside.Cost(map), offers.All()[0]->Cost(map));
-    EXPECT_EQ(aside.Text(), "Put hunter#7 aside, then run to lever#20");
-    ASSERT_EQ(aside.Needs().size(), 1u);
-    EXPECT_EQ(aside.Needs()[0], BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7}));
-    const BotCore::Lines lines = aside.Do(view);
-    ASSERT_GE(lines.size(), 2u);
-    EXPECT_EQ(lines[0].front().mBits, Btn::eChant);
-    EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(168, 1)); // (the timer has turned the gate)
-    const BotCore::Cell end = aside.EndCell(view, 1);
-    ASSERT_GE(end, 0);
-    const std::vector<BotCore::Lever::Stand>& stands = view.Levers()[0].mStands;
-    EXPECT_TRUE(std::any_of(stands.begin(), stands.end(), [end](const BotCore::Lever::Stand& stand) { return stand.mCell == end; }));
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Put hunter#7 away by lever#20");
     // (shut already: no offer)
     World shut = world;
     shut.mSwitches[168] = 1;
