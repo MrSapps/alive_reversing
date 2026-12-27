@@ -8,6 +8,7 @@
 #include "HubDoors.hpp"
 #include "Route.hpp"
 #include "WayBack.hpp"
+#include "Film.hpp"
 #include "Exoddus/BeastSurvey.hpp"
 #include "Exoddus/TrackSurvey.hpp"
 #include <memory>
@@ -50,7 +51,8 @@ public:
     std::string Why() override;
     std::string Report() override;
     std::string ReportWithOracle() override;
-    std::string InputsText() override { return std::string(); }
+    // The pads of the game as it was kept (Film.hpp): a script's "replay" plays it with no bot
+    std::string InputsText() override { return mFilm.Text(); }
     const std::string& LogText() override;
     std::string Trace() override { return std::string(); }
     void StartTrace() override {}
@@ -74,9 +76,11 @@ public:
 
 private:
     bool Saves() const { return mProfile.mEnding == Bot::Ending::eSaveAll; }
+    void TakeTurn(BaseMap& map, bool betweenFrames);
     bool PlayPath(BaseMap& map);
     void EnterPath(BaseMap& map, const View& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
+    void PutBack();
     std::string Report(const Owner& owner) const;
     bool IsOver(BaseMap& map, const View& view);
     void End(const std::string& why);
@@ -96,6 +100,7 @@ private:
     std::unique_ptr<Owner> mOwner;
     std::unique_ptr<Bot::MoveProbe> mProbe;
     WayBack mWayBack;
+    Film mFilm;
     BeastSurvey mBeasts; // which rings a beast he takes over pulls, asked of the game where he stands on its screen
     TrackSurvey mSurvey; // where the rails take what goes on them, asked of the game where he stands by it
     u64 mTurn = 1; // of the game's loop

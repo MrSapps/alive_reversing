@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/WayBack.hpp"
+#include "BotCore/Film.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Shoot.hpp"
 #include "BotCore/Actions/Go.hpp"
@@ -3302,4 +3303,28 @@ TEST_F(BotCoreWays, TheHeldSligRidesALiftByItsRope)
     ASSERT_NE(rides, offers.All().end());
     const BotCore::Facts changes = (*rides)->Changes();
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(below.mGuid))), changes.end());
+}
+
+// The film is the game that was kept: a way back cuts it at the frame of the world he is put back to, the turns of a frame that stands (a camera changes) all go with
+// it, and a movie's turns before that world stay
+TEST(BotCoreFilm, AWayBackCutsTheFilmAtTheFrameOfItsWorld)
+{
+    BotCore::Film film;
+    film.Note(9, 5, true); // (a movie before the first frame is not the film's)
+    film.Note(10, 1, false);
+    film.Note(11, 2, false);
+    film.Note(12, 0x40, true);
+    film.Note(12, 0, true);
+    film.Note(12, 4, false);
+    film.Note(12, 4, false); // (the frame stands)
+    film.Note(13, 8, false);
+    EXPECT_EQ(film.Text(), "start 10\n1\n2\n80000040\n80000000\n4\n4\n8\n");
+    film.CutTo(12);
+    EXPECT_EQ(film.Text(), "start 10\n1\n2\n80000040\n80000000\n");
+    film.Note(12, 16, false);
+    EXPECT_EQ(film.Text(), "start 10\n1\n2\n80000040\n80000000\n10\n");
+    film.CutTo(20); // (nothing was played from there on)
+    EXPECT_EQ(film.Turns(), 5u);
+    film.CutTo(10); // (back to the first world)
+    EXPECT_EQ(film.Text(), "start 0\n");
 }

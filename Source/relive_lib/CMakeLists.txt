@@ -1007,6 +1007,7 @@ SET(relive_lib_src
     BotCore/RunnerOnward.cpp
     BotCore/WayOn.cpp
     BotCore/WayBack.cpp
+    BotCore/Film.cpp
     BotCore/OwnerElsewhere.cpp
     BotCore/HubDoors.cpp
     BotCore/FactText.cpp

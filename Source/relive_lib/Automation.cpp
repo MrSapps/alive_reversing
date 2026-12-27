@@ -1005,8 +1005,9 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         mStartTicks = static_cast<u32>(SDL_GetTicks());
     }
 
-    // (the world is a try's while the game is asked: no command judges it, there is one test for all of them)
-    if (mBot && mBot->OracleTrying())
+    // (the world is a try's while the game is asked: no command judges it, there is one test for all of them. The time limit holds in it)
+    const auto late = [this]() { return !mPlayMode && mNextCommand < mCommands.size() && static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs; };
+    if (mBot && mBot->OracleTrying() && !late())
     {
         return Result::eContinue;
     }
@@ -1016,7 +1017,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     {
         const Command& command = mCommands[mNextCommand];
 
-        if (!mPlayMode && static_cast<u32>(SDL_GetTicks()) - mStartTicks > mTimeoutMs)
+        if (late())
         {
             Fail(command, "timed out after " + std::to_string(mTimeoutMs / 1000) + " seconds");
         }

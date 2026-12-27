@@ -47,6 +47,8 @@ public:
     std::string Costs() const;
     bool Trying() const;
     s32 Restores() const;
+    // The buttons the game reads in this turn
+    static u32 PadNow();
     std::string ReportLine() const;
     bool Clean(bool pass, std::string& why) const;
     // The state key of what a never holds under (Oracle::KeyOfStopper)

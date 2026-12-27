@@ -60,6 +60,9 @@ public:
         mLine = {};
     }
     s32 Taken() const { return mTaken; }
+    // The world he was last put back to: its frame, and whether it is still being put back
+    u32 BackTo() const { return mLoaded.mFrame; }
+    bool IsLoading() const { return mLoaded.IsLoading(); }
     // The last edge of the way from one cell to the other that no way leads back over (-1: none, or he can go back; public for the unit tests). With blind: else the last well or drop of it, and which of the two it is
     static s32 PassageOf(const View& view, Cell before, Cell now, bool* blind = nullptr);
 

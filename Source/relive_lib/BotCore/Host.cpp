@@ -34,6 +34,7 @@ void Host::Start(const std::string& text)
     mState = State::eRunning;
     mWhy.clear();
     mEnd.clear();
+    mFilm.Clear();
     mOwner.reset();
     mPort.reset();
     mDoneLevel = -1;
@@ -59,7 +60,7 @@ void Host::Log(const std::string& text)
 }
 
 // Thinking is free (as Bot::Turn): while the core has a question to put, the game does not take a turn; only a "can't ask now" waits for a frame.
-void Host::Turn(BaseMap& map, bool betweenFrames)
+void Host::TakeTurn(BaseMap& map, bool betweenFrames)
 {
     mTurn++;
     if (mWayBack.Loading(map, betweenFrames))
@@ -191,8 +192,7 @@ bool Host::PlayPath(BaseMap& map)
             if (std::string passage; mWayBack.GoBack(map, nav, mOwner->StoppedBy(view), passage))
             {
                 Log("[core] a trap: back to before he took the " + passage);
-                mOwner.reset();
-                mCellBefore = -1;
+                PutBack();
                 return false;
             }
             mWhy = "core: " + mOwner->TheRunner().Why();

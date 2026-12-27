@@ -31,6 +31,8 @@ public:
     void Load(BaseMap& map);
     // True while a Load is under way. Once it is over the game's own quicksave is put back.
     bool Loading(BaseMap& map, bool betweenFrames);
+    // The same, only asked
+    bool IsLoading() const { return mLoading; }
 
     u32 mFrame = 0;
 

@@ -1,6 +1,7 @@
 #include "AskDesk.hpp"
 #include "Oracle.hpp"
 #include "../World/GameSide.hpp"
+#include "../../../AliveLibAE/Input.hpp"
 
 namespace Bot {
 
@@ -66,6 +67,11 @@ std::string AskDesk::Costs() const
 bool AskDesk::Trying() const
 {
     return mOracle->Trying();
+}
+
+u32 AskDesk::PadNow()
+{
+    return Input().mAutomationInput;
 }
 
 s32 AskDesk::Restores() const
