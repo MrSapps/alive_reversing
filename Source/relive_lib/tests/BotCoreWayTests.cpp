@@ -2859,6 +2859,56 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     EXPECT_EQ(doors().size(), 1u);
 }
 
+// What is owed there is what was owed when that door was kept: a debt made later, beyond the portal that is shut now, falls, and one from before stays (the Stockyards' path 3: a Slig that
+// was in his way only beyond the portal had to be on another screen before it too, and the lure that had passed from that world did no more)
+TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    BotCore::WayBack back;
+    std::string what;
+    const auto by = []() {
+        BotCore::Never::Stopper slig;
+        slig.mType = ReliveTypes::eSlig;
+        slig.mGuid = slig.mTlv = Guid::NewGuid();
+        return slig;
+    };
+    const auto world = []() { return Bot::Checkpoint(); };
+    std::vector<Guid> made; // the debts, in their order
+    for (int i = 0; i < 4; i++)
+    {
+        back.Begin(world());
+        back.Note(view, from, near, "Go", world);
+        back.Note(view, near, to, "Go through", world);
+        const BotCore::Never::Stopper slig = by();
+        ASSERT_TRUE(back.Choose(map, {slig}, what)) << i;
+        i < 3 ? made.push_back(slig.mTlv) : void();
+    }
+    ASSERT_NE(what.find("which is shut now"), std::string::npos) << what;
+    const auto owed = [&]() {
+        std::vector<Guid> now;
+        for (const BotCore::Never& never : back.Owed(view))
+        {
+            now.push_back(never.mStoppers[0].mTlv);
+        }
+        return now;
+    };
+    EXPECT_EQ(owed(), made);
+    // (the doors were kept with three debts, two, one and none; the ones that fall are named)
+    for (std::size_t left = 4; left-- > 0;)
+    {
+        ASSERT_TRUE(back.Choose(map, {by()}, what)) << left;
+        EXPECT_EQ(owed(), std::vector<Guid>(made.begin(), made.begin() + static_cast<std::ptrdiff_t>(left))) << what;
+        EXPECT_EQ(what.find("no longer owed: Go through") != std::string::npos, left < 3) << what;
+        EXPECT_EQ(what.find(left < 3 ? made[left].ToString() : "no longer") != std::string::npos, left < 3) << what;
+    }
+    EXPECT_FALSE(back.Choose(map, {by()}, what));
+}
+
 namespace
 {
 // The lower floor with a foot switch at 300 whose rock hangs right of it, and a Paramite beyond that

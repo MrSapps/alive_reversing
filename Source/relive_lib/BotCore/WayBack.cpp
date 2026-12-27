@@ -64,6 +64,20 @@ bool WayBack::GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::
     return true;
 }
 
+// What was owed for the other side of a passage that is shut now is no debt any more in the world from before it: there he would have to do more with a creature than it takes
+// (Runner::OwedBy). The debts that go, for the log
+std::string WayBack::DropTheDebtsSince(const Passage& door)
+{
+    std::string gone;
+    for (std::size_t i = door.mOwedThen; i < mOwed.size(); i++)
+    {
+        const Never::Stopper who = mOwed[i].mStoppers.empty() ? Never::Stopper() : mOwed[i].mStoppers[0];
+        gone += (gone.empty() ? ", no longer owed: " : "; ") + mOwed[i].mAction + " by " + ReliveTypeName(who.mType) + " " + who.mTlv.ToString();
+    }
+    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(std::min(door.mOwedThen, mOwed.size())), mOwed.end());
+    return gone;
+}
+
 bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
 {
     // (nobody to owe: a passage with a way back is no trap, the one before it may be)
@@ -88,7 +102,7 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
     }
     if (!owes && at < 0)
     {
-        what += ", once more: a passage has been shut since";
+        what += ", once more: a passage has been shut since" + DropTheDebtsSince(mPassages.back());
     }
     else if (!owes)
     {
