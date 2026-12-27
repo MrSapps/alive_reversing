@@ -272,13 +272,10 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         return;
     }
     NoteStoppers(then, view);
-    const Facts changes = next.Changes();
-    bool changesItself = false;
-    for (const Never::Stopper& stopper : mStoppers)
-    {
-        changesItself = changesItself || std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& c) { return c.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
-    }
-    if (!changesItself && !NewChangeableStoppers(next).empty())
+    const auto changesOne = [this](const Facts& changes) {
+        return std::any_of(mStoppers.begin(), mStoppers.end(), [&changes](const Never::Stopper& s) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(s.mTlv))) != changes.end(); });
+    };
+    if (!changesOne(next.Changes()) && !NewChangeableStoppers(next).empty())
     {
         NoteTried(next);
         SayNever(next, then, true);
@@ -287,6 +284,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     // (three cells of one floor failed alike: the place's cells of another floor are another matter, behind a wall or in the background)
     if (!(next.WhoDoes() == mChainWho && (BarCell(next, view, mChainCell) || BarThisFloor(next, view, mChainCell))))
     {
+        StrikeOutTheFirst(next, then);
         SayNever(next, then, false);
     }
 }

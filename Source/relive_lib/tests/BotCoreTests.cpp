@@ -2043,6 +2043,78 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     (void)farPasses;
 }
 
+// "Draw off" is to change the Scrab that stops "Pass"; after it "Pass" fails still. ended: by that Scrab, else another one ends him and what "Draw off" changes only bars the way
+static void PlansTwoInVain(bool ended)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid scrab = Guid::NewGuid();
+    const Guid other = Guid::NewGuid();
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Draw off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab))}, 3u);
+        o.Add<FakeAction>("Pass", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    s32 chains = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = scrab;
+        stop.mByTlv = scrab;
+        const bool drawsOff = ask.mLine.size() == 3;
+        answer.mVerdict = drawsOff ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        Bot::Answer failed;
+        failed.mVerdict = Bot::Verdict::eNoWay;
+        failed.mStops.push_back(stop);
+        failed.mTried.push_back({0, false});
+        if (!drawsOff)
+        {
+            answer = failed;
+        }
+        else if (ask.mThen)
+        {
+            if (!ended)
+            {
+                stop.mKind = Bot::StopKind::eFactNotTrue;
+                failed.mStops[0].mById = other;
+                failed.mStops[0].mByTlv = other;
+                failed.mStops.push_back(stop);
+            }
+            answer.mThenAnswer = std::make_shared<Bot::Answer>(failed);
+            chains++;
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 4000 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_GT(chains, 0);
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    const bool struckOut = std::any_of(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("is of no use for Pass") != std::string::npos; });
+    EXPECT_EQ(struckOut, ended);
+    EXPECT_TRUE(!ended || runner.Why().find("no plan") != std::string::npos) << runner.Why();
+    EXPECT_EQ(runner.Count().mSteps, 0); // (nothing of it was played)
+}
+
+// The first of two actions is to change who stops the second, and after it the second fails by him all the same: the first is of no use from there, the plan is not these
+// two again without end
+TEST(BotCoreRunner, WhatDidNotChangeWhoStopsTheNextOneIsNotPlannedForItAgain)
+{
+    PlansTwoInVain(true);
+}
+
+// But what the first changes may only bar the way still (the lift it has called is on its way), while another one ended him: that says nothing against the first
+TEST(BotCoreRunner, WhatIsStillOnItsWayDoesNotMakeTheFirstOfNoUse)
+{
+    PlansTwoInVain(false);
+}
+
 // The same, but what the starts lose is the Mudokon, not him: the near line is asked again without the next step, and played
 TEST(BotCoreRunner, WhereOnlyTheMudokonIsLostHeGoesAndAsksFromThere)
 {

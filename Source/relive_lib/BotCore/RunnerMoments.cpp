@@ -116,4 +116,21 @@ void Runner::WantWhoEndsHimDealtWith(const View& now, std::vector<Wanted>& wante
     }
 }
 
+// Who ended him in the second of two actions is whom the first was to change: the first is of no use from here, else the plan is these two again, without end. What only
+// bars the way still (a lift the first one has just called) says nothing against it
+void Runner::StrikeOutTheFirst(const Action& next, const Bot::Answer& then)
+{
+    const Action& first = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    const Facts changes = first.Changes();
+    const bool inVain = std::any_of(then.mStops.begin(), then.mStops.end(), [&changes](const Bot::Answer::Stop& stop) {
+        const bool ended = stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt;
+        return ended && stop.mBy != ReliveTypes::eNone && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stop.mByTlv))) != changes.end();
+    });
+    if (inVain && &first != &next)
+    {
+        mNoLine.insert({first.Text(), mAtCell});
+        mAsk.Log("[core] " + first.Text() + " is of no use for " + next.Text() + " from here: it ends him all the same");
+    }
+}
+
 } // namespace BotCore

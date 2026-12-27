@@ -124,6 +124,7 @@ private:
     static bool TurnsASwitch(const Action& action);
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    void StrikeOutTheFirst(const Action& next, const Bot::Answer& then);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     static bool ByOneOnItsOwnRound(const View& view, const Bot::Answer& answer);
