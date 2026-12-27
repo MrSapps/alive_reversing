@@ -113,12 +113,21 @@ bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node) const
     return true;
 }
 
-// The cell so many cells behind it on its floor (-1: the floor is shorter)
-s32 MoveProbe::CellsBack(s32 cell, bool left, s32 cells) const
+// The cell so many cells behind it on its floor, over the gap between two screens as he walks it (-1: the floor is shorter)
+s32 MoveProbe::CellsBack(const NavGraph& map, s32 cell, bool left, s32 cells)
 {
-    const NavNode& at = mMap.Nodes()[static_cast<std::size_t>(cell)];
-    const s32 back = mMap.NodeAt(at.mX - (left ? -1 : 1) * cells * NavGraph::GridStep(at.mHalf), at.mY, at.mHalf);
-    return back >= 0 && mMap.Nodes()[static_cast<std::size_t>(back)].mLine == at.mLine ? back : -1;
+    for (; cells > 0 && cell >= 0; cells--)
+    {
+        const auto leadsThere = [cell, left, &map](const NavEdge& edge) {
+            return edge.mKind == EdgeKind::eWalk && edge.mTo == cell && (map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX > map.Nodes()[static_cast<std::size_t>(cell)].mX) == left;
+        };
+        const NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+        const s32 beside = map.NodeAt(at.mX - (left ? -1 : 1) * NavGraph::GridStep(at.mHalf), at.mY, at.mHalf);
+        const bool onIt = beside >= 0 && map.Nodes()[static_cast<std::size_t>(beside)].mLine == at.mLine;
+        const auto step = onIt ? map.Edges().end() : std::find_if(map.Edges().begin(), map.Edges().end(), leadsThere);
+        cell = onIt ? beside : step == map.Edges().end() ? -1 : step->mFrom;
+    }
+    return cell;
 }
 
 // From every cell with the run-ups there are; and the ones the map's own reckoning would have him do: it may name them, the game says what comes of them
@@ -131,7 +140,7 @@ void MoveProbe::AddRunJumps(std::vector<Move>& moves) const
         {
             for (const bool left : {false, true})
             {
-                const s32 stand = CellsBack(static_cast<s32>(i), left, cells);
+                const s32 stand = CellsBack(mMap, static_cast<s32>(i), left, cells);
                 if (stand >= 0)
                 {
                     moves.push_back({Kind::eRunJump, left, stand, n.mX});

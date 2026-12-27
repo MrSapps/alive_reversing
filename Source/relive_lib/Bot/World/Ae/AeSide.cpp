@@ -21,6 +21,7 @@ BaseAliveGameObject* AeSide::Abe() const
 void AeSide::StandAbeIdle() const
 {
     ::gAbe->StandIdle();
+    ::gAbe->mLandSoftly = false; // (as Oddysee's)
 }
 
 const char* AeSide::DeathWithoutObject(s16 motion) const

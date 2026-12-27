@@ -47,6 +47,7 @@ Guid AoSide::MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const
 void AoSide::StandAbeIdle() const
 {
     AO::gAbe->ToIdle();
+    AO::gAbe->mLandSoft = false; // (the first fall after a level's beginning is forgiven however deep: he stands here as one who has come down long ago)
     AO::gAbe->mbMotionChanged = true; // (his animation too: a hop on the frames of a fall is over at once)
 }
 

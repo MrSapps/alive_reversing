@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "ResourceManager.hpp"
@@ -134,4 +135,30 @@ TEST(BotMap, TheMovesOfAnotherPathAreNotTaken)
     EXPECT_EQ(MovesTable::Of("rupture_farms/15", "0", moves), MovesTable::Found::eOtherData);
     EXPECT_EQ(MovesTable::Of("rupture_farms/1", "0", moves), MovesTable::Found::eNotMeasured);
     EXPECT_TRUE(moves.empty());
+}
+
+static NavInput AFloorOverAnother()
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 160, 400, 160, 0), Line(250, 260, 610, 260, 0)};
+    return in;
+}
+
+// Oddysee's screens lie apart and the gap between them is skipped: a run-up begins on the screen before as it does in play (the Paramonian Temple's path 1, a
+// jump at 3337 with the floor of its own screen from 3312 on: run at from farther off he takes off a cell later, and falls to his death)
+TEST(BotMap, ARunUpBeginsOnTheScreenBefore)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 1700, 260, 0)};
+    NavGraph map;
+    map.Build(in);
+    const auto across = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) {
+        return e.mKind == EdgeKind::eWalk && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX - map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX > 3 * NavGraph::GridStep(false);
+    });
+    ASSERT_NE(across, map.Edges().end());
+    EXPECT_EQ(MoveProbe::CellsBack(map, across->mTo, false, 1), across->mFrom);
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(MoveProbe::CellsBack(map, across->mTo, false, 3))].mX, map.Nodes()[static_cast<std::size_t>(across->mFrom)].mX - 50);
+    EXPECT_EQ(MoveProbe::CellsBack(map, map.NodeAt(265, 260, false), false, 3), -1);
 }

@@ -38,6 +38,7 @@ public:
     // One turn of the game's loop; false when every move has been made
     bool Step(BaseMap& map, bool betweenFrames);
     const std::string& Text() const { return mText; }
+    static s32 CellsBack(const NavGraph& map, s32 cell, bool left, s32 cells);
 
 private:
     enum class Phase : u8
@@ -51,7 +52,6 @@ private:
         eMoves,
     };
     std::vector<Move> Moves() const;
-    s32 CellsBack(s32 cell, bool left, s32 cells) const;
     void AddRunJumps(std::vector<Move>& moves) const;
     void EmptyThePath(BaseMap& map) const;
     bool PutHimThere(BaseMap& map, const NavNode& node) const;
