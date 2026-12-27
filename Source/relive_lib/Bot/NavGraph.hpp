@@ -391,8 +391,19 @@ public:
     // A way the game has shown and the map did not have (where a drop or a jump of its really comes down): it is one of the map's from now on. False: it has it
     bool Learn(const NavEdge& edge) const;
     bool HasShown(s32 edge) const { return static_cast<std::size_t>(edge) < mShown.size() && mShown[static_cast<std::size_t>(edge)]; } // the game took him over that edge
-    // A number about the map that is worked out once (what: whose number, index: of which edge or feature)
-    s32 Once(s32 what, s32 index, const std::function<s32()>& work) const
+    // A number about the map that is worked out once, until a way is learned (index: of which edge, feature or cell)
+    enum class Known
+    {
+        eWalksToo,   // an edge (ViewWays)
+        eFallsBeforeAWall,
+        eSpotAcross, // a feature (PortalWay)
+        eSpotDown,
+        eHopFrom,    // an edge (PortalWay)
+        eStretch,    // a cell (Drops)
+        eLedge,      // a cell (Hang)
+        eHoistsDown, // a cell (WayLine)
+    };
+    s32 Once(Known what, s32 index, const std::function<s32()>& work) const
     {
         const auto known = mOnce.find({what, index});
         return known != mOnce.end() ? known->second : mOnce[{what, index}] = work();
@@ -536,7 +547,7 @@ public:
 
 
 private:
-    mutable std::map<std::pair<s32, s32>, s32> mOnce;
+    mutable std::map<std::pair<Known, s32>, s32> mOnce;
     mutable std::vector<NavRide> mRides;
     mutable std::vector<NavErrand> mErrands;
     mutable std::vector<NavAirBar> mAirBars;

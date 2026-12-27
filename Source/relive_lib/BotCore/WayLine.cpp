@@ -119,6 +119,12 @@ static void BeginsIn(const Bot::NavGraph& map, Step& roll, Cell from, Cell runUp
     roll.mWalksIn = runUp < 0 && Hang::DownClimbsDown(map, from);
 }
 
+static bool HoistsDownFrom(const Bot::NavGraph& map, Cell cell)
+{
+    const auto look = [&map, cell]() { return std::any_of(map.Edges().begin(), map.Edges().end(), [cell](const Bot::NavEdge& e) { return e.mFrom == cell && e.mKind == Bot::EdgeKind::eHoistDown; }) ? 1 : 0; };
+    return map.Once(Bot::NavGraph::Known::eHoistsDown, cell, look) != 0;
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen)
 {
@@ -140,9 +146,8 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         const s32 last = edges[i];
         // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked, but for a roll from a ledge, where to crouch is to climb
         // down (he runs it), and one of a cell or two, which is no roll (it carries him further). Where the way begins with one that is a dash (above)
-        const bool onALedge = std::any_of(map.Edges().begin(), map.Edges().end(), [&edge](const Bot::NavEdge& e) { return e.mFrom == edge.mFrom && e.mKind == Bot::EdgeKind::eHoistDown; });
         const bool isShort = i + 1 - first < kCellsOfARoll;
-        const bool noRoll = gait == Bot::Gait::eRoll && (onALedge || isShort);
+        const bool noRoll = gait == Bot::Gait::eRoll && (isShort || HoistsDownFrom(map, edge.mFrom));
         const Bot::Gait by = edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : noRoll ? Bot::Gait::eRun : gait;
         if (noRoll && isShort && first == 0 && edge.mKind == Bot::EdgeKind::eWalk && Dash(line, map, edge, i + 1 < edges.size() ? edges[i + 1] : -1))
         {
