@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "PathData.hpp"
 #include "../relive_lib/Psx.hpp"
@@ -83,6 +84,7 @@ struct SaveData final
     s32 mDeathGasTimer;
     s16 mCurrentControllerIdx;
     u8 field_2B0_pSaveBuffer[7501];
+    std::vector<s16> mLiftNumbers; // BaseMap::LiftNumbers, none in a save from before they were kept
 };
 
 class SaveGame final

@@ -1,0 +1,29 @@
+# AO: a lift that a lever has sent to another floor. It gives that floor its number (30, the level has 0 there), and only by this number does the
+# lever find the lift that is made at the floor later. A quick save and a save from the menu, each loaded from another level, know it: after the load
+# the lever takes the lift up again.
+timeout 180
+start paramonia_temple 6 2
+wait_until in_game
+wait_frames 40
+switch 29 1
+wait_frames 150
+expect_object_near eLiftPoint 490 2619 5
+quicksave
+hash_mark saved
+save_game lift_called_down_ao.json
+start stock_yards 1 1
+wait_until in_game
+wait_frames 60
+quickload
+expect_hash saved
+start stock_yards 1 1
+wait_until in_game
+wait_frames 60
+load_game lift_called_down_ao.json
+wait_until in_game
+wait_frames 60
+expect_object_near eLiftPoint 490 2619 5
+switch 29 0
+wait_frames 200
+expect_object_near eLiftPoint 490 2240 5
+quit

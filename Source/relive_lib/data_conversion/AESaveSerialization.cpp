@@ -26,6 +26,22 @@ static nlohmann::json WriteObjectBlyJson(const Quicksave& q)
     return j;
 }
 
+// What is behind the flags (BaseMap::LiftNumbers)
+static std::vector<s16> WriteLiftNumbersJson(const Quicksave& q)
+{
+    std::vector<s16> numbers;
+    q.mObjectBlyData.ReadRewind();
+    if (q.mObjectBlyData.CanRead())
+    {
+        q.mObjectBlyData.SkipRead(q.mObjectBlyData.ReadU32() * 2);
+    }
+    while (q.mObjectBlyData.CanRead())
+    {
+        numbers.push_back(*q.mObjectBlyData.ReadTmpPtr<s16>());
+    }
+    return numbers;
+}
+
 static nlohmann::json GlobalSwitchesToJson(const SwitchStates& switches);
 
 void to_json(nlohmann::json& j, const Quicksave& p)
@@ -39,7 +55,8 @@ void to_json(nlohmann::json& j, const Quicksave& p)
         {"global_switch_states", GlobalSwitchesToJson(p.mSwitchStates)},
         {"restart_path_global_switch_states", GlobalSwitchesToJson(p.mRestartPathSwitchStates)},
         {"object_states", WriteObjectStateJson(p.mObjectsStateData)}, 
-        {"object_bly_data", WriteObjectBlyJson(p)}
+        {"object_bly_data", WriteObjectBlyJson(p)},
+        {"lift_numbers", WriteLiftNumbersJson(p)}
     };
 }
 
@@ -600,6 +617,12 @@ static void ReadObjectBlyJson(const nlohmann::json& j, Quicksave& q)
     {
         const auto& state = j["object_bly_data"].at(i);
         q.mObjectBlyData.WriteU8(state);
+    }
+
+    // A save from before they were kept has none
+    for (const s16 number : j.value("lift_numbers", std::vector<s16>{}))
+    {
+        q.mObjectBlyData.Write(number);
     }
 }
 

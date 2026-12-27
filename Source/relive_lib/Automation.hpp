@@ -64,6 +64,9 @@ class ResourceManager;
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
+//   expect_object_near <type> <x> <y> <range>
+//       Fail unless a live object with that type name (one that can be stood on or hit: a creature, a lift...) is within range of that
+//       world position on both x and y.
 //   expect_switch <id> <value>
 //       Fail unless that switch has that state.
 //   expect_controlled <type|none>

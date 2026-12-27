@@ -625,6 +625,17 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         addPart("tlvs", h.Value(), text);
     }
     {
+        // The numbers the lifts gave the floors they stopped at
+        Hasher h;
+        std::string text;
+        for (const s16 number : map.LiftNumbers())
+        {
+            h.Bytes(&number, sizeof(number));
+            text += perPart ? std::to_string(number) + " " : "";
+        }
+        addPart("lift_numbers", h.Value(), text);
+    }
+    {
         // What was broadcast for the next frame
         Hasher h;
         const EventsSaveState events = EventsGetSaveState();
