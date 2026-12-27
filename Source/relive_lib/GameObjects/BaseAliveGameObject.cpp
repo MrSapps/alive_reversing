@@ -31,6 +31,7 @@ BaseAliveGameObject::~BaseAliveGameObject()
 {
     BaseAliveGameObject* pLiftPoint = static_cast<BaseAliveGameObject*>(sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId));
     gBaseAliveGameObjects->Remove_Item(this);
+    mMap.ForgetScreenChangeObject(this);
 
     if (pLiftPoint)
     {

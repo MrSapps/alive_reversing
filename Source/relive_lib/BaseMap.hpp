@@ -216,6 +216,8 @@ public:
     // --- Camera/level transitions ---
 
     s16 SetActiveCameraDelayed(MapDirections direction, BaseAliveGameObject* pObj, s16 swapEffect);
+    // The object is being deleted: a screen change it asked for that has not begun is off
+    void ForgetScreenChangeObject(const BaseAliveGameObject* pObj);
     Camera* GetCamera(CameraPos pos);
     Camera* Create_Camera(s16 xpos, s16 ypos, s32 a4);
     void Load_Path_Items(Camera* pCamera, relive::Factory::LoadMode loadMode);
