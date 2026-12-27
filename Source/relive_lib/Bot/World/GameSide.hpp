@@ -11,6 +11,7 @@ enum class ReliveTypes : s16;
 
 class BaseAliveGameObject;
 class BaseGameObject;
+class BinaryPath;
 namespace relive {
 class Path_TLV;
 }
@@ -138,6 +139,9 @@ public:
     virtual bool Hunts(BaseAliveGameObject& creature) const = 0;
     // A Paramite: 1 after him, 2 after meat, 0 neither
     virtual s32 ParamiteHunger(BaseAliveGameObject& paramite) const = 0;
+    // How many Mudokons a path accounts for as he comes into it: the game sets its count of the killed to that less the rescued, so whoever was left behind counts as killed (Oddysee:
+    // Factory::KillUnsavedMudsAO, the first path of the Stockyards for all of Rupture Farms). 0: the count stays what it was
+    virtual s32 AccountsForOnTheWayIn(BinaryPath& path) const = 0;
     // Whom his chant would take over now (null: nobody)
     virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log

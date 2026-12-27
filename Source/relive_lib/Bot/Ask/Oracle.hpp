@@ -104,6 +104,9 @@ public:
     }
     std::string ReportLine() const;
     // The frame a try's verdict is judged by: Abe hurt (his health under what it was), dead, a Mudokon killed. A pure function so it can be tested.
+    // How many killed are no killing of this try's: those before it, and in a path that sets the count anew as he comes in (accounts, GameSide::AccountsForOnTheWayIn), all who were
+    // left behind for good
+    static s32 KilledBefore(s32 killedAtStart, s32 rescuedAtStart, bool cameIn, s32 accounts);
     static StopKind Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart, bool mindsMudokons = true);
     // What a never (Answer::mNever) holds under: the stopper's type and id, whether it is gone, and the screen it is on (200 px wide steps of its
     // x) and whether it is the one the player controls. A moving or a woken stopper is not the same key; 0 when it is not in the world.

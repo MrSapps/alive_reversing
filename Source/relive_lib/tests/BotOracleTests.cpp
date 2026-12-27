@@ -257,6 +257,14 @@ TEST(BotOracleJudge, TheStopsAreTypedAndDeathComesFirst)
     EXPECT_EQ(Oracle::Judge(false, false, full, full, 0, 0), StopKind::eAbeDead);
     EXPECT_EQ(Oracle::Judge(true, false, full, full, 3, 2), StopKind::eMudokonKilled);
     EXPECT_EQ(Oracle::Judge(true, false, full, full, 3, 2, false), StopKind::eNone); // (the profile that saves nobody: it ends no try)
+    // The way out of a level counts who was left behind there as killed: that is no killing of the try (28 to account for, 27 rescued). One more is, and so is any where the
+    // path sets no count, or he has not left
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 1, Oracle::KilledBefore(0, 27, true, 28)), StopKind::eNone);
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 2, Oracle::KilledBefore(0, 27, true, 28)), StopKind::eMudokonKilled);
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 1, Oracle::KilledBefore(0, 28, true, 28)), StopKind::eMudokonKilled);
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 1, Oracle::KilledBefore(0, 27, true, 0)), StopKind::eMudokonKilled);
+    EXPECT_EQ(Oracle::Judge(true, false, full, full, 1, Oracle::KilledBefore(0, 27, false, 28)), StopKind::eMudokonKilled);
+    EXPECT_EQ(Oracle::KilledBefore(3, 27, true, 28), 3);
     // Killed before the try is not the try's
     EXPECT_EQ(Oracle::Judge(true, false, full, full, 2, 2), StopKind::eNone);
     // Dead and a Mudokon killed: dead is what is said

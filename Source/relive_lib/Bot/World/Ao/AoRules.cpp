@@ -1,6 +1,8 @@
 #include "AoSide.hpp"
 #include "../../../../AliveLibAO/BirdPortal.hpp"
 #include "../../../../AliveLibAO/MudokonListens.hpp"
+#include "../../../BinaryPath.hpp"
+#include "../../../data_conversion/relive_tlvs.hpp"
 
 // Oddysee's rules the core asks by name: each is the game's own test
 namespace Bot {
@@ -44,6 +46,22 @@ bool AoSide::PullsALeverFrom(s32 x, s32 tlvLeft, s32 tlvRight, const FP& gridSte
 Placement::Game AoSide::PlacementRules() const
 {
     return Placement::Game::eAo;
+}
+
+s32 AoSide::AccountsForOnTheWayIn(BinaryPath& path) const
+{
+    for (auto& camera : path.GetCameras())
+    {
+        for (std::size_t i = 0; camera && i < camera->mTlvs.mTlvs.size(); i++)
+        {
+            const relive::Path_TLV& tlv = *camera->mTlvs.mTlvs[i];
+            if (tlv.mTlvType == ReliveTypes::eKillUnsavedMuds)
+            {
+                return static_cast<s32>(static_cast<const relive::Path_KillUnsavedMuds&>(tlv).mMudsToKillCount);
+            }
+        }
+    }
+    return 0;
 }
 
 } // namespace Bot
