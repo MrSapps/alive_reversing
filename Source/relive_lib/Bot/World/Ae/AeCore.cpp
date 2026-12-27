@@ -89,9 +89,8 @@ void AeSide::Probe(GameNote& note) const
         if (pObj->Type() == ReliveTypes::eFleech)
         {
             const ::eFleechMotions motion = static_cast<::eFleechMotions>(pObj->VGetMotion(eMotionType::eCurrentMotion));
-            note.Add(" fleech #,#", {x, y});
-            note.AddIf(motion == ::eFleechMotions::Motion_0_Sleeping || motion == ::eFleechMotions::Motion_17_SleepingWithTongue, " sleeps");
-            note.AddIf(Hunts(*pObj), " hunts");
+            const bool sleeps = motion == ::eFleechMotions::Motion_0_Sleeping || motion == ::eFleechMotions::Motion_17_SleepingWithTongue;
+            note.Add(sleeps ? " fleech sleeps" : Hunts(*pObj) ? " fleech hunts" : " fleech"); // (no place: it moves every turn, and a trace has a row for each change)
         }
         if (pObj->Type() == ReliveTypes::eMudokon)
         {
