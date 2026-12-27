@@ -267,7 +267,7 @@ bool Host::ProbeMoves(BaseMap& map, bool betweenFrames, std::string& text)
 {
     if (!mProbe)
     {
-        mProbe = std::make_unique<Bot::MoveProbe>(mMaps.Of(map, static_cast<s32>(map.mCurrentLevel), map.mCurrentPath, false, [this](const std::string& line) { Log(line); }));
+        mProbe = std::make_unique<Bot::MoveProbe>(Maps::Reckoned(map));
     }
     if (mProbe->Step(map, betweenFrames))
     {

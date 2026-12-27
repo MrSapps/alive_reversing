@@ -9,7 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 NOT_PLAYED = ("menu", "credits")
-SECONDS = 1500
+SECONDS = 120
 
 
 def paths(data, game):

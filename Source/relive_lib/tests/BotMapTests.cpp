@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "Bot/World/MovesTable.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "ResourceManager.hpp"
 #include <algorithm>
@@ -102,4 +103,35 @@ TEST(BotMap, APlatesBoxIsItsPictures)
     EXPECT_TRUE(::FootSwitch::IsOn(half, 1205, his));
     EXPECT_FALSE(::FootSwitch::IsOn(half, 1219, his));
     EXPECT_FALSE(::FootSwitch::IsOn(half, 1210, {1200, 700, 1230, 740})); // (on a floor above it)
+}
+
+// A line of the table is every move that ends alike: from each of its cells, seen from where he stands
+TEST(BotMap, ATableOfMovesIsReadAsItIsWritten)
+{
+    std::vector<MadeMove> moves;
+    std::string error;
+    ASSERT_TRUE(MovesTable::Parse("rrf 216 25 s 175 -1 f 49 : 265*3 400\nhlb 100 0 d : 300\nolf 216 0 u : 240\n", moves, error)) << error;
+    ASSERT_EQ(moves.size(), 6u);
+    EXPECT_EQ(moves[1].mKind, MadeMove::Kind::eRunJump);
+    EXPECT_FALSE(moves[1].mLeft);
+    EXPECT_EQ(moves[1].mX, 290);
+    EXPECT_EQ(moves[1].mTakeOff, 315);
+    EXPECT_EQ(moves[1].mToX, 465);
+    EXPECT_EQ(moves[1].mToY, 215);
+    EXPECT_EQ(moves[1].mTurns, 49);
+    EXPECT_EQ(moves[3].mX, 400);
+    EXPECT_EQ(moves[4].mEnd, MadeMove::End::eDies);
+    EXPECT_TRUE(moves[4].mHalf);
+    EXPECT_FALSE(moves[4].Lands());
+    EXPECT_EQ(moves[5].mEnd, MadeMove::End::eNotSeen);
+    EXPECT_FALSE(MovesTable::Parse("hop right 240,216\n", moves, error));
+}
+
+// The table is in the program. A path that is not the one it was made on is told from one that has none
+TEST(BotMap, TheMovesOfAnotherPathAreNotTaken)
+{
+    std::vector<MadeMove> moves;
+    EXPECT_EQ(MovesTable::Of("rupture_farms/15", "0", moves), MovesTable::Found::eOtherData);
+    EXPECT_EQ(MovesTable::Of("rupture_farms/1", "0", moves), MovesTable::Found::eNotMeasured);
+    EXPECT_TRUE(moves.empty());
 }

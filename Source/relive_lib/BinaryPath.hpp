@@ -252,6 +252,9 @@ public:
         return mSoundInfo;
     }
 
+    // A hash of what lies where: the collision lines, the screens, and each TLV's kind and rectangle. What the TLVs say (switches, times) is not in it
+    std::string LayoutHash() const;
+
     const std::string& JsonFileName() const
     {
         return mJsonFileName;

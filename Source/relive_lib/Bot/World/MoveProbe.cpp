@@ -26,7 +26,7 @@ static const s32 kTurnsOfAMove = 400; // search: the longest fall out of a well 
 static const s32 kTurnsToComeUp = 4; // search: up is held as long: he comes up by himself then (Motion_64_LedgeAscend), and longer is the next hoist
 static const s32 kAtRest = 3;        // search: turns at rest that are the end of a move
 
-MoveProbe::MoveProbe(const NavGraph& map) : mMap(map), mMoves(Moves()) {}
+MoveProbe::MoveProbe(std::unique_ptr<NavGraph> map) : mOwned(std::move(map)), mMap(*mOwned), mMoves(Moves()) {}
 
 std::vector<MoveProbe::Move> MoveProbe::Moves() const
 {
@@ -281,6 +281,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
     switch (mPhase)
     {
         case Phase::eEmptyThePath:
+            mText = "path " + GameView::LevelName(static_cast<s32>(map.mCurrentLevel)) + "/" + std::to_string(map.mCurrentPath) + " " + map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->LayoutHash() + "\n";
             EmptyThePath(map);
             mLevel = static_cast<s32>(map.mCurrentLevel);
             mPath = map.mCurrentPath;

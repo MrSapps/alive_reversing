@@ -34,7 +34,7 @@ public:
         s32 mTakeOff = 0; // of a running jump: where he takes off
     };
 
-    explicit MoveProbe(const NavGraph& map);
+    explicit MoveProbe(std::unique_ptr<NavGraph> map);
     // One turn of the game's loop; false when every move has been made
     bool Step(BaseMap& map, bool betweenFrames);
     const std::string& Text() const { return mText; }
@@ -61,6 +61,7 @@ private:
     void Stands(const AbeState& abe);
     void Watch(const AbeState& abe);
 
+    const std::unique_ptr<NavGraph> mOwned;
     const NavGraph& mMap;
     std::vector<Move> mMoves;
     std::size_t mAt = 0;

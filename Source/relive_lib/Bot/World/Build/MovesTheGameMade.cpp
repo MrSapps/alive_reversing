@@ -21,14 +21,15 @@ static s32 CostOfAMove(const MadeMove& move, s32 cell)
 {
     static const s32 kHangs = 150;  // search: more than two running jumps
     static const s32 kDropsPer = 4; // search: a fall costs its height by this
+    const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
     switch (move.mKind)
     {
         case MadeMove::Kind::eHop:
-            return kHopCost + (move.mPullsUp ? kHangs / 2 : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
+            return kHopCost + (pullsUp ? kHangs / 2 : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
         case MadeMove::Kind::eStepOff:
             return 20 + std::max(0, move.mToY - move.mY) / kDropsPer; // search: about three cells of a walk
         case MadeMove::Kind::eRunJump:
-            return (std::abs(move.mTakeOff - move.mX) < 2 * cell ? NavGraph::kStandJumpCost : kRunJumpCost) + (move.mPullsUp ? kHangs : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
+            return (std::abs(move.mTakeOff - move.mX) < 2 * cell ? NavGraph::kStandJumpCost : kRunJumpCost) + (pullsUp ? kHangs : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
     }
     return 0;
 }
@@ -117,7 +118,7 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
     for (const MadeMove& move : mInput.mMade)
     {
         const s32 from = NodeAt(move.mX, move.mY, move.mHalf);
-        const s32 to = NodeAt(move.mToX, move.mToY, move.mToHalf);
+        const s32 to = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
         if (from < 0 || to < 0 || from == to || WalksThereToo(walks, from, to))
         {
             continue;
@@ -133,7 +134,7 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
         }
         NavEdge& edge = edges.back();
         edge.mX = kind == EdgeKind::eRunJump ? move.mTakeOff : 0;
-        edge.mHung = kind == EdgeKind::eFall && move.mPullsUp;
+        edge.mHung = kind == EdgeKind::eFall && move.mEnd == MadeMove::End::ePullsUp;
         if (reckoned.count(jumpOf(edge)) != 0 || HangsOnAState(edge, mNodes) || (kind == EdgeKind::eRunJump && !RunUpIsFree(edge, edge.mRunUpClear)))
         {
             edges.pop_back(); // (the map has it, or it is as the path stood then)

@@ -1,12 +1,11 @@
 #pragma once
 
 #include "../../Types.hpp"
-#include <map>
 #include <string>
 #include <vector>
 
-// Where the game itself put Abe down after each hop, step off a floor and running jump of every path (MoveProbe has it do them, bake_moves.py keeps what
-// leads somewhere). May know: the file's lines. Nothing here is reckoned.
+// What the game itself made of each hop, step off a floor and running jump from each cell of a path (MoveProbe has it make them, bake_moves.py writes the
+// table, Moves/*.inc). May know: the table's lines and the data of the path it was made on. Nothing here is reckoned.
 namespace Bot {
 
 struct MadeMove final
@@ -17,7 +16,15 @@ struct MadeMove final
         eStepOff,
         eRunJump,
     };
+    enum class End : u8
+    {
+        eStands,
+        ePullsUp, // his hands caught a ledge: he stands there once he has pulled himself up
+        eDies,
+        eNotSeen, // the probe saw no end of it: he could not stand there, left the path or never came to rest
+    };
     Kind mKind = Kind::eHop;
+    End mEnd = End::eStands;
     bool mLeft = false;
     s32 mX = 0; // the cell he stands in as it begins
     s32 mY = 0;
@@ -25,20 +32,25 @@ struct MadeMove final
     s32 mToX = 0;
     s32 mToY = 0;
     bool mToHalf = false;
-    bool mPullsUp = false; // his hands caught a ledge: he stands there once he has pulled himself up
-    s32 mTakeOff = 0;      // of a running jump: where he takes off
-    s32 mTurns = 0;
+    s32 mTakeOff = 0; // of a running jump: where he takes off
+    s32 mTurns = 0;   // from where he stands until he stands again
+
+    bool Lands() const { return mEnd == End::eStands || mEnd == End::ePullsUp; }
 };
 
 class MovesTable final
 {
 public:
-    static bool Parse(const std::string& text, MovesTable& table, std::string& error);
-    // Of <level>/<path>; null: the path has not been measured
-    const std::vector<MadeMove>* Of(const std::string& path) const;
-
-private:
-    std::map<std::string, std::vector<MadeMove>> mPaths;
+    enum class Found : u8
+    {
+        eMeasured,
+        eNotMeasured,
+        eOtherData, // measured, but the path was another then: its lines, its screens or what lies in it
+    };
+    // The moves of <level>/<path>, whose data has that hash (BinaryPath::LayoutHash)
+    static Found Of(const std::string& path, const std::string& hash, std::vector<MadeMove>& moves);
+    // The lines of one path after its first; false and the line that is none
+    static bool Parse(const std::string& text, std::vector<MadeMove>& moves, std::string& error);
 };
 
 } // namespace Bot
