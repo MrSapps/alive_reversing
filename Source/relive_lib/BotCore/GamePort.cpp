@@ -2,6 +2,7 @@
 #include "SligBody.hpp"
 #include "Ride.hpp"
 #include "View.hpp"
+#include "ViewPlaces.hpp"
 #include "../Bot/Checkpoint.hpp"
 #include "../Bot/GameView.hpp"
 #include "../Bot/NavGraph.hpp"
@@ -114,7 +115,27 @@ u64 GamePort::HunterKey(const Guid& id) const
     return 0;
 }
 
-// A chant with a Slig on the screen scatters a portal's birds (BirdPortal::VUpdate)
+// Who stands so near a portal that its birds fly off, by the game's own rule (BirdPortal::IsScaredAway); Abe only when nobody else does
+static const BaseAliveGameObject* WhoScares(const PortalSpot& spot, bool half)
+{
+    const BaseAliveGameObject* abe = nullptr;
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        const auto off = [](FP at, s32 of) { return FP_Abs(at - FP_FromInteger(of)); };
+        if (pObj && !pObj->GetDead() && Bot::GameSide::Now().ScaresDoves(pObj->Type(), off(pObj->mXPos, spot.mX), off(pObj->mYPos, spot.mY), pObj->GetSpriteScale(), ScaleOf(half)))
+        {
+            if (pObj->Type() != ReliveTypes::eAbe)
+            {
+                return pObj;
+            }
+            abe = pObj;
+        }
+    }
+    return abe;
+}
+
+// A portal's birds: whoever scares them off, nobody when that is Abe himself; else a chant with a Slig on the screen, or a shot, has scattered them (BirdPortal::VUpdate)
 std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact)
 {
     // (a Slig that knows of him now is itself what ended it)
@@ -136,7 +157,16 @@ std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact
     {
         return nullptr;
     }
-    return []() -> const BaseAliveGameObject* { return Bot::GameSide::Now().WhomAChantTakes(); };
+    Read();
+    const auto portal = std::find_if(mWorld->mEntities.begin(), mWorld->mEntities.end(), [&fact](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eBirdPortal && e.mId == IdOf(fact); });
+    if (portal == mWorld->mEntities.end())
+    {
+        return nullptr;
+    }
+    return [spot = SpotOfPortal(*mNav, *portal), half = portal->mHalf]() -> const BaseAliveGameObject* {
+        const BaseAliveGameObject* who = WhoScares(spot, half);
+        return !who ? Bot::GameSide::Now().WhomAChantTakes() : who->Type() == ReliveTypes::eAbe ? nullptr : who;
+    };
 }
 
 // Of a lift's stop (the map's: its TLV) the state is whether the lift stands at it (0: it is no stop of the map)

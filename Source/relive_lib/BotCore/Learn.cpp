@@ -210,7 +210,9 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
         if (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size())
         {
             // (a Slig that comes by and notices him while he waits to begin ends that wish too: every later start would be noticed)
-            const bool calm = KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eCalm;
+            const FactKind kind = KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]);
+            const bool calm = kind == FactKind::eCalm;
+            mScaredThere = mScaredThere || (kind == FactKind::eBirdsAt && stop.mBy != ReliveTypes::eNone);
             mCalmBroke = mCalmBroke || calm;
             mNeedBroke = mNeedBroke || (!calm && stop.mPrim >= 0);
         }
