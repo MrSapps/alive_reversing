@@ -219,6 +219,31 @@ TEST_F(BotCoreWays, APortalOnAFloorTooShortToChantOnIsAWayOnceItIsOpenedFromElse
     EXPECT_FALSE(go.Do(view).empty());
 }
 
+// Of a place beyond his portal the first cell is on a ledge he has no way on to, the next one on the floor below it: the way there with the portal opened first is offered all the
+// same (the temple of Paramonia's path 2: the Mudokons sit over the tube he rolls through)
+TEST_F(BotCoreWays, ThePortalOnTheWayIsSeenAlsoWhenThePlacesFirstCellHasNoWay)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines.push_back(Line(1480, 60, 1560, 60, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    BotCore::View view(world, AbeState(), map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mTalkCells = {map.NodeAt(1500, 60, false), map.NodeAt(1500, 260, false)};
+    ASSERT_GE(mud.mTalkCells[0], 0);
+    ASSERT_GE(mud.mTalkCells[1], 0);
+    view.Add(mud);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+    ASSERT_LT(view.WalkFrames(map.NodeAt(275, 260, false), mud.mTalkCells[0]), 0);
+    BotCore::Offers offers;
+    BotCore::Go::Find(view, offers);
+    const bool offered = std::any_of(offers.All().begin(), offers.All().end(), [](const auto& action) { return action->Text() == "Go to place 0#7 by portal#" + std::to_string(kPortal) + " opened first"; });
+    EXPECT_TRUE(offered);
+}
+
 // Into his portal that stands open he runs with no stop before it: who is after him has him at a stop. Shut, he stops to chant
 TEST_F(BotCoreWays, IntoAPortalThatStandsOpenHeRunsWithNoStop)
 {

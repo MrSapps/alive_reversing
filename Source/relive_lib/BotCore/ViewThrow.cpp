@@ -187,23 +187,6 @@ static Giver SackOrMachine(const Bot::NavGraph& map, const Bot::Entity& e, bool 
     return giver;
 }
 
-static const s32 kNear = 75; // search: three cells, a step or two from where it lies
-
-static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
-{
-    std::vector<Cell> cells;
-    for (std::size_t i = 0; cell >= 0 && i < map.Nodes().size(); i++)
-    {
-        const Bot::NavNode& n = map.Nodes()[i];
-        const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
-        if (!n.mRide && !n.mHazard && n.mLine == at.mLine && n.mHalf == at.mHalf && std::abs(n.mX - at.mX) <= kNear)
-        {
-            cells.push_back(static_cast<Cell>(i));
-        }
-    }
-    return cells;
-}
-
 static const s32 kReachOfHisHand = 60; // search: cells looked at on each side of a bomb (full scale); from which one he reaches it the game says
 
 // (a cell another bomb lay in is one of them once that bomb is off)
@@ -238,14 +221,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         Put(Thrown(what).mKey, ThrowFacts::Now(what) ? 1 : 0);
     }
     mCarried = ThrowFacts::Carried();
-    // (while one eats, what lies is its meal)
-    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0 && std::none_of(mHunters.begin(), mHunters.end(), [this](const Hunter& hunter) { return IsTrue(Eats(hunter.mId)); }))
-    {
-        s32 x = 0, y = 0;
-        bool half = false;
-        const Cell lies = ThrowFacts::LiesAt(x, y, half) ? mMap.NodeAt(x, y, half) : -1; // (in the air still: it comes down near him)
-        mGivers.push_back({0, NearOnItsFloor(mMap, lies >= 0 ? lies : CellOf(Who::Abe())), false, true, {}, lies});
-    }
+    NoteWhatIsOut(world);
     mThrowsBurn = !world.mRealRocks;
     for (std::size_t i = 0; i < world.mEntities.size(); i++)
     {

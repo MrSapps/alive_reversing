@@ -8,8 +8,10 @@
 #include "Actions/PullLever.hpp"
 #include "Actions/DashPull.hpp"
 #include "Actions/Lead.hpp"
+#include "Actions/KnockDown.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/LeadOn.hpp"
+#include "Actions/LeadApart.hpp"
 #include "Actions/Crush.hpp"
 #include "Actions/DrawOver.hpp"
 #include "Actions/DropOn.hpp"
@@ -115,6 +117,8 @@ void FindAll(const View& view, Offers& offers)
     Lead::Find(view, offers);
     CallOff::Find(view, offers);
     LeadOn::Find(view, offers);
+    LeadApart::Find(view, offers);
+    KnockDown::Find(view, offers);
     Halt::Find(view, offers);
     WaitItOut::Find(view, offers);
     Lure::Find(view, offers);

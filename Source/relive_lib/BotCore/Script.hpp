@@ -15,6 +15,7 @@ struct Goal final
     Fact mFact;
     How mHow = How::eAny;
     s32 mLine = -1; // its line (-1: none)
+    bool mAfterPeople = false; // (Order::Wish)
     bool operator==(const Goal& other) const { return mFact == other.mFact && mLine == other.mLine; }
     bool operator<(const Goal& other) const { return mLine != other.mLine ? mLine < other.mLine : mFact.mKey < other.mFact.mKey; }
 };

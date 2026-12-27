@@ -1,4 +1,5 @@
 #include "View.hpp"
+#include "ThrowFacts.hpp"
 #include "ViewPlaces.hpp"
 #include "../Bot/World.hpp"
 #include <algorithm>
@@ -239,6 +240,40 @@ bool View::ByWalksAlone(Cell from, Cell to) const
 {
     const std::vector<s32> way = SligsWay(from, to);
     return from == to || (!way.empty() && std::all_of(way.begin(), way.end(), [this](s32 at) { return mMap.Edges()[static_cast<std::size_t>(at)].mKind == Bot::EdgeKind::eWalk; }));
+}
+
+static const s32 kNear = 75; // search: three cells, a step or two from where it lies
+
+static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
+{
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; cell >= 0 && i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+        if (!n.mRide && !n.mHazard && n.mLine == at.mLine && n.mHalf == at.mHalf && std::abs(n.mX - at.mX) <= kNear)
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
+// One he can pick up, while one is out and he has none on him: no sack and no machine gives another
+void View::NoteWhatIsOut(const Bot::World& world)
+{
+    if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0)
+    {
+        const std::vector<ThrowFacts::Piece> out = ThrowFacts::Out();
+        std::vector<Guid> meals;
+        std::transform(world.mParamites.begin(), world.mParamites.end(), std::back_inserter(meals), [](const Bot::ParamiteAt& eater) { return eater.mMeal; });
+        const ThrowFacts::Piece* piece = ThrowFacts::ToPickUp(out, meals);
+        if (piece || out.empty())
+        {
+            const Cell lies = piece && piece->mLies ? mMap.NodeAt(piece->mX, piece->mY, piece->mHalf) : -1; // (in the air still: it comes down near him)
+            mGivers.push_back({0, NearOnItsFloor(mMap, lies >= 0 ? lies : CellOf(Who::Abe())), false, true, {}, lies});
+        }
+    }
 }
 
 } // namespace BotCore

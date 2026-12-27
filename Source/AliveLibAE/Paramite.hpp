@@ -383,6 +383,11 @@ public:
     {
         return mBrainState == &Paramite::Brain_5_SpottedMeat;
     }
+    // The meat it is after or eats
+    Guid MeatId() const
+    {
+        return mMeatGuid;
+    }
     s32 BrainSubState() const
     {
         return mBrainSubState;

@@ -86,10 +86,12 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 bool Owner::ChooseGoal(const View& view)
 {
     mCurrent.reset();
-    std::pair<u32, s32> best; // its line (none: after all of them), the plan's cost and how far off it is
+    // its line, after those the Mudokons no line names, after them what a hub's door wants; then the plan's cost and how far off it is
+    const auto placeOf = [](const Goal& goal) { return goal.mAfterPeople ? std::make_pair(2, goal.mLine) : goal.mLine >= 0 ? std::make_pair(0, goal.mLine) : std::make_pair(1, 0); };
+    std::pair<std::pair<s32, s32>, s32> best;
     for (const Goal& goal : mScript.Open(view, Wanted(view)))
     {
-        const u32 place = static_cast<u32>(goal.mLine); // (-1 is the last of all)
+        const std::pair<s32, s32> place = placeOf(goal);
         if (!Eligible(goal, view) || (mCurrent && place > best.first))
         {
             continue;
@@ -101,7 +103,7 @@ bool Owner::ChooseGoal(const View& view)
         {
             Park(goal, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal.mFact}, {}), view);
         }
-        else if (const std::pair<u32, s32> cost = {place, plan.mCost + FarOff(view, goal)}; !mCurrent || cost < best)
+        else if (const std::pair<std::pair<s32, s32>, s32> cost = {place, plan.mCost + FarOff(view, goal)}; !mCurrent || cost < best)
         {
             best = cost;
             mCurrent = goal;

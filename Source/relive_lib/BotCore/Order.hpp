@@ -31,6 +31,7 @@ public:
         Fact mGoal;
         How mHow = How::eAny;
         std::string mText; // the line as it stands there
+        bool mAfterPeople = false; // not from the file: what a hub's door wants. Whoever can be rescued comes first: the switch waits for him, the way back to them may not
     };
     // The goals of <level>/<path>: none when the file does not name it. When nobody is rescued only what stands after the last rescue
     std::vector<Wish> For(const std::string& path, bool rescues) const;

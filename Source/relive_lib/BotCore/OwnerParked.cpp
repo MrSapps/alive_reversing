@@ -42,11 +42,14 @@ s32 Owner::FramesTo(const View& view, const Fact& goal)
 
 static const s32 kNoWayYet = 100000; // search: a Mudokon the map has no way to now comes after those it has one to
 
-// Of the goals of one line the nearest comes first: every plan costs about the same, and a way through the whole path does not get past what lies on it
+// Of the goals of one line the nearest comes first: every plan costs about the same, and a way through the whole path does not get past what lies on it. Whoever sets off a rain of
+// rocks when it is through comes after all the others, those with no way yet too: from then on the way to them may be the end of him
 s32 Owner::FarOff(const View& view, const Goal& goal)
 {
     const s32 frames = FramesTo(view, goal.mFact);
-    return KindOf(goal.mFact) != FactKind::eRescued ? 0 : frames < 0 ? kNoWayYet : frames;
+    const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [&goal](const Mudokon& m) { return Rescued(m.mId) == goal.mFact; });
+    const s32 last = mud != view.Mudokons().end() && mud->mSetsOffRocks ? 2 * kNoWayYet : 0;
+    return KindOf(goal.mFact) != FactKind::eRescued ? 0 : last + (frames < 0 ? kNoWayYet : frames);
 }
 
 const Owner::Parked* Owner::NearerNow(const View& view) const

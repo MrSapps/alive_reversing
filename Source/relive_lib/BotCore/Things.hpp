@@ -17,6 +17,7 @@ struct Mudokon final
     bool mRescuedNow = false;
     s32 mRescueSwitch = 0;    // the switch the game sets when it is through a portal (0: none), and what hangs on that
     std::vector<u32> mHangs;
+    bool mSetsOffRocks = false; // its rescue sets that switch, and what falls on whoever is under it (FallingItem) falls from then on
     bool mTakesOrders = true; // its mood is one to answer and to follow in (not sad, angry, wired or sick)
     s32 mHomeScreen = -1;     // the screen the path's data has it on: who shares it is called together
     bool mWalksOn = false;    // it can not see: told to follow it walks towards him and on past him, until a word, a wall or a fall stops it

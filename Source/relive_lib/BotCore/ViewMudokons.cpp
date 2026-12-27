@@ -82,6 +82,7 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mCell = map.NodeAt(e.mLive ? e.mLiveX : e.CentreX(), e.mLive ? e.mLiveY : e.mY2, e.mHalf);
     mud.mRescueSwitch = e.mSwitch > 1 ? e.mSwitch : 0;
     mud.mHangs = HangingOn(world, map, mud.mRescueSwitch);
+    mud.mSetsOffRocks = mud.mRescueSwitch != 0 && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&mud](const Bot::Entity& thing) { return thing.mKind == Bot::EntityKind::eDropper && thing.mSwitch == mud.mRescueSwitch; });
     mud.mTakesOrders = e.mMood == Bot::MudMood::eNormal;
     mud.mHomeScreen = map.CameraOf(e.CentreX(), e.mY2);
     mud.mWalksOn = e.mBlind;
