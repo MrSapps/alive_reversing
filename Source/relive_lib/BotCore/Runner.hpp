@@ -191,6 +191,8 @@ private:
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
+    void NoteWhatLiesBeyond(const View& view);
+    static std::vector<Guid> Beyond(const Never& never, const Action& action, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
     std::string KindsText() const;

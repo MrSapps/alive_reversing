@@ -1,4 +1,5 @@
 #include "Plan.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -15,8 +16,14 @@ Never::Stopper Never::OfThing(const Bot::NavFeature& thing)
 
 Bot::Goap::Plan Plan::Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const
 {
-    const std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers);
+    std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers, true);
     Bot::Goap::Plan plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);
+    if (!plan.mFound && std::any_of(nevers.begin(), nevers.end(), [](const Never& never) { return !never.mBeyond.empty(); }))
+    {
+        // (not all of them can be done away with: he may get over those that are left)
+        actions = offers.ForSearch(view, nevers, false);
+        plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);
+    }
     // (a copy of an action made for a place is the action: its step is the offer it came from)
     for (s32& step : plan.mSteps)
     {

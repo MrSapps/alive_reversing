@@ -1044,6 +1044,7 @@ SET(relive_lib_src
     BotCore/Order.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerNearer.cpp
+    BotCore/RunnerBeyond.cpp
     BotCore/RunnerStops.cpp
     BotCore/RunnerWays.cpp
     BotCore/RunnerTried.cpp
