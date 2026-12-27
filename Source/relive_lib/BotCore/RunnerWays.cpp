@@ -123,7 +123,7 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
             const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
             // (off a floor he can only roll along every drop is a roll's)
             const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow;
-            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel || low))
+            if (drops && stands != edge.mFrom && view.FloorOf(stands) != view.FloorOf(edge.mTo) && (!rolled || sameLevel || low))
             {
                 edge.mTo = stands;
                 edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
@@ -261,7 +261,7 @@ bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const 
         for (std::size_t i = 0; holds && i < view.Map().Edges().size(); i++)
         {
             const Cell to = view.Map().Edges()[i].mTo;
-            if (view.StretchOf(to) == view.StretchOf(hunter.mCell) && view.ScreenOfCell(to) == view.ScreenOfCell(hunter.mCell))
+            if (view.FloorOf(to) == view.FloorOf(hunter.mCell) && view.ScreenOfCell(to) == view.ScreenOfCell(hunter.mCell))
             {
                 held.push_back({});
                 held.back().mEdge = static_cast<s32>(i);

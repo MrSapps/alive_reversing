@@ -160,7 +160,7 @@ std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t 
     {
         const Cell cell = static_cast<Cell>(i);
         const Bot::NavNode& node = mMap.Nodes()[i];
-        const std::pair<s32, s32> stretch = {StretchOf(cell), node.mY / std::max(1, mMap.Input().mCamH)};
+        const std::pair<s32, s32> stretch = {FloorOf(cell), node.mY / std::max(1, mMap.Input().mCamH)};
         const bool sameLevel = std::abs(node.mY - mMap.Nodes()[static_cast<std::size_t>(its)].mY) < Bot::NavGraph::GridStep(node.mHalf);
         const bool onIts = offItsScreen && ScreenOfCell(cell) == ScreenOfCell(its);
         const s32 frames = sameLevel || node.mRide || onIts ? -1 : WalkFrames(in, cell);
@@ -243,7 +243,7 @@ bool View::GoesByAKennel(Place place) const
         cells.push_back(mMap.Edges()[static_cast<std::size_t>(edge)].mTo);
     }
     return std::any_of(mKennels.begin(), mKennels.end(), [&](const Kennel& kennel) {
-        return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return ScreenOfCell(cell) == ScreenOfCell(kennel.mCell) && StretchOf(cell) == StretchOf(kennel.mCell); });
+        return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return ScreenOfCell(cell) == ScreenOfCell(kennel.mCell) && FloorOf(cell) == FloorOf(kennel.mCell); });
     });
 }
 

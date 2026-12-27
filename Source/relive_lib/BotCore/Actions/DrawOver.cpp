@@ -44,7 +44,7 @@ std::vector<Cell> DrawOver::CallsFrom(const View& view, Cell here) const
     {
         return {here};
     }
-    std::vector<Cell> cells = Reached(view, here, [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(mHunter.mCell) && view.StretchOf(cell) != view.StretchOf(mHunter.mCell); });
+    std::vector<Cell> cells = Reached(view, here, [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(mHunter.mCell) && view.FloorOf(cell) != view.FloorOf(mHunter.mCell); });
     cells.erase(cells.begin(), cells.begin() + static_cast<std::ptrdiff_t>(cells.empty() ? 0 : std::min(kCellsIn, cells.size() - 1)));
     cells.resize(std::min<std::size_t>(cells.size(), 1));
     return cells;
@@ -55,7 +55,7 @@ std::vector<Cell> DrawOver::ShowsAt(const View& view, Cell from) const
 {
     const auto x = [&view](Cell cell) { return NodeOf(view, cell).mX; };
     std::vector<Cell> cells = Reached(view, from, [&](Cell cell) {
-        return cell != mMine.mCell && view.ScreenOfCell(cell) == view.ScreenOfCell(mMine.mCell) && view.StretchOf(cell) == view.StretchOf(mMine.mCell) && (x(cell) < x(mMine.mCell)) == (x(mMine.mCell) < x(mHunter.mCell));
+        return cell != mMine.mCell && view.ScreenOfCell(cell) == view.ScreenOfCell(mMine.mCell) && view.FloorOf(cell) == view.FloorOf(mMine.mCell) && (x(cell) < x(mMine.mCell)) == (x(mMine.mCell) < x(mHunter.mCell));
     });
     std::stable_sort(cells.begin(), cells.end(), [&](Cell a, Cell b) { return std::abs(x(a) - x(mMine.mCell)) < std::abs(x(b) - x(mMine.mCell)); });
     cells.resize(std::min(cells.size(), kShowsTried));
@@ -80,7 +80,7 @@ Lines DrawOver::Do(const View& view) const
     {
         for (const Cell show : ShowsAt(view, call))
         {
-            const std::vector<Cell> hides = Reached(view, show, [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(show) && view.StretchOf(cell) != view.StretchOf(show); });
+            const std::vector<Cell> hides = Reached(view, show, [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(show) && view.FloorOf(cell) != view.FloorOf(show); });
             for (const s32 looks : hides.empty() ? std::vector<s32>() : std::vector<s32>(std::begin(kLooks), std::end(kLooks)))
             {
                 Line line = Run(view, here, call);

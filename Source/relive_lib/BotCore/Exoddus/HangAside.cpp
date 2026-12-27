@@ -48,7 +48,7 @@ void HangAside::Find(const View& view, Offers& offers)
         for (std::size_t i = 0; hunter.mComesOver && hunter.mCell >= 0 && i < view.Map().Edges().size(); i++)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[i];
-            const s32 to = edge.mKind == Bot::EdgeKind::eHoistUp && view.StretchOf(edge.mTo) == view.StretchOf(hunter.mCell) ? frames[static_cast<std::size_t>(edge.mFrom)] : -1;
+            const s32 to = edge.mKind == Bot::EdgeKind::eHoistUp && view.FloorOf(edge.mTo) == view.FloorOf(hunter.mCell) ? frames[static_cast<std::size_t>(edge.mFrom)] : -1;
             if (to >= 0 && !View::GoesThroughAThing(to))
             {
                 ledges.push_back({to, static_cast<s32>(i)});

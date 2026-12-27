@@ -16,7 +16,7 @@ static bool AFollowerGoes(Bot::EdgeKind kind)
     return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift;
 }
 
-std::vector<s32> Drops::Stretches(const Bot::NavGraph& map)
+std::vector<s32> Drops::Stretches(const Bot::NavGraph& map, bool underLowCeilings)
 {
     std::vector<s32> of(map.Nodes().size());
     std::iota(of.begin(), of.end(), 0);
@@ -29,7 +29,7 @@ std::vector<s32> Drops::Stretches(const Bot::NavGraph& map)
     };
     for (const Bot::NavEdge& edge : map.Edges())
     {
-        if (AFollowerGoes(edge.mKind))
+        if (AFollowerGoes(edge.mKind) || (underLowCeilings && edge.mKind == Bot::EdgeKind::eRoll))
         {
             const s32 a = first(edge.mFrom);
             const s32 b = first(edge.mTo);

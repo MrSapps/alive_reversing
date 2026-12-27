@@ -116,7 +116,7 @@ static std::vector<Cell> PastItsBeam(const View& view, const Lever& lever, Cell 
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Cell cell = static_cast<Cell>(i);
-        const std::vector<s32> way = view.StretchOf(cell) == view.StretchOf(stand) ? view.WayEdges(stand, cell, true) : std::vector<s32>();
+        const std::vector<s32> way = view.FloorOf(cell) == view.FloorOf(stand) ? view.WayEdges(stand, cell, true) : std::vector<s32>();
         if (std::any_of(way.begin(), way.end(), itsBeam))
         {
             found.push_back({static_cast<s32>(way.size()), cell});

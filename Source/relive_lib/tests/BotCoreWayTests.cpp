@@ -1398,6 +1398,43 @@ TEST(BotCoreLine, ARunGoesIntoARollUnderALowCeilingWithNoStop)
     EXPECT_EQ(walk[1].mRunUp, -1);
 }
 
+// A low ceiling over the floor between him and a lever, and a kennel beyond it: a Mudokon that follows stops there, but the Slogs come under it, so the way to the lever is
+// the dear one past a kennel (Rupture Farms' return, path 8: he went for the lever on foot, and spent on the way the Slig that was to pull it)
+TEST(BotCoreLine, ALowCeilingEndsTheFloorOfAMudokonNotOfAKennel)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    in.mLines.push_back(Line(400, 120, 475, 120, 3));
+    NavGraph map;
+    map.Build(in);
+    const World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mX = 300;
+    abe.mY = 160;
+    BotCore::View view(world, abe, map);
+    const BotCore::Cell near = map.NodeAt(300, 160, false);
+    const BotCore::Cell far = map.NodeAt(550, 160, false);
+    ASSERT_GE(near, 0);
+    ASSERT_GE(far, 0);
+    EXPECT_NE(view.StretchOf(near), view.StretchOf(far));
+    EXPECT_EQ(view.FloorOf(near), view.FloorOf(far));
+    BotCore::Lever lever;
+    lever.mId = 3;
+    lever.mStands.push_back({map.NodeAt(350, 160, false), true});
+    view.Add(lever);
+    BotCore::Kennel kennel;
+    kennel.mId = 4;
+    kennel.mCell = far;
+    kennel.mMore = 3;
+    view.Add(kennel);
+    EXPECT_TRUE(view.GoesByAKennel({BotCore::PlaceKind::eLeverStand, 3}));
+}
+
 // Out of a roll into a long enough run, the next roll or a jump he comes up at a run, with no stop; with a cell or two left, or walked there, he gets up and stands
 TEST(BotCoreLine, ARunComesOutOfARollWithNoStop)
 {

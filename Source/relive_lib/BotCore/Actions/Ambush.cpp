@@ -55,14 +55,14 @@ static Line OffAndAway(const View& view, Cell bomb, Cell below)
     for (const s32 edge : view.WayEdges(bomb, below, true))
     {
         const Cell next = view.Map().Edges()[static_cast<std::size_t>(edge)].mTo;
-        off = view.StretchOf(next) == view.StretchOf(bomb) ? next : off;
+        off = view.FloorOf(next) == view.FloorOf(bomb) ? next : off;
     }
     const bool left = x(off) < x(bomb);
     Cell away = below;
     for (std::size_t i = 0; i < view.Map().Nodes().size(); i++)
     {
         const Cell cell = static_cast<Cell>(i);
-        const bool there = !view.Map().Nodes()[i].mRide && view.StretchOf(cell) == view.StretchOf(below) && view.ScreenOfCell(cell) == view.ScreenOfCell(below);
+        const bool there = !view.Map().Nodes()[i].mRide && view.FloorOf(cell) == view.FloorOf(below) && view.ScreenOfCell(cell) == view.ScreenOfCell(below);
         away = there && (left ? x(cell) < x(away) : x(cell) > x(away)) ? cell : away;
     }
     return {Step::HoldUntil(left ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(below)), Step::MoveTo(away, Bot::Gait::eRun)};
@@ -135,7 +135,7 @@ void Ambush::Find(const View& view, Offers& offers)
     {
         for (const Bomb& bomb : view.Bombs())
         {
-            const auto itsFloor = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(slig.mFloorCell); };
+            const auto itsFloor = [&](Cell cell) { return view.FloorOf(cell) == view.FloorOf(slig.mFloorCell); };
             if (!bomb.mTimed && slig.mAlive && !slig.mHeld && slig.mFloorCell >= 0 && std::any_of(bomb.mStands.begin(), bomb.mStands.end(), itsFloor))
             {
                 offers.Add<Ambush>(slig, bomb.mId);
@@ -150,7 +150,7 @@ void Ambush::FindTimed(const View& view, Offers& offers)
     {
         for (const Bomb& bomb : view.Bombs())
         {
-            const auto itsFloor = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(hunter.mCell); };
+            const auto itsFloor = [&](Cell cell) { return view.FloorOf(cell) == view.FloorOf(hunter.mCell); };
             if (bomb.mTimed && hunter.mCell >= 0 && std::any_of(bomb.mStands.begin(), bomb.mStands.end(), itsFloor))
             {
                 offers.Add<Ambush>(hunter, bomb.mId);

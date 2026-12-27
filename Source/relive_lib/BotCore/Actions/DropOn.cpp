@@ -31,14 +31,14 @@ static bool InItsFloor(const View& view, const Lever& lever, Cell cell)
 {
     const auto& nodes = view.Map().Nodes();
     const s32 switchId = lever.mSwitch;
-    if (cell >= 0 && std::any_of(lever.mSaws.begin(), lever.mSaws.end(), [&](Cell saw) { return view.StretchOf(saw) == view.StretchOf(cell); }))
+    if (cell >= 0 && std::any_of(lever.mSaws.begin(), lever.mSaws.end(), [&](Cell saw) { return view.FloorOf(saw) == view.FloorOf(cell); }))
     {
         return true;
     }
     for (std::size_t i = 0; i < nodes.size(); i++)
     {
         const s32 door = nodes[i].mTrapDoor;
-        if (door >= 0 && view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch == switchId && (cell < 0 || view.StretchOf(static_cast<Cell>(i)) == view.StretchOf(cell)))
+        if (door >= 0 && view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch == switchId && (cell < 0 || view.FloorOf(static_cast<Cell>(i)) == view.FloorOf(cell)))
         {
             return true;
         }

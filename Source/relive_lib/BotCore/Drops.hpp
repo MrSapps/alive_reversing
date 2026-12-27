@@ -23,7 +23,8 @@ class Drops final
 {
 public:
     // For each cell the stretch it belongs to: cells joined by ways a follower goes, named by the first of them (from 1; 0 is none)
-    static std::vector<s32> Stretches(const Bot::NavGraph& map);
+    // underLowCeilings: of who goes there too (a Slog, a Scrab, he himself at a roll); a Mudokon that follows does not
+    static std::vector<s32> Stretches(const Bot::NavGraph& map, bool underLowCeilings = false);
     // The stretch of a cell (0: he or it is in none)
     static s32 StretchOf(const Bot::NavGraph& map, Cell cell);
     // A cell of the trap door that hangs on a switch, and the cell of the floor under it (-1: none)

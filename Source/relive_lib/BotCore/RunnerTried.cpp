@@ -221,7 +221,7 @@ void Runner::NoteTheRow(const View& view)
         for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
         {
             const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
-            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
+            const bool beside = other.mCell >= 0 && view.FloorOf(other.mCell) == view.FloorOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
             if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
             {
                 Never::Stopper stopper;

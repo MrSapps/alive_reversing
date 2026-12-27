@@ -173,6 +173,7 @@ std::vector<Cell> View::BarredIn(Place place) const
 void View::NoteDrops()
 {
     mStretches = Drops::Stretches(mMap);
+    mFloors = Drops::Stretches(mMap, true);
     std::vector<s32> from;
     std::vector<s32> to;
     for (const Mudokon& mud : mMuds)

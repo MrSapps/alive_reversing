@@ -10,7 +10,7 @@ Cell PullLever::AwayTo(const View& view) const
 {
     const Cell here = view.CellOf(mWho);
     const bool slaps = mLever.mKind == Lever::Kind::eSpirit && !mLever.mBroken && here >= 0;
-    const auto by = std::find_if(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return slaps && hunter.mCanBeTaken && !hunter.mEatsMeat && hunter.mCell >= 0 && view.StretchOf(hunter.mCell) == view.StretchOf(here); });
+    const auto by = std::find_if(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return slaps && hunter.mCanBeTaken && !hunter.mEatsMeat && hunter.mCell >= 0 && view.FloorOf(hunter.mCell) == view.FloorOf(here); });
     const std::vector<Cell> floors = by == view.Hunters().end() ? std::vector<Cell>() : view.Rests(by->mCell, here, false, 1);
     return floors.empty() ? -1 : floors[0];
 }

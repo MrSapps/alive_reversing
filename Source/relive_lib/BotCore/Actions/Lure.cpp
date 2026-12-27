@@ -19,7 +19,7 @@ std::vector<Cell> Lure::WayIn(const View& view, const Hunter& hunter, Bot::Gait 
     {
         return {};
     }
-    const auto meets = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(hunter.mCell) && view.StretchOf(cell) == view.StretchOf(hunter.mCell); };
+    const auto meets = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(hunter.mCell) && view.FloorOf(cell) == view.FloorOf(hunter.mCell); };
     std::vector<Cell> way = {here};
     const std::vector<s32> edges = meets(here) ? std::vector<s32>() : view.WayEdges(here, hunter.mCell, gait == Bot::Gait::eRun);
     for (std::size_t i = 0; i < edges.size() && !meets(way.back()); i++)
@@ -73,7 +73,7 @@ Line Lure::AwaitedAtTheFoot(const View& view, Bot::Gait gait) const
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     const auto last = std::find_if(way.rbegin(), way.rend(), [&edges](s32 edge) { return edges[static_cast<std::size_t>(edge)].mKind != Bot::EdgeKind::eWalk; });
     const Cell foot = last == way.rend() ? -1 : edges[static_cast<std::size_t>(*last)].mFrom;
-    if (foot < 0 || mHunter.mCell < 0 || view.ScreenOfCell(foot) != view.ScreenOfCell(mHunter.mCell) || view.StretchOf(foot) == view.StretchOf(mHunter.mCell))
+    if (foot < 0 || mHunter.mCell < 0 || view.ScreenOfCell(foot) != view.ScreenOfCell(mHunter.mCell) || view.FloorOf(foot) == view.FloorOf(mHunter.mCell))
     {
         return {};
     }
@@ -182,7 +182,7 @@ Lines Lure::Do(const View& view) const
         const std::vector<Cell> in = WayIn(view, mHunter, gait);
         if (!in.empty())
         {
-            const bool walksIn = in.size() > 1 && view.StretchOf(in[in.size() - 2]) == view.StretchOf(in.back());
+            const bool walksIn = in.size() > 1 && view.FloorOf(in[in.size() - 2]) == view.FloorOf(in.back());
             Line line = walksIn ? InAndBack(view, in, gait) : DownAndOn(view, in.back(), gait);
             line.push_back(Step::Until(Over()));
             lines.push_back(line);
@@ -225,7 +225,7 @@ s32 Lure::Cost(const Bot::NavGraph&) const
 static std::vector<Cell> EndsOfHisLedge(const View& view, const Hunter& hunter)
 {
     const Cell here = view.CellOf(Who::Abe());
-    if (here < 0 || !view.IsTrue(Hunts(hunter.mId)) || view.StretchOf(here) == view.StretchOf(hunter.mCell))
+    if (here < 0 || !view.IsTrue(Hunts(hunter.mId)) || view.FloorOf(here) == view.FloorOf(hunter.mCell))
     {
         return {};
     }
@@ -233,7 +233,7 @@ static std::vector<Cell> EndsOfHisLedge(const View& view, const Hunter& hunter)
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < nodes.size(); i++)
     {
-        if (!nodes[i].mRide && view.StretchOf(static_cast<Cell>(i)) == view.StretchOf(here))
+        if (!nodes[i].mRide && view.FloorOf(static_cast<Cell>(i)) == view.FloorOf(here))
         {
             cells.push_back(static_cast<Cell>(i));
         }

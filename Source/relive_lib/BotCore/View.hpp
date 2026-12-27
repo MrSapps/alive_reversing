@@ -96,8 +96,10 @@ public:
     // The ends of floors a Mudokon can be called off on its way to a portal, by their number (those that lead to none have no edge)
     const std::vector<Drop>& DropsOfPath() const { return mDrops; }
     bool WalksTo(const Sligger& slig, Place place) const; // a Slig's way (SligsWay) leads from its floor to a cell of the place
-    // The stretch of floor of a cell (0: none)
+    // The stretch of floor of a cell (0: none): for a Mudokon, which goes nowhere he has to roll
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
+    // The same for what hunts him, for kennels and for himself: a low ceiling ends no floor for them
+    s32 FloorOf(Cell cell) const { return cell < 0 || mFloors.empty() ? 0 : mFloors[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
     s32 RescuedCount() const { return mRescued; }
     s32 KilledCount() const { return mKilled; }
@@ -245,6 +247,7 @@ private:
     void KeepOffCellsWithAClearWay(const Bot::World& world);
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
+    std::vector<s32> mFloors; // the same, low ceilings and all (FloorOf)
     Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, Beast::Way beast = Beast::Way::eAsItIs) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
