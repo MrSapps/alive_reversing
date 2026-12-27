@@ -9,6 +9,10 @@
 namespace BotCore {
 
 class Action;
+class View;
+
+// Who a never is about where a wall that is on lies on every way (RunnerBeyond.cpp)
+void OnlyTheWallCounts(const Action& action, const View& view, std::vector<Never::Stopper>& stoppers);
 
 // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
 struct DearEdge final

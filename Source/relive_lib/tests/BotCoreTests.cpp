@@ -7273,6 +7273,71 @@ TEST(BotCoreRunner, AWallThatIsOnIsTurnedOffBeforeWhatElseLiesOnTheWay)
     }
 }
 
+// Some tries end at a Slig on the way, and those that get past it at a wall that is on, at every width; nothing gets to the wall's lever. To do away with the Slig is no use then:
+// he would only come as far as the wall. It is where the wall never ended him (he was not seen to get that far) or is off
+TEST(BotCoreRunner, NobodyBeforeAWallThatIsOnIsDoneAwayWith)
+{
+    enum class Case : u8 { eWallEndsHim, eOnlyTheSlig, eWallIsOff };
+    for (const Case which : {Case::eWallEndsHim, Case::eOnlyTheSlig, Case::eWallIsOff})
+    {
+        Bot::NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 160, 610, 160, 0));
+        Bot::NavFeature wall;
+        wall.mKind = Bot::FeatureKind::eBarrier;
+        wall.mX1 = 450;
+        wall.mX2 = 474;
+        wall.mY1 = 120;
+        wall.mY2 = 160;
+        wall.mSwitch = 26;
+        wall.mBeam = true;
+        wall.mStartClosed = true;
+        wall.mGuid = Guid::NewGuid();
+        in.mFeatures.push_back(wall);
+        Bot::NavGraph map;
+        map.Build(in);
+        const Guid slig = Guid::NewGuid();
+        TablePort port;
+        port.mAnswer = EveryStartAlike(Bot::StopKind::eAbeDead, 0);
+        for (std::size_t i = 0; i < port.mAnswer.mStops.size(); i++)
+        {
+            Bot::Answer::Stop& stop = port.mAnswer.mStops[i];
+            const bool byTheWall = which != Case::eOnlyTheSlig && i % 2 == 1;
+            stop.mFrame += byTheWall ? 40 : 0;
+            stop.mBy = byTheWall ? ReliveTypes::eElectricWall : ReliveTypes::eSlig;
+            stop.mById = byTheWall ? wall.mGuid : slig;
+            stop.mByTlv = stop.mById;
+        }
+        BotCore::Offers offers;
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+            o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(wall.mGuid)), BotCore::SwitchIs(26, 1)}, 1u);
+            o.Add<FakeAction>("Shoot", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig))}, 1u);
+        });
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {map.NodeAt(560, 160, false)};
+        BotCore::View view(map);
+        view.Add(mud);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
+        if (which == Case::eWallIsOff)
+        {
+            view.SetTrue(BotCore::SwitchIs(26, 1));
+        }
+        view.Refresh();
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 400 && turn != BotCore::Turn::eStuck && !Logged(port, "plan: Shoot > Go to place"); i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(Logged(port, "plan: Shoot > Go to place"), which != Case::eWallEndsHim) << static_cast<s32>(which);
+        EXPECT_EQ(turn == BotCore::Turn::eStuck, which == Case::eWallEndsHim) << static_cast<s32>(which);
+    }
+}
+
 // The Slig has ridden the lift up and he stands below: before it is let go the way he is to go then is looked at, and the lift that is away is what the never is about
 TEST(BotCoreRunner, TheSligIsNotLetGoWhileTheLiftHeNeedsIsAway)
 {

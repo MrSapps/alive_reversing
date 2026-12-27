@@ -78,14 +78,30 @@ std::string WayBack::DropTheDebtsSince(const Passage& door)
     return gone;
 }
 
+// Who stopped him since the world from before that passage. A never from before it still stands beyond it, but it is about the way he did not go
+std::vector<Never::Stopper> WayBack::SaidBeyond(const Passage& passage, const std::vector<Never::Stopper>& stoppedBy)
+{
+    std::vector<Never::Stopper> beyond;
+    std::copy_if(stoppedBy.begin(), stoppedBy.end(), std::back_inserter(beyond), [&passage](const Never::Stopper& stopper) { return stopper.mSaid > passage.mWorld.mFrame; });
+    return beyond;
+}
+
 bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
 {
     // (nobody to owe: a passage with a way back is no trap, the one before it may be)
-    const bool owes = !stoppedBy.empty() && mTimesOwed < kOwedAtMost;
+    std::vector<Never::Stopper> beyond;
+    bool owes = false;
     // (nor is a door he has done nothing beyond. But the world at a door is another one once a passage has been shut since: the plan that led him away from it is no longer to be had)
     const auto isNew = [this](const Passage& passage) { return passage.mEdge < 0 && passage.mShutThen < mShut; };
-    while (!mPassages.empty() && ((!owes && mPassages.back().mBlind && !isNew(mPassages.back())) || mPassages.back().mAction.empty()))
+    while (!mPassages.empty())
     {
+        const Passage& last = mPassages.back();
+        beyond = SaidBeyond(last, stoppedBy);
+        owes = !beyond.empty() && mTimesOwed < kOwedAtMost;
+        if (!last.mAction.empty() && (owes || !last.mBlind || isNew(last)))
+        {
+            break;
+        }
         mPassages.pop_back();
     }
     if (mPassages.empty())
@@ -113,7 +129,7 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
     else
     {
         // (each of them: two that hunt together are not dealt with by feeding one)
-        for (const Never::Stopper& stopper : stoppedBy)
+        for (const Never::Stopper& stopper : beyond)
         {
             Never owed;
             owed.mAction = mPassages.back().mAction;
@@ -121,7 +137,7 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
             mOwed.push_back(owed);
         }
         mTimesOwed++;
-        what += ": " + mPassages.back().mAction + " owes " + std::to_string(stoppedBy.size()) + " that stopped him beyond it";
+        what += ": " + mPassages.back().mAction + " owes " + std::to_string(beyond.size()) + " that stopped him beyond it";
     }
     mLoaded = std::move(mPassages.back().mWorld);
     mPassages.pop_back();

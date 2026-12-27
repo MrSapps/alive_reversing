@@ -171,7 +171,7 @@ private:
     Facts StillToCome() const;
     void NoteNearest(const Bot::Answer& answer);
     bool LooksCloser();
-    bool AfterACloserLook(const Action& action, const Bot::Answer& answer);
+    bool AfterACloserLook(const Action& action, const View& view, const Bot::Answer& answer);
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);

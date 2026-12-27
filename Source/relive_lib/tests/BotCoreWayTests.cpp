@@ -2924,6 +2924,7 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     BotCore::Never::Stopper slig;
     slig.mType = ReliveTypes::eSlig;
     slig.mGuid = slig.mTlv = Guid::NewGuid();
+    slig.mSaid = 1000; // (later than any world here)
     std::string what;
     // (he comes in, goes a step and through the portal; each time he is put back, that world is a door)
     const auto goesThrough = [&]() {
@@ -2973,6 +2974,42 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     EXPECT_EQ(doors().size(), 1u);
 }
 
+// Who had stopped him before he went through did not stop him beyond it: only who did is owed, and with nobody else the passage is shut (Rupture Farms' path 13: a Slig on the way he did
+// not go was owed for the way he went, and with one thing left to throw he could not do away with both)
+TEST_F(BotCoreWays, WhoStoppedHimBeforeThePassageIsNotOwedForIt)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    const auto by = [](u32 said) {
+        BotCore::Never::Stopper slig;
+        slig.mType = ReliveTypes::eSlig;
+        slig.mGuid = slig.mTlv = Guid::NewGuid();
+        slig.mSaid = said;
+        return slig;
+    };
+    const auto world = []() {
+        Bot::Checkpoint kept;
+        kept.mFrame = 10;
+        return kept;
+    };
+    const BotCore::Never::Stopper before = by(10);
+    const BotCore::Never::Stopper beyond = by(11);
+    BotCore::WayBack back;
+    std::string what;
+    back.Note(view, near, to, "Go through", world);
+    ASSERT_TRUE(back.Choose(map, {before, beyond}, what));
+    const std::vector<BotCore::Never> owed = back.Owed(view);
+    ASSERT_EQ(owed.size(), 1u) << what;
+    EXPECT_EQ(owed[0].mStoppers[0].mTlv, beyond.mTlv);
+    back.Note(view, near, to, "Go through", world);
+    ASSERT_TRUE(back.Choose(map, {before}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(back.Owed(view).size(), 1u);
+}
+
 // What is owed there is what was owed when that door was kept: a debt made later, beyond the portal that is shut now, falls, and one from before stays (the Stockyards' path 3: a Slig that
 // was in his way only beyond the portal had to be on another screen before it too, and the lure that had passed from that world did no more)
 TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
@@ -2989,6 +3026,7 @@ TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
         BotCore::Never::Stopper slig;
         slig.mType = ReliveTypes::eSlig;
         slig.mGuid = slig.mTlv = Guid::NewGuid();
+        slig.mSaid = 1000; // (later than any world here)
         return slig;
     };
     const auto world = []() { return Bot::Checkpoint(); };
@@ -3177,6 +3215,7 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     BotCore::Never::Stopper stopper;
     stopper.mTlv = paramite;
     stopper.mHurts = 1;
+    stopper.mSaid = 1000; // (later than any world here)
     for (s32 time = 0; time < 3; time++)
     {
         back.Begin(Bot::Checkpoint());

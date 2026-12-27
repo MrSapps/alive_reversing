@@ -172,6 +172,7 @@ void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
     }
     // (it is this action that is given up, not the goal: the plan goes on without it)
     mOverBudget = true;
+    OnlyTheWallCounts(action, view, mStoppers);
     SayNever(action, answer, false);
 }
 

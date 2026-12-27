@@ -113,7 +113,7 @@ bool Runner::LooksCloser()
 }
 
 // A closer look has failed: the next one, else the never. False: there was none
-bool Runner::AfterACloserLook(const Action& action, const Bot::Answer& answer)
+bool Runner::AfterACloserLook(const Action& action, const View& view, const Bot::Answer& answer)
 {
     if (mCloseUp < 0)
     {
@@ -121,6 +121,7 @@ bool Runner::AfterACloserLook(const Action& action, const Bot::Answer& answer)
     }
     if (!LooksCloser())
     {
+        OnlyTheWallCounts(action, view, mStoppers);
         SayNever(action, answer, false);
     }
     return true;
@@ -185,6 +186,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     never.mFailedBothWays = FailedTheOtherWay(never, true);
     never.mAtStage = mStage;
     never.mHits = early ? mHits : never.mHits;
+    std::for_each(never.mStoppers.begin(), never.mStoppers.end(), [this](Never::Stopper& stopper) { stopper.mSaid = mAsk.Frame(); });
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
     never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();
     Place place;

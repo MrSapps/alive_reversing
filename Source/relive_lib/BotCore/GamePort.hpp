@@ -41,6 +41,7 @@ public:
     std::unique_ptr<View> Look() override;
     void Probe(Bot::GameNote& note) override;
     s32 SwitchValue(s32 switchId) override;
+    u32 Frame() const override;
     void Log(const std::string& text) override;
 
 private:

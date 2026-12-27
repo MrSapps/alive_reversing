@@ -24,11 +24,17 @@ std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
     }
     for (const Never::Stopper& stopper : mStoppedBy)
     {
-        const bool known = std::any_of(alive.begin(), alive.end(), [&stopper](const Never::Stopper& s) { return s.mTlv == stopper.mTlv; });
-        if (stopper.mHurts > 0 && !known && view.ScreenOfCreature(stopper.mTlv) >= 0)
+        if (stopper.mHurts == 0 || view.ScreenOfCreature(stopper.mTlv) < 0)
+        {
+            continue;
+        }
+        const auto known = std::find_if(alive.begin(), alive.end(), [&stopper](const Never::Stopper& s) { return s.mTlv == stopper.mTlv; });
+        if (known == alive.end())
         {
             alive.push_back(stopper);
+            continue;
         }
+        known->mSaid = std::max(known->mSaid, stopper.mSaid);
     }
     return alive;
 }
