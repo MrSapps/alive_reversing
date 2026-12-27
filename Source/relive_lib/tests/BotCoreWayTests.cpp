@@ -486,6 +486,35 @@ TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTog
     EXPECT_FALSE(open.WayEdges(from, to).empty());
 }
 
+// A mine in the cell of a door that stands open: the mine is what bars the way, and once it is gone nothing does (FeeCo's Terminal 1)
+TEST_F(BotCoreWays, AMineInADoorsCellIsWhatBarsTheWay)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 400, 80, 424, 100);
+    door.mA = 1;
+    door.mB = 2;
+    door.mDestCamera = 0;
+    NavFeature out = Feature(FeatureKind::eDoor, 400, 280, 424, 300);
+    out.mA = 2;
+    out.mB = 1;
+    out.mDestCamera = 0;
+    NavFeature mine = Feature(FeatureKind::eHazard, 400, 80, 424, 104);
+    mine.mId = 5;
+    mine.mSwitch = 4005;
+    in.mFeatures = {door, out, mine};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(300, 100, false);
+    const BotCore::Cell to = map.NodeAt(550, 300, false);
+    World world;
+    AbeState abe;
+    const std::vector<s32> things = BotCore::View(world, abe, map).ThingsBefore(from, {to});
+    ASSERT_EQ(things.size(), 1u);
+    EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(things[0])].mKind, FeatureKind::eHazard);
+}
+
 // However many things lie on a way it stays a way (each is blown up in its turn): Exoddus' Mines have forty mines in one tunnel
 TEST_F(BotCoreWays, AWayOverFortyMinesIsStillAWay)
 {
@@ -1562,6 +1591,25 @@ TEST(BotCoreLine, ARollWithARunUpOfOneCellIsWalkedToInExoddus)
         EXPECT_EQ(bits, static_cast<u32>(game == GameType::eAo ? Btn::eFartOrRoll : Btn::eRight));
     }
     SetGameType(was);
+}
+
+// Off the end of a floor on to one exactly 180 below is a way (run or rolled off he comes down alive), a pixel more is none
+TEST_F(BotCoreWays, AFallOfExactlyTheDeadlyHeightIsAWay)
+{
+    const auto falls = [](s32 down) {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 140, 350, 140, 0));
+        in.mLines.push_back(Line(250, 140 + down, 600, 140 + down, 0));
+        NavGraph map;
+        map.Build(in);
+        const s32 from = map.NodeAt(340, 140, false);
+        return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mFrom == from && e.mKind == EdgeKind::eFall; });
+    };
+    EXPECT_TRUE(falls(179));
+    EXPECT_TRUE(falls(180));
+    EXPECT_FALSE(falls(181));
 }
 
 // A Scrab on the lower of two floors with a ledge over it: he goes to it, back to a floor it is not on, and waits until it has lost him; what stopped a line by its

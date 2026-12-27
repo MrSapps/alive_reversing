@@ -45,15 +45,23 @@ std::size_t Work::GaitsPerWay() const
 
 // The way with those that follow: below each drop he goes on from under the floor's end, a cell further than one that follows stops from him, so that
 // they step off it, and waits until each is down
-static Line WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew)
+Line Work::WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew)
 {
     const Bot::NavGraph& map = view.Map();
     const s32 cells = Bot::GameSide::Now().CellsAFollowerStopsFromHim() + 1;
     Line line;
     std::vector<s32> part;
     const auto add = [&]() {
-        const Line steps = WayLine(map, part, gait);
-        line.insert(line.end(), steps.begin(), steps.end());
+        for (const Step& step : WayLine(map, part, gait))
+        {
+            // (a lift goes when each of them has come up on to it)
+            const bool lift = step.mKind == Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == Bot::EdgeKind::eLift;
+            for (const u32 mud : lift ? crew : std::vector<u32>())
+            {
+                line.push_back(Step::Until(RidesWith(mud)));
+            }
+            line.push_back(step);
+        }
         part.clear();
     };
     for (const s32 index : edges)
@@ -128,7 +136,7 @@ void Work::Find(const View& view, Offers& offers)
             for (const Lever& lever : view.Levers())
             {
                 const bool ofThese = std::find(works.mWheels.begin(), works.mWheels.end(), lever.mId) != works.mWheels.end();
-                if (ofThese && crew.size() + 1 == works.mWheels.size() && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1)))
+                if (ofThese && crew.size() + 1 >= works.mWheels.size() && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1)))
                 {
                     offers.Add<Work>(works, crew, lever, exit);
                 }

@@ -69,6 +69,12 @@ void AeSide::Probe(GameNote& note) const
         {
             note.Add(" slig #,# motion #", {x, y, pObj->VGetMotion(eMotionType::eCurrentMotion)});
             note.AddIf(static_cast<::Slig*>(pObj)->KnowsOfAbe(), " knows");
+            note.AddIf(static_cast<::Slig*>(pObj)->AwaitsAGlukkonsWord(), " listens");
+        }
+        if (pObj->Type() == ReliveTypes::eGlukkon)
+        {
+            note.Add(" glukkon #,# motion #", {x, y, pObj->VGetMotion(eMotionType::eCurrentMotion)});
+            note.AddIf(sControlledCharacter == pObj, " his");
         }
         if (pObj->Type() == ReliveTypes::eFlyingSlig)
         {
@@ -79,6 +85,12 @@ void AeSide::Probe(GameNote& note) const
         {
             note.Add(" slog #,#", {x, y});
             note.AddIf(Hunts(*pObj), " hunts");
+        }
+        if (pObj->Type() == ReliveTypes::eFleech)
+        {
+            const ::eFleechMotions motion = static_cast<::eFleechMotions>(pObj->VGetMotion(eMotionType::eCurrentMotion));
+            const bool sleeps = motion == ::eFleechMotions::Motion_0_Sleeping || motion == ::eFleechMotions::Motion_17_SleepingWithTongue;
+            note.Add(sleeps ? " fleech sleeps" : Hunts(*pObj) ? " fleech hunts" : " fleech"); // (no place: it moves every turn, and a trace has a row for each change)
         }
         if (pObj->Type() == ReliveTypes::eMudokon)
         {
@@ -135,12 +147,6 @@ SligSays AeSide::SligSaysOf(s16 motion) const
     using M = ::eSligMotions;
     const M m = static_cast<M>(motion);
     return m == M::Motion_29_SpeakWhat || m == M::Motion_31_Blurgh ? SligSays::eRefuses : m == M::Motion_17_GameSpeak ? SligSays::eSpeaks : SligSays::eNothing;
-}
-
-// NOT DONE: Exoddus' locks that listen to a Slig and its Mudokons that give a ring for a code (none on the way through the Mines) are read as not there
-Talk AeSide::TalkOf(const Guid&) const
-{
-    return Talk::eGone;
 }
 
 s32 AeSide::Carried() const

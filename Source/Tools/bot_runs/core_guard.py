@@ -46,7 +46,7 @@ for dirpath, _, files in os.walk(core):
             m = re.match(r'\s*#include\s+"((?:\.\./)+)Bot/([^"]+)"', l)
             if m and m.group(2) not in ALLOWED:
                 bad.append('%s:%d includes Bot/%s (not a part taken as it is)' % (rel, n, m.group(2)))
-            if m and m.group(2) in ('World.hpp', 'GameView.hpp') and f not in ('View.cpp', 'ViewPlaces.cpp', 'ViewSligs.cpp', 'ViewMudokons.cpp', 'ViewThrow.cpp', 'ViewHunters.cpp', 'ViewBeast.cpp', 'ViewLifts.cpp', 'ViewSingers.cpp', 'SligBody.cpp', 'SligBody.hpp', 'GamePort.cpp', 'Host.cpp', 'Maps.cpp'):
+            if m and m.group(2) in ('World.hpp', 'GameView.hpp') and f not in ('View.cpp', 'ViewPlaces.cpp', 'ViewSligs.cpp', 'ViewMudokons.cpp', 'ViewThrow.cpp', 'ViewHunters.cpp', 'ViewBeast.cpp', 'ViewGlukkons.cpp', 'ViewLifts.cpp', 'ViewSingers.cpp', 'ViewAir.cpp', 'SligBody.cpp', 'SligBody.hpp', 'GamePort.cpp', 'Host.cpp', 'Maps.cpp'):
                 bad.append('%s:%d includes Bot/%s: only View.cpp reads the world' % (rel, n, m.group(2)))
             if re.search(r'#include\s+"(?:\.\./)+Bot/.*\.cpp"', l):
                 bad.append('%s:%d includes a .cpp' % (rel, n))

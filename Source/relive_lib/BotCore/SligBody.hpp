@@ -7,7 +7,7 @@
 
 class BaseMap;
 
-// The game's Slig that Abe drives: found, read into the state the Ask's line players read (Ask::mReadBody), and asked whether the pad is its.
+// The game's Slig that Abe drives (or the Glukkon: Read alone): found, read into the state the Ask's line players read (Ask::mReadBody), and asked whether the pad is its.
 // May know: the game's Slig object and its motion enum (SligBody.cpp only). Nothing is reckoned: every fact is the game's own, read now.
 namespace BotCore {
 

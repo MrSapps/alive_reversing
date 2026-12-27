@@ -197,6 +197,7 @@ public:
     virtual void VOnTlvCollision(TlvIterator tlvIterator) override;
 
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
+    virtual std::vector<NotStateMemory> VNotStateMemory() override;
 
     virtual GameSpeakListener* VListener() override
 
@@ -239,6 +240,12 @@ public:
     s16 Brain_3_Death();
     s16 Brain_4_ShrinkDeath();
     s16 Brain_5_Possessed();
+
+    // It has howled: its next attack is the spin
+    bool IsCharged() const
+    {
+        return mShredPowerActive != 0;
+    }
 
     void SetBrain(TScrabBrainFn fn);
     bool BrainIs(TScrabBrainFn fn);

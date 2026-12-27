@@ -98,6 +98,17 @@ enum class EntityKind : u8
     eSpiritLock,
     // AE's Fleech, where the path makes it: it goes for whoever is about, down and up where he goes too. mAsleep: until something wakes it
     eFleech,
+    // AE's invisible switch: to stand in it sets mSwitch (mOp). mInputs[0]: 1 when it is for him at either scale. One that calls the alarm is no thing of the bot's
+    eSwitchZone,
+    // AE's brew machine: a drink of it makes his next fart one he can steer. mMore: the brews it has left
+    eBrewMachine,
+    // AE's flying Slig, or (mSpawner) what lets one out each time its switch mSwitch is on. mLive: one is about, at mLiveX, mLiveY; mAfterHim as a Slog's
+    eFlier,
+    // AE's Glukkon, where the path has it stand or come in (World::mGlukkons has the rest). mSwitch: what calls it in
+    eGlukkon,
+    // AE's lock that wants to hear a Glukkon (GlukkonSwitch): "hey", and once it has asked back "do it", said in its box: it turns mSwitch the other way.
+    // mInputs[0] and [1]: where a teleporter on the same switch puts who stands in it (0 and 0: there is none)
+    eVoiceLock,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -284,6 +295,8 @@ struct Entity final
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
+    // A Slog: it eats (a bone, or whom it has)
+    bool mEats = false;
     // A Slog: it has come to the Slig it listens to and waits for its word
     bool mHeels = false;
     // A Slog spawner (Oddysee's kennels, a hunter like a Slog): mSwitch sets it going, mMore is how many Slogs it has still to make (its own count), mLive that one
@@ -296,6 +309,10 @@ struct Entity final
     bool mSick = false;
     // A live Mudokon: what it is doing now, by its motion (observed)
     MudDoing mAct = MudDoing::eOther;
+    // A live Mudokon: the wheel it turns now (that entity's id; 0: none)
+    u32 mTurnsWheel = 0;
+    // (logic) all of its inputs have to come on within so many frames, else it puts them back (0: no such limit)
+    s32 mWithin = 0;
     // A Mudokon: how it feels (its TLV's until it is seen)
     MudMood mMood = MudMood::eNormal;
 
@@ -371,19 +388,65 @@ struct SligAt final
     // and then: the frames it waits before it does, and the shots it fires each time
     s32 mZShootDelay = 0;
     s32 mZShots = 1;
+    // AE: it hears a Glukkon and waits for its next word; and what "do it" would have it do from where it stands: pull that lever (none in reach: an empty id),
+    // or send the lift it stands on (Slig::Brain_4_ListeningToGlukkon)
+    bool mAwaitsAWord = false;
+    Guid mLeverOnDoIt;
+    bool mSendsItsLift = false;
 };
 
 
 
-// The flying Slig Abe has taken over and flies (see FlierFlight): its own point and speed in hundredths of a
-// pixel (it is drawn under that point, and bobbing)
+// A Glukkon of the path (Exoddus), there or not
+struct GlukkonAt final
+{
+    enum class State : u8
+    {
+        eWaits, // nobody is there until its switch calls it
+        eComes, // its switch has: it is there in a while
+        eThere,
+        eDies,
+        eGone, // for good
+    };
+    u32 mId = 0; // the Glukkon of the path's data it is (Entity::mId)
+    Guid mGuid;  // its object in the game (none: its screen is not loaded, and it is where the game will put it)
+    State mState = State::eThere;
+    s32 mX = 0;
+    s32 mY = 0;
+    bool mHalf = false;
+    bool mDriven = false;    // the pad is its, up to a key or not
+    bool mTakesKeys = false; // and it is up to one: it neither shakes under the chant that took it or lets it go, nor dies
+    s32 mCalledBy = 0;       // the switch that calls it in, and again once it is dead (0: none)
+    bool mComesBack = false; // dead, it is there again by itself
+    s32 mHelp = 0;           // the switch its call for help sets
+    s32 mFilm = 0;           // one of the three bosses: the switch that has its film shown, after which it dies by itself; if it dies before, its end lets the gas in
+};
+
+// What he flies now (Exoddus: his fart after a brew, or a flying Slig he has taken over), read from the game (GameSide::Flown). Its place is the point the game's own
+// tests for walls go from (a fart is drawn under it, a flying Slig over it and bobbing)
 struct FlownAt final
 {
-    bool mLive = false;
+    bool mLive = false; // it is his and takes a key
+    bool mFart = false;
+    u32 mId = 0; // the flying Slig's entity (World::mFlown only; a fart has none)
+    s32 mX = 0;
+    s32 mY = 0;
+    s32 mVelX100 = 0; // hundredths of a pixel a frame
+    s32 mVelY100 = 0;
+    bool mStill = false; // its speed is nought both ways: only then does a chant blow up a fart
     bool mHalf = false;
     bool mFacingLeft = false;
-    // The game's motion number (0: idle, the only one a lever is pulled from)
-    s32 mMotion = 0;
+    bool mIdles = false; // (a flying Slig) in the one motion a lever is pulled from
+    bool mSpeaks = false;
+    bool mHurt = false; // something has hit it and it is done for
+};
+
+// How far what flies reaches from that point (Exoddus): to each side, up and down
+struct AirRoom final
+{
+    s32 mSide = 0;
+    s32 mOver = 0;
+    s32 mUnder = 0;
 };
 
 // A Slog that is about. Awake it runs Abe down wherever he is.
@@ -645,6 +708,8 @@ struct World final
     // BaseMap::mThrowable): only a rock sets off a flying mine it hits (AO's MovingBomb::VOnThrowableHit, which a
     // grenade never calls)
     bool mRealRocks = false;
+    // The sacks of the path give bones, which its Slogs eat (Exoddus)
+    bool mGivesBones = false;
     // AO: throwables out of his hands, lying about or in the air (gThrowableArray's count less what he holds). A sack gives
     // only while that count is nought, so while he holds none and none is out (AO RockSack::VUpdate): one that lies below a
     // sack keeps it from giving again till it is picked up, and the most a sack gives at a time is its rock_amount
@@ -712,6 +777,7 @@ struct World final
         s32 mX = 0;
         s32 mY = 0;
         bool mStands = false;
+        bool mCharged = false; // (a Scrab) it has howled, and its next attack is the spin: the game's own flag
     };
     HeldBeast mHeldBeast;
     bool mBeastsAreTaken = false; // a chant takes a Scrab or a Paramite over (in Exoddus)
@@ -719,6 +785,7 @@ struct World final
     std::vector<Guid> mShutForGood;
     // The switches that the spirits on their way out of broken locks will set (eSpiritLock)
     std::vector<s32> mSpiritsUnderWay;
+    std::vector<GlukkonAt> mGlukkons;
     // The switches the path's Glukkons set when they call for help (a spawner with one of them makes a Slig then)
     std::vector<s32> mGlukkonHelp;
     // (a grenade's own box has been written to the log once)

@@ -59,12 +59,12 @@ bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
     return edge.mWell >= 0 && edge.mWhen >= 0 && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
-// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does
+// A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does. (A mine in its cell is what bars that way, not the door: ThingsBefore)
 bool View::DoorIsShut(const Bot::NavEdge& edge) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    return edge.mKind == Bot::EdgeKind::eDoor && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+    return edge.mKind == Bot::EdgeKind::eDoor && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
 // A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
@@ -94,6 +94,24 @@ s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
     s32 value = 0;
     const bool trap = edge.mKind == Bot::EdgeKind::eFall && edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eTrapDoor;
     return trap && !mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mCycles && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value)) ? edge.mFeature : -1;
+}
+
+// A door on the map's way there, from where he is, takes away what he has to throw (the game: Abe's Motion_114_DoorEnter)
+bool View::LosesThrowables(Place place) const
+{
+    const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
+    const auto takes = [](const Bot::NavFeature& door) { return door.mTakesThrowables; };
+    const Cell here = CellOf(Who::Abe());
+    if (here < 0 || std::none_of(things.begin(), things.end(), takes)) // (one search of the map for each place is dear)
+    {
+        return false;
+    }
+    const std::vector<Cell> cells = CellsOf(place);
+    const std::vector<s32> way = cells.empty() ? std::vector<s32>() : WayEdges(here, cells[0]);
+    return std::any_of(way.begin(), way.end(), [&](s32 at) {
+        const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
+        return edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && takes(things[static_cast<std::size_t>(edge.mFeature)]);
+    });
 }
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does

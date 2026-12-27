@@ -25,6 +25,10 @@ static const s32 kBesideALever = 50; // search: two cells: one that follows him 
 // The Mudokon is on its feet beside that lever, on its floor
 static bool StandsByLever(const Bot::World& world, const Bot::Entity& mud, u32 leverId)
 {
+    if (const Bot::Entity* wheel = EntityOf(world, Bot::EntityKind::eWorkWheel, leverId))
+    {
+        return wheel->mHalf == mud.mHalf && mud.mLiveX >= wheel->mX1 && mud.mLiveX <= wheel->mX2 && mud.mLiveY >= wheel->mY1 && mud.mLiveY <= wheel->mY2; // (Mudokon::FindWheel)
+    }
     const Bot::Entity* lever = EntityOf(world, Bot::EntityKind::eLever, leverId);
     const s32 reach = mud.mHalf ? kBesideALever / 2 : kBesideALever;
     return lever && lever->mHalf == mud.mHalf && std::abs(mud.mLiveX - lever->CentreX()) <= reach && std::abs(mud.mLiveY - lever->mY2) <= reach;
@@ -35,6 +39,10 @@ bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     if (fact.mKey == NobodyListens().mKey)
     {
         return std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) == (fact.mValue != 0);
+    }
+    if (KindOf(fact) == FactKind::eThrough) // (Turned: of the wheel, not of a Mudokon)
+    {
+        return std::any_of(world.mEntities.begin(), world.mEntities.end(), [&fact](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mLive && e.mTurnsWheel == IdOf(fact); }) == (fact.mValue != 0);
     }
     const Bot::Entity* mud = EntityOf(world, Bot::EntityKind::eMudokon, IdOf(fact));
     if (!mud)
@@ -84,12 +92,15 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mHangs = HangingOn(world, map, mud.mRescueSwitch);
     mud.mSetsOffRocks = mud.mRescueSwitch != 0 && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&mud](const Bot::Entity& thing) { return thing.mKind == Bot::EntityKind::eDropper && thing.mSwitch == mud.mRescueSwitch; });
     mud.mTakesOrders = e.mMood == Bot::MudMood::eNormal;
+    mud.mSick = e.mMood == Bot::MudMood::eSick;
     mud.mHomeScreen = map.CameraOf(e.CentreX(), e.mY2);
     mud.mWalksOn = e.mBlind;
+    mud.mTurns = e.mLive ? e.mTurnsWheel : 0;
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
     Put(WaitsForAWord(e.mId).mKey, BidesOn(e.mId, e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : mud.mHomeScreen).mValue);
     Put(Following(e.mId).mKey, Follows(e) ? 1 : 0);
+    Put(AtEase(e.mId).mKey, mud.mTakesOrders ? 1 : 0);
     Put(Rescued(e.mId).mKey, e.mGone ? 1 : 0);
     for (const Bot::Entity& lever : world.mEntities)
     {
@@ -246,33 +257,6 @@ void View::NoteWhoIsByAPortal(const Bot::World& world)
             return StandsByPortal(mMap, *EntityOf(world, Bot::EntityKind::eMudokon, mud.mId), *EntityOf(world, Bot::EntityKind::eBirdPortal, portal.mId));
         });
         Put(StandsBy(mud.mId, 0).mKey, by == mPortals.end() ? 0 : static_cast<s32>(by->mId));
-    }
-}
-
-// What sets a switch once all of its inputs are on
-void View::NoteWorks(const Bot::World& world)
-{
-    for (const Bot::Entity& logic : world.mEntities)
-    {
-        Works works;
-        works.mSwitch = logic.mSwitch;
-        s32 inputs = 0;
-        for (const s32 input : logic.mInputs)
-        {
-            inputs += input > 1 ? 1 : 0;
-            const auto wheel = std::find_if(mLevers.begin(), mLevers.end(), [input](const Lever& lever) { return lever.mKind == Lever::Kind::eWheel && lever.mSwitch == input; });
-            if (input > 1 && wheel != mLevers.end())
-            {
-                works.mWheels.push_back(wheel->mId);
-                works.mAtOnce = works.mAtOnce || EntityOf(world, Bot::EntityKind::eWorkWheel, wheel->mId)->mHoldOnly;
-            }
-            works.mInputs.insert(works.mInputs.end(), input > 1 ? 1 : 0, input);
-        }
-        if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 0)
-        {
-            works.mHangs = HangingOn(world, mMap, works.mSwitch);
-            mWorks.push_back(works);
-        }
     }
 }
 

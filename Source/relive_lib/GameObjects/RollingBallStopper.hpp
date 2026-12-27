@@ -16,7 +16,7 @@ struct RollingBallStopperSaveState final : public SaveStateBase
         : SaveStateBase(ReliveTypes::eRollingBallStopper, sizeof(*this))
     { }
     s32 mState;
-    bool mHasWall = true; // (one that moves or has moved has none; a save from before says nothing)
+    bool mWallGone; // (its wall was taken away in play; not in a save from before it was kept)
 };
 
 class RollingBallStopper final : public ::BaseAliveGameObject

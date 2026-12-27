@@ -1,7 +1,5 @@
 #include "stdafx.h"
 #include "BaseGameObject.hpp"
-#include <mutex>
-#include <unordered_map>
 #include "../AliveLibAE/Map.hpp"
 #include "../AliveLibAO/Map.hpp"
 #include "ResourceManager.hpp"
@@ -26,25 +24,16 @@
 
 DynamicArrayT<BaseGameObject>* gBaseGameObjects = nullptr;
 
-static bool sTrackSizes = false;
-static std::unordered_map<const void*, std::size_t> sObjectSizes;
-static std::mutex sObjectSizesMutex;
-
-void BaseGameObject::TrackSizes(bool on)
-{
-    sTrackSizes = on;
-}
-
-std::size_t BaseGameObject::SizeOfObject(const void* pObj)
-{
-    std::lock_guard<std::mutex> lock(sObjectSizesMutex);
-    const auto it = sObjectSizes.find(pObj);
-    return it == sObjectSizes.end() ? 0 : it->second;
-}
-
 // The size an object is made with stands before it: what lies in its memory is told from what lies behind it by that (PlaceInOwner)
 static constexpr std::size_t kSizeHeader = 16; // (keeps the object aligned as operator new gives it)
 static_assert(kSizeHeader >= sizeof(std::size_t) && kSizeHeader % __STDCPP_DEFAULT_NEW_ALIGNMENT__ == 0, "an object behind its size is not aligned");
+
+std::size_t BaseGameObject::SizeOfObject(const BaseGameObject& obj)
+{
+    std::size_t size = 0;
+    std::memcpy(&size, static_cast<const u8*>(dynamic_cast<const void*>(&obj)) - kSizeHeader, sizeof(size));
+    return size;
+}
 
 void* BaseGameObject::operator new(std::size_t size)
 {
@@ -52,21 +41,11 @@ void* BaseGameObject::operator new(std::size_t size)
     std::memcpy(block, &size, sizeof(size));
     void* ptr = block + kSizeHeader;
     std::memset(ptr, 0, size);
-    if (sTrackSizes)
-    {
-        std::lock_guard<std::mutex> lock(sObjectSizesMutex);
-        sObjectSizes[ptr] = size;
-    }
     return ptr;
 }
 
 void BaseGameObject::operator delete(void* ptr)
 {
-    if (sTrackSizes)
-    {
-        std::lock_guard<std::mutex> lock(sObjectSizesMutex);
-        sObjectSizes.erase(ptr);
-    }
     ::operator delete(ptr ? static_cast<u8*>(ptr) - kSizeHeader : nullptr);
 }
 
@@ -1396,8 +1375,7 @@ static void WriteListOrder(SerializedObjectData& pSaveBuffer, DynamicArrayT<T>& 
 static s32 PlaceInOwner(const Animation* pAnimation, const BaseGameObject* pOwner)
 {
     const u8* pStart = static_cast<const u8*>(dynamic_cast<const void*>(pOwner));
-    std::size_t size = 0;
-    std::memcpy(&size, pStart - kSizeHeader, sizeof(size));
+    const std::size_t size = BaseGameObject::SizeOfObject(*pOwner);
     const std::ptrdiff_t offset = reinterpret_cast<const u8*>(pAnimation) - pStart;
     return offset >= 0 && offset < static_cast<std::ptrdiff_t>(size) ? static_cast<s32>(offset) : -1;
 }

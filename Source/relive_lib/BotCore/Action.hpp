@@ -114,6 +114,9 @@ public:
     {
         return false;
     }
+    // Another action whose work it does as well (its text): done with this one, to do that one is to turn it back (WayOn)
+    virtual std::string DoesAlso() const { return std::string(); }
+    bool TakesHisFloorAway(const View& view) const;
     // The creature (the number its nevers name it by) it only turns away, alive and at large (fed, drawn off): each time on a path makes that dearer (0: none)
     virtual u32 TurnsAway() const
     {

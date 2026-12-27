@@ -35,6 +35,9 @@ struct StateHash final
     // "obj[<index>] <type>"
     std::vector<Part> mParts;
 
+    // Whether the memory of every object is hashed too (-hash_raw). An AddressSanitizer build (every Linux Debug build) always does
+    static void HashRawMemoryToo(bool on);
+
     // perPart: fill mParts, for finding which thing differs
     static StateHash Compute(BaseMap& map, bool perPart);
 

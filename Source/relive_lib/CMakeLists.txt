@@ -898,12 +898,12 @@ SET(relive_lib_src
     Bot/World/Ae/AeThings.cpp
     Bot/World/Ae/AeCar.cpp
     Bot/World/Ae/AeLocks.cpp
+    Bot/World/Ae/AeTalk.cpp
     Bot/World/Ae/AeBeasts.cpp
     Bot/World/Ae/AeBodies.cpp
     Bot/World/Ae/AeBrew.cpp
     Bot/World/Ae/AeFliers.cpp
     Bot/World/Ae/AeGlukkons.cpp
-    Bot/World/Ae/AeTalk.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
     Bot/World/Read/AoBatsAndBalls.cpp
@@ -945,6 +945,7 @@ SET(relive_lib_src
     BotCore/Action.cpp
     BotCore/Actions/Exit.cpp
     BotCore/Actions/Go.cpp
+    BotCore/Actions/WhyNoLine.cpp
     BotCore/Actions/PullLever.cpp
     BotCore/Actions/Slap.cpp
     BotCore/Actions/Lead.cpp
@@ -964,23 +965,44 @@ SET(relive_lib_src
     BotCore/Actions/Bring.cpp
     BotCore/Exoddus/Gather.cpp
     BotCore/Exoddus/Work.cpp
+    BotCore/Exoddus/Crew.cpp
+    BotCore/Exoddus/SetToWork.cpp
+    BotCore/Exoddus/Heal.cpp
+    BotCore/Exoddus/TurnWith.cpp
+    BotCore/Exoddus/FedDash.cpp
+    BotCore/Exoddus/DrawOnPlate.cpp
+    BotCore/Exoddus/StepOn.cpp
     BotCore/Exoddus/AllOn.cpp
     BotCore/Exoddus/Vanish.cpp
     BotCore/Exoddus/GoUnseen.cpp
     BotCore/Exoddus/BeastErrand.cpp
+    BotCore/Exoddus/PutAway.cpp
+    BotCore/Exoddus/SetItOn.cpp
+    BotCore/Exoddus/GlukkonWays.cpp
+    BotCore/Exoddus/GlukkonErrand.cpp
+    BotCore/Exoddus/CallGlukkon.cpp
+    BotCore/Exoddus/SligOrder.cpp
+    BotCore/Exoddus/OrderPull.cpp
+    BotCore/Exoddus/OrderLift.cpp
+    BotCore/Exoddus/OrderFire.cpp
+    BotCore/Exoddus/CallHelp.cpp
+    BotCore/Exoddus/StepOnMine.cpp
     BotCore/Exoddus/HangAside.cpp
     BotCore/Exoddus/BeastSurvey.cpp
     BotCore/Exoddus/WalkIn.cpp
     BotCore/Exoddus/RideTo.cpp
     BotCore/Exoddus/TeleportTo.cpp
     BotCore/Exoddus/TrackSurvey.cpp
+    BotCore/Exoddus/ViewAir.cpp
+    BotCore/Exoddus/AirWays.cpp
     BotCore/Exoddus/AirMap.cpp
     BotCore/Exoddus/FlyerPilot.cpp
     BotCore/Exoddus/GlukkonPilot.cpp
     BotCore/Exoddus/Fly.cpp
+    BotCore/Exoddus/FlyFind.cpp
+    BotCore/Exoddus/LeaveFart.cpp
     BotCore/Exoddus/Drink.cpp
     BotCore/Exoddus/Soothe.cpp
-    BotCore/Exoddus/Heal.cpp
     BotCore/Exoddus/TakeGlukkon.cpp
     BotCore/Exoddus/Answer.cpp
     BotCore/Exoddus/NakedButton.cpp
@@ -1001,6 +1023,7 @@ SET(relive_lib_src
     BotCore/Hang.cpp
     BotCore/Ride.cpp
     BotCore/ViewBeast.cpp
+    BotCore/ViewGlukkons.cpp
     BotCore/ViewLifts.cpp
     BotCore/ViewSingers.cpp
     BotCore/OwnerParked.cpp
@@ -1015,6 +1038,7 @@ SET(relive_lib_src
     BotCore/ViewExits.cpp
     BotCore/TalkFacts.cpp
     BotCore/Route.cpp
+    BotCore/LeadsOn.cpp
     BotCore/Maps.cpp
     BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
@@ -1030,6 +1054,7 @@ SET(relive_lib_src
     BotCore/Explain.cpp
     BotCore/Facts.cpp
     BotCore/Line.cpp
+    BotCore/SligLine.cpp
     BotCore/PortalWay.cpp
     BotCore/IntoWell.cpp
     BotCore/Owner.cpp
@@ -1053,6 +1078,7 @@ SET(relive_lib_src
     BotCore/RunnerBeyond.cpp
     BotCore/RunnerStops.cpp
     BotCore/RunnerWays.cpp
+    BotCore/RunnerLandings.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
@@ -2706,7 +2732,7 @@ add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds. With RELIVE_BOT_OLD=OFF
 # not one file of the old bot is compiled for it.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

@@ -35,6 +35,7 @@ public:
     static bool Joined(const Bot::NavGraph& map, Cell a, Cell b);
     // Every end of a floor with a floor below it on another stretch
     static std::vector<Drop> Find(const Bot::NavGraph& map);
+    static bool OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off);
     // The cells he calls from: beyond the edge, on the screen of the edge
     static std::vector<Cell> Beyond(const Bot::NavGraph& map, const Drop& drop);
     // Those of the drops that bring a Mudokon on one of the stretches nearer to one of the others (any number of drops in a row); the rest are null (mEdge < 0),

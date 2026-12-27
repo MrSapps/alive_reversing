@@ -438,7 +438,7 @@ void EvilFart::VUpdate()
             FP hitY = {};
             if (gCollisions->Raycast(
                     mXPos,
-                    mYPos - (GetSpriteScale() * FP_FromInteger(54)),
+                    HitY(),
                     x2Offset + mXPos + mVelX,
                     y2Offset + mYPos + mVelY - (GetSpriteScale() * FP_FromInteger(54)),
                     &pLine,
@@ -455,7 +455,7 @@ void EvilFart::VUpdate()
 
             if (gCollisions->Raycast(
                     mXPos,
-                    mYPos - (GetSpriteScale() * FP_FromInteger(54)),
+                    HitY(),
                     mXPos + mVelX + x2Offset,
                     y2Offset + mYPos + mVelY - (GetSpriteScale() * FP_FromInteger(54)),
                     &pLine,

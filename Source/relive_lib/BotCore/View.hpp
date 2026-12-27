@@ -6,6 +6,8 @@
 #include "Things.hpp"
 #include "ThrowThings.hpp"
 #include "ViewBeast.hpp"
+#include "Exoddus/AirThings.hpp"
+#include "ViewGlukkons.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -63,17 +65,21 @@ public:
     void SetDucks() { mDucks = true; }
     const Beast& TheBeast() const { return mBeast; }
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
+    const AirThings& Air() const { return mAir; }
+    AirThings& Air() { return mAir; } // (for the unit tests)
+    const GlukkonsHere& Glukkons() const { return mGlukkons; }
+    GlukkonsHere& Glukkons() { return mGlukkons; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
-    const Bot::NavGraph& Map() const
-    {
-        return mMap;
-    }
+    const Bot::NavGraph& Map() const { return mMap; }
     const std::vector<Mudokon>& Mudokons() const { return mMuds; }
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
+    const std::vector<Lever>& Steps() const { return mSteps; } // the plates and zones that are set by stepping on them (Lever::Kind::eStep)
+    void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
     // The Mudokons that can be called together: those of one screen that take orders, two at least
     std::vector<std::vector<u32>> Crews() const;
+    bool NeedsEveryMudokon() const; // some wheels want all that are left (ViewSingers.cpp)
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
@@ -118,6 +124,7 @@ public:
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     bool DoorIsShut(const Bot::NavEdge& edge) const;
+    bool LosesThrowables(Place place) const; // a door on his way there takes them
     // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
@@ -139,10 +146,7 @@ public:
     {
         return mState.HasAll(facts);
     }
-    const Bot::Goap::State& Now() const
-    {
-        return mState;
-    }
+    const Bot::Goap::State& Now() const { return mState; }
 
     // For the unit tests
     void SetTrue(const Fact& fact)
@@ -173,13 +177,7 @@ public:
     void Add(const Target& target) { mTargets.push_back(target); }
     void Add(const RingTarget& thing) { mRingTargets.push_back(thing); }
     // Where the picture would be if he (Abe or the held Slig) stood in that cell: for asking what comes next before the line to it is played
-    void PretendAt(Who who, Cell cell)
-    {
-        mState.Set(At(who, 0).mKey, cell + 1);
-        mHangs = mHangs && who.mKind != Who::Kind::eAbe;
-        mDucks = mDucks && who.mKind != Who::Kind::eAbe;
-        Refresh();
-    }
+    void PretendAt(Who who, Cell cell);
     // After the Adds: the places and where Abe is in them
     void Refresh()
     {
@@ -194,6 +192,7 @@ public:
         const auto found = mHangSwitch.find(thing);
         return found == mHangSwitch.end() ? -1 : found->second;
     }
+    std::vector<std::pair<s32, bool>> GatesOfHunter(u32 hunter) const; // the switches of the gates on its floor that levers turn, and whether each is on
     // A cell of a place that the game has said is no use for what is done there (a never said from that cell, Runner): it is no more in the place, so the
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
@@ -223,6 +222,10 @@ public:
 private:
     bool mHangs = false, mDucks = false;
     Beast mBeast;
+    AirThings mAir;
+    void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/ViewAir.cpp)
+    void NoteAirPlaces();
+    GlukkonsHere mGlukkons;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
@@ -230,6 +233,7 @@ private:
     void NoteHunters(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
+    void NoteGlukkons(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void NoteLifts(const Bot::World& world);
@@ -249,8 +253,10 @@ private:
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
+    void NoteSteps(const Bot::World& world); // (ViewSingers.cpp)
     void NoteRingTargets(const Bot::World& world);
     void NoteWorks(const Bot::World& world);
+    void NoteWhoTurns(const Bot::World& world);
     std::vector<Works> mWorks;
     std::vector<Cell> ScreenCells(u32 thing) const;
     std::vector<RingTarget> mRingTargets;
@@ -269,7 +275,7 @@ private:
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
     std::vector<Portal> mWayPortals; // the portals he goes by himself: of them the cells off their screen (its doves are back when it is loaded again) and those of its other floors
-    std::vector<Lever> mLevers;
+    std::vector<Lever> mLevers, mSteps;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
     std::vector<Kennel> mKennels;

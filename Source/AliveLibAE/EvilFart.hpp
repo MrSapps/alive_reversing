@@ -65,6 +65,11 @@ public:
     {
         return mFartExploded;
     }
+    // The height its tests for walls and floors go from (VUpdate): it is drawn under that point
+    FP HitY() const
+    {
+        return mYPos - (GetSpriteScale() * FP_FromInteger(54));
+    }
 
 private:
     void InputControlFart();

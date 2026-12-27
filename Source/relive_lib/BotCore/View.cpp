@@ -36,17 +36,12 @@ bool View::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot
     switch (KindOf(fact))
     {
         case FactKind::eAt:
-        {
-            Who who;
-            Cell cell = -1;
-            AsAt(fact, who, cell);
-            return who.mKind == Who::Kind::eSlig ? LiveSlig(world, map, fact) : AbeCell(abe, map) == cell && abe.OnHisFeet();
-        }
+            return IsOfASlig(fact) ? LiveSlig(world, map, fact) : AbeCell(abe, map) == fact.mValue - 1 && abe.OnHisFeet();
         case FactKind::eOnFloorOf:
         case FactKind::eComesUpOn:
         case FactKind::eHangsBy:
         case FactKind::eThrough:
-            return LiveFloor(world, abe, map, fact);
+            return IsOfASlig(fact) && KindOf(fact) == FactKind::eThrough ? LiveMudokon(world, map, fact) : LiveFloor(world, abe, map, fact); // (Turned)
         case FactKind::eSwitch:
             return world.Switch(static_cast<s32>(IdOf(fact)), true) == fact.mValue;
         case FactKind::eCalm:
@@ -142,6 +137,14 @@ void View::NoteSwitches(const Bot::World& world)
     }
 }
 
+static std::vector<Cell> HearsHimFrom(const Bot::NavGraph& map, const Bot::Entity& portal)
+{
+    std::vector<Cell> hears = ChantCells(map, portal, true);
+    const std::vector<Cell> onItsFloor = ChantCells(map, portal, false); // (or beyond a gap at its height)
+    hears.insert(hears.end(), onItsFloor.begin(), onItsFloor.end());
+    return hears;
+}
+
 View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
 {
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
@@ -172,10 +175,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)
         {
-            std::vector<Cell> hears = ChantCells(map, e, true);
-            const std::vector<Cell> onItsFloor = ChantCells(map, e, false); // (or beyond a gap at its height)
-            hears.insert(hears.end(), onItsFloor.begin(), onItsFloor.end());
-            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), hears, SpotOfPortal(map, e).mX});
+            mWayPortals.push_back({e.mId, {}, OffScreenCells(map, e), HearsHimFrom(map, e), SpotOfPortal(map, e).mX});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
             Put(PortalOpen(e.mId).mKey, std::find(world.mOpenPortals.begin(), world.mOpenPortals.end(), e.mGuid) != world.mOpenPortals.end() ? 1 : 0);
         }
@@ -191,11 +191,14 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
     NoteWhoIsByAPortal(world);
     NoteWorks(world);
+    NoteSteps(world);
     NoteSligs(world);
+    NoteGlukkons(world);
     NoteHunters(world);
     NotePlates(world);
     NoteWhatIsGone(world);
     NoteThrowing(world, abe);
+    NoteAir(world, abe);
     NoteLifts(world);
     NoteRopes();
     NoteRingTargets(world);
@@ -218,10 +221,7 @@ void View::NotePlaces()
         const std::vector<Place> places = {{PlaceKind::eChantFar, portal.mId}, {PlaceKind::eOffScreen, OffScreenId(portal.mId, false)}, {PlaceKind::eOffScreen, OffScreenId(portal.mId, true)}};
         std::for_each(places.begin() + (portal.mFarChantCells.empty() ? 1 : 0), places.end(), [&note](const Place& place) { note(place.mKind, place.mId); });
     };
-    for (const Mudokon& mud : mMuds)
-    {
-        note(PlaceKind::eHello, mud.mId);
-    }
+    std::for_each(mMuds.begin(), mMuds.end(), [&note](const Mudokon& mud) { note(PlaceKind::eHello, mud.mId); });
     for (const Portal& portal : mPortals)
     {
         note(PlaceKind::eChant, portal.mId);
@@ -236,6 +236,7 @@ void View::NotePlaces()
             note(PlaceKind::eBesideLever, lever.mId);
         }
     }
+    std::for_each(mSteps.begin(), mSteps.end(), [&note](const Lever& step) { note(PlaceKind::eLeverStand, step.mId); });
     for (std::size_t i = 0; i < mMap.Exits().size(); i++)
     {
         note(PlaceKind::eExit, static_cast<u32>(i));
@@ -256,6 +257,7 @@ void View::NotePlaces()
         }
     }
     std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId), hunter.mCanBeTaken ? note(PlaceKind::eSligScreen, hunter.mId) : void(); });
+    std::for_each(mGlukkons.mAll.begin(), mGlukkons.mAll.end(), [&note](const Glukkon& glukkon) { note(PlaceKind::eSligScreen, glukkon.mId); });
     std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {
@@ -265,6 +267,7 @@ void View::NotePlaces()
         }
     }
     NoteThrowPlaces();
+    NoteAirPlaces();
 }
 
 Cell View::CellOf(Who who) const

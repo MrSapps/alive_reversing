@@ -2,7 +2,7 @@
 #include "SligPilot.hpp"
 #include <cstdlib>
 
-// The steps of a line for the body of a Slig he holds.
+// How the line of a Slig he holds becomes the steps the Ask plays (Abe's: Line.cpp).
 namespace BotCore {
 
 // With the cells of its level, by which the run is counted: between two screens there is a stretch with none

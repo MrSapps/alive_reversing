@@ -219,4 +219,11 @@ std::vector<Drop> Drops::OnTheWay(std::vector<Drop> drops, const std::vector<s32
     return drops;
 }
 
+// No way of the map comes to the cell he leaves by this edge but rolling, going the way he leaves it
+bool Drops::OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off)
+{
+    const auto comes = [&](Bot::EdgeKind kind) { return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) { return edge.mKind == kind && edge.mTo == off.mFrom && edge.mLeft == off.mLeft; }); };
+    return comes(Bot::EdgeKind::eRoll) && !comes(Bot::EdgeKind::eWalk);
+}
+
 } // namespace BotCore

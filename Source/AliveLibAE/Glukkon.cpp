@@ -3089,3 +3089,26 @@ bool Glukkon::VTakeDamage(BaseGameObject* pFrom)
 
     return true;
 }
+
+Glukkon::Presence Glukkon::WhetherThere() const
+{
+    if (mBrainState == &Glukkon::Brain_4_Death || mHealth <= FP_FromInteger(0))
+    {
+        return Presence::eDies;
+    }
+    if (mBrainState != &Glukkon::Brain_5_WaitToSpawn || mBrainSubState == Brain_5_WaitToSpawn::eBrain5_ToWalking2)
+    {
+        return Presence::eThere;
+    }
+    return mBrainSubState == Brain_5_WaitToSpawn::eBrain5_Spawn1 ? Presence::eComes : Presence::eWaits;
+}
+
+s32 Glukkon::JumpLength()
+{
+    FP length = {};
+    for (const FP& step : sGlukkonJumpVelX_54539C)
+    {
+        length += step;
+    }
+    return FP_GetExponent(length);
+}

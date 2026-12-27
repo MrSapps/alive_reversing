@@ -55,7 +55,14 @@ Route::Stop Route::In(const std::string& level, s32 path)
         return {};
     }
     mAt = static_cast<std::size_t>(at - mWhole.begin());
-    return at + 1 == mWhole.end() ? PartOf(here) : PartOf(here + ">" + *(at + 1));
+    Stop stop = at + 1 == mWhole.end() ? PartOf(here) : PartOf(here + ">" + *(at + 1));
+    if (mWhole.end() - at > 2)
+    {
+        const Stop next = PartOf(*(at + 1) + ">" + *(at + 2));
+        stop.mAfterLevel = next.mNextLevel;
+        stop.mAfterPath = next.mNextPath;
+    }
+    return stop;
 }
 
 } // namespace BotCore

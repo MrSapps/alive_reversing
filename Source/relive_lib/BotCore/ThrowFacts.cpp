@@ -10,7 +10,7 @@ namespace BotCore {
 
 static bool Throwable(ReliveTypes type)
 {
-    return type == ReliveTypes::eGrenade || type == ReliveTypes::eRock || type == ReliveTypes::eMeat;
+    return type == ReliveTypes::eGrenade || type == ReliveTypes::eRock || type == ReliveTypes::eMeat || type == ReliveTypes::eBone;
 }
 
 template <class Test>
@@ -72,6 +72,16 @@ const ThrowFacts::Piece* ThrowFacts::ToPickUp(const std::vector<Piece>& out, con
         }
     }
     return best;
+}
+
+Facts ThrowFacts::OfWhatHeHas()
+{
+    Facts facts = {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)};
+    for (s32 number = 1; number <= kMostGiven; number++)
+    {
+        facts.push_back(CarriesSoMany(static_cast<u32>(number)));
+    }
+    return facts;
 }
 
 s32 ThrowFacts::Carried()

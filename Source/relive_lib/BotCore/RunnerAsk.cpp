@@ -12,12 +12,13 @@ static const s32 kAround = 24; // search: the starts to each side of the one the
 static const s32 kEvery = 8;   // search: every so many of them is tried
 static const s32 kHorizonFrames = 4000; // search: a try longer than this is a no way (a path of thirty screens sneaked from end to end is 3,000)
 
-// A Slig he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
+// A Slig or a Glukkon he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
 static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
 {
-    if (action.WhoDoes().mKind == Who::Kind::eSlig)
+    if (action.WhoDoes().mKind == Who::Kind::eSlig || action.WhoDoes().mKind == Who::Kind::eGlukkon)
     {
-        const Guid object = view.SligObject(action.WhoDoes().mId);
+        const u32 id = action.WhoDoes().mId;
+        const Guid object = action.WhoDoes().mKind == Who::Kind::eGlukkon ? view.Glukkons().ObjectOf(id) : view.SligObject(id);
         ask.mDriven = object;
         ask.mReadBody = SligBody::Reader(object);
         ask.mEndsPossession = action.MayBeItsEnd();
@@ -65,12 +66,13 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
     }
 }
 
-// The creature that is owed is on another screen than it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
+// The creature that is owed is on another screen than it was, or let out of where it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
 // (whether there is time for that is asked with it); to a place beyond he comes back when it has long eaten
 bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
 {
     const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
-    return now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
+    const bool letOut = std::any_of(stopper.mGates.begin(), stopper.mGates.end(), [&now](const auto& gate) { return now.IsTrue(SwitchIs(gate.first, 1)) != gate.second; });
+    return letOut || now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
                Place place;
                const std::vector<Cell> cells = offer->Text() == never.mAction && offer->Destination(place) ? now.CellsOf(place) : std::vector<Cell>();
                return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return now.ScreenOfCell(cell) == stopper.mScreen; });
@@ -101,24 +103,14 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
     return owed;
 }
 
-// The action turns the switch of the trap door he stands on: where he comes down is no place he was asked to stay in, the way on from there is asked instead
-static bool TakesHisFloorAway(const View& view, const Action& action)
-{
-    const Cell here = view.CellOf(action.WhoDoes());
-    const s32 door = here < 0 || static_cast<std::size_t>(here) >= view.Map().Nodes().size() ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
-    const Facts changes = action.Changes();
-    return door >= 0 && std::any_of(changes.begin(), changes.end(), [&](const Fact& change) {
-               return KindOf(change) == FactKind::eSwitch && static_cast<s32>(IdOf(change)) == view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch;
-           });
-}
-
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
 Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then)
 {
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
     ask.mStarts = Widen::StartsOf(stage);
-    ask.mSafeAfter = TakesHisFloorAway(view, action) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
+    ask.mSafeAfter = action.TakesHisFloorAway(view) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
+    WatchHimDown(ask, view, action, variant);
     ask.mHorizon = kHorizonFrames;
     ask.mMaxTries = Widen::TriesOf(stage);
     if (!then && (mLater > 0 || mFrameByFrame))
