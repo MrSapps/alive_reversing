@@ -22,6 +22,7 @@ void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudok
 {
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mSaves = savesMudokons;
+    mCameOnFoot = !view.IsTrue(InWell());
     if (onlyMud == 0)
     {
         mOneAtATime = true;
@@ -40,6 +41,11 @@ Turn Owner::Step(const View& view)
     if (!view.Map().Nodes().empty() && view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())
     {
         return Turn::eAsking;
+    }
+    if (!mAskedHowHeCame && view.CellOf(Who::Abe()) >= 0)
+    {
+        mAskedHowHeCame = true;
+        mCameInBy = mCameOnFoot ? CameInBy(view, mWaysOut) : -1;
     }
     return mOneAtATime ? StepGoals(view) : mRunner->Step(view);
 }

@@ -775,6 +775,8 @@ struct World final
         s32 mMotion = 0;
         // After honey or eating it (Brain_1_HoneyAddiction, not fighting off bees): it can't be got on
         bool mEating = false;
+        bool mStung = false; // bees have driven it from its honey: it goes to none again (until he comes back to a screen before that one)
+        bool mStays = false; // it does not come after him by itself: he told it to wait, or it eats
         bool mIdle = false; // it stands still (its own idle motion): he can get on
         bool mRidden = false; // he is on it, or in it
         bool mOnRails = false; // it goes only where its track goes (Exoddus' mine car): it comes to no call, he walks to it
@@ -794,6 +796,7 @@ struct World final
     };
     // He has the ring's power (AO: a ring Mudokon gave it): a chant blows up the bombs on his screen
     bool mRing = false;
+    bool mBeesAfterHim = false; // a swarm chases him now (its own state and target)
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path
     bool mInvisCharge = false;

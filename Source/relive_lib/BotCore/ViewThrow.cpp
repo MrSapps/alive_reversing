@@ -202,6 +202,13 @@ static bool IsOnlyOff(const Bot::World& world, std::size_t i)
     return tlv && (!tlv->mTlvFlags.Get(relive::eBit2_Destroyed) || tlv->mTlvFlags.Get(relive::eBit1_Created));
 }
 
+// The honey that a sack drips on and that goes when it falls (0: none, or it is no sack)
+static u32 HoneyUnder(const Bot::World& world, const Bot::Entity& sack)
+{
+    const auto honey = std::find_if(world.mEntities.begin(), world.mEntities.end(), [&sack](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eHoney && e.mCamera == sack.mCamera; });
+    return sack.mKind == Bot::EntityKind::eHoneySack && honey != world.mEntities.end() ? NumberOfGuid(honey->mGuid) : 0;
+}
+
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
@@ -243,7 +250,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     {
         if (IsOrb(e) ? !OrbGone(world, abe, e) : (CanBeBlownUp(e) || e.mKind == Bot::EntityKind::eHoneySack) && !e.mGone)
         {
-            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e), false, e.mKind == Bot::EntityKind::eHoneySack});
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e), false, HoneyUnder(world, e), !mBeast.mHoneys.empty(), e.mKind == Bot::EntityKind::eHoneySack});
         }
     }
     for (const Sligger& slig : mSligs)

@@ -1,6 +1,8 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Sting.hpp"
 #include "BotCore/Line.hpp"
+#include "BotCore/Owner.hpp"
 #include "BotCore/Ride.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
@@ -196,9 +198,10 @@ TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::BeastBy(), BotCore::BeastIn(foot), BotCore::At(BotCore::Who::Abe(), on->mTo)}));
     asked.clear();
     const std::vector<Bot::LineStep> down = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(off - map.Edges().data()))}, map, live);
-    ASSERT_EQ(down.size(), 4u);
+    ASSERT_EQ(down.size(), 5u);
+    EXPECT_EQ(down[4].mUntilBits, static_cast<u32>(Btn::eSpeak3)); // (it stays there: by itself it comes after him)
     EXPECT_EQ(down[2].mPrim.mBits, static_cast<u32>(Btn::eDown));
-    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot)}));
+    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot), BotCore::BeastStays()}));
 }
 
 // Stood beside the beast, up gets him on it again: under a ledge he is to climb he does not get off, but beside that place he does
@@ -302,18 +305,136 @@ TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
     NavGraph map;
     map.Build(in);
     ASSERT_FALSE(map.Exits().empty());
-    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, 0});
+    // (it is two ways out: the one of who rides is asked first while the beast lives here, and the other when that one fails)
+    std::vector<s32> exits;
+    for (std::size_t i = 0; i < map.Exits().size(); i++)
+    {
+        exits.push_back(static_cast<s32>(i));
+    }
+    ASSERT_EQ(exits.size(), 2u);
     World world;
     world.mMount = BeastAt(500, 260);
     const BotCore::View with(world, AbeAt(300, 260), map);
+    const std::size_t first = BotCore::Owner::FirstOf(with, exits);
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, static_cast<u32>(first)});
     const BotCore::Cell ridden = go.EndCell(with, 0);
     ASSERT_GE(ridden, 0);
     EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(ridden)].mRide);
     const World nobody;
     const BotCore::View without(nobody, AbeAt(300, 260), map);
-    const BotCore::Cell walked = go.EndCell(without, 0);
-    ASSERT_GE(walked, 0);
-    EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
+    EXPECT_EQ(BotCore::Owner::FirstOf(without, exits), 0u);
+    const BotCore::Go onFoot(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, static_cast<u32>(1 - first)});
+    for (const BotCore::View* view : {&without, &with})
+    {
+        const BotCore::Cell walked = onFoot.EndCell(*view, 0);
+        ASSERT_GE(walked, 0);
+        EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
+    }
+}
+
+// He set out on foot, and on the way the bell brings the beast: from then on the way out is the one he takes on it. Not the other way round, and not when that one has
+// been tried (it is no more in the list)
+TEST(BotCoreRide, TheBeastThatHasComeSinceIsTakenAlong)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.erase(in.mLines.begin());
+    NavFeature out = Feature(FeatureKind::ePathExit, 230, 196, 262, 260);
+    out.mDestLevel = 1;
+    out.mDestPath = 4;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    World world;
+    const BotCore::View before(world, AbeAt(300, 260), map);
+    world.mMount = BeastAt(500, 260);
+    const BotCore::View now(world, AbeAt(300, 260), map);
+    const s32 ridden = static_cast<s32>(BotCore::Owner::FirstOf(now, {0, 1}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(before, 1 - ridden, {ridden}));
+    EXPECT_TRUE(BotCore::Owner::RidesInstead(now, 1 - ridden, {ridden}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(now, ridden, {1 - ridden}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(now, 1 - ridden, {}));
+}
+
+// Two ways out lead to the wanted path: a walked-through one on the screen he came in on, and one on another screen. The other is asked first; with nothing said of
+// how he came the map's order stands
+TEST(BotCoreRide, TheWayOutHeWalkedInByIsAskedLast)
+{
+    NavInput in = FloorsWithABeast();
+    in.mRide = false;
+    in.mLines.erase(in.mLines.begin());
+    in.mLines.push_back(Line(610, 260, 1600, 260, 0));
+    NavFeature back = Feature(FeatureKind::ePathExit, 230, 196, 262, 260);
+    NavFeature other = Feature(FeatureKind::ePathExit, 1500, 196, 1532, 260);
+    back.mDestLevel = other.mDestLevel = 1;
+    back.mDestPath = other.mDestPath = 4;
+    in.mFeatures.push_back(back);
+    in.mFeatures.push_back(other);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const World nobody;
+    const BotCore::View cameIn(nobody, AbeAt(300, 260), map);
+    const s32 by = BotCore::Owner::CameInBy(cameIn, {0, 1});
+    ASSERT_GE(by, 0);
+    EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(map.Exits()[static_cast<std::size_t>(by)].mFeature)].mX1, 230);
+    EXPECT_NE(static_cast<s32>(BotCore::Owner::FirstOf(cameIn, {0, 1}, by)), by);
+    EXPECT_EQ(BotCore::Owner::FirstOf(cameIn, {0, 1}), 0u);
+    EXPECT_EQ(BotCore::Owner::FirstOf(cameIn, {by}, by), 0u); // (the only way out is taken all the same)
+}
+
+// It eats honey: a lever that lets bees out is pulled, and he runs to it with them, until it stands and listens
+TEST(BotCoreRide, BeesAreBroughtToTheBeastThatEats)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.erase(in.mLines.begin());
+    NavGraph map;
+    map.Build(in);
+    Entity nest;
+    nest.mKind = EntityKind::eBeeNest;
+    nest.mId = 12002;
+    nest.mSwitch = 33;
+    Entity lever;
+    lever.mKind = EntityKind::eLever;
+    lever.mId = 12004;
+    lever.mSwitch = 33;
+    lever.mX1 = 290;
+    lever.mX2 = 310;
+    lever.mY1 = 220;
+    lever.mY2 = 260;
+    Entity honey;
+    honey.mKind = EntityKind::eHoney;
+    honey.mId = 3005;
+    honey.mGuid = Guid::FromTlvId(Guid::FromString("{41-0-0-0}"));
+    World world;
+    world.mEntities = {nest, lever, honey};
+    world.mMount = BeastAt(500, 260);
+    world.mMount.mEating = true;
+    const auto stings = [&](BotCore::Offers& offers) {
+        const BotCore::View view(world, AbeAt(300, 260), map);
+        BotCore::Sting::Find(view, offers);
+        return offers.All().empty() ? BotCore::Lines() : offers.All()[0]->Do(view);
+    };
+    BotCore::Offers offers;
+    const BotCore::Lines lines = stings(offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))});
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0].back().mFact, BotCore::NoBees());
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::BeastFreed());
+    EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo && std::abs(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX - 500) < 25; }));
+    // (it does not eat yet: he takes it there first)
+    world.mMount.mEating = false;
+    BotCore::Offers both;
+    stings(both);
+    ASSERT_EQ(both.All().size(), 2u);
+    EXPECT_EQ(both.All()[0]->Needs(), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 12004}), BotCore::BeastEats()}));
+    EXPECT_EQ(both.All()[1]->Changes(), BotCore::Facts{BotCore::BeastEats()});
+    // (stung it goes to no honey any more)
+    world.mMount.mStung = true;
+    BotCore::Offers none;
+    stings(none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // Two running jumps the map has as one are one run: the second take-off goes into the jump's keys

@@ -210,6 +210,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
     lever.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
     NoteKindAndStands(world, map, e, lever);
     lever.mHangs = lever.mKind == Lever::Kind::eSentry ? std::vector<u32>{NumberOfGuid(e.mGuid)} : HangingOn(world, map, e.mSwitch);
+    lever.mBees = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& nest) { return nest.mKind == Bot::EntityKind::eBeeNest && nest.mSwitch == e.mSwitch; });
     lever.mBell = std::any_of(world.mEntities.begin(), world.mEntities.end(), [&e](const Bot::Entity& bell) { return bell.mKind == Bot::EntityKind::eMountBell && bell.mSwitch == e.mSwitch; });
     for (const Bot::Entity& saw : world.mSwitchSaws)
     {

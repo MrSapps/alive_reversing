@@ -176,7 +176,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
     std::string names;
     for (DearEdge& dear : mDearEdges)
     {
-        if (!dear.mInForce && !dear.mGoneRound)
+        if (!dear.mInForce && !dear.IsLetGoFor(action.Text(), view.Map().Nodes()[static_cast<std::size_t>(view.Map().Edges()[static_cast<std::size_t>(dear.mEdge)].mTo)].mRide))
         {
             const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(dear.mEdge)];
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
@@ -197,7 +197,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         for (DearEdge& dear : mDearEdges)
         {
             dear.mInForce = false;
-            dear.mGoneRound = true;
+            dear.mGoneRound.push_back(action.Text());
         }
         view.SetDearEdges(DearEdges());
     }
@@ -222,7 +222,7 @@ bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
     const Lines before = action.Do(view);
     for (DearEdge& dear : mDearEdges)
     {
-        dear.mGoneRound = dear.mGoneRound || dear.mInForce;
+        dear.mInForce ? dear.mGoneRound.push_back(action.Text()) : void();
         dear.mInForce = false;
     }
     view.SetDearEdges(DearEdges());

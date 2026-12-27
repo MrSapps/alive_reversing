@@ -540,16 +540,45 @@ TEST(BotCoreThrow, ASackOfHoneyIsThrownAtUntilItIsDown)
     honey.mId = 4003;
     honey.mGuid = Guid::FromTlvId(Guid::FromString("{40-0-0-0}"));
     Bot::World world;
-    world.mEntities = {machine, honey};
-    world.mTlvs = {&machineTlv, &machineTlv};
+    Bot::Entity drips = honey; // (what it drips on, and what the beast eats)
+    drips.mKind = Bot::EntityKind::eHoney;
+    drips.mId = 4004;
+    drips.mGuid = Guid::FromTlvId(Guid::FromString("{41-0-0-0}"));
+    world.mEntities = {machine, honey, drips};
+    world.mTlvs = {&machineTlv, &machineTlv, &machineTlv};
     const BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Targets().size(), 1u);
     EXPECT_TRUE(view.Targets()[0].mFalls);
     const BotCore::Throw at(view.Targets()[0], true);
     const BotCore::Facts changes = at.Changes();
-    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))), changes.end()); // (what the never of the ride names)
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(drips.mGuid))), changes.end()); // (what the never of the ride names)
     EXPECT_EQ(at.Text(), "Throw at honey sack#4003");
+    // (and from its bees he runs to where the floor goes on on another screen)
+    Bot::NavInput far = Floor();
+    far.mLines[0] = Line(256, 100, 1648, 100, 0);
+    Bot::NavGraph longer;
+    longer.Build(far);
+    Bot::AbeState stands;
+    stands.mValid = true;
+    stands.mOnGround = true;
+    stands.mMove = Bot::Move::eIdle;
+    stands.mX = 600;
+    stands.mY = 100;
+    const BotCore::View there(world, stands, longer);
+    const BotCore::Lines lines = BotCore::Throw(there.Targets()[0], true).Do(there);
+    ASSERT_GT(lines.size(), 1u);
+    EXPECT_EQ(lines[0].back().mFact, BotCore::NoBees()); // (standing there is no end of it while they are after him)
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::Dead(4003));
+    EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [&longer](const BotCore::Line& line) { return line.size() > 3 && line.back().mFact == BotCore::NoBees() && line[line.size() - 3].mKind == BotCore::Step::Kind::eMoveTo && longer.Nodes()[static_cast<std::size_t>(line[line.size() - 3].mCell)].mX > 1024; }));
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(4003)));
+    // (the beast goes to that honey: it is there first, for the bees to take)
+    world.mMount.mLive = true;
+    world.mMount.mPath = map.Input().mPath;
+    const BotCore::View withIt(world, abe, map);
+    ASSERT_EQ(withIt.Targets().size(), 1u);
+    const BotCore::Facts needs = BotCore::Throw(withIt.Targets()[0], true).Needs();
+    EXPECT_NE(std::find(needs.begin(), needs.end(), BotCore::BeastEats()), needs.end());
+    world.mMount.mLive = false;
     world.mEntities[1].mGone = true; // (it lies)
     EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Dead(4003)));
     EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());

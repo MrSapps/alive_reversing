@@ -31,6 +31,7 @@
 #include "Exoddus/Order.hpp"
 #include "Exoddus/NakedButton.hpp"
 #include "Actions/RunIn.hpp"
+#include "Actions/Sting.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
 #include "Actions/BeShrykull.hpp"
@@ -59,7 +60,7 @@ static bool EndsSomething(const std::vector<std::unique_ptr<Action>>& actions, c
     });
 }
 
-std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers) const
+std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers, bool allOnTheWay) const
 {
     std::vector<Bot::Goap::Action> out;
     s32 index = 0;
@@ -95,6 +96,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         {
             if (never.mAction == a.mName)
             {
+                std::transform(never.mBeyond.begin(), allOnTheWay ? never.mBeyond.end() : never.mBeyond.begin(), std::back_inserter(a.mPre), [](const Guid& mine) { return Changed(NumberOfGuid(mine)); });
                 a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
@@ -139,6 +141,7 @@ void FindAll(const View& view, Offers& offers)
     DropMud::Find(view, offers);
     WalkIn::Find(view, offers);
     RunIn::Find(view, offers);
+    Sting::Find(view, offers);
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);

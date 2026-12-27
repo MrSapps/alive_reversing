@@ -10,7 +10,7 @@ route paramonia_temple/1 paramonia_temple/8 paramonia_temple/2 paramonia_temple/
 route paramonia_temple/8 paramonia_temple/3 paramonia_temple/8 paramonia_temple/6 paramonia_temple/8 paramonia_temple/7 paramonia_temple/8
 route paramonia_temple_escape/9
 route monsaic_lines/5 monsaic_lines/6
-route scrabania/1 scrabania/2 scrabania/3 scrabania/4 scrabania/6 scrabania/7 scrabania/8 scrabania/9
+route scrabania/1 scrabania/2 scrabania/3 scrabania/4 scrabania/6 scrabania/4 scrabania/6 scrabania/7 scrabania/8 scrabania/9
 route scrabania_temple/1 scrabania_temple/10 scrabania_temple/3 scrabania_temple/10 scrabania_temple/6 scrabania_temple/10 scrabania_temple/8
 route scrabania_temple/10 scrabania_temple/2 scrabania_temple/10 scrabania_temple/9 scrabania_temple/10 scrabania_temple/4 scrabania_temple/10
 route scrabania_temple/5 scrabania_temple/10 scrabania_temple/7 scrabania_temple/10

@@ -69,6 +69,7 @@ enum class His : u8
     eUnseen,    // he is unseen now: no creature minds him, those that were after him lose him
     eBrew,  // he has a brew in him: his fart is one he can steer (Exoddus)
     eHeals, // his next chant heals the sick on his screen (a ring gave him that)
+    eNoBees, // no swarm of bees is after him (any more)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
 };
 // The facts of the beast he rides, which share a kind
@@ -78,6 +79,9 @@ enum class OfTheBeast : u8
     eIn,
     eCame,
     eRidesStill,
+    eEats = eRidesStill + 5, // packing: behind the facts that are packed after eRidesStill (HoldsBeast and so on)
+    eFreed,
+    eStays,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -180,6 +184,7 @@ inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
+inline Fact NoBees() { return OfHim(His::eNoBees); } // no bees are after him: they have let go of him, or took another
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)
@@ -189,6 +194,9 @@ Fact OfBeast(OfTheBeast what, s32 value = 1);
 inline Fact BeastBy() { return OfBeast(OfTheBeast::eBy); }                      // the beast stands still on his screen: it hears a word
 inline Fact BeastCame() { return OfBeast(OfTheBeast::eCame); } // the beast is alive in this path (its bell has brought it, or it came along)
 inline Fact RidesStill() { return OfBeast(OfTheBeast::eRidesStill); } // he sits on the beast and it stands: the down key gets him off
+inline Fact BeastEats() { return OfBeast(OfTheBeast::eEats); } // it is at its honey and hears nobody
+inline Fact BeastFreed() { return OfBeast(OfTheBeast::eFreed); } // bees have driven it from its honey, and it stands and listens
+inline Fact BeastStays() { return OfBeast(OfTheBeast::eStays); } // it does not come after him: he told it to wait, or it eats
 inline Fact BeastIn(Cell cell) { return OfBeast(OfTheBeast::eIn, cell + 1); } // the beast stands still where he stands, in that cell: the up key gets him on
 // He is on what he rides and it stands on that spot of the world (RidesStill's own value is 1: wherever)
 inline Fact RidesStillAt(s32 x, s32 y)

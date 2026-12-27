@@ -1,4 +1,5 @@
 #include "../GameViewHelpers.hpp"
+#include "../../../../AliveLibAO/HoneySack.hpp"
 
 namespace Bot {
 
@@ -83,7 +84,7 @@ void GameView::ReadAoHoneySacks(Reading& reading)
         Entity& e = world.mEntities[k];
         e.mGone = e.mGone || (e.mKind == EntityKind::eHoneySack && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mTlvSpecificMeaning != 0);
     }
-    // AO's honey sacks: one that lies well under where it hung has been knocked down (HoneySack's eFallOnGround_2 on)
+    // AO's honey sacks: one that lies has been knocked down (its bees come out as it hits the ground)
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
@@ -91,20 +92,26 @@ void GameView::ReadAoHoneySacks(Reading& reading)
         {
             continue;
         }
-        const BaseAnimatedWithPhysicsGameObject* pSack = static_cast<const BaseAnimatedWithPhysicsGameObject*>(pObj);
+        const AO::HoneySack* pSack = static_cast<const AO::HoneySack*>(pObj);
         for (Entity& e : world.mEntities)
         {
-            if (e.mKind == EntityKind::eHoneySack && std::abs(FP_GetExponent(pSack->mXPos) - e.mX1) <= 30 && FP_GetExponent(pSack->mYPos) > e.mY1 + 30)
+            if (e.mKind == EntityKind::eHoneySack && std::abs(FP_GetExponent(pSack->mXPos) - e.mX1) <= 30 && pSack->mState == AO::HoneySack::State::eUpdateHoneySackOnGround_3)
             {
                 e.mGone = true;
             }
         }
+    }
+    // (the honey under it goes with it)
+    for (Entity& honey : world.mEntities)
+    {
+        honey.mGone = honey.mGone || (honey.mKind == EntityKind::eHoney && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&honey](const Entity& sack) { return sack.mKind == EntityKind::eHoneySack && sack.mGone && sack.mCamera == honey.mCamera; }));
     }
 }
 
 // AO: where each swarm of bees that chases Abe is.
 void GameView::ReadAoBeesAfterAbe(Reading& reading)
 {
+    reading.mWorld.mBeesAfterHim = false;
 
     for (s32 i = 0; AO::gAbe && i < gBaseGameObjects->Size(); i++)
     {
@@ -116,9 +123,7 @@ void GameView::ReadAoBeesAfterAbe(Reading& reading)
         const AO::BeeSwarm* pSwarm = static_cast<const AO::BeeSwarm*>(pObj);
         if (pSwarm->mSwarmState == AO::BeeSwarm::BeeSwarmStates::eAttackChase_1 && pSwarm->mChaseTarget == AO::gAbe->mBaseGameObjectId)
         {
-            RockAt bees;
-            bees.mX = FP_GetExponent(pSwarm->mXPos);
-            bees.mY = FP_GetExponent(pSwarm->mYPos);
+            reading.mWorld.mBeesAfterHim = true;
         }
     }
 }
@@ -142,6 +147,8 @@ void GameView::ReadAoElum(Reading& reading)
         // (Abe::TryMountElum: stood still, not after honey, not fighting off bees)
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
         world.mMount.mIdle = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle;
+        world.mMount.mStays = pElum->mDontFollowAbe != 0;
+        world.mMount.mStung = pElum->mStungByBees;
         world.mMount.mEating = pElum->mBrainIdx == AO::Elum::kHoneyBrain && !pElum->mStrugglingWithBees;
     }
 }

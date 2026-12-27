@@ -17,7 +17,7 @@ public:
     Throw(const Target& target, bool last, bool ofUse = false, s32 place = 0, bool noMore = false) : mTarget(target), mLast(last), mOfUse(ofUse), mPlace(place), mNoMore(noMore) {}
     bool SpendsTheLast() const override { return mLast && mNoMore; }
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)}; }
+    Facts Needs() const override;
     Facts Changes() const override;
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * (mOfUse ? kTimesForWhatIsOfUse : 1) + mPlace; }

@@ -38,7 +38,7 @@ const BaseGameObject* AoSide::WhatHoldsTheMount() const
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (pObj && !pObj->GetDead() && (pObj->Type() == ReliveTypes::eHoneySack || pObj->Type() == ReliveTypes::eBeeNest))
+        if (pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eHoney)
         {
             return pObj;
         }

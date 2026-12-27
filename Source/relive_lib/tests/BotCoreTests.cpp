@@ -4095,6 +4095,40 @@ TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
     {
         EXPECT_EQ(stoppers[i].mTlv, world.mEntities[i].mGuid);
     }
+    // (and the way leads over the others of them after the first, and over the one apart: that one gone is not the way free)
+    runner.Step(view); // (it is looked at with the next plan)
+    ASSERT_FALSE(runner.Nevers().empty());
+    EXPECT_EQ(runner.Nevers()[0].mBeyond, (std::vector<Guid>{world.mEntities[1].mGuid, world.mEntities[2].mGuid, world.mEntities[3].mGuid}));
+}
+
+// Two mines on the way, and one thing thrown takes one of them: the plan needs both gone. When nothing takes the second he may get over it: then the first is enough
+TEST(BotCorePlan, ANeverOfAMineCountsTheMinesBehindIt)
+{
+    Bot::NavGraph map;
+    BotCore::View view(map);
+    BotCore::Never never;
+    never.mAction = "Go over";
+    const Guid first = Guid::FromTlvId(Guid::FromString("{51-0-0-0}"));
+    const Guid second = Guid::FromTlvId(Guid::FromString("{52-0-0-0}"));
+    never.mStoppers.resize(1);
+    never.mStoppers[0].mTlv = first;
+    never.mStopperId = BotCore::NumberOfGuids({first});
+    never.mBeyond = {second};
+    const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+    const auto plan = [&](bool takesTheSecond) {
+        BotCore::Offers offers;
+        offers.Add<FakeAction>("Go over", BotCore::Facts{}, BotCore::Facts{there}, 1u);
+        offers.Add<FakeAction>("Throw at the first", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(first))}, 10u);
+        takesTheSecond ? offers.Add<FakeAction>("Blast both", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(first)), BotCore::Changed(BotCore::NumberOfGuid(second))}, 15u) : void();
+        std::string text;
+        for (const s32 step : BotCore::Plan().Make(view, {there}, offers, {never}).mSteps)
+        {
+            text += offers.All()[static_cast<std::size_t>(step)]->Text() + ";";
+        }
+        return text;
+    };
+    EXPECT_EQ(plan(true), "Blast both;Go over;");
+    EXPECT_EQ(plan(false), "Throw at the first;Go over;");
 }
 
 // The same with a shadow a little further on: that is where he tries to get to first

@@ -211,6 +211,7 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
             mOffers.Drop(no.first);
         }
     }
+    NoteWhatLiesBeyond(view);
     mPlan = Plan().Make(view, mGoal, mOffers, HoldingFrom(view, mNevers));
     std::string text;
     for (const s32 step : mPlan.mSteps)

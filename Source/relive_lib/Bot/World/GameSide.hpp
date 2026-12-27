@@ -175,7 +175,7 @@ public:
     {
         return {};
     }
-    // What the beast he rides eats at now and hears nobody for (Oddysee's Elum at its honey): the thing whose bees drive it off (null: it does not, or there are none)
+    // What the beast he rides eats at now and hears nobody for (Oddysee's Elum at its honey; null: it does not)
     virtual const BaseGameObject* WhatHoldsTheMount() const { return nullptr; }
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
     virtual void Probe(GameNote& note) const = 0;

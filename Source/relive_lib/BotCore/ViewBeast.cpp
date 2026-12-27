@@ -72,9 +72,15 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
         mPlaces.push_back({PlaceKind::eMount, 0});
         Put(In(Who::Abe(), {PlaceKind::eMount, 0}).mKey, mBeast.mCell == CellOf(Who::Abe()) ? 1 : 0);
     }
+    Put(InWell().mKey, abe.mThrough == Bot::Through::eWell ? 1 : 0);
     Put(BeastCame().mKey, HasCome(world, abe, mMap) ? 1 : 0);
+    Put(BeastEats().mKey, world.mMount.mEating ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)
     {
+        if (e.mKind == Bot::EntityKind::eHoney && !e.mGone && world.mMount.mLive && world.mMount.mPath == mMap.Input().mPath && !world.mMount.mStung)
+        {
+            mBeast.mHoneys.push_back({NumberOfGuid(e.mGuid), mMap.NodeAt(e.CentreX(), e.mY2, e.mHalf)});
+        }
         if (e.mKind == Bot::EntityKind::eMountBell && !world.mMount.mLive)
         {
             mBeast.mBells.push_back({e.mGuid, e.mSwitch});
@@ -102,6 +108,18 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
     if (fact.mKey == HeReaches(0, false).mKey)
     {
         return abe.mValid && (fact.mValue % 2 != 0 ? abe.mX <= fact.mValue / 2 : abe.mX >= fact.mValue / 2); // packing: HeReaches
+    }
+    if (fact == BeastEats())
+    {
+        return world.mMount.mEating;
+    }
+    if (fact == BeastFreed())
+    {
+        return world.mMount.mStung && world.mMount.mIdle && !world.mMount.mEating;
+    }
+    if (fact == BeastStays())
+    {
+        return world.mMount.mStays;
     }
     if (fact == HeStands())
     {

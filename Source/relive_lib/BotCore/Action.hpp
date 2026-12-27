@@ -172,7 +172,7 @@ public:
     }
     // the search's view of them
     // A never of an action (its text) is a need of it: Changed(stopper), which only an action that does something to the stopper makes true
-    std::vector<Bot::Goap::Action> ForSearch(const View& view, const std::vector<struct Never>& nevers) const;
+    std::vector<Bot::Goap::Action> ForSearch(const View& view, const std::vector<struct Never>& nevers, bool allOnTheWay = false) const; // (allOnTheWay: with Never::mBeyond)
 
 private:
     std::vector<std::unique_ptr<Action>> mActions;

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Plan.hpp"
+#include <algorithm>
+#include <string>
+#include <vector>
 
 // What the Runner keeps of the tries of a step: plain values, no logic (Runner.hpp says who writes them).
 namespace BotCore {
@@ -13,7 +16,9 @@ struct DearEdge final
     s32 mEdge = -1;
     Never::Stopper mStopper;
     bool mInForce = false;
-    bool mGoneRound = false; // every way round it has failed too: it is let go
+    std::vector<std::string> mGoneRound; // the actions that every way round it has failed for too: it is let go
+    // (one that is ridden, or where he gets on the beast, only for those: another action goes elsewhere, and has its own way round on foot)
+    bool IsLetGoFor(const std::string& action, bool ridden) const { return ridden ? std::find(mGoneRound.begin(), mGoneRound.end(), action) != mGoneRound.end() : !mGoneRound.empty(); }
 };
 
 // A try that got far: its way, its start, the steps of the line it had left and the frames it lived
