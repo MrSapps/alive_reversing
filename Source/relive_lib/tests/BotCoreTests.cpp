@@ -1909,6 +1909,110 @@ TEST(BotCoreRunner, ASecondStopperBehindTheFirstGivesAnEarlyNeverOfItsOwn)
     EXPECT_TRUE(asked); // the second lever is asked
 }
 
+// A creature that is fed goes off and is back when he comes by: it hangs on no switch, so it is fed again (Paramonia's temple 2)
+TEST(BotCoreRunner, ACreatureThatIsBackIsFedAgain)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid paramite = Guid::NewGuid();
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Pass", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 3u);
+    });
+    u64 state = 5;
+    s32 fed = 0;
+    port.mKeyOf = [&state](const Guid&) { return state; };
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        const bool feeds = ask.mLine.size() == 3;
+        answer = Bot::Answer();
+        answer.mVerdict = feeds ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mStart = ask.mStarts.mFirst;
+        fed += feeds ? 1 : 0;
+        state = feeds ? 6 : 5; // (it is off, and back as he comes by)
+        for (s32 i = 0; i < 3 && !feeds; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eParamite;
+            stop.mById = paramite;
+            stop.mByTlv = paramite;
+            stop.mPrim = 1;
+            stop.mFrame = stop.mStart + 40 + i * 25;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (s32 i = 0; i < 60 && fed < 2; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(fed, 2) << port.Said();
+}
+
+// Two saws on ONE lever that turns to and fro: at each of its values another one stops him. Each gives its early never once; back at the first value the lever is not
+// pulled again, the wider starts are tried (the Rupture Farms' path 15, lever 12006)
+TEST(BotCoreRunner, ALeverTurnedBackIsNotPulledForTheSameSawsAgain)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid tlvs[2] = {Guid::NewGuid(), Guid::NewGuid()};
+    const Guid live = Guid::NewGuid();
+    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+        o.Add<DoIt>();
+        BotCore::PullLever::Find(view, o);
+    });
+    s32 value = 0;
+    s32 pulls = 0;
+    s32 latest = 0; // (the latest start the rescue was asked from)
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        const bool isThePull = ask.mLine.size() == 3; // (face it, press, until it is turned)
+        answer = Bot::Answer();
+        answer.mVerdict = isThePull ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mTried.push_back({0, isThePull});
+        if (isThePull)
+        {
+            pulls++;
+            value = 1 - value;
+            port.mSwitches[39] = value;
+            return;
+        }
+        latest = std::max(latest, ask.mStarts.mFirst);
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eMudokonKilled;
+        stop.mBy = ReliveTypes::eMeatSaw;
+        stop.mById = live;
+        stop.mByTlv = tlvs[value];
+        stop.mPrim = 3;
+        stop.mFrame = 50;
+        answer.mStops.assign(4, stop);
+    };
+    const auto viewNow = [&]() {
+        auto view = std::make_unique<BotCore::View>(map);
+        BotCore::Lever lever;
+        lever.mId = 1003;
+        lever.mSwitch = 39;
+        lever.mValueAfterPull = 1 - value;
+        lever.mHangs = {BotCore::NumberOfGuid(tlvs[0]), BotCore::NumberOfGuid(tlvs[1])};
+        view->Add(lever);
+        view->SetTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, lever.mId}));
+        view->SetTrue(BotCore::SwitchIs(39, value));
+        return view;
+    };
+    runner.Begin(*viewNow(), {BotCore::Rescued(7)});
+    for (s32 i = 0; i < 150 && latest <= 80; i++)
+    {
+        runner.Step(*viewNow());
+    }
+    EXPECT_EQ(pulls, 2); // (one for each saw)
+    EXPECT_GT(latest, 80); // (then the wider starts come)
+}
+
 // Two stoppers named in the same ask, each hung on a lever of its own: both levers are pulled (a stopper planned around once and not changed since still
 // gives the early never), and the wide starts of every way are never run
 TEST(BotCoreRunner, TwoStoppersNotedInOneAskAreBothChangedBeforeTheWideStartsAreTried)

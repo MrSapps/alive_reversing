@@ -92,6 +92,7 @@ void Runner::Replan(const View& view)
             if (stopper.mScreen < 0 && KeyOf(stopper) != stopper.mKey)
             {
                 mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
+                NoteChangedOnce(never, stopper);
             }
         }
         NeverIsOver(never, view) ? NeverSleeps(never) : kept.push_back(never);

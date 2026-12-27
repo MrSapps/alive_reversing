@@ -201,7 +201,7 @@ private:
     u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
-    void NoteTried(const Action& action);
+    void NoteTried(const Action& action); void NoteChangedOnce(const Never& never, const Never::Stopper& stopper);
     Never MakeNever(const Action& action, const Bot::Answer& answer) const;
     void AskFor(const View& view, const Action& action);
     std::function<bool()> LiveOf(const View& view, const Fact& fact);

@@ -177,4 +177,16 @@ bool Runner::BeginsInItsOwnPlace(const Action& action)
     });
 }
 
+static const u64 kChangedOnce = ~0ull; // packing: no state's key
+
+// That it was changed once stays true when a lever turns it back: else two saws of one lever, each noted at another of its values, are pulled to and fro for good
+void Runner::NoteChangedOnce(const Never& never, const Never::Stopper& stopper)
+{
+    const auto tried = mLeverTried.find({never.mAction, NumberOfGuid(stopper.mTlv)});
+    if (tried != mLeverTried.end() && stopper.mSwitch >= 0) // (a creature that was fed and is back is fed again)
+    {
+        tried->second = kChangedOnce;
+    }
+}
+
 } // namespace BotCore
