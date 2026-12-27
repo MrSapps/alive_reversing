@@ -304,6 +304,7 @@ private:
     u32 mFrames = 0;
 
     // The current command's progress
+    bool mLoadedInThisTurn = false; // a load came to its end in this turn: no frame has run in the loaded world
     s32 mStep = 0;
     u32 mWaitUntilFrame = 0;
     // bot_wait_leave: the path it began on
@@ -364,6 +365,7 @@ private:
     StateHash mRestoreAtSaved;
     std::string mRestoreAtWhere;
 
+    void TakeBotTurn(BaseMap& map, bool betweenFrames);
     IBotDriver& TheBot();
     std::unique_ptr<IBotDriver> mBot;
     std::string mBotTracePath;

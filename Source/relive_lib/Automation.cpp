@@ -962,6 +962,7 @@ Automation::Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Comm
 
 Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
 {
+    mLoadedInThisTurn = false;
     // A modal (the pause menu, a movie) runs a frame of its own each loop iteration
     const bool frameTick = betweenFrames || map.GetActiveModal() != nullptr;
     // (the frames of the tries the game is asked are not frames of the run: it goes back to where it was after each)
@@ -994,13 +995,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     // there would use the next input a frame early)
     if (mBot && !mRestoring)
     {
-        mBot->Turn(map, betweenFrames);
-        gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
-        static const u32 kLogEvery = 20000; // how often what the log has grown by is written
-        if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
-        {
-            SaveBotLog();
-        }
+        TakeBotTurn(map, betweenFrames);
     }
 
     if (!mClockStarted)
@@ -1051,6 +1046,17 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     }
     LOG_INFO("[automation] script finished");
     return Result::eQuit;
+}
+
+void Automation::TakeBotTurn(BaseMap& map, bool betweenFrames)
+{
+    mBot->Turn(map, betweenFrames);
+    gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
+    static const u32 kLogEvery = 20000; // how often what the log has grown by is written
+    if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
+    {
+        SaveBotLog();
+    }
 }
 
 IBotDriver& Automation::TheBot()
@@ -2103,7 +2109,14 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot")
     {
-        TheBot().Start(command.mArgs[0]);
+        if (mStep == 0)
+        {
+            TheBot().Start(command.mArgs[0]);
+            // (straight after a load: the world was saved before the bot's turn, so its first one is in this very frame, as in the game that was saved)
+            mStep = mLoadedInThisTurn ? 1 : 0;
+            mStep == 1 ? TakeBotTurn(map, betweenFrames) : void();
+            return mStep == 0;
+        }
         return true;
     }
 
@@ -2405,6 +2418,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         if (betweenFrames && !map.mPendingSaveRestore && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && gNumCamSwappers == 0)
         {
             mRestoring = false;
+            mLoadedInThisTurn = true;
             // The restored state itself, before any frame has run
             if (!mHashLogPath.empty())
             {
