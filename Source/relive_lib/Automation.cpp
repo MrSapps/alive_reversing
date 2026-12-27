@@ -3171,7 +3171,7 @@ std::string Automation::StateJson(BaseMap& map) const
             {
                 state["continue_point"] = {{"zone", AO::gAbe->mContinuePointZoneNumber}, {"level", static_cast<s32>(AO::gAbe->mContinuePointLevel)}, {"path", AO::gAbe->mContinuePointPath}, {"camera", AO::gAbe->mContinuePointCamera}};
             }
-            state["restart_tally"] = {{"killed", AO::GameEnderController::gRestartRuptureFarmsKilledMuds}, {"rescued", AO::GameEnderController::gRestartRuptureFarmsSavedMuds}};
+            state["restart_tally"] = {{"killed", AO::GameEnderController::gRestartRuptureFarmsKilledMuds.Get()}, {"rescued", AO::GameEnderController::gRestartRuptureFarmsSavedMuds.Get()}};
         }
         state["global_switches"] = globals;
     }

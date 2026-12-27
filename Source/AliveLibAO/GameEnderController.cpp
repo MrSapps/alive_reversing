@@ -18,8 +18,8 @@
 
 namespace AO {
 
-s16 GameEnderController::gRestartRuptureFarmsKilledMuds = 0;
-s16 GameEnderController::gRestartRuptureFarmsSavedMuds = 0;
+WorldStatic<s16> GameEnderController::gRestartRuptureFarmsKilledMuds("AO.GameEnderController.gRestartRuptureFarmsKilledMuds", 0);
+WorldStatic<s16> GameEnderController::gRestartRuptureFarmsSavedMuds("AO.GameEnderController.gRestartRuptureFarmsSavedMuds", 0);
 
 void GameEnderController::CreateGameEnderController(ResourceManager& resMan, BaseMap& map)
 {

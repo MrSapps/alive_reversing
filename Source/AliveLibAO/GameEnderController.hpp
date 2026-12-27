@@ -3,6 +3,7 @@
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
 #include "../relive_lib/SaveStateBase.hpp"
 #include "../relive_lib/StoryRules.hpp"
+#include "../relive_lib/WorldStatic.hpp"
 
 namespace AO {
 
@@ -51,8 +52,8 @@ public:
     void BeginEnding();
     void GoTo(const StoryEnding::Step& step, bool first);
 
-    static s16 gRestartRuptureFarmsKilledMuds;
-    static s16 gRestartRuptureFarmsSavedMuds;
+    static WorldStatic<s16> gRestartRuptureFarmsKilledMuds;
+    static WorldStatic<s16> gRestartRuptureFarmsSavedMuds;
 };
 
 } // namespace AO

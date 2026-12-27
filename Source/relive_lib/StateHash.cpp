@@ -22,6 +22,12 @@ extern "C" std::size_t __sanitizer_get_allocated_size(const volatile void* p);
 #include "SwitchStates.hpp"
 #include "GameObjects/BaseAliveGameObject.hpp"
 #include "GameObjects/PlatformBase.hpp"
+#include "GameType.hpp"
+#include "../AliveLibAE/ColourfulMeter.hpp"
+#include "../AliveLibAE/DDCheat.hpp"
+#include "../AliveLibAE/LCDStatusBoard.hpp"
+#include "../AliveLibAE/MainMenu.hpp"
+#include "../AliveLibAO/DDCheat.hpp"
 #include "GameObjects/Leaf.hpp"
 #include "Animation.hpp"
 #include "BinaryPath.hpp"
@@ -514,6 +520,25 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         Hasher h;
         h.Add(Guid::GetNextGuidCounter());
         addPart("guid_counter", h.Value());
+    }
+    {
+        // What a quicksave's world info has besides the above
+        Hasher h;
+        if (GetGameType() == GameType::eAo)
+        {
+            h.Add(AO::gRescuedMudokons);
+            h.Add(AO::gKilledMudokons);
+        }
+        else
+        {
+            h.Add(gRescuedMudokons);
+            h.Add(gKilledMudokons);
+            h.Add(gZulagNumber);
+            h.Add(gMudokonsInArea);
+            h.Add(gTotalMeterBars);
+            h.Bytes(gSavedKilledMudsPerZulag.mData, sizeof(gSavedKilledMudsPerZulag.mData));
+        }
+        addPart("tally", h.Value());
     }
     {
         Hasher h;
