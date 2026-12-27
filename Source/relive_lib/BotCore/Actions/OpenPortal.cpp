@@ -3,6 +3,7 @@
 #include "../PortalWay.hpp"
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace BotCore {
 
@@ -66,16 +67,21 @@ bool OpenPortal::HasToBeFirst(const View& view, const std::vector<s32>& edges)
 void OpenPortal::Find(const View& view, Offers& offers)
 {
     std::map<u32, bool> portals; // (the map has an edge for each cell he hops from) -> whether it hears him from here
+    std::set<u32> notYet; // those that a stone or a lever has to make first: no way there for them alone
     for (const Bot::NavEdge& edge : view.Map().Edges())
     {
         if (IsShut(view, edge))
         {
             portals[PortalOf(view.Map(), edge)] |= HearsHim(view, edge);
+            if (view.PortalIsNotThere(edge))
+            {
+                notYet.insert(PortalOf(view.Map(), edge));
+            }
         }
     }
     for (const auto& [portal, hears] : portals)
     {
-        if (hears || HearsHimElsewhere(view, portal))
+        if (hears || (notYet.count(portal) == 0 && HearsHimElsewhere(view, portal)))
         {
             offers.Add<OpenPortal>(portal, !hears);
         }
