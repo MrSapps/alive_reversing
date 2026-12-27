@@ -3396,11 +3396,18 @@ TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
 }
 
 // A lever he has to go to: the way there, the pull and a way on from it are asked as one chain before he sets out. Where every way on from the pulled lever is
-// the end of him, nothing is played: he sets out later, some times over, and then the never is the pull's (the link that can not be gone on from)
+// the end of him, nothing is played: he sets out later, some times over, and then the never is the pull's (the link that can not be gone on from). Two ends that are alike
+// are every moment's when who ended him began with him; not when it is a hunter on its own round (Scrabania's temple, path 9: a Scrab that stands by the lever for a while)
 TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIsNoneHeSetsOutLater)
 {
-    for (const bool alike : {false, true})
+    enum class Ends : u8 { eEachAnother, eAlike, eAlikeByOneOnItsRound, eAlikeByOneThatHuntsHim, eAlikeByOneAsleep };
+    for (const Ends ends : {Ends::eEachAnother, Ends::eAlike, Ends::eAlikeByOneOnItsRound, Ends::eAlikeByOneThatHuntsHim, Ends::eAlikeByOneAsleep})
     {
+        const bool alike = ends != Ends::eEachAnother;
+        BotCore::Hunter scrab;
+        scrab.mId = 1010;
+        scrab.mGuid = Guid::NewGuid();
+        scrab.mAsleep = ends == Ends::eAlikeByOneAsleep;
         Bot::NavGraph map;
         const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
@@ -3414,7 +3421,7 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
             return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
         });
         int chains = 0;
-        port.mRespond = [&chains, alike](const Bot::Ask& ask, Bot::Answer& answer) {
+        port.mRespond = [&chains, &scrab, alike](const Bot::Ask& ask, Bot::Answer& answer) {
             answer = Bot::Answer();
             answer.mVerdict = Bot::Verdict::ePass;
             answer.mStart = ask.mStarts.mFirst;
@@ -3432,6 +3439,7 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
             Bot::Answer::Stop stop;
             stop.mKind = Bot::StopKind::eAbeDead;
             stop.mFrame = alike ? 40 : 40 + chains;
+            stop.mByTlv = scrab.mGuid;
             on->mStops.push_back(stop);
             on->mTried.push_back({0, false});
             std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
@@ -3449,13 +3457,21 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
         mud.mId = 3001;
         mud.mTalkCells = {10};
         view.Add(mud);
+        if (ends != Ends::eAlike)
+        {
+            view.Add(scrab);
+        }
         view.Refresh();
+        if (ends == Ends::eAlikeByOneThatHuntsHim)
+        {
+            view.SetTrue(BotCore::Hunts(scrab.mId));
+        }
         runner.Begin(view, {switched});
         for (int i = 0; i < 80 && !Logged(port, "never: Pull"); i++)
         {
             runner.Step(view);
         }
-        EXPECT_EQ(chains <= 3, alike) << chains; // (the same end after the same number of turns: what ends him begins with him, no moment is another)
+        EXPECT_EQ(chains <= 3, alike && ends != Ends::eAlikeByOneOnItsRound) << static_cast<s32>(ends) << ": " << chains; // (the same end after the same number of turns: what ends him begins with him, no moment is another)
         EXPECT_TRUE(Logged(port, "after Pull every way on is the end of him: begun later, after 24"));
         EXPECT_TRUE(Logged(port, "never: Pull"));
         EXPECT_FALSE(Logged(port, "STRANDED"));

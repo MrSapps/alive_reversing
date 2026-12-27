@@ -62,6 +62,16 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WayOnFromTh
     };
 }
 
+// What hunts on his floor ended him, and it is awake and not after him as the line begins: it goes its own round, and where it stands is a matter of the moment. Two looks
+// may catch it in one pause
+bool Runner::ByOneOnItsOwnRound(const View& view, const Bot::Answer& answer)
+{
+    return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&view, &answer](const Hunter& hunter) {
+        const bool endedHim = std::any_of(answer.mStops.begin(), answer.mStops.end(), [&hunter](const Bot::Answer::Stop& stop) { return stop.mByTlv == hunter.mGuid; });
+        return endedHim && !hunter.mAsleep && !view.IsTrue(Hunts(hunter.mId));
+    });
+}
+
 bool Runner::Leaves(const Action& action)
 {
     const Facts changes = action.Changes();
