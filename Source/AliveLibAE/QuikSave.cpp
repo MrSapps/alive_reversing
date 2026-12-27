@@ -1371,6 +1371,9 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
                                           }
                                           gSwitchStates = switchStates;
                                       });
+    // A load that changes the level clears the counts of the areas (Abe::VScreenChanged) and of the meters (ColourfulMeter::VScreenChanged), and the
+    // camera sets the area it is in
+    map.mAfterCameraObjects.push_back([]() { QuikSave::RestoreArea(QuikSave::gActiveQuicksaveData.mWorldInfo); });
     // The same for the statics: a constructor (the gas, a bee) changes them, as it did in the world that was saved
     map.mAfterCameraObjects.push_back([]()
                                       {
@@ -1560,7 +1563,7 @@ void QuikSave::DoQuicksave(BaseMap& map)
     QuikSave::SaveToMemory_4C91A0(gActiveQuicksaveData, map);
 }
 
-void QuikSave::RestoreWorldInfo(const Quicksave_WorldInfo& rInfo)
+void QuikSave::RestoreArea(const Quicksave_WorldInfo& rInfo)
 {
     // Read all fields bar the last
     for (s32 i = 0; i < ALIVE_COUNTOF(rInfo.field_18_saved_killed_muds_per_zulag); i++)
@@ -1572,11 +1575,16 @@ void QuikSave::RestoreWorldInfo(const Quicksave_WorldInfo& rInfo)
     gSavedKilledMudsPerZulag.mData[ALIVE_COUNTOF(gSavedKilledMudsPerZulag.mData) - 1] = rInfo.field_17_last_saved_killed_muds_per_path;
 
     gZulagNumber = rInfo.field_2C_current_zulag_number;
-    gKilledMudokons = rInfo.mKilledMudokons;
-    gRescuedMudokons = rInfo.mRescuedMudokons;
-    gMudokonsInArea = rInfo.field_16_muds_in_area; // TODO: Check types
+    gMudokonsInArea = rInfo.field_16_muds_in_area;
     gTotalMeterBars = rInfo.mTotalMeterBars;
     gbDrawMeterCountDown = rInfo.field_30_bDrawMeterCountDown;
+}
+
+void QuikSave::RestoreWorldInfo(const Quicksave_WorldInfo& rInfo)
+{
+    RestoreArea(rInfo);
+    gKilledMudokons = rInfo.mKilledMudokons;
+    gRescuedMudokons = rInfo.mRescuedMudokons;
     gDeathGasTimer = rInfo.mGasTimer;
     gAbeInvincible = rInfo.mAbeInvincible;
     SwitchStates_Set(StorySwitch::VisitedBonewerkz(), rInfo.mVisitedBonewerkz != 0 ? 1 : 0);
@@ -1607,7 +1615,7 @@ void QuikSave::SaveWorldInfo(Quicksave_WorldInfo* pInfo, BaseMap& map)
     pInfo->field_2C_current_zulag_number = gZulagNumber;
     pInfo->mRescuedMudokons = gRescuedMudokons;
     pInfo->mKilledMudokons = gKilledMudokons;
-    pInfo->field_16_muds_in_area = static_cast<s8>(gMudokonsInArea); // TODO: Check types
+    pInfo->field_16_muds_in_area = gMudokonsInArea;
     pInfo->mTotalMeterBars = gTotalMeterBars;
     pInfo->field_30_bDrawMeterCountDown = gbDrawMeterCountDown;
     pInfo->mAbeInvincible = gAbeInvincible;

@@ -3860,6 +3860,88 @@ TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
     EXPECT_FALSE(Logged(port, "never"));
 }
 
+// He gets there, and every way on from there is the end of him at every moment looked at. Its ways from later starts come first; one of them leaves him a way on
+// (laterIsGood). When none does, the way that was put off is played after all: the look asks few starts and may be wrong
+static std::string SaysWhereEveryWayOnIsTheEndOfHim(bool laterIsGood)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 350, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    TablePort port;
+    port.mLook = [&map]() {
+        auto now = std::make_unique<BotCore::View>(map);
+        BotCore::Sligger slig; // (it is after him there)
+        slig.mId = 9;
+        slig.mCell = 2;
+        slig.mCamera = map.CameraOf(map.Nodes()[2].mX, map.Nodes()[2].mY);
+        now->Add(slig);
+        now->PretendAt(BotCore::Who::Abe(), 1);
+        return now;
+    };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u, 2u); });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    std::string says;
+    s32 asks = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        const bool wide = ask.mStarts.mCoarse != BotCore::Widen::StartsOf(0).mCoarse;
+        if (!ask.mMakeThen)
+        {
+            answer.mVerdict = Bot::Verdict::ePass; // (nothing is looked for after it: it is the last resort)
+            says += "played unasked;";
+            return;
+        }
+        // (both ways get there from the narrow starts; from later ones only when that is good for something, else he is hit on the way)
+        answer.mVerdict = !wide || laterIsGood ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        stop.mPrim = 2;
+        stop.mStart = ask.mStarts.mFirst;
+        stop.mFrame = ask.mStarts.mFirst + 30 + asks;
+        stop.mX = 100 + asks++;
+        answer.mStops.push_back(stop);
+        answer.mTried.push_back({0, false});
+        answer.mNever.mKey = port.mKey;
+        if (answer.mVerdict != Bot::Verdict::ePass)
+        {
+            return;
+        }
+        const bool wayOn = laterIsGood && wide;
+        std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = wayOn ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+        answer.mThenAnswer->mNever.mKey = port.mKey;
+        while (!wayOn && then)
+        {
+            then = ask.mMakeThen(answer.mThenAnswer.get());
+        }
+        says += wayOn ? "later;" : "";
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 1);
+    runner.Begin(view, {there});
+    for (int i = 0; i < 400 && says.empty(); i++)
+    {
+        runner.Step(view);
+    }
+    says += Logged(port, "put off, its ways from later starts first") ? "put off;" : "";
+    says += Logged(port, "the way that was put off is played") ? "last resort;" : "";
+    return says;
+}
+
+TEST(BotCoreRunner, AWayThatEndsWhereEveryWayOnIsTheEndOfHimComesAfterAllOthers)
+{
+    EXPECT_EQ(SaysWhereEveryWayOnIsTheEndOfHim(true), "later;put off;");
+    EXPECT_EQ(SaysWhereEveryWayOnIsTheEndOfHim(false), "played unasked;put off;last resort;");
+}
+
 // What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
 TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
 {
