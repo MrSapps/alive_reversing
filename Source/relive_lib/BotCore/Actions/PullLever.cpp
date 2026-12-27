@@ -30,6 +30,7 @@ Facts PullLever::Changes() const
         changes.push_back(Dead(mLever.mId));
     }
     std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
+    std::transform(mLever.mShutsIn.begin(), mLever.mShutsIn.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); }); // (as the gate shuts, not later)
     const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;

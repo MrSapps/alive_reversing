@@ -3333,6 +3333,42 @@ TEST(BotCoreRunner, WhatIsOwedToAThingOnNoScreenHoldsUnderItsStateInTheWorldHeWa
     EXPECT_EQ(back.Owed(view)[0].mStoppers[0].mKey, owed.mKey);
 }
 
+// Put back from his end by a hunter with a gate on its floor that a lever turns, whichever way: owed is that the gate's switch is turned, for it stays on its screen
+TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    enum class Gate : u8 { eNone, eLetsItOut, eShutsItIn };
+    for (const Gate gate : {Gate::eNone, Gate::eLetsItOut, Gate::eShutsItIn})
+    {
+        BotCore::Hunter scrab;
+        scrab.mId = 9;
+        scrab.mGuid = Guid::NewGuid();
+        scrab.mCell = map.NodeAt(300, 110, false);
+        BotCore::Lever lever;
+        lever.mId = 4;
+        lever.mSwitch = 162;
+        std::vector<u32>& list = gate == Gate::eLetsItOut ? lever.mLetsOut : lever.mShutsIn;
+        list.insert(list.end(), gate == Gate::eNone ? 0 : 1, BotCore::NumberOfGuid(scrab.mGuid));
+        BotCore::View view(map);
+        view.Add(scrab);
+        view.Add(lever);
+        Bot::Answer::Stop by;
+        by.mBy = ReliveTypes::eScrab;
+        by.mById = scrab.mGuid;
+        by.mByTlv = scrab.mGuid;
+        std::string what;
+        BotCore::WayBack back;
+        back.Keep(Bot::Checkpoint(), "Go", -1);
+        ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
+        const BotCore::Never::Stopper owed = back.Owed(view)[0].mStoppers[0];
+        EXPECT_GE(owed.mScreen, 0);
+        EXPECT_EQ(owed.mGate, gate == Gate::eNone ? 0 : 162) << static_cast<s32>(gate);
+    }
+}
+
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said
 TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
 {

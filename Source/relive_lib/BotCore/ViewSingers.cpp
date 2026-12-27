@@ -152,14 +152,16 @@ Facts FollowsBy(const Bot::World& world, s32 input)
 
 static const s32 kFloorOfAGate = 60; // search: a gate and who waits behind it are on floors no further apart than this
 
-// The Fleeches and Scrabs behind a gate that opens with the switch: they come out at him, or go for each other, and are where he wants to be no more
-static std::vector<u32> LetOutBy(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
+// The Fleeches and Scrabs on the floor of a gate the switch turns. Behind it when it opens: they come out at him, or go for each other, and are where he wants to be no more. When it
+// shuts they are kept to the side they are on then; which side that is the game says
+static std::vector<u32> ByTheGateOf(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, bool opens)
 {
     std::vector<u32> out;
     for (const Bot::NavFeature& gate : map.Input().mFeatures)
     {
-        const bool opens = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSolid && switchId > 1 && gate.mSwitch == switchId && world.Switch(switchId, true) == (gate.mStartClosed ? 0 : 1);
-        for (const Bot::Entity& e : opens ? world.mEntities : std::vector<Bot::Entity>())
+        const bool shutNow = world.Switch(switchId, true) == (gate.mStartClosed ? 0 : 1);
+        const bool turns = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSolid && switchId > 1 && gate.mSwitch == switchId && shutNow == opens;
+        for (const Bot::Entity& e : turns ? world.mEntities : std::vector<Bot::Entity>())
         {
             const bool behind = (e.mKind == Bot::EntityKind::eFleech || (world.mBeastsAreTaken && e.mKind == Bot::EntityKind::eScrab)) && !e.mGone && e.mHalf == gate.mHalf && std::abs(e.mY2 - gate.mY2) <= kFloorOfAGate && std::abs(e.CentreX() - (gate.mX1 + gate.mX2) / 2) <= map.Input().mCamW;
             if (behind && std::find(out.begin(), out.end(), NumberOfGuid(e.mGuid)) == out.end())
@@ -179,7 +181,8 @@ void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 sw
     lever.mHangs.insert(lever.mHangs.end(), hangs.begin(), hangs.end());
     lever.mFollow.insert(lever.mFollow.end(), switchId > 1 ? 1 : 0, SwitchIs(switchId, 1 - world.Switch(switchId, true)));
     lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
-    lever.mLetsOut = LetOutBy(world, map, lever.mSwitch);
+    lever.mLetsOut = ByTheGateOf(world, map, lever.mSwitch, true);
+    lever.mShutsIn = ByTheGateOf(world, map, lever.mSwitch, false);
 }
 
 // What sets a switch once all of its inputs are on

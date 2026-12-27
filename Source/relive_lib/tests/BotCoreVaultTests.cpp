@@ -432,6 +432,53 @@ TEST(BotCoreVault, ALeverThatOpensAGateLetsOutTheFleechesBehindIt)
     EXPECT_FALSE(letsOut(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
 }
 
+// A gate that stands open on a Scrab's floor (Mudanchee's vault, path 4): the lever on its switch shuts it, and the Scrab is on one side of it from then on. That is a change of it as
+// the gate shuts, and no lever that lets it out; the gate shut, it is the other way round. One on another floor or of the other size is no matter of the lever, nor any where no beast
+// is taken over
+TEST(BotCoreVault, ALeverThatShutsAGateOnAScrabsFloorChangesTheScrab)
+{
+    NavInput in = OneFloor();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSwitch = 162;
+    gate.mSolid = true;
+    in.mFeatures = {gate};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity lever = LockAt(map.Nodes()[2].mX, 21, 162, false);
+    lever.mKind = EntityKind::eLever;
+    Entity scrab = LockAt(500, 22, 0, false);
+    scrab.mKind = EntityKind::eScrab;
+    world.mEntities = {lever, scrab};
+    const AbeState he = HeStandsAt(map.Nodes()[1].mX);
+    const auto lists = [&](const World& now) {
+        const BotCore::View view(now, he, map);
+        return std::make_pair(view.Levers()[0].mShutsIn.size(), view.Levers()[0].mLetsOut.size());
+    };
+    EXPECT_EQ(lists(world), std::make_pair(std::size_t(1), std::size_t(0)));
+    const BotCore::View open(world, he, map);
+    BotCore::Offers offers;
+    BotCore::PullLever::Find(open, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid));
+    EXPECT_TRUE(Has(offers.All()[0]->Changes(), changed));
+    EXPECT_FALSE(Has(offers.All()[0]->ComesLater(), changed));
+    // (owed it is not that it goes to another screen but that the gate's switch is turned)
+    World shut = world;
+    shut.mSwitches[162] = 1;
+    EXPECT_EQ(lists(shut), std::make_pair(std::size_t(0), std::size_t(1)));
+    World above = world;
+    above.mEntities[1].mY2 -= 100;
+    EXPECT_EQ(lists(above), std::make_pair(std::size_t(0), std::size_t(0)));
+    World half = world;
+    half.mEntities[1].mHalf = true;
+    EXPECT_EQ(lists(half), std::make_pair(std::size_t(0), std::size_t(0)));
+    World noneTaken = world;
+    noneTaken.mBeastsAreTaken = false;
+    EXPECT_EQ(lists(noneTaken), std::make_pair(std::size_t(0), std::size_t(0)));
+}
+
 // A run with a well at its end: he lets go before it and slides into it with up held; walked there, or from too near, he stops at it first
 TEST(BotCoreVault, ARunSlidesIntoTheWellAtItsEnd)
 {
